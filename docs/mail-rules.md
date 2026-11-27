@@ -1,0 +1,132 @@
+# Mail rules: cross-platform contract
+
+**Scope.** Settings → Rules: the filters an account keeps on its server, which sort, mark, send on
+or delete mail as it arrives, read and changed from the app. What the page shows, which controls
+each rule offers, what the editor offers and refuses, and what a change writes and comes to. The
+out-of-office reply is not on this page.
+
+**Principle.** The rules are the server's, and the page is the core's. The engine reads and writes
+each transport's rule language (`engine_core::rules`, the provider's `MailRules`); the core decides
+the page, the editor and every control on them from what the engine answers
+(`MailcalApp::rules_page`, `MailcalApp::rule_editor`); a client draws those records, sends the
+intents (`Intent::Rules`) and words every kind from the catalog. A rule is never held on the device:
+the page is drawn from what the server last answered, kept in memory and asked again when the page
+opens.
+
+## Which accounts have rules
+
+1. **Every account used for mail is on the page**, in the account order, each with whether it offers
+   rules (offered, not offered, not connected, not asked yet). The category is present whatever the
+   accounts: an account that offers none says so, and the page offers nothing for it.
+2. **What offers rules.** A JMAP account whose session lists Sieve for it (a shared JMAP account is
+   asked on its own); an IMAP account whose server answers ManageSieve (RFC 5804) on the IMAP
+   server's own host at port 4190, over STARTTLS, unless the account stores another address beside
+   its IMAP server; and every Gmail account, whose filters are kept over the API. A **shared IMAP
+   mailbox offers none**: it opens with its owner's sign-in, and ManageSieve would show the owner's
+   script. A Microsoft account offers none: its rules need a permission existing grants lack.
+3. **The core keeps the selection.** The page shows the first account that offers rules, else the
+   first account, and keeps the one the person chose for as long as it is used for mail.
+4. **Opening the page asks again** (`rules_page_opened`): every account is asked whether it offers
+   rules and the selected account's rules are read again, in the background. What was read before
+   is drawn meanwhile; an account not read yet shows **Loading**. A read that failed says why
+   (`RulesListState::Failed`) and the page's **refresh** tries again.
+
+## The rules on the page
+
+5. **One row per rule, in the order the server applies them**, with its name where the transport
+   keeps one, whether it runs, and a **summary**: each condition, exception and action as a kind with
+   its values, never a sentence. A part with no kind is summarised as one the app cannot show.
+6. **A rule the editor cannot show whole is made elsewhere, and is never opened in the editor**: a
+   rule kept as the server's own text, or one with a part the editor has no kind for (a pattern
+   match, a domain test, a size that is not a whole number of KB, a provider's own condition or
+   action). Opening it would write it back without what it could not show. Such a rule can still
+   be moved, deleted and, where rule 8 allows, switched.
+7. **A rule the server will not let change offers no control.** A rule the server marks in error
+   says so on its row.
+8. **The switch** is offered where the account stores a rule that does not run and would keep this
+   one whole switched the other way; never on a rule kept as the server's text, whose text runs it.
+9. **Moving** is offered where the account keeps rules in an order: the first rule cannot move up and
+   the last cannot move down. **Delete** is offered on every rule the server lets change, and the
+   client asks the person before it sends the intent.
+10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
+    active one. The app never switches a script on or off.
+11. **One change at a time.** While a change is written or waits to be, every control on the page
+    is held and the one that started it runs (`docs/waiting.md` rule 2); an intent sent anyway is
+    dropped. While the editor is open the page's controls are held too. A read holds the rows and
+    the refresh, which runs; the account picker stays free, and another account's read waits its
+    turn.
+
+## The editor
+
+12. **The editor is held in the core while it is open.** A client sends each edit as it is made
+    (`RuleEditorChange`) and draws the record again on `Surface::Rules`; it keeps no copy of the
+    rule. It is drawn in place of the page.
+13. **It offers what the account holds exactly, and nothing else.** Each condition kind, each
+    operator and each action kind is offered where the engine's own plan keeps a rule holding that
+    one part whole. A field the account cannot keep (a name, the switch, stop, any-or-all, the
+    exceptions) is absent from the record, so the client draws nothing for it.
+14. **The kinds.** Conditions: from, to, cc, to or cc, subject, body and a named header field, each
+    *contains* or *is* with a list of values any one of which matches; sent to me; has an attachment;
+    larger than and smaller than, in KB of 1024 bytes; importance high or low. Actions: move to a
+    folder, copy to a folder, move to Trash, mark read, flag, mark importance high or low, **forward**
+    (sends it on and keeps it), **redirect** (sends it on and keeps no copy in the account), and
+    delete for good. A forward is written as a redirect that keeps a copy where the account holds one
+    exactly, else as the account's own forward.
+15. **Folders are the engine's to name.** The editor offers the folders a rule on that account can
+    file into, in the folder pane's order, and a summary names the folder a rule files into where the
+    account lists it; a folder the account does not list reads as such. The core never derives how a
+    rule names a folder from the folder itself.
+16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
+    is added after the others.
+17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an
+    address mail is sent on to when the engine does not read it as an address; a size when it is not
+    a whole number above zero; a header field's name when it holds a space, a colon or anything but
+    printable ASCII. A name may be empty, which is no name, and is refused only for a line break.
+    Each refusal is said beside its field. A value read from the server and not changed is never
+    refused. Values are written without the spaces around them.
+18. **Save is held** while a field is refused, while the rule has no action or a folder action has
+    no folder, and while the account would not keep the rule whole, as the engine's plan says in its
+    edit mode; each part the account would not keep is listed by the part it names (`problems`). A
+    part the account keeps with a stated difference does not hold Save.
+19. **A part not changed is written back exactly as it was read**, so opening a rule and saving it
+    changes nothing.
+
+## Writing
+
+20. **Every change writes the whole set** through the engine's `replace_rules`, built on the rules as
+    read: every rule not changed is handed back as it was read, and an edited rule keeps where it was
+    read from, so the transport copies the rest byte for byte. Nothing goes through the outbox.
+21. **What a change comes to** is the page's `outcome` until the next change starts, and for a save
+    the editor stays open for, the editor's too:
+    - **Saved**: written and read again. The editor closes, unless the account did not keep its rule,
+      when it stays open. Each rule the account did not keep whole is listed with what it lost; a
+      place in an order the account keeps none of, and the server's own mark of a rule in error,
+      are left out, since nobody asked for them.
+    - **Changed elsewhere**: the rules moved since they were read, so nothing was written and they
+      were read again. The editor stays open with what was typed and finds its rule again by what
+      it says (its name, its switch, its conditions and actions); where it is gone, Save adds it as
+      new, and the outcome says so (`edited_gone`).
+    - **May have been saved**: the request went out and no answer came. The rules are read again,
+      the editor closes, and the page says the change may have been made.
+    - **Refused**, with why: nothing was written, and the editor stays open.
+22. **Rule names, values, addresses and folders are mail content**: never in a log line, and nor is
+    an account's id, which holds its address ([`logging.md`](logging.md)).
+
+## Per-platform matrix
+
+Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue.
+
+| Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Settings → Rules, after Writing style: the accounts, the selected account's rules, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ⬜ | ⬜ | ⬜ | 🚧 | 🚧 |
+| Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ⬜ | ⬜ | ⬜ | 🚧 | 🚧 |
+| Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ⬜ | ⬜ | ⬜ | 🚧 | 🚧 |
+| The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ⬜ | ⬜ | ⬜ | 🚧 | 🚧 |
+| Outcomes worded where the person is (rule 21) | ✅ | ⬜ | ⬜ | ⬜ | 🚧 | 🚧 |
+
+## Enforcement
+
+This contract is binding via [`../AGENTS.md`](../AGENTS.md). A change to what the page shows, what a
+control offers, what the editor offers or refuses, or what a change writes updates this document
+(the rule and the matrix), every platform that draws the page, and
+[`capabilities.md`](capabilities.md) where a capability's reach moves.

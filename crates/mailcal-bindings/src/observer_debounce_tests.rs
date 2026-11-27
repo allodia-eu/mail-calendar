@@ -26,6 +26,7 @@ fn to_app(surface: Surface) -> AppSurface {
         Surface::Allodia => AppSurface::Allodia,
         Surface::Signatures => AppSurface::Signatures,
         Surface::WritingStyle => AppSurface::WritingStyle,
+        Surface::Rules => AppSurface::Rules,
         Surface::ReplyDraft => AppSurface::ReplyDraft,
         Surface::AiEndpoint => AppSurface::AiEndpoint,
         Surface::Reading => AppSurface::Reading,

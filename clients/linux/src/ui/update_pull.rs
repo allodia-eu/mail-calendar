@@ -117,6 +117,8 @@ impl AppModel {
                 self.ai_endpoint_read = self.ai_endpoint_read.wrapping_add(1);
                 self.follow_ai_offer(&app);
             }
+            // Settings → Rules moved; nothing on this client draws it.
+            Surface::Rules => {}
             // An open composer's Draft a reply moved.
             Surface::ReplyDraft => self.reply_draft_read = self.reply_draft_read.wrapping_add(1),
             // The Allodia account's card moved: its sign-in or sign-out, or the service refusing

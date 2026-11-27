@@ -32,6 +32,11 @@ pub enum Surface {
     /// Settings → Writing style and the learning flow (`docs/ai.md`): the library or a slot
     /// changing, learning starting, moving or ending, and whether the assistant is offered.
     WritingStyle,
+    /// Settings → Rules and its editor (pulled via `MailcalApp::rules_page` and
+    /// `MailcalApp::rule_editor`; `docs/mail-rules.md`): an account asked whether it offers
+    /// rules, its rules read, the editor opening, changing or closing, and a change starting or
+    /// ending. A host redraws Settings → Rules and the open editor, and nothing else.
+    Rules,
     /// Draft a reply in each composer (`docs/ai.md`): a draft starting, arriving, failing or
     /// stopping, and whether the assistant is offered.
     ReplyDraft,

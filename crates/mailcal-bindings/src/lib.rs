@@ -152,6 +152,7 @@ mod records_signatures;
 mod records_video_meeting;
 mod reply_draft;
 mod retry;
+mod rules;
 pub mod sync_state;
 mod talk_offer;
 // The meeting-invitation card: its own file, since `records.rs` is at the 500-line limit.
@@ -308,6 +309,7 @@ pub use records_recurrence::{
 };
 pub use records_repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary};
 pub use records_signatures::*;
+pub use rules::*;
 pub use records_video_meeting::{
     EditorMeeting, MeetingAccount, MeetingChange, MeetingDefault, MeetingOption, MeetingWords,
 };

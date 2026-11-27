@@ -1,0 +1,112 @@
+//! The rule editor as the core holds it while it is open (`docs/mail-rules.md`). A client draws
+//! this, sends each edit as a `RuleEditorChange` the moment it is made, and draws the record
+//! again on `Surface::Rules`; it keeps no copy of the rule and decides nothing about it.
+
+use super::records::{
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleTextOperator, RulesOutcome,
+};
+use crate::ControlState;
+
+/// Why a value is refused. The client words it beside the field; Save is held while any is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleValueRefusal {
+    Empty,
+    /// A line break, which no rule can carry.
+    LineBreak,
+    NotAnAddress,
+    /// Not a whole number above zero.
+    NotANumber,
+    NotAHeaderName,
+}
+
+/// A field as typed, and why it is refused.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleValue {
+    /// The field's text: a client puts it in the field only when it differs, so the caret stays.
+    pub text: String,
+    pub refusal: Option<RuleValueRefusal>,
+}
+
+/// One condition or exception row.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleConditionRow {
+    /// Its kind, chosen from the editor's `condition_kinds` (or `exception_kinds`).
+    pub kind: RuleConditionKind,
+    /// How its text is compared, for a kind that compares text.
+    pub operator: Option<RuleTextOperator>,
+    /// The operators the account offers for the kind: a picker where there are two.
+    pub operators: Vec<RuleTextOperator>,
+    /// The header field's name, for [`RuleConditionKind::Header`].
+    pub header: Option<RuleValue>,
+    /// Its values, any one of which matches; none for a kind without values.
+    pub values: Vec<RuleValue>,
+    /// Whether "add a value" is offered: a kind that compares text.
+    pub can_add_value: bool,
+    /// Whether a value may be removed: there is more than one.
+    pub can_remove_value: bool,
+}
+
+/// One action row.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleActionRow {
+    /// Its kind, chosen from the editor's `action_kinds`.
+    pub kind: RuleActionKind,
+    /// The chosen folder's key, for a folder kind, from the editor's `folders`; `None` when none
+    /// is chosen, or the rule names a folder the account does not list.
+    pub folder: Option<String>,
+    /// The row needs a folder and has none: the picker says so, and Save is held.
+    pub needs_folder: bool,
+    /// The addresses, for a kind that sends mail on.
+    pub addresses: Vec<RuleValue>,
+    /// Whether an address may be removed: there is more than one.
+    pub can_remove_address: bool,
+}
+
+/// The editor, open on one rule of the selected account (pulled after `Surface::Rules`; `None`
+/// while none is open). Read from memory.
+///
+/// A field that is `None` is one the account cannot keep, so the client draws nothing for it:
+/// a name, the switch, stop, any-or-all, the exceptions.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleEditor {
+    pub account_id: String,
+    /// It makes a new rule: opened on New, or the rule it edited was removed elsewhere and Save
+    /// adds it.
+    pub is_new: bool,
+    /// The name as typed; empty is no name.
+    pub name: Option<String>,
+    pub name_refusal: Option<RuleValueRefusal>,
+    /// Whether the rule runs.
+    pub enabled: Option<bool>,
+    /// Whether no later rule runs on mail it matched.
+    pub stop: Option<bool>,
+    /// Whether any one condition suffices, rather than all of them.
+    pub match_any: Option<bool>,
+    /// None: every message.
+    pub conditions: Vec<RuleConditionRow>,
+    pub exceptions: Option<Vec<RuleConditionRow>>,
+    pub actions: Vec<RuleActionRow>,
+    /// What a condition row's kind picker offers, in this order.
+    pub condition_kinds: Vec<RuleConditionKind>,
+    /// What an exception row's kind picker offers.
+    pub exception_kinds: Vec<RuleConditionKind>,
+    /// What an action row's kind picker offers; "add an action" adds the first.
+    pub action_kinds: Vec<RuleActionKind>,
+    /// What a folder picker offers, in the folder pane's order.
+    pub folders: Vec<RuleFolder>,
+    /// What the account would not keep of the rule as it stands, each by the part it names: a
+    /// client words each beside its row, or above the rows for a part of the whole rule.
+    pub problems: Vec<RuleLoss>,
+    /// The rule has no action: the editor says so, and Save is held.
+    pub no_action: bool,
+    /// Every field and row control: held while a save runs.
+    pub fields: ControlState,
+    /// Held while a field is refused, there is no action, or the account would not keep the rule
+    /// whole; running while the save runs.
+    pub save: ControlState,
+    /// Closes the editor without writing; held while a save runs.
+    pub cancel: ControlState,
+    /// What the last save came to while the editor stays open: the rules changed elsewhere, or
+    /// a refusal.
+    pub outcome: Option<RulesOutcome>,
+}

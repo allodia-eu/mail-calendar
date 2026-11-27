@@ -1,0 +1,338 @@
+//! Settings → Rules as the core decides it (`docs/mail-rules.md`): the accounts, the selected
+//! account's rules with every control on them, and what the last change came to. A client draws
+//! this and words every kind from the catalog; it keeps no rule of its own about any of it.
+
+use crate::{ControlState, FolderRole};
+
+/// Whether an account offers mail rules, as far as the core knows. A client draws it beside the
+/// account in the picker, and the page draws the selected account's [`RulesListState`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesOffer {
+    /// Its server keeps rules this app can read.
+    Offered,
+    /// It keeps none this app can reach: a server without ManageSieve, a shared mailbox.
+    NotOffered,
+    /// Its mailbox is not connected.
+    NotConnected,
+    /// Not asked yet: the page asks every account when it opens.
+    NotKnownYet,
+}
+
+/// An account in the page's picker, in the account order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RulesAccount {
+    /// What `RulesIntent::SelectAccount` names it by.
+    pub account_id: String,
+    /// Its address: the label a person reads.
+    pub email: String,
+    pub offer: RulesOffer,
+}
+
+/// Why the rules could not be read or written. The client words it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesFailure {
+    /// The server did not answer; Try again may help.
+    Unreachable,
+    /// The server refused the account's sign-in.
+    SignIn,
+    /// The server refused this account its rules: a permission the sign-in lacks.
+    NotPermitted,
+    /// The account has no room for the rules.
+    StorageFull,
+    /// The server refused the rules as written: too large, or a part it will not hold.
+    NotAccepted,
+    /// Anything else.
+    Failed,
+}
+
+/// What the page shows for the selected account, in place of its rules where they are not
+/// listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesListState {
+    /// Being read for the first time: the platform's spinner.
+    Loading,
+    /// Its mailbox is not connected.
+    NotConnected,
+    /// It offers no rules: the page says so, and offers nothing.
+    NotOffered,
+    /// The read failed, for this reason; the page's `refresh` tries again.
+    Failed { failure: RulesFailure },
+    /// Listed: the rows are its rules, and none means it has none.
+    Listed,
+}
+
+/// Which mail a condition tests. The client words each kind from the catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleConditionKind {
+    /// The sender's address.
+    From,
+    /// An address in To.
+    To,
+    /// An address in Cc.
+    Cc,
+    /// An address in To or Cc.
+    ToOrCc,
+    Subject,
+    /// The text body.
+    Body,
+    /// A header field the row names.
+    Header,
+    /// The account's own address is in To or Cc.
+    SentToMe,
+    HasAttachment,
+    /// Larger than the row's one value, in KB.
+    LargerThan,
+    /// Smaller than the row's one value, in KB.
+    SmallerThan,
+    /// The sender marked it important.
+    ImportanceHigh,
+    /// The sender marked it unimportant.
+    ImportanceLow,
+}
+
+/// How a condition's text is compared with its values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleTextOperator {
+    /// It contains one of the values.
+    Contains,
+    /// It is one of the values.
+    Is,
+}
+
+/// What an action does. The client words each kind from the catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleActionKind {
+    /// Moves the message to the row's folder.
+    MoveToFolder,
+    /// Files a copy in the row's folder and leaves the message where it is.
+    CopyToFolder,
+    MoveToTrash,
+    MarkRead,
+    Flag,
+    MarkImportanceHigh,
+    MarkImportanceLow,
+    /// Sends it on to the row's addresses and keeps it.
+    Forward,
+    /// Sends it on to the row's addresses and keeps no copy in the account.
+    Redirect,
+    /// Deletes it for good, not to Trash.
+    Delete,
+}
+
+/// A folder a rule files into, as the account lists it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleFolder {
+    /// The folder's key, which `RuleEditorChange::SetFolder` names it by.
+    pub key: String,
+    /// Its own name; a client draws a role's own name instead where `role` is set.
+    pub name: String,
+    pub role: Option<FolderRole>,
+    /// How deep it is filed, for an indent.
+    pub depth: u32,
+}
+
+/// One condition of a rule, as its row summarises it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleConditionSummary {
+    /// Its kind; `None` for a part this app cannot show, which the client says as such.
+    pub kind: Option<RuleConditionKind>,
+    /// How its text is compared, for a kind that compares text.
+    pub operator: Option<RuleTextOperator>,
+    /// The header field's name, for [`RuleConditionKind::Header`].
+    pub header: Option<String>,
+    /// Its values, any one of which matches; for a size, its KB.
+    pub values: Vec<String>,
+}
+
+/// One action of a rule, as its row summarises it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleActionSummary {
+    /// Its kind; `None` for a part this app cannot show.
+    pub kind: Option<RuleActionKind>,
+    /// The folder it files into, for a folder kind, where the account lists it; `None` there
+    /// reads as a folder the account does not list.
+    pub folder: Option<RuleFolder>,
+    /// The addresses it sends mail on to.
+    pub addresses: Vec<String>,
+}
+
+/// What a rule does, part by part.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleSummary {
+    /// Whether any one condition suffices, rather than all of them.
+    pub match_any: bool,
+    /// None: every message.
+    pub conditions: Vec<RuleConditionSummary>,
+    /// Mail any of these hold for is left alone.
+    pub exceptions: Vec<RuleConditionSummary>,
+    pub actions: Vec<RuleActionSummary>,
+    /// Whether no later rule runs on mail this one matched.
+    pub stop: bool,
+}
+
+/// One rule, in the order the server applies them. Each control is `None` where the rule does
+/// not offer it, so the client draws nothing there; one that is offered is drawn through the
+/// client's control components (`docs/waiting.md`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleRow {
+    /// What a `RulesIntent` names the rule by, for as long as this listing stands.
+    pub id: String,
+    /// Its name, where the server keeps one and it has one.
+    pub name: Option<String>,
+    /// What it does; `None` for a rule kept only as the server's own text, which the client
+    /// says was made elsewhere.
+    pub summary: Option<RuleSummary>,
+    /// Whether it runs; a rule switched off is drawn so.
+    pub enabled: bool,
+    /// The server marks it in error: it may not run as written.
+    pub in_error: bool,
+    /// Made elsewhere: the editor cannot show it whole, so it is never opened there.
+    pub made_elsewhere: bool,
+    /// The server lets nothing change it; it offers no control.
+    pub read_only: bool,
+    /// The switch: running while its change is written.
+    pub toggle: Option<ControlState>,
+    /// Opens the editor on it.
+    pub edit: Option<ControlState>,
+    /// Moves it one place earlier; held on the first rule.
+    pub move_up: Option<ControlState>,
+    /// Moves it one place later; held on the last rule.
+    pub move_down: Option<ControlState>,
+    /// Deletes it, once the client has confirmed it.
+    pub delete: Option<ControlState>,
+}
+
+/// A part of a rule, by position: what a problem or a loss names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulePart {
+    /// The whole rule.
+    Rule,
+    /// How its conditions combine.
+    Mode,
+    Condition { index: u32 },
+    Exception { index: u32 },
+    Action { index: u32 },
+    Stop,
+    /// Whether it runs.
+    Enabled,
+    Name,
+    /// Its place in the order.
+    Order,
+}
+
+/// Why a part of a rule would not be, or was not, kept as written. The client words it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleLossReason {
+    /// The account's rules cannot say it.
+    NotExpressible,
+    /// The account keeps it with a difference.
+    Approximated,
+    /// The folder it names is not on the account.
+    MissingFolder,
+    /// The account will not send mail on there: too many addresses, or one it has not verified.
+    ForwardNotAllowed,
+    /// Over one of the account's limits.
+    LimitExceeded,
+    /// The server marks the rule in error.
+    InError,
+    /// A rule kept only as another kind of server's text.
+    OtherServer,
+    /// The server was asked to store it and did not.
+    NotWritten,
+    /// Stored anew beside the rule it was read as, which could not be removed: both run.
+    LeftBeside,
+}
+
+/// One part lost, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RuleLoss {
+    pub part: RulePart,
+    pub reason: RuleLossReason,
+}
+
+/// How much of a rule the account kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleKept {
+    Whole,
+    /// Without a part: it does less.
+    Reduced,
+    /// Stored switched off.
+    Disabled,
+    /// None of it.
+    NotKept,
+}
+
+/// A rule a write did not keep whole.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleReceiptRow {
+    /// Its position among the rules written, from 0: "rule 3" is position 2.
+    pub position: u32,
+    pub name: Option<String>,
+    pub kept: RuleKept,
+    pub losses: Vec<RuleLoss>,
+}
+
+/// Which change to the rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesChangeKind {
+    /// The editor's Save.
+    Save,
+    Toggle,
+    MoveUp,
+    MoveDown,
+    Delete,
+}
+
+/// What a change came to. The client words it where the person is: in the editor for a save
+/// the editor stays open for, on the page otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesResult {
+    /// Written. An empty `not_kept` needs no words; otherwise each row says which rule lost
+    /// what.
+    Saved { not_kept: Vec<RuleReceiptRow> },
+    /// The rules changed elsewhere since they were read, so nothing was written and they were
+    /// read again. A save's editor stays open; `edited_gone` says its rule is no longer there,
+    /// so Save adds it as new.
+    ChangedElsewhere { edited_gone: bool },
+    /// The request went out and no answer came, so it may have been written. The rules were
+    /// read again, and the editor closed.
+    MayHaveSaved,
+    /// Not written, for this reason. A save's editor stays open.
+    Refused { failure: RulesFailure },
+}
+
+/// The last change and what it came to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RulesOutcome {
+    /// Grows with each change: a client says each outcome once.
+    pub serial: u64,
+    pub change: RulesChangeKind,
+    pub result: RulesResult,
+}
+
+/// Settings → Rules (pulled after `Surface::Rules` and `Surface::Settings`). Read from memory, so
+/// a UI thread may ask it. The page is present whatever the accounts: one that offers no rules
+/// says so.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RulesPage {
+    /// Every account used for mail, in the account order: the picker.
+    pub accounts: Vec<RulesAccount>,
+    /// The account shown; `None` only while no account is used for mail.
+    pub selected: Option<String>,
+    /// The picker: held while a change is written.
+    pub picker: ControlState,
+    pub state: RulesListState,
+    /// The selected account's rules, while `state` is `Listed`.
+    pub rules: Vec<RuleRow>,
+    /// The rules are stored and do not run (a Sieve script that is not the active one): the page
+    /// says so. This app never switches them on or off.
+    pub inactive: bool,
+    /// Opens the editor on a new rule; `None` where none can be made.
+    pub add: Option<ControlState>,
+    /// Reads the rules again, and is Try again after a failed read: running while a read runs.
+    pub refresh: ControlState,
+    /// What the last change came to, until the next one starts.
+    pub outcome: Option<RulesOutcome>,
+    /// The editor is open (`MailcalApp::rule_editor`): a client draws it in place of the page.
+    pub editor_open: bool,
+}
