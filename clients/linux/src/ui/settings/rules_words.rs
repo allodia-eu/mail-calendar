@@ -124,7 +124,7 @@ pub(super) fn part(part: RulePart) -> String {
 
 /// A part lost, and why: "Condition 2: This account’s rules cannot do this."
 pub(super) fn loss(loss: &RuleLoss) -> String {
-    format!("{}: {}", part(loss.part), loss_reason(loss.reason))
+    l10n::rules_loss_line(&part(loss.part), loss_reason(loss.reason))
 }
 
 /// How much of a rule was kept; nothing for a rule kept whole.

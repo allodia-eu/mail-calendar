@@ -16,6 +16,7 @@ pub(super) fn all() {
     a_control_is_found_again_by_its_rule();
     the_focus_follows_the_rule_and_falls_back_to_its_place();
     a_held_control_keeps_the_focus_owed_to_it();
+    the_editor_hands_the_focus_to_the_rule_the_core_names();
     a_refused_permission_offers_the_account_pages_sign_in();
 }
 
@@ -34,6 +35,15 @@ fn offering(id: &str, name: &str) -> RuleRow {
 fn a_control_is_found_again_by_its_rule() {
     let rules = [offering("1", "News"), offering("2", "Bills")];
     let keys = page::keys(&rules);
+    let read_again = RuleRow {
+        id: "another listing".to_owned(),
+        ..rules[0].clone()
+    };
+    assert_eq!(
+        page::keys(&[read_again])[0],
+        keys[0],
+        "the core's key names a rule across reads, its id within one listing"
+    );
     assert_eq!(
         focus::pending_of(&format!("rule-{}-down", keys[1]), &keys),
         Pending::Row {
@@ -108,6 +118,32 @@ fn a_held_control_keeps_the_focus_owed_to_it() {
     assert!(
         !focus::put_back(body.upcast_ref(), &owed, &keys),
         "owed until the change that holds it ends"
+    );
+}
+
+fn the_editor_hands_the_focus_to_the_rule_the_core_names() {
+    let mut closed = listing(RulesListState::Listed);
+    closed.rules = vec![offering("1", "News"), offering("2", "Bills")];
+    closed.focus_after_editor = Some("2".to_owned());
+    let pending = focus::after_editor(&closed);
+    assert_eq!(
+        pending,
+        Pending::Row {
+            key: "2".to_owned(),
+            index: 1,
+            control: "edit"
+        }
+    );
+    let (body, _) = drawn(&closed);
+    let keys = page::keys(&closed.rules);
+    let found = focus::target(body.upcast_ref(), &pending, &keys).expect("found");
+    assert_eq!(found.widget_name(), "rule-2-edit");
+
+    closed.focus_after_editor = None;
+    assert_eq!(
+        focus::after_editor(&closed),
+        Pending::Named("rules-new".to_owned()),
+        "a new rule cancelled, or none: New rule"
     );
 }
 

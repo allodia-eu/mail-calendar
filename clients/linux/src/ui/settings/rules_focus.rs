@@ -18,6 +18,23 @@ pub(super) enum Pending {
     },
 }
 
+/// Where the focus goes once the editor has closed: the Edit of the rule the core names, the one
+/// the editor saved or was opened on, else New rule.
+pub(super) fn after_editor(page: &mailcal_bindings::RulesPage) -> Pending {
+    match &page.focus_after_editor {
+        Some(key) => Pending::Row {
+            key: key.clone(),
+            index: page
+                .rules
+                .iter()
+                .position(|rule| &rule.key == key)
+                .unwrap_or_default(),
+            control: "edit",
+        },
+        None => Pending::Named("rules-new".to_owned()),
+    }
+}
+
 /// The control a rule row names as `rule-{key}-{control}`.
 fn row_name(key: &str, control: &str) -> String {
     format!("rule-{key}-{control}")

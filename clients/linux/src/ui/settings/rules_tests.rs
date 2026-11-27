@@ -13,7 +13,6 @@ use mailcal_bindings::{
 };
 
 use super::{
-    focus::Pending,
     page::{self, Actions},
     words,
 };
@@ -52,8 +51,7 @@ pub(super) const RUNNING: ControlState = ControlState {
 pub(super) type Asked = Rc<RefCell<Vec<String>>>;
 
 pub(super) fn actions(asked: &Asked, waiting: Option<&'static str>) -> Actions {
-    let (send, delete, sign_in, editing) =
-        (asked.clone(), asked.clone(), asked.clone(), asked.clone());
+    let (send, delete, sign_in) = (asked.clone(), asked.clone(), asked.clone());
     Actions {
         send: Rc::new(move |intent: RulesIntent| send.borrow_mut().push(format!("{intent:?}"))),
         delete: Rc::new(move |rule| delete.borrow_mut().push(format!("ask delete {rule}"))),
@@ -65,7 +63,6 @@ pub(super) fn actions(asked: &Asked, waiting: Option<&'static str>) -> Actions {
                 row
             })
         }),
-        editing: Rc::new(move |pending| editing.borrow_mut().push(format!("editing {pending:?}"))),
     }
 }
 
@@ -92,13 +89,15 @@ pub(super) fn page(state: RulesListState) -> RulesPage {
         refresh: FREE,
         remedy: None,
         outcome: None,
+        focus_after_editor: None,
         editor_open: false,
     }
 }
 
 pub(super) fn rule(id: &str) -> RuleRow {
     RuleRow {
-        id: id.to_owned(),
+        id: format!("listing-{id}"),
+        key: id.to_owned(),
         name: Some(format!("Rule {id}")),
         summary: Some(RuleSummary {
             match_any: false,
@@ -244,7 +243,6 @@ fn each_state_of_the_selected_account_is_drawn() {
     assert_eq!(
         *asked.borrow(),
         [
-            format!("editing {:?}", Pending::Named("rules-new".to_owned())),
             format!("{:?}", RulesIntent::New),
             format!("{:?}", RulesIntent::Refresh)
         ]
@@ -297,22 +295,14 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
     named::<gtk::Button>(&body, &at(0, "delete"))
         .expect("delete")
         .emit_clicked();
-    let id = || "r1".to_owned();
+    let id = || "listing-r1".to_owned();
     assert_eq!(
         *asked.borrow(),
         [
             format!("{:?}", RulesIntent::Toggle { rule: id() }),
-            format!(
-                "editing {:?}",
-                Pending::Row {
-                    key: keys[0].clone(),
-                    index: 0,
-                    control: "edit"
-                }
-            ),
             format!("{:?}", RulesIntent::Edit { rule: id() }),
             format!("{:?}", RulesIntent::MoveDown { rule: id() }),
-            "ask delete r1".to_owned(),
+            "ask delete listing-r1".to_owned(),
         ],
         "a deletion is asked before it is sent"
     );

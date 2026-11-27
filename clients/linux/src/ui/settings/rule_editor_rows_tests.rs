@@ -408,11 +408,7 @@ fn a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused() {
     assert!(visible(&body, l10n::rules_problems_heading()));
     assert!(visible(
         &body,
-        &format!(
-            "{}: {}",
-            l10n::rules_part_stop(),
-            l10n::rules_loss_not_expressible()
-        )
+        &l10n::rules_loss_line(l10n::rules_part_stop(), l10n::rules_loss_not_expressible())
     ));
     assert!(
         visible(&body, l10n::rules_loss_forward_not_allowed()),

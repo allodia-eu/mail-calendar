@@ -87,7 +87,6 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         editor: RefCell::new(None),
         said: Cell::new(page.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         focus: RefCell::new(None),
-        editing: RefCell::new(None),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
@@ -131,8 +130,6 @@ struct View {
     said: Cell<u64>,
     /// Where the focus goes back to once its control is free.
     focus: RefCell<Option<focus::Pending>>,
-    /// Where it goes once the open editor closes.
-    editing: RefCell<Option<focus::Pending>>,
     /// Rules is the category shown.
     on_rules: Cell<bool>,
     /// The editor is closing and the focus is to land on the page: the focus it held is not the
@@ -176,7 +173,9 @@ impl View {
     fn category_shown(self: &Rc<Self>, shown: bool) {
         self.on_rules.set(shown);
         if !shown {
-            self.ctx.rules.opened.set(false);
+            if self.ctx.rules.opened.replace(false) {
+                self.ctx.app.rules_page_closed();
+            }
             return;
         }
         if !self.ctx.rules.opened.replace(true) {
@@ -190,7 +189,7 @@ impl View {
             return;
         }
         let page = self.ctx.app.rules_page();
-        self.follow_editor();
+        self.follow_editor(&page);
         if self.editor.borrow().is_none()
             && let Some(outcome) = page
                 .outcome
@@ -224,7 +223,7 @@ impl View {
 
     /// Opens, follows or closes the editor as the core holds it; opened only while Rules is the
     /// category shown.
-    fn follow_editor(self: &Rc<Self>) {
+    fn follow_editor(self: &Rc<Self>, page: &RulesPage) {
         let record = self.ctx.app.rule_editor();
         let shown = self.editor.borrow().clone();
         match (record, shown) {
@@ -244,7 +243,7 @@ impl View {
             (None, Some(shown)) => {
                 shown.close();
                 self.editor.replace(None);
-                self.focus.replace(self.editing.take());
+                self.focus.replace(Some(focus::after_editor(page)));
                 self.returning.set(true);
                 // After the editor's own close, which puts the page back on the next turn.
                 let view = Rc::downgrade(self);
@@ -263,7 +262,9 @@ impl View {
     /// would (never held: one pressed during a save closes the editor once the save ends), and
     /// Rules counts as opened afresh next time.
     fn leave(&self) {
-        self.ctx.rules.opened.set(false);
+        if self.ctx.rules.opened.replace(false) {
+            self.ctx.app.rules_page_closed();
+        }
         if self.ctx.app.rule_editor().is_some() {
             (self.send())(RulesIntent::Cancel);
         }
@@ -340,7 +341,6 @@ impl View {
         let asked = send.clone();
         let sender = self.ctx.sender.clone();
         let (app, input) = (self.ctx.app.clone(), self.ctx.sender.clone());
-        let view = Rc::downgrade(self);
         page::Actions {
             send,
             delete: Rc::new(move |rule| {
@@ -374,11 +374,6 @@ impl View {
                     .find(|account| account.account_id == browser.account)
                     .map_or_else(String::new, |account| account.email.clone());
                 super::sign_in_section::waiting_row(&browser, &name, &input)
-            }),
-            editing: Rc::new(move |pending| {
-                if let Some(view) = view.upgrade() {
-                    view.editing.replace(Some(pending));
-                }
             }),
         }
     }

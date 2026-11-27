@@ -9,7 +9,7 @@ use mailcal_bindings::{
     ControlState, RuleRow, RulesIntent, RulesListState, RulesOutcome, RulesPage, RulesRemedy,
 };
 
-use super::{focus::Pending, words};
+use super::words;
 use crate::{
     l10n,
     ui::{
@@ -28,8 +28,6 @@ pub(super) struct Actions {
     pub(super) sign_in: Rc<dyn Fn(String)>,
     /// Where the browser sign-in waits, with its Cancel, while it waits for the selected account.
     pub(super) waiting: Rc<dyn Fn() -> Option<adw::ActionRow>>,
-    /// Where the focus goes once the editor a press opens closes.
-    pub(super) editing: Rc<dyn Fn(Pending)>,
 }
 
 /// The picker, when any account is used for mail: every account with what it offers.
@@ -154,14 +152,13 @@ fn listed(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: &Actions)
     if page.rules.is_empty() {
         list.add(&text_row(l10n::rules_empty()));
     }
-    for (index, (rule, key)) in page.rules.iter().zip(keys).enumerate() {
-        list.add(&rule_row(index, key, rule, actions));
+    for (rule, key) in page.rules.iter().zip(keys) {
+        list.add(&rule_row(key, rule, actions));
     }
     part.append(&list);
     if let Some(add) = page.add {
-        let (send, editing) = (actions.send.clone(), actions.editing.clone());
+        let send = actions.send.clone();
         let new = controls::button(l10n::rules_new(), add, false, move || {
-            editing(Pending::Named("rules-new".to_owned()));
             send(RulesIntent::New);
         });
         new.add_css_class("suggested-action");
@@ -172,15 +169,15 @@ fn listed(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: &Actions)
 }
 
 /// What names each rule's controls for the focus to find them again.
-// The core's `id` names a rule within one listing only, so a rule read again is found by its
-// place (`focus::target`).
+/// The core's `key`, the same across reads for as long as the rule says the same; `id` names it
+/// within one listing only.
 pub(super) fn keys(rules: &[RuleRow]) -> Vec<String> {
-    rules.iter().map(|rule| rule.id.clone()).collect()
+    rules.iter().map(|rule| rule.key.clone()).collect()
 }
 
 /// One rule: its name, what it does and what the server says of it, and exactly the controls it
 /// offers. The row itself is not activatable: Delete sits beside it.
-fn rule_row(index: usize, key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
+fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
     let row = text_row(
         rule.name
             .as_deref()
@@ -232,15 +229,7 @@ fn rule_row(index: usize, key: &str, rule: &RuleRow, actions: &Actions) -> adw::
     }
     if let Some(edit) = rule.edit {
         let pressed = intent(|rule| RulesIntent::Edit { rule });
-        let (editing, key) = (actions.editing.clone(), key.to_owned());
-        let button = controls::button(l10n::rules_edit(), edit, false, move || {
-            editing(Pending::Row {
-                key: key.clone(),
-                index,
-                control: "edit",
-            });
-            pressed();
-        });
+        let button = controls::button(l10n::rules_edit(), edit, false, pressed);
         button.set_widget_name(&name("edit"));
         row.add_suffix(&button);
     }

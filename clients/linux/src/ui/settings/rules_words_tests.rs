@@ -270,9 +270,8 @@ fn each_outcome_is_said_with_what_the_account_did_not_keep() {
                 l10n::rules_receipt_rule("3"),
                 l10n::rules_kept_reduced()
             ),
-            format!(
-                "{}: {}",
-                l10n::rules_part_action("1"),
+            l10n::rules_loss_line(
+                &l10n::rules_part_action("1"),
                 l10n::rules_loss_forward_not_allowed()
             ),
         ]
