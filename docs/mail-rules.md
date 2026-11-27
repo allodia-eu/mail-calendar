@@ -17,7 +17,9 @@ opens.
 
 1. **Every account used for mail is on the page**, in the account order, each with whether it offers
    rules (offered, not offered, not connected, not asked yet). The category is present whatever the
-   accounts: an account that offers none says so, and the page offers nothing for it. An account
+   accounts: an account that offers none says so, and the page offers nothing for it; with no
+   account used for mail, the page says that (`NoAccounts`). An account not dialled yet is not
+   asked yet, and shows **Loading**; one dialled without a mailbox is not connected. An account
    whose provider says it may offer rules is asked what its rules can say, which settles it: an IMAP
    account's ManageSieve service is looked for beside its connect, and one that turns out not to be
    there means the account offers none, not that its server is unreachable.
@@ -32,7 +34,14 @@ opens.
 4. **Opening the page asks again** (`rules_page_opened`): every account is asked whether it offers
    rules and the selected account's rules are read again, in the background. What was read before
    is drawn meanwhile; an account not read yet shows **Loading**. A read that failed says why
-   (`RulesListState::Failed`) and the page's **refresh** tries again.
+   (`RulesListState::Failed`) and the page's **refresh** tries again. Once the page has opened, an
+   account that connects, dials again or changes what it is used for is asked again, and its rules
+   read again when it is the one shown, so a page left open follows it. **A permission only a
+   sign-in can give**: where the read was refused for want of a permission
+   (`NotPermitted`) on an account that signs in through its provider (a Google grant from which the
+   person unticked the filters), the page offers **Sign in again** (`remedy`): the account page's
+   own sign-in (`AccountPageIntent::SignIn`), never a second one. The rules are read again once the
+   account connects.
 
 ## The rules on the page
 
@@ -53,11 +62,13 @@ opens.
    client asks the person before it sends the intent.
 10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
     active one. The app never switches a script on or off.
-11. **One change at a time.** While a change is written or waits to be, every control on the page
-    is held and the one that started it runs (`docs/waiting.md` rule 2); an intent sent anyway is
-    dropped. While the editor is open the page's controls are held too. A read holds the rows and
-    the refresh, which runs; the account picker stays free, and another account's read waits its
-    turn.
+11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are
+    held while any work runs or waits (a read included, whose Refresh runs) and while the editor is
+    open; the account picker while a change is written or waits and while the editor is open, and
+    free during a read, another account's read waiting its turn; the editor's fields while its save
+    runs, whose Save runs. The control that started a change runs (`docs/waiting.md` rule 2). The
+    page's `held` and `picker_held` and the core's acceptance of an intent are one answer, so an
+    intent a held control would send does nothing.
 
 ## The editor
 
@@ -70,16 +81,19 @@ opens.
     exceptions) is absent from the record, so the client draws nothing for it.
 14. **The kinds.** Conditions: from, to, cc, to or cc, subject, body and a named header field, each
     *contains* or *is* with a list of values any one of which matches; sent to me; has an attachment;
-    larger than and smaller than, in KB of 1024 bytes; importance high or low. Actions: move to a
+    larger than and smaller than, in KB of 1024 bytes, given as a number besides its text
+    (`size_kb`) so no client parses one; importance high or low. Actions: move to a
     folder, copy to a folder, move to Trash, mark read, flag, mark importance high or low, **forward**
     (sends it on and keeps it), **redirect** (sends it on and keeps no copy in the account), and
     delete for good. A forward is written as a redirect that keeps a copy where the account holds one
     exactly, else as the account's own forward.
-15. **Folders are the engine's to name.** The editor offers the folders a rule on that account can
+15. **Folders are the engine's to name.** Whether an action files into a folder is the core's
+    (`takes_folder`), on a summary and on an editor row alike. The editor offers the folders a rule on that account can
     file into, in the folder pane's order, and a summary names the folder a rule files into where the
     account lists it. A folder it does not list is shown by the path the rule names it by, where it
-    names one, else as a folder the account no longer has. The core never derives how a rule names
-    a folder from the folder itself.
+    names one, else as a folder the account no longer has, in the summary and on an editor row read
+    from the server and not changed (`folder_path`), which stays savable. The core never derives
+    how a rule names a folder from the folder itself.
 16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
     is added after the others.
 17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an
@@ -92,8 +106,8 @@ opens.
     no folder, and while the account would not keep the rule whole, as the engine's plan says in its
     edit mode; each part the account would not keep is listed by the part it names (`problems`). A
     part the account keeps with a stated difference does not hold Save.
-19. **A part not changed is written back exactly as it was read**, so opening a rule and saving it
-    changes nothing.
+19. **A part not changed is written back exactly as it was read**, its name too, spaces and all, so
+    opening a rule and saving it changes nothing.
 
 ## Writing
 
@@ -101,15 +115,23 @@ opens.
     read: every rule not changed is handed back as it was read, and an edited rule keeps where it was
     read from, so the transport copies the rest byte for byte. Nothing goes through the outbox.
 21. **What a change comes to** is the page's `outcome` until the next change starts, and for a save
-    the editor stays open for, the editor's too:
+    the editor stays open for, the editor's too, until its next save starts:
     - **Saved**: written and read again. The editor closes, unless the account did not keep its rule,
       when it stays open. Each rule the account did not keep whole is listed with what it lost; a
       place in an order the account keeps none of, and the server's own mark of a rule in error,
       are left out, since nobody asked for them.
     - **Changed elsewhere**: the rules moved since they were read, so nothing was written and they
-      were read again. The editor stays open with what was typed and finds its rule again by what
-      it says (its name, its switch, its conditions and actions); where it is gone, Save adds it as
-      new, and the outcome says so (`edited_gone`).
+      were read again. The editor stays open with what was typed and finds its rule again: by what
+      it says (its name, its switch, its conditions and actions), then by what it does whatever it
+      is called and whether it runs, then by its name. Found as it was read, the outcome says only
+      that the rules changed (`Untouched`); found changed, it says so and that Save replaces it with
+      the version in the editor (`Changed`); found nowhere, that it was removed and Save adds it as
+      new (`Removed`). A row change says `Untouched`.
+    - **Already saved**: before a save adds a rule, or after the rules changed elsewhere, a rule
+      already holding what is being saved means an earlier write landed though it was answered as
+      a failure: the save is taken as made (Saved), the editor closes, and nothing is added twice.
+    - **The read again fails**: the editor keeps the kinds and folders it last read, says why it
+      could not read the rules again (`read_failure`), and Save tries again on what it has.
     - **May have been saved**: the request went out and no answer came. The rules are read again,
       the editor closes, and the page says the change may have been made.
     - **Refused**, with why: nothing was written, and the editor stays open.

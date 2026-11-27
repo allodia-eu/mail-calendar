@@ -209,7 +209,7 @@ is refused when the plan is applied.
 | ------------------ | ------------------ | ----------------------------- |
 | `alice@test.local` | `harness-alice-pw` | primary (mail + calendar)     |
 | `bob@test.local`   | `harness-bob-pw`   | second party / event attendee |
-| `dave@test.local`  | `harness-dave-pw`  | a second invitee, so a meeting can add one person and remove another with both told; shares a folder and a calendar with alice |
+| `dave@test.local`  | `harness-dave-pw`  | a second invitee, so a meeting can add one person and remove another with both told; shares a folder and a calendar with alice; the account whose mail rules `live_mail_rules` adds to and restores, over JMAP and ManageSieve |
 | `admin`            | `harness-admin-pw` | fallback admin (management)   |
 
 **Shared mailboxes.** `support@test.local` is a group with no password of its own, and alice is a

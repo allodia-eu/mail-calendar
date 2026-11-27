@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Rules",
 	"settings_category_rules_summary": "Sort and mark mail as it arrives",
 	"rules_account": "Account",
-	"rules_offer_not_offered": "No rules",
+	"rules_offer_not_offered": "Rules not available",
 	"rules_offer_not_connected": "Not connected",
 	"rules_offer_not_known_yet": "Not checked yet",
 	"rules_loading": "Reading the rules…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "The server does not allow this account to change its rules here.",
 	"rules_failure_storage_full": "The account has no room left for the rules.",
 	"rules_failure_not_accepted": "The server did not accept the rules as written.",
-	"rules_failure_failed": "The request did not succeed."
+	"rules_failure_failed": "The request did not succeed.",
+	"rules_no_accounts": "No account is used for mail, so there are no rules to show.",
+	"rules_elsewhere_changed": "This rule was also changed elsewhere. Saving replaces it with this version.",
+	"rules_editor_read_failed": "The rules could not be read again. This editor keeps what it last read, and Save tries again.",
+	"rules_sign_in_again": "Sign in again",
+	"rules_sign_in_again_hint": "Sign in again and allow this app to read and change this account’s filters."
 }

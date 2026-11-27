@@ -49,7 +49,9 @@ pub enum RulesFailure {
 /// listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RulesListState {
-    /// Being read for the first time: the platform's spinner.
+    /// No account is used for mail: the page says so, with nothing to pick.
+    NoAccounts,
+    /// Being read for the first time, or the account not connected yet: the platform's spinner.
     Loading,
     /// Its mailbox is not connected.
     NotConnected,
@@ -140,8 +142,10 @@ pub struct RuleConditionSummary {
     pub operator: Option<RuleTextOperator>,
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub header: Option<String>,
-    /// Its values, any one of which matches; for a size, its KB.
+    /// Its values, any one of which matches; for a size, its KB as text.
     pub values: Vec<String>,
+    /// For a size kind, its KB as a number, for `rules_size_kb`'s count.
+    pub size_kb: Option<u64>,
 }
 
 /// One action of a rule, as its row summarises it.
@@ -149,6 +153,9 @@ pub struct RuleConditionSummary {
 pub struct RuleActionSummary {
     /// Its kind; `None` for a part this app cannot show.
     pub kind: Option<RuleActionKind>,
+    /// It files into a folder: the client words `folder`, else `folder_path`, else "a folder this
+    /// account no longer has".
+    pub takes_folder: bool,
     /// The folder it files into, for a folder kind, where the account lists it.
     pub folder: Option<RuleFolder>,
     /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, which
@@ -299,14 +306,38 @@ pub enum RulesResult {
     /// what.
     Saved { not_kept: Vec<RuleReceiptRow> },
     /// The rules changed elsewhere since they were read, so nothing was written and they were
-    /// read again. A save's editor stays open; `edited_gone` says its rule is no longer there,
-    /// so Save adds it as new.
-    ChangedElsewhere { edited_gone: bool },
+    /// read again. A save's editor stays open, and `edited` says what became of its rule; a row
+    /// change says `Untouched`.
+    ChangedElsewhere { edited: RuleElsewhere },
     /// The request went out and no answer came, so it may have been written. The rules were
     /// read again, and the editor closed.
     MayHaveSaved,
     /// Not written, for this reason. A save's editor stays open.
     Refused { failure: RulesFailure },
+}
+
+/// What became of the rule being edited when the rules changed elsewhere. The client words it in
+/// the editor beside "the rules were changed elsewhere".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleElsewhere {
+    /// It is there as it was read, or the editor makes a new rule: Save writes the edit.
+    Untouched,
+    /// It was changed elsewhere (switched off, renamed, or its conditions or actions changed)
+    /// and found again: Save replaces it with the version in the editor.
+    Changed,
+    /// It was removed elsewhere: Save adds it as a new rule.
+    Removed,
+}
+
+/// The one thing a client offers beside a failed read, where something other than Try again can
+/// help.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RulesRemedy {
+    /// The account signs in through its provider and the grant lacks the permission its rules
+    /// need: sign it in again as its page does, with `AccountPageIntent::SignIn { account:
+    /// selected, adding: [], redirect_uri }` and the browser sign-in that follows
+    /// (`BrowserSignIn`). The page reads the rules again once the account connects.
+    SignInAgain,
 }
 
 /// The last change and what it came to.
@@ -325,9 +356,10 @@ pub struct RulesOutcome {
 pub struct RulesPage {
     /// Every account used for mail, in the account order: the picker.
     pub accounts: Vec<RulesAccount>,
-    /// The account shown; `None` only while no account is used for mail.
+    /// The account shown: `None` while no account is used for mail, and until the page has asked
+    /// the accounts once after it opened.
     pub selected: Option<String>,
-    /// The picker: held while a change is written.
+    /// The picker: held while a change is written or waits, or the editor is open.
     pub picker: ControlState,
     pub state: RulesListState,
     /// The selected account's rules, while `state` is `Listed`.
@@ -339,6 +371,8 @@ pub struct RulesPage {
     pub add: Option<ControlState>,
     /// Reads the rules again, and is Try again after a failed read: running while a read runs.
     pub refresh: ControlState,
+    /// Offered beside a failed read where Try again cannot help.
+    pub remedy: Option<RulesRemedy>,
     /// What the last change came to, until the next one starts.
     pub outcome: Option<RulesOutcome>,
     /// The editor is open (`MailcalApp::rule_editor`): a client draws it in place of the page.

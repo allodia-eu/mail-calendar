@@ -40,6 +40,8 @@ pub struct RuleConditionRow {
     pub header: Option<RuleValue>,
     /// Its values, any one of which matches; none for a kind without values.
     pub values: Vec<RuleValue>,
+    /// For a size kind whose value reads as a whole number of KB, that number.
+    pub size_kb: Option<u64>,
     /// Whether "add a value" is offered: a kind that compares text.
     pub can_add_value: bool,
     /// Whether a value may be removed: there is more than one.
@@ -51,11 +53,18 @@ pub struct RuleConditionRow {
 pub struct RuleActionRow {
     /// Its kind, chosen from the editor's `action_kinds`.
     pub kind: RuleActionKind,
+    /// The kind files into a folder: the row draws a folder picker.
+    pub takes_folder: bool,
     /// The chosen folder's key, for a folder kind, from the editor's `folders`; `None` when none
     /// is chosen, or the rule names a folder the account does not list.
     pub folder: Option<String>,
     /// The row needs a folder and has none: the picker says so, and Save is held.
     pub needs_folder: bool,
+    /// A row read from the server and not changed, whose folder the account does not list: the
+    /// path the rule names it by, shown as it is, where it names one; with `folder`,
+    /// `needs_folder` and this all empty, the picker says "a folder this account no longer has".
+    /// Such a row stays savable.
+    pub folder_path: Option<String>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValue>,
     /// Whether an address may be removed: there is more than one.
@@ -107,6 +116,9 @@ pub struct RuleEditor {
     /// Closes the editor without writing; held while a save runs.
     pub cancel: ControlState,
     /// What the last save came to while the editor stays open: the rules changed elsewhere, or
-    /// a refusal.
+    /// a refusal. Cleared when the next save starts.
     pub outcome: Option<RulesOutcome>,
+    /// The rules could not be read again since the editor opened, for this reason: the editor
+    /// says so, keeps the kinds and folders it had, and Save tries again.
+    pub read_failure: Option<super::records::RulesFailure>,
 }

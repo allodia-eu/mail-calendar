@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Regras",
 	"settings_category_rules_summary": "Ordenar e marcar o correio quando chega",
 	"rules_account": "Conta",
-	"rules_offer_not_offered": "Sem regras",
+	"rules_offer_not_offered": "Regras não disponíveis",
 	"rules_offer_not_connected": "Sem ligação",
 	"rules_offer_not_known_yet": "Ainda não verificada",
 	"rules_loading": "A ler as regras…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "O servidor não permite que esta conta altere as suas regras aqui.",
 	"rules_failure_storage_full": "A conta não tem espaço para as regras.",
 	"rules_failure_not_accepted": "O servidor não aceitou as regras tal como estão escritas.",
-	"rules_failure_failed": "O pedido não foi concluído."
+	"rules_failure_failed": "O pedido não foi concluído.",
+	"rules_no_accounts": "Nenhuma conta é usada para correio, por isso não há regras para mostrar.",
+	"rules_elsewhere_changed": "Esta regra também foi alterada noutro lado. Ao guardar, é substituída por esta versão.",
+	"rules_editor_read_failed": "Não foi possível ler as regras novamente. Este editor mantém o que leu por último, e Guardar tenta novamente.",
+	"rules_sign_in_again": "Iniciar sessão novamente",
+	"rules_sign_in_again_hint": "Inicie sessão novamente e permita que esta app leia e altere os filtros desta conta."
 }

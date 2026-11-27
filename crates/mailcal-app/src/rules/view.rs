@@ -2,7 +2,9 @@
 //! ask (`docs/waiting.md` rule 4).
 
 use engine_api::Provider;
-use engine_core::rules::{Kept, MailRule, PlanMode, RuleBody, RulesActivation, plan_rules};
+use engine_core::rules::{
+    Action, Kept, MailRule, PlanMode, RuleBody, RuleMailbox, RulesActivation, plan_rules,
+};
 use mailcal_viewmodel::rules::{
     RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
     RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer, RulesView,
@@ -97,7 +99,8 @@ impl<P: Provider> App<P> {
                 .collect(),
             selected: selected.as_ref().map(|id| id.as_str().to_owned()),
             state: match listing {
-                None => RulesListState::Loading,
+                _ if senders.is_empty() => RulesListState::NoAccounts,
+                None | Some(Listing::NotKnownYet) => RulesListState::Loading,
                 Some(Listing::NotConnected) => RulesListState::NotConnected,
                 Some(Listing::NotOffered) => RulesListState::NotOffered,
                 Some(Listing::Failed(failure)) => RulesListState::Failed(*failure),
@@ -108,6 +111,8 @@ impl<P: Provider> App<P> {
                 .is_some_and(|listed| listed.set.activation == RulesActivation::Inactive),
             can_add: listed.is_some_and(|listed| !listed.offers.actions.is_empty()),
             work: work(&state),
+            held: state.held(),
+            picker_held: state.picker_held(),
             outcome: state.outcome.clone(),
             editor_open: state.editor.is_some(),
         }
@@ -124,15 +129,12 @@ impl<P: Provider> App<P> {
 /// The editor open in `state`, as [`App::rule_editor`] answers it.
 pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let editor = state.editor.as_ref()?;
-    let listed = state.listed(&editor.account);
-    let empty = Listed {
-        serial: 0,
-        set: engine_core::rules::RuleSet::default(),
-        vocabulary: engine_core::rules::RuleVocabulary::new(),
-        folders: Vec::new(),
-        offers: Offers::default(),
+    // The listing the editor works on, kept while a later read fails.
+    let listed = &editor.base;
+    let read_failure = match state.lists.get(&editor.account) {
+        Some(Listing::Failed(failure)) => Some(*failure),
+        _ => None,
     };
-    let listed = listed.unwrap_or(&empty);
     let (offers, draft) = (&listed.offers, &editor.draft);
     let conditions = |rows: &[ConditionRow], list: &[(RuleConditionKind, Vec<_>)]| {
         rows.iter()
@@ -144,6 +146,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         .iter()
         .map(|row| RuleActionRowView {
             kind: row.kind,
+            takes_folder: row.kind.names_folder(),
             folder: row.folder.clone(),
             needs_folder: row.kind.names_folder()
                 && row.original.is_none()
@@ -152,6 +155,13 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                     .as_deref()
                     .and_then(|key| folders::named_by(key, &listed.folders, &listed.vocabulary))
                     .is_none(),
+            folder_path: match &row.original {
+                Some(Action::FileInto {
+                    mailbox: RuleMailbox::Path(path),
+                    ..
+                }) if row.folder.is_none() => Some(path.as_str().to_owned()),
+                _ => None,
+            },
             addresses: row
                 .addresses
                 .iter()
@@ -175,7 +185,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let (problems, whole) = rule.as_ref().map_or((Vec::new(), false), |rule| {
         offer::problems(rule, &listed.vocabulary)
     });
-    let saving = state.running.iter().chain(&state.jobs).any(|job| {
+    let saving = state.work().any(|job| {
         matches!(
             job,
             Job::Write {
@@ -207,6 +217,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         no_action,
         can_save: !saving && !refused && !no_action && rule.is_some() && whole,
         saving,
+        read_failure,
         outcome: editor.outcome.clone(),
     })
 }
@@ -242,6 +253,7 @@ fn condition_row(
             .iter()
             .map(|text| value(text, touched, |text| draft::value_refusal(row.kind, text)))
             .collect(),
+        size_kb: model::size_kb(row),
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,
     }
@@ -291,7 +303,7 @@ fn rows(listed: &Listed) -> Vec<RuleRowView> {
 fn work(state: &RulesState) -> Option<RulesWork> {
     let job = state.running.as_ref().or(state.jobs.front())?;
     Some(match job {
-        Job::Survey | Job::Read(_) => RulesWork::Reading,
+        Job::Survey | Job::Recheck(_) | Job::Read(_) => RulesWork::Reading,
         Job::Write {
             listing, change, ..
         } => {

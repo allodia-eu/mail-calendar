@@ -459,15 +459,6 @@ pub struct MailcalApp {
     showcase: bool,
 }
 
-impl MailcalApp {
-    /// Recomputes and restarts one account's background sync from the current settings;
-    /// called after an account is added or its sync behaviour changes.
-    fn refresh_background(&self, account_id: &str) {
-        self.runtime
-            .block_on(|| self.background.apply_current(account_id));
-    }
-}
-
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

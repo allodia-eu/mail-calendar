@@ -162,3 +162,10 @@ impl<P: Provider> App<P> {
         }
     }
 }
+
+impl<P> core::fmt::Debug for App<P> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // The engine and providers may hold sensitive handles; show nothing of them.
+        f.debug_struct("App").finish_non_exhaustive()
+    }
+}

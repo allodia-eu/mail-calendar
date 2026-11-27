@@ -10,13 +10,13 @@ use engine_core::{
     mail::{Keyword, SystemKeyword},
     rules::{
         Action, Condition, HeaderField, Loss, LossReason, MailRule, Match, RawRule, RuleFeature,
-        RulePart, RuleSyntax, RulesActivation, TextOp, TextTest,
+        RuleOrigin, RulePart, RuleSyntax, RulesActivation, TextOp, TextTest,
     },
 };
 use engine_provider::ProviderError;
 use mailcal_viewmodel::rules::{
-    RuleConditionKind, RuleKept, RuleLossReason, RulePartView, RulesChangeKind, RulesFailure,
-    RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
+    RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RulesChangeKind,
+    RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
 };
 
 use super::RulesIntent;
@@ -27,6 +27,19 @@ use crate::{
 
 #[path = "tests_editor.rs"]
 mod editor;
+#[path = "tests_holds.rs"]
+mod holds;
+#[path = "tests_refind.rs"]
+mod refind;
+
+/// Where a rule was read from: the fake numbers each version of its script from 1.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "compared with `MailRule::origin`, which is an `Option`"
+)]
+pub(super) fn origin(script: u64, index: usize) -> Option<RuleOrigin> {
+    Some(RuleOrigin::ScriptSegment { script, index })
+}
 
 /// A rule marking mail whose subject contains `subject` read, named after it.
 pub(super) fn rule(subject: &str) -> MailRule {
@@ -129,6 +142,14 @@ async fn toggle_move_and_delete_write_the_rules_as_read() {
     )
     .await;
     assert!(!rules.held().rules[0].enabled);
+    // Every rule goes back saying where it was read from, so the script is copied, not rewritten.
+    let origins = |write: usize| -> Vec<_> {
+        rules.held().writes[write]
+            .iter()
+            .map(|rule| rule.origin)
+            .collect()
+    };
+    assert_eq!(origins(0), [origin(1, 0), origin(1, 1)]);
     let page = app.rules_page();
     assert!(!page.rules[0].enabled, "read again after the write");
     let outcome = page.outcome.unwrap();
@@ -155,6 +176,7 @@ async fn toggle_move_and_delete_write_the_rules_as_read() {
             .collect()
     };
     assert_eq!(names(&app), ["bank", "news"]);
+    assert_eq!(origins(1), [origin(2, 1), origin(2, 0)]);
 
     act(
         &app,
@@ -174,6 +196,7 @@ async fn toggle_move_and_delete_write_the_rules_as_read() {
     .await;
     assert_eq!(names(&app), ["bank"]);
     assert_eq!(rules.held().writes.len(), 3);
+    assert_eq!(origins(2), [origin(3, 0)]);
 }
 
 #[tokio::test]
@@ -346,7 +369,9 @@ async fn a_conflict_on_a_row_change_reads_again_and_writes_nothing() {
     assert_eq!(page.rules.len(), 2);
     assert_eq!(
         page.outcome.unwrap().result,
-        RulesResult::ChangedElsewhere { edited_gone: false }
+        RulesResult::ChangedElsewhere {
+            edited: RuleElsewhere::Untouched
+        }
     );
 }
 
@@ -404,4 +429,30 @@ async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
     );
     assert_eq!(action.folder, None);
     assert_eq!(action.folder_path.as_deref(), Some("Lists/Rust"));
+    assert!(
+        action.takes_folder,
+        "decided in the core, so a client need not match kinds"
+    );
+}
+
+#[tokio::test]
+async fn a_size_is_given_as_a_number_of_kb_as_well_as_text() {
+    let larger = MailRule::typed(
+        Match::all(vec![Condition::Size(engine_core::rules::SizeBound::Over(
+            2048,
+        ))]),
+        vec![Action::Discard],
+    );
+    let rules = FakeRules::new(vec![larger], sieve_vocabulary());
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+
+    let page = app.rules_page();
+    let condition = &page.rules[0].summary.as_ref().unwrap().conditions[0];
+    assert_eq!(condition.kind, Some(RuleConditionKind::LargerThan));
+    assert_eq!(condition.values, ["2"]);
+    assert_eq!(condition.size_kb, Some(2));
+    act(&app, RulesIntent::Edit { rule: id(&page, 0) }).await;
+    assert_eq!(app.rule_editor().unwrap().conditions[0].size_kb, Some(2));
+    assert!(!app.rule_editor().unwrap().actions[0].takes_folder);
 }

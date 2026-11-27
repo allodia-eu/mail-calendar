@@ -42,6 +42,8 @@ pub struct RuleConditionRowView {
     pub header: Option<RuleValueView>,
     /// Its values, any of which matches; none for a kind without values.
     pub values: Vec<RuleValueView>,
+    /// For a size kind whose value reads as one, its KB as a number.
+    pub size_kb: Option<u64>,
     /// Whether another value may be added: a text kind.
     pub can_add_value: bool,
     /// Whether a value may be removed: there is more than one.
@@ -53,11 +55,17 @@ pub struct RuleConditionRowView {
 pub struct RuleActionRowView {
     /// Its kind.
     pub kind: RuleActionKind,
+    /// Whether the kind files into a folder, so the row draws a folder picker.
+    pub takes_folder: bool,
     /// The folder's key, for a kind that names one; `None` when none is chosen, or the rule names
     /// a folder the account does not list.
     pub folder: Option<String>,
     /// Whether the row needs a folder and has none: Save is held.
     pub needs_folder: bool,
+    /// Where `folder` is `None` on a row read from the server and not changed: the folder's path
+    /// as the rule names it, where it names one; `None` too reads as a folder the account no
+    /// longer has. Such a row stays savable.
+    pub folder_path: Option<String>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,
     /// Whether an address may be removed: there is more than one.
@@ -109,6 +117,9 @@ pub struct RuleEditorView {
     pub can_save: bool,
     /// Whether a save runs.
     pub saving: bool,
+    /// Why the rules could not be read again since the editor opened: the editor keeps what it
+    /// last read, and Save tries again.
+    pub read_failure: Option<super::RulesFailure>,
     /// What the last save from this editor came to, while it stays open.
     pub outcome: Option<RulesOutcome>,
 }

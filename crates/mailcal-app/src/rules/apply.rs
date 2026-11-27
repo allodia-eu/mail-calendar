@@ -2,8 +2,10 @@
 //! change in memory, and work that reaches the network is queued for [`App::run_rules`].
 //!
 //! A row's control and the intent it sends ask one function ([`view::controls`]), so a control
-//! drawn as offered is a change the core makes, and one drawn otherwise is refused here too.
-//! While a change is written or waits to be, no other is accepted (`docs/waiting.md` rule 2).
+//! drawn as offered is a change the core makes, and one drawn otherwise is refused here too. What
+//! the page draws as held is refused by the same answers: the rows, New and Refresh while any
+//! work runs or waits or the editor is open, the picker while a change is written or the editor
+//! is open, the editor's fields while its save runs (`docs/waiting.md` rule 2).
 
 use engine_api::Provider;
 
@@ -22,12 +24,16 @@ impl<P: Provider> App<P> {
         let senders = self.accounts.senders();
         let mut state = self.rules_state();
         match intent {
-            RulesIntent::Opened => state.queue(Job::Survey),
+            RulesIntent::Opened => {
+                state.opened = true;
+                state.queue(Job::Survey)
+            }
             RulesIntent::SelectAccount { account } => {
                 let Some(account) = senders
                     .into_iter()
                     .map(|(id, _)| id)
                     .find(|id| id.as_str() == account)
+                    .filter(|_| !state.picker_held())
                 else {
                     return false;
                 };
@@ -35,7 +41,7 @@ impl<P: Provider> App<P> {
                 !state.lists.contains_key(&account) && state.queue(Job::Read(account))
             }
             RulesIntent::Refresh => match state.selected.clone() {
-                Some(account) if !state.writing() => state.queue(Job::Read(account)),
+                Some(account) if !state.held() => state.queue(Job::Read(account)),
                 _ => false,
             },
             RulesIntent::Toggle { rule } => write(&mut state, &rule, |controls, index| {
@@ -57,7 +63,7 @@ impl<P: Provider> App<P> {
                 controls.delete.then_some(Change::Delete(index))
             }),
             RulesIntent::Edit { rule } => {
-                if state.editor.is_none()
+                if !state.held()
                     && let Some((account, listed, index)) = state.row(&rule)
                     && view::controls(listed, index).edit
                 {
@@ -65,7 +71,7 @@ impl<P: Provider> App<P> {
                     let draft = model::draft_of(read, &listed.folders, &listed.vocabulary);
                     let editor = draft.map(|draft| Editor {
                         account,
-                        listing: listed.serial,
+                        base: Box::new(listed.clone()),
                         editing: Some(index),
                         original: Some(read.clone()),
                         draft,
@@ -77,13 +83,13 @@ impl<P: Provider> App<P> {
             }
             RulesIntent::New => {
                 if let Some(account) = state.selected.clone()
-                    && state.editor.is_none()
+                    && !state.held()
                     && let Some(listed) = state.listed(&account)
                     && !listed.offers.actions.is_empty()
                 {
                     let editor = Editor {
                         account,
-                        listing: listed.serial,
+                        base: Box::new(listed.clone()),
                         editing: None,
                         original: None,
                         draft: new_draft(&listed.offers),
@@ -95,28 +101,26 @@ impl<P: Provider> App<P> {
             }
             RulesIntent::Change(change) => {
                 if !state.writing()
-                    && let Some(editor) = state.editor.as_ref()
+                    && let Some(editor) = state.editor.as_mut()
                 {
-                    let offers = state
-                        .listed(&editor.account)
-                        .map(|listed| listed.offers.clone())
-                        .unwrap_or_default();
-                    if let Some(editor) = state.editor.as_mut() {
-                        editor.draft.apply(change, &defaults(offers));
-                    }
+                    let offers = editor.base.offers.clone();
+                    editor.draft.apply(change, &defaults(offers));
                 }
                 false
             }
             RulesIntent::Save => {
                 let ready = !state.writing()
                     && view::editor_view(&state).is_some_and(|editor| editor.can_save);
-                match state.editor.as_ref() {
+                match state.editor.as_mut() {
                     Some(editor) if ready => {
+                        // What the last save came to holds until this one starts.
+                        editor.outcome = None;
                         let job = Job::Write {
                             account: editor.account.clone(),
-                            listing: editor.listing,
+                            listing: editor.base.serial,
                             change: Change::Save,
                         };
+                        state.outcome = None;
                         state.queue(job)
                     }
                     _ => false,
@@ -133,13 +137,13 @@ impl<P: Provider> App<P> {
 }
 
 /// Queues the change `change` makes of the row `rule` names, where the row's controls allow it
-/// and nothing else is being written.
+/// and nothing holds the rows.
 fn write(
     state: &mut RulesState,
     rule: &str,
     change: impl FnOnce(view::Controls, usize) -> Option<Change>,
 ) -> bool {
-    if state.writing() || state.editor.is_some() {
+    if state.held() {
         return false;
     }
     let Some((account, listed, index)) = state.row(rule) else {
@@ -147,11 +151,14 @@ fn write(
     };
     let listing = listed.serial;
     match change(view::controls(listed, index), index) {
-        Some(change) => state.queue(Job::Write {
-            account,
-            listing,
-            change,
-        }),
+        Some(change) => {
+            state.outcome = None;
+            state.queue(Job::Write {
+                account,
+                listing,
+                change,
+            })
+        }
         None => false,
     }
 }

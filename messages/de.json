@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Regeln",
 	"settings_category_rules_summary": "E-Mails beim Eingang sortieren und markieren",
 	"rules_account": "Konto",
-	"rules_offer_not_offered": "Keine Regeln",
+	"rules_offer_not_offered": "Regeln nicht verfügbar",
 	"rules_offer_not_connected": "Nicht verbunden",
 	"rules_offer_not_known_yet": "Noch nicht geprüft",
 	"rules_loading": "Regeln werden gelesen…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "Der Server erlaubt diesem Konto nicht, seine Regeln hier zu ändern.",
 	"rules_failure_storage_full": "Das Konto hat keinen Platz mehr für die Regeln.",
 	"rules_failure_not_accepted": "Der Server hat die Regeln so nicht angenommen.",
-	"rules_failure_failed": "Die Anfrage war nicht erfolgreich."
+	"rules_failure_failed": "Die Anfrage war nicht erfolgreich.",
+	"rules_no_accounts": "Kein Konto wird für E-Mail verwendet, daher gibt es keine Regeln anzuzeigen.",
+	"rules_elsewhere_changed": "Diese Regel wurde auch anderswo geändert. Beim Sichern wird sie durch diese Version ersetzt.",
+	"rules_editor_read_failed": "Die Regeln konnten nicht erneut gelesen werden. Dieser Editor behält, was er zuletzt gelesen hat, und Sichern versucht es erneut.",
+	"rules_sign_in_again": "Erneut anmelden",
+	"rules_sign_in_again_hint": "Melden Sie sich erneut an und erlauben Sie dieser App, die Filter dieses Kontos zu lesen und zu ändern."
 }

@@ -31,13 +31,51 @@ impl MailcalApp {
     }
 }
 
+impl MailcalApp {
+    /// What a failed read offers besides Try again: signing in again, for an account that signs
+    /// in through its provider and whose grant lacks the permission its rules need. One door,
+    /// the account page's own sign-in.
+    fn rules_remedy(&self, view: &mailcal_viewmodel::rules::RulesView) -> Option<RulesRemedy> {
+        use mailcal_viewmodel::rules::{RulesFailure, RulesListState};
+        if view.state != RulesListState::Failed(RulesFailure::NotPermitted) {
+            return None;
+        }
+        let selected = view.selected.as_deref()?;
+        self.registry
+            .facts()
+            .into_iter()
+            .find(|facts| facts.id == selected)
+            .filter(|facts| {
+                matches!(
+                    facts.kind,
+                    crate::AccountKind::Google | crate::AccountKind::Microsoft
+                )
+            })
+            .map(|_| RulesRemedy::SignInAgain)
+    }
+
+    /// Lets the core start its own queued work (an account connecting while the page is open)
+    /// on the runtime, as an intent's work starts.
+    pub(crate) fn install_rules_runner(self: &Arc<Self>) {
+        let app = Arc::downgrade(self);
+        self.app.set_rules_runner(move || {
+            if let Some(app) = app.upgrade() {
+                let core = Arc::clone(&app.app);
+                app.runtime.spawn(async move { core.run_rules().await });
+            }
+        });
+    }
+}
+
 #[uniffi::export]
 impl MailcalApp {
     /// Settings → Rules: every account used for mail, the selected account's rules with every
     /// control on them, and what the last change came to (pulled after `Surface::Rules` and
     /// `Surface::Settings`). Read from memory, so a UI thread may ask it.
     pub fn rules_page(&self) -> RulesPage {
-        convert::page(self.app.rules_page())
+        let view = self.app.rules_page();
+        let remedy = self.rules_remedy(&view);
+        convert::page(view, remedy)
     }
 
     /// The rule editor while one is open, else `None` (pulled after `Surface::Rules`). Read from

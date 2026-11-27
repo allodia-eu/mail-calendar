@@ -6,10 +6,10 @@ use mailcal_viewmodel::rules as vm;
 
 use super::{
     records::{
-        RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleFolder,
-        RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleRow, RuleSummary,
-        RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState, RulesOffer,
-        RulesOutcome, RulesPage, RulesResult,
+        RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleElsewhere,
+        RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleRow,
+        RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState,
+        RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
     },
     records_editor::{RuleActionRow, RuleConditionRow, RuleEditor, RuleValue, RuleValueRefusal},
 };
@@ -22,10 +22,9 @@ fn control(enabled: bool, running: bool) -> ControlState {
     }
 }
 
-/// The page for `view`.
-pub(super) fn page(view: vm::RulesView) -> RulesPage {
-    let writing = matches!(view.work, Some(vm::RulesWork::Writing { .. }));
-    let held = view.work.is_some() || view.editor_open;
+/// The page for `view`; `remedy` is what a client offers beside a failed read.
+pub(super) fn page(view: vm::RulesView, remedy: Option<RulesRemedy>) -> RulesPage {
+    let held = view.held;
     let runs = |change: vm::RulesChangeKind, id: &str| {
         matches!(&view.work, Some(vm::RulesWork::Writing { change: c, rule: Some(rule) })
             if *c == change && rule == id)
@@ -44,7 +43,7 @@ pub(super) fn page(view: vm::RulesView) -> RulesPage {
             })
             .collect(),
         selected: view.selected,
-        picker: control(!writing && !view.editor_open, false),
+        picker: control(!view.picker_held, false),
         state: view.state.into(),
         rules: view
             .rules
@@ -83,6 +82,7 @@ pub(super) fn page(view: vm::RulesView) -> RulesPage {
         inactive: view.inactive,
         add: offered(view.can_add, false, true),
         refresh: control(!held, matches!(view.work, Some(vm::RulesWork::Reading))),
+        remedy,
         outcome: view.outcome.map(Into::into),
         editor_open: view.editor_open,
     }
@@ -106,8 +106,10 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
             .into_iter()
             .map(|row| RuleActionRow {
                 kind: row.kind.into(),
+                takes_folder: row.takes_folder,
                 folder: row.folder,
                 needs_folder: row.needs_folder,
+                folder_path: row.folder_path,
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
                 can_remove_address: row.can_remove_address,
             })
@@ -122,6 +124,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
         save: control(view.can_save, view.saving),
         cancel: control(!view.saving, false),
         outcome: view.outcome.map(Into::into),
+        read_failure: view.read_failure.map(Into::into),
     }
 }
 
@@ -133,6 +136,7 @@ impl From<vm::RuleConditionRowView> for RuleConditionRow {
             operators: row.operators.into_iter().map(Into::into).collect(),
             header: row.header.map(Into::into),
             values: row.values.into_iter().map(Into::into).collect(),
+            size_kb: row.size_kb,
             can_add_value: row.can_add_value,
             can_remove_value: row.can_remove_value,
         }
@@ -187,6 +191,7 @@ impl From<vm::RulesFailure> for RulesFailure {
 impl From<vm::RulesListState> for RulesListState {
     fn from(state: vm::RulesListState) -> Self {
         match state {
+            vm::RulesListState::NoAccounts => Self::NoAccounts,
             vm::RulesListState::Loading => Self::Loading,
             vm::RulesListState::NotConnected => Self::NotConnected,
             vm::RulesListState::NotOffered => Self::NotOffered,
@@ -263,6 +268,11 @@ both_ways!(
 );
 both_ways!(RuleKept, vm::RuleKept, [Whole, Reduced, Disabled, NotKept]);
 both_ways!(
+    RuleElsewhere,
+    vm::RuleElsewhere,
+    [Untouched, Changed, Removed]
+);
+both_ways!(
     RuleLossReason,
     vm::RuleLossReason,
     [
@@ -298,6 +308,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                     operator: condition.operator.map(Into::into),
                     header: condition.header,
                     values: condition.values,
+                    size_kb: condition.size_kb,
                 })
                 .collect()
         };
@@ -310,6 +321,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                 .into_iter()
                 .map(|action| RuleActionSummary {
                     kind: action.kind.map(Into::into),
+                    takes_folder: action.takes_folder,
                     folder: action.folder.map(Into::into),
                     folder_path: action.folder_path,
                     addresses: action.addresses,
@@ -356,9 +368,9 @@ impl From<vm::RulesOutcome> for RulesOutcome {
                         })
                         .collect(),
                 },
-                vm::RulesResult::ChangedElsewhere { edited_gone } => {
-                    RulesResult::ChangedElsewhere { edited_gone }
-                }
+                vm::RulesResult::ChangedElsewhere { edited } => RulesResult::ChangedElsewhere {
+                    edited: edited.into(),
+                },
                 vm::RulesResult::MayHaveSaved => RulesResult::MayHaveSaved,
                 vm::RulesResult::Refused { failure } => RulesResult::Refused {
                     failure: failure.into(),

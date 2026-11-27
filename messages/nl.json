@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Regels",
 	"settings_category_rules_summary": "E-mail sorteren en markeren bij binnenkomst",
 	"rules_account": "Account",
-	"rules_offer_not_offered": "Geen regels",
+	"rules_offer_not_offered": "Regels niet beschikbaar",
 	"rules_offer_not_connected": "Niet verbonden",
 	"rules_offer_not_known_yet": "Nog niet gecontroleerd",
 	"rules_loading": "Regels lezen…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "De server staat dit account niet toe de regels hier te wijzigen.",
 	"rules_failure_storage_full": "Het account heeft geen ruimte meer voor de regels.",
 	"rules_failure_not_accepted": "De server accepteerde de regels niet zoals geschreven.",
-	"rules_failure_failed": "Het verzoek is niet gelukt."
+	"rules_failure_failed": "Het verzoek is niet gelukt.",
+	"rules_no_accounts": "Geen enkel account wordt voor e-mail gebruikt, dus er zijn geen regels om te tonen.",
+	"rules_elsewhere_changed": "Deze regel is ook elders gewijzigd. Opslaan vervangt hem door deze versie.",
+	"rules_editor_read_failed": "De regels konden niet opnieuw worden gelezen. Deze editor houdt wat hij het laatst las, en Opslaan probeert het opnieuw.",
+	"rules_sign_in_again": "Opnieuw aanmelden",
+	"rules_sign_in_again_hint": "Meld je opnieuw aan en sta deze app toe de filters van dit account te lezen en te wijzigen."
 }

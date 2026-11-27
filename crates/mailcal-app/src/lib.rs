@@ -188,8 +188,9 @@ pub use use_problems::{ServerChange, UseProblem, UseProblems};
 use view_settings::load_view_mode;
 pub use zones::available_time_zones;
 
-/// The app runtime: owns one [`Engine`] shared across every configured [`Account`], holds the
-/// surface + selection state, and notifies an [`AppObserver`] when a surface changes.
+/// The app runtime: owns one [`Engine`] shared across every configured
+/// [`Account`], holds the surface + selection state, and notifies an [`AppObserver`]
+/// when a surface changes.
 pub struct App<P> {
     engine: Engine,
     /// The configured accounts, each behind an [`Arc`], and an async `RwLock` because
@@ -277,6 +278,7 @@ pub struct App<P> {
     signatures: Mutex<SignatureState>,
     /// The writing assistant's stores, ports and work ([`ai`]), boxed so futures stay small.
     ai: Box<ai::AiState<P>>,
+    /// Settings → Rules: each account's rules as read, the editor, and the work queued on them.
     rules: Box<Mutex<rules::RulesState>>,
     /// The persisted local-MCP (AI assistant access) decisions: whether the server is on, which
     /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]; the
@@ -353,7 +355,8 @@ pub struct App<P> {
     /// moved while the read was in flight: so a slow pre-sync load can't land after the
     /// post-sync invalidation and resurrect stale rows.
     row_cache_generation: AtomicU64,
-    /// Each account's INBOX provider key, cached after folder discovery for unified-inbox splices.
+    /// Per-account INBOX provider key, cached after folder discovery for live unified-inbox
+    /// splices.
     inbox_keys: Mutex<HashMap<String, String>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
@@ -403,13 +406,6 @@ pub struct App<P> {
     /// and surfaces via [`Surface::Connectivity`] as a "your sign-in expired; reconnect" prompt.
     signin_expired_accounts: Mutex<BTreeSet<String>>,
     observer: Arc<dyn AppObserver>,
-}
-
-impl<P> core::fmt::Debug for App<P> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        // The engine and providers may hold sensitive handles; show nothing of them.
-        f.debug_struct("App").finish_non_exhaustive()
-    }
 }
 
 #[cfg(test)]

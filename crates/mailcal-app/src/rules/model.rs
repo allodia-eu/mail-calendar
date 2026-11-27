@@ -19,7 +19,7 @@ use mailcal_viewmodel::rules::{
 };
 
 use super::{
-    draft::{ActionRow, ConditionRow, Draft, kilobytes},
+    draft::{ActionRow, ConditionRow, Draft, ReadName, kilobytes},
     folders,
 };
 
@@ -167,6 +167,7 @@ pub(super) fn draft_of(
             .as_ref()
             .map(|name| name.as_str().to_owned())
             .unwrap_or_default(),
+        read_name: ReadName::AsRead(rule.name.clone()),
         enabled: rule.enabled,
         stop: typed.stop,
         match_any: typed.when.mode == MatchMode::Any,
@@ -195,6 +196,7 @@ pub(super) fn summary_of(
             .iter()
             .map(|condition| match condition_row(condition) {
                 Some(row) => RuleConditionSummary {
+                    size_kb: size_kb(&row),
                     kind: Some(row.kind),
                     operator: row.kind.is_text().then_some(row.operator),
                     header: (row.kind == Kind::Header).then_some(row.header),
@@ -205,6 +207,7 @@ pub(super) fn summary_of(
                     operator: None,
                     header: None,
                     values: Vec::new(),
+                    size_kb: None,
                 },
             })
             .collect()
@@ -234,6 +237,7 @@ pub(super) fn summary_of(
                     };
                     RuleActionSummary {
                         kind: Some(row.kind),
+                        takes_folder: row.kind.names_folder(),
                         folder,
                         folder_path,
                         addresses: row.addresses,
@@ -241,6 +245,7 @@ pub(super) fn summary_of(
                 }
                 None => RuleActionSummary {
                     kind: None,
+                    takes_folder: false,
                     folder: None,
                     folder_path: None,
                     addresses: Vec::new(),
@@ -368,9 +373,17 @@ pub(super) fn rule_of(
         .map(|row| action_of(row, folders, vocabulary))
         .collect::<Option<Vec<_>>>()?;
     let mut rule = MailRule::typed(when, actions);
-    let name = draft.name.trim();
-    if !name.is_empty() && vocabulary.support(RuleFeature::Name).is_some() {
-        rule = rule.named(RuleName::new(name).ok()?);
+    let name = if let ReadName::AsRead(read) = &draft.read_name {
+        read.clone()
+    } else {
+        let name = draft.name.trim();
+        (!name.is_empty() && vocabulary.support(RuleFeature::Name).is_some())
+            .then(|| RuleName::new(name))
+            .transpose()
+            .ok()?
+    };
+    if let Some(name) = name {
+        rule = rule.named(name);
     }
     if !draft.enabled {
         rule = rule.disabled();
@@ -385,4 +398,12 @@ pub(super) fn rule_of(
 /// changed elsewhere. Where each was read from is no part of what it says.
 pub(super) fn same_rule(a: &MailRule, b: &MailRule) -> bool {
     a.name == b.name && a.enabled == b.enabled && a.body == b.body
+}
+
+/// A size row's KB as a number, where its value reads as one.
+pub(super) fn size_kb(row: &ConditionRow) -> Option<u64> {
+    row.kind
+        .is_size()
+        .then(|| kilobytes(row.values.first()?))
+        .flatten()
 }

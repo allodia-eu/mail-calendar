@@ -9,16 +9,16 @@ use mailcal_viewmodel::rules::{
 };
 
 use super::{
-    super::{RuleConditionList, RuleEditorChange},
-    RulesIntent, act, fixture, id, rule,
+    super::{RuleConditionList, RuleEditorChange, model::same_rule},
+    RulesIntent, act, fixture, id, origin, rule,
 };
 use crate::tests_fakes::{FakeRules, sieve_vocabulary};
 
-fn change(change: RuleEditorChange) -> RulesIntent {
+pub(super) fn change(change: RuleEditorChange) -> RulesIntent {
     RulesIntent::Change(change)
 }
 
-fn set_value(row: usize, text: &str) -> RulesIntent {
+pub(super) fn set_value(row: usize, text: &str) -> RulesIntent {
     change(RuleEditorChange::SetValue {
         list: RuleConditionList::Conditions,
         row,
@@ -70,7 +70,8 @@ async fn a_new_rule_starts_with_one_condition_and_one_action_and_is_added_last()
     );
     let written = &rules.held().writes[0];
     assert_eq!(written.len(), 2);
-    assert_eq!(written[0], rule("news"), "the others as read");
+    assert!(same_rule(&written[0], &rule("news")), "the others as read");
+    assert_eq!(written[0].origin, origin(1, 0));
     assert_eq!(written[1].name.as_ref().unwrap().as_str(), "Invoices");
     let page = app.rules_page();
     assert_eq!(page.rules.len(), 2);
@@ -224,7 +225,9 @@ async fn a_rule_the_account_would_not_keep_whole_holds_save_and_says_which_part(
 
 #[tokio::test]
 async fn an_edit_is_written_in_place_and_an_untouched_rule_exactly_as_read() {
-    let rules = FakeRules::new(vec![rule("news"), rule("bank")], sieve_vocabulary());
+    // A name with spaces around it, as another app may write one.
+    let spam = rule("spam").named(engine_core::rules::RuleName::new(" Spam ").unwrap());
+    let rules = FakeRules::new(vec![rule("news"), spam.clone()], sieve_vocabulary());
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;
 
@@ -237,10 +240,15 @@ async fn an_edit_is_written_in_place_and_an_untouched_rule_exactly_as_read() {
     .await;
     let editor = app.rule_editor().unwrap();
     assert!(!editor.is_new);
-    assert_eq!(editor.name.as_deref(), Some("bank"));
-    assert_eq!(editor.conditions[0].values[0].text, "bank");
+    assert_eq!(editor.name.as_deref(), Some(" Spam "));
+    assert_eq!(editor.conditions[0].values[0].text, "spam");
     act(&app, RulesIntent::Save).await;
-    assert_eq!(rules.held().writes[0][1], rule("bank"));
+    let untouched = rules.held().writes[0][1].clone();
+    assert!(
+        same_rule(&untouched, &spam),
+        "written back exactly, its name too"
+    );
+    assert_eq!(untouched.origin, origin(1, 1), "and where it was read from");
 
     act(
         &app,
@@ -249,82 +257,55 @@ async fn an_edit_is_written_in_place_and_an_untouched_rule_exactly_as_read() {
         },
     )
     .await;
-    act(&app, set_value(0, "bank statement")).await;
+    act(&app, set_value(0, "spam offers")).await;
     act(&app, RulesIntent::Save).await;
-    let written = &rules.held().writes[1];
+    let written = rules.held().writes[1].clone();
     assert_eq!(written.len(), 2);
-    assert_eq!(written[0], rule("news"));
-    assert_ne!(written[1], rule("bank"));
+    assert!(same_rule(&written[0], &rule("news")));
+    assert_eq!(written[0].origin, origin(2, 0));
+    assert!(!same_rule(&written[1], &spam));
     assert_eq!(
-        app.rules_page().rules[1]
-            .summary
-            .as_ref()
-            .unwrap()
-            .conditions[0]
-            .values,
-        ["bank statement"]
+        written[1].origin,
+        origin(2, 1),
+        "the edited rule keeps its place"
     );
+    let page = app.rules_page();
+    let summary = page.rules[1].summary.as_ref().unwrap();
+    assert_eq!(summary.conditions[0].values, ["spam offers"]);
 }
 
 #[tokio::test]
-async fn rules_changed_elsewhere_keep_the_editor_and_find_its_rule_again() {
-    let rules = FakeRules::new(vec![rule("news"), rule("bank")], sieve_vocabulary());
+async fn an_untouched_folder_action_on_a_folder_not_listed_shows_its_path_and_stays_savable() {
+    let path = engine_core::rules::MailboxPath::new("Lists/Rust").unwrap();
+    let filing = rule("rust").named(engine_core::rules::RuleName::new("rust").unwrap());
+    let filing = engine_core::rules::MailRule::typed(
+        engine_core::rules::Match::default(),
+        vec![engine_core::rules::Action::FileInto {
+            mailbox: engine_core::rules::RuleMailbox::Path(path),
+            copy: false,
+        }],
+    )
+    .named(filing.name.unwrap());
+    let rules = FakeRules::new(vec![filing], sieve_vocabulary());
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;
+
     act(
         &app,
         RulesIntent::Edit {
-            rule: id(&app.rules_page(), 1),
+            rule: id(&app.rules_page(), 0),
         },
     )
     .await;
-    act(&app, set_value(0, "bank statement")).await;
-    rules.changed_elsewhere(vec![rule("new"), rule("news"), rule("bank")]);
-
-    act(&app, RulesIntent::Save).await;
-
-    assert_eq!(rules.held().writes.len(), 0, "nothing written");
-    let editor = app.rule_editor().expect("stays open");
-    assert!(!editor.is_new);
-    assert_eq!(
-        editor.conditions[0].values[0].text, "bank statement",
-        "the draft stays"
-    );
-    let changed = RulesResult::ChangedElsewhere { edited_gone: false };
-    assert_eq!(editor.outcome.unwrap().result, changed);
-    assert_eq!(app.rules_page().rules.len(), 3, "read again");
-
-    act(&app, RulesIntent::Save).await;
-    let written = &rules.held().writes[0];
-    assert_eq!(written.len(), 3);
-    assert_eq!(written[2].name.as_ref().unwrap().as_str(), "bank");
-    assert_ne!(written[2], rule("bank"));
-}
-
-#[tokio::test]
-async fn a_rule_gone_elsewhere_is_saved_as_new_and_the_outcome_says_so() {
-    let rules = FakeRules::new(vec![rule("news"), rule("bank")], sieve_vocabulary());
-    let (app, _) = fixture(&rules);
-    act(&app, RulesIntent::Opened).await;
-    act(
-        &app,
-        RulesIntent::Edit {
-            rule: id(&app.rules_page(), 1),
-        },
-    )
-    .await;
-    rules.changed_elsewhere(vec![rule("news")]);
-
-    act(&app, RulesIntent::Save).await;
 
     let editor = app.rule_editor().unwrap();
-    assert!(editor.is_new);
-    assert_eq!(
-        editor.outcome.unwrap().result,
-        RulesResult::ChangedElsewhere { edited_gone: true }
-    );
-    act(&app, RulesIntent::Save).await;
-    assert_eq!(rules.held().writes[0], [rule("news"), rule("bank")]);
+    let row = &editor.actions[0];
+    assert_eq!(row.kind, RuleActionKind::MoveToFolder);
+    assert_eq!(row.folder, None);
+    assert_eq!(row.folder_path.as_deref(), Some("Lists/Rust"));
+    assert!(row.takes_folder);
+    assert!(!row.needs_folder);
+    assert!(editor.can_save);
 }
 
 #[tokio::test]

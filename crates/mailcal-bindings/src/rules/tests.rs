@@ -59,6 +59,8 @@ fn view(work: Option<vm::RulesWork>, editor_open: bool) -> vm::RulesView {
         rules: vec![row("1.0", true, false), row("1.1", false, true)],
         inactive: false,
         can_add: true,
+        held: work.is_some() || editor_open,
+        picker_held: matches!(work, Some(vm::RulesWork::Writing { .. })) || editor_open,
         work,
         outcome: None,
         editor_open,
@@ -67,7 +69,7 @@ fn view(work: Option<vm::RulesWork>, editor_open: bool) -> vm::RulesView {
 
 #[test]
 fn every_control_is_free_while_nothing_runs_and_the_ends_cannot_move_past_themselves() {
-    let page = page(view(None, false));
+    let page = page(view(None, false), None);
     let first = &page.rules[0];
     assert_eq!(first.toggle, Some(FREE));
     assert_eq!(first.edit, Some(FREE));
@@ -85,7 +87,7 @@ fn while_a_change_is_written_every_control_is_held_and_its_own_runs() {
         change: vm::RulesChangeKind::Delete,
         rule: Some("1.1".to_owned()),
     };
-    let page = page(view(Some(work), false));
+    let page = page(view(Some(work), false), None);
     assert_eq!(page.rules[1].delete, Some(RUNNING));
     assert_eq!(page.rules[0].delete, Some(HELD));
     assert_eq!(page.rules[1].toggle, Some(HELD));
@@ -96,7 +98,7 @@ fn while_a_change_is_written_every_control_is_held_and_its_own_runs() {
 
 #[test]
 fn a_read_runs_the_refresh_and_leaves_the_picker_free() {
-    let page = page(view(Some(vm::RulesWork::Reading), false));
+    let page = page(view(Some(vm::RulesWork::Reading), false), None);
     assert_eq!(page.refresh, RUNNING);
     assert_eq!(page.picker, FREE);
     assert_eq!(page.rules[0].edit, Some(HELD));
@@ -108,7 +110,7 @@ fn the_open_editor_holds_the_page_and_a_rule_offers_only_its_own_controls() {
     view.rules[0].can_toggle = false;
     view.rules[0].can_edit = false;
     view.rules[1].can_reorder = false;
-    let page = page(view);
+    let page = page(view, None);
     assert_eq!(page.rules[0].toggle, None);
     assert_eq!(page.rules[0].edit, None);
     assert_eq!(page.rules[0].delete, Some(HELD));
@@ -135,6 +137,7 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
                 text: String::new(),
                 refusal: Some(vm::RuleValueRefusal::Empty),
             }],
+            size_kb: None,
             can_add_value: true,
             can_remove_value: false,
         }],
@@ -148,6 +151,7 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
         no_action: true,
         can_save: false,
         saving: false,
+        read_failure: None,
         outcome: None,
     };
     let idle = editor(open.clone());
@@ -202,6 +206,6 @@ fn a_host_reaches_the_page_and_its_opening_signals_it() {
     let page = app.rules_page();
     assert_eq!(page.accounts, []);
     assert_eq!(page.selected, None);
-    assert_eq!(page.state, RulesListState::Loading);
+    assert_eq!(page.state, RulesListState::NoAccounts);
     assert_eq!(app.rule_editor(), None);
 }

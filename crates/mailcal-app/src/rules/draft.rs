@@ -3,7 +3,7 @@
 //! the part it was read as until it is changed, so an untouched row is written back exactly.
 
 use engine_api::CalendarAddress;
-use engine_core::rules::{Action, Condition};
+use engine_core::rules::{Action, Condition, RuleName};
 use mailcal_viewmodel::rules::{
     RuleActionKind, RuleConditionKind, RuleTextOperator, RuleValueRefusal,
 };
@@ -63,12 +63,25 @@ impl ActionRow {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Draft {
     pub(super) name: String,
+    /// Whether the name is still the one read, which is written back exactly, spaces and all, so
+    /// an untouched rule is copied rather than written anew.
+    pub(super) read_name: ReadName,
     pub(super) enabled: bool,
     pub(super) stop: bool,
     pub(super) match_any: bool,
     pub(super) conditions: Vec<ConditionRow>,
     pub(super) exceptions: Vec<ConditionRow>,
     pub(super) actions: Vec<ActionRow>,
+}
+
+/// Where the name a save writes comes from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) enum ReadName {
+    /// The name as read, none included, while the person has not changed it.
+    AsRead(Option<RuleName>),
+    /// What was typed: a new rule's, or one the person changed.
+    #[default]
+    Typed,
 }
 
 /// What a new row starts as: the first kind the account offers, and its first operator.
@@ -84,7 +97,10 @@ impl Draft {
     /// Applies `change`; a change naming a row or a value that is not there does nothing.
     pub(super) fn apply(&mut self, change: RuleEditorChange, defaults: &Defaults) {
         match change {
-            RuleEditorChange::SetName { name } => self.name = name,
+            RuleEditorChange::SetName { name } => {
+                self.name = name;
+                self.read_name = ReadName::Typed;
+            }
             RuleEditorChange::SetEnabled { enabled } => self.enabled = enabled,
             RuleEditorChange::SetStop { stop } => self.stop = stop,
             RuleEditorChange::SetMatchAny { match_any } => self.match_any = match_any,

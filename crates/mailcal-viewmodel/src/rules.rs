@@ -49,7 +49,9 @@ pub enum RulesFailure {
 /// What the page shows for the selected account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RulesListState {
-    /// Being read for the first time.
+    /// No account is used for mail, so there is nothing to show rules of.
+    NoAccounts,
+    /// Being read for the first time, or the account not connected yet.
     Loading,
     /// Its mailbox is not connected.
     NotConnected,
@@ -218,6 +220,8 @@ pub struct RuleConditionSummary {
     pub header: Option<String>,
     /// Its values, any of which matches: text, or for a size its KB.
     pub values: Vec<String>,
+    /// For a size kind, its KB as a number.
+    pub size_kb: Option<u64>,
 }
 
 /// One action of a rule as a list row summarises it.
@@ -225,6 +229,8 @@ pub struct RuleConditionSummary {
 pub struct RuleActionSummary {
     /// Its kind; `None` for a part this app cannot show.
     pub kind: Option<RuleActionKind>,
+    /// Whether it files into a folder, so `folder` or `folder_path` names it.
+    pub takes_folder: bool,
     /// The folder it files into, where the account lists it.
     pub folder: Option<RuleFolder>,
     /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, where
@@ -389,10 +395,10 @@ pub enum RulesResult {
         not_kept: Vec<RuleReceiptRow>,
     },
     /// The rules changed elsewhere since they were read, so nothing was written; they were read
-    /// again. `edited_gone` says the rule being edited is no longer there, so Save adds it as new.
+    /// again. `edited` says what became of the rule being edited.
     ChangedElsewhere {
-        /// Whether the edited rule is gone.
-        edited_gone: bool,
+        /// What became of the edited rule.
+        edited: RuleElsewhere,
     },
     /// The request went out and no answer came: it may have been written. The rules were read
     /// again.
@@ -402,6 +408,17 @@ pub enum RulesResult {
         /// Why.
         failure: RulesFailure,
     },
+}
+
+/// What became of the rule being edited when the rules changed elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleElsewhere {
+    /// It is there as it was read, or no rule was being edited: Save writes the edit.
+    Untouched,
+    /// It was changed elsewhere and found again: Save replaces it with the version being edited.
+    Changed,
+    /// It was removed elsewhere: Save adds it as a new rule.
+    Removed,
 }
 
 /// The last change and what it came to.
@@ -432,6 +449,10 @@ pub enum RulesWork {
 
 /// Settings → Rules, as the core holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts the page draws, each on its own"
+)]
 pub struct RulesView {
     /// Every account used for mail, in the account order.
     pub accounts: Vec<RulesAccountRow>,
@@ -447,6 +468,11 @@ pub struct RulesView {
     pub can_add: bool,
     /// What runs.
     pub work: Option<RulesWork>,
+    /// Whether the rows, New and Refresh are held: work runs, waits, or the editor is open. The
+    /// core refuses what they would send meanwhile.
+    pub held: bool,
+    /// Whether the account picker is held: a change is written or waits, or the editor is open.
+    pub picker_held: bool,
     /// What the last change came to, until the next starts.
     pub outcome: Option<RulesOutcome>,
     /// Whether the editor is open.

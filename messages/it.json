@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Regole",
 	"settings_category_rules_summary": "Ordinare e contrassegnare la posta all’arrivo",
 	"rules_account": "Account",
-	"rules_offer_not_offered": "Nessuna regola",
+	"rules_offer_not_offered": "Regole non disponibili",
 	"rules_offer_not_connected": "Non connesso",
 	"rules_offer_not_known_yet": "Non ancora verificato",
 	"rules_loading": "Lettura delle regole…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "Il server non consente a questo account di modificare le sue regole qui.",
 	"rules_failure_storage_full": "L’account non ha più spazio per le regole.",
 	"rules_failure_not_accepted": "Il server non ha accettato le regole come scritte.",
-	"rules_failure_failed": "La richiesta non è andata a buon fine."
+	"rules_failure_failed": "La richiesta non è andata a buon fine.",
+	"rules_no_accounts": "Nessun account è usato per la posta, quindi non ci sono regole da mostrare.",
+	"rules_elsewhere_changed": "Anche questa regola è stata modificata altrove. Salvando viene sostituita da questa versione.",
+	"rules_editor_read_failed": "Non è stato possibile rileggere le regole. Questo editor conserva quanto letto per ultimo, e Salva riprova.",
+	"rules_sign_in_again": "Accedi di nuovo",
+	"rules_sign_in_again_hint": "Accedi di nuovo e consenti a questa app di leggere e modificare i filtri di questo account."
 }

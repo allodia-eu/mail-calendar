@@ -5,7 +5,10 @@
 //! **Privacy.** Rule names, values, addresses and folders are mail content. Nothing here logs
 //! them, nor an account's id, which holds its address (`docs/logging.md`).
 
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+};
 
 use engine_api::{AccountId, Provider};
 use engine_core::{
@@ -22,8 +25,10 @@ mod folders;
 mod intent;
 mod model;
 mod offer;
+mod refind;
 mod view;
 mod work;
+mod write;
 
 pub use intent::{RuleConditionList, RuleEditorChange, RulesIntent};
 
@@ -68,6 +73,8 @@ struct Listed {
 /// What reading an account's rules came to.
 #[derive(Debug, Clone)]
 enum Listing {
+    /// The account has not been dialled yet.
+    NotKnownYet,
     NotConnected,
     NotOffered,
     Failed(RulesFailure),
@@ -88,6 +95,9 @@ enum Change {
 enum Job {
     /// Asks every account whether it offers rules, then reads the selected account's.
     Survey,
+    /// Asks one account again, after it connected or what it is used for changed, and reads its
+    /// rules when it is the one shown.
+    Recheck(AccountId),
     Read(AccountId),
     Write {
         account: AccountId,
@@ -101,14 +111,25 @@ enum Job {
 #[derive(Debug, Clone)]
 struct Editor {
     account: AccountId,
-    /// The listing it was opened on, or last found its rule in.
-    listing: u64,
-    /// The rule's position in that listing; `None` for a new rule.
+    /// The listing the editor works on: the one it opened on, or the one it last found its rule
+    /// in. Kept while a later read fails, so the editor keeps its kinds and folders.
+    base: Box<Listed>,
+    /// The rule's position in `base`; `None` for a new rule.
     editing: Option<usize>,
-    /// The rule as read, which finds it again in a later listing.
+    /// The rule as `base` holds it, which finds it again in a later listing.
     original: Option<MailRule>,
     draft: draft::Draft,
     outcome: Option<RulesOutcome>,
+}
+
+/// What starts [`App::run_rules`] off the caller's thread, for work the core queues itself.
+#[derive(Clone)]
+struct Runner(Arc<dyn Fn() + Send + Sync>);
+
+impl core::fmt::Debug for Runner {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Runner")
+    }
 }
 
 /// Settings → Rules, as the app holds it.
@@ -123,6 +144,9 @@ pub(crate) struct RulesState {
     running: Option<Job>,
     /// Whether a run is draining the jobs; a job queued meanwhile is run by it.
     draining: bool,
+    /// Whether the page has opened, so an account that connects later is asked too.
+    opened: bool,
+    runner: Option<Runner>,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
 }
@@ -137,15 +161,27 @@ impl RulesState {
         !std::mem::replace(&mut self.draining, true)
     }
 
-    /// Whether a change is being written or waits to be.
-    fn writing(&self) -> bool {
-        self.running
-            .iter()
-            .chain(&self.jobs)
-            .any(|job| matches!(job, Job::Write { .. }))
+    fn work(&self) -> impl Iterator<Item = &Job> {
+        self.running.iter().chain(&self.jobs)
     }
 
-    /// The selected account's rules, where they are listed.
+    /// Whether a change is being written or waits to be: the editor's fields are held.
+    fn writing(&self) -> bool {
+        self.work().any(|job| matches!(job, Job::Write { .. }))
+    }
+
+    /// Whether the rows, New and Refresh are held: any work runs or waits, or the editor is
+    /// open. What the page draws as held and what the core refuses are this one answer.
+    fn held(&self) -> bool {
+        self.running.is_some() || !self.jobs.is_empty() || self.editor.is_some()
+    }
+
+    /// Whether the account picker is held: a change is written or waits, or the editor is open.
+    fn picker_held(&self) -> bool {
+        self.writing() || self.editor.is_some()
+    }
+
+    /// `account`'s rules, where they are listed.
     fn listed(&self, account: &AccountId) -> Option<&Listed> {
         match self.lists.get(account)? {
             Listing::Listed(listed) => Some(listed),
@@ -162,15 +198,20 @@ impl RulesState {
             .then_some((account, listed, id.index))
     }
 
-    fn record(&mut self, change: RulesChangeKind, result: RulesResult) -> RulesOutcome {
+    /// Records what a change came to on the page, and for a save on the open editor too.
+    fn record(&mut self, change: RulesChangeKind, result: RulesResult) {
         self.outcome_serial += 1;
         let outcome = RulesOutcome {
             serial: self.outcome_serial,
             change,
             result,
         };
-        self.outcome = Some(outcome.clone());
-        outcome
+        if change == RulesChangeKind::Save
+            && let Some(editor) = self.editor.as_mut()
+        {
+            editor.outcome = Some(outcome.clone());
+        }
+        self.outcome = Some(outcome);
     }
 }
 
@@ -186,6 +227,33 @@ impl<P: Provider> App<P> {
         let start = self.apply_rules_intent(intent);
         self.observer.surface_changed(Surface::Rules);
         start
+    }
+
+    /// Gives the core what starts [`App::run_rules`] off the caller's thread, for the work it
+    /// queues itself: asking an account that connected while the page is open.
+    pub fn set_rules_runner(&self, runner: impl Fn() + Send + Sync + 'static) {
+        self.rules_state().runner = Some(Runner(Arc::new(runner)));
+    }
+
+    /// `account` connected, or what it is used for changed: once the page has opened, it is
+    /// asked again whether it offers rules, and read again when it is the one shown.
+    pub(crate) fn rules_account_changed(&self, account: &AccountId) {
+        let (start, runner) = {
+            let mut state = self.rules_state();
+            if !state.opened {
+                return;
+            }
+            let start = state.queue(Job::Recheck(account.clone()));
+            if start && state.runner.is_none() {
+                // Nothing would run it: it waits for the next intent's run.
+                state.draining = false;
+            }
+            (start, state.runner.clone())
+        };
+        self.observer.surface_changed(Surface::Rules);
+        if start && let Some(Runner(run)) = runner {
+            run();
+        }
     }
 
     /// Forgets what was read for `account`, which is gone.

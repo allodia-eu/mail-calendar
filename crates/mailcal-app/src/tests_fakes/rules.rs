@@ -9,8 +9,8 @@ use std::{
 use engine_api::AccountId;
 use engine_core::{
     rules::{
-        Loss, MailRule, PlanMode, RuleFeature, RuleSet, RuleVocabulary, RulesActivation,
-        RulesReceipt, plan_rules,
+        Loss, MailRule, PlanMode, RuleFeature, RuleOrigin, RuleSet, RuleVocabulary,
+        RulesActivation, RulesReceipt, plan_rules,
     },
     version::RuleSetVersion,
 };
@@ -136,7 +136,18 @@ impl MailRules for FakeRules {
         if let Some(err) = held.read_failures.pop_front() {
             return Err(err);
         }
-        Ok(RuleSet::new(held.rules.clone())
+        // Each rule read says where in this version of the script it is, as a Sieve reader's does.
+        let script = held.version;
+        let rules = held
+            .rules
+            .iter()
+            .enumerate()
+            .map(|(index, rule)| {
+                rule.clone()
+                    .with_origin(RuleOrigin::ScriptSegment { script, index })
+            })
+            .collect();
+        Ok(RuleSet::new(rules)
             .with_version(version(&held))
             .with_activation(held.activation))
     }

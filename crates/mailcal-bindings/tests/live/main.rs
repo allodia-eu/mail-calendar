@@ -16,6 +16,7 @@ mod live_calendar_split;
 mod live_imap_oauth;
 mod live_jmap_oauth;
 mod live_link_suggestions;
+mod live_mail_rules;
 mod live_nextcloud_sign_in;
 mod live_oauth;
 mod live_older_sent;

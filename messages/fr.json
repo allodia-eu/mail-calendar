@@ -1470,7 +1470,7 @@
 	"settings_category_rules": "Règles",
 	"settings_category_rules_summary": "Trier et marquer le courrier à son arrivée",
 	"rules_account": "Compte",
-	"rules_offer_not_offered": "Aucune règle",
+	"rules_offer_not_offered": "Règles non disponibles",
 	"rules_offer_not_connected": "Non connecté",
 	"rules_offer_not_known_yet": "Pas encore vérifié",
 	"rules_loading": "Lecture des règles…",
@@ -1596,5 +1596,10 @@
 	"rules_failure_not_permitted": "Le serveur n’autorise pas ce compte à modifier ses règles ici.",
 	"rules_failure_storage_full": "Le compte n’a plus de place pour les règles.",
 	"rules_failure_not_accepted": "Le serveur n’a pas accepté les règles telles qu’écrites.",
-	"rules_failure_failed": "La demande n’a pas abouti."
+	"rules_failure_failed": "La demande n’a pas abouti.",
+	"rules_no_accounts": "Aucun compte n’est utilisé pour le courrier, il n’y a donc aucune règle à afficher.",
+	"rules_elsewhere_changed": "Cette règle a aussi été modifiée ailleurs. L’enregistrement la remplace par cette version.",
+	"rules_editor_read_failed": "Les règles n’ont pas pu être relues. Cet éditeur garde ce qu’il a lu en dernier, et Enregistrer réessaie.",
+	"rules_sign_in_again": "Se reconnecter",
+	"rules_sign_in_again_hint": "Reconnectez-vous et autorisez cette application à lire et modifier les filtres de ce compte."
 }
