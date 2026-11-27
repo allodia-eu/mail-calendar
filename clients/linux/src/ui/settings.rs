@@ -153,7 +153,7 @@ struct PageContext {
     /// Where the own endpoint's form and Writing style register themselves.
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
-    rules: calendar_follow::Followers,
+    rules: rules::Shown,
     /// The sidebar's rows, so a page can send the person to another category.
     sidebar: category::Sidebar,
 }
@@ -188,7 +188,7 @@ pub(super) struct SettingsWindow {
     follow: calendar_follow::Followers,
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
-    rules: calendar_follow::Followers,
+    rules: rules::Shown,
 }
 
 impl SettingsWindow {

@@ -26,6 +26,133 @@ pub(crate) fn all() {
     a_field_the_record_leaves_out_is_not_drawn();
     every_field_and_row_control_sends_its_change();
     a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused();
+    the_folder_picker_shows_what_the_row_files_into_and_never_no_folder_for_one();
+    each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_drawn();
+}
+
+/// What the folder picker lists, in order.
+fn folders(body: &gtk::Box, row: usize) -> (Vec<String>, u32) {
+    let dropdown = named::<gtk::DropDown>(body, &format!("rule-a-{row}-folder")).expect("picker");
+    let model = dropdown
+        .model()
+        .and_downcast::<gtk::StringList>()
+        .expect("strings");
+    let listed = (0..model.n_items())
+        .filter_map(|at| model.string(at).map(|text| text.trim().to_owned()))
+        .collect();
+    (listed, dropdown.selected())
+}
+
+fn the_folder_picker_shows_what_the_row_files_into_and_never_no_folder_for_one() {
+    let inbox = l10n::folder_inbox().to_owned();
+    let (body, _, sent, _) = drawn(&editor());
+    assert_eq!(
+        folders(&body, 0),
+        (
+            vec![
+                l10n::rules_choose_folder().to_owned(),
+                inbox.clone(),
+                "Lists".to_owned()
+            ],
+            0
+        ),
+        "none chosen: Choose a folder, first"
+    );
+    named::<gtk::DropDown>(&body, "rule-a-0-folder")
+        .expect("picker")
+        .set_selected(0);
+    assert!(sent.borrow().is_empty(), "the folder it holds is no pick");
+
+    let mut chosen = editor();
+    chosen.actions[0].folder = Some("lists".to_owned());
+    chosen.actions[0].needs_folder = false;
+    let (body, _, sent, _) = drawn(&chosen);
+    assert_eq!(
+        folders(&body, 0),
+        (vec![inbox.clone(), "Lists".to_owned()], 1),
+        "a chosen folder leaves nothing to pick that is no folder"
+    );
+    named::<gtk::DropDown>(&body, "rule-a-0-folder")
+        .expect("picker")
+        .set_selected(0);
+    assert_eq!(
+        *sent.borrow(),
+        [RuleEditorChange::SetFolder {
+            row: 0,
+            folder: "inbox".to_owned()
+        }]
+    );
+
+    let mut read = editor();
+    read.actions[0].needs_folder = false;
+    read.actions[0].folder_path = Some("Old/Lists".to_owned());
+    let (body, ..) = drawn(&read);
+    assert_eq!(
+        folders(&body, 0).0[0],
+        "Old/Lists",
+        "the path the rule names"
+    );
+    read.actions[0].folder_path = None;
+    read.actions[0].folder_role = Some(mailcal_bindings::FolderRole::Archive);
+    let (body, ..) = drawn(&read);
+    assert_eq!(
+        folders(&body, 0).0[0],
+        l10n::folder_archive(),
+        "the role it files by"
+    );
+    read.actions[0].folder_role = None;
+    let (body, ..) = drawn(&read);
+    assert_eq!(folders(&body, 0).0[0], l10n::rules_summary_unknown_folder());
+}
+
+fn each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_drawn() {
+    let (body, ..) = drawn(&editor());
+    let named_as = |name: &str| {
+        named::<gtk::Button>(&body, name)
+            .and_then(|button| button.tooltip_text())
+            .map(|text| text.to_string())
+    };
+    assert_eq!(
+        named_as("rule-c-0-remove-value-1"),
+        Some(l10n::rules_remove_value("2"))
+    );
+    assert_eq!(
+        named_as("rule-c-0-remove"),
+        Some(l10n::rules_remove_condition("1"))
+    );
+    assert_eq!(
+        named_as("rule-e-0-remove"),
+        Some(l10n::rules_remove_exception("1"))
+    );
+    assert_eq!(
+        named_as("rule-a-1-remove"),
+        Some(l10n::rules_remove_action("2"))
+    );
+    assert_eq!(
+        named_as("rule-a-1-remove-address-0"),
+        Some(l10n::rules_remove_address("1"))
+    );
+
+    let mut none = editor();
+    none.add_condition = None;
+    none.add_exception = None;
+    none.add_action = None;
+    none.read_failure = Some(mailcal_bindings::RulesFailure::Unreachable);
+    let (body, ..) = drawn(&none);
+    for absent in ["rule-c-add", "rule-e-add", "rule-a-add"] {
+        assert!(
+            named::<gtk::Widget>(&body, absent).is_none(),
+            "{absent} is not offered"
+        );
+    }
+    assert!(visible(
+        &body,
+        &format!(
+            "{}\n{}",
+            l10n::rules_editor_read_failed(),
+            l10n::rules_failure_unreachable()
+        )
+    ));
 }
 
 type Sent = Rc<RefCell<Vec<RuleEditorChange>>>;
@@ -217,12 +344,9 @@ fn every_field_and_row_control_sends_its_change() {
         ]
     );
 
-    sent.borrow_mut().clear();
-    dropdown("rule-a-0-folder").set_selected(0);
-    assert!(sent.borrow().is_empty(), "Choose a folder picks nothing");
-
     let mut size = editor();
     size.conditions[0].kind = RuleConditionKind::LargerThan;
+    size.conditions[0].in_kb = true;
     let (body, ..) = drawn(&size);
     assert!(
         shown(&body)
@@ -270,7 +394,9 @@ fn a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused() {
     read.outcome = Some(RulesOutcome {
         serial: 2,
         change: RulesChangeKind::Save,
-        result: RulesResult::ChangedElsewhere { edited_gone: true },
+        result: RulesResult::ChangedElsewhere {
+            edited: mailcal_bindings::RuleElsewhere::Removed,
+        },
     });
     value.set_position(3);
     fields.update(&read, &quiet);

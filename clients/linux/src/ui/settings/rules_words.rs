@@ -2,9 +2,10 @@
 //! the catalog (`docs/mail-rules.md`). The core decides what each one is; this file only says it.
 
 use mailcal_bindings::{
-    RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleFolder,
-    RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleSummary, RuleTextOperator,
-    RuleValueRefusal, RulesAccount, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
+    FolderRole, RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary,
+    RuleElsewhere, RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow,
+    RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount, RulesFailure, RulesOffer,
+    RulesOutcome, RulesResult,
 };
 
 use crate::{l10n, ui::folder_names::folder_label};
@@ -81,23 +82,6 @@ pub(super) fn action_kind(kind: RuleActionKind) -> &'static str {
     }
 }
 
-/// Whether an action of `kind` names a folder: its row draws a folder picker, and its summary a
-/// folder.
-pub(super) const fn names_folder(kind: RuleActionKind) -> bool {
-    matches!(
-        kind,
-        RuleActionKind::MoveToFolder | RuleActionKind::CopyToFolder
-    )
-}
-
-/// Whether a condition of `kind` holds a size in KB, which its value is said and entered in.
-pub(super) const fn is_size(kind: RuleConditionKind) -> bool {
-    matches!(
-        kind,
-        RuleConditionKind::LargerThan | RuleConditionKind::SmallerThan
-    )
-}
-
 pub(super) fn refusal(refusal: RuleValueRefusal) -> &'static str {
     match refusal {
         RuleValueRefusal::Empty => l10n::rules_refusal_empty(),
@@ -158,6 +142,26 @@ pub(super) fn folder(folder: &RuleFolder) -> String {
     folder_label(folder.role.as_ref(), &folder.name)
 }
 
+/// A folder a rule files into: the one the account lists, else the path the rule names it by,
+/// else the role it files by, named as that role's folder is, else a folder the account no
+/// longer has.
+pub(super) fn unlisted_or(
+    listed: Option<String>,
+    path: Option<&str>,
+    role: Option<FolderRole>,
+) -> String {
+    listed
+        .or_else(|| path.map(str::to_owned))
+        .or_else(|| role_name(role?))
+        .unwrap_or_else(|| l10n::rules_summary_unknown_folder().to_owned())
+}
+
+/// The app's own word for a role's folder; none for a role it has no word for.
+fn role_name(role: FolderRole) -> Option<String> {
+    let named = folder_label(Some(&role), "");
+    (!named.is_empty()).then_some(named)
+}
+
 /// One condition as a kind with its values, never a sentence: "From contains ada@test.local or
 /// grace@test.local", "Larger than 512 KB".
 pub(super) fn condition(condition: &RuleConditionSummary) -> String {
@@ -167,15 +171,11 @@ pub(super) fn condition(condition: &RuleConditionSummary) -> String {
     let values = condition
         .values
         .iter()
-        .map(|value| {
-            // A size the core states as a whole number of KB, said in the catalog's plural.
-            if is_size(kind)
-                && let Ok(count) = value.parse()
-            {
-                l10n::rules_size_kb(count)
-            } else {
-                value.clone()
+        .map(|value| match condition.size_kb {
+            Some(count) if condition.in_kb => {
+                l10n::rules_size_kb(i64::try_from(count).unwrap_or(i64::MAX))
             }
+            _ => value.clone(),
         })
         .collect::<Vec<_>>()
         .join(&format!(" {} ", l10n::rules_summary_or()));
@@ -196,15 +196,11 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
     let Some(kind) = action.kind else {
         return l10n::rules_summary_unknown_action().to_owned();
     };
-    let named = if names_folder(kind) {
-        Some(action.folder.as_ref().map_or_else(
-            || {
-                action
-                    .folder_path
-                    .clone()
-                    .unwrap_or_else(|| l10n::rules_summary_unknown_folder().to_owned())
-            },
-            folder,
+    let named = if action.takes_folder {
+        Some(unlisted_or(
+            action.folder.as_ref().map(folder),
+            action.folder_path.as_deref(),
+            action.folder_role,
         ))
     } else {
         (!action.addresses.is_empty()).then(|| action.addresses.join(", "))
@@ -280,10 +276,12 @@ pub(super) fn outcome(outcome: &RulesOutcome) -> Vec<String> {
                 .chain(not_kept.iter().flat_map(receipt))
                 .collect()
         }
-        RulesResult::ChangedElsewhere { edited_gone } => {
+        RulesResult::ChangedElsewhere { edited } => {
             let mut lines = vec![l10n::rules_outcome_changed_elsewhere().to_owned()];
-            if *edited_gone {
-                lines.push(l10n::rules_outcome_edited_gone().to_owned());
+            match edited {
+                RuleElsewhere::Untouched => {}
+                RuleElsewhere::Changed => lines.push(l10n::rules_elsewhere_changed().to_owned()),
+                RuleElsewhere::Removed => lines.push(l10n::rules_outcome_edited_gone().to_owned()),
             }
             lines
         }
@@ -293,6 +291,29 @@ pub(super) fn outcome(outcome: &RulesOutcome) -> Vec<String> {
             failure(*why).to_owned(),
         ],
     }
+}
+
+/// The accessible name of the button that removes the row or field at `index` of `part`, counted
+/// from 1.
+pub(super) fn remove(part: Removes, index: usize) -> String {
+    let number = (index + 1).to_string();
+    match part {
+        Removes::Value => l10n::rules_remove_value(&number),
+        Removes::Address => l10n::rules_remove_address(&number),
+        Removes::Condition => l10n::rules_remove_condition(&number),
+        Removes::Exception => l10n::rules_remove_exception(&number),
+        Removes::Action => l10n::rules_remove_action(&number),
+    }
+}
+
+/// What a remove button takes out.
+#[derive(Clone, Copy)]
+pub(super) enum Removes {
+    Value,
+    Address,
+    Condition,
+    Exception,
+    Action,
 }
 
 /// Whether an outcome reports something that did not go as asked, which is drawn as an error.

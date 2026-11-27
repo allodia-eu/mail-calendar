@@ -411,12 +411,6 @@ impl AppModel {
                 if category != Category::Allodia {
                     self.allodia_subscription_input(SubscriptionInput::Left);
                 }
-                // Opening the page asks every account again (`docs/mail-rules.md` rule 4).
-                if category == Category::Rules
-                    && let Some(app) = &self.app
-                {
-                    app.rules_page_opened();
-                }
             }
             AppInput::SetUpOfferedAccount(offer) => {
                 self.set_up_offered_account(*offer, sender.input_sender().clone());

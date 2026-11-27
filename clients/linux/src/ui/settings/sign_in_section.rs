@@ -108,7 +108,7 @@ pub(super) fn draw(
 
 /// Where `browser` waits, with the Cancel that drops it; nothing while it does not wait on the
 /// browser.
-fn waiting_row(
+pub(super) fn waiting_row(
     browser: &BrowserSignIn,
     name: &str,
     sender: &relm4::Sender<AppInput>,

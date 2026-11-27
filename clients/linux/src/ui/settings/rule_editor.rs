@@ -14,7 +14,7 @@ use adw::prelude::*;
 use gtk::glib;
 use mailcal_bindings::{ControlState, RuleEditor, RuleEditorChange, RulesIntent};
 
-use super::{focus_key, redraw, restore_focus, words};
+use super::{focus, redraw, words};
 use crate::{l10n, ui::controls};
 
 #[path = "rule_editor_rows.rs"]
@@ -138,14 +138,14 @@ impl Editor {
 
     /// Draws the form again whole, with the focus back on the control that held it.
     fn draw(self: &Rc<Self>, record: RuleEditor) {
-        let focus = focus_key(&self.window, self.body.upcast_ref());
+        let focused = focus::key(&self.window, self.body.upcast_ref());
         while let Some(child) = self.body.first_child() {
             self.body.remove(&child);
         }
         self.title.set_title(title(&record));
         let change = sender(self.send.clone());
         let fields = rows::draw(&self.body, &record, &change, &self.quiet);
-        restore_focus(self.body.upcast_ref(), focus.as_deref());
+        focus::restore(self.body.upcast_ref(), focused.as_deref());
         self.fields.replace(Some(fields));
         self.drawn.replace(Some(record));
     }
@@ -210,7 +210,7 @@ impl Editor {
 }
 
 /// What decides whether the form is drawn again whole: the record without what is drawn in place
-/// (what was typed, the refusals, the problems, Save, Cancel and the outcome).
+/// (what was typed, the refusals, the problems, Save, Cancel, the outcome and a failed read).
 fn shape(record: &RuleEditor) -> RuleEditor {
     let mut shape = record.clone();
     if let Some(name) = shape.name.as_mut() {
@@ -241,6 +241,7 @@ fn shape(record: &RuleEditor) -> RuleEditor {
     };
     shape.cancel = shape.save;
     shape.outcome = None;
+    shape.read_failure = None;
     shape
 }
 

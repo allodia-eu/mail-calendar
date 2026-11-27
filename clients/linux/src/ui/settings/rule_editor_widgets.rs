@@ -1,5 +1,5 @@
-//! The pieces the rule editor's rows are built from. None draws a `ControlState` of its own: the
-//! whole form is held by the record's `fields`.
+//! The pieces the rule editor's rows are built from. Only a list's "add" draws a `ControlState` of
+//! its own, through the control components; the rest is held with the whole form by `fields`.
 
 use std::{cell::Cell, rc::Rc};
 
@@ -103,10 +103,31 @@ pub(super) fn add_button(
     button
 }
 
-pub(super) fn remove_button(key: &str, change: &Change, sent: RuleEditorChange) -> gtk::Button {
+/// A list's "add", drawn from the core's state for it; nothing where the record offers none.
+pub(super) fn add_control(
+    label: &str,
+    key: &str,
+    state: Option<ControlState>,
+    change: &Change,
+    sent: RuleEditorChange,
+) -> Option<gtk::Button> {
+    let change = change.clone();
+    let button = controls::button(label, state?, false, move || change(sent.clone()));
+    button.add_css_class("flat");
+    button.set_widget_name(key);
+    Some(button)
+}
+
+/// Removes a row or a field, named by what it removes: "Remove value 2".
+pub(super) fn remove_button(
+    key: &str,
+    name: &str,
+    change: &Change,
+    sent: RuleEditorChange,
+) -> gtk::Button {
     let button = gtk::Button::from_icon_name(icons::REMOVE);
-    button.set_tooltip_text(Some(l10n::rules_remove()));
-    button.update_property(&[gtk::accessible::Property::Label(l10n::rules_remove())]);
+    button.set_tooltip_text(Some(name));
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
     button.add_css_class("flat");
     button.set_valign(gtk::Align::Center);
     button.set_widget_name(key);
@@ -115,9 +136,13 @@ pub(super) fn remove_button(key: &str, change: &Change, sent: RuleEditorChange) 
     button
 }
 
-/// The line under a field that says why it is refused, and what sets it.
-pub(super) fn refusal_line() -> (Refusal, gtk::Label) {
+/// The line under `field` that says why it is refused, and what sets it. The field is described
+/// by it, so assistive technology reads the refusal with the field.
+pub(super) fn refusal_line(field: &gtk::Entry) -> (Refusal, gtk::Label) {
     let line = error_line();
+    field.update_relation(&[gtk::accessible::Relation::DescribedBy(&[line
+        .upcast_ref::<gtk::Accessible>(
+    )])]);
     let said = line.clone();
     (
         Box::new(move |refusal| {

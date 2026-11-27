@@ -45,7 +45,7 @@ impl Followers {
     }
 
     /// Brings every part to the core's record, once for each read counted.
-    fn follow(&self, read: u64) {
+    pub(super) fn follow(&self, read: u64) {
         if self.read.replace(read) == read {
             return;
         }
@@ -73,11 +73,5 @@ impl SettingsWindow {
     /// (`Surface::WritingStyle` and `Surface::Settings`).
     pub(in crate::ui) fn follow_writing_style(&self, read: u64) {
         self.writing_style.follow(read);
-    }
-
-    /// Brings Settings → Rules and an editor open on it to the core's records (`Surface::Rules`
-    /// and `Surface::Settings`).
-    pub(in crate::ui) fn follow_rules(&self, read: u64) {
-        self.rules.follow(read);
     }
 }

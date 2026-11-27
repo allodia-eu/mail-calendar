@@ -11,10 +11,10 @@ use mailcal_bindings::{
 use super::{
     Change, ConditionFields, Value,
     widgets::{
-        add_button, error_line, list_row, mode, note_row, picker, position, refusal_line,
-        remove_button, row_column, sends, spacer, text_field,
+        add_button, add_control, error_line, list_row, mode, note_row, picker, position,
+        refusal_line, remove_button, row_column, sends, spacer, text_field,
     },
-    words,
+    words::{self, Removes},
 };
 use crate::l10n;
 
@@ -47,12 +47,15 @@ impl Lists<'_> {
             ),
         };
         let group = crate::ui::settings::group_titled(heading);
-        group.set_header_suffix(Some(&add_button(
-            add,
-            &format!("rule-{tag}-add"),
-            self.change,
-            RuleEditorChange::AddCondition { list },
-        )));
+        let state = match list {
+            RuleConditionList::Conditions => self.record.add_condition,
+            RuleConditionList::Exceptions => self.record.add_exception,
+        };
+        let key = format!("rule-{tag}-add");
+        let sent = RuleEditorChange::AddCondition { list };
+        if let Some(add) = add_control(add, &key, state, self.change, sent) {
+            group.set_header_suffix(Some(&add));
+        }
         if list == RuleConditionList::Conditions {
             if let Some(any) = self.record.match_any {
                 group.add(&mode(any, self.record.fields, self.change));
@@ -153,16 +156,18 @@ impl Lists<'_> {
                 }
             });
             line.append(&entry);
-            let (refusal, said) = refusal_line();
+            let (refusal, said) = refusal_line(&entry);
             header_refusal = Some(said);
-            Value {
-                field: entry.upcast(),
-                refusal,
-            }
+            Value::new(entry, refusal)
         });
         line.append(&spacer());
+        let removes = match list {
+            RuleConditionList::Conditions => Removes::Condition,
+            RuleConditionList::Exceptions => Removes::Exception,
+        };
         line.append(&remove_button(
             &key("remove"),
+            &words::remove(removes, index),
             change,
             RuleEditorChange::RemoveCondition { list, row: at },
         ));
@@ -177,7 +182,7 @@ impl Lists<'_> {
             .map(|(value_index, _)| {
                 let value = u32::try_from(value_index).unwrap_or(u32::MAX);
                 let entry = text_field(l10n::rules_value(), &key(&format!("value-{value_index}")));
-                if words::is_size(row.kind) {
+                if row.in_kb {
                     entry.set_input_purpose(gtk::InputPurpose::Digits);
                 }
                 sends(&entry, change, quiet, move |text| {
@@ -190,12 +195,13 @@ impl Lists<'_> {
                 });
                 let field = gtk::Box::new(gtk::Orientation::Horizontal, 8);
                 field.append(&entry);
-                if words::is_size(row.kind) {
+                if row.in_kb {
                     field.append(&gtk::Label::new(Some(l10n::rules_kilobytes())));
                 }
                 if row.can_remove_value {
                     field.append(&remove_button(
                         &key(&format!("remove-value-{value_index}")),
+                        &words::remove(Removes::Value, value_index),
                         change,
                         RuleEditorChange::RemoveValue {
                             list,
@@ -205,12 +211,9 @@ impl Lists<'_> {
                     ));
                 }
                 column.append(&field);
-                let (refusal, said) = refusal_line();
+                let (refusal, said) = refusal_line(&entry);
                 column.append(&said);
-                Value {
-                    field: entry.upcast(),
-                    refusal,
-                }
+                Value::new(entry, refusal)
             })
             .collect();
         if row.can_add_value {

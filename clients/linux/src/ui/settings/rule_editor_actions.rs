@@ -12,7 +12,7 @@ use super::{
         add_button, error_line, list_row, picker, position, refusal_line, remove_button,
         row_column, sends, spacer, text_field,
     },
-    words,
+    words::{self, Removes},
 };
 use crate::l10n;
 
@@ -51,12 +51,13 @@ pub(super) fn action_row(
             }
         },
     ));
-    if words::names_folder(row.kind) {
+    if row.takes_folder {
         line.append(&folder_picker(&key("folder"), at, row, record, change));
     }
     line.append(&spacer());
     line.append(&remove_button(
         &key("remove"),
+        &words::remove(Removes::Action, index),
         change,
         RuleEditorChange::RemoveAction { row: at },
     ));
@@ -87,20 +88,18 @@ pub(super) fn action_row(
             if row.can_remove_address {
                 field.append(&remove_button(
                     &key(&format!("remove-address-{address_index}")),
+                    &words::remove(Removes::Address, address_index),
                     change,
                     RuleEditorChange::RemoveAddress { row: at, address },
                 ));
             }
             column.append(&field);
-            let (refusal, said) = refusal_line();
+            let (refusal, said) = refusal_line(&entry);
             column.append(&said);
-            Value {
-                field: entry.upcast(),
-                refusal,
-            }
+            Value::new(entry, refusal)
         })
         .collect::<Vec<_>>();
-    if !addresses.is_empty() {
+    if row.can_add_address {
         column.append(&add_button(
             l10n::rules_add_address(),
             &key("add-address"),
@@ -121,7 +120,10 @@ pub(super) fn action_row(
 }
 
 /// An action's folder, from the editor's `folders` in the folder pane's order and indented by
-/// depth, after "Choose a folder" while none is chosen.
+/// depth. While the row holds none the account lists, the first entry says what it holds instead:
+/// the path or the role a rule read from the server files into, a folder the account no longer
+/// has, or "Choose a folder"; picking it changes nothing. Once a folder is chosen it is gone, so
+/// the picker can never show no folder while the row holds one.
 fn folder_picker(
     key: &str,
     at: u32,
@@ -145,14 +147,24 @@ fn folder_picker(
             )
         })
         .collect::<Vec<_>>();
-    let labels = std::iter::once(l10n::rules_choose_folder())
-        .chain(labels.iter().map(String::as_str))
-        .collect::<Vec<_>>();
-    let selected = row
+    let chosen = row
         .folder
         .as_ref()
-        .and_then(|chosen| keys.iter().position(|key| key == chosen))
-        .map_or(0, |index| index + 1);
+        .and_then(|chosen| keys.iter().position(|key| key == chosen));
+    let holds = chosen.is_none().then(|| {
+        if row.needs_folder {
+            l10n::rules_choose_folder().to_owned()
+        } else {
+            words::unlisted_or(None, row.folder_path.as_deref(), row.folder_role)
+        }
+    });
+    let first = usize::from(holds.is_some());
+    let labels = holds
+        .iter()
+        .chain(&labels)
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    let selected = chosen.map_or(0, |index| index + first);
     let change = change.clone();
     picker(
         &labels,
@@ -161,7 +173,7 @@ fn folder_picker(
         Some(l10n::rules_choose_folder()),
         move |picked| {
             if picked != selected
-                && let Some(folder) = picked.checked_sub(1).and_then(|index| keys.get(index))
+                && let Some(folder) = picked.checked_sub(first).and_then(|index| keys.get(index))
             {
                 change(RuleEditorChange::SetFolder {
                     row: at,

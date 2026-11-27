@@ -93,6 +93,8 @@ impl AppModel {
             // the page asked: the pages and the list read it again, what the change came to is
             // said, and the questions it shares with other screens follow. Nothing else moves.
             Surface::AccountPage => {
+                // A sign-in Settings → Rules offers moved.
+                self.rules_read = self.rules_read.wrapping_add(1);
                 self.settings.signalled();
                 self.account_work_signalled();
                 self.server_change_signalled();

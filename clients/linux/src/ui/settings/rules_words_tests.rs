@@ -1,9 +1,10 @@
 //! What Settings → Rules says for each record the core hands it, without a display.
 
 use mailcal_bindings::{
-    RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleFolder,
-    RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleSummary, RuleTextOperator,
-    RulesAccount, RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
+    RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleElsewhere,
+    RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleSummary,
+    RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome,
+    RulesResult,
 };
 
 use super::{account, action, condition, outcome, part, summary};
@@ -15,14 +16,21 @@ fn text(kind: RuleConditionKind, values: &[&str]) -> RuleConditionSummary {
         operator: Some(RuleTextOperator::Contains),
         header: None,
         values: values.iter().map(|value| (*value).to_owned()).collect(),
+        in_kb: false,
+        size_kb: None,
     }
 }
 
 fn act(kind: Option<RuleActionKind>) -> RuleActionSummary {
     RuleActionSummary {
         kind,
+        takes_folder: matches!(
+            kind,
+            Some(RuleActionKind::MoveToFolder | RuleActionKind::CopyToFolder)
+        ),
         folder: None,
         folder_path: None,
+        folder_role: None,
         addresses: Vec::new(),
     }
 }
@@ -55,6 +63,8 @@ fn a_condition_is_its_kind_with_its_values_never_a_sentence() {
     );
     let size = RuleConditionSummary {
         operator: None,
+        in_kb: true,
+        size_kb: Some(512),
         ..text(RuleConditionKind::LargerThan, &["512"])
     };
     assert_eq!(
@@ -69,6 +79,15 @@ fn a_condition_is_its_kind_with_its_values_never_a_sentence() {
         operator: None,
         ..text(RuleConditionKind::HasAttachment, &[])
     };
+    let not_a_number = RuleConditionSummary {
+        size_kb: None,
+        ..size.clone()
+    };
+    assert_eq!(
+        condition(&not_a_number),
+        format!("{} 512", l10n::rules_condition_larger_than()),
+        "a size the core gives no number for is said as its text"
+    );
     assert_eq!(condition(&bare), l10n::rules_condition_has_attachment());
     let unknown = RuleConditionSummary { kind: None, ..bare };
     assert_eq!(condition(&unknown), l10n::rules_summary_unknown_condition());
@@ -109,6 +128,19 @@ fn a_folder_action_names_its_folder_its_path_or_says_it_is_gone() {
             l10n::rules_action_move_to_folder(),
             l10n::rules_summary_unknown_folder()
         )
+    );
+    let archive = RuleActionSummary {
+        folder_role: Some(mailcal_bindings::FolderRole::Archive),
+        ..act(Some(RuleActionKind::MoveToFolder))
+    };
+    assert_eq!(
+        action(&archive),
+        format!(
+            "{} {}",
+            l10n::rules_action_move_to_folder(),
+            l10n::folder_archive()
+        ),
+        "a role no single folder holds is named as that role's folder"
     );
     let forward = RuleActionSummary {
         addresses: vec!["a@test.local".to_owned(), "b@test.local".to_owned()],
@@ -246,11 +278,28 @@ fn each_outcome_is_said_with_what_the_account_did_not_keep() {
         ]
     );
     assert_eq!(
-        said(RulesResult::ChangedElsewhere { edited_gone: true }),
+        said(RulesResult::ChangedElsewhere {
+            edited: RuleElsewhere::Removed
+        }),
         [
             l10n::rules_outcome_changed_elsewhere(),
             l10n::rules_outcome_edited_gone()
         ]
+    );
+    assert_eq!(
+        said(RulesResult::ChangedElsewhere {
+            edited: RuleElsewhere::Changed
+        }),
+        [
+            l10n::rules_outcome_changed_elsewhere(),
+            l10n::rules_elsewhere_changed()
+        ]
+    );
+    assert_eq!(
+        said(RulesResult::ChangedElsewhere {
+            edited: RuleElsewhere::Untouched
+        }),
+        [l10n::rules_outcome_changed_elsewhere()]
     );
     assert_eq!(
         said(RulesResult::MayHaveSaved),

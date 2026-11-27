@@ -14,7 +14,7 @@ use mailcal_bindings::{
     RuleConditionList, RuleEditor, RuleEditorChange, RuleLoss, RulePart, RuleValueRefusal,
 };
 
-use self::widgets::{add_button, error_line, sends, wrapped};
+use self::widgets::{error_line, sends, wrapped};
 use super::words;
 use crate::{l10n, ui::controls};
 
@@ -26,11 +26,21 @@ type Refusal = Box<dyn Fn(Option<&str>)>;
 
 /// A text field drawn in place, and where its refusal is said.
 struct Value {
-    field: gtk::Editable,
+    field: gtk::Entry,
     refusal: Refusal,
+    /// The refusal said last, so a new one is announced once, as it appears.
+    said: Cell<Option<RuleValueRefusal>>,
 }
 
 impl Value {
+    fn new(field: gtk::Entry, refusal: Refusal) -> Self {
+        Self {
+            field,
+            refusal,
+            said: Cell::new(None),
+        }
+    }
+
     fn update(&self, text: &str, refusal: Option<RuleValueRefusal>, quiet: &Cell<bool>) {
         if self.field.text() != text {
             quiet.set(true);
@@ -38,6 +48,12 @@ impl Value {
             quiet.set(false);
         }
         (self.refusal)(refusal.map(words::refusal));
+        if let Some(said) = refusal.filter(|_| self.said.replace(refusal) != refusal) {
+            self.field.announce(
+                words::refusal(said),
+                gtk::AccessibleAnnouncementPriority::Medium,
+            );
+        }
     }
 }
 
@@ -56,6 +72,8 @@ struct ActionFields {
 /// What a read of the same shape changes in place.
 pub(super) struct Fields {
     outcome: gtk::Label,
+    /// The rules could not be read again since the editor opened.
+    read_failure: gtk::Label,
     problems: gtk::Box,
     name: Option<Value>,
     conditions: Vec<ConditionFields>,
@@ -73,6 +91,8 @@ pub(super) fn draw(
 ) -> Fields {
     let outcome = error_line();
     body.append(&outcome);
+    let read_failure = error_line();
+    body.append(&read_failure);
     let problems = gtk::Box::new(gtk::Orientation::Vertical, 4);
     body.append(&problems);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -129,12 +149,15 @@ pub(super) fn draw(
         .unwrap_or_default();
 
     let group = crate::ui::settings::group_titled(l10n::rules_actions_heading());
-    group.set_header_suffix(Some(&add_button(
+    if let Some(add) = widgets::add_control(
         l10n::rules_add_action(),
         "rule-a-add",
+        record.add_action,
         change,
         RuleEditorChange::AddAction,
-    )));
+    ) {
+        group.set_header_suffix(Some(&add));
+    }
     let actions = record
         .actions
         .iter()
@@ -152,6 +175,7 @@ pub(super) fn draw(
 
     let fields = Fields {
         outcome,
+        read_failure,
         problems,
         name,
         conditions,
@@ -172,6 +196,14 @@ impl Fields {
                 self.outcome.set_visible(true);
             }
             None => self.outcome.set_visible(false),
+        }
+        match record.read_failure {
+            Some(failure) => {
+                let said = [l10n::rules_editor_read_failed(), words::failure(failure)];
+                self.read_failure.set_text(&said.join("\n"));
+                self.read_failure.set_visible(true);
+            }
+            None => self.read_failure.set_visible(false),
         }
         while let Some(child) = self.problems.first_child() {
             self.problems.remove(&child);
@@ -280,14 +312,14 @@ fn name_row(group: &adw::PreferencesGroup, change: &Change, quiet: &Rc<Cell<bool
     row.add_suffix(&entry);
     group.add(&row);
     let refused = row.downgrade();
-    Value {
-        field: entry.upcast(),
-        refusal: Box::new(move |said| {
+    Value::new(
+        entry,
+        Box::new(move |said| {
             if let Some(row) = refused.upgrade() {
                 row.set_subtitle(said.unwrap_or_default());
             }
         }),
-    }
+    )
 }
 
 #[path = "rule_editor_actions.rs"]

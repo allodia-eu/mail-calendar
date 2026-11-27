@@ -11,7 +11,7 @@ use mailcal_bindings::{
 
 use super::{
     super::{
-        named,
+        focus::named,
         tests::{FREE, HELD},
     },
     open, shape,
@@ -107,6 +107,8 @@ pub(super) fn editor() -> RuleEditor {
         operators: vec![RuleTextOperator::Contains, RuleTextOperator::Is],
         header: None,
         values: vec![value("ada@test.local"), value("grace@test.local")],
+        in_kb: false,
+        size_kb: None,
         can_add_value: true,
         can_remove_value: true,
     };
@@ -130,16 +132,24 @@ pub(super) fn editor() -> RuleEditor {
         actions: vec![
             RuleActionRow {
                 kind: RuleActionKind::MoveToFolder,
+                takes_folder: true,
                 folder: None,
                 needs_folder: true,
+                folder_path: None,
+                folder_role: None,
                 addresses: Vec::new(),
+                can_add_address: false,
                 can_remove_address: false,
             },
             RuleActionRow {
                 kind: RuleActionKind::Forward,
+                takes_folder: false,
                 folder: None,
                 needs_folder: false,
+                folder_path: None,
+                folder_role: None,
                 addresses: vec![value("one@test.local"), value("two@test.local")],
+                can_add_address: true,
                 can_remove_address: true,
             },
         ],
@@ -171,10 +181,14 @@ pub(super) fn editor() -> RuleEditor {
         ],
         problems: Vec::new(),
         no_action: false,
+        add_condition: Some(FREE),
+        add_exception: Some(FREE),
+        add_action: Some(FREE),
         fields: FREE,
         save: HELD,
         cancel: FREE,
         outcome: None,
+        read_failure: None,
     }
 }
 

@@ -439,7 +439,7 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
         follow: super::calendar_follow::Followers::default(),
         ai_endpoint: super::calendar_follow::Followers::default(),
         writing_style: super::calendar_follow::Followers::default(),
-        rules: super::calendar_follow::Followers::default(),
+        rules: super::rules::Shown::default(),
         sidebar: super::category::Sidebar::default(),
     };
 

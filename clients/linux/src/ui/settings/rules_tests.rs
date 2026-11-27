@@ -12,7 +12,11 @@ use mailcal_bindings::{
     RulesPage, RulesResult,
 };
 
-use super::{Actions, page_content, words};
+use super::{
+    focus::Pending,
+    page::{self, Actions},
+    words,
+};
 use crate::{
     l10n,
     ui::{
@@ -27,6 +31,7 @@ pub(crate) fn all() {
     a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent();
     a_rule_made_elsewhere_in_error_and_off_says_so();
     the_last_outcome_is_said_on_the_page();
+    super::focus_tests::all();
     super::editor::tests::all();
 }
 
@@ -44,13 +49,23 @@ pub(super) const RUNNING: ControlState = ControlState {
 };
 
 /// What the page's controls asked for, in order.
-type Asked = Rc<RefCell<Vec<String>>>;
+pub(super) type Asked = Rc<RefCell<Vec<String>>>;
 
-fn actions(asked: &Asked) -> Actions {
-    let (send, delete) = (asked.clone(), asked.clone());
+pub(super) fn actions(asked: &Asked, waiting: Option<&'static str>) -> Actions {
+    let (send, delete, sign_in, editing) =
+        (asked.clone(), asked.clone(), asked.clone(), asked.clone());
     Actions {
         send: Rc::new(move |intent: RulesIntent| send.borrow_mut().push(format!("{intent:?}"))),
         delete: Rc::new(move |rule| delete.borrow_mut().push(format!("ask delete {rule}"))),
+        sign_in: Rc::new(move |account| sign_in.borrow_mut().push(format!("sign in {account}"))),
+        waiting: Rc::new(move || {
+            waiting.map(|title| {
+                let row = adw::ActionRow::new();
+                row.set_title(title);
+                row
+            })
+        }),
+        editing: Rc::new(move |pending| editing.borrow_mut().push(format!("editing {pending:?}"))),
     }
 }
 
@@ -62,7 +77,7 @@ fn account(id: &str, offer: RulesOffer) -> RulesAccount {
     }
 }
 
-fn page(state: RulesListState) -> RulesPage {
+pub(super) fn page(state: RulesListState) -> RulesPage {
     RulesPage {
         accounts: vec![
             account("ada", RulesOffer::Offered),
@@ -75,12 +90,13 @@ fn page(state: RulesListState) -> RulesPage {
         inactive: false,
         add: Some(FREE),
         refresh: FREE,
+        remedy: None,
         outcome: None,
         editor_open: false,
     }
 }
 
-fn rule(id: &str) -> RuleRow {
+pub(super) fn rule(id: &str) -> RuleRow {
     RuleRow {
         id: id.to_owned(),
         name: Some(format!("Rule {id}")),
@@ -90,8 +106,10 @@ fn rule(id: &str) -> RuleRow {
             exceptions: Vec::new(),
             actions: vec![RuleActionSummary {
                 kind: Some(RuleActionKind::MarkRead),
+                takes_folder: false,
                 folder: None,
                 folder_path: None,
+                folder_role: None,
                 addresses: Vec::new(),
             }],
             stop: false,
@@ -108,20 +126,27 @@ fn rule(id: &str) -> RuleRow {
     }
 }
 
-fn drawn(page: &RulesPage) -> (gtk::Box, Asked) {
+pub(super) fn drawn_with(page: &RulesPage, waiting: Option<&'static str>) -> (gtk::Box, Asked) {
     let asked = Asked::default();
+    let actions = actions(&asked, waiting);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    page_content(&body, page, &actions(&asked));
+    page::picker(&body, page, &actions);
+    page::outcome(&body, page.outcome.as_ref());
+    page::list(&body, page, &page::keys(&page.rules), &actions);
     every_row_belongs_to_a_list(body.upcast_ref());
     (body, asked)
 }
 
-/// The control named `name`, the name a redraw restores the focus by.
-pub(super) fn named<T: IsA<gtk::Widget>>(root: &gtk::Box, name: &str) -> Option<T> {
-    super::named(root.upcast_ref(), name).and_then(|widget| widget.downcast().ok())
+pub(super) fn drawn(page: &RulesPage) -> (gtk::Box, Asked) {
+    drawn_with(page, None)
 }
 
-fn shows(root: &gtk::Box, text: &str) -> bool {
+/// The control named `name`, the name a redraw restores the focus by.
+pub(super) fn named<T: IsA<gtk::Widget>>(root: &gtk::Box, name: &str) -> Option<T> {
+    super::focus::named(root.upcast_ref(), name).and_then(|widget| widget.downcast().ok())
+}
+
+pub(super) fn shows(root: &gtk::Box, text: &str) -> bool {
     rendered_labels(root.upcast_ref())
         .iter()
         .any(|shown| shown.contains(text))
@@ -164,11 +189,11 @@ fn the_picker_lists_every_account_and_a_pick_selects_it() {
             .is_sensitive()
     );
 
-    let mut none = page(RulesListState::Listed);
+    let mut none = page(RulesListState::NoAccounts);
     none.accounts.clear();
     none.selected = None;
     let (body, _) = drawn(&none);
-    assert!(shows(&body, l10n::settings_accounts_empty()));
+    assert!(shows(&body, l10n::rules_no_accounts()));
     assert!(named::<adw::ComboRow>(&body, "rules-account").is_none());
 }
 
@@ -219,6 +244,7 @@ fn each_state_of_the_selected_account_is_drawn() {
     assert_eq!(
         *asked.borrow(),
         [
+            format!("editing {:?}", Pending::Named("rules-new".to_owned())),
             format!("{:?}", RulesIntent::New),
             format!("{:?}", RulesIntent::Refresh)
         ]
@@ -249,24 +275,26 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
     };
     listed.rules = vec![offers_all, running, rule("r3")];
     let (body, asked) = drawn(&listed);
+    let keys = page::keys(&listed.rules);
+    let at = |index: usize, control: &str| format!("rule-{}-{control}", keys[index]);
     assert!(shows(&body, "Rule r1") && shows(&body, "Rule r3"));
     assert!(shows(
         &body,
         &words::summary(listed.rules[0].summary.as_ref().expect("summary"))[1]
     ));
 
-    let toggle = named::<gtk::Button>(&body, "rule-0-toggle").expect("switch");
+    let toggle = named::<gtk::Button>(&body, &at(0, "toggle")).expect("switch");
     assert!(rendered_labels(toggle.upcast_ref()).contains(&l10n::rules_turn_off().to_owned()));
-    let up = named::<gtk::Button>(&body, "rule-0-up").expect("move up");
+    let up = named::<gtk::Button>(&body, &at(0, "up")).expect("move up");
     assert!(!up.is_sensitive(), "held on the first rule");
     toggle.emit_clicked();
-    named::<gtk::Button>(&body, "rule-0-edit")
+    named::<gtk::Button>(&body, &at(0, "edit"))
         .expect("edit")
         .emit_clicked();
-    named::<gtk::Button>(&body, "rule-0-down")
+    named::<gtk::Button>(&body, &at(0, "down"))
         .expect("move down")
         .emit_clicked();
-    named::<gtk::Button>(&body, "rule-0-delete")
+    named::<gtk::Button>(&body, &at(0, "delete"))
         .expect("delete")
         .emit_clicked();
     let id = || "r1".to_owned();
@@ -274,6 +302,14 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
         *asked.borrow(),
         [
             format!("{:?}", RulesIntent::Toggle { rule: id() }),
+            format!(
+                "editing {:?}",
+                Pending::Row {
+                    key: keys[0].clone(),
+                    index: 0,
+                    control: "edit"
+                }
+            ),
             format!("{:?}", RulesIntent::Edit { rule: id() }),
             format!("{:?}", RulesIntent::MoveDown { rule: id() }),
             "ask delete r1".to_owned(),
@@ -281,13 +317,13 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
         "a deletion is asked before it is sent"
     );
 
-    let switching = named::<gtk::Button>(&body, "rule-1-toggle").expect("switch");
+    let switching = named::<gtk::Button>(&body, &at(1, "toggle")).expect("switch");
     assert!(spins(&switching) && !switching.is_sensitive());
-    assert!(named::<gtk::Button>(&body, "rule-1-edit").is_none());
-    assert!(named::<gtk::Button>(&body, "rule-1-up").is_none());
+    assert!(named::<gtk::Button>(&body, &at(1, "edit")).is_none());
+    assert!(named::<gtk::Button>(&body, &at(1, "up")).is_none());
     for control in ["toggle", "edit", "up", "down", "delete"] {
         assert!(
-            named::<gtk::Button>(&body, &format!("rule-2-{control}")).is_none(),
+            named::<gtk::Button>(&body, &at(2, control)).is_none(),
             "a rule offering no {control} draws none"
         );
     }
@@ -306,6 +342,7 @@ fn a_rule_made_elsewhere_in_error_and_off_says_so() {
         ..rule("r1")
     }];
     let (body, _) = drawn(&listed);
+    let key = &page::keys(&listed.rules)[0];
     for said in [
         l10n::rules_unnamed(),
         l10n::rules_made_elsewhere(),
@@ -315,7 +352,7 @@ fn a_rule_made_elsewhere_in_error_and_off_says_so() {
     ] {
         assert!(shows(&body, said), "{said:?} is said");
     }
-    let toggle = named::<gtk::Button>(&body, "rule-0-toggle").expect("switch");
+    let toggle = named::<gtk::Button>(&body, &format!("rule-{key}-toggle")).expect("switch");
     assert!(rendered_labels(toggle.upcast_ref()).contains(&l10n::rules_turn_on().to_owned()));
 }
 
