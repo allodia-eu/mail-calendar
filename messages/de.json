@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "Diese Regel wurde auch anderswo geändert. Beim Sichern wird sie durch diese Version ersetzt.",
 	"rules_editor_read_failed": "Die Regeln konnten nicht erneut gelesen werden. Dieser Editor behält, was er zuletzt gelesen hat, und Sichern versucht es erneut.",
 	"rules_sign_in_again": "Erneut anmelden",
-	"rules_sign_in_again_hint": "Melden Sie sich erneut an und erlauben Sie dieser App, die Filter dieses Kontos zu lesen und zu ändern."
+	"rules_sign_in_again_hint": "Melden Sie sich erneut an und erlauben Sie dieser App, die Filter dieses Kontos zu lesen und zu ändern.",
+	"rules_remove_value": "Wert {number} entfernen",
+	"rules_remove_address": "Adresse {number} entfernen",
+	"rules_remove_condition": "Bedingung {number} entfernen",
+	"rules_remove_exception": "Ausnahme {number} entfernen",
+	"rules_remove_action": "Aktion {number} entfernen"
 }

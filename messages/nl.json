@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "Deze regel is ook elders gewijzigd. Opslaan vervangt hem door deze versie.",
 	"rules_editor_read_failed": "De regels konden niet opnieuw worden gelezen. Deze editor houdt wat hij het laatst las, en Opslaan probeert het opnieuw.",
 	"rules_sign_in_again": "Opnieuw aanmelden",
-	"rules_sign_in_again_hint": "Meld je opnieuw aan en sta deze app toe de filters van dit account te lezen en te wijzigen."
+	"rules_sign_in_again_hint": "Meld je opnieuw aan en sta deze app toe de filters van dit account te lezen en te wijzigen.",
+	"rules_remove_value": "Waarde {number} verwijderen",
+	"rules_remove_address": "Adres {number} verwijderen",
+	"rules_remove_condition": "Voorwaarde {number} verwijderen",
+	"rules_remove_exception": "Uitzondering {number} verwijderen",
+	"rules_remove_action": "Actie {number} verwijderen"
 }

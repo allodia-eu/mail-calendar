@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "Cette règle a aussi été modifiée ailleurs. L’enregistrement la remplace par cette version.",
 	"rules_editor_read_failed": "Les règles n’ont pas pu être relues. Cet éditeur garde ce qu’il a lu en dernier, et Enregistrer réessaie.",
 	"rules_sign_in_again": "Se reconnecter",
-	"rules_sign_in_again_hint": "Reconnectez-vous et autorisez cette application à lire et modifier les filtres de ce compte."
+	"rules_sign_in_again_hint": "Reconnectez-vous et autorisez cette application à lire et modifier les filtres de ce compte.",
+	"rules_remove_value": "Retirer la valeur {number}",
+	"rules_remove_address": "Retirer l’adresse {number}",
+	"rules_remove_condition": "Retirer la condition {number}",
+	"rules_remove_exception": "Retirer l’exception {number}",
+	"rules_remove_action": "Retirer l’action {number}"
 }

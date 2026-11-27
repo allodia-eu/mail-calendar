@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "Esta regra também foi alterada noutro lado. Ao guardar, é substituída por esta versão.",
 	"rules_editor_read_failed": "Não foi possível ler as regras novamente. Este editor mantém o que leu por último, e Guardar tenta novamente.",
 	"rules_sign_in_again": "Iniciar sessão novamente",
-	"rules_sign_in_again_hint": "Inicie sessão novamente e permita que esta app leia e altere os filtros desta conta."
+	"rules_sign_in_again_hint": "Inicie sessão novamente e permita que esta app leia e altere os filtros desta conta.",
+	"rules_remove_value": "Remover o valor {number}",
+	"rules_remove_address": "Remover o endereço {number}",
+	"rules_remove_condition": "Remover a condição {number}",
+	"rules_remove_exception": "Remover a exceção {number}",
+	"rules_remove_action": "Remover a ação {number}"
 }

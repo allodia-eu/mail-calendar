@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "Anche questa regola è stata modificata altrove. Salvando viene sostituita da questa versione.",
 	"rules_editor_read_failed": "Non è stato possibile rileggere le regole. Questo editor conserva quanto letto per ultimo, e Salva riprova.",
 	"rules_sign_in_again": "Accedi di nuovo",
-	"rules_sign_in_again_hint": "Accedi di nuovo e consenti a questa app di leggere e modificare i filtri di questo account."
+	"rules_sign_in_again_hint": "Accedi di nuovo e consenti a questa app di leggere e modificare i filtri di questo account.",
+	"rules_remove_value": "Rimuovi il valore {number}",
+	"rules_remove_address": "Rimuovi l’indirizzo {number}",
+	"rules_remove_condition": "Rimuovi la condizione {number}",
+	"rules_remove_exception": "Rimuovi l’eccezione {number}",
+	"rules_remove_action": "Rimuovi l’azione {number}"
 }

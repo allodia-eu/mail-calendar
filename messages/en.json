@@ -1601,5 +1601,10 @@
 	"rules_elsewhere_changed": "This rule was also changed elsewhere. Saving replaces it with this version.",
 	"rules_editor_read_failed": "The rules could not be read again. This editor keeps what it last read, and Save tries again.",
 	"rules_sign_in_again": "Sign in again",
-	"rules_sign_in_again_hint": "Sign in again and allow this app to read and change this account’s filters."
+	"rules_sign_in_again_hint": "Sign in again and allow this app to read and change this account’s filters.",
+	"rules_remove_value": "Remove value {number}",
+	"rules_remove_address": "Remove address {number}",
+	"rules_remove_condition": "Remove condition {number}",
+	"rules_remove_exception": "Remove exception {number}",
+	"rules_remove_action": "Remove action {number}"
 }
