@@ -169,6 +169,7 @@ class SettingsHubTest {
                 SettingsCategory.COMPOSING,
                 SettingsCategory.SIGNATURES,
                 SettingsCategory.WRITING_STYLE,
+                SettingsCategory.RULES,
                 SettingsCategory.NOTIFICATIONS,
                 SettingsCategory.PRIVACY,
                 SettingsCategory.ACCOUNTS,

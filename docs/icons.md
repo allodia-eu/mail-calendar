@@ -248,7 +248,7 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Composing | `square.and.pencil` | `ic_edit` | — | `document-edit-symbolic` |
 | Signatures | `signature` | `ic_signature` | — | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | — | `format-text-rich-symbolic` |
-| Rules | — | — | — | `mailcal-filter-symbolic` (`filter`) |
+| Rules | — | `ic_filter_list` | — | `mailcal-filter-symbolic` (`filter`) |
 | Notifications | `bell` | `ic_notifications` | — | `mailcal-bell-symbolic` (`bell`) |
 | Privacy | `hand.raised` | `ic_lock` | — | `channel-secure-symbolic` |
 | Accounts | `tray.2` | `ic_inbox` | — | `mailcal-inbox-symbolic` |
@@ -268,11 +268,14 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Delete a signature, or remove an account | `trash` | `ic_delete` | — | — |
 | Insert an image into a signature | `photo` | `ic_image` | — | — |
 | Save / cancel the signature editor | — | `ic_check` / `ic_close` | — | — |
-| Move a mail rule up / down | — | — | — | `go-up-symbolic` / `go-down-symbolic` |
-| Delete a mail rule | — | — | — | `user-trash-symbolic` |
-| Remove a condition, exception, value, address or action in the rule editor | — | — | — | `list-remove-symbolic` |
+| Edit a mail rule | — | `ic_edit` | — | — |
+| Move a mail rule up / down | — | `ic_arrow_upward` / `ic_arrow_downward` | — | `go-up-symbolic` / `go-down-symbolic` |
+| Delete a mail rule | — | `ic_delete` | — | `user-trash-symbolic` |
+| Remove a condition, exception, value, address or action in the rule editor | — | `ic_delete` | — | `list-remove-symbolic` |
 | The rule editor's sections: When, Except when, Then | — | — | — | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
-| A mail rule the server marks in error | — | — | — | `dialog-warning-symbolic` |
+| A mail rule the server marks in error | — | `ic_warning` | — | `dialog-warning-symbolic` |
+| Add a condition, exception, value or action in the rule editor | — | `ic_add` | — | — |
+| Save / cancel the rule editor | — | `ic_check` / `ic_close` | — | — |
 | The reveal's card on tone | — | `ic_tune` | — | — |
 | The reveal's card on how a reply is built | — | `ic_reply` | — | — |
 | The reveal's card on declining, chasing and apologising | — | `ic_forum` | — | — |

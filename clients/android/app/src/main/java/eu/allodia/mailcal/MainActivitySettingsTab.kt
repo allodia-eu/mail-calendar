@@ -143,6 +143,8 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                             // signal redraws them.
                             writingStyle = writingStyleUi(instance),
                             aiEndpoint = aiEndpointUi(instance),
+                            // Rules, the core's page and editor (MainActivityRules.kt).
+                            rules = rulesUi(instance),
                         )
 }
 

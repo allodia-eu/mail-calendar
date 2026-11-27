@@ -1,0 +1,298 @@
+// The rule editor as a person meets it (docs/mail-rules.md rules 12 to 21), drawn from the core's
+// record: each field and row control reaches its one `RuleEditorChange`, a field the account cannot
+// keep is drawn nowhere, refusals and problems are said where they belong, and a field keeps what
+// was typed while the record catches up with it.
+package eu.allodia.mailcal
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import uniffi.mailcal_bindings.RuleActionKind
+import uniffi.mailcal_bindings.RuleActionRow
+import uniffi.mailcal_bindings.RuleConditionKind
+import uniffi.mailcal_bindings.RuleConditionList
+import uniffi.mailcal_bindings.RuleConditionRow
+import uniffi.mailcal_bindings.RuleEditor
+import uniffi.mailcal_bindings.RuleEditorChange
+import uniffi.mailcal_bindings.RuleLoss
+import uniffi.mailcal_bindings.RuleLossReason
+import uniffi.mailcal_bindings.RulePart
+import uniffi.mailcal_bindings.RuleTextOperator
+import uniffi.mailcal_bindings.RuleValue
+import uniffi.mailcal_bindings.RuleValueRefusal
+import uniffi.mailcal_bindings.RulesIntent
+
+private fun subjectRow(vararg values: String) = RuleConditionRow(
+    kind = RuleConditionKind.SUBJECT,
+    operator = RuleTextOperator.CONTAINS,
+    operators = listOf(RuleTextOperator.CONTAINS, RuleTextOperator.IS),
+    header = null,
+    values = values.map { RuleValue(it, null) },
+    canAddValue = true,
+    canRemoveValue = values.size > 1,
+)
+
+private fun moveRow(folder: String?) = RuleActionRow(
+    kind = RuleActionKind.MOVE_TO_FOLDER,
+    folder = folder,
+    needsFolder = folder == null,
+    addresses = emptyList(),
+    canRemoveAddress = false,
+)
+
+private fun forwardRow(vararg addresses: String) = RuleActionRow(
+    kind = RuleActionKind.FORWARD,
+    folder = null,
+    needsFolder = false,
+    addresses = addresses.map { RuleValue(it, null) },
+    canRemoveAddress = addresses.size > 1,
+)
+
+internal fun ruleEditor(
+    name: String? = "",
+    enabled: Boolean? = true,
+    stop: Boolean? = false,
+    matchAny: Boolean? = false,
+    conditions: List<RuleConditionRow> = listOf(subjectRow("invoice")),
+    exceptions: List<RuleConditionRow>? = emptyList(),
+    actions: List<RuleActionRow> = listOf(moveRow("archive")),
+    problems: List<RuleLoss> = emptyList(),
+) = RuleEditor(
+    accountId = ADA.accountId,
+    isNew = false,
+    name = name,
+    nameRefusal = null,
+    enabled = enabled,
+    stop = stop,
+    matchAny = matchAny,
+    conditions = conditions,
+    exceptions = exceptions,
+    actions = actions,
+    conditionKinds = listOf(RuleConditionKind.FROM, RuleConditionKind.SUBJECT),
+    exceptionKinds = listOf(RuleConditionKind.SUBJECT),
+    actionKinds = listOf(RuleActionKind.MOVE_TO_FOLDER, RuleActionKind.FORWARD, RuleActionKind.MARK_READ),
+    folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
+    problems = problems,
+    noAction = actions.isEmpty(),
+    fields = FREE,
+    save = FREE,
+    cancel = FREE,
+    outcome = null,
+)
+
+@RunWith(RobolectricTestRunner::class)
+class RuleEditorTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val ctx = RuntimeEnvironment.getApplication()
+    private val sent = mutableListOf<RulesIntent>()
+    private var editor by mutableStateOf(ruleEditor())
+
+    private val changes get() = sent.filterIsInstance<RulesIntent.Change>().map { it.change }
+
+    private fun show(shown: RuleEditor, dialog: Boolean = false) {
+        editor = shown
+        compose.setContent {
+            val ui = RulesUi(page = null, editor = editor, onIntent = { sent += it })
+            if (dialog) {
+                RuleEditorDialog(editor, ui)
+            } else {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) { RuleEditorContent(editor, ui) }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun a_field_the_account_cannot_keep_is_drawn_nowhere() {
+        show(ruleEditor(name = null, enabled = null, stop = null, matchAny = null, exceptions = null))
+        for (field in listOf("name", "enabled", "stop", "mode", "add-exception")) {
+            compose.onNodeWithTag("$RULE_EDITOR_TAG-$field").assertDoesNotExist()
+        }
+        compose.onNodeWithText(L10n.rules_exceptions_heading(ctx)).assertDoesNotExist()
+    }
+
+    @Test
+    fun the_switches_and_the_mode_each_send_their_change() {
+        show(ruleEditor())
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-enabled").performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-mode").performClick()
+        compose.onNodeWithText(L10n.rules_match_any(ctx)).performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-stop").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                RuleEditorChange.SetEnabled(false),
+                RuleEditorChange.SetMatchAny(true),
+                RuleEditorChange.SetStop(true),
+            ),
+            changes,
+        )
+    }
+
+    @Test
+    fun each_condition_control_sends_its_change() {
+        show(ruleEditor(conditions = listOf(subjectRow("invoice", "receipt"))))
+        val tag = ruleConditionTag(RuleConditionList.CONDITIONS, 0)
+        compose.onNodeWithTag("$tag-kind").performScrollTo().performClick()
+        compose.onNodeWithText(L10n.rules_condition_from(ctx)).performClick()
+        compose.onNodeWithTag("$tag-operator-1").performScrollTo().performClick()
+        compose.onNodeWithTag("$tag-value-1").performScrollTo().performTextInput("s")
+        compose.onNodeWithContentDescription("Remove: Condition 1, Value 2").performScrollTo().performClick()
+        compose.onNodeWithTag("$tag-add-value").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove: Condition 1").performScrollTo().performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-add-condition").performScrollTo().performClick()
+        val list = RuleConditionList.CONDITIONS
+        assertEquals(
+            listOf(
+                RuleEditorChange.SetConditionKind(list, 0u, RuleConditionKind.FROM),
+                RuleEditorChange.SetOperator(list, 0u, RuleTextOperator.IS),
+                RuleEditorChange.SetValue(list, 0u, 1u, "receipts"),
+                RuleEditorChange.RemoveValue(list, 0u, 1u),
+                RuleEditorChange.AddValue(list, 0u),
+                RuleEditorChange.RemoveCondition(list, 0u),
+                RuleEditorChange.AddCondition(list),
+            ),
+            changes,
+        )
+    }
+
+    @Test
+    fun an_exception_row_names_its_own_list() {
+        show(ruleEditor(exceptions = listOf(subjectRow("newsletter"))))
+        compose.onNodeWithContentDescription("Remove: Exception 1").performScrollTo().performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-add-exception").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                RuleEditorChange.RemoveCondition(RuleConditionList.EXCEPTIONS, 0u),
+                RuleEditorChange.AddCondition(RuleConditionList.EXCEPTIONS),
+            ),
+            changes,
+        )
+    }
+
+    @Test
+    fun each_action_control_sends_its_change() {
+        show(ruleEditor(actions = listOf(moveRow(null), forwardRow("ada@test.local", "grace@test.local"))))
+        compose.onNodeWithTag("${ruleActionTag(0)}-needs-folder").assertExists()
+        compose.onNodeWithTag("${ruleActionTag(0)}-folder").performScrollTo().performClick()
+        compose.onNodeWithText(" Receipts").performClick()
+        compose.onNodeWithTag("${ruleActionTag(1)}-address-0").performScrollTo().performTextInput("x")
+        compose.onNodeWithContentDescription("Remove: Action 2, Email address 1").performScrollTo().performClick()
+        compose.onNodeWithTag("${ruleActionTag(1)}-kind").performScrollTo().performClick()
+        compose.onNodeWithText(L10n.rules_action_mark_read(ctx)).performClick()
+        compose.onNodeWithContentDescription("Remove: Action 1").performScrollTo().performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-add-action").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                RuleEditorChange.SetFolder(0u, RECEIPTS_FOLDER.key),
+                RuleEditorChange.SetAddress(1u, 0u, "ada@test.localx"),
+                RuleEditorChange.RemoveAddress(1u, 0u),
+                RuleEditorChange.SetActionKind(1u, RuleActionKind.MARK_READ),
+                RuleEditorChange.RemoveAction(0u),
+                RuleEditorChange.AddAction,
+            ),
+            changes,
+        )
+    }
+
+    @Test
+    fun a_chosen_folder_is_shown_by_its_role_and_a_single_address_offers_no_remove() {
+        show(ruleEditor(actions = listOf(moveRow("archive"), forwardRow("ada@test.local"))))
+        compose.onNodeWithTag("${ruleActionTag(0)}-folder").assert(hasText("Archive", substring = true))
+        compose.onNodeWithTag("${ruleActionTag(0)}-needs-folder").assertDoesNotExist()
+        compose.onNodeWithTag("${ruleActionTag(1)}-remove-address-0").assertDoesNotExist()
+    }
+
+    @Test
+    fun refusals_and_problems_are_said_where_they_belong() {
+        val refused = ruleEditor(
+            conditions = listOf(subjectRow("").copy(values = listOf(RuleValue("", RuleValueRefusal.EMPTY)))),
+            actions = emptyList(),
+            problems = listOf(
+                RuleLoss(RulePart.Stop, RuleLossReason.NOT_EXPRESSIBLE),
+                RuleLoss(RulePart.Condition(0u), RuleLossReason.APPROXIMATED),
+            ),
+        ).copy(nameRefusal = RuleValueRefusal.LINE_BREAK)
+        show(refused)
+        compose.onNodeWithText(L10n.rules_refusal_empty(ctx)).assertExists()
+        compose.onNodeWithText(L10n.rules_refusal_line_break(ctx)).assertExists()
+        compose.onNodeWithText(L10n.rules_problems_heading(ctx)).assertExists()
+        compose.onNodeWithText("${L10n.rules_part_stop(ctx)}: ${L10n.rules_loss_not_expressible(ctx)}").assertExists()
+        compose.onNodeWithTag("${ruleConditionTag(RuleConditionList.CONDITIONS, 0)}-problem-0").assertExists()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-no-action").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun a_field_keeps_what_was_typed_while_the_record_catches_up() {
+        show(ruleEditor(name = "Lists"))
+        val field = compose.onNodeWithTag("$RULE_EDITOR_TAG-name")
+        field.performTextInput("!")
+        // The record on screen is still the old one until the core is read again.
+        compose.waitForIdle()
+        field.assert(hasText("Lists!"))
+        editor = editor.copy(name = "Lists!")
+        compose.waitForIdle()
+        field.assert(hasText("Lists!"))
+        // The core moving the text to something the field does not hold is drawn.
+        editor = editor.copy(name = "")
+        compose.waitForIdle()
+        field.assert(hasText(""))
+        assertEquals(listOf<RuleEditorChange>(RuleEditorChange.SetName("Lists!")), changes)
+    }
+
+    @Test
+    fun a_held_editor_takes_no_edits() {
+        show(ruleEditor().copy(fields = HELD))
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-name").assertIsNotEnabled()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-enabled").performClick()
+        assertEquals(emptyList<RuleEditorChange>(), changes)
+    }
+
+    @Test
+    fun save_and_cancel_are_the_records_controls() {
+        show(ruleEditor(), dialog = true)
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-save").performClick()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-cancel").performClick()
+        assertEquals(listOf(RulesIntent.Save, RulesIntent.Cancel), sent)
+        editor = editor.copy(save = HELD)
+        compose.waitForIdle()
+        compose.onNodeWithTag("$RULE_EDITOR_TAG-save").assertIsNotEnabled()
+    }
+
+    @Test
+    fun the_field_text_follows_the_record_only_when_it_moved_elsewhere() {
+        val field = RuleFieldText("ab")
+        assertTrue(field.type(TextFieldValue("axb", TextRange(2))))
+        field.follow("ab")
+        assertEquals("a record not yet caught up leaves the field alone", TextFieldValue("axb", TextRange(2)), field.value)
+        field.follow("axb")
+        assertEquals("the caret stays where it was", TextRange(2), field.value.selection)
+        field.follow("")
+        assertEquals("", field.value.text)
+        assertFalse(field.type(TextFieldValue("", TextRange(0))))
+    }
+}

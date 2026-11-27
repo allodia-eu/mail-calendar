@@ -150,6 +150,10 @@ class MainActivity : AppCompatActivity() {
     // and on the WRITING_STYLE, AI_ENDPOINT and SETTINGS signals (MainActivityWritingStyle.kt).
     internal val writingStyle = WritingStyleState()
 
+    // Settings → Rules as the core draws it, read on the RULES and SETTINGS signals and when the
+    // page opens (MainActivityRules.kt).
+    internal val rules = RulesState()
+
     // The outgoing-send hint, pulled on a SENDING surface change: SENDING while a send is in
     // flight, then the terminal SENT/FAILED which auto-clears back to IDLE after a moment.
     internal var sendStatus by mutableStateOf(SendStatus.IDLE)

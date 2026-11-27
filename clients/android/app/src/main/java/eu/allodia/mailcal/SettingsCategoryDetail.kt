@@ -88,6 +88,7 @@ internal fun CategoryDetail(
     // the writing assistant (docs/ai.md rule 4).
     writingStyle: WritingStyleUi? = null,
     aiEndpoint: AiEndpointUi? = null,
+    rules: RulesUi = RulesUi(page = null, editor = null, onIntent = {}),
     // Another category, for a remedy that opens one: Writing style's way to the own endpoint.
     onOpenCategory: (SettingsCategory) -> Unit = {},
 ) {
@@ -227,6 +228,9 @@ internal fun CategoryDetail(
         SettingsCategory.WRITING_STYLE -> writingStyle?.let {
             WritingStyleCategory(it) { onOpenCategory(SettingsCategory.ADVANCED) }
         }
+
+        // Rules: the selected account's server-side rules and the editor over them (SettingsRules.kt).
+        SettingsCategory.RULES -> RulesCategory(rules)
 
         // Notifications, the core's new-mail switch + the battery-exemption card
         // (SettingsNotifications.kt).

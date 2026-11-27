@@ -326,8 +326,9 @@ internal fun ControlTextField(
 }
 
 /**
- * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown.
- * [onPick] is told the position the person picked, and only when it differs from [selected].
+ * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown, or
+ * [placeholder] while no position is selected. [onPick] is told the position the person picked,
+ * and only when it differs from [selected].
  */
 @Composable
 internal fun ControlDropdown(
@@ -337,6 +338,7 @@ internal fun ControlDropdown(
     control: ControlState,
     tag: String,
     note: String? = null,
+    placeholder: String = "",
     onPick: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -351,7 +353,7 @@ internal fun ControlDropdown(
                 enabled = control.enabled,
                 modifier = Modifier.testTag(tag),
             ) {
-                Text(labels.getOrElse(selected) { "" }, maxLines = 1)
+                Text(labels.getOrElse(selected) { placeholder }, maxLines = 1)
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_drop_down),
                     contentDescription = title,

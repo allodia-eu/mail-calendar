@@ -138,6 +138,8 @@ internal fun SettingsScreen(
     // Writing style and the own endpoint, null while the writing assistant is not offered.
     writingStyle: WritingStyleUi? = null,
     aiEndpoint: AiEndpointUi? = null,
+    // Rules: the core's page and editor.
+    rules: RulesUi = RulesUi(page = null, editor = null, onIntent = {}),
 ) {
     val ctx = LocalContext.current
     var open by remember(initialCategory) { mutableStateOf(initialCategory) }
@@ -256,6 +258,7 @@ internal fun SettingsScreen(
                     },
                     writingStyle = writingStyle,
                     aiEndpoint = aiEndpoint,
+                    rules = rules,
                     onOpenCategory = { open = it },
                 )
                 Spacer(modifier = Modifier.height(24.dp))
