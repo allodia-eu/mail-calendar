@@ -1,0 +1,254 @@
+//! The rule editor, drawn from the core's `rule_editor` in place of the Settings window's detail
+//! (`docs/mail-rules.md` rules 12 to 19). Each edit is sent as a `RuleEditorChange` the moment it
+//! is made, and the record read back is drawn: in place while only what was typed, the refusals,
+//! the problems and the controls moved, so a field is never rewritten under the caret, and drawn
+//! again whole, keeping the focus, when a row or a kind changed. Save and Cancel are the core's
+//! controls; the editor closes when the core says it has.
+
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+use adw::prelude::*;
+use gtk::glib;
+use mailcal_bindings::{ControlState, RuleEditor, RuleEditorChange, RulesIntent};
+
+use super::{focus_key, redraw, restore_focus, words};
+use crate::{l10n, ui::controls};
+
+#[path = "rule_editor_rows.rs"]
+mod rows;
+
+/// The navigation child the editor is drawn in.
+const EDITOR: &str = "rule-editor";
+
+/// The open editor, which follows every read of the core's until the core closes it.
+pub(super) struct Editor {
+    send: Rc<dyn Fn(RulesIntent)>,
+    window: gtk::Window,
+    navigation: glib::WeakRef<gtk::Stack>,
+    title: adw::WindowTitle,
+    cancel_slot: gtk::Box,
+    save_slot: gtk::Box,
+    /// The form, drawn again whole when the record's shape moves.
+    body: gtk::Box,
+    drawn: RefCell<Option<RuleEditor>>,
+    /// Save and Cancel as drawn, so they are drawn again only when they move.
+    drawn_controls: Cell<Option<(ControlState, ControlState)>>,
+    fields: RefCell<Option<rows::Fields>>,
+    /// Set while the editor puts text in a field itself, which is not an edit to send.
+    quiet: Rc<Cell<bool>>,
+    /// The newest outcome said to assistive technology.
+    said: Cell<u64>,
+    waiting_on: RefCell<Option<glib::WeakRef<gtk::Popover>>>,
+    /// Reads the core's record again and follows it, once a list open over the form has closed.
+    refollow: Box<dyn Fn()>,
+}
+
+/// Opens the editor in `window`'s `navigation`, in place of the Settings window's detail, on the
+/// core's `record`.
+pub(super) fn open(
+    navigation: &gtk::Stack,
+    window: &gtk::Window,
+    record: RuleEditor,
+    send: Rc<dyn Fn(RulesIntent)>,
+    refollow: impl Fn() + 'static,
+) -> Rc<Editor> {
+    if let Some(previous) = navigation.child_by_name(EDITOR) {
+        navigation.remove(&previous);
+    }
+    let view = adw::ToolbarView::new();
+    let header = adw::HeaderBar::new();
+    let title = adw::WindowTitle::new(title(&record), "");
+    header.set_title_widget(Some(&title));
+    let cancel_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    header.pack_start(&cancel_slot);
+    let save_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    header.pack_end(&save_slot);
+    let body = super::super::dialog_box();
+    let scroll = gtk::ScrolledWindow::new();
+    scroll.set_vexpand(true);
+    scroll.set_child(Some(&body));
+    view.add_top_bar(&header);
+    view.set_content(Some(&scroll));
+    navigation.add_named(&view, Some(EDITOR));
+    navigation.set_visible_child_name(EDITOR);
+    let editor = Rc::new(Editor {
+        send,
+        window: window.clone(),
+        navigation: navigation.downgrade(),
+        title,
+        cancel_slot,
+        save_slot,
+        body,
+        drawn: RefCell::new(None),
+        drawn_controls: Cell::new(None),
+        fields: RefCell::new(None),
+        quiet: Rc::default(),
+        said: Cell::new(record.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
+        waiting_on: RefCell::new(None),
+        refollow: Box::new(refollow),
+    });
+    editor.follow(record);
+    editor
+}
+
+fn title(record: &RuleEditor) -> &'static str {
+    if record.is_new {
+        l10n::rules_editor_new_title()
+    } else {
+        l10n::rules_editor_edit_title()
+    }
+}
+
+impl Editor {
+    /// Brings the editor to a read of the core's record.
+    pub(super) fn follow(self: &Rc<Self>, record: RuleEditor) {
+        self.draw_controls(record.save, record.cancel);
+        if let Some(outcome) = record
+            .outcome
+            .as_ref()
+            .filter(|outcome| outcome.serial > self.said.get())
+        {
+            self.said.set(outcome.serial);
+            self.body.announce(
+                &words::outcome(outcome).join("\n"),
+                gtk::AccessibleAnnouncementPriority::Medium,
+            );
+        }
+        let same_shape = self
+            .drawn
+            .borrow()
+            .as_ref()
+            .is_some_and(|drawn| shape(drawn) == shape(&record));
+        if same_shape {
+            if let Some(fields) = self.fields.borrow().as_ref() {
+                fields.update(&record, &self.quiet);
+            }
+            self.drawn.replace(Some(record));
+            return;
+        }
+        if let Some(open) = redraw::open_popover(self.body.upcast_ref()) {
+            self.wait_for(&open);
+            return;
+        }
+        self.draw(record);
+    }
+
+    /// Draws the form again whole, with the focus back on the control that held it.
+    fn draw(self: &Rc<Self>, record: RuleEditor) {
+        let focus = focus_key(&self.window, self.body.upcast_ref());
+        while let Some(child) = self.body.first_child() {
+            self.body.remove(&child);
+        }
+        self.title.set_title(title(&record));
+        let change = sender(self.send.clone());
+        let fields = rows::draw(&self.body, &record, &change, &self.quiet);
+        restore_focus(self.body.upcast_ref(), focus.as_deref());
+        self.fields.replace(Some(fields));
+        self.drawn.replace(Some(record));
+    }
+
+    /// Follows again once `open` closes.
+    fn wait_for(self: &Rc<Self>, open: &gtk::Popover) {
+        let mut waiting = self.waiting_on.borrow_mut();
+        if waiting.as_ref().and_then(glib::WeakRef::upgrade).as_ref() == Some(open) {
+            return;
+        }
+        let editor = Rc::downgrade(self);
+        open.connect_closed(move |_| {
+            let editor = editor.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(editor) = editor.upgrade() {
+                    (editor.refollow)();
+                }
+            });
+        });
+        *waiting = Some(open.downgrade());
+    }
+
+    /// Draws Save and Cancel from the core's, when they moved.
+    fn draw_controls(&self, save: ControlState, cancel: ControlState) {
+        if self.drawn_controls.replace(Some((save, cancel))) == Some((save, cancel)) {
+            return;
+        }
+        for slot in [&self.cancel_slot, &self.save_slot] {
+            while let Some(child) = slot.first_child() {
+                slot.remove(&child);
+            }
+        }
+        let send = self.send.clone();
+        let cancel = controls::button(l10n::rules_cancel(), cancel, false, move || {
+            send(RulesIntent::Cancel);
+        });
+        cancel.set_widget_name("rule-cancel");
+        self.cancel_slot.append(&cancel);
+        let send = self.send.clone();
+        let save = controls::button(l10n::rules_save(), save, false, move || {
+            send(RulesIntent::Save);
+        });
+        save.add_css_class("suggested-action");
+        save.set_widget_name("rule-save");
+        self.save_slot.append(&save);
+    }
+
+    /// Puts the Settings page back in place of the editor, on the next turn of the loop: the call
+    /// may come from inside one of the editor's own handlers.
+    pub(super) fn close(&self) {
+        let navigation = self.navigation.clone();
+        glib::idle_add_local_once(move || {
+            let Some(navigation) = navigation.upgrade() else {
+                return;
+            };
+            navigation.set_visible_child_name("settings");
+            if let Some(editor) = navigation.child_by_name(EDITOR) {
+                navigation.remove(&editor);
+            }
+        });
+    }
+}
+
+/// What decides whether the form is drawn again whole: the record without what is drawn in place
+/// (what was typed, the refusals, the problems, Save, Cancel and the outcome).
+fn shape(record: &RuleEditor) -> RuleEditor {
+    let mut shape = record.clone();
+    if let Some(name) = shape.name.as_mut() {
+        name.clear();
+    }
+    shape.name_refusal = None;
+    let blank = |value: &mut mailcal_bindings::RuleValue| {
+        value.text.clear();
+        value.refusal = None;
+    };
+    for row in shape
+        .conditions
+        .iter_mut()
+        .chain(shape.exceptions.iter_mut().flatten())
+    {
+        row.header.iter_mut().for_each(blank);
+        row.values.iter_mut().for_each(blank);
+    }
+    for row in &mut shape.actions {
+        row.addresses.iter_mut().for_each(blank);
+        row.needs_folder = false;
+    }
+    shape.problems.clear();
+    shape.no_action = false;
+    shape.save = ControlState {
+        enabled: false,
+        running: false,
+    };
+    shape.cancel = shape.save;
+    shape.outcome = None;
+    shape
+}
+
+/// Sends each change to the core, as the editor's every field does.
+fn sender(send: Rc<dyn Fn(RulesIntent)>) -> rows::Change {
+    Rc::new(move |change: RuleEditorChange| send(RulesIntent::Change { change }))
+}
+
+#[cfg(test)]
+#[path = "rule_editor_tests.rs"]
+pub(crate) mod tests;

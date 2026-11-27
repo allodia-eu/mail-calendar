@@ -97,6 +97,9 @@ icons! {
     CLOSE = "window-close-symbolic";
     PREVIOUS = "go-previous-symbolic";
     NEXT = "go-next-symbolic";
+    /// Moving an item one place earlier or later in an order the server keeps: a mail rule.
+    MOVE_UP = "go-up-symbolic";
+    MOVE_DOWN = "go-down-symbolic";
     /// The composer popped out of the pane into a window of its own: the box-and-arrow every
     /// platform draws for "open this elsewhere" (docs/reading-window.md).
     POP_OUT = "mailcal-external-link-symbolic";
@@ -151,6 +154,8 @@ icons! {
     SETTINGS_SIGNATURES = "mailcal-signature-symbolic";
     /// How the person writes: Adwaita's formatted-text glyph, not Composing's pencil.
     SETTINGS_WRITING_STYLE = "format-text-rich-symbolic";
+    /// Mail sorted as it arrives: the icon-development-kit's filter, a funnel of three lines.
+    SETTINGS_RULES = "mailcal-filter-symbolic";
     SETTINGS_NOTIFICATIONS = "mailcal-bell-symbolic";
     SETTINGS_PRIVACY = "channel-secure-symbolic";
     SETTINGS_ACCOUNTS = INBOX;

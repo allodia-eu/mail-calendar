@@ -1,0 +1,310 @@
+//! Settings → Rules in words: every kind, reason and outcome the core's records carry, worded from
+//! the catalog (`docs/mail-rules.md`). The core decides what each one is; this file only says it.
+
+use mailcal_bindings::{
+    RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleFolder,
+    RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleSummary, RuleTextOperator,
+    RuleValueRefusal, RulesAccount, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
+};
+
+use crate::{l10n, ui::folder_names::folder_label};
+
+/// Between parts of one line: the conditions of a summary, an account and its offer.
+const BETWEEN: &str = " · ";
+
+/// What the picker says beside an account that does not offer rules; nothing for one that does.
+pub(super) fn offer(offer: RulesOffer) -> Option<&'static str> {
+    match offer {
+        RulesOffer::Offered => None,
+        RulesOffer::NotOffered => Some(l10n::rules_offer_not_offered()),
+        RulesOffer::NotConnected => Some(l10n::rules_offer_not_connected()),
+        RulesOffer::NotKnownYet => Some(l10n::rules_offer_not_known_yet()),
+    }
+}
+
+/// An account as the picker lists it: its address, and what it offers where that is not rules.
+pub(super) fn account(account: &RulesAccount) -> String {
+    match offer(account.offer) {
+        Some(said) => format!("{}{BETWEEN}{said}", account.email),
+        None => account.email.clone(),
+    }
+}
+
+pub(super) fn failure(failure: RulesFailure) -> &'static str {
+    match failure {
+        RulesFailure::Unreachable => l10n::rules_failure_unreachable(),
+        RulesFailure::SignIn => l10n::rules_failure_sign_in(),
+        RulesFailure::NotPermitted => l10n::rules_failure_not_permitted(),
+        RulesFailure::StorageFull => l10n::rules_failure_storage_full(),
+        RulesFailure::NotAccepted => l10n::rules_failure_not_accepted(),
+        RulesFailure::Failed => l10n::rules_failure_failed(),
+    }
+}
+
+pub(super) fn condition_kind(kind: RuleConditionKind) -> &'static str {
+    match kind {
+        RuleConditionKind::From => l10n::rules_condition_from(),
+        RuleConditionKind::To => l10n::rules_condition_to(),
+        RuleConditionKind::Cc => l10n::rules_condition_cc(),
+        RuleConditionKind::ToOrCc => l10n::rules_condition_to_or_cc(),
+        RuleConditionKind::Subject => l10n::rules_condition_subject(),
+        RuleConditionKind::Body => l10n::rules_condition_body(),
+        RuleConditionKind::Header => l10n::rules_condition_header(),
+        RuleConditionKind::SentToMe => l10n::rules_condition_sent_to_me(),
+        RuleConditionKind::HasAttachment => l10n::rules_condition_has_attachment(),
+        RuleConditionKind::LargerThan => l10n::rules_condition_larger_than(),
+        RuleConditionKind::SmallerThan => l10n::rules_condition_smaller_than(),
+        RuleConditionKind::ImportanceHigh => l10n::rules_condition_importance_high(),
+        RuleConditionKind::ImportanceLow => l10n::rules_condition_importance_low(),
+    }
+}
+
+pub(super) fn operator(operator: RuleTextOperator) -> &'static str {
+    match operator {
+        RuleTextOperator::Contains => l10n::rules_operator_contains(),
+        RuleTextOperator::Is => l10n::rules_operator_is(),
+    }
+}
+
+pub(super) fn action_kind(kind: RuleActionKind) -> &'static str {
+    match kind {
+        RuleActionKind::MoveToFolder => l10n::rules_action_move_to_folder(),
+        RuleActionKind::CopyToFolder => l10n::rules_action_copy_to_folder(),
+        RuleActionKind::MoveToTrash => l10n::rules_action_move_to_trash(),
+        RuleActionKind::MarkRead => l10n::rules_action_mark_read(),
+        RuleActionKind::Flag => l10n::rules_action_flag(),
+        RuleActionKind::MarkImportanceHigh => l10n::rules_action_mark_importance_high(),
+        RuleActionKind::MarkImportanceLow => l10n::rules_action_mark_importance_low(),
+        RuleActionKind::Forward => l10n::rules_action_forward(),
+        RuleActionKind::Redirect => l10n::rules_action_redirect(),
+        RuleActionKind::Delete => l10n::rules_action_delete(),
+    }
+}
+
+/// Whether an action of `kind` names a folder: its row draws a folder picker, and its summary a
+/// folder.
+pub(super) const fn names_folder(kind: RuleActionKind) -> bool {
+    matches!(
+        kind,
+        RuleActionKind::MoveToFolder | RuleActionKind::CopyToFolder
+    )
+}
+
+/// Whether a condition of `kind` holds a size in KB, which its value is said and entered in.
+pub(super) const fn is_size(kind: RuleConditionKind) -> bool {
+    matches!(
+        kind,
+        RuleConditionKind::LargerThan | RuleConditionKind::SmallerThan
+    )
+}
+
+pub(super) fn refusal(refusal: RuleValueRefusal) -> &'static str {
+    match refusal {
+        RuleValueRefusal::Empty => l10n::rules_refusal_empty(),
+        RuleValueRefusal::LineBreak => l10n::rules_refusal_line_break(),
+        RuleValueRefusal::NotAnAddress => l10n::rules_refusal_not_an_address(),
+        RuleValueRefusal::NotANumber => l10n::rules_refusal_not_a_number(),
+        RuleValueRefusal::NotAHeaderName => l10n::rules_refusal_not_a_header_name(),
+    }
+}
+
+pub(super) fn loss_reason(reason: RuleLossReason) -> &'static str {
+    match reason {
+        RuleLossReason::NotExpressible => l10n::rules_loss_not_expressible(),
+        RuleLossReason::Approximated => l10n::rules_loss_approximated(),
+        RuleLossReason::MissingFolder => l10n::rules_loss_missing_folder(),
+        RuleLossReason::ForwardNotAllowed => l10n::rules_loss_forward_not_allowed(),
+        RuleLossReason::LimitExceeded => l10n::rules_loss_limit_exceeded(),
+        RuleLossReason::InError => l10n::rules_loss_in_error(),
+        RuleLossReason::OtherServer => l10n::rules_loss_other_server(),
+        RuleLossReason::NotWritten => l10n::rules_loss_not_written(),
+        RuleLossReason::LeftBeside => l10n::rules_loss_left_beside(),
+    }
+}
+
+/// A part of a rule by its name, counting rows from 1 as a person does.
+pub(super) fn part(part: RulePart) -> String {
+    let number = |index: u32| (u64::from(index) + 1).to_string();
+    match part {
+        RulePart::Rule => l10n::rules_part_rule().to_owned(),
+        RulePart::Mode => l10n::rules_part_mode().to_owned(),
+        RulePart::Condition { index } => l10n::rules_part_condition(&number(index)),
+        RulePart::Exception { index } => l10n::rules_part_exception(&number(index)),
+        RulePart::Action { index } => l10n::rules_part_action(&number(index)),
+        RulePart::Stop => l10n::rules_part_stop().to_owned(),
+        RulePart::Enabled => l10n::rules_part_enabled().to_owned(),
+        RulePart::Name => l10n::rules_part_name().to_owned(),
+        RulePart::Order => l10n::rules_part_order().to_owned(),
+    }
+}
+
+/// A part lost, and why: "Condition 2: This account’s rules cannot do this."
+pub(super) fn loss(loss: &RuleLoss) -> String {
+    format!("{}: {}", part(loss.part), loss_reason(loss.reason))
+}
+
+/// How much of a rule was kept; nothing for a rule kept whole.
+pub(super) fn kept(kept: RuleKept) -> Option<&'static str> {
+    match kept {
+        RuleKept::Whole => None,
+        RuleKept::Reduced => Some(l10n::rules_kept_reduced()),
+        RuleKept::Disabled => Some(l10n::rules_kept_disabled()),
+        RuleKept::NotKept => Some(l10n::rules_kept_not_kept()),
+    }
+}
+
+/// A folder as a picker or a summary names it: the app's own word for a role, else its name.
+pub(super) fn folder(folder: &RuleFolder) -> String {
+    folder_label(folder.role.as_ref(), &folder.name)
+}
+
+/// One condition as a kind with its values, never a sentence: "From contains ada@test.local or
+/// grace@test.local", "Larger than 512 KB".
+pub(super) fn condition(condition: &RuleConditionSummary) -> String {
+    let Some(kind) = condition.kind else {
+        return l10n::rules_summary_unknown_condition().to_owned();
+    };
+    let values = condition
+        .values
+        .iter()
+        .map(|value| {
+            // A size the core states as a whole number of KB, said in the catalog's plural.
+            if is_size(kind)
+                && let Ok(count) = value.parse()
+            {
+                l10n::rules_size_kb(count)
+            } else {
+                value.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(&format!(" {} ", l10n::rules_summary_or()));
+    [
+        Some(condition_kind(kind).to_owned()),
+        condition.header.clone(),
+        condition.operator.map(|said| operator(said).to_owned()),
+        (!values.is_empty()).then_some(values),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+/// One action as a kind with what it names: "Move to folder Archive", "Forward to ada@test.local".
+pub(super) fn action(action: &RuleActionSummary) -> String {
+    let Some(kind) = action.kind else {
+        return l10n::rules_summary_unknown_action().to_owned();
+    };
+    let named = if names_folder(kind) {
+        Some(action.folder.as_ref().map_or_else(
+            || {
+                action
+                    .folder_path
+                    .clone()
+                    .unwrap_or_else(|| l10n::rules_summary_unknown_folder().to_owned())
+            },
+            folder,
+        ))
+    } else {
+        (!action.addresses.is_empty()).then(|| action.addresses.join(", "))
+    };
+    match named {
+        Some(named) => format!("{} {named}", action_kind(kind)),
+        None => action_kind(kind).to_owned(),
+    }
+}
+
+/// What a rule does, a line per list: its conditions, its exceptions, its actions, and whether it
+/// stops later rules.
+pub(super) fn summary(summary: &RuleSummary) -> Vec<String> {
+    let conditions = summary.conditions.iter().map(condition).collect::<Vec<_>>();
+    let mut lines = vec![match conditions.len() {
+        0 => l10n::rules_summary_every_message().to_owned(),
+        1 => format!("{}: {}", l10n::rules_conditions_heading(), conditions[0]),
+        _ => {
+            let mode = if summary.match_any {
+                l10n::rules_summary_any_of()
+            } else {
+                l10n::rules_summary_all_of()
+            };
+            format!("{mode}: {}", conditions.join(BETWEEN))
+        }
+    }];
+    if !summary.exceptions.is_empty() {
+        let exceptions = summary.exceptions.iter().map(condition);
+        lines.push(format!(
+            "{}: {}",
+            l10n::rules_exceptions_heading(),
+            exceptions.collect::<Vec<_>>().join(BETWEEN)
+        ));
+    }
+    let actions = summary.actions.iter().map(action).collect::<Vec<_>>();
+    lines.push(format!(
+        "{}: {}",
+        l10n::rules_actions_heading(),
+        actions.join(BETWEEN)
+    ));
+    if summary.stop {
+        lines.push(l10n::rules_summary_stop().to_owned());
+    }
+    lines
+}
+
+/// A rule a write did not keep whole: its name or its place, how much was kept, and each part
+/// lost.
+fn receipt(row: &RuleReceiptRow) -> Vec<String> {
+    let rule = row
+        .name
+        .clone()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| l10n::rules_receipt_rule(&(u64::from(row.position) + 1).to_string()));
+    let head = match kept(row.kept) {
+        Some(kept) => format!("{rule}: {kept}"),
+        None => rule,
+    };
+    std::iter::once(head)
+        .chain(row.losses.iter().map(loss))
+        .collect()
+}
+
+/// What a change came to, a line each: the headline, then any rule the account did not keep
+/// whole.
+pub(super) fn outcome(outcome: &RulesOutcome) -> Vec<String> {
+    match &outcome.result {
+        RulesResult::Saved { not_kept } if not_kept.is_empty() => {
+            vec![l10n::rules_outcome_saved().to_owned()]
+        }
+        RulesResult::Saved { not_kept } => {
+            std::iter::once(l10n::rules_outcome_saved_with_losses().to_owned())
+                .chain(not_kept.iter().flat_map(receipt))
+                .collect()
+        }
+        RulesResult::ChangedElsewhere { edited_gone } => {
+            let mut lines = vec![l10n::rules_outcome_changed_elsewhere().to_owned()];
+            if *edited_gone {
+                lines.push(l10n::rules_outcome_edited_gone().to_owned());
+            }
+            lines
+        }
+        RulesResult::MayHaveSaved => vec![l10n::rules_outcome_may_have_saved().to_owned()],
+        RulesResult::Refused { failure: why } => vec![
+            l10n::rules_outcome_not_saved().to_owned(),
+            failure(*why).to_owned(),
+        ],
+    }
+}
+
+/// Whether an outcome reports something that did not go as asked, which is drawn as an error.
+pub(super) fn is_failure(outcome: &RulesOutcome) -> bool {
+    match &outcome.result {
+        RulesResult::Saved { not_kept } => !not_kept.is_empty(),
+        RulesResult::ChangedElsewhere { .. }
+        | RulesResult::MayHaveSaved
+        | RulesResult::Refused { .. } => true,
+    }
+}
+
+#[cfg(test)]
+#[path = "rules_words_tests.rs"]
+mod tests;

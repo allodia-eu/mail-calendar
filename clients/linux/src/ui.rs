@@ -269,6 +269,9 @@ pub(crate) struct AppModel {
     /// `Surface::Settings`).
     writing_style_read: u64,
     ai_endpoint_read: u64,
+    /// Counts the reads Settings → Rules and its editor follow (`Surface::Rules` and
+    /// `Surface::Settings`).
+    rules_read: u64,
     /// Counts the signals an open composer's Draft a reply reads again on
     /// (`Surface::ReplyDraft` and `Surface::WritingStyle`).
     reply_draft_read: u64,

@@ -37,6 +37,7 @@ mod mcp;
 pub(super) mod notice;
 mod pages;
 pub(super) mod redraw;
+pub(super) mod rules;
 pub(super) mod sender_name;
 mod shared_stores;
 mod signature_editor;
@@ -74,6 +75,7 @@ pub(crate) enum Category {
     Composing,
     Signatures,
     WritingStyle,
+    Rules,
     Notifications,
     Privacy,
     Accounts,
@@ -95,7 +97,7 @@ pub(super) struct RenderState<'a> {
 }
 
 /// Every category, in order. What a given build **shows** is [`visible_categories`].
-const CATEGORIES: [Category; 14] = [
+const CATEGORIES: [Category; 15] = [
     Category::Allodia,
     Category::General,
     Category::Calendar,
@@ -104,6 +106,7 @@ const CATEGORIES: [Category; 14] = [
     Category::Composing,
     Category::Signatures,
     Category::WritingStyle,
+    Category::Rules,
     Category::Notifications,
     Category::Privacy,
     Category::Accounts,
@@ -150,6 +153,7 @@ struct PageContext {
     /// Where the own endpoint's form and Writing style register themselves.
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
+    rules: calendar_follow::Followers,
     /// The sidebar's rows, so a page can send the person to another category.
     sidebar: category::Sidebar,
 }
@@ -184,6 +188,7 @@ pub(super) struct SettingsWindow {
     follow: calendar_follow::Followers,
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
+    rules: calendar_follow::Followers,
 }
 
 impl SettingsWindow {
@@ -306,6 +311,7 @@ impl SettingsWindow {
             follow: self.follow.clone(),
             ai_endpoint: self.ai_endpoint.clone(),
             writing_style: self.writing_style.clone(),
+            rules: self.rules.clone(),
             sidebar: category::Sidebar::default(),
         };
         // Read before the pages are built, which draw the account's page from it: a change
@@ -333,6 +339,7 @@ impl SettingsWindow {
         self.follow.clear();
         self.ai_endpoint.clear();
         self.writing_style.clear();
+        self.rules.clear();
         let (content, pages) = window_content(state.category, &ctx);
         navigation.add_named(&content, Some("settings"));
         navigation.set_visible_child_name("settings");
@@ -468,6 +475,7 @@ fn page(category: Category, ctx: &PageContext) -> gtk::ScrolledWindow {
         Category::Composing => pages::composing(ctx),
         Category::Signatures => signatures::signatures(ctx),
         Category::WritingStyle => writing_style::writing_style(ctx),
+        Category::Rules => rules::rules(ctx),
         Category::Notifications => pages::notifications(ctx),
         Category::Privacy => pages::privacy(ctx),
         Category::Accounts => accounts::accounts(ctx),

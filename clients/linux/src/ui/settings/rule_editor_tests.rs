@@ -1,0 +1,213 @@
+//! What decides whether the rule editor is drawn again whole or in place, and the record the form
+//! tests draw.
+
+use std::{cell::RefCell, rc::Rc};
+
+use adw::prelude::*;
+use mailcal_bindings::{
+    RuleActionKind, RuleActionRow, RuleConditionKind, RuleConditionRow, RuleEditor, RuleFolder,
+    RuleTextOperator, RuleValue, RulesIntent,
+};
+
+use super::{
+    super::{
+        named,
+        tests::{FREE, HELD},
+    },
+    open, shape,
+};
+
+pub(crate) fn all() {
+    the_editor_takes_the_details_place_follows_in_place_and_gives_it_back();
+    super::rows::tests::all();
+}
+
+fn the_editor_takes_the_details_place_follows_in_place_and_gives_it_back() {
+    let window = gtk::Window::new();
+    let navigation = gtk::Stack::new();
+    navigation.add_named(
+        &gtk::Box::new(gtk::Orientation::Vertical, 0),
+        Some("settings"),
+    );
+    window.set_child(Some(&navigation));
+    let sent: Rc<RefCell<Vec<RulesIntent>>> = Rc::default();
+    let heard = sent.clone();
+    let record = editor();
+    let shown = open(
+        &navigation,
+        &window,
+        record.clone(),
+        Rc::new(move |intent| heard.borrow_mut().push(intent)),
+        || {},
+    );
+    assert_eq!(
+        navigation.visible_child_name().as_deref(),
+        Some("rule-editor")
+    );
+    let page = navigation.child_by_name("rule-editor").expect("the editor");
+    let find = |name: &str| named(&page, name).expect(name);
+    assert!(
+        !find("rule-save").is_sensitive(),
+        "Save is the core's, held"
+    );
+    find("rule-cancel")
+        .downcast::<gtk::Button>()
+        .expect("a button")
+        .emit_clicked();
+    let name = find("rule-name");
+
+    let mut typed = record.clone();
+    typed.name = Some("Lists, typed".to_owned());
+    typed.save = FREE;
+    shown.follow(typed);
+    assert!(
+        find("rule-save").is_sensitive(),
+        "Save drawn again from the core's"
+    );
+    assert_eq!(
+        find("rule-name"),
+        name,
+        "a read of the same shape keeps the field"
+    );
+
+    let mut added = record;
+    added.conditions[0].values.push(value(""));
+    shown.follow(added);
+    assert_ne!(
+        find("rule-name"),
+        name,
+        "a row that moved draws the form again"
+    );
+    assert!(named(&page, "rule-c-0-value-2").is_some());
+    find("rule-save")
+        .downcast::<gtk::Button>()
+        .expect("a button")
+        .emit_clicked();
+    assert_eq!(*sent.borrow(), [RulesIntent::Cancel, RulesIntent::Save]);
+
+    shown.close();
+    let context = gtk::glib::MainContext::default();
+    while context.iteration(false) {}
+    assert_eq!(navigation.visible_child_name().as_deref(), Some("settings"));
+    assert!(navigation.child_by_name("rule-editor").is_none());
+}
+
+pub(super) fn value(text: &str) -> RuleValue {
+    RuleValue {
+        text: text.to_owned(),
+        refusal: None,
+    }
+}
+
+/// An editor offering every field, with one condition, one exception and two actions.
+pub(super) fn editor() -> RuleEditor {
+    let from = RuleConditionRow {
+        kind: RuleConditionKind::From,
+        operator: Some(RuleTextOperator::Contains),
+        operators: vec![RuleTextOperator::Contains, RuleTextOperator::Is],
+        header: None,
+        values: vec![value("ada@test.local"), value("grace@test.local")],
+        can_add_value: true,
+        can_remove_value: true,
+    };
+    let header = RuleConditionRow {
+        kind: RuleConditionKind::Header,
+        header: Some(value("X-Spam")),
+        values: vec![value("yes")],
+        can_remove_value: false,
+        ..from.clone()
+    };
+    RuleEditor {
+        account_id: "ada".to_owned(),
+        is_new: false,
+        name: Some("Lists".to_owned()),
+        name_refusal: None,
+        enabled: Some(true),
+        stop: Some(false),
+        match_any: Some(false),
+        conditions: vec![from],
+        exceptions: Some(vec![header]),
+        actions: vec![
+            RuleActionRow {
+                kind: RuleActionKind::MoveToFolder,
+                folder: None,
+                needs_folder: true,
+                addresses: Vec::new(),
+                can_remove_address: false,
+            },
+            RuleActionRow {
+                kind: RuleActionKind::Forward,
+                folder: None,
+                needs_folder: false,
+                addresses: vec![value("one@test.local"), value("two@test.local")],
+                can_remove_address: true,
+            },
+        ],
+        condition_kinds: vec![
+            RuleConditionKind::From,
+            RuleConditionKind::Subject,
+            RuleConditionKind::Header,
+            RuleConditionKind::LargerThan,
+        ],
+        exception_kinds: vec![RuleConditionKind::From, RuleConditionKind::Header],
+        action_kinds: vec![
+            RuleActionKind::MoveToFolder,
+            RuleActionKind::Forward,
+            RuleActionKind::MarkRead,
+        ],
+        folders: vec![
+            RuleFolder {
+                key: "inbox".to_owned(),
+                name: "INBOX".to_owned(),
+                role: Some(mailcal_bindings::FolderRole::Inbox),
+                depth: 0,
+            },
+            RuleFolder {
+                key: "lists".to_owned(),
+                name: "Lists".to_owned(),
+                role: None,
+                depth: 1,
+            },
+        ],
+        problems: Vec::new(),
+        no_action: false,
+        fields: FREE,
+        save: HELD,
+        cancel: FREE,
+        outcome: None,
+    }
+}
+
+#[test]
+fn typing_refusing_and_the_controls_keep_the_shape_and_a_row_or_a_kind_moves_it() {
+    let drawn = editor();
+    let mut typed = drawn.clone();
+    typed.name = Some("Lists and more".to_owned());
+    typed.conditions[0].values[1].text = "grace".to_owned();
+    typed.conditions[0].values[1].refusal = Some(mailcal_bindings::RuleValueRefusal::Empty);
+    typed.actions[0].needs_folder = false;
+    typed.save = FREE;
+    typed.no_action = true;
+    assert_eq!(shape(&drawn), shape(&typed), "drawn in place");
+
+    let mut added = drawn.clone();
+    added.conditions[0].values.push(value(""));
+    assert_ne!(shape(&drawn), shape(&added), "a value added is drawn whole");
+    let mut kind = drawn.clone();
+    kind.actions[1].kind = RuleActionKind::MarkRead;
+    assert_ne!(shape(&drawn), shape(&kind), "a kind changed is drawn whole");
+    let mut saving = drawn.clone();
+    saving.fields = HELD;
+    assert_ne!(
+        shape(&drawn),
+        shape(&saving),
+        "the fields held are drawn whole"
+    );
+    let mut unnamed = drawn;
+    unnamed.name = None;
+    assert_ne!(
+        shape(&editor()),
+        shape(&unnamed),
+        "a field gone is drawn whole"
+    );
+}
