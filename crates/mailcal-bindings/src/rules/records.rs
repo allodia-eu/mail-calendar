@@ -126,8 +126,13 @@ pub enum RuleActionKind {
 pub struct RuleFolder {
     /// The folder's key, which `RuleEditorChange::SetFolder` names it by.
     pub key: String,
-    /// Its own name; a client draws a role's own name instead where `role` is set.
+    /// Its own name, which the editor's folder picker draws indented by `depth`; a client draws a
+    /// role's own name instead where `role` is set.
     pub name: String,
+    /// Its name with the folders it sits inside, as the folder pane nests it (`Archive / 2025`):
+    /// what a rule's summary draws, so two folders of one name are told apart. A client draws a
+    /// role's own name instead where `role` is set.
+    pub path: String,
     pub role: Option<FolderRole>,
     /// How deep it is filed, for an indent.
     pub depth: u32,
@@ -324,6 +329,9 @@ pub enum RulesResult {
     MayHaveSaved,
     /// Not written, for this reason. A save's editor stays open.
     Refused { failure: RulesFailure },
+    /// Not written: the account the editor was open on was removed or is no longer used for mail,
+    /// so the editor closed. Said on the page.
+    AccountGone,
 }
 
 /// What became of the rule being edited when the rules changed elsewhere. The client words it in

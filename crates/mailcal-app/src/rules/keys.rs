@@ -1,7 +1,8 @@
-//! A key for each rule that stays the same across reads for as long as the rule says the same:
+//! A key for each rule that stays the same across reads for as long as the rule does the same:
 //! what a client keeps list identity and focus by, where a row's `id` names it for intents in one
-//! listing only. Derived from what the rule says and its place among rules that say the same,
-//! never from the listing.
+//! listing only. Derived from what the rule does (its conditions, exceptions, mode, actions and
+//! stop) and its place among rules that do the same, never from the listing, its name or its
+//! switch, so a toggle or a rename keeps the key.
 
 use core::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -26,15 +27,10 @@ pub(super) fn keys(rules: &[MailRule]) -> Vec<String> {
         .collect()
 }
 
-/// What `rule` says, as one text: equal for two rules exactly when they say the same.
+/// What `rule` does, as one text: equal for two rules exactly when they do the same, whatever
+/// each is called and whether it runs.
 fn content(rule: &MailRule) -> String {
     let mut out = String::new();
-    let _ = write!(
-        out,
-        "{:?}\u{1e}{}\u{1e}",
-        rule.name.as_ref().map(engine_api::RuleName::as_str),
-        rule.enabled
-    );
     match &rule.body {
         RuleBody::Typed(typed) => {
             let _ = write!(out, "{:?}\u{1e}{}\u{1e}", typed.when.mode, typed.stop);
@@ -144,6 +140,16 @@ mod tests {
         assert_eq!(first[1], moved[0]);
         let twins = keys(&[rule("news"), rule("news")]);
         assert_ne!(twins[0], twins[1]);
-        assert_ne!(keys(&[rule("news").disabled()])[0], first[0]);
+    }
+
+    #[test]
+    fn a_toggle_or_a_rename_keeps_the_key() {
+        let first = keys(&[rule("news"), rule("bank")]);
+        assert_eq!(keys(&[rule("news").disabled(), rule("bank")]), first);
+        let renamed = rule("news").named(engine_api::RuleName::new("Newsletters").unwrap());
+        assert_eq!(keys(&[renamed, rule("bank")]), first);
+        let mut unnamed = rule("news");
+        unnamed.name = None;
+        assert_eq!(keys(&[unnamed, rule("bank")])[0], first[0]);
     }
 }

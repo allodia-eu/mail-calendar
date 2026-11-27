@@ -1,9 +1,7 @@
 //! Settings → Rules and its editor as the page draws them, read from memory, so a UI thread may
 //! ask (`docs/waiting.md` rule 4).
 
-use engine_api::{
-    Action, Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules,
-};
+use engine_api::{Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules};
 use mailcal_viewmodel::rules::{
     RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
     RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer, RulesView,
@@ -140,30 +138,35 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let (offers, draft) = (&listed.offers, &editor.draft);
     let conditions = |rows: &[ConditionRow], list: &[(RuleConditionKind, Vec<_>)]| {
         rows.iter()
-            .map(|row| condition_row(row, list))
+            .map(|row| condition_row(row, list, editor.reveal))
             .collect::<Vec<_>>()
     };
     let actions: Vec<RuleActionRowView> = draft
         .actions
         .iter()
-        .map(|row| (row, unlisted_folder(row)))
-        .map(|(row, unlisted)| RuleActionRowView {
+        .map(|row| {
+            (
+                row,
+                folders::row_folder(row, &listed.folders, &listed.vocabulary),
+            )
+        })
+        .map(|(row, shown)| RuleActionRowView {
             kind: row.kind,
             takes_folder: row.kind.names_folder(),
-            folder: row.folder.clone(),
-            needs_folder: row.kind.names_folder()
-                && row.original.is_none()
-                && row
-                    .folder
-                    .as_deref()
-                    .and_then(|key| folders::named_by(key, &listed.folders, &listed.vocabulary))
-                    .is_none(),
-            folder_path: unlisted.0,
-            folder_role: unlisted.1,
+            needs_folder: row.kind.names_folder() && row.original.is_none() && shown.key.is_none(),
+            folder: shown.key,
+            folder_name: shown.name,
+            folder_path: shown.path,
+            folder_role: shown.role,
             addresses: row
                 .addresses
                 .iter()
-                .map(|text| value(text, row.original.is_none(), draft::address_refusal))
+                .enumerate()
+                .map(|(at, text)| {
+                    let shown =
+                        row.original.is_none() && (editor.reveal || !row.fresh.is_fresh(at));
+                    value(text, shown, draft::address_refusal)
+                })
                 .collect(),
             can_add_address: row.kind.sends_on(),
             can_remove_address: row.addresses.len() > 1,
@@ -172,14 +175,10 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let conditions_view = conditions(&draft.conditions, &offers.conditions);
     let exceptions_view = conditions(&draft.exceptions, &offers.exceptions);
     let name_refusal = draft::name_refusal(&draft.name);
+    // A field not typed in yet holds back its refusal, not the refusal of Save.
     let refused = name_refusal.is_some()
-        || conditions_view
-            .iter()
-            .chain(&exceptions_view)
-            .any(condition_refused)
-        || actions.iter().any(|row| {
-            row.needs_folder || row.addresses.iter().any(|value| value.refusal.is_some())
-        });
+        || draft::refused(draft)
+        || actions.iter().any(|row| row.needs_folder);
     let rule = model::rule_of(draft, &listed.folders, &listed.vocabulary);
     let (problems, whole) = rule.as_ref().map_or((Vec::new(), false), |rule| {
         offer::problems(rule, &listed.vocabulary)
@@ -225,15 +224,16 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     })
 }
 
-/// A value as the editor shows it; an untouched value read from the server is not refused.
+/// A value as the editor shows it, its refusal only where `shown`: not on a value read from the
+/// server and not changed, nor on one not typed in yet.
 fn value(
     text: &str,
-    touched: bool,
+    shown: bool,
     refusal: impl Fn(&str) -> Option<mailcal_viewmodel::rules::RuleValueRefusal>,
 ) -> RuleValueView {
     RuleValueView {
         text: text.to_owned(),
-        refusal: if touched { refusal(text) } else { None },
+        refusal: if shown { refusal(text) } else { None },
     }
 }
 
@@ -243,31 +243,34 @@ fn condition_row(
         RuleConditionKind,
         Vec<mailcal_viewmodel::rules::RuleTextOperator>,
     )],
+    reveal: bool,
 ) -> RuleConditionRowView {
     let touched = row.original.is_none();
     RuleConditionRowView {
         kind: row.kind,
         operator: row.kind.is_text().then_some(row.operator),
         operators: Offers::operators(offered, row.kind),
-        header: (row.kind == RuleConditionKind::Header)
-            .then(|| value(&row.header, touched, draft::header_refusal)),
+        header: (row.kind == RuleConditionKind::Header).then(|| {
+            value(
+                &row.header,
+                touched && (reveal || !row.header_fresh),
+                draft::header_refusal,
+            )
+        }),
         values: row
             .values
             .iter()
-            .map(|text| value(text, touched, |text| draft::value_refusal(row.kind, text)))
+            .enumerate()
+            .map(|(at, text)| {
+                let shown = touched && (reveal || !row.fresh.is_fresh(at));
+                value(text, shown, |text| draft::value_refusal(row.kind, text))
+            })
             .collect(),
         in_kb: row.kind.is_size(),
         size_kb: model::size_kb(row),
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,
     }
-}
-
-fn condition_refused(row: &RuleConditionRowView) -> bool {
-    row.header
-        .iter()
-        .chain(&row.values)
-        .any(|value| value.refusal.is_some())
 }
 
 /// Each rule of `listed` as its row.
@@ -308,12 +311,10 @@ fn rows(listed: &Listed) -> Vec<RuleRowView> {
 
 /// What runs, as the page says it.
 fn work(state: &RulesState) -> Option<RulesWork> {
-    // Asking other accounts is not work on the page; a read of the shown account is.
-    let job = state.work().find(|job| match job {
-        Job::Read(account) => state.selected.as_ref() == Some(account),
-        Job::Write { .. } => true,
-        Job::Survey | Job::Recheck(_) => false,
-    })?;
+    // Asking other accounts is not work on the page; reading the shown account's rules is.
+    let job = state
+        .work()
+        .find(|job| matches!(job, Job::Write { .. }) || state.reads_shown(job))?;
     Some(match job {
         Job::Survey | Job::Recheck(_) | Job::Read(_) => RulesWork::Reading,
         Job::Write {
@@ -340,26 +341,23 @@ fn work(state: &RulesState) -> Option<RulesWork> {
     })
 }
 
-/// How an untouched row read from the server shows a folder the account does not list.
-fn unlisted_folder(
-    row: &draft::ActionRow,
-) -> (Option<String>, Option<mailcal_viewmodel::FolderRole>) {
-    match &row.original {
-        Some(Action::FileInto { mailbox, .. })
-            if row.folder.is_none() && row.kind.names_folder() =>
-        {
-            folders::unlisted(mailbox)
-        }
-        _ => (None, None),
-    }
-}
-
-/// The key of the row holding `rule`, nearest by what it says.
-fn focus(listed: &Listed, rule: &MailRule) -> Option<String> {
-    let at = listed
-        .set
-        .rules
+/// The key of the row focus goes back to: the rule that says what it said, nearest where it was
+/// (the earlier of two as near), else the row at that place: a rule the server stored otherwise
+/// than written, reduced or approximated.
+fn focus(listed: &Listed, focus: &super::Focus) -> Option<String> {
+    let rules = &listed.set.rules;
+    let at = focus.at.unwrap_or(0);
+    let found = rules
         .iter()
-        .position(|read| model::same_rule(read, rule))?;
-    keys::keys(&listed.set.rules).into_iter().nth(at)
+        .enumerate()
+        .filter(|(_, read)| model::same_rule(read, &focus.rule))
+        .min_by_key(|(index, _)| (index.abs_diff(at), *index))
+        .map(|(index, _)| index)
+        .or_else(|| {
+            focus
+                .at
+                .filter(|_| !rules.is_empty())
+                .map(|at| at.min(rules.len() - 1))
+        })?;
+    keys::keys(rules).into_iter().nth(found)
 }

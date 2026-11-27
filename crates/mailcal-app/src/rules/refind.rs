@@ -50,6 +50,11 @@ pub(super) fn locate(editor: &Editor, listed: &Listed, saving: Option<&MailRule>
     let (Some(original), Some(at)) = (original, editor.editing) else {
         return Found::New;
     };
+    // One of several copies gone elsewhere cannot say which: removed, so no twin is written over.
+    let copies = count(rules, original);
+    if copies > 0 && copies < count(base, original) {
+        return Found::Gone;
+    }
     if let Some(index) = nearest(rules, at, |read| model::same_rule(read, original)) {
         return Found::At {
             index,
@@ -81,7 +86,11 @@ pub(super) fn locate(editor: &Editor, listed: &Listed, saving: Option<&MailRule>
 
 /// The position nearest `at` of the one rule `matches` answers for there; `None` where none, or
 /// where two are as near, which cannot be told apart.
-fn nearest(rules: &[MailRule], at: usize, matches: impl Fn(&MailRule) -> bool) -> Option<usize> {
+pub(super) fn nearest(
+    rules: &[MailRule],
+    at: usize,
+    matches: impl Fn(&MailRule) -> bool,
+) -> Option<usize> {
     let mut found: Vec<(usize, usize)> = rules
         .iter()
         .enumerate()

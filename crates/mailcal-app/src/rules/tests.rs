@@ -28,6 +28,8 @@ mod editor;
 mod filing;
 #[path = "tests_holds.rs"]
 mod holds;
+#[path = "tests_races.rs"]
+mod races;
 #[path = "tests_refind.rs"]
 mod refind;
 #[path = "tests_review.rs"]

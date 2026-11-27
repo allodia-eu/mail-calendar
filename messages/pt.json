@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Remover a condição {number}",
 	"rules_remove_exception": "Remover a exceção {number}",
 	"rules_remove_action": "Remover a ação {number}",
-	"rules_loss_line": "{part}: {reason}"
+	"rules_loss_line": "{part}: {reason}",
+	"rules_receipt_line": "{rule}: {kept}",
+	"rules_summary_when": "Se: {list}",
+	"rules_summary_when_all": "Todas estas: {list}",
+	"rules_summary_when_any": "Qualquer uma destas: {list}",
+	"rules_summary_except": "Exceto se: {list}",
+	"rules_summary_then": "Então: {list}",
+	"rules_summary_then_stop": "Então: {list}, depois parar",
+	"rules_outcome_account_gone": "A conta já não é usada para correio, por isso a regra não foi guardada."
 }

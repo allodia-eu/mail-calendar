@@ -120,6 +120,15 @@ struct Editor {
     outcome: Option<RulesOutcome>,
     /// Cancel was pressed while its save ran: it closes when the save ends.
     closing: bool,
+    /// Save was pressed on a refused rule: every refusal shows, typed in or not.
+    reveal: bool,
+}
+
+/// The rule focus goes back to once the editor closes: as it was read or written, and where.
+#[derive(Debug, Clone)]
+struct Focus {
+    rule: MailRule,
+    at: Option<usize>,
 }
 
 /// What starts [`App::run_rules`] off the caller's thread, for work the core queues itself.
@@ -150,7 +159,7 @@ pub(crate) struct RulesState {
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
     /// The rule the page gives focus back to once the editor closes; `None` gives it to New.
-    focus: Option<MailRule>,
+    focus: Option<Focus>,
 }
 
 impl RulesState {
@@ -172,10 +181,19 @@ impl RulesState {
         self.work().any(|job| matches!(job, Job::Write { .. }))
     }
 
-    /// Whether the shown account's rules are being read, or wait to be.
+    /// Whether the shown account's rules are being read, or wait to be: a read of them, the
+    /// survey of every account that ends by reading them, or a recheck of the shown account.
     fn reading_shown(&self) -> bool {
-        self.work()
-            .any(|job| matches!(job, Job::Read(account) if Some(account) == self.selected.as_ref()))
+        self.work().any(|job| self.reads_shown(job))
+    }
+
+    /// Whether `job` reads, or ends by reading, the shown account's rules.
+    fn reads_shown(&self, job: &Job) -> bool {
+        match job {
+            Job::Survey => true,
+            Job::Read(account) | Job::Recheck(account) => Some(account) == self.selected.as_ref(),
+            Job::Write { .. } => false,
+        }
     }
 
     /// Whether the rows, New and Refresh are held: a change is written or waits, the shown
@@ -253,14 +271,30 @@ impl RulesState {
     /// Closes the editor, the page then giving focus to the rule it was on, or to New.
     fn close_editor(&mut self) {
         if let Some(editor) = self.editor.take() {
-            self.focus = editor.original;
+            self.focus = editor.original.map(|rule| Focus {
+                rule,
+                at: editor.editing,
+            });
+        }
+    }
+
+    /// Closes an editor open on `account`, which is gone or no longer used for mail; the page says
+    /// its rule was not saved.
+    fn close_editor_of(&mut self, account: &AccountId) {
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.account == *account)
+        {
+            self.editor = None;
+            self.record(RulesChangeKind::Save, RulesResult::AccountGone);
         }
     }
 
     /// Closes the editor after its rule was written as `saved`, focus going to that rule.
-    fn close_editor_saved(&mut self, saved: Option<MailRule>) {
+    fn close_editor_saved(&mut self, saved: Option<(MailRule, usize)>) {
         self.editor = None;
-        self.focus = saved;
+        self.focus = saved.map(|(rule, at)| Focus { rule, at: Some(at) });
     }
 }
 

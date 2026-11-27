@@ -138,7 +138,8 @@ pub enum RulesIntent {
         change: RuleEditorChange,
     },
     /// Writes the open editor's rule. The editor closes once the account kept it, and stays open
-    /// with its `outcome` otherwise.
+    /// with its `outcome` otherwise. Sent while Save is held for a refused field (a keyboard
+    /// shortcut), it writes nothing and every refusal shows, typed in or not.
     Save,
     /// Closes the editor without writing.
     Cancel,

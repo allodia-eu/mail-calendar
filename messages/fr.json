@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Retirer la condition {number}",
 	"rules_remove_exception": "Retirer l’exception {number}",
 	"rules_remove_action": "Retirer l’action {number}",
-	"rules_loss_line": "{part} : {reason}"
+	"rules_loss_line": "{part} : {reason}",
+	"rules_receipt_line": "{rule} : {kept}",
+	"rules_summary_when": "Si : {list}",
+	"rules_summary_when_all": "Toutes ces conditions : {list}",
+	"rules_summary_when_any": "L’une de ces conditions : {list}",
+	"rules_summary_except": "Sauf si : {list}",
+	"rules_summary_then": "Alors : {list}",
+	"rules_summary_then_stop": "Alors : {list}, puis arrêter",
+	"rules_outcome_account_gone": "Le compte n’est plus utilisé pour le courrier, la règle n’a donc pas été enregistrée."
 }

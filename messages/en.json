@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Remove condition {number}",
 	"rules_remove_exception": "Remove exception {number}",
 	"rules_remove_action": "Remove action {number}",
-	"rules_loss_line": "{part}: {reason}"
+	"rules_loss_line": "{part}: {reason}",
+	"rules_receipt_line": "{rule}: {kept}",
+	"rules_summary_when": "When: {list}",
+	"rules_summary_when_all": "All of these: {list}",
+	"rules_summary_when_any": "Any of these: {list}",
+	"rules_summary_except": "Except when: {list}",
+	"rules_summary_then": "Then: {list}",
+	"rules_summary_then_stop": "Then: {list}, then stop",
+	"rules_outcome_account_gone": "The account is no longer used for mail, so the rule was not saved."
 }

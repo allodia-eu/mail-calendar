@@ -111,6 +111,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 takes_folder: row.takes_folder,
                 folder: row.folder,
                 needs_folder: row.needs_folder,
+                folder_name: row.folder_name,
                 folder_path: row.folder_path,
                 folder_role: row.folder_role.map(Into::into),
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
@@ -301,6 +302,7 @@ impl From<vm::RuleFolder> for RuleFolder {
         Self {
             key: folder.key,
             name: folder.name,
+            path: folder.path,
             role: folder.role.map(Into::into),
             depth: folder.depth,
         }
@@ -382,6 +384,7 @@ impl From<vm::RulesOutcome> for RulesOutcome {
                     edited: edited.into(),
                 },
                 vm::RulesResult::MayHaveSaved => RulesResult::MayHaveSaved,
+                vm::RulesResult::AccountGone => RulesResult::AccountGone,
                 vm::RulesResult::Refused { failure } => RulesResult::Refused {
                     failure: failure.into(),
                 },

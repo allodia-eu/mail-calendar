@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Rimuovi la condizione {number}",
 	"rules_remove_exception": "Rimuovi l’eccezione {number}",
 	"rules_remove_action": "Rimuovi l’azione {number}",
-	"rules_loss_line": "{part}: {reason}"
+	"rules_loss_line": "{part}: {reason}",
+	"rules_receipt_line": "{rule}: {kept}",
+	"rules_summary_when": "Se: {list}",
+	"rules_summary_when_all": "Tutte queste: {list}",
+	"rules_summary_when_any": "Una qualsiasi di queste: {list}",
+	"rules_summary_except": "Tranne se: {list}",
+	"rules_summary_then": "Allora: {list}",
+	"rules_summary_then_stop": "Allora: {list}, poi fermarsi",
+	"rules_outcome_account_gone": "L’account non è più usato per la posta, quindi la regola non è stata salvata."
 }

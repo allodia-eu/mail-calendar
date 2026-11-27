@@ -24,6 +24,8 @@ pub enum RuleValueRefusal {
 pub struct RuleValue {
     /// The field's text: a client puts it in the field only when it differs, so the caret stays.
     pub text: String,
+    /// Why it is refused, drawn beside the field. `None` on a field not typed in yet, until Save
+    /// is pressed, so a row just added is not drawn as an error; Save is held either way.
     pub refusal: Option<RuleValueRefusal>,
 }
 
@@ -57,9 +59,14 @@ pub struct RuleActionRow {
     pub kind: RuleActionKind,
     /// The kind files into a folder: the row draws a folder picker.
     pub takes_folder: bool,
-    /// The chosen folder's key, for a folder kind, from the editor's `folders`; `None` when none
-    /// is chosen, or the rule names a folder the account does not list.
+    /// The chosen folder's key, for a folder kind: always one of the editor's `folders`; `None`
+    /// when none is chosen, or the rule names a folder the editor does not offer.
     pub folder: Option<String>,
+    /// A row read from the server and not changed whose folder the account has but the editor
+    /// does not offer (a JMAP all-mail mailbox): the folder's name with the folders it sits
+    /// inside, which the client shows in place of the picker's choice; a client names
+    /// `folder_role` instead where it is set. Such a row stays savable.
+    pub folder_name: Option<String>,
     /// The row needs a folder and has none: the picker says so, and Save is held.
     pub needs_folder: bool,
     /// A row read from the server and not changed, whose folder the account does not list: the

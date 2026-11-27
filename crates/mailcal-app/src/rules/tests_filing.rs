@@ -184,4 +184,56 @@ async fn a_rule_filing_into_all_mail_names_it_and_a_role_no_client_can_name_is_n
     );
     let flagged = action(&app, 1);
     assert_eq!((flagged.folder, flagged.folder_role), (None, None));
+
+    // In the editor, a folder it does not offer is named, not given as a key it cannot show.
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 0),
+        },
+    )
+    .await;
+    let editor = app.rule_editor().unwrap();
+    let row = &editor.actions[0];
+    assert_eq!(row.folder, None);
+    assert_eq!(row.folder_name.as_deref(), Some("All Mail"));
+    assert!(!row.needs_folder && editor.can_save);
+    assert!(editor.folders.iter().all(|folder| folder.key != "ALL_MAIL"));
+}
+
+#[tokio::test]
+async fn a_summary_names_a_nested_folder_with_the_folders_it_sits_inside() {
+    let vocabulary = sieve_vocabulary().with(RuleFeature::FileIntoId, Support::Exact);
+    let held = FakeRules::new(
+        vec![filing_into(RuleMailbox::Id(
+            MailboxId::try_from("2025").unwrap(),
+        ))],
+        vocabulary,
+    );
+    let provider = FakeProvider::imap_inbox(Vec::new(), &["Archive", "2025"])
+        .filing_under("2025", "Archive")
+        .with_rules(Arc::clone(&held));
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account("sieve", provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+    act(&app, RulesIntent::Opened).await;
+
+    let folder = action(&app, 0).folder.unwrap();
+    assert_eq!(
+        (folder.name.as_str(), folder.path.as_str()),
+        ("2025", "Archive / 2025")
+    );
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 0),
+        },
+    )
+    .await;
+    let editor = app.rule_editor().unwrap();
+    let offered = editor.folders.iter().find(|f| f.key == "2025").unwrap();
+    assert_eq!(
+        (offered.depth, offered.path.as_str()),
+        (1, "Archive / 2025")
+    );
 }

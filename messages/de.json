@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Bedingung {number} entfernen",
 	"rules_remove_exception": "Ausnahme {number} entfernen",
 	"rules_remove_action": "Aktion {number} entfernen",
-	"rules_loss_line": "{part}: {reason}"
+	"rules_loss_line": "{part}: {reason}",
+	"rules_receipt_line": "{rule}: {kept}",
+	"rules_summary_when": "Wenn: {list}",
+	"rules_summary_when_all": "Alle diese: {list}",
+	"rules_summary_when_any": "Eine davon: {list}",
+	"rules_summary_except": "Außer wenn: {list}",
+	"rules_summary_then": "Dann: {list}",
+	"rules_summary_then_stop": "Dann: {list}, danach anhalten",
+	"rules_outcome_account_gone": "Das Konto wird nicht mehr für E-Mail verwendet, daher wurde die Regel nicht gespeichert."
 }

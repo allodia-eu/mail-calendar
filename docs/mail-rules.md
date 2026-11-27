@@ -34,7 +34,8 @@ opens.
 3. **The core keeps the selection.** The page shows the first account that offers rules, else the
    first account, and keeps the one the person chose for as long as it is used for mail. When the
    shown account is removed or stops being used for mail, the page shows another by the same rule
-   at once and reads it.
+   at once and reads it, and what waited to be done for the account goes with it; an editor open
+   on it closes, and the page says its rule was not saved (`AccountGone`).
 4. **Opening the page asks again** (`rules_page_opened`): every account is asked whether it offers
    rules and the selected account's rules are read again, in the background. What was read before
    is drawn meanwhile; an account not read yet shows **Loading**. A read that failed says why
@@ -55,10 +56,13 @@ opens.
    keeps one, whether it runs, and a **summary**: each condition, exception and action as a kind with
    its values, never a sentence. A part with no kind is summarised as one the app cannot show.
    Each row has an `id`, which an intent names it by in that listing only, and a `key`, which
-   stays the same across reads for as long as the rule says the same (what it says and its place
-   among rules saying the same, never the listing): a client keeps list identity and focus by the
-   key. Once the editor closes, focus goes back to the rule it saved or was opened on
-   (`focus_after_editor`), or to New where it made nothing.
+   stays the same across reads for as long as the rule does the same (its conditions,
+   exceptions, mode, actions and stop, and its place among rules doing the same; never the
+   listing, its name or its switch, so a toggle or a rename keeps it): a client keeps list
+   identity and focus by the key. Once the editor closes, focus goes back to the rule it saved or was opened on
+   (`focus_after_editor`): the rule saying what the plan wrote, nearest where it was written, else
+   the row at that place where the server stored it otherwise (reduced, approximated); or to New
+   where it made nothing.
 6. **A rule the editor cannot show whole is made elsewhere, and is never opened in the editor**: a
    rule kept as the server's own text, or one with a part the editor has no kind for (a pattern
    match, a domain test, a size that is not a whole number of KB, a provider's own condition or
@@ -75,14 +79,15 @@ opens.
     active one. The app never switches a script on or off.
 11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are
     held while a change is written or waits, while the shown account's rules are read or wait to be
-    (whose Refresh runs), and while the editor is open; asking or reading other accounts holds
-    nothing on the page. The account picker is held while a change is written or waits and while
-    the editor is open, and free during a read, another account's read waiting its turn; the editor's fields while its save
-    runs, whose Save runs. Cancel is never held: pressed while the save runs, it runs until the save
-    ends and the editor then closes, so a window closed meanwhile leaves no editor to land in
-    later. The control that started a change runs (`docs/waiting.md` rule 2). The
-    page's `held` and `picker_held` and the core's acceptance of an intent are one answer, so an
-    intent a held control would send does nothing.
+    (whose Refresh runs: a read of them, the survey when the page opens, which ends by reading them,
+    or a recheck of the shown account), and while the editor is open; asking or reading other
+    accounts holds nothing on the page. The account picker is held while a change is written or
+    waits and while the editor is open, and free during a read, another account's read waiting its
+    turn; the editor's fields while its save runs, whose Save runs. Cancel is never held: pressed
+    while the save runs, it runs until the save ends and the editor then closes, so a window closed
+    meanwhile leaves no editor to land in later. The control that started a change runs
+    (`docs/waiting.md` rule 2). The page's `held` and `picker_held` and the core's acceptance of an
+    intent are one answer, so an intent a held control would send does nothing.
 
 ## The editor
 
@@ -103,25 +108,36 @@ opens.
     folder, copy to a folder, move to Trash, mark read, flag, mark importance high or low, **forward**
     (sends it on and keeps it), **redirect** (sends it on and keeps no copy in the account), and
     delete for good. A forward is written as a redirect that keeps a copy where the account holds one
-    exactly, else as the account's own forward.
+    exactly, else as the account's own forward. The editor's action order is not kept on a Sieve
+    account: the engine writes what marks the message (mark read, flag, importance) before what
+    delivers it, since a flag set after a filing does not reach the copy already filed, so "Move to
+    Archive, Mark as read" reads back as "Mark as read, Move to Archive". A summary shows the order
+    the rule was read in.
 15. **Folders are the engine's to name.** Whether an action files into a folder is the core's
     (`takes_folder`), on a summary and on an editor row alike. The editor offers the folders the
     engine says a rule on that account can file into (`RuleMailbox::for_folder`), in the folder
-    pane's order. A summary names the folder a rule files into as the engine resolves it
-    (`RuleMailbox::folder_in`) against every folder the account has, the ones the pane leaves out
-    (a JMAP all-mail mailbox) included. A folder it does not resolve is shown by the path the rule
-    names it by, where it names one, else by its role where no single folder holds the role and a
-    client can name it (`folder_role`: Gmail's archive), else as a folder the account no longer
-    has; the same on an editor row read from the server and not changed, which stays savable. The
-    core never derives how a rule names a folder from the folder itself.
+    pane's order, each by its own name indented by its depth. A summary names the folder a rule
+    files into by its name with the folders it sits inside (`path`, `Archive / 2025`), so two
+    folders of one name are told apart, or by its role's own name where it has one; the folder is
+    the one the engine resolves (`RuleMailbox::folder_in`) against every folder the account has, the
+    ones the pane leaves out (a JMAP all-mail mailbox) included. A folder it does not resolve is
+    shown by the path the rule names it by, where it names one, else by its role where no single
+    folder holds the role and a client can name it (`folder_role`: Gmail's archive), else as a
+    folder the account no longer has. On an editor row the folder's key is always one the editor
+    offers; a row read from the server and not changed whose folder the editor does not offer says
+    it by the folder's name with the folders it sits inside (`folder_name`), its path or its role
+    instead, and stays savable. The core never derives how a rule names a folder from the folder
+    itself.
 16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
     is added after the others.
 17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an
     address mail is sent on to when the engine does not read it as an address; a size when it is not
     a whole number above zero; a header field's name when it holds a space, a colon or anything but
     printable ASCII. A name may be empty, which is no name, and is refused only for a line break.
-    Each refusal is said beside its field. A value read from the server and not changed is never
-    refused. Values are written without the spaces around them.
+    Each refusal is said beside its field, once the person has typed in that field or pressed a Save
+    that is held: a field just added is not drawn as an error, though its refusal still holds Save.
+    A value read from the server and not changed is never refused. Values are written without the
+    spaces around them.
 18. **Save is held** while a field is refused, while the rule has no action or a folder action has
     no folder, and while the account would not keep the rule whole, as the engine's plan says in its
     edit mode; each part the account would not keep is listed by the part it names (`problems`). A
@@ -143,25 +159,28 @@ opens.
     so a client never says it twice, and an editor closed by a Cancel pressed during its save
     hands its outcome to the page:
     - **Saved**: written and read again. The editor closes, unless the account did not keep its rule,
-      when it stays open. Each rule the account did not keep whole is listed with what it lost; a
+      when it stays open on the rules this write left, its rule found there as it was or, where
+      the write left it out, made anew, so the next Save does not meet its own write as a change
+      made elsewhere. Each rule the account did not keep whole is listed with what it lost; a
       place in an order the account keeps none of, and the server's own mark of a rule in error,
       are left out, since nobody asked for them.
     - **Changed elsewhere**: the rules moved since they were read, so nothing was written and they
       were read again. The editor stays open with what was typed and finds its rule again: by what
       it says (its name, its switch, its conditions and actions), then by what it does whatever it
-      is called and whether it runs, then by its name. A rule that is another unchanged rule of the
-      editor's listing is never taken for it; among the rest the one nearest its old place is, and
-      where two are as near the rule counts as removed rather than one being written over. Found
-      as it was read, the outcome says only
-      that the rules changed (`Untouched`); found changed, it says so and that Save replaces it with
-      the version in the editor (`Changed`); found nowhere, that it was removed and Save adds it as
-      new (`Removed`). A row change says `Untouched`, and so does an outcome a Cancel hands to the
-      page, where no editor's rule is left to speak of.
+      is called and whether it runs, then by its name. Where the rules now hold fewer copies of it
+      than the editor's did, one of several twins went and nothing says which: it counts as removed.
+      A rule that is another unchanged rule of the editor's listing is never taken for it; among the
+      rest the one nearest its old place is, and where two are as near the rule counts as removed
+      rather than one being written over. Found as it was read, the outcome says only that the rules
+      changed (`Untouched`); found changed, it says so and that Save replaces it with the version in
+      the editor (`Changed`); found nowhere, that it was removed and Save adds it as new
+      (`Removed`). A row change says `Untouched`, and so does an outcome a Cancel hands to the page,
+      where no editor's rule is left to speak of.
     - **Already saved**: after the rules changed elsewhere, where they now hold more rules saying
-      what is being saved than the editor's listing did, and an edited rule is no longer there as
-      it was, an earlier write landed though it was answered as a failure: the save is taken as
-      made (Saved), the editor closes, and nothing is added twice. A copy that was there already
-      is not this save, so a rule equal to another is still written.
+      what the plan writes of the save than the editor's listing did, and an edited rule is no
+      longer there as it was, an earlier write landed though it was answered as a failure: the save
+      is taken as made (Saved), the editor closes, and nothing is added twice. A copy that was there
+      already is not this save, so a rule equal to another is still written.
     - **The read again fails**: the editor keeps the kinds and folders it last read, says why it
       could not read the rules again (`read_failure`), and Save tries again on what it has.
     - **May have been saved**: the request went out and no answer came. The rules are read again,

@@ -1607,5 +1607,13 @@
 	"rules_remove_condition": "Voorwaarde {number} verwijderen",
 	"rules_remove_exception": "Uitzondering {number} verwijderen",
 	"rules_remove_action": "Actie {number} verwijderen",
-	"rules_loss_line": "{part}: {reason}"
+	"rules_loss_line": "{part}: {reason}",
+	"rules_receipt_line": "{rule}: {kept}",
+	"rules_summary_when": "Als: {list}",
+	"rules_summary_when_all": "Al deze: {list}",
+	"rules_summary_when_any": "Een van deze: {list}",
+	"rules_summary_except": "Behalve als: {list}",
+	"rules_summary_then": "Dan: {list}",
+	"rules_summary_then_stop": "Dan: {list}, daarna stoppen",
+	"rules_outcome_account_gone": "Het account wordt niet meer voor e-mail gebruikt, dus de regel is niet opgeslagen."
 }

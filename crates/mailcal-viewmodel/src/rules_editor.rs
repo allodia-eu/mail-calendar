@@ -25,7 +25,8 @@ pub enum RuleValueRefusal {
 pub struct RuleValueView {
     /// The text in the field.
     pub text: String,
-    /// Why it is refused; Save is held while any is.
+    /// Why it is refused, said beside the field once the person has typed in it or pressed Save;
+    /// a field just added says nothing yet, though Save is held while any field is refused.
     pub refusal: Option<RuleValueRefusal>,
 }
 
@@ -63,9 +64,13 @@ pub struct RuleActionRowView {
     pub kind: RuleActionKind,
     /// Whether the kind files into a folder, so the row draws a folder picker.
     pub takes_folder: bool,
-    /// The folder's key, for a kind that names one; `None` when none is chosen, or the rule names
-    /// a folder the account does not list.
+    /// The folder's key, for a kind that names one: always one of the editor's `folders`; `None`
+    /// when none is chosen, or the rule names a folder the editor does not offer.
     pub folder: Option<String>,
+    /// Where `folder` is `None` on a row read from the server and not changed: the folder the
+    /// rule names, by its name with the folders it sits inside, where the account has it but the
+    /// editor does not offer it (a JMAP all-mail mailbox). Such a row stays savable.
+    pub folder_name: Option<String>,
     /// Whether the row needs a folder and has none: Save is held.
     pub needs_folder: bool,
     /// Where `folder` is `None` on a row read from the server and not changed: the folder's path

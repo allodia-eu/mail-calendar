@@ -16,7 +16,7 @@ use mailcal_viewmodel::rules::{
 };
 
 use super::{
-    draft::{ActionRow, ConditionRow, Draft, ReadName, kilobytes},
+    draft::{ActionRow, ConditionRow, Draft, Fresh, ReadName, kilobytes},
     folders,
 };
 
@@ -37,6 +37,8 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             operator,
             header,
             values: test.values().to_vec(),
+            fresh: Fresh::default(),
+            header_fresh: false,
             original: Some(condition.clone()),
         })
     };
@@ -46,6 +48,8 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             operator: Operator::Contains,
             header: String::new(),
             values,
+            fresh: Fresh::default(),
+            header_fresh: false,
             original: Some(condition.clone()),
         })
     };
@@ -96,6 +100,7 @@ fn action_row(
         kind,
         folder,
         addresses: addresses.iter().map(|a| a.as_str().to_owned()).collect(),
+        fresh: Fresh::default(),
         original: Some(action.clone()),
     };
     Some(match action {

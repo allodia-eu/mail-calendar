@@ -17,6 +17,10 @@ pub(super) struct ConditionRow {
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub(super) header: String,
     pub(super) values: Vec<String>,
+    /// Which values are not typed in yet.
+    pub(super) fresh: Fresh,
+    /// Whether the header field's name is not typed in yet.
+    pub(super) header_fresh: bool,
     /// The condition the row was read as, until it is changed.
     pub(super) original: Option<Condition>,
 }
@@ -30,6 +34,8 @@ impl ConditionRow {
             operator,
             header: String::new(),
             values: takes_values(kind).then(String::new).into_iter().collect(),
+            fresh: Fresh::new(usize::from(takes_values(kind))),
+            header_fresh: true,
             original: None,
         }
     }
@@ -42,6 +48,8 @@ pub(super) struct ActionRow {
     /// The folder's key, for a kind that names one.
     pub(super) folder: Option<String>,
     pub(super) addresses: Vec<String>,
+    /// Which addresses are not typed in yet.
+    pub(super) fresh: Fresh,
     /// The action the row was read as, until it is changed.
     pub(super) original: Option<Action>,
 }
@@ -53,7 +61,44 @@ impl ActionRow {
             kind,
             folder: None,
             addresses: kind.sends_on().then(String::new).into_iter().collect(),
+            fresh: Fresh::new(usize::from(kind.sends_on())),
             original: None,
+        }
+    }
+}
+
+/// Which fields of a row the person has not typed in yet: a fresh field holds its refusal back,
+/// so a row just added is not drawn as an error. A field past the end counts as typed, so a row
+/// read from the server marks none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Fresh(Vec<bool>);
+
+impl Fresh {
+    /// `count` fields, none typed in.
+    fn new(count: usize) -> Self {
+        Self(vec![true; count])
+    }
+
+    /// Whether the field at `at` is not typed in yet.
+    pub(super) fn is_fresh(&self, at: usize) -> bool {
+        self.0.get(at).copied().unwrap_or(false)
+    }
+
+    /// A field added after the `len` already there.
+    fn added(&mut self, len: usize) {
+        self.0.resize(len, false);
+        self.0.push(true);
+    }
+
+    fn typed(&mut self, at: usize) {
+        if let Some(fresh) = self.0.get_mut(at) {
+            *fresh = false;
+        }
+    }
+
+    fn removed(&mut self, at: usize) {
+        if at < self.0.len() {
+            self.0.remove(at);
         }
     }
 }
@@ -124,9 +169,11 @@ impl Draft {
                     // Text stays text, so switching From to To keeps what was typed.
                     let keep = row.kind.is_text() && kind.is_text();
                     let values = std::mem::take(&mut row.values);
+                    let fresh = std::mem::take(&mut row.fresh);
                     *row = ConditionRow::new(kind, operator);
                     if keep {
                         row.values = values;
+                        row.fresh = fresh;
                     }
                 }
             }
@@ -136,11 +183,15 @@ impl Draft {
                 operator,
             } => edit_condition(self.list(list), row, |row| row.operator = operator),
             RuleEditorChange::SetHeader { list, row, name } => {
-                edit_condition(self.list(list), row, |row| row.header = name);
+                edit_condition(self.list(list), row, |row| {
+                    row.header = name;
+                    row.header_fresh = false;
+                });
             }
             RuleEditorChange::AddValue { list, row } => {
                 edit_condition(self.list(list), row, |row| {
                     if row.kind.is_text() {
+                        row.fresh.added(row.values.len());
                         row.values.push(String::new());
                     }
                 });
@@ -152,9 +203,12 @@ impl Draft {
                 text,
             } => edit_condition(self.list(list), row, |row| {
                 set(&mut row.values, value, text);
+                row.fresh.typed(value);
             }),
             RuleEditorChange::RemoveValue { list, row, value } => {
-                edit_condition(self.list(list), row, |row| remove(&mut row.values, value));
+                edit_condition(self.list(list), row, |row| {
+                    remove(&mut row.values, &mut row.fresh, value);
+                });
             }
             RuleEditorChange::AddAction => {
                 if let Some(kind) = defaults.action {
@@ -170,6 +224,7 @@ impl Draft {
                 if let Some(row) = self.actions.get_mut(row) {
                     let (folder, addresses) =
                         (row.folder.take(), std::mem::take(&mut row.addresses));
+                    let fresh = std::mem::take(&mut row.fresh);
                     let (folders, sends) = (row.kind.names_folder(), row.kind.sends_on());
                     *row = ActionRow::new(kind);
                     if folders && kind.names_folder() {
@@ -177,6 +232,7 @@ impl Draft {
                     }
                     if sends && kind.sends_on() {
                         row.addresses = addresses;
+                        row.fresh = fresh;
                     }
                 }
             }
@@ -185,17 +241,19 @@ impl Draft {
             }
             RuleEditorChange::AddAddress { row } => edit_action(&mut self.actions, row, |row| {
                 if row.kind.sends_on() {
+                    row.fresh.added(row.addresses.len());
                     row.addresses.push(String::new());
                 }
             }),
             RuleEditorChange::SetAddress { row, address, text } => {
                 edit_action(&mut self.actions, row, |row| {
                     set(&mut row.addresses, address, text);
+                    row.fresh.typed(address);
                 });
             }
             RuleEditorChange::RemoveAddress { row, address } => {
                 edit_action(&mut self.actions, row, |row| {
-                    remove(&mut row.addresses, address);
+                    remove(&mut row.addresses, &mut row.fresh, address);
                 });
             }
         }
@@ -232,9 +290,10 @@ fn set(values: &mut [String], at: usize, text: String) {
 }
 
 /// Removes the value at `at`, never the last one: a row that takes values keeps a field.
-fn remove(values: &mut Vec<String>, at: usize) {
+fn remove(values: &mut Vec<String>, fresh: &mut Fresh, at: usize) {
     if values.len() > 1 && at < values.len() {
         values.remove(at);
+        fresh.removed(at);
     }
 }
 
@@ -302,4 +361,29 @@ pub(super) fn kilobytes(value: &str) -> Option<u64> {
         .parse::<u64>()
         .ok()
         .filter(|kb| *kb > 0 && kb.checked_mul(1024).is_some())
+}
+
+/// Whether a field of `draft` the person changed is refused, typed in yet or not: what holds
+/// Save. A row read from the server and not changed is written back as read.
+pub(super) fn refused(draft: &Draft) -> bool {
+    let condition = |row: &ConditionRow| {
+        row.original.is_none()
+            && ((row.kind == RuleConditionKind::Header && header_refusal(&row.header).is_some())
+                || row
+                    .values
+                    .iter()
+                    .any(|value| value_refusal(row.kind, value).is_some()))
+    };
+    draft
+        .conditions
+        .iter()
+        .chain(&draft.exceptions)
+        .any(condition)
+        || draft.actions.iter().any(|row| {
+            row.original.is_none()
+                && row
+                    .addresses
+                    .iter()
+                    .any(|value| address_refusal(value).is_some())
+        })
 }

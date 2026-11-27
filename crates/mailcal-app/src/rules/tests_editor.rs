@@ -38,11 +38,16 @@ async fn a_new_rule_starts_with_one_condition_and_one_action_and_is_added_last()
     assert!(editor.is_new && app.rules_page().editor_open);
     assert_eq!(editor.conditions.len(), 1);
     assert_eq!(editor.actions.len(), 1);
+    // A field just added says nothing yet; its refusal still holds Save.
+    assert_eq!(editor.conditions[0].values[0].refusal, None);
+    assert!(!editor.can_save);
+    // Typed in and emptied, it says why.
+    act(&app, set_value(0, " ")).await;
+    let editor = app.rule_editor().unwrap();
     assert_eq!(
         editor.conditions[0].values[0].refusal,
         Some(RuleValueRefusal::Empty)
     );
-    assert!(!editor.can_save);
 
     act(&app, set_value(0, "invoice")).await;
     act(

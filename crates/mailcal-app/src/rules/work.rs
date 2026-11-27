@@ -117,6 +117,10 @@ impl<P: Provider> App<P> {
     /// Reads `account`'s rules, its vocabulary and its folders, and keeps what came of it.
     pub(super) async fn read_rules(&self, account: &AccountId) {
         let listing = self.listing_of(account).await;
+        // An account removed while it was read is forgotten: nothing is kept for it.
+        if !self.accounts.ids().contains(account) {
+            return;
+        }
         let mut state = self.rules_state();
         state
             .offers
@@ -200,6 +204,9 @@ impl RulesState {
             .clone()
             .filter(|id| senders.iter().any(|(sender, _)| sender == id));
         let changed = kept.is_none();
+        if changed && let Some(gone) = self.selected.clone() {
+            self.close_editor_of(&gone);
+        }
         self.selected = kept.or_else(|| self.choose(senders));
         let Some(shown) = self.selected.clone() else {
             return;

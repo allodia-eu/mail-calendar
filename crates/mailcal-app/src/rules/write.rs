@@ -54,8 +54,12 @@ impl<P: Provider> App<P> {
             return;
         };
         let written = provider.replace_rules(account, &base.set, &rules).await;
-        let saved = edited.map(|index| rules[index].clone());
+        let saved = edited.map(|index| (offer::planned(&rules[index], &base.vocabulary), index));
         drop(handle);
+        // An account removed while it was written is forgotten: its answer is for nobody.
+        if !self.accounts.ids().contains(account) {
+            return;
+        }
         match written {
             Ok(receipt) => {
                 let rows = not_kept(&receipt, &rules, base.offers.order);
@@ -74,6 +78,9 @@ impl<P: Provider> App<P> {
                     state.record(kind, RulesResult::Saved { not_kept: rows });
                 }
                 self.read_rules(account).await;
+                // The editor stays open on a rule the account did not keep: it works on the
+                // rules this write left, not the ones from before it.
+                self.rules_state().rebase_after_own_write();
             }
             Err(err) if err.class() == FailureClass::Conflict => {
                 self.read_rules(account).await;
@@ -165,20 +172,34 @@ impl RulesState {
     /// with the editor moved onto that listing; `Err` with the rule as written when what was
     /// being saved is there already. A listing that could not be read leaves the editor on the
     /// one it had.
-    fn find_edited_again(&mut self) -> Result<RuleElsewhere, Box<MailRule>> {
+    fn find_edited_again(&mut self) -> Result<RuleElsewhere, Box<(MailRule, usize)>> {
         let Some(editor) = self.editor.as_ref() else {
             return Ok(RuleElsewhere::Untouched);
         };
         let Some(listed) = self.listed(&editor.account).cloned() else {
             return Ok(RuleElsewhere::Untouched);
         };
-        let saving = model::rule_of(&editor.draft, &editor.base.folders, &editor.base.vocabulary);
+        // What the plan writes, which is what a write that landed left there.
+        let saving = model::rule_of(&editor.draft, &editor.base.folders, &editor.base.vocabulary)
+            .map(|rule| offer::planned(&rule, &editor.base.vocabulary));
+        let near = editor.editing.unwrap_or(editor.base.set.rules.len());
         let found = locate(editor, &listed, saving.as_ref());
         let Some(editor) = self.editor.as_mut() else {
             return Ok(RuleElsewhere::Untouched);
         };
         let elsewhere = match found {
-            Found::Saved => return Err(Box::new(saving.expect("a rule was being saved"))),
+            Found::Saved => {
+                let saved = saving.expect("a rule was being saved");
+                let at = listed
+                    .set
+                    .rules
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, read)| model::same_rule(read, &saved))
+                    .min_by_key(|(index, _)| (index.abs_diff(near), *index))
+                    .map_or(near, |(index, _)| index);
+                return Err(Box::new((saved, at)));
+            }
             Found::At { index, changed } => {
                 editor.editing = Some(index);
                 editor.original = Some(listed.set.rules[index].clone());
@@ -243,4 +264,30 @@ fn not_kept(receipt: &RulesReceipt, rules: &[MailRule], order: bool) -> Vec<Rule
             })
         })
         .collect()
+}
+
+impl RulesState {
+    /// Moves an editor left open by this app's own write onto the rules read after it, finding its
+    /// rule there as it was; where the write left it out, the editor makes it anew.
+    fn rebase_after_own_write(&mut self) {
+        let Some(editor) = self.editor.as_ref() else {
+            return;
+        };
+        let Some(listed) = self.listed(&editor.account).cloned() else {
+            return;
+        };
+        let at = editor
+            .editing
+            .zip(editor.original.as_ref())
+            .and_then(|(at, original)| {
+                super::refind::nearest(&listed.set.rules, at, |read| {
+                    model::same_rule(read, original)
+                })
+            });
+        if let Some(editor) = self.editor.as_mut() {
+            editor.editing = at;
+            editor.original = at.map(|index| listed.set.rules[index].clone());
+            *editor.base = listed;
+        }
+    }
 }

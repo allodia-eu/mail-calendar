@@ -65,6 +65,11 @@ pub(crate) struct Held {
     pub(crate) stored_anyway: bool,
     /// Losses the server adds to the next write's receipt, by the handed-in rule's index.
     pub(crate) extra_losses: Vec<(usize, Loss)>,
+    /// What the server stores in place of the handed-in rule at an index, on the next write: a
+    /// rule it keeps reduced or approximated.
+    pub(crate) stored_as: Vec<(usize, MailRule)>,
+    /// The handed-in rules the next write does not keep, left out as a Sieve script leaves them.
+    pub(crate) not_kept: Vec<usize>,
 }
 
 /// A fake account's mail rules.
@@ -88,6 +93,8 @@ impl FakeRules {
                 write_failures: VecDeque::new(),
                 stored_anyway: false,
                 extra_losses: Vec::new(),
+                stored_as: Vec::new(),
+                not_kept: Vec::new(),
             }),
         })
     }
@@ -163,13 +170,32 @@ impl MailRules for FakeRules {
             return Err(err.reworded(err.detail()));
         }
         let plan = plan_rules(rules, &held.vocabulary, PlanMode::Edit);
-        held.rules = plan.written();
+        let (stored_as, not_kept) = (
+            std::mem::take(&mut held.stored_as),
+            std::mem::take(&mut held.not_kept),
+        );
+        held.rules = plan
+            .rules
+            .iter()
+            .filter(|planned| !not_kept.contains(&planned.source))
+            .map(|planned| {
+                stored_as
+                    .iter()
+                    .find(|(index, _)| *index == planned.source)
+                    .map_or_else(|| planned.rule.clone(), |(_, stored)| stored.clone())
+            })
+            .collect();
         held.version += 1;
         held.writes.push(rules.to_vec());
         if let Some(err) = failure {
             return Err(err);
         }
         let mut outcomes = plan.outcomes;
+        for outcome in &mut outcomes {
+            if not_kept.contains(&outcome.source) {
+                outcome.not_written(engine_api::RulePart::Rule);
+            }
+        }
         for (index, loss) in std::mem::take(&mut held.extra_losses) {
             if let Some(outcome) = outcomes.iter_mut().find(|o| o.source == index) {
                 outcome.losses.push(loss);

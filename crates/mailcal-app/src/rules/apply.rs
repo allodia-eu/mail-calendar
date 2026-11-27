@@ -3,9 +3,10 @@
 //!
 //! A row's control and the intent it sends ask one function ([`view::controls`]), so a control
 //! drawn as offered is a change the core makes, and one drawn otherwise is refused here too. What
-//! the page draws as held is refused by the same answers: the rows, New and Refresh while any
-//! work runs or waits or the editor is open, the picker while a change is written or the editor
-//! is open, the editor's fields while its save runs (`docs/waiting.md` rule 2).
+//! the page draws as held is refused by the same answers: the rows, New and Refresh while a
+//! change is written or waits, while the shown account's rules are read or wait to be, or while
+//! the editor is open; the picker while a change is written or the editor is open; the editor's
+//! fields while its save runs (`docs/waiting.md` rule 2).
 
 use engine_api::Provider;
 
@@ -38,7 +39,12 @@ impl<P: Provider> App<P> {
                     return false;
                 };
                 state.selected = Some(account.clone());
-                !state.lists.contains_key(&account) && state.queue(Job::Read(account))
+                // Read where nothing was, or the account was not dialled when it was asked.
+                let unread = matches!(
+                    state.lists.get(&account),
+                    None | Some(super::Listing::NotKnownYet)
+                );
+                unread && state.queue(Job::Read(account))
             }
             RulesIntent::Refresh => match state.selected.clone() {
                 Some(account) if !state.held() => state.queue(Job::Read(account)),
@@ -77,6 +83,7 @@ impl<P: Provider> App<P> {
                         draft,
                         outcome: None,
                         closing: false,
+                        reveal: false,
                     });
                     if editor.is_some() {
                         state.focus = None;
@@ -99,6 +106,7 @@ impl<P: Provider> App<P> {
                         draft: new_draft(&listed.offers),
                         outcome: None,
                         closing: false,
+                        reveal: false,
                     };
                     state.editor = Some(editor);
                     state.focus = None;
@@ -115,8 +123,9 @@ impl<P: Provider> App<P> {
                 false
             }
             RulesIntent::Save => {
-                let ready = !state.writing()
-                    && view::editor_view(&state).is_some_and(|editor| editor.can_save);
+                let writing = state.writing();
+                let ready =
+                    !writing && view::editor_view(&state).is_some_and(|editor| editor.can_save);
                 match state.editor.as_mut() {
                     Some(editor) if ready => {
                         // What the last save came to holds until this one starts.
@@ -128,6 +137,12 @@ impl<P: Provider> App<P> {
                         };
                         state.outcome = None;
                         state.queue(job)
+                    }
+                    // Save held on a refused rule shows every refusal, typed in or not, so the
+                    // person learns what holds it.
+                    Some(editor) if !writing && !editor.reveal => {
+                        editor.reveal = true;
+                        true
                     }
                     _ => false,
                 }

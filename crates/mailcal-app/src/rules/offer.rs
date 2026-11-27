@@ -230,3 +230,13 @@ pub(super) fn loss_view(part: RulePart, reason: LossReason) -> RuleLoss {
         },
     }
 }
+
+/// `rule` as the plan writes it to an account whose rules are `vocabulary`: what a write that
+/// landed left there, for finding it again.
+pub(super) fn planned(rule: &MailRule, vocabulary: &RuleVocabulary) -> MailRule {
+    plan_rules(std::slice::from_ref(rule), vocabulary, PlanMode::Edit)
+        .rules
+        .into_iter()
+        .next()
+        .map_or_else(|| rule.clone(), |planned| planned.rule)
+}

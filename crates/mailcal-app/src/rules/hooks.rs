@@ -44,13 +44,12 @@ impl<P: Provider> App<P> {
         self.queue_rules(|state| {
             state.offers.remove(account);
             state.lists.remove(account);
-            if state
-                .editor
-                .as_ref()
-                .is_some_and(|editor| editor.account == *account)
-            {
-                state.editor = None;
-            }
+            // What waited to be done for it is for nobody now.
+            state.jobs.retain(|job| match job {
+                Job::Read(id) | Job::Recheck(id) | Job::Write { account: id, .. } => id != account,
+                Job::Survey => true,
+            });
+            state.close_editor_of(account);
             if state.selected.as_ref() != Some(account) {
                 return None;
             }
@@ -61,7 +60,7 @@ impl<P: Provider> App<P> {
                 .collect();
             state.selected = state.choose(&others);
             let shown = state.selected.clone()?;
-            (state.opened && !state.lists.contains_key(&shown)).then_some(Job::Read(shown))
+            state.opened.then_some(Job::Read(shown))
         });
     }
 

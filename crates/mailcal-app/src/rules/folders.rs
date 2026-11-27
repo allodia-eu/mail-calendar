@@ -5,7 +5,8 @@
 
 use engine_api::{Mailbox, RuleMailbox, RuleVocabulary};
 use mailcal_viewmodel::{
-    FolderRole, folder_role, mailbox_role_to_folder_role, rules::RuleFolder, sorted_folder_rows,
+    FolderRole, folder_paths, folder_role, mailbox_role_to_folder_role, rules::RuleFolder,
+    sorted_folder_rows,
 };
 
 /// The folder a rule written to this account files into `mailbox`, one of the account's
@@ -31,14 +32,15 @@ fn folder_of_rule_mailbox<'a>(
 
 /// The account's folders in the folder pane's order, each as a rule shows it.
 fn listed(folders: &[Mailbox]) -> impl Iterator<Item = RuleFolder> {
-    sorted_folder_rows(folders)
-        .into_iter()
-        .map(|row| RuleFolder {
-            key: row.key,
-            name: row.name,
-            role: row.role,
-            depth: row.depth,
-        })
+    let rows = sorted_folder_rows(folders);
+    let paths = folder_paths(&rows);
+    rows.into_iter().zip(paths).map(|(row, path)| RuleFolder {
+        key: row.key,
+        name: row.name,
+        path,
+        role: row.role,
+        depth: row.depth,
+    })
 }
 
 /// The folders a rule on this account may file into, in the folder pane's order.
@@ -63,6 +65,7 @@ pub(super) fn shown(
             Some(RuleFolder {
                 key: mailbox.id.as_str().to_owned(),
                 name: mailbox.name.clone(),
+                path: mailbox.name.clone(),
                 role: folder_role(mailbox).filter(|role| *role != FolderRole::Other),
                 depth: 0,
             })
@@ -90,5 +93,50 @@ pub(super) fn unlisted(named: &RuleMailbox) -> (Option<String>, Option<FolderRol
             (None, (role != FolderRole::Other).then_some(role))
         }
         _ => (None, None),
+    }
+}
+
+/// The folder an editor action row shows: its key only where the editor offers that folder, else
+/// whatever names it for a client (the folder's own name where the account has it, the path the
+/// rule names it by, or a role a client can name).
+#[derive(Debug, Default)]
+pub(super) struct RowFolder {
+    pub(super) key: Option<String>,
+    pub(super) name: Option<String>,
+    pub(super) path: Option<String>,
+    pub(super) role: Option<FolderRole>,
+}
+
+/// How `row` shows its folder, against the account's `folders`.
+pub(super) fn row_folder(
+    row: &super::draft::ActionRow,
+    folders: &[Mailbox],
+    vocabulary: &RuleVocabulary,
+) -> RowFolder {
+    if !row.kind.names_folder() {
+        return RowFolder::default();
+    }
+    let offered = |key: &str| named_by(key, folders, vocabulary).is_some();
+    if let Some(key) = row.folder.as_deref().filter(|key| offered(key)) {
+        return RowFolder {
+            key: Some(key.to_owned()),
+            ..RowFolder::default()
+        };
+    }
+    let Some(engine_api::Action::FileInto { mailbox, .. }) = &row.original else {
+        return RowFolder::default();
+    };
+    if let Some(folder) = shown(mailbox, folders, vocabulary) {
+        return RowFolder {
+            name: Some(folder.path),
+            role: folder.role,
+            ..RowFolder::default()
+        };
+    }
+    let (path, role) = unlisted(mailbox);
+    RowFolder {
+        path,
+        role,
+        ..RowFolder::default()
     }
 }
