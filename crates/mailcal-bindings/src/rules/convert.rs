@@ -50,6 +50,7 @@ pub(super) fn page(view: vm::RulesView, remedy: Option<RulesRemedy>) -> RulesPag
             .iter()
             .map(|row| RuleRow {
                 id: row.id.clone(),
+                key: row.key.clone(),
                 name: row.name.clone(),
                 summary: row.summary.clone().map(Into::into),
                 enabled: row.enabled,
@@ -85,6 +86,7 @@ pub(super) fn page(view: vm::RulesView, remedy: Option<RulesRemedy>) -> RulesPag
         remedy,
         outcome: view.outcome.map(Into::into),
         editor_open: view.editor_open,
+        focus_after_editor: view.focus_after_editor,
     }
 }
 

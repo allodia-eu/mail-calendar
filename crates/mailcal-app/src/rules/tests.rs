@@ -30,6 +30,8 @@ mod filing;
 mod holds;
 #[path = "tests_refind.rs"]
 mod refind;
+#[path = "tests_review.rs"]
+mod review;
 
 /// Where a rule was read from: the fake numbers each version of its script from 1.
 #[expect(
@@ -385,7 +387,11 @@ async fn a_removed_account_is_forgotten() {
 
     let page = app.rules_page();
     assert_eq!(page.accounts.len(), 1);
-    assert_eq!(page.selected, None);
+    assert_eq!(
+        page.selected.as_deref(),
+        Some("plain"),
+        "another shown at once"
+    );
     assert_eq!(page.rules, []);
 }
 

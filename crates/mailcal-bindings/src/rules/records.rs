@@ -193,6 +193,9 @@ pub struct RuleSummary {
 pub struct RuleRow {
     /// What a `RulesIntent` names the rule by, for as long as this listing stands.
     pub id: String,
+    /// The same across reads for as long as the rule says the same: what a client keeps list
+    /// identity and focus by. Never sent in an intent; `id` is.
+    pub key: String,
     /// Its name, where the server keeps one and it has one.
     pub name: Option<String>,
     /// What it does; `None` for a rule kept only as the server's own text, which the client
@@ -384,4 +387,7 @@ pub struct RulesPage {
     pub outcome: Option<RulesOutcome>,
     /// The editor is open (`MailcalApp::rule_editor`): a client draws it in place of the page.
     pub editor_open: bool,
+    /// Once the editor has closed: the `key` of the row that takes focus back, the rule the
+    /// editor saved or was opened on; `None` gives focus to New (a new rule cancelled, or none).
+    pub focus_after_editor: Option<String>,
 }

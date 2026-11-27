@@ -18,7 +18,9 @@ use mailcal_viewmodel::rules::{
 mod apply;
 mod draft;
 mod folders;
+mod hooks;
 mod intent;
+mod keys;
 mod model;
 mod offer;
 mod refind;
@@ -28,7 +30,7 @@ mod write;
 
 pub use intent::{RuleConditionList, RuleEditorChange, RulesIntent};
 
-use crate::{App, Surface};
+use crate::App;
 
 /// Names one rule of one listing: what a row's id says, so an id from a listing read since names
 /// nothing.
@@ -147,6 +149,8 @@ pub(crate) struct RulesState {
     runner: Option<Runner>,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
+    /// The rule the page gives focus back to once the editor closes; `None` gives it to New.
+    focus: Option<MailRule>,
 }
 
 impl RulesState {
@@ -168,10 +172,26 @@ impl RulesState {
         self.work().any(|job| matches!(job, Job::Write { .. }))
     }
 
-    /// Whether the rows, New and Refresh are held: any work runs or waits, or the editor is
-    /// open. What the page draws as held and what the core refuses are this one answer.
+    /// Whether the shown account's rules are being read, or wait to be.
+    fn reading_shown(&self) -> bool {
+        self.work()
+            .any(|job| matches!(job, Job::Read(account) if Some(account) == self.selected.as_ref()))
+    }
+
+    /// Whether the rows, New and Refresh are held: a change is written or waits, the shown
+    /// account's rules are read or wait to be, or the editor is open. Asking other accounts holds
+    /// nothing here. What the page draws as held and what the core refuses are this one answer.
     fn held(&self) -> bool {
-        self.running.is_some() || !self.jobs.is_empty() || self.editor.is_some()
+        self.writing() || self.reading_shown() || self.editor.is_some()
+    }
+
+    /// The account rule 3 shows when none is chosen: the first that offers rules, else the first.
+    fn choose(&self, senders: &[(AccountId, String)]) -> Option<AccountId> {
+        senders
+            .iter()
+            .find(|(id, _)| self.offers.get(id) == Some(&RulesOffer::Offered))
+            .or(senders.first())
+            .map(|(id, _)| id.clone())
     }
 
     /// Whether the account picker is held: a change is written or waits, or the editor is open.
@@ -213,70 +233,40 @@ impl RulesState {
                     self.outcome = None;
                     return;
                 }
-                Some(_) => self.editor = None,
+                Some(_) => self.close_editor(),
                 None => {}
             }
         }
+        // On the page there is no editor to find its rule again in.
+        let outcome = match outcome.result {
+            RulesResult::ChangedElsewhere { .. } => RulesOutcome {
+                result: RulesResult::ChangedElsewhere {
+                    edited: mailcal_viewmodel::rules::RuleElsewhere::Untouched,
+                },
+                ..outcome
+            },
+            _ => outcome,
+        };
         self.outcome = Some(outcome);
+    }
+
+    /// Closes the editor, the page then giving focus to the rule it was on, or to New.
+    fn close_editor(&mut self) {
+        if let Some(editor) = self.editor.take() {
+            self.focus = editor.original;
+        }
+    }
+
+    /// Closes the editor after its rule was written as `saved`, focus going to that rule.
+    fn close_editor_saved(&mut self, saved: Option<MailRule>) {
+        self.editor = None;
+        self.focus = saved;
     }
 }
 
 impl<P: Provider> App<P> {
     fn rules_state(&self) -> std::sync::MutexGuard<'_, RulesState> {
         self.rules.lock().expect("rules mutex poisoned")
-    }
-
-    /// Applies `intent`, and signals [`Surface::Rules`]. Returns at once: what reaches the
-    /// network is queued, and `true` says nothing runs the queue, so the caller starts
-    /// [`App::run_rules`] off its own thread.
-    pub fn rules_intent(&self, intent: RulesIntent) -> bool {
-        let start = self.apply_rules_intent(intent);
-        self.observer.surface_changed(Surface::Rules);
-        start
-    }
-
-    /// Gives the core what starts [`App::run_rules`] off the caller's thread, for the work it
-    /// queues itself: asking an account that connected while the page is open.
-    pub fn set_rules_runner(&self, runner: impl Fn() + Send + Sync + 'static) {
-        self.rules_state().runner = Some(Runner(Arc::new(runner)));
-    }
-
-    /// `account` connected, or what it is used for changed: once the page has opened, it is
-    /// asked again whether it offers rules, and read again when it is the one shown.
-    pub(crate) fn rules_account_changed(&self, account: &AccountId) {
-        let (start, runner) = {
-            let mut state = self.rules_state();
-            if !state.opened {
-                return;
-            }
-            let start = state.queue(Job::Recheck(account.clone()));
-            if start && state.runner.is_none() {
-                // Nothing would run it: it waits for the next intent's run.
-                state.draining = false;
-            }
-            (start, state.runner.clone())
-        };
-        self.observer.surface_changed(Surface::Rules);
-        if start && let Some(Runner(run)) = runner {
-            run();
-        }
-    }
-
-    /// Forgets what was read for `account`, which is gone.
-    pub(crate) fn forget_rules_account(&self, account: &AccountId) {
-        let mut state = self.rules_state();
-        state.offers.remove(account);
-        state.lists.remove(account);
-        if state.selected.as_ref() == Some(account) {
-            state.selected = None;
-        }
-        if state
-            .editor
-            .as_ref()
-            .is_some_and(|editor| editor.account == *account)
-        {
-            state.editor = None;
-        }
     }
 }
 

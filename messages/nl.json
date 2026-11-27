@@ -1606,5 +1606,6 @@
 	"rules_remove_address": "Adres {number} verwijderen",
 	"rules_remove_condition": "Voorwaarde {number} verwijderen",
 	"rules_remove_exception": "Uitzondering {number} verwijderen",
-	"rules_remove_action": "Actie {number} verwijderen"
+	"rules_remove_action": "Actie {number} verwijderen",
+	"rules_loss_line": "{part}: {reason}"
 }

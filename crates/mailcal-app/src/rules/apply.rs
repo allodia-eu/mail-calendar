@@ -78,6 +78,9 @@ impl<P: Provider> App<P> {
                         outcome: None,
                         closing: false,
                     });
+                    if editor.is_some() {
+                        state.focus = None;
+                    }
                     state.editor = editor;
                 }
                 false
@@ -98,6 +101,7 @@ impl<P: Provider> App<P> {
                         closing: false,
                     };
                     state.editor = Some(editor);
+                    state.focus = None;
                 }
                 false
             }
@@ -136,7 +140,7 @@ impl<P: Provider> App<P> {
                         editor.closing = true;
                     }
                 } else {
-                    state.editor = None;
+                    state.close_editor();
                 }
                 false
             }

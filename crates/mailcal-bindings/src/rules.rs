@@ -55,13 +55,15 @@ impl MailcalApp {
     }
 
     /// Lets the core start its own queued work (an account connecting while the page is open)
-    /// on the runtime, as an intent's work starts.
-    pub(crate) fn install_rules_runner(self: &Arc<Self>) {
-        let app = Arc::downgrade(self);
+    /// on the runtime, as an intent's work starts. It holds the core weakly and the runtime by its
+    /// handle, never this object: the last handle on this object, which owns the runtime, must not
+    /// be dropped on a thread of that runtime.
+    pub(crate) fn install_rules_runner(&self) {
+        let core = Arc::downgrade(&self.app);
+        let runtime = self.runtime.handle().clone();
         self.app.set_rules_runner(move || {
-            if let Some(app) = app.upgrade() {
-                let core = Arc::clone(&app.app);
-                app.runtime.spawn(async move { core.run_rules().await });
+            if let Some(core) = core.upgrade() {
+                runtime.spawn(async move { core.run_rules().await });
             }
         });
     }
@@ -89,6 +91,12 @@ impl MailcalApp {
     /// answers. What was read before is drawn meanwhile.
     pub fn rules_page_opened(&self) {
         self.run_rules_intent(AppIntent::Opened);
+    }
+
+    /// The page was left (another category chosen) or Settings closed: a client calls it then, so
+    /// an account that connects meanwhile is not asked for its rules until the page opens again.
+    pub fn rules_page_closed(&self) {
+        self.app.rules_page_closed();
     }
 }
 

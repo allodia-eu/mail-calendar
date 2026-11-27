@@ -32,6 +32,7 @@ const RUNNING: ControlState = ControlState {
 fn row(id: &str, first: bool, last: bool) -> vm::RuleRowView {
     vm::RuleRowView {
         id: id.to_owned(),
+        key: id.to_owned(),
         name: Some(id.to_owned()),
         summary: None,
         enabled: true,
@@ -64,6 +65,7 @@ fn view(work: Option<vm::RulesWork>, editor_open: bool) -> vm::RulesView {
         work,
         outcome: None,
         editor_open,
+        focus_after_editor: None,
     }
 }
 

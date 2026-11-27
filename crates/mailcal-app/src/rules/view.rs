@@ -13,7 +13,7 @@ use mailcal_viewmodel::rules::{
 use super::{
     Change, Job, Listed, Listing, RuleRowId, RulesState,
     draft::{self, ConditionRow},
-    folders, model,
+    folders, keys, model,
     offer::{self, Offers},
 };
 use crate::App;
@@ -114,6 +114,9 @@ impl<P: Provider> App<P> {
             picker_held: state.picker_held(),
             outcome: state.outcome.clone(),
             editor_open: state.editor.is_some(),
+            focus_after_editor: listed
+                .filter(|_| state.editor.is_none())
+                .and_then(|listed| focus(listed, state.focus.as_ref()?)),
         }
     }
 
@@ -269,12 +272,14 @@ fn condition_refused(row: &RuleConditionRowView) -> bool {
 
 /// Each rule of `listed` as its row.
 fn rows(listed: &Listed) -> Vec<RuleRowView> {
+    let keys = keys::keys(&listed.set.rules);
     listed
         .set
         .rules
         .iter()
+        .zip(keys)
         .enumerate()
-        .map(|(index, rule)| {
+        .map(|(index, (rule, key))| {
             let controls = controls(listed, index);
             let editable = model::draft_of(rule, &listed.folders, &listed.vocabulary).is_some();
             RuleRowView {
@@ -283,6 +288,7 @@ fn rows(listed: &Listed) -> Vec<RuleRowView> {
                     index,
                 }
                 .to_string(),
+                key,
                 name: rule.name.as_ref().map(|name| name.as_str().to_owned()),
                 summary: model::summary_of(rule, &listed.folders, &listed.vocabulary),
                 enabled: rule.enabled,
@@ -302,7 +308,12 @@ fn rows(listed: &Listed) -> Vec<RuleRowView> {
 
 /// What runs, as the page says it.
 fn work(state: &RulesState) -> Option<RulesWork> {
-    let job = state.running.as_ref().or(state.jobs.front())?;
+    // Asking other accounts is not work on the page; a read of the shown account is.
+    let job = state.work().find(|job| match job {
+        Job::Read(account) => state.selected.as_ref() == Some(account),
+        Job::Write { .. } => true,
+        Job::Survey | Job::Recheck(_) => false,
+    })?;
     Some(match job {
         Job::Survey | Job::Recheck(_) | Job::Read(_) => RulesWork::Reading,
         Job::Write {
@@ -341,4 +352,14 @@ fn unlisted_folder(
         }
         _ => (None, None),
     }
+}
+
+/// The key of the row holding `rule`, nearest by what it says.
+fn focus(listed: &Listed, rule: &MailRule) -> Option<String> {
+    let at = listed
+        .set
+        .rules
+        .iter()
+        .position(|read| model::same_rule(read, rule))?;
+    keys::keys(&listed.set.rules).into_iter().nth(at)
 }

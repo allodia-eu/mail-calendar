@@ -159,3 +159,29 @@ async fn a_read_rule_s_folder_is_named_by_path_by_role_or_as_one_the_account_no_
     );
     assert!(editor.can_save);
 }
+
+#[tokio::test]
+async fn a_rule_filing_into_all_mail_names_it_and_a_role_no_client_can_name_is_none() {
+    let vocabulary = sieve_vocabulary().with(RuleFeature::FileIntoId, Support::Exact);
+    let held = FakeRules::new(
+        vec![
+            filing_into(RuleMailbox::Id(MailboxId::try_from("ALL_MAIL").unwrap())),
+            filing_into(RuleMailbox::Role(MailboxRole::Flagged)),
+        ],
+        vocabulary,
+    );
+    let provider = FakeProvider::with_all_mail(Vec::new()).with_rules(held);
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account("jmap", provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+    act(&app, RulesIntent::Opened).await;
+
+    // The pane leaves all mail out; a rule filing into it still names it.
+    let all = action(&app, 0);
+    assert_eq!(
+        all.folder.map(|folder| folder.name),
+        Some("All Mail".to_owned())
+    );
+    let flagged = action(&app, 1);
+    assert_eq!((flagged.folder, flagged.folder_role), (None, None));
+}

@@ -8,7 +8,7 @@ use engine_api::{AccountId, FailureClass, Provider, ProviderError};
 use engine_provider::TargetRefusal;
 use mailcal_viewmodel::rules::{RulesFailure, RulesOffer};
 
-use super::{Job, Listed, Listing, folders, offer};
+use super::{Job, Listed, Listing, RulesState, folders, offer};
 use crate::{Account, App, Surface};
 
 /// What `account` is to its rules before any is asked for: not dialled yet, not connected, or
@@ -72,56 +72,27 @@ impl<P: Provider> App<P> {
     }
 
     /// Asks every account used for mail whether it offers rules, all at once, chooses the
-    /// account shown when none is (the first that offers rules, else the first), and reads its
-    /// rules.
+    /// account shown when none is (rule 3), and queues the read of its rules next.
     async fn survey_rules(&self) {
         let senders = self.accounts.senders();
         let asked = senders
             .iter()
             .map(|(id, _)| async move { (id.clone(), self.offer_of(id).await) });
         let offers: Vec<(AccountId, RulesOffer)> = futures::future::join_all(asked).await;
-        let selected = {
-            let mut state = self.rules_state();
-            state.offers.extend(offers.iter().cloned());
-            let kept = state
-                .selected
-                .clone()
-                .filter(|id| senders.iter().any(|(sender, _)| sender == id));
-            let selected = kept.or_else(|| {
-                offers
-                    .iter()
-                    .find(|(_, offer)| *offer == RulesOffer::Offered)
-                    .or(offers.first())
-                    .map(|(id, _)| id.clone())
-            });
-            state.selected.clone_from(&selected);
-            selected
-        };
-        self.observer.surface_changed(Surface::Rules);
-        if let Some(account) = selected {
-            self.read_rules(&account).await;
-        }
+        let mut state = self.rules_state();
+        state.offers.extend(offers);
+        state.show_by_rule_3(&senders, true);
     }
 
-    /// Asks `account` again, and reads its rules when it is shown, or nothing is shown yet.
+    /// Asks `account` again. It is read again when it is the one shown; one no longer used for
+    /// mail that was shown gives way to another by rule 3.
     async fn recheck_rules(&self, account: &AccountId) {
         let offer = self.offer_of(account).await;
-        let shown = {
-            let mut state = self.rules_state();
-            state.offers.insert(account.clone(), offer);
-            let used = self
-                .accounts
-                .senders()
-                .iter()
-                .any(|(sender, _)| sender == account);
-            if used && state.selected.is_none() {
-                state.selected = Some(account.clone());
-            }
-            used && state.selected.as_ref() == Some(account)
-        };
-        if shown {
-            self.read_rules(account).await;
-        }
+        let senders = self.accounts.senders();
+        let mut state = self.rules_state();
+        state.offers.insert(account.clone(), offer);
+        let shown = state.selected.as_ref() == Some(account);
+        state.show_by_rule_3(&senders, shown);
     }
 
     /// Whether `account` offers rules. A provider that says it may is asked for what its rules
@@ -217,5 +188,28 @@ pub(super) fn failure(err: &ProviderError) -> RulesFailure {
         FailureClass::Authentication => RulesFailure::SignIn,
         FailureClass::Permanent => RulesFailure::NotPermitted,
         _ => RulesFailure::Failed,
+    }
+}
+
+impl RulesState {
+    /// Keeps the account shown while it is used for mail, else shows one by rule 3, and queues
+    /// the read of its rules next: always where `again`, else when they have not been read.
+    fn show_by_rule_3(&mut self, senders: &[(AccountId, String)], again: bool) {
+        let kept = self
+            .selected
+            .clone()
+            .filter(|id| senders.iter().any(|(sender, _)| sender == id));
+        let changed = kept.is_none();
+        self.selected = kept.or_else(|| self.choose(senders));
+        let Some(shown) = self.selected.clone() else {
+            return;
+        };
+        let read = Job::Read(shown.clone());
+        if (again || changed || !self.lists.contains_key(&shown))
+            && self.running.as_ref() != Some(&read)
+            && !self.jobs.contains(&read)
+        {
+            self.jobs.push_front(read);
+        }
     }
 }

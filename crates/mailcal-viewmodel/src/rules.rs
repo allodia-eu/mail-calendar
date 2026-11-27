@@ -270,6 +270,9 @@ pub struct RuleSummary {
 pub struct RuleRowView {
     /// Names the rule in an intent, for as long as this listing stands.
     pub id: String,
+    /// The same across reads for as long as the rule says the same: for list identity and focus
+    /// only, never for an intent.
+    pub key: String,
     /// Its name, where the server keeps one and it has one.
     pub name: Option<String>,
     /// What it does; `None` for a rule kept only as the server's own text.
@@ -483,6 +486,9 @@ pub struct RulesView {
     pub outcome: Option<RulesOutcome>,
     /// Whether the editor is open.
     pub editor_open: bool,
+    /// Once the editor has closed: the key of the rule it saved or was opened on, which takes
+    /// focus back; `None` gives it to New.
+    pub focus_after_editor: Option<String>,
 }
 
 #[path = "rules_editor.rs"]

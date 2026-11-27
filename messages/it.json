@@ -1606,5 +1606,6 @@
 	"rules_remove_address": "Rimuovi l’indirizzo {number}",
 	"rules_remove_condition": "Rimuovi la condizione {number}",
 	"rules_remove_exception": "Rimuovi l’eccezione {number}",
-	"rules_remove_action": "Rimuovi l’azione {number}"
+	"rules_remove_action": "Rimuovi l’azione {number}",
+	"rules_loss_line": "{part}: {reason}"
 }

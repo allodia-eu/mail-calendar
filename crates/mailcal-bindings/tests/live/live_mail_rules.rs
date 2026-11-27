@@ -2,8 +2,9 @@
 //! the page lists dave's rules, and a rule is added, switched off, moved, edited and deleted
 //! through the page and the editor, each read back from the server; a change made from a second
 //! app first is answered as the rules having changed elsewhere (`docs/mail-rules.md`). Dave's
-//! rules are left as they were found: every rule added carries a marker this run made, and is
-//! deleted at the end.
+//! rules are left as they were found, however the run ends: every rule added carries a marker
+//! this run made and is deleted from a fresh read, and where dave had no script his scripts are
+//! removed again (`cleanup`).
 //!
 //! Both halves write the same Sieve script (Stalwart keeps one per account for both protocols),
 //! so they run one at a time. Skips unless `STALWART_HTTP_ADDR` is set; the ManageSieve half also
@@ -23,11 +24,15 @@ use std::{
 };
 
 use mailcal_bindings::{
-    Intent, JmapSetup, MailcalApp, RuleActionKind, RuleConditionList, RuleEditorChange,
-    RuleElsewhere, RuleRow, RulesIntent, RulesListState, RulesPage, RulesResult,
+    Intent, JmapSetup, MailcalApp, RuleActionKind, RuleConditionKind, RuleConditionList,
+    RuleEditorChange, RuleElsewhere, RuleRow, RulesIntent, RulesListState, RulesPage, RulesResult,
 };
 
 use crate::live_oauth::{RecordingStore, app};
+
+mod cleanup;
+
+use cleanup::{Cleanup, has_no_script};
 
 /// Both halves write dave's one script.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -88,11 +93,19 @@ fn serial(app: &MailcalApp) -> u64 {
     app.rules_page().outcome.map_or(0, |outcome| outcome.serial)
 }
 
-/// Adds a rule marking mail from `marker` read, through the editor.
+/// Adds a rule marking mail whose subject contains `marker` read, through the editor.
 fn add(app: &MailcalApp, account: &str, marker: &str) {
     let before = serial(app);
     rules(app, RulesIntent::New);
     eventually(app, "the editor to open", |_| app.rule_editor());
+    edit(
+        app,
+        RuleEditorChange::SetConditionKind {
+            list: RuleConditionList::Conditions,
+            row: 0,
+            kind: RuleConditionKind::Subject,
+        },
+    );
     edit(
         app,
         RuleEditorChange::SetValue {
@@ -121,20 +134,26 @@ fn add(app: &MailcalApp, account: &str, marker: &str) {
 
 /// Adds, switches off, moves, edits and deletes two rules on `account`, with a change from
 /// `other` (the same account in a second app) in between.
+/// `http`, where set, is the harness's HTTP address, which restores dave's having no script.
 fn the_rules_are_read_changed_and_restored(
     app: &Arc<MailcalApp>,
     other: &Arc<MailcalApp>,
     account: &str,
     transport: &str,
+    http: Option<&str>,
 ) {
     let run = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let (first, second) = (
-        format!("rules-live-{transport}-{run}-first@test.local"),
-        format!("rules-live-{transport}-{run}-second@test.local"),
-    );
+    let marker = format!("rules-live-{transport}-{run}");
+    let _cleanup = Cleanup {
+        app: Arc::clone(app),
+        account: account.to_owned(),
+        marker: marker.clone(),
+        remove_scripts: http.filter(|http| has_no_script(http)).map(str::to_owned),
+    };
+    let (first, second) = (format!("{marker}-first"), format!("{marker}-second"));
     app.rules_page_opened();
     rules(
         app,
@@ -205,7 +224,7 @@ fn the_rules_are_read_changed_and_restored(
             row: 0,
         },
     );
-    let added = format!("rules-live-{transport}-{run}-added@test.local");
+    let added = format!("{marker}-added");
     edit(
         app,
         RuleEditorChange::SetValue {
@@ -301,7 +320,7 @@ fn rules_over_jmap_sieve() {
     let (_other_dir, other) = app_named("rules-jmap-other");
     let account = app.add_account(config()).expect("dave connects").id;
     other.add_account(config()).expect("dave connects again");
-    the_rules_are_read_changed_and_restored(&app, &other, &account, "jmap");
+    the_rules_are_read_changed_and_restored(&app, &other, &account, "jmap", Some(&http));
 }
 
 #[test]
@@ -327,7 +346,8 @@ fn rules_over_managesieve() {
     let (_other_dir, other) = app_named("rules-imap-other");
     let account = app.add_account(config.clone()).expect("dave connects").id;
     other.add_account(config).expect("dave connects again");
-    the_rules_are_read_changed_and_restored(&app, &other, &account, "managesieve");
+    let http = std::env::var("STALWART_HTTP_ADDR").ok();
+    the_rules_are_read_changed_and_restored(&app, &other, &account, "managesieve", http.as_deref());
 }
 
 /// A second app with a store of its own, for the change made elsewhere.

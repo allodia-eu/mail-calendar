@@ -5,7 +5,7 @@
 
 use engine_api::{Mailbox, RuleMailbox, RuleVocabulary};
 use mailcal_viewmodel::{
-    FolderRole, mailbox_role_to_folder_role, rules::RuleFolder, sorted_folder_rows,
+    FolderRole, folder_role, mailbox_role_to_folder_role, rules::RuleFolder, sorted_folder_rows,
 };
 
 /// The folder a rule written to this account files into `mailbox`, one of the account's
@@ -55,7 +55,18 @@ pub(super) fn shown(
     vocabulary: &RuleVocabulary,
 ) -> Option<RuleFolder> {
     let mailbox = folder_of_rule_mailbox(named, folders, vocabulary)?;
-    listed(folders).find(|folder| folder.key == mailbox.id.as_str())
+    // The pane leaves some folders out (a JMAP all-mail mailbox); a rule naming one still names
+    // it.
+    listed(folders)
+        .find(|folder| folder.key == mailbox.id.as_str())
+        .or_else(|| {
+            Some(RuleFolder {
+                key: mailbox.id.as_str().to_owned(),
+                name: mailbox.name.clone(),
+                role: folder_role(mailbox).filter(|role| *role != FolderRole::Other),
+                depth: 0,
+            })
+        })
 }
 
 /// The folder `key` names, as a rule written to this account files into it.
@@ -69,12 +80,15 @@ pub(super) fn named_by(
 }
 
 /// How a folder a rule names and the account does not list is shown: the path the rule names it
-/// by, or the role, which a client names as it names that role's folder. Neither: a folder the
-/// account no longer has.
+/// by, or a role a client can name, as it names that role's folder. Neither: a folder the account
+/// no longer has.
 pub(super) fn unlisted(named: &RuleMailbox) -> (Option<String>, Option<FolderRole>) {
     match named {
         RuleMailbox::Path(path) => (Some(path.as_str().to_owned()), None),
-        RuleMailbox::Role(role) => (None, Some(mailbox_role_to_folder_role(role))),
+        RuleMailbox::Role(role) => {
+            let role = mailbox_role_to_folder_role(role);
+            (None, (role != FolderRole::Other).then_some(role))
+        }
         _ => (None, None),
     }
 }
