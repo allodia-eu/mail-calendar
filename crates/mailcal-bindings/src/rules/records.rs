@@ -161,8 +161,13 @@ pub struct RuleActionSummary {
     /// The folder it files into, for a folder kind, where the account lists it.
     pub folder: Option<RuleFolder>,
     /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, which
-    /// the client shows as it is; `None` too reads as "a folder this account no longer has".
+    /// the client shows as it is.
     pub folder_path: Option<String>,
+    /// Where `folder` is `None` for a folder kind: the role the rule files into by, where no
+    /// single folder of the account holds it (Gmail's archive), which the client names as it
+    /// names that role's folder. With `folder_path` also `None`: "a folder this account no
+    /// longer has".
+    pub folder_role: Option<FolderRole>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
 }

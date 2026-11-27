@@ -6,14 +6,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use engine_core::{
-    mail::{Keyword, SystemKeyword},
-    rules::{
-        Action, Condition, HeaderField, Loss, LossReason, MailRule, Match, RawRule, RuleFeature,
-        RuleOrigin, RulePart, RuleSyntax, RulesActivation, TextOp, TextTest,
-    },
+use engine_api::{
+    Action, Condition, HeaderField, Keyword, Loss, LossReason, MailRule, Match, ProviderError,
+    RawRule, RuleFeature, RuleOrigin, RulePart, RuleSyntax, RulesActivation, SystemKeyword, TextOp,
+    TextTest,
 };
-use engine_provider::ProviderError;
 use mailcal_viewmodel::rules::{
     RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RulesChangeKind,
     RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
@@ -27,6 +24,8 @@ use crate::{
 
 #[path = "tests_editor.rs"]
 mod editor;
+#[path = "tests_filing.rs"]
+mod filing;
 #[path = "tests_holds.rs"]
 mod holds;
 #[path = "tests_refind.rs"]
@@ -52,7 +51,7 @@ pub(super) fn rule(subject: &str) -> MailRule {
             SystemKeyword::Seen,
         )]))],
     )
-    .named(engine_core::rules::RuleName::new(subject).unwrap())
+    .named(engine_api::RuleName::new(subject).unwrap())
 }
 
 /// An app over an account without rules (`plain`, as a shared mailbox or a server without
@@ -242,7 +241,7 @@ async fn a_rule_made_elsewhere_can_be_moved_switched_and_deleted_but_not_edited(
     let vocabulary = sieve_vocabulary()
         .with(
             RuleFeature::SubjectText(TextOp::Matches),
-            engine_core::rules::Support::Exact,
+            engine_api::Support::Exact,
         )
         .with_opaque(RuleSyntax::Sieve, Vec::new());
     let rules = FakeRules::new(vec![opaque, glob], vocabulary);
@@ -409,11 +408,11 @@ async fn a_rules_service_that_turns_out_not_to_be_there_offers_no_rules() {
 
 #[tokio::test]
 async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
-    let path = engine_core::rules::MailboxPath::new("Lists/Rust").unwrap();
+    let path = engine_api::MailboxPath::new("Lists/Rust").unwrap();
     let filing = MailRule::typed(
         Match::default(),
         vec![Action::FileInto {
-            mailbox: engine_core::rules::RuleMailbox::Path(path),
+            mailbox: engine_api::RuleMailbox::Path(path),
             copy: false,
         }],
     );
@@ -438,9 +437,7 @@ async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
 #[tokio::test]
 async fn a_size_is_given_as_a_number_of_kb_as_well_as_text() {
     let larger = MailRule::typed(
-        Match::all(vec![Condition::Size(engine_core::rules::SizeBound::Over(
-            2048,
-        ))]),
+        Match::all(vec![Condition::Size(engine_api::SizeBound::Over(2048))]),
         vec![Action::Discard],
     );
     let rules = FakeRules::new(vec![larger], sieve_vocabulary());

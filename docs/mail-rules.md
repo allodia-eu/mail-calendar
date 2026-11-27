@@ -20,9 +20,11 @@ opens.
    accounts: an account that offers none says so, and the page offers nothing for it; with no
    account used for mail, the page says that (`NoAccounts`). An account not dialled yet is not
    asked yet, and shows **Loading**; one dialled without a mailbox is not connected. An account
-   whose provider says it may offer rules is asked what its rules can say, which settles it: an IMAP
-   account's ManageSieve service is looked for beside its connect, and one that turns out not to be
-   there means the account offers none, not that its server is unreachable.
+   whose provider says it may offer rules is asked what its rules can say, which settles it. An IMAP
+   account's ManageSieve service is looked for after its connect, which never waits for it; asking
+   waits for that look. A definite "no ManageSieve here" (`item_unavailable`) means the account
+   offers none; a look that got no answer (`Retryable`) means its server did not answer, and the
+   page offers Try again.
 2. **What offers rules.** A JMAP account whose session lists Sieve for it (a shared JMAP account is
    asked on its own); an IMAP account whose server answers ManageSieve (RFC 5804) on the IMAP
    server's own host at port 4190, over STARTTLS, unless the account stores another address beside

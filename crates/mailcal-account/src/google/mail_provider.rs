@@ -5,7 +5,7 @@
 //! mirroring [`crate::graph`]'s identical split.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, ProviderKey};
+use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -13,10 +13,9 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailRules,
-    MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult,
-    ReportReceipt, ScopeSync, SenderIdentity, SenderIdentityId, SourceStream, SubmissionReceipt,
-    Vacation,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
+    MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult, ReportReceipt,
+    ScopeSync, SenderIdentity, SenderIdentityId, SourceStream, SubmissionReceipt,
 };
 use futures::StreamExt;
 

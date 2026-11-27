@@ -4,13 +4,11 @@
 
 use std::collections::BTreeSet;
 
-use engine_core::{
-    mail::{Importance, Keyword, MailboxRole, SystemKeyword},
-    rules::{
-        Action, AddressField, AddressPart, Condition, HeaderField, Kept, LossReason, MailRule,
-        Match, MeField, PlanMode, RuleAddress, RuleFeature, RuleMailbox, RulePart, RuleVocabulary,
-        SizeBound, Support, TextOp, TextTest, plan_rules,
-    },
+use engine_api::{
+    Action, AddressField, AddressPart, Condition, HeaderField, Importance, Kept, Keyword,
+    LossReason, MailRule, MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature,
+    RuleMailbox, RulePart, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp, TextTest,
+    plan_rules,
 };
 use mailcal_viewmodel::rules::{
     RuleActionKind as ActionKind, RuleConditionKind as Kind, RuleLoss, RuleLossReason,

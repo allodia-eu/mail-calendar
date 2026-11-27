@@ -3,10 +3,8 @@
 //! and an edited rule keeps where it was read from, so the transport copies the rest byte for
 //! byte.
 
-use engine_api::{AccountId, Provider};
-use engine_core::{
-    error::FailureClass,
-    rules::{Kept, LossReason, MailRule, RulePart, RulesReceipt},
+use engine_api::{
+    AccountId, FailureClass, Kept, LossReason, MailRule, Provider, RulePart, RulesReceipt,
 };
 use mailcal_viewmodel::rules::{
     RuleElsewhere, RuleKept, RuleReceiptRow, RulesChangeKind, RulesFailure, RulesResult,

@@ -5,13 +5,10 @@
 
 use std::collections::BTreeSet;
 
-use engine_core::{
-    mail::{Importance, Keyword, Mailbox, MailboxRole as Role, SystemKeyword},
-    rules::{
-        Action, AddressField, AddressPart, Condition, HeaderField, MailRule, Match, MatchMode,
-        MeField, RuleAddress, RuleBody, RuleFeature, RuleMailbox, RuleName, RuleVocabulary,
-        SizeBound, Support, TextOp, TextTest,
-    },
+use engine_api::{
+    Action, AddressField, AddressPart, Condition, HeaderField, Importance, Keyword, MailRule,
+    Mailbox, MailboxRole as Role, Match, MatchMode, MeField, RuleAddress, RuleBody, RuleFeature,
+    RuleMailbox, RuleName, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp, TextTest,
 };
 use mailcal_viewmodel::rules::{
     RuleActionKind as ActionKind, RuleActionSummary, RuleConditionKind as Kind,
@@ -231,17 +228,15 @@ pub(super) fn summary_of(
                     };
                     let folder =
                         named.and_then(|mailbox| folders::shown(mailbox, folders, vocabulary));
-                    let folder_path = match named {
-                        Some(RuleMailbox::Path(path)) if folder.is_none() => {
-                            Some(path.as_str().to_owned())
-                        }
-                        _ => None,
-                    };
+                    let (folder_path, folder_role) = named
+                        .filter(|_| folder.is_none())
+                        .map_or((None, None), folders::unlisted);
                     RuleActionSummary {
                         kind: Some(row.kind),
                         takes_folder: row.kind.names_folder(),
                         folder,
                         folder_path,
+                        folder_role,
                         addresses: row.addresses,
                     }
                 }
@@ -250,6 +245,7 @@ pub(super) fn summary_of(
                     takes_folder: false,
                     folder: None,
                     folder_path: None,
+                    folder_role: None,
                     addresses: Vec::new(),
                 },
             })

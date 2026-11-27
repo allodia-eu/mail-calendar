@@ -46,7 +46,7 @@ pub use folder_changes::{
 };
 pub use folders::{
     AccountFolderRow, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
-    sorted_folder_rows,
+    mailbox_role_to_folder_role, sorted_folder_rows,
 };
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
 pub use outbox::{QueuedRow, QueuedState, queued_rows};

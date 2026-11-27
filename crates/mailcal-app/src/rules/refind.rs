@@ -3,7 +3,7 @@
 //! then by its name; and before anything is added as new, whether what is being saved is there
 //! already, as it is after a write that was made and answered as a failure.
 
-use engine_core::rules::MailRule;
+use engine_api::MailRule;
 
 use super::{Editor, Listed, model};
 

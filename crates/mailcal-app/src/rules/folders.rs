@@ -3,36 +3,30 @@
 //! by path, JMAP and Gmail by id, any of them by role) is decided in one place and never guessed
 //! here.
 
-use engine_core::{
-    mail::Mailbox,
-    rules::{RuleMailbox, RuleVocabulary},
+use engine_api::{Mailbox, RuleMailbox, RuleVocabulary};
+use mailcal_viewmodel::{
+    FolderRole, mailbox_role_to_folder_role, rules::RuleFolder, sorted_folder_rows,
 };
-use mailcal_viewmodel::{rules::RuleFolder, sorted_folder_rows};
 
-/// The folder a rule written to this account files into `mailbox` by, one of the account's
-/// `folders`, or `None` where no rule on it can: the engine's `RuleMailbox::for_folder`. The
-/// whole list is asked because a role names a folder only where that folder alone holds it.
-///
-/// The engine at this pin does not answer it, so no folder is offered and every folder a rule
-/// names reads as one the account does not list.
-pub(super) fn rule_mailbox_for(
-    _mailbox: &Mailbox,
-    _folders: &[Mailbox],
-    _vocabulary: &RuleVocabulary,
+/// The folder a rule written to this account files into `mailbox`, one of the account's
+/// `folders`, by; `None` where no rule on it can (a level that holds no mail, a virtual
+/// collection, a role the account does not file into and no other way to name it).
+fn rule_mailbox_for(
+    mailbox: &Mailbox,
+    folders: &[Mailbox],
+    vocabulary: &RuleVocabulary,
 ) -> Option<RuleMailbox> {
-    None
+    RuleMailbox::for_folder(mailbox, folders, vocabulary)
 }
 
-/// Which of `folders` the folder a read rule names is, or `None` where it is none of them: the
-/// engine's `RuleMailbox::folder_in`.
-///
-/// The engine at this pin does not answer it, so this finds none.
-pub(super) fn folder_of_rule_mailbox<'a>(
-    _named: &RuleMailbox,
-    _folders: &'a [Mailbox],
-    _vocabulary: &RuleVocabulary,
+/// Which of `folders` the folder a read rule names is, or `None` where it is none of them: a role
+/// several folders hold, or no folder holds, and a folder the account no longer has.
+fn folder_of_rule_mailbox<'a>(
+    named: &RuleMailbox,
+    folders: &'a [Mailbox],
+    vocabulary: &RuleVocabulary,
 ) -> Option<&'a Mailbox> {
-    None
+    named.folder_in(folders, vocabulary)
 }
 
 /// The account's folders in the folder pane's order, each as a rule shows it.
@@ -72,4 +66,15 @@ pub(super) fn named_by(
 ) -> Option<RuleMailbox> {
     let mailbox = folders.iter().find(|mailbox| mailbox.id.as_str() == key)?;
     rule_mailbox_for(mailbox, folders, vocabulary)
+}
+
+/// How a folder a rule names and the account does not list is shown: the path the rule names it
+/// by, or the role, which a client names as it names that role's folder. Neither: a folder the
+/// account no longer has.
+pub(super) fn unlisted(named: &RuleMailbox) -> (Option<String>, Option<FolderRole>) {
+    match named {
+        RuleMailbox::Path(path) => (Some(path.as_str().to_owned()), None),
+        RuleMailbox::Role(role) => (None, Some(mailbox_role_to_folder_role(role))),
+        _ => (None, None),
+    }
 }

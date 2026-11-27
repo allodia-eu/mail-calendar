@@ -2,8 +2,7 @@
 //! refuse can still be on screen while the person corrects it. A row read from the server keeps
 //! the part it was read as until it is changed, so an untouched row is written back exactly.
 
-use engine_api::CalendarAddress;
-use engine_core::rules::{Action, Condition, RuleName};
+use engine_api::{Action, CalendarAddress, Condition, RuleName};
 use mailcal_viewmodel::rules::{
     RuleActionKind, RuleConditionKind, RuleTextOperator, RuleValueRefusal,
 };

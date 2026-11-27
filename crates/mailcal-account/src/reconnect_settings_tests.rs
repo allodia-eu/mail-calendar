@@ -7,14 +7,11 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
-use engine_core::{
-    error::FailureClass,
-    ids::{AccountId, MailboxId},
-    rules::{MailRule, RuleSet, RuleVocabulary, RulesReceipt},
+use engine_api::{
+    AccountId, Capabilities, FailureClass, MailRule, MailRules, MailboxId, Provider, ProviderError,
+    ProviderResult, RuleSet, RuleVocabulary, RulesReceipt, WriteGuard,
 };
-use engine_provider::{
-    Capabilities, ConnectionInfo, MailRules, Provider, ProviderError, ProviderResult, WriteGuard,
-};
+use engine_provider::ConnectionInfo;
 
 use super::{super::Redial, ReconnectingImapProvider};
 

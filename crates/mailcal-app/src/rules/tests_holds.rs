@@ -163,7 +163,7 @@ async fn cancel_while_a_save_runs_closes_the_editor_when_it_ends_and_the_page_sa
     rules
         .held()
         .write_failures
-        .push_back(engine_provider::ProviderError::retryable("down"));
+        .push_back(engine_api::ProviderError::retryable("down"));
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;
     act(
@@ -195,7 +195,7 @@ async fn an_outcome_said_in_the_editor_is_not_said_again_on_the_page() {
     rules
         .held()
         .write_failures
-        .push_back(engine_provider::ProviderError::retryable("down"));
+        .push_back(engine_api::ProviderError::retryable("down"));
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;
     act(
@@ -220,7 +220,7 @@ async fn an_outcome_said_in_the_editor_is_not_said_again_on_the_page() {
 
 #[tokio::test]
 async fn what_the_editor_offers_to_add_is_decided_in_the_core() {
-    let vocabulary = sieve_vocabulary().without(engine_core::rules::RuleFeature::Except);
+    let vocabulary = sieve_vocabulary().without(engine_api::RuleFeature::Except);
     let rules = FakeRules::new(Vec::new(), vocabulary);
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;

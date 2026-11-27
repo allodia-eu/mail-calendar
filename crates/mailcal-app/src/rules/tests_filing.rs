@@ -1,0 +1,161 @@
+//! Folder actions, named the way the engine says the account names a folder in a rule: the
+//! editor's folder list, a save that files into a folder, the folder a read rule names by path or
+//! by role, and one the account no longer has.
+
+use std::sync::{Arc, Mutex};
+
+use engine_api::{
+    Action, MailRule, MailboxId, MailboxPath, MailboxRole, Match, RuleFeature, RuleMailbox, Support,
+};
+use mailcal_viewmodel::{
+    FolderRole,
+    rules::{RuleActionKind, RuleActionSummary},
+};
+
+use super::{
+    super::RuleEditorChange,
+    RulesIntent, act,
+    editor::{change, set_value},
+    id,
+};
+use crate::{
+    App, Intent,
+    tests_fakes::{FakeProvider, FakeRules, account, app, sieve_vocabulary},
+};
+
+/// A JMAP-shaped account (folders named by id, roles by role) with an Inbox and the folders
+/// `Receipts` and `Lists`, its folder list synced, holding `rules`.
+async fn filing(rules: Vec<MailRule>) -> (App<FakeProvider>, Arc<FakeRules>) {
+    let vocabulary = sieve_vocabulary().with(RuleFeature::FileIntoId, Support::Exact);
+    let held = FakeRules::new(rules, vocabulary);
+    let provider =
+        FakeProvider::imap_inbox(Vec::new(), &["Receipts", "Lists"]).with_rules(Arc::clone(&held));
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account("sieve", provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+    act(&app, RulesIntent::Opened).await;
+    (app, held)
+}
+
+fn filing_into(mailbox: RuleMailbox) -> MailRule {
+    MailRule::typed(
+        Match::default(),
+        vec![Action::FileInto {
+            mailbox,
+            copy: false,
+        }],
+    )
+}
+
+fn action(app: &App<FakeProvider>, index: usize) -> RuleActionSummary {
+    app.rules_page().rules[index]
+        .summary
+        .as_ref()
+        .unwrap()
+        .actions[0]
+        .clone()
+}
+
+#[tokio::test]
+async fn the_editor_offers_the_folders_a_rule_can_file_into_and_a_save_files_into_one() {
+    let (app, held) = filing(Vec::new()).await;
+    act(&app, RulesIntent::New).await;
+
+    let editor = app.rule_editor().unwrap();
+    let keys: Vec<_> = editor.folders.iter().map(|f| f.key.as_str()).collect();
+    assert!(
+        keys.contains(&"Receipts") && keys.contains(&"Lists"),
+        "{keys:?}"
+    );
+    assert!(editor.action_kinds.contains(&RuleActionKind::MoveToFolder));
+
+    act(&app, set_value(0, "shop@example.org")).await;
+    act(
+        &app,
+        change(RuleEditorChange::SetActionKind {
+            row: 0,
+            kind: RuleActionKind::MoveToFolder,
+        }),
+    )
+    .await;
+    assert!(app.rule_editor().unwrap().actions[0].needs_folder);
+    act(
+        &app,
+        change(RuleEditorChange::SetFolder {
+            row: 0,
+            folder: "Receipts".to_owned(),
+        }),
+    )
+    .await;
+    assert!(app.rule_editor().unwrap().can_save);
+    act(&app, RulesIntent::Save).await;
+
+    let written = held.held().writes[0][0].clone();
+    let RuleMailbox::Id(id) = written_into(&written) else {
+        panic!("a JMAP account names a folder by its id");
+    };
+    assert_eq!(id.as_str(), "Receipts");
+    let shown = action(&app, 0);
+    assert_eq!(
+        shown.folder.map(|folder| folder.name),
+        Some("Receipts".to_owned())
+    );
+}
+
+fn written_into(rule: &MailRule) -> RuleMailbox {
+    let engine_api::RuleBody::Typed(typed) = &rule.body else {
+        panic!("typed");
+    };
+    let Action::FileInto { mailbox, .. } = &typed.actions[0] else {
+        panic!("files into a folder");
+    };
+    mailbox.clone()
+}
+
+#[tokio::test]
+async fn a_read_rule_s_folder_is_named_by_path_by_role_or_as_one_the_account_no_longer_has() {
+    let lists = MailboxPath::new("Lists").unwrap();
+    let gone = MailboxId::try_from("Gone").unwrap();
+    let (app, _) = filing(vec![
+        filing_into(RuleMailbox::Path(lists)),
+        filing_into(RuleMailbox::Role(MailboxRole::Inbox)),
+        filing_into(RuleMailbox::Role(MailboxRole::Archive)),
+        filing_into(RuleMailbox::Id(gone)),
+    ])
+    .await;
+
+    // A path where the account's folder ids are not paths names no folder, and shows as written.
+    let by_path = action(&app, 0);
+    assert_eq!(by_path.folder, None);
+    assert_eq!(by_path.folder_path.as_deref(), Some("Lists"));
+    let by_role = action(&app, 1);
+    let inbox = by_role.folder.expect("the one folder with the role");
+    assert_eq!(inbox.role, Some(FolderRole::Inbox));
+    let unheld = action(&app, 2);
+    assert_eq!(unheld.folder, None);
+    assert_eq!(
+        unheld.folder_role,
+        Some(FolderRole::Archive),
+        "the role, named as such"
+    );
+    let gone = action(&app, 3);
+    assert!(gone.takes_folder);
+    assert_eq!(
+        (gone.folder, gone.folder_path, gone.folder_role),
+        (None, None, None)
+    );
+
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 3),
+        },
+    )
+    .await;
+    let editor = app.rule_editor().unwrap();
+    assert!(
+        !editor.actions[0].needs_folder,
+        "untouched, it stays as it is"
+    );
+    assert!(editor.can_save);
+}

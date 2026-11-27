@@ -110,6 +110,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 folder: row.folder,
                 needs_folder: row.needs_folder,
                 folder_path: row.folder_path,
+                folder_role: row.folder_role.map(Into::into),
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
                 can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,
@@ -330,6 +331,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                     takes_folder: action.takes_folder,
                     folder: action.folder.map(Into::into),
                     folder_path: action.folder_path,
+                    folder_role: action.folder_role.map(Into::into),
                     addresses: action.addresses,
                 })
                 .collect(),

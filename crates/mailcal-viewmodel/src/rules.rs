@@ -236,8 +236,12 @@ pub struct RuleActionSummary {
     /// The folder it files into, where the account lists it.
     pub folder: Option<RuleFolder>,
     /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, where
-    /// it names one by path; `None` too reads as a folder the account no longer has.
+    /// it names one by path.
     pub folder_path: Option<String>,
+    /// Where `folder` is `None` for a folder kind: the role the rule files into by, where it names
+    /// one that no single folder of the account holds (Gmail's archive). With `folder_path` also
+    /// `None`, it reads as a folder the account no longer has.
+    pub folder_role: Option<crate::FolderRole>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
 }

@@ -6,13 +6,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use engine_core::{
-    ids::AccountId,
-    rules::{MailRule, RuleSet, RuleVocabulary, RulesReceipt},
-    vacation::{VacationReceipt, VacationResponse, VacationVocabulary},
-};
-use engine_provider::{
-    MailRules, Provider, ProviderError, ProviderResult, Vacation, VacationPrecondition, WriteGuard,
+use engine_api::{
+    AccountId, MailRule, MailRules, Provider, ProviderError, ProviderResult, RuleSet,
+    RuleVocabulary, RulesReceipt, Vacation, VacationPrecondition, VacationReceipt,
+    VacationResponse, VacationVocabulary, WriteGuard,
 };
 
 use super::ReconnectingImapProvider;

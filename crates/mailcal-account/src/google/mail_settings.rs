@@ -3,12 +3,11 @@
 //! over the API, so the wrapper offers them as the provider it forwards to does.
 
 use async_trait::async_trait;
-use engine_core::{
-    ids::AccountId,
-    rules::{MailRule, RuleSet, RuleVocabulary, RulesReceipt},
-    vacation::{VacationReceipt, VacationResponse, VacationVocabulary},
+use engine_api::{
+    AccountId, MailRule, MailRules, ProviderResult, RuleSet, RuleVocabulary, RulesReceipt,
+    Vacation, VacationPrecondition, VacationReceipt, VacationResponse, VacationVocabulary,
+    WriteGuard,
 };
-use engine_provider::{MailRules, ProviderResult, Vacation, VacationPrecondition, WriteGuard};
 
 use super::ReconnectingGmailProvider;
 

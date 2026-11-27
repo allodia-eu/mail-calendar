@@ -1,8 +1,8 @@
 //! The rule editor over a fake account's rules: what it offers, what it refuses, and what a save
 //! writes and comes to, the rules changed elsewhere and an answer lost included.
 
-use engine_core::rules::{RuleFeature, RuleLimit, TextOp};
-use engine_provider::{ProviderError, TargetRefusal};
+use engine_api::{ProviderError, RuleFeature, RuleLimit, TextOp};
+use engine_provider::TargetRefusal;
 use mailcal_viewmodel::rules::{
     RuleActionKind, RuleConditionKind, RuleLossReason, RulePartView, RuleTextOperator,
     RuleValueRefusal, RulesChangeKind, RulesFailure, RulesResult,
@@ -226,7 +226,7 @@ async fn a_rule_the_account_would_not_keep_whole_holds_save_and_says_which_part(
 #[tokio::test]
 async fn an_edit_is_written_in_place_and_an_untouched_rule_exactly_as_read() {
     // A name with spaces around it, as another app may write one.
-    let spam = rule("spam").named(engine_core::rules::RuleName::new(" Spam ").unwrap());
+    let spam = rule("spam").named(engine_api::RuleName::new(" Spam ").unwrap());
     let rules = FakeRules::new(vec![rule("news"), spam.clone()], sieve_vocabulary());
     let (app, _) = fixture(&rules);
     act(&app, RulesIntent::Opened).await;
@@ -276,12 +276,12 @@ async fn an_edit_is_written_in_place_and_an_untouched_rule_exactly_as_read() {
 
 #[tokio::test]
 async fn an_untouched_folder_action_on_a_folder_not_listed_shows_its_path_and_stays_savable() {
-    let path = engine_core::rules::MailboxPath::new("Lists/Rust").unwrap();
-    let filing = rule("rust").named(engine_core::rules::RuleName::new("rust").unwrap());
-    let filing = engine_core::rules::MailRule::typed(
-        engine_core::rules::Match::default(),
-        vec![engine_core::rules::Action::FileInto {
-            mailbox: engine_core::rules::RuleMailbox::Path(path),
+    let path = engine_api::MailboxPath::new("Lists/Rust").unwrap();
+    let filing = rule("rust").named(engine_api::RuleName::new("rust").unwrap());
+    let filing = engine_api::MailRule::typed(
+        engine_api::Match::default(),
+        vec![engine_api::Action::FileInto {
+            mailbox: engine_api::RuleMailbox::Path(path),
             copy: false,
         }],
     )

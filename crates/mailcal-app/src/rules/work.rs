@@ -4,9 +4,8 @@
 
 use std::sync::Arc;
 
-use engine_api::{AccountId, Provider};
-use engine_core::error::FailureClass;
-use engine_provider::{ProviderError, TargetRefusal};
+use engine_api::{AccountId, FailureClass, Provider, ProviderError};
+use engine_provider::TargetRefusal;
 use mailcal_viewmodel::rules::{RulesFailure, RulesOffer};
 
 use super::{Job, Listed, Listing, folders, offer};

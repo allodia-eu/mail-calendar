@@ -10,11 +10,7 @@ use std::{
     sync::Arc,
 };
 
-use engine_api::{AccountId, Provider};
-use engine_core::{
-    mail::Mailbox,
-    rules::{MailRule, RuleSet, RuleVocabulary},
-};
+use engine_api::{AccountId, MailRule, Mailbox, Provider, RuleSet, RuleVocabulary};
 use mailcal_viewmodel::rules::{
     RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
 };

@@ -2,8 +2,7 @@
 //! what it does whatever it is called and whether it runs, or by its name; a rule already holding
 //! what is being saved taken as saved; and only a rule gone from every view of it saved as new.
 
-use engine_core::rules::RuleName;
-use engine_provider::ProviderError;
+use engine_api::{ProviderError, RuleName};
 use mailcal_viewmodel::rules::{RuleElsewhere, RulesFailure, RulesResult};
 
 use super::{
@@ -41,7 +40,7 @@ fn elsewhere(app: &crate::App<crate::tests_fakes::FakeProvider>) -> RulesResult 
         .result
 }
 
-fn names(rules: &[engine_core::rules::MailRule]) -> Vec<&str> {
+fn names(rules: &[engine_api::MailRule]) -> Vec<&str> {
     rules
         .iter()
         .map(|rule| rule.name.as_ref().map_or("", RuleName::as_str))

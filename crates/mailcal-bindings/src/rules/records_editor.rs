@@ -67,6 +67,9 @@ pub struct RuleActionRow {
     /// `needs_folder` and this all empty, the picker says "a folder this account no longer has".
     /// Such a row stays savable.
     pub folder_path: Option<String>,
+    /// As `folder_path`, for a row naming its folder by a role no single folder of the account
+    /// holds: the client names the role as it names that role's folder.
+    pub folder_role: Option<crate::FolderRole>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValue>,
     /// Whether "add an address" is offered: a kind that sends mail on.

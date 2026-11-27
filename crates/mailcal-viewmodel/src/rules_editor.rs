@@ -72,6 +72,8 @@ pub struct RuleActionRowView {
     /// as the rule names it, where it names one; `None` too reads as a folder the account no
     /// longer has. Such a row stays savable.
     pub folder_path: Option<String>,
+    /// As `folder_path`, for a row naming its folder by a role no single folder holds.
+    pub folder_role: Option<crate::FolderRole>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,
     /// Whether an address may be added: a kind that sends mail on.

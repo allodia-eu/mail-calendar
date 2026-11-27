@@ -1,9 +1,8 @@
 //! Settings → Rules and its editor as the page draws them, read from memory, so a UI thread may
 //! ask (`docs/waiting.md` rule 4).
 
-use engine_api::Provider;
-use engine_core::rules::{
-    Action, Kept, MailRule, PlanMode, RuleBody, RuleMailbox, RulesActivation, plan_rules,
+use engine_api::{
+    Action, Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules,
 };
 use mailcal_viewmodel::rules::{
     RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
@@ -144,7 +143,8 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let actions: Vec<RuleActionRowView> = draft
         .actions
         .iter()
-        .map(|row| RuleActionRowView {
+        .map(|row| (row, unlisted_folder(row)))
+        .map(|(row, unlisted)| RuleActionRowView {
             kind: row.kind,
             takes_folder: row.kind.names_folder(),
             folder: row.folder.clone(),
@@ -155,13 +155,8 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                     .as_deref()
                     .and_then(|key| folders::named_by(key, &listed.folders, &listed.vocabulary))
                     .is_none(),
-            folder_path: match &row.original {
-                Some(Action::FileInto {
-                    mailbox: RuleMailbox::Path(path),
-                    ..
-                }) if row.folder.is_none() => Some(path.as_str().to_owned()),
-                _ => None,
-            },
+            folder_path: unlisted.0,
+            folder_role: unlisted.1,
             addresses: row
                 .addresses
                 .iter()
@@ -332,4 +327,18 @@ fn work(state: &RulesState) -> Option<RulesWork> {
             }
         }
     })
+}
+
+/// How an untouched row read from the server shows a folder the account does not list.
+fn unlisted_folder(
+    row: &draft::ActionRow,
+) -> (Option<String>, Option<mailcal_viewmodel::FolderRole>) {
+    match &row.original {
+        Some(Action::FileInto { mailbox, .. })
+            if row.folder.is_none() && row.kind.names_folder() =>
+        {
+            folders::unlisted(mailbox)
+        }
+        _ => (None, None),
+    }
 }

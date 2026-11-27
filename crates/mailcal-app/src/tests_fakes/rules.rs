@@ -6,21 +6,17 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use engine_api::AccountId;
-use engine_core::{
-    rules::{
-        Loss, MailRule, PlanMode, RuleFeature, RuleOrigin, RuleSet, RuleVocabulary,
-        RulesActivation, RulesReceipt, plan_rules,
-    },
-    version::RuleSetVersion,
+use engine_api::{
+    AccountId, Loss, MailRule, MailRules, PlanMode, ProviderError, ProviderResult, RuleFeature,
+    RuleOrigin, RuleSet, RuleSetVersion, RuleVocabulary, RulesActivation, RulesReceipt, WriteGuard,
+    plan_rules,
 };
-use engine_provider::{MailRules, ProviderError, ProviderResult, WriteGuard};
 
 use super::FakeProvider;
 
 /// A Sieve server's vocabulary: every feature the editor offers, held exactly.
 pub(crate) fn sieve_vocabulary() -> RuleVocabulary {
-    use engine_core::rules::TextOp::{Contains, Is};
+    use engine_api::TextOp::{Contains, Is};
     RuleVocabulary::new().with_exact([
         RuleFeature::MatchAny,
         RuleFeature::Except,
@@ -177,7 +173,7 @@ impl MailRules for FakeRules {
         for (index, loss) in std::mem::take(&mut held.extra_losses) {
             if let Some(outcome) = outcomes.iter_mut().find(|o| o.source == index) {
                 outcome.losses.push(loss);
-                outcome.kept = engine_core::rules::Kept::Reduced;
+                outcome.kept = engine_api::Kept::Reduced;
             }
         }
         Ok(RulesReceipt::new(Some(version(&held)), outcomes).with_activation(held.activation))
