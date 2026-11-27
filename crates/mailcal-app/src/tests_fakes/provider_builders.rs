@@ -87,6 +87,7 @@ impl FakeProvider {
             tree: None,
             edit_gate: None,
             windowed: None,
+            rules: None,
         }
     }
 

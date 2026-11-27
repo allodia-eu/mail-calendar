@@ -149,7 +149,11 @@ impl Vacation for ReconnectingImapProvider {
         let account = account.clone();
         self.with_reconnect(move |provider| {
             let account = account.clone();
-            async move { vacation_of(provider.as_ref())?.read_vacation(&account).await }
+            async move {
+                vacation_of(provider.as_ref())?
+                    .read_vacation(&account)
+                    .await
+            }
         })
         .await
     }

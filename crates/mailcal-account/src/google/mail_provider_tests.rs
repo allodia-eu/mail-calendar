@@ -314,12 +314,16 @@ async fn a_dead_connection_on_an_imap_pass_replaces_the_api_client() {
 #[tokio::test]
 async fn the_filters_are_offered_and_read_again_after_a_dead_connection() {
     let (tokens, _) = tokens(vec![http_fake::minted(1)]);
-    let (base, received) =
-        http_fake::serve(vec![Reply::HangUp, Reply::Json(r#"{"filter":[]}"#.to_owned())]);
+    let (base, received) = http_fake::serve(vec![
+        Reply::HangUp,
+        Reply::Json(r#"{"filter":[]}"#.to_owned()),
+    ]);
     let provider = provider_at(base, &tokens, "filters@example.com");
     assert!(provider.vacation().is_some());
 
-    let rules = provider.mail_rules().expect("Gmail keeps filters on every account");
+    let rules = provider
+        .mail_rules()
+        .expect("Gmail keeps filters on every account");
     let read = rules.read_rules(&account()).await.unwrap();
 
     assert_eq!(read.rules, []);

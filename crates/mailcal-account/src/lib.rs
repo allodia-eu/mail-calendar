@@ -128,6 +128,7 @@ pub use jmap::{
     jmap_base_url, load_jmap_str,
 };
 pub use log_handle::account_log_handle;
+pub use managesieve::managesieve_addr;
 pub use microsoft::{MicrosoftConfig, fetch_primary_address, load_microsoft_str};
 pub use nextcloud_login::NextcloudLogin;
 pub use oauth_grant::{OAuthGrant, oauth_token_source};
@@ -152,7 +153,6 @@ pub use repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary, summarize_repe
 pub use series_warning::{
     SeriesEditTouches, SeriesEditWarning, series_edit_touches, series_edit_warning,
 };
-pub use managesieve::managesieve_addr;
 pub use server_address::{join_server_address, server_address_host, split_server_address};
 pub use setup::{
     AccountSetup, SetupCredential, build_config_toml, imap_default_port, smtp_default_port,

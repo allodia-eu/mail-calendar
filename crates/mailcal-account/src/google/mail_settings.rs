@@ -15,7 +15,10 @@ use super::ReconnectingGmailProvider;
 impl ReconnectingGmailProvider {
     /// What the API delegate built last says of `guard`; a guarded write where none is built yet,
     /// which is the cautious answer.
-    fn last_guard(&self, guard: impl Fn(&provider_google::GmailProvider) -> WriteGuard) -> WriteGuard {
+    fn last_guard(
+        &self,
+        guard: impl Fn(&provider_google::GmailProvider) -> WriteGuard,
+    ) -> WriteGuard {
         self.cached
             .lock()
             .expect("gmail delegate mutex poisoned")
@@ -38,8 +41,10 @@ impl MailRules for ReconnectingGmailProvider {
     }
 
     async fn read_rules(&self, account: &AccountId) -> ProviderResult<RuleSet> {
-        self.retrying(false, |provider| async move { provider.read_rules(account).await })
-            .await
+        self.retrying(false, |provider| async move {
+            provider.read_rules(account).await
+        })
+        .await
     }
 
     async fn replace_rules(
@@ -79,9 +84,7 @@ impl Vacation for ReconnectingGmailProvider {
         precondition: VacationPrecondition<'_>,
         new: &VacationResponse,
     ) -> ProviderResult<VacationReceipt> {
-        self.once(|provider| async move {
-            provider.set_vacation(account, precondition, new).await
-        })
-        .await
+        self.once(|provider| async move { provider.set_vacation(account, precondition, new).await })
+            .await
     }
 }

@@ -1,0 +1,315 @@
+//! Settings → Rules and its editor as the page draws them, read from memory, so a UI thread may
+//! ask (`docs/waiting.md` rule 4).
+
+use engine_api::Provider;
+use engine_core::rules::{Kept, MailRule, PlanMode, RuleBody, RulesActivation, plan_rules};
+use mailcal_viewmodel::rules::{
+    RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
+    RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer, RulesView,
+    RulesWork,
+};
+
+use super::{
+    Change, Job, Listed, Listing, RuleRowId, RulesState,
+    draft::{self, ConditionRow},
+    folders, model,
+    offer::{self, Offers},
+};
+use crate::App;
+
+/// What a rule's row offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one control of a row each, offered on its own"
+)]
+pub(super) struct Controls {
+    pub(super) edit: bool,
+    pub(super) toggle: bool,
+    pub(super) reorder: bool,
+    pub(super) delete: bool,
+    pub(super) last: bool,
+}
+
+/// What the row of the rule at `index` offers: nothing for a rule the server will not let change;
+/// the editor only for a rule it can show whole; the switch only where the account stores a rule
+/// switched off and would keep this one whole switched; the order only where the account keeps
+/// one.
+pub(super) fn controls(listed: &Listed, index: usize) -> Controls {
+    let Some(rule) = listed.set.rules.get(index) else {
+        return Controls::default();
+    };
+    if rule.read_only {
+        return Controls::default();
+    }
+    let count = listed.set.rules.len();
+    Controls {
+        edit: model::draft_of(rule, &listed.folders, &listed.vocabulary).is_some(),
+        toggle: listed.offers.disabled && toggles(rule, listed),
+        reorder: listed.offers.order && count > 1,
+        delete: true,
+        last: index + 1 == count,
+    }
+}
+
+/// Whether the account keeps `rule` whole switched the other way.
+fn toggles(rule: &MailRule, listed: &Listed) -> bool {
+    if !matches!(rule.body, RuleBody::Typed(_)) {
+        return false;
+    }
+    let mut switched = rule.clone();
+    switched.enabled = !rule.enabled;
+    let plan = plan_rules(&[switched], &listed.vocabulary, PlanMode::Edit);
+    plan.outcomes
+        .first()
+        .is_some_and(|outcome| outcome.kept == Kept::Whole)
+}
+
+impl<P: Provider> App<P> {
+    /// Settings → Rules: every account used for mail with whether it offers rules, the selected
+    /// account's rules and every control on them, and what the last change came to. Read from
+    /// memory; pulled after [`crate::Surface::Rules`] and [`crate::Surface::Settings`].
+    #[must_use]
+    pub fn rules_page(&self) -> RulesView {
+        let senders = self.accounts.senders();
+        let state = self.rules_state();
+        let selected = state
+            .selected
+            .clone()
+            .filter(|id| senders.iter().any(|(sender, _)| sender == id));
+        let listing = selected.as_ref().and_then(|id| state.lists.get(id));
+        let listed = match listing {
+            Some(Listing::Listed(listed)) => Some(listed.as_ref()),
+            _ => None,
+        };
+        RulesView {
+            accounts: senders
+                .iter()
+                .map(|(id, email)| RulesAccountRow {
+                    account_id: id.as_str().to_owned(),
+                    email: email.clone(),
+                    offer: state
+                        .offers
+                        .get(id)
+                        .copied()
+                        .unwrap_or(RulesOffer::NotKnownYet),
+                })
+                .collect(),
+            selected: selected.as_ref().map(|id| id.as_str().to_owned()),
+            state: match listing {
+                None => RulesListState::Loading,
+                Some(Listing::NotConnected) => RulesListState::NotConnected,
+                Some(Listing::NotOffered) => RulesListState::NotOffered,
+                Some(Listing::Failed(failure)) => RulesListState::Failed(*failure),
+                Some(Listing::Listed(_)) => RulesListState::Listed,
+            },
+            rules: listed.map(rows).unwrap_or_default(),
+            inactive: listed
+                .is_some_and(|listed| listed.set.activation == RulesActivation::Inactive),
+            can_add: listed.is_some_and(|listed| !listed.offers.actions.is_empty()),
+            work: work(&state),
+            outcome: state.outcome.clone(),
+            editor_open: state.editor.is_some(),
+        }
+    }
+
+    /// The editor, while one is open: every field as typed and why one is refused, what the
+    /// account offers, and what it would not keep. Read from memory.
+    #[must_use]
+    pub fn rule_editor(&self) -> Option<RuleEditorView> {
+        editor_view(&self.rules_state())
+    }
+}
+
+/// The editor open in `state`, as [`App::rule_editor`] answers it.
+pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
+    let editor = state.editor.as_ref()?;
+    let listed = state.listed(&editor.account);
+    let empty = Listed {
+        serial: 0,
+        set: engine_core::rules::RuleSet::default(),
+        vocabulary: engine_core::rules::RuleVocabulary::new(),
+        folders: Vec::new(),
+        offers: Offers::default(),
+    };
+    let listed = listed.unwrap_or(&empty);
+    let (offers, draft) = (&listed.offers, &editor.draft);
+    let conditions = |rows: &[ConditionRow], list: &[(RuleConditionKind, Vec<_>)]| {
+        rows.iter()
+            .map(|row| condition_row(row, list))
+            .collect::<Vec<_>>()
+    };
+    let actions: Vec<RuleActionRowView> = draft
+        .actions
+        .iter()
+        .map(|row| RuleActionRowView {
+            kind: row.kind,
+            folder: row.folder.clone(),
+            needs_folder: row.kind.names_folder()
+                && row.original.is_none()
+                && row
+                    .folder
+                    .as_deref()
+                    .and_then(|key| folders::named_by(key, &listed.folders, &listed.vocabulary))
+                    .is_none(),
+            addresses: row
+                .addresses
+                .iter()
+                .map(|text| value(text, row.original.is_none(), draft::address_refusal))
+                .collect(),
+            can_remove_address: row.addresses.len() > 1,
+        })
+        .collect();
+    let conditions_view = conditions(&draft.conditions, &offers.conditions);
+    let exceptions_view = conditions(&draft.exceptions, &offers.exceptions);
+    let name_refusal = draft::name_refusal(&draft.name);
+    let refused = name_refusal.is_some()
+        || conditions_view
+            .iter()
+            .chain(&exceptions_view)
+            .any(condition_refused)
+        || actions.iter().any(|row| {
+            row.needs_folder || row.addresses.iter().any(|value| value.refusal.is_some())
+        });
+    let rule = model::rule_of(draft, &listed.folders, &listed.vocabulary);
+    let (problems, whole) = rule.as_ref().map_or((Vec::new(), false), |rule| {
+        offer::problems(rule, &listed.vocabulary)
+    });
+    let saving = state.running.iter().chain(&state.jobs).any(|job| {
+        matches!(
+            job,
+            Job::Write {
+                change: Change::Save,
+                ..
+            }
+        )
+    });
+    let no_action = draft.actions.is_empty();
+    let first_kind = |list: &[(RuleConditionKind, Vec<_>)]| list.iter().map(|(k, _)| *k).collect();
+    Some(RuleEditorView {
+        account_id: editor.account.as_str().to_owned(),
+        is_new: editor.editing.is_none(),
+        name: offers.name.then(|| draft.name.clone()),
+        name_refusal,
+        enabled: offers.disabled.then_some(draft.enabled),
+        stop: offers.stop.then_some(draft.stop),
+        match_any: offers.match_any.then_some(draft.match_any),
+        conditions: conditions_view,
+        exceptions: (!offers.exceptions.is_empty()).then_some(exceptions_view),
+        actions,
+        condition_kinds: first_kind(&offers.conditions),
+        exception_kinds: first_kind(&offers.exceptions),
+        action_kinds: offers.actions.clone(),
+        folders: folders::offered(&listed.folders, &listed.vocabulary),
+        problems,
+        no_action,
+        can_save: !saving && !refused && !no_action && rule.is_some() && whole,
+        saving,
+        outcome: editor.outcome.clone(),
+    })
+}
+
+/// A value as the editor shows it; an untouched value read from the server is not refused.
+fn value(
+    text: &str,
+    touched: bool,
+    refusal: impl Fn(&str) -> Option<mailcal_viewmodel::rules::RuleValueRefusal>,
+) -> RuleValueView {
+    RuleValueView {
+        text: text.to_owned(),
+        refusal: if touched { refusal(text) } else { None },
+    }
+}
+
+fn condition_row(
+    row: &ConditionRow,
+    offered: &[(
+        RuleConditionKind,
+        Vec<mailcal_viewmodel::rules::RuleTextOperator>,
+    )],
+) -> RuleConditionRowView {
+    let touched = row.original.is_none();
+    RuleConditionRowView {
+        kind: row.kind,
+        operator: row.kind.is_text().then_some(row.operator),
+        operators: Offers::operators(offered, row.kind),
+        header: (row.kind == RuleConditionKind::Header)
+            .then(|| value(&row.header, touched, draft::header_refusal)),
+        values: row
+            .values
+            .iter()
+            .map(|text| value(text, touched, |text| draft::value_refusal(row.kind, text)))
+            .collect(),
+        can_add_value: row.kind.is_text(),
+        can_remove_value: row.values.len() > 1,
+    }
+}
+
+fn condition_refused(row: &RuleConditionRowView) -> bool {
+    row.header
+        .iter()
+        .chain(&row.values)
+        .any(|value| value.refusal.is_some())
+}
+
+/// Each rule of `listed` as its row.
+fn rows(listed: &Listed) -> Vec<RuleRowView> {
+    listed
+        .set
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| {
+            let controls = controls(listed, index);
+            let editable = model::draft_of(rule, &listed.folders, &listed.vocabulary).is_some();
+            RuleRowView {
+                id: RuleRowId {
+                    listing: listed.serial,
+                    index,
+                }
+                .to_string(),
+                name: rule.name.as_ref().map(|name| name.as_str().to_owned()),
+                summary: model::summary_of(rule, &listed.folders, &listed.vocabulary),
+                enabled: rule.enabled,
+                in_error: rule.in_error,
+                made_elsewhere: !editable && !rule.read_only,
+                read_only: rule.read_only,
+                can_edit: controls.edit,
+                can_toggle: controls.toggle,
+                can_reorder: controls.reorder,
+                can_delete: controls.delete,
+                first: index == 0,
+                last: index + 1 == listed.set.rules.len(),
+            }
+        })
+        .collect()
+}
+
+/// What runs, as the page says it.
+fn work(state: &RulesState) -> Option<RulesWork> {
+    let job = state.running.as_ref().or(state.jobs.front())?;
+    Some(match job {
+        Job::Survey | Job::Read(_) => RulesWork::Reading,
+        Job::Write {
+            listing, change, ..
+        } => {
+            let (change, index) = match change {
+                Change::Toggle(index) => (RulesChangeKind::Toggle, Some(*index)),
+                Change::Move { from, to } if to < from => (RulesChangeKind::MoveUp, Some(*from)),
+                Change::Move { from, .. } => (RulesChangeKind::MoveDown, Some(*from)),
+                Change::Delete(index) => (RulesChangeKind::Delete, Some(*index)),
+                Change::Save => (RulesChangeKind::Save, None),
+            };
+            RulesWork::Writing {
+                change,
+                rule: index.map(|index| {
+                    RuleRowId {
+                        listing: *listing,
+                        index,
+                    }
+                    .to_string()
+                }),
+            }
+        }
+    })
+}

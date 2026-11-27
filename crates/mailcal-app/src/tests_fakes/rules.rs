@@ -1,0 +1,174 @@
+//! A fake account's mail rules: a rule set kept in memory under a version, written through the
+//! engine's own plan as an adapter writes it, with failures a test scripts.
+
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
+
+use engine_api::AccountId;
+use engine_core::{
+    rules::{
+        Loss, MailRule, PlanMode, RuleFeature, RuleSet, RuleVocabulary, RulesActivation,
+        RulesReceipt, plan_rules,
+    },
+    version::RuleSetVersion,
+};
+use engine_provider::{MailRules, ProviderError, ProviderResult, WriteGuard};
+
+use super::FakeProvider;
+
+/// A Sieve server's vocabulary: every feature the editor offers, held exactly.
+pub(crate) fn sieve_vocabulary() -> RuleVocabulary {
+    use engine_core::rules::TextOp::{Contains, Is};
+    RuleVocabulary::new().with_exact([
+        RuleFeature::MatchAny,
+        RuleFeature::Except,
+        RuleFeature::SubjectText(Contains),
+        RuleFeature::SubjectText(Is),
+        RuleFeature::HeaderText(Contains),
+        RuleFeature::HeaderText(Is),
+        RuleFeature::AddressText(Contains),
+        RuleFeature::AddressText(Is),
+        RuleFeature::Body(Contains),
+        RuleFeature::SizeOver,
+        RuleFeature::SizeUnder,
+        RuleFeature::FileInto,
+        RuleFeature::FileIntoCopy,
+        RuleFeature::FileIntoRole,
+        RuleFeature::Discard,
+        RuleFeature::Redirect,
+        RuleFeature::RedirectCopy,
+        RuleFeature::MarkRead,
+        RuleFeature::Flag,
+        RuleFeature::Stop,
+        RuleFeature::Disabled,
+        RuleFeature::DisabledMultiLine,
+        RuleFeature::Name,
+        RuleFeature::Order,
+    ])
+}
+
+/// What the fake server holds and what a test has scripted.
+#[derive(Debug)]
+pub(crate) struct Held {
+    pub(crate) rules: Vec<MailRule>,
+    pub(crate) version: u64,
+    pub(crate) vocabulary: RuleVocabulary,
+    pub(crate) activation: RulesActivation,
+    /// Every set written, in order.
+    pub(crate) writes: Vec<Vec<MailRule>>,
+    /// How many times the rules were read.
+    pub(crate) reads: usize,
+    /// Failures the next reads answer, in order.
+    pub(crate) read_failures: VecDeque<ProviderError>,
+    /// Failures the next writes answer, in order, each before anything is stored, unless
+    /// `stored_anyway`.
+    pub(crate) write_failures: VecDeque<ProviderError>,
+    /// Whether a scripted write failure stores the rules first: a write whose answer was lost.
+    pub(crate) stored_anyway: bool,
+    /// Losses the server adds to the next write's receipt, by the handed-in rule's index.
+    pub(crate) extra_losses: Vec<(usize, Loss)>,
+}
+
+/// A fake account's mail rules.
+#[derive(Debug)]
+pub(crate) struct FakeRules {
+    pub(crate) held: Mutex<Held>,
+}
+
+impl FakeRules {
+    /// An account holding `rules`, written in `vocabulary`.
+    pub(crate) fn new(rules: Vec<MailRule>, vocabulary: RuleVocabulary) -> Arc<Self> {
+        Arc::new(Self {
+            held: Mutex::new(Held {
+                rules,
+                version: 1,
+                vocabulary,
+                activation: RulesActivation::Running,
+                writes: Vec::new(),
+                reads: 0,
+                read_failures: VecDeque::new(),
+                write_failures: VecDeque::new(),
+                stored_anyway: false,
+                extra_losses: Vec::new(),
+            }),
+        })
+    }
+
+    pub(crate) fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.held.lock().unwrap()
+    }
+
+    /// Someone else changes the rules: the version moves.
+    pub(crate) fn changed_elsewhere(&self, rules: Vec<MailRule>) {
+        let mut held = self.held();
+        held.rules = rules;
+        held.version += 1;
+    }
+}
+
+impl FakeProvider {
+    /// The account offers `rules`.
+    pub(crate) fn with_rules(mut self, rules: Arc<FakeRules>) -> Self {
+        self.rules = Some(rules);
+        self
+    }
+}
+
+fn version(held: &Held) -> RuleSetVersion {
+    RuleSetVersion::new(held.version.to_string())
+}
+
+#[async_trait::async_trait]
+impl MailRules for FakeRules {
+    async fn rule_vocabulary(&self, _account: &AccountId) -> ProviderResult<RuleVocabulary> {
+        Ok(self.held().vocabulary.clone())
+    }
+
+    fn rules_write_guard(&self) -> WriteGuard {
+        WriteGuard::Enforced
+    }
+
+    async fn read_rules(&self, _account: &AccountId) -> ProviderResult<RuleSet> {
+        let mut held = self.held();
+        held.reads += 1;
+        if let Some(err) = held.read_failures.pop_front() {
+            return Err(err);
+        }
+        Ok(RuleSet::new(held.rules.clone())
+            .with_version(version(&held))
+            .with_activation(held.activation))
+    }
+
+    async fn replace_rules(
+        &self,
+        _account: &AccountId,
+        base: &RuleSet,
+        rules: &[MailRule],
+    ) -> ProviderResult<RulesReceipt> {
+        let mut held = self.held();
+        if base.version.as_ref() != Some(&version(&held)) {
+            return Err(ProviderError::conflict("the rules moved"));
+        }
+        let failure = held.write_failures.pop_front();
+        if let Some(err) = failure.as_ref().filter(|_| !held.stored_anyway) {
+            return Err(err.reworded(err.detail()));
+        }
+        let plan = plan_rules(rules, &held.vocabulary, PlanMode::Edit);
+        held.rules = plan.written();
+        held.version += 1;
+        held.writes.push(rules.to_vec());
+        if let Some(err) = failure {
+            return Err(err);
+        }
+        let mut outcomes = plan.outcomes;
+        for (index, loss) in std::mem::take(&mut held.extra_losses) {
+            if let Some(outcome) = outcomes.iter_mut().find(|o| o.source == index) {
+                outcome.losses.push(loss);
+                outcome.kept = engine_core::rules::Kept::Reduced;
+            }
+        }
+        Ok(RulesReceipt::new(Some(version(&held)), outcomes).with_activation(held.activation))
+    }
+}

@@ -1,0 +1,114 @@
+//! The rule editor as the core holds it while it is open (`docs/mail-rules.md`): each field as
+//! typed, why one is refused, the kinds the account offers, and what the account would not keep.
+
+use super::{
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleTextOperator, RulesOutcome,
+};
+
+/// Why a value in the editor is refused. The client words it beside the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleValueRefusal {
+    /// It is empty.
+    Empty,
+    /// It holds a line break, which no rule can carry.
+    LineBreak,
+    /// It is not an email address.
+    NotAnAddress,
+    /// It is not a whole number above zero.
+    NotANumber,
+    /// It is not a header field's name.
+    NotAHeaderName,
+}
+
+/// A value as typed, and why it is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleValueView {
+    /// The text in the field.
+    pub text: String,
+    /// Why it is refused; Save is held while any is.
+    pub refusal: Option<RuleValueRefusal>,
+}
+
+/// One condition or exception row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleConditionRowView {
+    /// Its kind.
+    pub kind: RuleConditionKind,
+    /// How its text is compared, for a text kind.
+    pub operator: Option<RuleTextOperator>,
+    /// The operators the account offers for its kind.
+    pub operators: Vec<RuleTextOperator>,
+    /// The header field's name, for [`RuleConditionKind::Header`].
+    pub header: Option<RuleValueView>,
+    /// Its values, any of which matches; none for a kind without values.
+    pub values: Vec<RuleValueView>,
+    /// Whether another value may be added: a text kind.
+    pub can_add_value: bool,
+    /// Whether a value may be removed: there is more than one.
+    pub can_remove_value: bool,
+}
+
+/// One action row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleActionRowView {
+    /// Its kind.
+    pub kind: RuleActionKind,
+    /// The folder's key, for a kind that names one; `None` when none is chosen, or the rule names
+    /// a folder the account does not list.
+    pub folder: Option<String>,
+    /// Whether the row needs a folder and has none: Save is held.
+    pub needs_folder: bool,
+    /// The addresses, for a kind that sends mail on.
+    pub addresses: Vec<RuleValueView>,
+    /// Whether an address may be removed: there is more than one.
+    pub can_remove_address: bool,
+}
+
+/// The editor, open on one rule of one account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts the editor draws, each on its own"
+)]
+pub struct RuleEditorView {
+    /// The account whose rule it is.
+    pub account_id: String,
+    /// Whether it makes a new rule: opened on New, or the rule it edited is gone and Save adds
+    /// it.
+    pub is_new: bool,
+    /// The name as typed; `None` where the account keeps no names.
+    pub name: Option<String>,
+    /// Why the name is refused.
+    pub name_refusal: Option<RuleValueRefusal>,
+    /// Whether the rule runs; `None` where the account cannot store a rule switched off.
+    pub enabled: Option<bool>,
+    /// Whether no later rule runs on mail it matched; `None` where the account cannot say it.
+    pub stop: Option<bool>,
+    /// Whether any condition suffices; `None` where the account combines them one way only.
+    pub match_any: Option<bool>,
+    /// The conditions.
+    pub conditions: Vec<RuleConditionRowView>,
+    /// The exceptions; `None` where the account keeps none.
+    pub exceptions: Option<Vec<RuleConditionRowView>>,
+    /// The actions.
+    pub actions: Vec<RuleActionRowView>,
+    /// The kinds a condition may be.
+    pub condition_kinds: Vec<RuleConditionKind>,
+    /// The kinds an exception may be.
+    pub exception_kinds: Vec<RuleConditionKind>,
+    /// The kinds an action may be.
+    pub action_kinds: Vec<RuleActionKind>,
+    /// The folders a rule may file into, in the folder pane's order.
+    pub folders: Vec<RuleFolder>,
+    /// What the account would not keep of the rule as it stands, by part.
+    pub problems: Vec<RuleLoss>,
+    /// Whether the rule has no action, which holds Save.
+    pub no_action: bool,
+    /// Whether Save may be pressed: nothing is refused, there is an action, and the account
+    /// would keep the rule whole.
+    pub can_save: bool,
+    /// Whether a save runs.
+    pub saving: bool,
+    /// What the last save from this editor came to, while it stays open.
+    pub outcome: Option<RulesOutcome>,
+}

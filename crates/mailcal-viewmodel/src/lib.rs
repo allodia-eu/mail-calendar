@@ -22,6 +22,7 @@ pub mod reading;
 mod reading_stop;
 mod row_menu;
 mod row_reach;
+pub mod rules;
 pub mod sender;
 pub mod settings;
 pub mod signatures;

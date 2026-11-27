@@ -111,6 +111,8 @@ pub(crate) struct FakeProvider {
     /// When set, a scope's first pass fetches only what its windows admit, as a real adapter's
     /// snapshot does, and each pass's windows are recorded here.
     windowed: Option<Arc<Mutex<Vec<MailboxWindows>>>>,
+    /// The account's mail rules, when it offers them ([`with_rules`](Self::with_rules)).
+    pub(super) rules: Option<Arc<super::rules::FakeRules>>,
 }
 
 /// Holds each [`Provider::edit_mail`] until a test releases it, announcing its arrival first.
@@ -404,6 +406,12 @@ impl Provider for FakeProvider {
             .accept(report)?;
         self.reports.lock().unwrap().push(report.clone());
         Ok(ReportReceipt::new(report.target.clone()))
+    }
+
+    fn mail_rules(&self) -> Option<&dyn engine_provider::MailRules> {
+        self.rules
+            .as_deref()
+            .map(|rules| rules as &dyn engine_provider::MailRules)
     }
 }
 

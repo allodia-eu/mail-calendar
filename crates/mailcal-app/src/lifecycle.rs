@@ -120,6 +120,7 @@ impl<P: Provider> App<P> {
                     move || observer.surface_changed(Surface::Notices)
                 },
             )),
+            rules: Box::default(),
             ai: Box::new(crate::ai::AiState::new(
                 prefs_path.as_ref().and_then(|path| path.parent()),
                 prefs.clone(),
