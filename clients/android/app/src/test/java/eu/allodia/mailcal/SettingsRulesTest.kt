@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.requestFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -221,6 +222,19 @@ class SettingsRulesTest {
         editor = null
         compose.waitForIdle()
         compose.onNodeWithTag("${ruleRowTag("spam")}-edit").assertIsFocused()
+    }
+
+    @Test
+    fun focus_stays_on_a_switched_rule_across_the_read_that_follows() {
+        show(rulesPage(rules = listOf(ruleRow("r1", key = "lists"), ruleRow("r2", key = "spam"))))
+        val toggle = compose.onNodeWithTag("${ruleRowTag("spam")}-toggle")
+        toggle.requestFocus()
+        toggle.performClick()
+        assertEquals(listOf<RulesIntent>(RulesIntent.Toggle("r2")), sent)
+        // The write's read gives every row a new id; the switched rule keeps its key.
+        page = rulesPage(rules = listOf(ruleRow("r7", key = "lists"), ruleRow("r8", key = "spam", enabled = false)))
+        compose.waitForIdle()
+        compose.onNodeWithTag("${ruleRowTag("spam")}-toggle").assertIsFocused()
     }
 
     @Test

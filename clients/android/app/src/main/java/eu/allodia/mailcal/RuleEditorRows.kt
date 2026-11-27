@@ -200,12 +200,13 @@ internal fun RuleActionRowView(
 }
 
 /**
- * What the folder picker shows while no listed folder is chosen: the folder a row read from the
- * server names by path or role, "a folder this account no longer has" for one naming neither, else
- * the invitation to choose one.
+ * What the folder picker shows while no folder it offers is chosen: for a row read from the server,
+ * the folder the account has but the picker does not offer, else the one the rule names by path or
+ * role, else "a folder this account no longer has"; otherwise the invitation to choose one.
  */
 private fun folderPlaceholder(ctx: Context, row: RuleActionRow): String =
-    RulesWords.unlisted(ctx, row.folderPath, row.folderRole)
+    row.folderName?.takeIf { row.folderRole == null }
+        ?: RulesWords.unlisted(ctx, row.folderPath, row.folderRole)
         ?: L10n.rules_summary_unknown_folder(ctx).takeIf { row.folder == null && !row.needsFolder }
         ?: L10n.rules_choose_folder(ctx)
 

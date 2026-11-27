@@ -65,10 +65,12 @@ private fun moveRow(
     needsFolder: Boolean = folder == null,
     folderPath: String? = null,
     folderRole: FolderRole? = null,
+    folderName: String? = null,
 ) = RuleActionRow(
     kind = RuleActionKind.MOVE_TO_FOLDER,
     takesFolder = true,
     folder = folder,
+    folderName = folderName,
     needsFolder = needsFolder,
     folderPath = folderPath,
     folderRole = folderRole,
@@ -81,6 +83,7 @@ private fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
     takesFolder = false,
     folder = null,
+    folderName = null,
     needsFolder = false,
     folderPath = null,
     folderRole = null,
@@ -259,15 +262,24 @@ class RuleEditorTest {
                     moveRow(null, needsFolder = false, folderRole = FolderRole.ARCHIVE),
                     moveRow(null, needsFolder = false),
                     moveRow(null),
+                    moveRow(null, needsFolder = false, folderName = "All Mail"),
                 ),
             ),
         )
+        compose.onNodeWithTag("${ruleActionTag(4)}-folder").performScrollTo().assert(hasText("All Mail", substring = true))
         compose.onNodeWithTag("${ruleActionTag(0)}-folder").assert(hasText("Old/Lists", substring = true))
         compose.onNodeWithTag("${ruleActionTag(1)}-folder").assert(hasText("Archive", substring = true))
         compose.onNodeWithTag("${ruleActionTag(2)}-folder").performScrollTo()
             .assert(hasText(L10n.rules_summary_unknown_folder(ctx), substring = true))
         compose.onNodeWithTag("${ruleActionTag(3)}-folder").performScrollTo()
             .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
+    }
+
+    @Test
+    fun a_row_just_added_is_not_drawn_as_an_error() {
+        // The core withholds a fresh field's refusal until it is typed in or Save is pressed.
+        show(ruleEditor(conditions = listOf(subjectRow(""))))
+        compose.onNodeWithText(L10n.rules_refusal_empty(ctx)).assertDoesNotExist()
     }
 
     @Test

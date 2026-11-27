@@ -65,8 +65,10 @@ internal fun ruleAction(
     addresses = addresses,
 )
 
-internal val ARCHIVE_FOLDER = RuleFolder(key = "archive", name = "Archief", role = FolderRole.ARCHIVE, depth = 0u)
-internal val RECEIPTS_FOLDER = RuleFolder(key = "receipts", name = "Receipts", role = null, depth = 1u)
+internal val ARCHIVE_FOLDER =
+    RuleFolder(key = "archive", name = "Archief", path = "Archief", role = FolderRole.ARCHIVE, depth = 0u)
+internal val RECEIPTS_FOLDER =
+    RuleFolder(key = "receipts", name = "Receipts", path = "Finance / Receipts", role = null, depth = 1u)
 
 @RunWith(RobolectricTestRunner::class)
 class RulesWordsTest {
@@ -117,7 +119,11 @@ class RulesWordsTest {
     @Test
     fun an_action_names_its_folder_by_role_or_name_else_the_path_the_rule_names() {
         assertEquals("Move to folder Archive", RulesWords.action(ctx, ruleAction(RuleActionKind.MOVE_TO_FOLDER, ARCHIVE_FOLDER)))
-        assertEquals("Copy to folder Receipts", RulesWords.action(ctx, ruleAction(RuleActionKind.COPY_TO_FOLDER, RECEIPTS_FOLDER)))
+        assertEquals(
+            "a summary names a folder with the folders it sits inside",
+            "Copy to folder Finance / Receipts",
+            RulesWords.action(ctx, ruleAction(RuleActionKind.COPY_TO_FOLDER, RECEIPTS_FOLDER)),
+        )
         assertEquals(
             "Move to folder Old/Lists",
             RulesWords.action(ctx, ruleAction(RuleActionKind.MOVE_TO_FOLDER, folderPath = "Old/Lists")),
@@ -164,8 +170,7 @@ class RulesWordsTest {
             listOf(
                 "All of these: From contains ada@test.local · Sent to me",
                 "Except when: Subject contains newsletter",
-                "Then: Flag · Mark as read",
-                "Then stop: later rules do not apply",
+                "Then: Flag · Mark as read, then stop",
             ),
             RulesWords.summary(
                 ctx,
@@ -269,5 +274,7 @@ class RulesWordsTest {
             RulesWords.outcome(ctx, outcome(RulesResult.Refused(RulesFailure.UNREACHABLE))),
         )
         assertTrue(RulesWords.isFailure(outcome(RulesResult.MayHaveSaved)))
+        assertEquals(listOf(L10n.rules_outcome_account_gone(ctx)), RulesWords.outcome(ctx, outcome(RulesResult.AccountGone)))
+        assertTrue(RulesWords.isFailure(outcome(RulesResult.AccountGone)))
     }
 }

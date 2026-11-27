@@ -129,8 +129,14 @@ internal object RulesWords {
         RuleKept.NOT_KEPT -> L10n.rules_kept_not_kept(ctx)
     }
 
-    /** A folder as a picker or a summary names it: the app's own word for a role, else its name. */
+    /** A folder as the picker names it, indented by its depth: the app's own word for a role, else its name. */
     fun folder(ctx: Context, folder: RuleFolder): String = folderLabel(folder.role, folder.name, ctx)
+
+    /**
+     * A folder as a summary names it: the app's own word for a role, else its name with the folders
+     * it sits inside ("Archive / 2025"), so two folders of one name are told apart.
+     */
+    fun folderPath(ctx: Context, folder: RuleFolder): String = folderLabel(folder.role, folder.path, ctx)
 
     /** A role a rule files into by, where no single folder holds it: as that role's folder is named. */
     fun role(ctx: Context, role: FolderRole): String? = folderLabel(role, "", ctx).ifEmpty { null }
@@ -165,7 +171,7 @@ internal object RulesWords {
     fun action(ctx: Context, action: RuleActionSummary): String {
         val kind = action.kind ?: return L10n.rules_summary_unknown_action(ctx)
         val named = if (action.takesFolder) {
-            action.folder?.let { folder(ctx, it) }
+            action.folder?.let { folderPath(ctx, it) }
                 ?: unlisted(ctx, action.folderPath, action.folderRole)
                 ?: L10n.rules_summary_unknown_folder(ctx)
         } else {
@@ -183,26 +189,25 @@ internal object RulesWords {
         val lines = mutableListOf(
             when (conditions.size) {
                 0 -> L10n.rules_summary_every_message(ctx)
-                1 -> "${L10n.rules_conditions_heading(ctx)}: ${conditions[0]}"
+                1 -> L10n.rules_summary_when(ctx, conditions[0])
                 else -> {
-                    val mode = if (summary.matchAny) L10n.rules_summary_any_of(ctx) else L10n.rules_summary_all_of(ctx)
-                    "$mode: ${conditions.joinToString(BETWEEN)}"
+                    val list = conditions.joinToString(BETWEEN)
+                    if (summary.matchAny) L10n.rules_summary_when_any(ctx, list) else L10n.rules_summary_when_all(ctx, list)
                 }
             },
         )
         if (summary.exceptions.isNotEmpty()) {
-            val exceptions = summary.exceptions.joinToString(BETWEEN) { condition(ctx, it) }
-            lines += "${L10n.rules_exceptions_heading(ctx)}: $exceptions"
+            lines += L10n.rules_summary_except(ctx, summary.exceptions.joinToString(BETWEEN) { condition(ctx, it) })
         }
-        lines += "${L10n.rules_actions_heading(ctx)}: ${summary.actions.joinToString(BETWEEN) { action(ctx, it) }}"
-        if (summary.stop) lines += L10n.rules_summary_stop(ctx)
+        val actions = summary.actions.joinToString(BETWEEN) { action(ctx, it) }
+        lines += if (summary.stop) L10n.rules_summary_then_stop(ctx, actions) else L10n.rules_summary_then(ctx, actions)
         return lines
     }
 
     /** A rule a write did not keep whole: its name or its place, how much was kept, each part lost. */
     private fun receipt(ctx: Context, row: RuleReceiptRow): List<String> {
         val rule = row.name?.takeIf { it.isNotEmpty() } ?: L10n.rules_receipt_rule(ctx, counted(row.position))
-        val head = kept(ctx, row.kept)?.let { "$rule: $it" } ?: rule
+        val head = kept(ctx, row.kept)?.let { L10n.rules_receipt_line(ctx, rule, it) } ?: rule
         return listOf(head) + row.losses.map { loss(ctx, it) }
     }
 
@@ -223,12 +228,13 @@ internal object RulesWords {
         )
         RulesResult.MayHaveSaved -> listOf(L10n.rules_outcome_may_have_saved(ctx))
         is RulesResult.Refused -> listOf(L10n.rules_outcome_not_saved(ctx), failure(ctx, result.failure))
+        RulesResult.AccountGone -> listOf(L10n.rules_outcome_account_gone(ctx))
     }
 
     /** Whether an outcome reports something that did not go as asked, which is drawn as an error. */
     fun isFailure(outcome: RulesOutcome): Boolean = when (val result = outcome.result) {
         is RulesResult.Saved -> result.notKept.isNotEmpty()
-        is RulesResult.ChangedElsewhere, RulesResult.MayHaveSaved, is RulesResult.Refused -> true
+        is RulesResult.ChangedElsewhere, RulesResult.MayHaveSaved, is RulesResult.Refused, RulesResult.AccountGone -> true
     }
 
     /** A row or value at [index], counted from 1 as a person does. */
