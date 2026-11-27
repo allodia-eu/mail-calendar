@@ -165,13 +165,14 @@ private fun stalwartDevJmapToml(
 // meeting invitations break on (docs/invitations.md). IMAP alone, this mode could not reach that
 // code at all, with no CalDAV there is nothing to answer *on*, and with no SMTP no reply can be
 // sent, so the invitation card correctly reported that the account could not answer.
-// build-and-run.sh maps all three ports back to the host harness with `adb reverse`.
+// build-and-run.sh maps every port it names back to the host harness with `adb reverse`.
 private val STALWART_DEV_IMAP_TOML = """
     [imap]
     addr = "127.0.0.1:12993"
     server_name = "localhost"
     username = "alice@test.local"
     password = "harness-alice-pw"
+    managesieve = "127.0.0.1:12190"
 
     [smtp]
     addr = "127.0.0.1:12587"

@@ -31,9 +31,9 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
-    MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult, ReportReceipt,
-    ScopeSync, SharedAccount, SourceStream, SubmissionReceipt,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailRules,
+    MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult,
+    ReportReceipt, ScopeSync, SharedAccount, SourceStream, SubmissionReceipt, Vacation,
 };
 use futures::StreamExt;
 
@@ -61,6 +61,9 @@ pub(crate) struct ReconnectingImapProvider {
     /// runs its whole pass that way. The width describes the account's pool, which outlives
     /// any one session, so the last value is the right one to keep.
     last_info: Mutex<ConnectionInfo>,
+    /// Whether the live delegate last offered the account's rules and its reply
+    /// (`reconnect_settings`), kept for the same reason as [`last_info`](Self::last_info).
+    last_offers: Mutex<Offers>,
     /// The live delegate, or `None` after a retryable failure invalidated it (the next call
     /// re-dials). Held behind a std mutex read only to clone the `Arc`; never across an
     /// `.await`.
@@ -82,10 +85,12 @@ impl ReconnectingImapProvider {
     /// second connect happens: the initial session is used until it fails.
     pub(crate) fn adopt(initial: Arc<dyn Provider>, mailbox: MailboxId, redial: Redial) -> Self {
         let last_info = Mutex::new(initial.connection_info());
+        let last_offers = Mutex::new(Offers::of(initial.as_ref()));
         Self {
             redial,
             mailbox,
             last_info,
+            last_offers,
             cached: Mutex::new(Some(initial)),
         }
     }
@@ -373,6 +378,17 @@ impl Provider for ReconnectingImapProvider {
         self.with_reconnect(|provider| async move { provider.list_shared_accounts().await })
             .await
     }
+
+    /// This wrapper, where the delegate last offered a reply (`reconnect_settings`).
+    fn vacation(&self) -> Option<&dyn Vacation> {
+        self.offers().vacation.then_some(self)
+    }
+
+    /// This wrapper, where the delegate last offered rules (`reconnect_settings`): ManageSieve
+    /// answered, and the folder is the account's own rather than a shared mailbox's.
+    fn mail_rules(&self) -> Option<&dyn MailRules> {
+        self.offers().rules.then_some(self)
+    }
 }
 
 impl engine_api::CalendarSync for ReconnectingImapProvider {}
@@ -401,6 +417,10 @@ impl MailboxWrites for ReconnectingImapProvider {
         }
     }
 }
+
+#[path = "reconnect_settings.rs"]
+mod settings;
+use settings::Offers;
 
 #[cfg(test)]
 #[path = "reconnect_tests.rs"]

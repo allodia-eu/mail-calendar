@@ -23,6 +23,7 @@ fn rotating_imap_account(who: &str, endpoint: String) -> (String, engine_api::Ac
             username: format!("{who}@example.com"),
             password: None,
             security: mailcal_account::ConnectionSecurity::ImplicitTls,
+            managesieve: None,
         }),
         smtp: None,
         caldav: None,

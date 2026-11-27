@@ -35,6 +35,7 @@ mod config;
 mod contacts;
 mod imap;
 mod mail_provider;
+mod mail_settings;
 
 pub use calendar::connect_google_calendar_provider;
 pub use config::{GoogleConfig, fetch_google_primary_address, load_google_str};

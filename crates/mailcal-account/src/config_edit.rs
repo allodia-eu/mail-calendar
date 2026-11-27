@@ -222,12 +222,19 @@ impl AccountConfig {
                 &addr,
                 server_name,
             );
+            // A stored ManageSieve address belongs to the server it was stored beside.
+            let managesieve = self
+                .imap
+                .as_ref()
+                .filter(|old| old.addr == addr)
+                .and_then(|old| old.managesieve.clone());
             ImapAccount {
                 addr,
                 server_name,
                 username: username.to_owned(),
                 password: password.clone(),
                 security: edit.imap_security,
+                managesieve,
             }
         });
         edited.smtp = given(&edit.smtp_host).map(|host| {

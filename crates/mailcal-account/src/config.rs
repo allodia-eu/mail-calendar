@@ -131,6 +131,9 @@ pub struct ImapAccount {
     /// How the IMAP connection is secured; defaults to implicit TLS (port 993).
     #[serde(default)]
     pub security: ConnectionSecurity,
+    /// ManageSieve's `host:port` where not the IMAP host's port 4190 ([`crate::managesieve_addr`]).
+    #[serde(default)]
+    pub managesieve: Option<String>,
 }
 
 /// An SMTP submission endpoint over implicit TLS or STARTTLS.
@@ -246,6 +249,7 @@ impl AccountConfig {
             if let Some(password) = &account.password {
                 imap.insert("password".into(), password.expose().to_owned().into());
             }
+            crate::managesieve::write_into(&mut imap, account);
             root.insert("imap".into(), imap.into());
         }
 
@@ -332,8 +336,8 @@ impl AccountConfig {
     /// long as the app runs. [`imap_credential_source`](crate::imap_credential_source) gives the
     /// account's.
     ///
-    /// The connect observer rides on the config, so every connection built from it is traced;
-    /// the sync provider, the `IDLE` watcher, and each re-dial after a dropped session.
+    /// Every connection built from it is traced by its connect observer, and the account's mail
+    /// rules are reached over ManageSieve ([`crate::managesieve_addr`]).
     ///
     /// # Errors
     ///
@@ -348,7 +352,8 @@ impl AccountConfig {
             imap.server_name.clone(),
             credentials,
         )
-        .with_connect_observer(connect_logger("imap"));
+        .with_connect_observer(connect_logger("imap"))
+        .with_managesieve(crate::managesieve_addr(imap), imap.server_name.clone());
         if imap.security == ConnectionSecurity::StartTls {
             config = config.with_starttls();
         }

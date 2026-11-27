@@ -97,6 +97,8 @@ if [[ "${MAILCAL_DEV_ACCOUNT:-}" == stalwart* ]]; then
     # half so it is mail-beside-a-separate-calendar, the shape meeting invitations break on
     # (docs/invitations.md); CalDAV rides 28080, already reversed above.
     "$ADB" reverse tcp:12587 tcp:12587
+    # ManageSieve, where the stalwart-imap fixture's mail rules are.
+    "$ADB" reverse tcp:12190 tcp:12190
   fi
 fi
 # `-d` allows a version-code downgrade. The APK is versioned from VERSION, so any box that has

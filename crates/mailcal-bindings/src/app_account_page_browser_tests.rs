@@ -33,6 +33,7 @@ fn signed_in_account() -> (String, String) {
             username: "alice@example.com".to_owned(),
             password: None,
             security: mailcal_account::ConnectionSecurity::ImplicitTls,
+            managesieve: None,
         }),
         smtp: None,
         caldav: None,

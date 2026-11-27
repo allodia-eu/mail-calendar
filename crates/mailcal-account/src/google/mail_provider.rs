@@ -13,9 +13,10 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailboxEdit,
-    MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult, ReportReceipt,
-    ScopeSync, SenderIdentity, SenderIdentityId, SourceStream, SubmissionReceipt,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailRules,
+    MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult,
+    ReportReceipt, ScopeSync, SenderIdentity, SenderIdentityId, SourceStream, SubmissionReceipt,
+    Vacation,
 };
 use futures::StreamExt;
 
@@ -233,6 +234,17 @@ impl Provider for ReconnectingGmailProvider {
             provider.report_message(account, report).await
         })
         .await
+    }
+
+    /// This wrapper: Gmail keeps the out-of-office reply on every account (`mail_settings`).
+    fn vacation(&self) -> Option<&dyn Vacation> {
+        Some(self)
+    }
+
+    /// This wrapper: Gmail keeps filters on every account (`mail_settings`). Whether the grant
+    /// may read them is known only by asking.
+    fn mail_rules(&self) -> Option<&dyn MailRules> {
+        Some(self)
     }
 }
 

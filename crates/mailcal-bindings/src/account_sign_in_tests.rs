@@ -42,6 +42,7 @@ fn imap_account(who: &str, signed_in: bool) -> (String, String) {
             username: format!("{who}@example.com"),
             password: (!signed_in).then(|| mailcal_account::Secret::new("typed".to_owned())),
             security: mailcal_account::ConnectionSecurity::ImplicitTls,
+            managesieve: None,
         }),
         smtp: None,
         caldav: None,
