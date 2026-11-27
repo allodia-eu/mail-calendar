@@ -52,7 +52,9 @@ pub(super) fn switch_row(
     row
 }
 
-/// A button. A destructive one is drawn as the platform draws one.
+/// A button. A destructive one is drawn as the platform draws one. While its work runs, the
+/// spinner is drawn over the label, which keeps its place hidden, so the button keeps the size it
+/// has idle and nothing beside it moves.
 pub(super) fn button(
     label: &str,
     control: ControlState,
@@ -60,15 +62,7 @@ pub(super) fn button(
     clicked: impl Fn() + 'static,
 ) -> gtk::Button {
     let button = gtk::Button::new();
-    let text = gtk::Label::new(Some(label));
-    if let Some(spinner) = spinner(control) {
-        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        content.append(&spinner);
-        content.append(&text);
-        button.set_child(Some(&content));
-    } else {
-        button.set_child(Some(&text));
-    }
+    button.set_child(Some(&over(&gtk::Label::new(Some(label)), control)));
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     if destructive {
         button.add_css_class("destructive-action");
@@ -79,8 +73,9 @@ pub(super) fn button(
     button
 }
 
-/// A button drawn as an icon, named by `label` in its tooltip and to assistive technology. The
-/// spinner takes the icon's place while the work it started runs.
+/// A button drawn as an icon, named by `label` in its tooltip and to assistive technology. While
+/// the work it started runs, a spinner the icon's size is drawn in the icon's place, so the button
+/// keeps its size.
 pub(super) fn icon_button(
     icon: &str,
     label: &str,
@@ -88,9 +83,12 @@ pub(super) fn icon_button(
     clicked: impl Fn() + 'static,
 ) -> gtk::Button {
     let button = gtk::Button::new();
-    match spinner(control) {
-        Some(spinner) => button.set_child(Some(&spinner)),
-        None => button.set_icon_name(icon),
+    if control.running {
+        button.set_child(Some(&over(&gtk::Image::from_icon_name(icon), control)));
+        // What setting an icon gives the button by itself, so its padding is the idle one's.
+        button.add_css_class("image-button");
+    } else {
+        button.set_icon_name(icon);
     }
     button.set_tooltip_text(Some(label));
     button.update_property(&[gtk::accessible::Property::Label(label)]);
@@ -99,6 +97,20 @@ pub(super) fn icon_button(
     button.set_sensitive(control.enabled);
     button.connect_clicked(move |_| clicked());
     button
+}
+
+/// `content` as a button draws it: while `control` runs, hidden but keeping its size, with the
+/// spinner over it at the size of an icon.
+fn over(content: &impl IsA<gtk::Widget>, control: ControlState) -> gtk::Overlay {
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(content));
+    if let Some(spinner) = spinner(control) {
+        content.set_opacity(0.0);
+        spinner.set_halign(gtk::Align::Center);
+        spinner.set_size_request(16, 16);
+        overlay.add_overlay(&spinner);
+    }
+    overlay
 }
 
 /// A row that opens something, a question or a form, and starts no work of its own: it is only

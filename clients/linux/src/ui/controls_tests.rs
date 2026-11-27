@@ -15,6 +15,13 @@ const FREE: ControlState = ControlState {
     running: false,
 };
 
+/// What `widget` asks for across and down, at least and by nature.
+fn size(widget: &impl IsA<gtk::Widget>) -> [i32; 4] {
+    let (across, across_natural, ..) = widget.measure(gtk::Orientation::Horizontal, -1);
+    let (down, down_natural, ..) = widget.measure(gtk::Orientation::Vertical, -1);
+    [across, across_natural, down, down_natural]
+}
+
 pub(crate) fn spins(widget: &impl IsA<gtk::Widget>) -> bool {
     let mut child = widget.as_ref().first_child();
     while let Some(widget) = child {
@@ -55,6 +62,14 @@ pub(crate) fn a_control_spins_while_its_work_runs_and_tells_only_what_the_person
         button.icon_name().as_deref(),
         Some(super::super::icons::REMOVE)
     );
+
+    // Running keeps the size the button has idle, so nothing beside it moves.
+    let idle = super::button("Turn off", FREE, false, || {});
+    let busy = super::button("Turn off", RUNNING, false, || {});
+    assert_eq!(size(&idle), size(&busy), "a text button keeps its size");
+    let idle = super::icon_button(super::super::icons::REMOVE, "Remove", FREE, || {});
+    let busy = super::icon_button(super::super::icons::REMOVE, "Remove", RUNNING, || {});
+    assert_eq!(size(&idle), size(&busy), "an icon button keeps its size");
 
     let picked = Rc::new(Cell::new(None));
     let heard = picked.clone();

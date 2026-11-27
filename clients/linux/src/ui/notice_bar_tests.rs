@@ -208,10 +208,7 @@ fn answers(bar: &NoticeBar) -> Vec<(gtk::Button, String)> {
 
 /// Whether a control component's button draws its spinner.
 fn spins(button: &gtk::Button) -> bool {
-    button
-        .child()
-        .and_then(|child| child.first_child())
-        .is_some_and(|first| first.is::<adw::Spinner>())
+    crate::ui::controls::tests::spins(button)
 }
 
 pub(crate) fn a_question_offers_both_answers_and_holds_them_while_one_runs() {
