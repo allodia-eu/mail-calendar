@@ -38,13 +38,9 @@ impl<P: Provider> App<P> {
             Plan::Write(base, rules, edited) => (base, rules, edited),
             Plan::Saved => {
                 let mut state = self.rules_state();
-                state.record(
-                    kind,
-                    RulesResult::Saved {
-                        not_kept: Vec::new(),
-                    },
-                );
                 state.editor = None;
+                let not_kept = Vec::new();
+                state.record(kind, RulesResult::Saved { not_kept });
                 return;
             }
             Plan::Stale => {
@@ -82,10 +78,10 @@ impl<P: Provider> App<P> {
                 });
                 {
                     let mut state = self.rules_state();
-                    state.record(kind, RulesResult::Saved { not_kept: rows });
                     if kind == RulesChangeKind::Save && edited_kept {
                         state.editor = None;
                     }
+                    state.record(kind, RulesResult::Saved { not_kept: rows });
                 }
                 self.read_rules(account).await;
             }
@@ -101,19 +97,19 @@ impl<P: Provider> App<P> {
                     state.record(kind, RulesResult::ChangedElsewhere { edited });
                 } else {
                     // What was being saved is there: an earlier write landed after all.
+                    state.editor = None;
                     let not_kept = Vec::new();
                     state.record(kind, RulesResult::Saved { not_kept });
-                    state.editor = None;
                 }
             }
             Err(err) if err.requires_confirmation() => {
                 log::info!("mail rules: a write went unanswered and may have been made");
                 self.read_rules(account).await;
                 let mut state = self.rules_state();
-                state.record(kind, RulesResult::MayHaveSaved);
                 if kind == RulesChangeKind::Save {
                     state.editor = None;
                 }
+                state.record(kind, RulesResult::MayHaveSaved);
             }
             Err(err) => {
                 log::info!("mail rules: the server refused a write ({:?})", err.class());

@@ -167,6 +167,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                 .iter()
                 .map(|text| value(text, row.original.is_none(), draft::address_refusal))
                 .collect(),
+            can_add_address: row.kind.sends_on(),
             can_remove_address: row.addresses.len() > 1,
         })
         .collect();
@@ -215,6 +216,10 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         folders: folders::offered(&listed.folders, &listed.vocabulary),
         problems,
         no_action,
+        can_add_condition: !offers.conditions.is_empty(),
+        can_add_exception: !offers.exceptions.is_empty(),
+        can_add_action: !offers.actions.is_empty(),
+        closing: editor.closing,
         can_save: !saving && !refused && !no_action && rule.is_some() && whole,
         saving,
         read_failure,
@@ -253,6 +258,7 @@ fn condition_row(
             .iter()
             .map(|text| value(text, touched, |text| draft::value_refusal(row.kind, text)))
             .collect(),
+        in_kb: row.kind.is_size(),
         size_kb: model::size_kb(row),
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,

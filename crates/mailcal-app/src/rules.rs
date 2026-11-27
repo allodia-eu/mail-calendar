@@ -120,6 +120,8 @@ struct Editor {
     original: Option<MailRule>,
     draft: draft::Draft,
     outcome: Option<RulesOutcome>,
+    /// Cancel was pressed while its save ran: it closes when the save ends.
+    closing: bool,
 }
 
 /// What starts [`App::run_rules`] off the caller's thread, for work the core queues itself.
@@ -198,7 +200,9 @@ impl RulesState {
             .then_some((account, listed, id.index))
     }
 
-    /// Records what a change came to on the page, and for a save on the open editor too.
+    /// Records what a change came to, in one place only, so no client says it twice: a save's
+    /// on its editor while the editor stays open, everything else on the page. An editor whose
+    /// Cancel was pressed while its save ran closes now, and the page carries the outcome.
     fn record(&mut self, change: RulesChangeKind, result: RulesResult) {
         self.outcome_serial += 1;
         let outcome = RulesOutcome {
@@ -206,10 +210,16 @@ impl RulesState {
             change,
             result,
         };
-        if change == RulesChangeKind::Save
-            && let Some(editor) = self.editor.as_mut()
-        {
-            editor.outcome = Some(outcome.clone());
+        if change == RulesChangeKind::Save {
+            match self.editor.as_mut() {
+                Some(editor) if !editor.closing => {
+                    editor.outcome = Some(outcome);
+                    self.outcome = None;
+                    return;
+                }
+                Some(_) => self.editor = None,
+                None => {}
+            }
         }
         self.outcome = Some(outcome);
     }

@@ -111,6 +111,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 needs_folder: row.needs_folder,
                 folder_path: row.folder_path,
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
+                can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,
             })
             .collect(),
@@ -120,9 +121,12 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
         folders: view.folders.into_iter().map(Into::into).collect(),
         problems: view.problems.into_iter().map(Into::into).collect(),
         no_action: view.no_action,
+        add_condition: view.can_add_condition.then(|| control(!view.saving, false)),
+        add_exception: view.can_add_exception.then(|| control(!view.saving, false)),
+        add_action: view.can_add_action.then(|| control(!view.saving, false)),
         fields: control(!view.saving, false),
         save: control(view.can_save, view.saving),
-        cancel: control(!view.saving, false),
+        cancel: control(true, view.closing),
         outcome: view.outcome.map(Into::into),
         read_failure: view.read_failure.map(Into::into),
     }
@@ -136,6 +140,7 @@ impl From<vm::RuleConditionRowView> for RuleConditionRow {
             operators: row.operators.into_iter().map(Into::into).collect(),
             header: row.header.map(Into::into),
             values: row.values.into_iter().map(Into::into).collect(),
+            in_kb: row.in_kb,
             size_kb: row.size_kb,
             can_add_value: row.can_add_value,
             can_remove_value: row.can_remove_value,
@@ -308,6 +313,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                     operator: condition.operator.map(Into::into),
                     header: condition.header,
                     values: condition.values,
+                    in_kb: condition.in_kb,
                     size_kb: condition.size_kb,
                 })
                 .collect()

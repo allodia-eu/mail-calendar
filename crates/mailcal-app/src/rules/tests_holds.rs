@@ -156,3 +156,79 @@ async fn an_account_added_while_the_page_is_open_is_asked_whether_it_offers_rule
     let offers: Vec<_> = app.rules_page().accounts.iter().map(|a| a.offer).collect();
     assert_eq!(offers, [RulesOffer::NotOffered, RulesOffer::Offered]);
 }
+
+#[tokio::test]
+async fn cancel_while_a_save_runs_closes_the_editor_when_it_ends_and_the_page_says_why() {
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
+    rules
+        .held()
+        .write_failures
+        .push_back(engine_provider::ProviderError::retryable("down"));
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 0),
+        },
+    )
+    .await;
+
+    assert!(app.rules_intent(RulesIntent::Save));
+    app.rules_intent(RulesIntent::Cancel);
+    assert!(
+        app.rule_editor().unwrap().closing,
+        "open until the save ends"
+    );
+    app.run_rules().await;
+
+    assert_eq!(app.rule_editor(), None);
+    let refused = mailcal_viewmodel::rules::RulesResult::Refused {
+        failure: mailcal_viewmodel::rules::RulesFailure::Unreachable,
+    };
+    assert_eq!(app.rules_page().outcome.unwrap().result, refused);
+}
+
+#[tokio::test]
+async fn an_outcome_said_in_the_editor_is_not_said_again_on_the_page() {
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
+    rules
+        .held()
+        .write_failures
+        .push_back(engine_provider::ProviderError::retryable("down"));
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 0),
+        },
+    )
+    .await;
+
+    act(&app, RulesIntent::Save).await;
+    assert!(app.rule_editor().unwrap().outcome.is_some());
+    assert_eq!(app.rules_page().outcome, None);
+    act(&app, RulesIntent::Cancel).await;
+
+    assert_eq!(
+        app.rules_page().outcome,
+        None,
+        "cancelled, nothing is said twice"
+    );
+}
+
+#[tokio::test]
+async fn what_the_editor_offers_to_add_is_decided_in_the_core() {
+    let vocabulary = sieve_vocabulary().without(engine_core::rules::RuleFeature::Except);
+    let rules = FakeRules::new(Vec::new(), vocabulary);
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+    act(&app, RulesIntent::New).await;
+
+    let editor = app.rule_editor().unwrap();
+    assert!(editor.can_add_condition && editor.can_add_action);
+    assert!(!editor.can_add_exception);
+    assert!(!editor.conditions[0].in_kb);
+    assert!(!editor.actions[0].can_add_address);
+}

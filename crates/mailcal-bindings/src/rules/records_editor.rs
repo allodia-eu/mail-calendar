@@ -40,6 +40,8 @@ pub struct RuleConditionRow {
     pub header: Option<RuleValue>,
     /// Its values, any one of which matches; none for a kind without values.
     pub values: Vec<RuleValue>,
+    /// Its one value is a size in KB: the field takes digits and is labelled KB.
+    pub in_kb: bool,
     /// For a size kind whose value reads as a whole number of KB, that number.
     pub size_kb: Option<u64>,
     /// Whether "add a value" is offered: a kind that compares text.
@@ -67,6 +69,8 @@ pub struct RuleActionRow {
     pub folder_path: Option<String>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValue>,
+    /// Whether "add an address" is offered: a kind that sends mail on.
+    pub can_add_address: bool,
     /// Whether an address may be removed: there is more than one.
     pub can_remove_address: bool,
 }
@@ -108,15 +112,24 @@ pub struct RuleEditor {
     pub problems: Vec<RuleLoss>,
     /// The rule has no action: the editor says so, and Save is held.
     pub no_action: bool,
+    /// "Add a condition": `None` where the account offers no kind for one; held while a save runs.
+    pub add_condition: Option<ControlState>,
+    /// "Add an exception", as `add_condition`.
+    pub add_exception: Option<ControlState>,
+    /// "Add an action", as `add_condition`.
+    pub add_action: Option<ControlState>,
     /// Every field and row control: held while a save runs.
     pub fields: ControlState,
     /// Held while a field is refused, there is no action, or the account would not keep the rule
     /// whole; running while the save runs.
     pub save: ControlState,
-    /// Closes the editor without writing; held while a save runs.
+    /// Closes the editor without writing. Free while a save runs too, so a window closed
+    /// meanwhile leaves no editor behind: pressed then, it runs until the save ends, the editor
+    /// closes, and what the save came to is the page's `outcome`.
     pub cancel: ControlState,
     /// What the last save came to while the editor stays open: the rules changed elsewhere, or
-    /// a refusal. Cleared when the next save starts.
+    /// a refusal. Cleared when the next save starts. Never also the page's `outcome`, so a client
+    /// says it once, here.
     pub outcome: Option<RulesOutcome>,
     /// The rules could not be read again since the editor opened, for this reason: the editor
     /// says so, keeps the kinds and folders it had, and Save tries again.

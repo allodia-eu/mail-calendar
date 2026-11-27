@@ -137,6 +137,7 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
                 text: String::new(),
                 refusal: Some(vm::RuleValueRefusal::Empty),
             }],
+            in_kb: false,
             size_kb: None,
             can_add_value: true,
             can_remove_value: false,
@@ -149,6 +150,10 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
         folders: Vec::new(),
         problems: Vec::new(),
         no_action: true,
+        can_add_condition: true,
+        can_add_exception: false,
+        can_add_action: true,
+        closing: false,
         can_save: false,
         saving: false,
         read_failure: None,
@@ -158,6 +163,7 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
     assert_eq!(idle.save, HELD);
     assert_eq!(idle.fields, FREE);
     assert_eq!(idle.cancel, FREE);
+    assert_eq!(idle.add_condition, Some(FREE));
     assert_eq!(idle.conditions[0].kind, RuleConditionKind::From);
 
     let saving = editor(vm::RuleEditorView {
@@ -167,7 +173,15 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
     });
     assert_eq!(saving.save, RUNNING);
     assert_eq!(saving.fields, HELD);
-    assert_eq!(saving.cancel, HELD);
+    assert_eq!(
+        saving.cancel, FREE,
+        "a window closed meanwhile leaves no editor behind"
+    );
+    assert_eq!(saving.add_condition, Some(HELD));
+    assert_eq!(
+        saving.add_exception, None,
+        "the account offers no kind for one"
+    );
 }
 
 #[test]

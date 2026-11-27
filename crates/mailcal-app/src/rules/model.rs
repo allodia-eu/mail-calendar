@@ -196,6 +196,7 @@ pub(super) fn summary_of(
             .iter()
             .map(|condition| match condition_row(condition) {
                 Some(row) => RuleConditionSummary {
+                    in_kb: row.kind.is_size(),
                     size_kb: size_kb(&row),
                     kind: Some(row.kind),
                     operator: row.kind.is_text().then_some(row.operator),
@@ -207,6 +208,7 @@ pub(super) fn summary_of(
                     operator: None,
                     header: None,
                     values: Vec::new(),
+                    in_kb: false,
                     size_kb: None,
                 },
             })

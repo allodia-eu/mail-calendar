@@ -220,6 +220,8 @@ pub struct RuleConditionSummary {
     pub header: Option<String>,
     /// Its values, any of which matches: text, or for a size its KB.
     pub values: Vec<String>,
+    /// Whether its one value is a size in KB: a size kind.
+    pub in_kb: bool,
     /// For a size kind, its KB as a number.
     pub size_kb: Option<u64>,
 }

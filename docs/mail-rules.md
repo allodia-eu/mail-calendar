@@ -66,7 +66,9 @@ opens.
     held while any work runs or waits (a read included, whose Refresh runs) and while the editor is
     open; the account picker while a change is written or waits and while the editor is open, and
     free during a read, another account's read waiting its turn; the editor's fields while its save
-    runs, whose Save runs. The control that started a change runs (`docs/waiting.md` rule 2). The
+    runs, whose Save runs. Cancel is never held: pressed while the save runs, it runs until the save
+    ends and the editor then closes, so a window closed meanwhile leaves no editor to land in
+    later. The control that started a change runs (`docs/waiting.md` rule 2). The
     page's `held` and `picker_held` and the core's acceptance of an intent are one answer, so an
     intent a held control would send does nothing.
 
@@ -78,7 +80,10 @@ opens.
 13. **It offers what the account holds exactly, and nothing else.** Each condition kind, each
     operator and each action kind is offered where the engine's own plan keeps a rule holding that
     one part whole. A field the account cannot keep (a name, the switch, stop, any-or-all, the
-    exceptions) is absent from the record, so the client draws nothing for it.
+    exceptions) is absent from the record, so the client draws nothing for it, and so is "add a
+    condition", "add an exception" or "add an action" where no kind is offered for one. What a row
+    takes (a folder picker, addresses, a size in KB) is the core's too (`takes_folder`,
+    `can_add_address`, `in_kb`), so no client decides it from the kind.
 14. **The kinds.** Conditions: from, to, cc, to or cc, subject, body and a named header field, each
     *contains* or *is* with a list of values any one of which matches; sent to me; has an attachment;
     larger than and smaller than, in KB of 1024 bytes, given as a number besides its text
@@ -114,8 +119,11 @@ opens.
 20. **Every change writes the whole set** through the engine's `replace_rules`, built on the rules as
     read: every rule not changed is handed back as it was read, and an edited rule keeps where it was
     read from, so the transport copies the rest byte for byte. Nothing goes through the outbox.
-21. **What a change comes to** is the page's `outcome` until the next change starts, and for a save
-    the editor stays open for, the editor's too, until its next save starts:
+21. **What a change comes to** is said in one place: a save's on its editor while the editor stays
+    open, until its next save starts; everything else, a save that closed its editor included, on
+    the page until the next change starts. An outcome said in the editor is never the page's too,
+    so a client never says it twice, and an editor closed by a Cancel pressed during its save
+    hands its outcome to the page:
     - **Saved**: written and read again. The editor closes, unless the account did not keep its rule,
       when it stays open. Each rule the account did not keep whole is listed with what it lost; a
       place in an order the account keeps none of, and the server's own mark of a rule in error,

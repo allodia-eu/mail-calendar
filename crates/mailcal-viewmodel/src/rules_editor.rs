@@ -42,6 +42,8 @@ pub struct RuleConditionRowView {
     pub header: Option<RuleValueView>,
     /// Its values, any of which matches; none for a kind without values.
     pub values: Vec<RuleValueView>,
+    /// Whether its one value is a size in KB, typed as digits: a size kind.
+    pub in_kb: bool,
     /// For a size kind whose value reads as one, its KB as a number.
     pub size_kb: Option<u64>,
     /// Whether another value may be added: a text kind.
@@ -52,6 +54,10 @@ pub struct RuleConditionRowView {
 
 /// One action row.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about what the row takes, each drawn on its own"
+)]
 pub struct RuleActionRowView {
     /// Its kind.
     pub kind: RuleActionKind,
@@ -68,6 +74,8 @@ pub struct RuleActionRowView {
     pub folder_path: Option<String>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,
+    /// Whether an address may be added: a kind that sends mail on.
+    pub can_add_address: bool,
     /// Whether an address may be removed: there is more than one.
     pub can_remove_address: bool,
 }
@@ -112,6 +120,15 @@ pub struct RuleEditorView {
     pub problems: Vec<RuleLoss>,
     /// Whether the rule has no action, which holds Save.
     pub no_action: bool,
+    /// Whether a condition may be added: the account offers a kind for one.
+    pub can_add_condition: bool,
+    /// Whether an exception may be added.
+    pub can_add_exception: bool,
+    /// Whether an action may be added.
+    pub can_add_action: bool,
+    /// Whether Cancel was pressed while the save ran: the editor closes when it ends, and what it
+    /// came to is the page's.
+    pub closing: bool,
     /// Whether Save may be pressed: nothing is refused, there is an action, and the account
     /// would keep the rule whole.
     pub can_save: bool,
@@ -120,6 +137,6 @@ pub struct RuleEditorView {
     /// Why the rules could not be read again since the editor opened: the editor keeps what it
     /// last read, and Save tries again.
     pub read_failure: Option<super::RulesFailure>,
-    /// What the last save from this editor came to, while it stays open.
+    /// What the last save from this editor came to, while it stays open. Never also the page's.
     pub outcome: Option<RulesOutcome>,
 }

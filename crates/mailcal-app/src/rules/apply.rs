@@ -76,6 +76,7 @@ impl<P: Provider> App<P> {
                         original: Some(read.clone()),
                         draft,
                         outcome: None,
+                        closing: false,
                     });
                     state.editor = editor;
                 }
@@ -94,6 +95,7 @@ impl<P: Provider> App<P> {
                         original: None,
                         draft: new_draft(&listed.offers),
                         outcome: None,
+                        closing: false,
                     };
                     state.editor = Some(editor);
                 }
@@ -126,8 +128,14 @@ impl<P: Provider> App<P> {
                     _ => false,
                 }
             }
+            // Accepted while the save runs, so a window closed meanwhile never leaves an editor to
+            // land in later: it closes when the save ends, and the page says what it came to.
             RulesIntent::Cancel => {
-                if !state.writing() {
+                if state.writing() {
+                    if let Some(editor) = state.editor.as_mut() {
+                        editor.closing = true;
+                    }
+                } else {
                     state.editor = None;
                 }
                 false

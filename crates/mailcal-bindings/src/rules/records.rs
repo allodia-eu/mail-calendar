@@ -144,6 +144,8 @@ pub struct RuleConditionSummary {
     pub header: Option<String>,
     /// Its values, any one of which matches; for a size, its KB as text.
     pub values: Vec<String>,
+    /// Its one value is a size in KB: the client words it with `rules_size_kb`.
+    pub in_kb: bool,
     /// For a size kind, its KB as a number, for `rules_size_kb`'s count.
     pub size_kb: Option<u64>,
 }
