@@ -84,6 +84,9 @@ pub(super) fn open(
     }
     let view = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
+    // The Settings window's own title bar carries the window's controls.
+    header.set_show_start_title_buttons(false);
+    header.set_show_end_title_buttons(false);
     header.set_title_widget(Some(&adw::WindowTitle::new(&title, "")));
     let cancel = gtk::Button::with_label(l10n::action_cancel());
     header.pack_start(&cancel);

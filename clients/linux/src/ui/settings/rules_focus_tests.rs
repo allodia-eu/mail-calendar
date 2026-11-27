@@ -8,19 +8,19 @@ use mailcal_bindings::{RuleRow, RulesFailure, RulesListState, RulesRemedy};
 use super::{
     focus::{self, Pending},
     page,
-    tests::{FREE, HELD, drawn, drawn_with, named, page as listing, rule, shows},
+    tests::{FREE, drawn, drawn_with, named, page as listing, rule, shows},
 };
 use crate::l10n;
 
 pub(super) fn all() {
     a_control_is_found_again_by_its_rule();
     the_focus_follows_the_rule_and_falls_back_to_its_place();
-    a_held_control_keeps_the_focus_owed_to_it();
+    super::focus_sequence_tests::all();
     the_editor_hands_the_focus_to_the_rule_the_core_names();
     a_refused_permission_offers_the_account_pages_sign_in();
 }
 
-fn offering(id: &str, name: &str) -> RuleRow {
+pub(super) fn offering(id: &str, name: &str) -> RuleRow {
     RuleRow {
         name: Some(name.to_owned()),
         toggle: Some(FREE),
@@ -98,26 +98,6 @@ fn the_focus_follows_the_rule_and_falls_back_to_its_place() {
         found.widget_name(),
         "rules-new",
         "the last rule gone: New rule"
-    );
-}
-
-fn a_held_control_keeps_the_focus_owed_to_it() {
-    let mut listed = listing(RulesListState::Listed);
-    let held = RuleRow {
-        toggle: Some(HELD),
-        ..offering("1", "News")
-    };
-    listed.rules = vec![held];
-    let (body, _) = drawn(&listed);
-    let keys = page::keys(&listed.rules);
-    let owed = Pending::Row {
-        key: keys[0].clone(),
-        index: 0,
-        control: "toggle",
-    };
-    assert!(
-        !focus::put_back(body.upcast_ref(), &owed, &keys),
-        "owed until the change that holds it ends"
     );
 }
 

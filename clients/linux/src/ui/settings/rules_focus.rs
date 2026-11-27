@@ -3,7 +3,10 @@
 //! (`page::keys`), and the focus is remembered while its control is held, since GTK drops the
 //! focus from a control that is held, so it lands back once the change that held it ends.
 
+use std::cell::RefCell;
+
 use adw::prelude::*;
+use gtk::glib;
 
 /// A control the focus is to go back to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,11 +119,83 @@ fn any_of(root: &gtk::Widget, key: &str) -> Option<gtk::Widget> {
 
 /// Puts the focus on what `pending` names. Whether it is settled: `false` while that control is
 /// held or not on screen, so the focus is put back once it is.
-pub(super) fn put_back(root: &gtk::Widget, pending: &Pending, keys: &[String]) -> bool {
+fn put_back(root: &gtk::Widget, pending: &Pending, keys: &[String]) -> bool {
     let Some(found) = target(root, pending, keys) else {
         return true;
     };
     found.is_sensitive() && focus(&found)
+}
+
+/// The control the focus is owed to, and where it was left meanwhile.
+#[derive(Default)]
+pub(super) struct Owed {
+    pending: RefCell<Option<Pending>>,
+    parked: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
+}
+
+impl Owed {
+    /// Owes the focus to `pending`, as a closing editor does.
+    pub(super) fn owe(&self, pending: Pending) {
+        self.pending.replace(Some(pending));
+        self.parked.replace(None);
+    }
+
+    /// Notes where the focus is before the page under `root`, whose rows are `keys`, is drawn
+    /// again: on a named control of the page, it is owed there; on anything else, nowhere. While
+    /// it is owed, the focus where it was parked, or none at all, is not the person's choice and
+    /// changes nothing.
+    pub(super) fn remember(&self, window: &gtk::Window, root: &gtk::Widget, keys: &[String]) {
+        if self.pending.borrow().is_some() {
+            let now = GtkWindowExt::focus(window);
+            let parked = self
+                .parked
+                .borrow()
+                .as_ref()
+                .and_then(glib::WeakRef::upgrade);
+            if now.is_none() || now == parked {
+                return;
+            }
+        }
+        let owed = match under(window, root, keys) {
+            Remembered::At(pending) => Some(pending),
+            Remembered::Elsewhere => None,
+            Remembered::Nowhere => return,
+        };
+        self.pending.replace(owed);
+        self.parked.replace(None);
+    }
+
+    /// Puts the focus where it is owed; while that control is held, on its rule's row, so the
+    /// window never moves it somewhere of its own choosing.
+    pub(super) fn put_back(&self, window: &gtk::Window, root: &gtk::Widget, keys: &[String]) {
+        let Some(pending) = self.pending.borrow().clone() else {
+            return;
+        };
+        if put_back(root, &pending, keys) {
+            self.pending.replace(None);
+            self.parked.replace(None);
+            return;
+        }
+        hold_near(root, &pending, keys);
+        let parked = GtkWindowExt::focus(window).map(|widget| widget.downgrade());
+        self.parked.replace(parked);
+    }
+
+    #[cfg(test)]
+    pub(super) fn owed(&self) -> Option<Pending> {
+        self.pending.borrow().clone()
+    }
+}
+
+/// While the control `pending` names is held, focuses the row it sits in, so the focus stays on
+/// the rule rather than wherever the window would move it.
+fn hold_near(root: &gtk::Widget, pending: &Pending, keys: &[String]) {
+    if let Some(row) = target(root, pending, keys)
+        .and_then(|found| found.ancestor(gtk::ListBoxRow::static_type()))
+        .filter(gtk::Widget::is_sensitive)
+    {
+        row.grab_focus();
+    }
 }
 
 /// The name of the control under `root` holding the window's focus, where it carries one: what

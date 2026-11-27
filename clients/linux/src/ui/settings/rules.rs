@@ -86,7 +86,7 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         waiting_on: RefCell::new(None),
         editor: RefCell::new(None),
         said: Cell::new(page.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
-        focus: RefCell::new(None),
+        focus: focus::Owed::default(),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
@@ -129,7 +129,7 @@ struct View {
     /// The newest outcome said to assistive technology.
     said: Cell<u64>,
     /// Where the focus goes back to once its control is free.
-    focus: RefCell<Option<focus::Pending>>,
+    focus: focus::Owed,
     /// Rules is the category shown.
     on_rules: Cell<bool>,
     /// The editor is closing and the focus is to land on the page: the focus it held is not the
@@ -243,7 +243,7 @@ impl View {
             (None, Some(shown)) => {
                 shown.close();
                 self.editor.replace(None);
-                self.focus.replace(Some(focus::after_editor(page)));
+                self.focus.owe(focus::after_editor(page));
                 self.returning.set(true);
                 // After the editor's own close, which puts the page back on the next turn.
                 let view = Rc::downgrade(self);
@@ -378,32 +378,20 @@ impl View {
         }
     }
 
-    /// Notes where the focus is before a part is drawn again: on a named control of the page, it
-    /// is to go back there; anywhere else, nowhere; and nowhere at all, which a held control
-    /// leaves, keeps what was noted before.
+    /// Notes where the focus is before a part is drawn again ([`focus::Owed::remember`]); not
+    /// while the editor is closing, whose focus is not the page's.
     fn remember_focus(&self) {
-        if self.returning.get() {
-            return;
-        }
-        let keys = self.keys.borrow().clone();
-        match focus::under(&self.ctx.window, self.body.upcast_ref(), &keys) {
-            focus::Remembered::At(pending) => {
-                self.focus.replace(Some(pending));
-            }
-            focus::Remembered::Elsewhere => {
-                self.focus.replace(None);
-            }
-            focus::Remembered::Nowhere => {}
+        if !self.returning.get() {
+            let keys = self.keys.borrow().clone();
+            self.focus
+                .remember(&self.ctx.window, self.body.upcast_ref(), &keys);
         }
     }
 
     fn put_focus_back(&self) {
-        let pending = self.focus.borrow().clone();
-        if let Some(pending) = pending
-            && focus::put_back(self.body.upcast_ref(), &pending, &self.keys.borrow())
-        {
-            self.focus.replace(None);
-        }
+        let keys = self.keys.borrow().clone();
+        self.focus
+            .put_back(&self.ctx.window, self.body.upcast_ref(), &keys);
     }
 }
 
@@ -413,6 +401,9 @@ fn clear(part: &gtk::Box) {
     }
 }
 
+#[cfg(test)]
+#[path = "rules_focus_sequence_tests.rs"]
+mod focus_sequence_tests;
 #[cfg(test)]
 #[path = "rules_focus_tests.rs"]
 mod focus_tests;

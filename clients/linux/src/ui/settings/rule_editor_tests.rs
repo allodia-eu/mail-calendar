@@ -19,7 +19,64 @@ use super::{
 
 pub(crate) fn all() {
     the_editor_takes_the_details_place_follows_in_place_and_gives_it_back();
+    the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save();
     super::rows::tests::all();
+}
+
+fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save() {
+    let window = gtk::Window::new();
+    let navigation = gtk::Stack::new();
+    navigation.add_named(
+        &gtk::Box::new(gtk::Orientation::Vertical, 0),
+        Some("settings"),
+    );
+    window.set_child(Some(&navigation));
+    window.present();
+    let mut record = editor();
+    record.save = FREE;
+    let shown = open(&navigation, &window, record.clone(), Rc::new(|_| {}), || {});
+    let context = gtk::glib::MainContext::default();
+    while context.iteration(false) {}
+    // An entry hands its focus to the text inside it: the field is the named widget above it.
+    let focused = || {
+        std::iter::successors(
+            gtk::prelude::GtkWindowExt::focus(&window),
+            gtk::Widget::parent,
+        )
+        .map(|widget| widget.widget_name().to_string())
+        .find(|name| name.starts_with("rule"))
+        .unwrap_or_default()
+    };
+    assert_eq!(
+        focused(),
+        "rule-name",
+        "the caret starts in the first field"
+    );
+    let page = navigation.child_by_name("rule-editor").expect("the editor");
+    let headers = super::super::tests::descendants::<adw::HeaderBar>(&page);
+    assert!(
+        headers
+            .iter()
+            .all(|bar| !bar.shows_end_title_buttons() && !bar.shows_start_title_buttons()),
+        "the window's own title bar carries its controls"
+    );
+
+    assert!(named(&page, "rule-save").expect("Save").grab_focus());
+    let mut saving = record.clone();
+    saving.save = super::super::tests::RUNNING;
+    shown.follow(saving);
+    assert_eq!(focused(), "rule-cancel", "Cancel holds it while Save runs");
+    let mut refused = record;
+    refused.outcome = Some(mailcal_bindings::RulesOutcome {
+        serial: 9,
+        change: mailcal_bindings::RulesChangeKind::Save,
+        result: mailcal_bindings::RulesResult::Refused {
+            failure: mailcal_bindings::RulesFailure::Unreachable,
+        },
+    });
+    shown.follow(refused);
+    assert_eq!(focused(), "rule-save", "and Save takes it back");
+    window.close();
 }
 
 fn the_editor_takes_the_details_place_follows_in_place_and_gives_it_back() {

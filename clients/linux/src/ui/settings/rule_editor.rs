@@ -31,8 +31,11 @@ pub(super) struct Editor {
     title: adw::WindowTitle,
     cancel_slot: gtk::Box,
     save_slot: gtk::Box,
-    /// The form, drawn again whole when the record's shape moves.
+    /// The form, drawn again whole when the record's shape moves, and the scroll it is in.
     body: gtk::Box,
+    scroll: gtk::ScrolledWindow,
+    /// Save held the focus and is owed it back once its save has ended; Cancel holds it meanwhile.
+    save_owed: Cell<bool>,
     drawn: RefCell<Option<RuleEditor>>,
     /// Save and Cancel as drawn, so they are drawn again only when they move.
     drawn_controls: Cell<Option<(ControlState, ControlState)>>,
@@ -60,6 +63,10 @@ pub(super) fn open(
     }
     let view = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
+    // The Settings window's own title bar carries the window's controls; a second set here would
+    // be a second close button under the first.
+    header.set_show_start_title_buttons(false);
+    header.set_show_end_title_buttons(false);
     let title = adw::WindowTitle::new(title(&record), "");
     header.set_title_widget(Some(&title));
     let cancel_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -82,6 +89,8 @@ pub(super) fn open(
         cancel_slot,
         save_slot,
         body,
+        scroll,
+        save_owed: Cell::new(false),
         drawn: RefCell::new(None),
         drawn_controls: Cell::new(None),
         fields: RefCell::new(None),
@@ -91,6 +100,13 @@ pub(super) fn open(
         refollow: Box::new(refollow),
     });
     editor.follow(record);
+    // Once the stack shows the editor: the caret goes to the first field it offers.
+    let opened = Rc::downgrade(&editor);
+    glib::idle_add_local_once(move || {
+        if let Some(editor) = opened.upgrade() {
+            editor.focus_first_field();
+        }
+    });
     editor
 }
 
@@ -116,6 +132,8 @@ impl Editor {
                 &words::outcome(outcome).join("\n"),
                 gtk::AccessibleAnnouncementPriority::Medium,
             );
+            // The outcome is drawn at the top of the form: brought into view.
+            self.scroll.vadjustment().set_value(0.0);
         }
         let same_shape = self
             .drawn
@@ -168,11 +186,32 @@ impl Editor {
         *waiting = Some(open.downgrade());
     }
 
-    /// Draws Save and Cancel from the core's, when they moved.
+    /// The name field where the record offers one, else the first condition's first value, else
+    /// the first field drawn.
+    fn focus_first_field(&self) {
+        let root = self.body.upcast_ref::<gtk::Widget>();
+        let first = ["rule-name", "rule-c-0-value-0", "rule-c-0-header"]
+            .into_iter()
+            .find_map(|name| focus::named(root, name));
+        match first {
+            Some(field) => focus::restore(root, Some(&field.widget_name())),
+            None => {
+                root.child_focus(gtk::DirectionType::TabForward);
+            }
+        }
+    }
+
+    /// Draws Save and Cancel from the core's, when they moved. Save keeps the focus across its
+    /// save: Cancel, which is never held, holds it while Save runs, and Save takes it back.
     fn draw_controls(&self, save: ControlState, cancel: ControlState) {
         if self.drawn_controls.replace(Some((save, cancel))) == Some((save, cancel)) {
             return;
         }
+        let now = GtkWindowExt::focus(&self.window);
+        let within = |slot: &gtk::Box| now.as_ref().is_some_and(|focus| focus.is_ancestor(slot));
+        let owed = within(&self.save_slot)
+            || (self.save_owed.get() && (now.is_none() || within(&self.cancel_slot)));
+        self.save_owed.set(owed);
         for slot in [&self.cancel_slot, &self.save_slot] {
             while let Some(child) = slot.first_child() {
                 slot.remove(&child);
@@ -191,6 +230,15 @@ impl Editor {
         save.add_css_class("suggested-action");
         save.set_widget_name("rule-save");
         self.save_slot.append(&save);
+        if !owed {
+            return;
+        }
+        if save.is_sensitive() {
+            save.grab_focus();
+            self.save_owed.set(false);
+        } else {
+            cancel.grab_focus();
+        }
     }
 
     /// Puts the Settings page back in place of the editor, on the next turn of the loop: the call

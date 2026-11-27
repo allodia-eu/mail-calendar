@@ -140,6 +140,19 @@ pub(super) fn drawn(page: &RulesPage) -> (gtk::Box, Asked) {
     drawn_with(page, None)
 }
 
+pub(super) fn descendants<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Vec<T> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(wanted) = widget.downcast_ref::<T>() {
+            found.push(wanted.clone());
+        }
+        found.extend(descendants::<T>(&widget));
+        child = widget.next_sibling();
+    }
+    found
+}
+
 /// The control named `name`, the name a redraw restores the focus by.
 pub(super) fn named<T: IsA<gtk::Widget>>(root: &gtk::Box, name: &str) -> Option<T> {
     super::focus::named(root.upcast_ref(), name).and_then(|widget| widget.downcast().ok())
