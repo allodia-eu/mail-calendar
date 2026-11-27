@@ -131,8 +131,7 @@ pub struct ImapAccount {
     /// How the IMAP connection is secured; defaults to implicit TLS (port 993).
     #[serde(default)]
     pub security: ConnectionSecurity,
-    /// ManageSieve's `host:port` where not the IMAP host's port 4190
-    /// ([`crate::managesieve_addr`]).
+    /// ManageSieve's `host:port`, where not the IMAP host's 4190 ([`crate::managesieve_addr`]).
     #[serde(default)]
     pub managesieve: Option<String>,
 }

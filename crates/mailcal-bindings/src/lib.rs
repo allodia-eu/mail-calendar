@@ -309,7 +309,6 @@ pub use records_recurrence::{
 };
 pub use records_repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary};
 pub use records_signatures::*;
-pub use rules::*;
 pub use records_video_meeting::{
     EditorMeeting, MeetingAccount, MeetingChange, MeetingDefault, MeetingOption, MeetingWords,
 };
@@ -320,6 +319,7 @@ pub use rendering::{
 pub use repeat_editor::repeat_change_of;
 pub use reply_draft::*;
 pub use row_menu::{MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection};
+pub use rules::*;
 pub use setup::{
     AccountSetup, ConnectionSecurity, JmapSetup, MailServerKind, RejectedCertificate,
     ServerAddressParts, account_config_toml, jmap_account_config_toml, server_address,

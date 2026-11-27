@@ -47,6 +47,14 @@ async fn a_new_rule_starts_with_one_condition_and_one_action_and_is_added_last()
     act(&app, set_value(0, "invoice")).await;
     act(
         &app,
+        change(RuleEditorChange::SetActionKind {
+            row: 0,
+            kind: RuleActionKind::MarkRead,
+        }),
+    )
+    .await;
+    act(
+        &app,
         change(RuleEditorChange::SetName {
             name: " Invoices ".to_owned(),
         }),
@@ -103,11 +111,8 @@ async fn the_editor_offers_only_what_the_account_holds_exactly() {
     );
     assert_eq!(editor.conditions[0].kind, RuleConditionKind::From);
     assert_eq!(editor.conditions[0].operators, [RuleTextOperator::Contains]);
-    // A folder is named the way the engine says, which it does not say yet: no folder action.
-    assert!(!editor.action_kinds.contains(&RuleActionKind::MoveToFolder));
     assert!(editor.action_kinds.contains(&RuleActionKind::MoveToTrash));
     assert!(editor.action_kinds.contains(&RuleActionKind::Forward));
-    assert_eq!(editor.folders, []);
 }
 
 #[tokio::test]
@@ -202,6 +207,14 @@ async fn a_rule_the_account_would_not_keep_whole_holds_save_and_says_which_part(
     )
     .await;
     act(&app, set_value(1, "b@example.org")).await;
+    act(
+        &app,
+        change(RuleEditorChange::SetActionKind {
+            row: 0,
+            kind: RuleActionKind::MarkRead,
+        }),
+    )
+    .await;
 
     let editor = app.rule_editor().unwrap();
     assert!(!editor.can_save);

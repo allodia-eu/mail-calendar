@@ -149,9 +149,11 @@ pub struct RuleConditionSummary {
 pub struct RuleActionSummary {
     /// Its kind; `None` for a part this app cannot show.
     pub kind: Option<RuleActionKind>,
-    /// The folder it files into, for a folder kind, where the account lists it; `None` there
-    /// reads as a folder the account does not list.
+    /// The folder it files into, for a folder kind, where the account lists it.
     pub folder: Option<RuleFolder>,
+    /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, which
+    /// the client shows as it is; `None` too reads as "a folder this account no longer has".
+    pub folder_path: Option<String>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
 }
@@ -209,9 +211,15 @@ pub enum RulePart {
     Rule,
     /// How its conditions combine.
     Mode,
-    Condition { index: u32 },
-    Exception { index: u32 },
-    Action { index: u32 },
+    Condition {
+        index: u32,
+    },
+    Exception {
+        index: u32,
+    },
+    Action {
+        index: u32,
+    },
     Stop,
     /// Whether it runs.
     Enabled,

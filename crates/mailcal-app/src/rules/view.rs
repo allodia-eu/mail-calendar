@@ -195,7 +195,9 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         stop: offers.stop.then_some(draft.stop),
         match_any: offers.match_any.then_some(draft.match_any),
         conditions: conditions_view,
-        exceptions: (!offers.exceptions.is_empty()).then_some(exceptions_view),
+        // A rule read with exceptions shows them, so none is written back unseen.
+        exceptions: (!offers.exceptions.is_empty() || !draft.exceptions.is_empty())
+            .then_some(exceptions_view),
         actions,
         condition_kinds: first_kind(&offers.conditions),
         exception_kinds: first_kind(&offers.exceptions),

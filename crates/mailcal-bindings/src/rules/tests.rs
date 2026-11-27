@@ -186,7 +186,10 @@ fn a_host_reaches_the_page_and_its_opening_signals_it() {
 
     app.rules_page_opened();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !rx.try_iter().any(|surface| matches!(surface, Surface::Rules)) {
+    while !rx
+        .try_iter()
+        .any(|surface| matches!(surface, Surface::Rules))
+    {
         assert!(Instant::now() < deadline, "the page was never signalled");
         std::thread::sleep(Duration::from_millis(5));
     }

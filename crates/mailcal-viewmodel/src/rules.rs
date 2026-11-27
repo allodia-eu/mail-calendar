@@ -227,6 +227,9 @@ pub struct RuleActionSummary {
     pub kind: Option<RuleActionKind>,
     /// The folder it files into, where the account lists it.
     pub folder: Option<RuleFolder>,
+    /// Where `folder` is `None` for a folder kind: the folder's path as the rule names it, where
+    /// it names one by path; `None` too reads as a folder the account no longer has.
+    pub folder_path: Option<String>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
 }

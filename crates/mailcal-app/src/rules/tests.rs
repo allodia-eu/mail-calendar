@@ -364,3 +364,44 @@ async fn a_removed_account_is_forgotten() {
     assert_eq!(page.selected, None);
     assert_eq!(page.rules, []);
 }
+
+#[tokio::test]
+async fn a_rules_service_that_turns_out_not_to_be_there_offers_no_rules() {
+    // A ManageSieve service still being looked for answers its first call this way when it is
+    // not there.
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
+    rules
+        .held()
+        .read_failures
+        .push_back(ProviderError::item_unavailable("no ManageSieve here"));
+    let (app, _) = fixture(&rules);
+
+    act(&app, RulesIntent::Opened).await;
+
+    assert_eq!(app.rules_page().state, RulesListState::NotOffered);
+    assert_eq!(app.rules_page().accounts[1].offer, RulesOffer::NotOffered);
+}
+
+#[tokio::test]
+async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
+    let path = engine_core::rules::MailboxPath::new("Lists/Rust").unwrap();
+    let filing = MailRule::typed(
+        Match::default(),
+        vec![Action::FileInto {
+            mailbox: engine_core::rules::RuleMailbox::Path(path),
+            copy: false,
+        }],
+    );
+    let rules = FakeRules::new(vec![filing], sieve_vocabulary());
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+
+    let page = app.rules_page();
+    let action = &page.rules[0].summary.as_ref().unwrap().actions[0];
+    assert_eq!(
+        action.kind,
+        Some(mailcal_viewmodel::rules::RuleActionKind::MoveToFolder)
+    );
+    assert_eq!(action.folder, None);
+    assert_eq!(action.folder_path.as_deref(), Some("Lists/Rust"));
+}

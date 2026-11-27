@@ -19,33 +19,87 @@ pub enum RuleConditionList {
 /// the editor record; an index that is not there does nothing.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum RuleEditorChange {
-    SetName { name: String },
-    SetEnabled { enabled: bool },
-    SetStop { stop: bool },
-    SetMatchAny { match_any: bool },
+    SetName {
+        name: String,
+    },
+    SetEnabled {
+        enabled: bool,
+    },
+    SetStop {
+        stop: bool,
+    },
+    SetMatchAny {
+        match_any: bool,
+    },
     /// Adds a row of the list's first offered kind.
-    AddCondition { list: RuleConditionList },
-    RemoveCondition { list: RuleConditionList, row: u32 },
+    AddCondition {
+        list: RuleConditionList,
+    },
+    RemoveCondition {
+        list: RuleConditionList,
+        row: u32,
+    },
     /// Sets a row's kind; what was typed stays when both kinds compare text.
-    SetConditionKind { list: RuleConditionList, row: u32, kind: RuleConditionKind },
-    SetOperator { list: RuleConditionList, row: u32, operator: RuleTextOperator },
+    SetConditionKind {
+        list: RuleConditionList,
+        row: u32,
+        kind: RuleConditionKind,
+    },
+    SetOperator {
+        list: RuleConditionList,
+        row: u32,
+        operator: RuleTextOperator,
+    },
     /// Sets a header row's field name.
-    SetHeader { list: RuleConditionList, row: u32, name: String },
-    AddValue { list: RuleConditionList, row: u32 },
-    SetValue { list: RuleConditionList, row: u32, value: u32, text: String },
+    SetHeader {
+        list: RuleConditionList,
+        row: u32,
+        name: String,
+    },
+    AddValue {
+        list: RuleConditionList,
+        row: u32,
+    },
+    SetValue {
+        list: RuleConditionList,
+        row: u32,
+        value: u32,
+        text: String,
+    },
     /// Removes a value; the last one stays.
-    RemoveValue { list: RuleConditionList, row: u32, value: u32 },
+    RemoveValue {
+        list: RuleConditionList,
+        row: u32,
+        value: u32,
+    },
     /// Adds an action of the first offered kind.
     AddAction,
-    RemoveAction { row: u32 },
+    RemoveAction {
+        row: u32,
+    },
     /// Sets an action's kind; the folder or the addresses stay when both kinds have them.
-    SetActionKind { row: u32, kind: RuleActionKind },
+    SetActionKind {
+        row: u32,
+        kind: RuleActionKind,
+    },
     /// Sets an action's folder, by a key from the editor's `folders`.
-    SetFolder { row: u32, folder: String },
-    AddAddress { row: u32 },
-    SetAddress { row: u32, address: u32, text: String },
+    SetFolder {
+        row: u32,
+        folder: String,
+    },
+    AddAddress {
+        row: u32,
+    },
+    SetAddress {
+        row: u32,
+        address: u32,
+        text: String,
+    },
     /// Removes an address; the last one stays.
-    RemoveAddress { row: u32, address: u32 },
+    RemoveAddress {
+        row: u32,
+        address: u32,
+    },
 }
 
 /// What Settings → Rules asks. A rule is named by its row's `id`; an id from a listing read
@@ -54,21 +108,35 @@ pub enum RuleEditorChange {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum RulesIntent {
     /// Shows another account's rules, reading them when they have not been.
-    SelectAccount { account: String },
+    SelectAccount {
+        account: String,
+    },
     /// Reads the selected account's rules again; Try again after a failed read.
     Refresh,
     /// Switches a rule on or off, and writes the rules.
-    Toggle { rule: String },
-    MoveUp { rule: String },
-    MoveDown { rule: String },
+    Toggle {
+        rule: String,
+    },
+    MoveUp {
+        rule: String,
+    },
+    MoveDown {
+        rule: String,
+    },
     /// Deletes a rule once the client has asked the person, and writes the rules.
-    Delete { rule: String },
+    Delete {
+        rule: String,
+    },
     /// Opens the editor on a rule.
-    Edit { rule: String },
+    Edit {
+        rule: String,
+    },
     /// Opens the editor on a new rule, added after the others when saved.
     New,
     /// An edit in the open editor.
-    Change { change: RuleEditorChange },
+    Change {
+        change: RuleEditorChange,
+    },
     /// Writes the open editor's rule. The editor closes once the account kept it, and stays open
     /// with its `outcome` otherwise.
     Save,

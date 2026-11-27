@@ -17,7 +17,10 @@ opens.
 
 1. **Every account used for mail is on the page**, in the account order, each with whether it offers
    rules (offered, not offered, not connected, not asked yet). The category is present whatever the
-   accounts: an account that offers none says so, and the page offers nothing for it.
+   accounts: an account that offers none says so, and the page offers nothing for it. An account
+   whose provider says it may offer rules is asked what its rules can say, which settles it: an IMAP
+   account's ManageSieve service is looked for beside its connect, and one that turns out not to be
+   there means the account offers none, not that its server is unreachable.
 2. **What offers rules.** A JMAP account whose session lists Sieve for it (a shared JMAP account is
    asked on its own); an IMAP account whose server answers ManageSieve (RFC 5804) on the IMAP
    server's own host at port 4190, over STARTTLS, unless the account stores another address beside
@@ -74,8 +77,9 @@ opens.
     exactly, else as the account's own forward.
 15. **Folders are the engine's to name.** The editor offers the folders a rule on that account can
     file into, in the folder pane's order, and a summary names the folder a rule files into where the
-    account lists it; a folder the account does not list reads as such. The core never derives how a
-    rule names a folder from the folder itself.
+    account lists it. A folder it does not list is shown by the path the rule names it by, where it
+    names one, else as a folder the account no longer has. The core never derives how a rule names
+    a folder from the folder itself.
 16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
     is added after the others.
 17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an

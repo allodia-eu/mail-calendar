@@ -57,7 +57,11 @@ pub(super) fn page(view: vm::RulesView) -> RulesPage {
                 in_error: row.in_error,
                 made_elsewhere: row.made_elsewhere,
                 read_only: row.read_only,
-                toggle: offered(row.can_toggle, runs(vm::RulesChangeKind::Toggle, &row.id), true),
+                toggle: offered(
+                    row.can_toggle,
+                    runs(vm::RulesChangeKind::Toggle, &row.id),
+                    true,
+                ),
                 edit: offered(row.can_edit, false, true),
                 move_up: offered(
                     row.can_reorder,
@@ -69,15 +73,16 @@ pub(super) fn page(view: vm::RulesView) -> RulesPage {
                     runs(vm::RulesChangeKind::MoveDown, &row.id),
                     !row.last,
                 ),
-                delete: offered(row.can_delete, runs(vm::RulesChangeKind::Delete, &row.id), true),
+                delete: offered(
+                    row.can_delete,
+                    runs(vm::RulesChangeKind::Delete, &row.id),
+                    true,
+                ),
             })
             .collect(),
         inactive: view.inactive,
         add: offered(view.can_add, false, true),
-        refresh: control(
-            !held,
-            matches!(view.work, Some(vm::RulesWork::Reading)),
-        ),
+        refresh: control(!held, matches!(view.work, Some(vm::RulesWork::Reading))),
         outcome: view.outcome.map(Into::into),
         editor_open: view.editor_open,
     }
@@ -215,21 +220,63 @@ macro_rules! both_ways {
     };
 }
 
-both_ways!(RuleConditionKind, vm::RuleConditionKind, [
-    From, To, Cc, ToOrCc, Subject, Body, Header, SentToMe, HasAttachment, LargerThan,
-    SmallerThan, ImportanceHigh, ImportanceLow,
-]);
+both_ways!(
+    RuleConditionKind,
+    vm::RuleConditionKind,
+    [
+        From,
+        To,
+        Cc,
+        ToOrCc,
+        Subject,
+        Body,
+        Header,
+        SentToMe,
+        HasAttachment,
+        LargerThan,
+        SmallerThan,
+        ImportanceHigh,
+        ImportanceLow,
+    ]
+);
 both_ways!(RuleTextOperator, vm::RuleTextOperator, [Contains, Is]);
-both_ways!(RuleActionKind, vm::RuleActionKind, [
-    MoveToFolder, CopyToFolder, MoveToTrash, MarkRead, Flag, MarkImportanceHigh,
-    MarkImportanceLow, Forward, Redirect, Delete,
-]);
-both_ways!(RulesChangeKind, vm::RulesChangeKind, [Save, Toggle, MoveUp, MoveDown, Delete]);
+both_ways!(
+    RuleActionKind,
+    vm::RuleActionKind,
+    [
+        MoveToFolder,
+        CopyToFolder,
+        MoveToTrash,
+        MarkRead,
+        Flag,
+        MarkImportanceHigh,
+        MarkImportanceLow,
+        Forward,
+        Redirect,
+        Delete,
+    ]
+);
+both_ways!(
+    RulesChangeKind,
+    vm::RulesChangeKind,
+    [Save, Toggle, MoveUp, MoveDown, Delete]
+);
 both_ways!(RuleKept, vm::RuleKept, [Whole, Reduced, Disabled, NotKept]);
-both_ways!(RuleLossReason, vm::RuleLossReason, [
-    NotExpressible, Approximated, MissingFolder, ForwardNotAllowed, LimitExceeded, InError,
-    OtherServer, NotWritten, LeftBeside,
-]);
+both_ways!(
+    RuleLossReason,
+    vm::RuleLossReason,
+    [
+        NotExpressible,
+        Approximated,
+        MissingFolder,
+        ForwardNotAllowed,
+        LimitExceeded,
+        InError,
+        OtherServer,
+        NotWritten,
+        LeftBeside,
+    ]
+);
 
 impl From<vm::RuleFolder> for RuleFolder {
     fn from(folder: vm::RuleFolder) -> Self {
@@ -264,6 +311,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                 .map(|action| RuleActionSummary {
                     kind: action.kind.map(Into::into),
                     folder: action.folder.map(Into::into),
+                    folder_path: action.folder_path,
                     addresses: action.addresses,
                 })
                 .collect(),

@@ -9,22 +9,24 @@ use engine_core::{
 };
 use mailcal_viewmodel::{rules::RuleFolder, sorted_folder_rows};
 
-/// The folder a rule written to this account files into `mailbox` by, or `None` where no rule
-/// on it can.
+/// The folder a rule written to this account files into `mailbox` by, one of the account's
+/// `folders`, or `None` where no rule on it can: the engine's `RuleMailbox::for_folder`. The
+/// whole list is asked because a role names a folder only where that folder alone holds it.
 ///
-/// The engine decides how an account's rules name a folder; it does not say yet, so no folder is
-/// offered and every folder a rule names reads as one the account does not list.
+/// The engine at this pin does not answer it, so no folder is offered and every folder a rule
+/// names reads as one the account does not list.
 pub(super) fn rule_mailbox_for(
     _mailbox: &Mailbox,
+    _folders: &[Mailbox],
     _vocabulary: &RuleVocabulary,
 ) -> Option<RuleMailbox> {
     None
 }
 
-/// Which of `folders` the folder a read rule names is, or `None` where it is none of them.
+/// Which of `folders` the folder a read rule names is, or `None` where it is none of them: the
+/// engine's `RuleMailbox::folder_in`.
 ///
-/// The engine decides how an account's rules name a folder; it does not say yet, so this finds
-/// none.
+/// The engine at this pin does not answer it, so this finds none.
 pub(super) fn folder_of_rule_mailbox<'a>(
     _named: &RuleMailbox,
     _folders: &'a [Mailbox],
@@ -69,5 +71,5 @@ pub(super) fn named_by(
     vocabulary: &RuleVocabulary,
 ) -> Option<RuleMailbox> {
     let mailbox = folders.iter().find(|mailbox| mailbox.id.as_str() == key)?;
-    rule_mailbox_for(mailbox, vocabulary)
+    rule_mailbox_for(mailbox, folders, vocabulary)
 }

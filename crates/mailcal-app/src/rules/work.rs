@@ -47,25 +47,15 @@ impl<P: Provider> App<P> {
         self.observer.surface_changed(Surface::Rules);
     }
 
-    /// Asks every account used for mail whether it offers rules, chooses the account shown when
-    /// none is (the first that offers rules, else the first), and reads its rules.
+    /// Asks every account used for mail whether it offers rules, all at once, chooses the
+    /// account shown when none is (the first that offers rules, else the first), and reads its
+    /// rules.
     async fn survey_rules(&self) {
         let senders = self.accounts.senders();
-        let mut offers = Vec::with_capacity(senders.len());
-        for (id, _) in &senders {
-            let offer = match self.account_handle(id).await {
-                Some(account) if account.providers.is_empty() && !account.dialled => {
-                    RulesOffer::NotKnownYet
-                }
-                Some(account) => match account.providers.first() {
-                    None => RulesOffer::NotConnected,
-                    Some(provider) if provider.mail_rules().is_some() => RulesOffer::Offered,
-                    Some(_) => RulesOffer::NotOffered,
-                },
-                None => RulesOffer::NotConnected,
-            };
-            offers.push((id.clone(), offer));
-        }
+        let asked = senders
+            .iter()
+            .map(|(id, _)| async move { (id.clone(), self.offer_of(id).await) });
+        let offers: Vec<(AccountId, RulesOffer)> = futures::future::join_all(asked).await;
         let selected = {
             let mut state = self.rules_state();
             state.offers.extend(offers.iter().cloned());
@@ -86,6 +76,30 @@ impl<P: Provider> App<P> {
         self.observer.surface_changed(Surface::Rules);
         if let Some(account) = selected {
             self.read_rules(&account).await;
+        }
+    }
+
+    /// Whether `account` offers rules. A provider that says it may is asked for what its rules
+    /// can say, which settles it: an IMAP account's ManageSieve service may not have answered its
+    /// connect yet, and one that turns out not to be there answers `item_unavailable`. A server
+    /// that offers rules and did not answer still offers them; reading them says why.
+    async fn offer_of(&self, account: &AccountId) -> RulesOffer {
+        let Some(handle) = self.account_handle(account).await else {
+            return RulesOffer::NotConnected;
+        };
+        let Some(provider) = handle.providers.first() else {
+            return if handle.dialled {
+                RulesOffer::NotConnected
+            } else {
+                RulesOffer::NotKnownYet
+            };
+        };
+        let Some(rules) = provider.mail_rules() else {
+            return RulesOffer::NotOffered;
+        };
+        match rules.rule_vocabulary(account).await {
+            Err(err) if err.is_item_unavailable() => RulesOffer::NotOffered,
+            _ => RulesOffer::Offered,
         }
     }
 
@@ -141,6 +155,8 @@ impl<P: Provider> App<P> {
                     offers,
                 }))
             }
+            // A service that was offered and turned out not to be there.
+            Err(err) if err.is_item_unavailable() => Listing::NotOffered,
             Err(err) => {
                 log::info!(
                     "mail rules: the server did not list them ({:?})",

@@ -217,19 +217,32 @@ pub(super) fn summary_of(
             .actions
             .iter()
             .map(|action| match action_row(action, folders, vocabulary) {
-                Some(row) => RuleActionSummary {
-                    kind: Some(row.kind),
-                    folder: match action {
+                Some(row) => {
+                    let named = match action {
                         Action::FileInto { mailbox, .. } if row.kind.names_folder() => {
-                            folders::shown(mailbox, folders, vocabulary)
+                            Some(mailbox)
                         }
                         _ => None,
-                    },
-                    addresses: row.addresses,
-                },
+                    };
+                    let folder =
+                        named.and_then(|mailbox| folders::shown(mailbox, folders, vocabulary));
+                    let folder_path = match named {
+                        Some(RuleMailbox::Path(path)) if folder.is_none() => {
+                            Some(path.as_str().to_owned())
+                        }
+                        _ => None,
+                    };
+                    RuleActionSummary {
+                        kind: Some(row.kind),
+                        folder,
+                        folder_path,
+                        addresses: row.addresses,
+                    }
+                }
                 None => RuleActionSummary {
                     kind: None,
                     folder: None,
+                    folder_path: None,
                     addresses: Vec::new(),
                 },
             })
