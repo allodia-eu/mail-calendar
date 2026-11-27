@@ -17,6 +17,7 @@ import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionSummary
 import uniffi.mailcal_bindings.RuleConditionKind
 import uniffi.mailcal_bindings.RuleConditionSummary
+import uniffi.mailcal_bindings.RuleElsewhere
 import uniffi.mailcal_bindings.RuleFolder
 import uniffi.mailcal_bindings.RuleKept
 import uniffi.mailcal_bindings.RuleLoss
@@ -38,14 +39,31 @@ internal fun ruleCondition(
     vararg values: String,
     operator: RuleTextOperator? = RuleTextOperator.CONTAINS,
     header: String? = null,
-) = RuleConditionSummary(kind = kind, operator = operator, header = header, values = values.toList())
+    sizeKb: ULong? = null,
+) = RuleConditionSummary(
+    kind = kind,
+    operator = operator,
+    header = header,
+    values = values.toList(),
+    inKb = sizeKb != null,
+    sizeKb = sizeKb,
+)
 
 internal fun ruleAction(
     kind: RuleActionKind?,
     folder: RuleFolder? = null,
     folderPath: String? = null,
     addresses: List<String> = emptyList(),
-) = RuleActionSummary(kind = kind, folder = folder, folderPath = folderPath, addresses = addresses)
+    takesFolder: Boolean = folder != null || folderPath != null,
+    folderRole: FolderRole? = null,
+) = RuleActionSummary(
+    kind = kind,
+    takesFolder = takesFolder,
+    folder = folder,
+    folderPath = folderPath,
+    folderRole = folderRole,
+    addresses = addresses,
+)
 
 internal val ARCHIVE_FOLDER = RuleFolder(key = "archive", name = "Archief", role = FolderRole.ARCHIVE, depth = 0u)
 internal val RECEIPTS_FOLDER = RuleFolder(key = "receipts", name = "Receipts", role = null, depth = 1u)
@@ -76,6 +94,10 @@ class RulesWordsTest {
             ),
         )
         assertEquals(
+            "Larger than 512 KB",
+            RulesWords.condition(ctx, ruleCondition(RuleConditionKind.LARGER_THAN, "512", operator = null, sizeKb = 512uL)),
+        )
+        assertEquals(
             "Has an attachment",
             RulesWords.condition(ctx, ruleCondition(RuleConditionKind.HAS_ATTACHMENT, operator = null)),
         )
@@ -103,6 +125,14 @@ class RulesWordsTest {
         assertEquals(
             "Forward to ada@test.local, grace@test.local",
             RulesWords.action(ctx, ruleAction(RuleActionKind.FORWARD, addresses = listOf("ada@test.local", "grace@test.local"))),
+        )
+        assertEquals(
+            "Move to folder Archive",
+            RulesWords.action(ctx, ruleAction(RuleActionKind.MOVE_TO_FOLDER, folderRole = FolderRole.ARCHIVE, takesFolder = true)),
+        )
+        assertEquals(
+            "Move to folder a folder this account no longer has",
+            RulesWords.action(ctx, ruleAction(RuleActionKind.MOVE_TO_FOLDER, takesFolder = true)),
         )
         assertEquals("Mark as read", RulesWords.action(ctx, ruleAction(RuleActionKind.MARK_READ)))
         assertEquals("An action this app cannot show", RulesWords.action(ctx, ruleAction(null)))
@@ -157,7 +187,7 @@ class RulesWordsTest {
     fun an_account_says_what_it_offers_only_when_it_is_not_rules() {
         assertEquals("ada@test.local", RulesWords.account(ctx, RulesAccount("a", "ada@test.local", RulesOffer.OFFERED)))
         assertEquals(
-            "ada@test.local · No rules",
+            "ada@test.local · Rules not available",
             RulesWords.account(ctx, RulesAccount("a", "ada@test.local", RulesOffer.NOT_OFFERED)),
         )
         assertEquals(
@@ -223,11 +253,15 @@ class RulesWordsTest {
     fun the_other_outcomes_say_what_happened() {
         assertEquals(
             listOf(L10n.rules_outcome_changed_elsewhere(ctx)),
-            RulesWords.outcome(ctx, outcome(RulesResult.ChangedElsewhere(editedGone = false))),
+            RulesWords.outcome(ctx, outcome(RulesResult.ChangedElsewhere(RuleElsewhere.UNTOUCHED))),
+        )
+        assertEquals(
+            listOf(L10n.rules_outcome_changed_elsewhere(ctx), L10n.rules_elsewhere_changed(ctx)),
+            RulesWords.outcome(ctx, outcome(RulesResult.ChangedElsewhere(RuleElsewhere.CHANGED))),
         )
         assertEquals(
             listOf(L10n.rules_outcome_changed_elsewhere(ctx), L10n.rules_outcome_edited_gone(ctx)),
-            RulesWords.outcome(ctx, outcome(RulesResult.ChangedElsewhere(editedGone = true))),
+            RulesWords.outcome(ctx, outcome(RulesResult.ChangedElsewhere(RuleElsewhere.REMOVED))),
         )
         assertEquals(listOf(L10n.rules_outcome_may_have_saved(ctx)), RulesWords.outcome(ctx, outcome(RulesResult.MayHaveSaved)))
         assertEquals(

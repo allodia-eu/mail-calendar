@@ -4,10 +4,12 @@
 package eu.allodia.mailcal
 
 import android.content.Context
+import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionSummary
 import uniffi.mailcal_bindings.RuleConditionKind
 import uniffi.mailcal_bindings.RuleConditionSummary
+import uniffi.mailcal_bindings.RuleElsewhere
 import uniffi.mailcal_bindings.RuleFolder
 import uniffi.mailcal_bindings.RuleKept
 import uniffi.mailcal_bindings.RuleLoss
@@ -116,7 +118,8 @@ internal object RulesWords {
     }
 
     /** A part lost, and why: "Condition 2: This account’s rules cannot do this." */
-    fun loss(ctx: Context, loss: RuleLoss): String = "${part(ctx, loss.part)}: ${lossReason(ctx, loss.reason)}"
+    fun loss(ctx: Context, loss: RuleLoss): String =
+        L10n.rules_loss_line(ctx, part(ctx, loss.part), lossReason(ctx, loss.reason))
 
     /** How much of a rule was kept; nothing for a rule kept whole. */
     fun kept(ctx: Context, kept: RuleKept): String? = when (kept) {
@@ -129,14 +132,26 @@ internal object RulesWords {
     /** A folder as a picker or a summary names it: the app's own word for a role, else its name. */
     fun folder(ctx: Context, folder: RuleFolder): String = folderLabel(folder.role, folder.name, ctx)
 
+    /** A role a rule files into by, where no single folder holds it: as that role's folder is named. */
+    fun role(ctx: Context, role: FolderRole): String? = folderLabel(role, "", ctx).ifEmpty { null }
+
+    /**
+     * The folder a rule names, where the account does not list it: the path it names, else its
+     * role, else nothing.
+     */
+    fun unlisted(ctx: Context, path: String?, role: FolderRole?): String? = path ?: role?.let { role(ctx, it) }
+
     /**
      * One condition as a kind with its values, never a sentence: "From contains ada@test.local or
      * grace@test.local".
      */
     fun condition(ctx: Context, condition: RuleConditionSummary): String {
         val kind = condition.kind ?: return L10n.rules_summary_unknown_condition(ctx)
-        val values = condition.values.joinToString(" ${L10n.rules_summary_or(ctx)} ") { value ->
-            RulesCoreSeams.sizeKb(condition, value)?.let { L10n.rules_size_kb(ctx, it) } ?: value
+        val size = condition.sizeKb?.takeIf { condition.inKb }
+        val values = if (size != null) {
+            L10n.rules_size_kb(ctx, size.coerceAtMost(Int.MAX_VALUE.toULong()).toInt())
+        } else {
+            condition.values.joinToString(" ${L10n.rules_summary_or(ctx)} ")
         }
         return listOfNotNull(
             conditionKind(ctx, kind),
@@ -149,8 +164,10 @@ internal object RulesWords {
     /** One action as a kind with what it names: "Move to folder Archive", "Forward to ada@test.local". */
     fun action(ctx: Context, action: RuleActionSummary): String {
         val kind = action.kind ?: return L10n.rules_summary_unknown_action(ctx)
-        val named = if (RulesCoreSeams.summaryNamesFolder(action)) {
-            action.folder?.let { folder(ctx, it) } ?: action.folderPath ?: L10n.rules_summary_unknown_folder(ctx)
+        val named = if (action.takesFolder) {
+            action.folder?.let { folder(ctx, it) }
+                ?: unlisted(ctx, action.folderPath, action.folderRole)
+                ?: L10n.rules_summary_unknown_folder(ctx)
         } else {
             action.addresses.joinToString(", ").ifEmpty { null }
         }
@@ -198,7 +215,11 @@ internal object RulesWords {
         }
         is RulesResult.ChangedElsewhere -> listOfNotNull(
             L10n.rules_outcome_changed_elsewhere(ctx),
-            L10n.rules_outcome_edited_gone(ctx).takeIf { result.editedGone },
+            when (result.edited) {
+                RuleElsewhere.UNTOUCHED -> null
+                RuleElsewhere.CHANGED -> L10n.rules_elsewhere_changed(ctx)
+                RuleElsewhere.REMOVED -> L10n.rules_outcome_edited_gone(ctx)
+            },
         )
         RulesResult.MayHaveSaved -> listOf(L10n.rules_outcome_may_have_saved(ctx))
         is RulesResult.Refused -> listOf(L10n.rules_outcome_not_saved(ctx), failure(ctx, result.failure))
@@ -210,5 +231,6 @@ internal object RulesWords {
         is RulesResult.ChangedElsewhere, RulesResult.MayHaveSaved, is RulesResult.Refused -> true
     }
 
-    private fun counted(index: UInt): String = (index.toULong() + 1uL).toString()
+    /** A row or value at [index], counted from 1 as a person does. */
+    fun counted(index: UInt): String = (index.toULong() + 1uL).toString()
 }

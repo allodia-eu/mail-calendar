@@ -10,7 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +44,9 @@ import uniffi.mailcal_bindings.RulesListState
 import uniffi.mailcal_bindings.RulesOffer
 import uniffi.mailcal_bindings.RulesOutcome
 import uniffi.mailcal_bindings.RulesPage
+import uniffi.mailcal_bindings.RulesRemedy
 import uniffi.mailcal_bindings.RulesResult
+import uniffi.mailcal_bindings.RuleEditor
 
 private val RUNNING = ControlState(enabled = false, running = true)
 
@@ -52,6 +60,8 @@ internal fun rulesPage(
     add: ControlState? = FREE,
     inactive: Boolean = false,
     outcome: RulesOutcome? = null,
+    remedy: RulesRemedy? = null,
+    focusAfterEditor: String? = null,
 ) = RulesPage(
     accounts = accounts,
     selected = accounts.firstOrNull()?.accountId,
@@ -61,12 +71,15 @@ internal fun rulesPage(
     inactive = inactive,
     add = add,
     refresh = FREE,
+    remedy = remedy,
     outcome = outcome,
     editorOpen = false,
+    focusAfterEditor = focusAfterEditor,
 )
 
 internal fun ruleRow(
     id: String,
+    key: String = id,
     name: String? = null,
     summary: RuleSummary? = RuleSummary(
         matchAny = false,
@@ -82,6 +95,7 @@ internal fun ruleRow(
     controls: ControlState? = FREE,
 ) = RuleRow(
     id = id,
+    key = key,
     name = name,
     summary = summary,
     enabled = enabled,
@@ -102,13 +116,28 @@ class SettingsRulesTest {
     private val ctx = RuntimeEnvironment.getApplication()
     private val sent = mutableListOf<RulesIntent>()
     private var opened = 0
+    private var closed = 0
+    private val signedIn = mutableListOf<String>()
     private var page by mutableStateOf<RulesPage?>(rulesPage())
+    private var editor by mutableStateOf<RuleEditor?>(null)
+    private var onPage by mutableStateOf(true)
 
     private fun show(shown: RulesPage) {
         page = shown
         compose.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                RulesCategory(RulesUi(page = page, editor = null, onIntent = { sent += it }, onOpened = { opened += 1 }))
+                if (onPage) {
+                    RulesCategory(
+                        RulesUi(
+                            page = page,
+                            editor = editor,
+                            onIntent = { sent += it },
+                            onOpened = { opened += 1 },
+                            onClosed = { closed += 1 },
+                            onSignInAgain = { signedIn += it },
+                        ),
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -126,7 +155,7 @@ class SettingsRulesTest {
     fun the_picker_lists_every_account_with_its_offer_and_selects_one() {
         show(rulesPage())
         compose.onNodeWithTag("$RULES_TAG-account").performClick()
-        compose.onNodeWithText("grace@test.local · No rules").performClick()
+        compose.onNodeWithText("grace@test.local · Rules not available").performClick()
         assertEquals(listOf<RulesIntent>(RulesIntent.SelectAccount(GRACE.accountId)), sent)
     }
 
@@ -153,10 +182,77 @@ class SettingsRulesTest {
     }
 
     @Test
-    fun no_account_used_for_mail_draws_no_picker() {
-        show(rulesPage(accounts = emptyList()))
-        compose.onNodeWithTag("$RULES_TAG-no-account").assertExists()
+    fun no_account_used_for_mail_says_so_and_draws_no_picker() {
+        show(rulesPage(accounts = emptyList(), state = RulesListState.NoAccounts))
+        compose.onNodeWithText(L10n.rules_no_accounts(ctx)).assertExists()
         compose.onNodeWithTag("$RULES_TAG-account").assertDoesNotExist()
+    }
+
+    @Test
+    fun leaving_the_page_tells_the_core() {
+        show(rulesPage())
+        assertEquals(0, closed)
+        onPage = false
+        compose.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun sign_in_again_is_offered_only_where_the_page_says_and_opens_the_account_s_sign_in() {
+        show(rulesPage(state = RulesListState.Failed(RulesFailure.NOT_PERMITTED)))
+        compose.onNodeWithTag("$RULES_TAG-sign-in-again").assertDoesNotExist()
+        page = rulesPage(state = RulesListState.Failed(RulesFailure.NOT_PERMITTED), remedy = RulesRemedy.SIGN_IN_AGAIN)
+        compose.onNodeWithText(L10n.rules_sign_in_again_hint(ctx)).assertExists()
+        compose.onNodeWithTag("$RULES_TAG-sign-in-again").performClick()
+        assertEquals(listOf(ADA.accountId), signedIn)
+        assertEquals(emptyList<RulesIntent>(), sent)
+    }
+
+    @Test
+    fun focus_returns_to_the_rule_the_editor_saved_though_its_id_changed() {
+        show(rulesPage(rules = listOf(ruleRow("r1", key = "lists"), ruleRow("r2", key = "spam"))))
+        editor = ruleEditor()
+        compose.waitForIdle()
+        // The save's read gives every row a new id; the key stays, and the page names it.
+        page = rulesPage(
+            rules = listOf(ruleRow("r7", key = "lists"), ruleRow("r8", key = "spam")),
+            focusAfterEditor = "spam",
+        )
+        editor = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("${ruleRowTag("spam")}-edit").assertIsFocused()
+    }
+
+    @Test
+    fun focus_returns_to_new_rule_when_the_page_names_no_row() {
+        show(rulesPage(rules = listOf(ruleRow("r1"))))
+        editor = ruleEditor()
+        compose.waitForIdle()
+        editor = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("$RULES_TAG-new").assertIsFocused()
+    }
+
+    @Test
+    fun each_new_outcome_is_announced_even_in_the_same_words() {
+        show(rulesPage())
+        val announcer = compose.onNodeWithTag("$RULES_TAG-announcer")
+        announcer.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        page = rulesPage(outcome = RulesOutcome(1uL, RulesChangeKind.TOGGLE, RulesResult.Saved(emptyList())))
+        compose.waitForIdle()
+        announcer.assert(hasContentDescription(L10n.rules_outcome_saved(ctx)))
+        // The same words again, from the next change: emptied for a frame, then said again.
+        compose.mainClock.autoAdvance = false
+        page = rulesPage(outcome = RulesOutcome(2uL, RulesChangeKind.TOGGLE, RulesResult.Saved(emptyList())))
+        val silent = SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription)
+        var emptied = false
+        repeat(10) {
+            compose.mainClock.advanceTimeByFrame()
+            if (silent.matches(announcer.fetchSemanticsNode())) emptied = true
+        }
+        compose.mainClock.autoAdvance = true
+        assertTrue("the description is emptied before the same words come back", emptied)
+        announcer.assert(hasContentDescription(L10n.rules_outcome_saved(ctx)))
     }
 
     @Test
@@ -250,5 +346,20 @@ class SettingsRulesTest {
         show(rulesPage(outcome = refused))
         compose.onNodeWithText(L10n.rules_outcome_not_saved(ctx)).assertExists()
         compose.onNodeWithText(L10n.rules_failure_storage_full(ctx)).assertExists()
+    }
+
+    @Test
+    fun focus_return_keeps_only_the_rows_listed_and_answers_once_the_editor_closes() {
+        val focus = RulesFocusReturn()
+        val lists = focus.row("lists")
+        focus.row("spam")
+        focus.retain(listOf("lists"))
+        assertEquals(1, focus.held)
+        assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
+        assertEquals(null, focus.follow(editorOpen = true, target = null))
+        assertEquals(lists, focus.follow(editorOpen = false, target = "lists"))
+        assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
+        focus.follow(editorOpen = true, target = null)
+        assertEquals(focus.newRule, focus.follow(editorOpen = false, target = null))
     }
 }

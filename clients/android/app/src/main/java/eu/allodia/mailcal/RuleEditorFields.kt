@@ -3,7 +3,6 @@
 // core moved it to something the field does not hold.
 package eu.allodia.mailcal
 
-import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -25,20 +24,30 @@ import uniffi.mailcal_bindings.RuleValueRefusal
 /**
  * One field's text as typed, following the editor's record.
  *
- * A keystroke is sent at once, so the core's text is what was typed by the next read; but the
- * record on screen until that read is the one before it. So the field takes the record's text only
- * when the record moved since it was last drawn and holds something the field does not: a redraw
- * that brings back what was typed leaves the caret where it is.
+ * A keystroke is sent at once, but a record read before the core had it can still be drawn: one
+ * holding a text the field sent on its way to what it holds now. So the field remembers the texts
+ * it sent and has not yet seen come back, and a record holding one of them is the core catching up,
+ * never a reason to move the field. Only a record that moved to a text the field never sent (a
+ * row's kind changed, another rule found) is drawn over what is typed. Either way the caret stays
+ * where it is unless the text is replaced.
  */
 internal class RuleFieldText(initial: String) {
     var value by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
         private set
     private var drawn = initial
+    private val sent = ArrayDeque<String>()
 
     /** Follows the record's [text]. */
     fun follow(text: String) {
         if (text == drawn) return
         drawn = text
+        val seen = sent.indexOf(text)
+        if (seen >= 0) {
+            // Everything sent before it has been overtaken; what came after is still on its way.
+            repeat(seen + 1) { sent.removeFirst() }
+            return
+        }
+        sent.clear()
         if (text != value.text) value = TextFieldValue(text, TextRange(text.length))
     }
 
@@ -46,6 +55,7 @@ internal class RuleFieldText(initial: String) {
     fun type(next: TextFieldValue): Boolean {
         val changed = next.text != value.text
         value = next
+        if (changed) sent.addLast(next.text)
         return changed
     }
 }
@@ -78,10 +88,4 @@ internal fun RuleTextField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Next),
         modifier = modifier.fillMaxWidth().testTag(tag),
     )
-}
-
-/** What a remove button says it removes: "Remove: Condition 2", or one value of it by place. */
-internal fun ruleRemoveLabel(ctx: Context, part: String, value: Pair<String, Int>? = null): String {
-    val what = value?.let { (field, index) -> "$part, $field ${index + 1}" } ?: part
-    return "${L10n.rules_remove(ctx)}: $what"
 }

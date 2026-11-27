@@ -4,6 +4,7 @@
 // one the record lists.
 package eu.allodia.mailcal
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,7 +64,11 @@ internal fun RuleConditionRowView(
             labels = kinds.map { RulesWords.conditionKind(ctx, it) },
             selected = kinds.indexOf(row.kind),
             placeholder = RulesWords.conditionKind(ctx, row.kind),
-            removeLabel = ruleRemoveLabel(ctx, part),
+            removeLabel = if (list == RuleConditionList.CONDITIONS) {
+                L10n.rules_remove_condition(ctx, RulesWords.counted(at))
+            } else {
+                L10n.rules_remove_exception(ctx, RulesWords.counted(at))
+            },
             fields = fields,
             tag = tag,
             onPick = { send(RuleEditorChange.SetConditionKind(list, at, kinds[it])) },
@@ -89,12 +94,12 @@ internal fun RuleConditionRowView(
                     tag = "$tag-header",
                 ) { send(RuleEditorChange.SetHeader(list, at, it)) }
             }
-            val size = RulesCoreSeams.rowIsSize(row)
-            val label = if (size) L10n.rules_kilobytes(ctx) else L10n.rules_value(ctx)
+            val label = if (row.inKb) L10n.rules_kilobytes(ctx) else L10n.rules_value(ctx)
             row.values.forEachIndexed { value, field ->
                 key(value) {
                     RuleValueLine(
-                        removeLabel = ruleRemoveLabel(ctx, part, label to value).takeIf { row.canRemoveValue },
+                        removeLabel = L10n.rules_remove_value(ctx, RulesWords.counted(value.toUInt()))
+                            .takeIf { row.canRemoveValue },
                         fields = fields,
                         tag = "$tag-remove-value-$value",
                         onRemove = { send(RuleEditorChange.RemoveValue(list, at, value.toUInt())) },
@@ -106,7 +111,7 @@ internal fun RuleConditionRowView(
                             enabled = enabled,
                             tag = "$tag-value-$value",
                             modifier = modifier,
-                            keyboard = if (size) KeyboardType.Number else KeyboardType.Text,
+                            keyboard = if (row.inKb) KeyboardType.Number else KeyboardType.Text,
                         ) { send(RuleEditorChange.SetValue(list, at, value.toUInt(), it)) }
                     }
                 }
@@ -142,13 +147,13 @@ internal fun RuleActionRowView(
             labels = kinds.map { RulesWords.actionKind(ctx, it) },
             selected = kinds.indexOf(row.kind),
             placeholder = RulesWords.actionKind(ctx, row.kind),
-            removeLabel = ruleRemoveLabel(ctx, part),
+            removeLabel = L10n.rules_remove_action(ctx, RulesWords.counted(at)),
             fields = fields,
             tag = tag,
             onPick = { send(RuleEditorChange.SetActionKind(at, kinds[it])) },
             onRemove = { send(RuleEditorChange.RemoveAction(at)) },
         )
-        if (RulesCoreSeams.rowTakesFolder(row)) {
+        if (row.takesFolder) {
             // Only the folders are items: "Choose a folder" is what the picker shows while none is
             // chosen, never a pick that would show no folder while the core keeps one.
             ControlDropdown(
@@ -157,7 +162,7 @@ internal fun RuleActionRowView(
                 selected = folders.indexOfFirst { it.key == row.folder },
                 control = fields,
                 tag = "$tag-folder",
-                placeholder = RulesCoreSeams.rowFolderPath(row) ?: L10n.rules_choose_folder(ctx),
+                placeholder = folderPlaceholder(ctx, row),
             ) { send(RuleEditorChange.SetFolder(at, folders[it].key)) }
             if (row.needsFolder) RuleRowError(L10n.rules_needs_folder(ctx), "$tag-needs-folder")
         }
@@ -166,7 +171,8 @@ internal fun RuleActionRowView(
             row.addresses.forEachIndexed { address, field ->
                 key(address) {
                     RuleValueLine(
-                        removeLabel = ruleRemoveLabel(ctx, part, label to address).takeIf { row.canRemoveAddress },
+                        removeLabel = L10n.rules_remove_address(ctx, RulesWords.counted(address.toUInt()))
+                            .takeIf { row.canRemoveAddress },
                         fields = fields,
                         tag = "$tag-remove-address-$address",
                         onRemove = { send(RuleEditorChange.RemoveAddress(at, address.toUInt())) },
@@ -184,7 +190,7 @@ internal fun RuleActionRowView(
                 }
             }
         }
-        if (RulesCoreSeams.canAddAddress(row)) {
+        if (row.canAddAddress) {
             ControlTextButton(L10n.rules_add_address(ctx), fields, "$tag-add-address", icon = R.drawable.ic_add) {
                 send(RuleEditorChange.AddAddress(at))
             }
@@ -192,6 +198,16 @@ internal fun RuleActionRowView(
         RuleRowProblems(problems, tag)
     }
 }
+
+/**
+ * What the folder picker shows while no listed folder is chosen: the folder a row read from the
+ * server names by path or role, "a folder this account no longer has" for one naming neither, else
+ * the invitation to choose one.
+ */
+private fun folderPlaceholder(ctx: Context, row: RuleActionRow): String =
+    RulesWords.unlisted(ctx, row.folderPath, row.folderRole)
+        ?: L10n.rules_summary_unknown_folder(ctx).takeIf { row.folder == null && !row.needsFolder }
+        ?: L10n.rules_choose_folder(ctx)
 
 /** A row's frame. */
 @Composable

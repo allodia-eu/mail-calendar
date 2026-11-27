@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleActionRow
 import uniffi.mailcal_bindings.RuleConditionKind
@@ -44,6 +45,7 @@ import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleTextOperator
 import uniffi.mailcal_bindings.RuleValue
 import uniffi.mailcal_bindings.RuleValueRefusal
+import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesIntent
 
 private fun subjectRow(vararg values: String) = RuleConditionRow(
@@ -52,23 +54,38 @@ private fun subjectRow(vararg values: String) = RuleConditionRow(
     operators = listOf(RuleTextOperator.CONTAINS, RuleTextOperator.IS),
     header = null,
     values = values.map { RuleValue(it, null) },
+    inKb = false,
+    sizeKb = null,
     canAddValue = true,
     canRemoveValue = values.size > 1,
 )
 
-private fun moveRow(folder: String?) = RuleActionRow(
+private fun moveRow(
+    folder: String?,
+    needsFolder: Boolean = folder == null,
+    folderPath: String? = null,
+    folderRole: FolderRole? = null,
+) = RuleActionRow(
     kind = RuleActionKind.MOVE_TO_FOLDER,
+    takesFolder = true,
     folder = folder,
-    needsFolder = folder == null,
+    needsFolder = needsFolder,
+    folderPath = folderPath,
+    folderRole = folderRole,
     addresses = emptyList(),
+    canAddAddress = false,
     canRemoveAddress = false,
 )
 
 private fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
+    takesFolder = false,
     folder = null,
     needsFolder = false,
+    folderPath = null,
+    folderRole = null,
     addresses = addresses.map { RuleValue(it, null) },
+    canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
 )
 
@@ -98,10 +115,14 @@ internal fun ruleEditor(
     folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
     problems = problems,
     noAction = actions.isEmpty(),
+    addCondition = FREE,
+    addException = FREE.takeIf { exceptions != null },
+    addAction = FREE,
     fields = FREE,
     save = FREE,
     cancel = FREE,
     outcome = null,
+    readFailure = null,
 )
 
 @RunWith(RobolectricTestRunner::class)
@@ -161,9 +182,9 @@ class RuleEditorTest {
         compose.onNodeWithText(L10n.rules_condition_from(ctx)).performClick()
         compose.onNodeWithTag("$tag-operator-1").performScrollTo().performClick()
         compose.onNodeWithTag("$tag-value-1").performScrollTo().performTextInput("s")
-        compose.onNodeWithContentDescription("Remove: Condition 1, Value 2").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove value 2").performScrollTo().performClick()
         compose.onNodeWithTag("$tag-add-value").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Remove: Condition 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove condition 1").performScrollTo().performClick()
         compose.onNodeWithTag("$RULE_EDITOR_TAG-add-condition").performScrollTo().performClick()
         val list = RuleConditionList.CONDITIONS
         assertEquals(
@@ -183,7 +204,7 @@ class RuleEditorTest {
     @Test
     fun an_exception_row_names_its_own_list() {
         show(ruleEditor(exceptions = listOf(subjectRow("newsletter"))))
-        compose.onNodeWithContentDescription("Remove: Exception 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove exception 1").performScrollTo().performClick()
         compose.onNodeWithTag("$RULE_EDITOR_TAG-add-exception").performScrollTo().performClick()
         assertEquals(
             listOf(
@@ -201,22 +222,66 @@ class RuleEditorTest {
         compose.onNodeWithTag("${ruleActionTag(0)}-folder").performScrollTo().performClick()
         compose.onNodeWithText(" Receipts").performClick()
         compose.onNodeWithTag("${ruleActionTag(1)}-address-0").performScrollTo().performTextInput("x")
-        compose.onNodeWithContentDescription("Remove: Action 2, Email address 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove address 1").performScrollTo().performClick()
+        compose.onNodeWithTag("${ruleActionTag(1)}-add-address").performScrollTo().performClick()
         compose.onNodeWithTag("${ruleActionTag(1)}-kind").performScrollTo().performClick()
         compose.onNodeWithText(L10n.rules_action_mark_read(ctx)).performClick()
-        compose.onNodeWithContentDescription("Remove: Action 1").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove action 1").performScrollTo().performClick()
         compose.onNodeWithTag("$RULE_EDITOR_TAG-add-action").performScrollTo().performClick()
         assertEquals(
             listOf(
                 RuleEditorChange.SetFolder(0u, RECEIPTS_FOLDER.key),
                 RuleEditorChange.SetAddress(1u, 0u, "ada@test.localx"),
                 RuleEditorChange.RemoveAddress(1u, 0u),
+                RuleEditorChange.AddAddress(1u),
                 RuleEditorChange.SetActionKind(1u, RuleActionKind.MARK_READ),
                 RuleEditorChange.RemoveAction(0u),
                 RuleEditorChange.AddAction,
             ),
             changes,
         )
+    }
+
+    @Test
+    fun an_add_button_the_record_leaves_out_is_not_drawn() {
+        show(ruleEditor().copy(addCondition = null, addException = null, addAction = null))
+        for (add in listOf("add-condition", "add-exception", "add-action")) {
+            compose.onNodeWithTag("$RULE_EDITOR_TAG-$add").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun a_folder_the_account_does_not_list_is_shown_by_path_role_or_as_gone() {
+        show(
+            ruleEditor(
+                actions = listOf(
+                    moveRow(null, needsFolder = false, folderPath = "Old/Lists"),
+                    moveRow(null, needsFolder = false, folderRole = FolderRole.ARCHIVE),
+                    moveRow(null, needsFolder = false),
+                    moveRow(null),
+                ),
+            ),
+        )
+        compose.onNodeWithTag("${ruleActionTag(0)}-folder").assert(hasText("Old/Lists", substring = true))
+        compose.onNodeWithTag("${ruleActionTag(1)}-folder").assert(hasText("Archive", substring = true))
+        compose.onNodeWithTag("${ruleActionTag(2)}-folder").performScrollTo()
+            .assert(hasText(L10n.rules_summary_unknown_folder(ctx), substring = true))
+        compose.onNodeWithTag("${ruleActionTag(3)}-folder").performScrollTo()
+            .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
+    }
+
+    @Test
+    fun a_size_is_entered_in_kb() {
+        val size = subjectRow("512").copy(kind = RuleConditionKind.LARGER_THAN, inKb = true, sizeKb = 512uL)
+        show(ruleEditor(conditions = listOf(size)))
+        compose.onNodeWithText(L10n.rules_kilobytes(ctx)).assertExists()
+    }
+
+    @Test
+    fun a_failed_re_read_is_said_in_the_editor() {
+        show(ruleEditor().copy(readFailure = RulesFailure.UNREACHABLE))
+        compose.onNodeWithText(L10n.rules_editor_read_failed(ctx)).assertExists()
+        compose.onNodeWithText(L10n.rules_failure_unreachable(ctx)).assertExists()
     }
 
     @Test
@@ -284,6 +349,22 @@ class RuleEditorTest {
     }
 
     @Test
+    fun a_record_read_between_two_keystrokes_does_not_reset_the_field() {
+        show(ruleEditor(name = ""))
+        val field = compose.onNodeWithTag("$RULE_EDITOR_TAG-name")
+        field.performTextInput("a")
+        field.performTextInput("b")
+        // A pull that read the core between the two keystrokes.
+        editor = editor.copy(name = "a")
+        compose.waitForIdle()
+        field.assert(hasText("ab"))
+        editor = editor.copy(name = "ab")
+        compose.waitForIdle()
+        field.assert(hasText("ab"))
+        assertEquals(listOf(RuleEditorChange.SetName("a"), RuleEditorChange.SetName("ab")), changes)
+    }
+
+    @Test
     fun the_field_text_follows_the_record_only_when_it_moved_elsewhere() {
         val field = RuleFieldText("ab")
         assertTrue(field.type(TextFieldValue("axb", TextRange(2))))
@@ -294,5 +375,16 @@ class RuleEditorTest {
         field.follow("")
         assertEquals("", field.value.text)
         assertFalse(field.type(TextFieldValue("", TextRange(0))))
+
+        // Two sent, the first seen back while the field holds the second: the field stays.
+        field.type(TextFieldValue("x", TextRange(1)))
+        field.type(TextFieldValue("xy", TextRange(2)))
+        field.follow("x")
+        assertEquals("xy", field.value.text)
+        field.follow("xy")
+        assertEquals("xy", field.value.text)
+        // Then a text never sent is the core moving the field.
+        field.follow("z")
+        assertEquals("z", field.value.text)
     }
 }

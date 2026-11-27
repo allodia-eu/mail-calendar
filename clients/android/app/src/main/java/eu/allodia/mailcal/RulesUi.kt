@@ -7,11 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
-import uniffi.mailcal_bindings.ControlState
-import uniffi.mailcal_bindings.RuleActionRow
-import uniffi.mailcal_bindings.RuleActionSummary
-import uniffi.mailcal_bindings.RuleConditionRow
-import uniffi.mailcal_bindings.RuleConditionSummary
 import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
 import uniffi.mailcal_bindings.RulesIntent
@@ -33,74 +28,43 @@ internal class RulesUi(
     val onIntent: (RulesIntent) -> Unit,
     // The page came on screen: the core asks every account again and reads the selected one's rules.
     val onOpened: () -> Unit = {},
+    // The page was left, or Settings closed: nothing is asked until it opens again.
+    val onClosed: () -> Unit = {},
+    // The page's Sign in again remedy for this account: the account page's own browser sign-in.
+    val onSignInAgain: (account: String) -> Unit = {},
 ) {
     fun change(change: RuleEditorChange) = onIntent(RulesIntent.Change(change))
 }
 
 /**
- * Where a fact the core is about to state plugs in. Each answers from what the record carries today
- * and never from a kind, so the client restates no rule meanwhile.
- */
-internal object RulesCoreSeams {
-    // SEAM(core): the summary's own `takesFolder`.
-    fun summaryNamesFolder(action: RuleActionSummary): Boolean = action.folder != null || action.folderPath != null
-
-    // SEAM(core): the row's own `takesFolder`.
-    fun rowTakesFolder(row: RuleActionRow): Boolean = row.folder != null || row.needsFolder
-
-    // SEAM(core): the row's own `folderPath`, the folder a rule names that the account does not list.
-    @Suppress("UNUSED_PARAMETER")
-    fun rowFolderPath(row: RuleActionRow): String? = null
-
-    // SEAM(core): the condition's numeric `sizeKb` beside a size value, said in the catalog's KB.
-    @Suppress("UNUSED_PARAMETER")
-    fun sizeKb(condition: RuleConditionSummary, value: String): Int? = null
-
-    // SEAM(core): the page's own state for "no account is used for mail".
-    fun noMailAccount(page: RulesPage): Boolean = page.accounts.isEmpty()
-
-    // SEAM(core): the row's own `canAddAddress`. Not offered until the record says so.
-    @Suppress("UNUSED_PARAMETER")
-    fun canAddAddress(row: RuleActionRow): Boolean = false
-
-    // SEAM(core): the condition row's own size flag: its values are a size in KB, entered as a
-    // number.
-    @Suppress("UNUSED_PARAMETER")
-    fun rowIsSize(row: RuleConditionRow): Boolean = false
-
-    // SEAM(core): the editor's own `addCondition`, `addException` and `addAction`. Until then each
-    // is the editor's fields, and an exception only where the account keeps exceptions at all.
-    fun addCondition(editor: RuleEditor): ControlState? = editor.fields
-
-    fun addException(editor: RuleEditor): ControlState? = editor.fields.takeIf { editor.exceptions != null }
-
-    fun addAction(editor: RuleEditor): ControlState? = editor.fields
-
-    // SEAM(core): the record that says whether the page says an outcome the editor already said.
-    @Suppress("UNUSED_PARAMETER")
-    fun pageSaysOutcome(page: RulesPage, editor: RuleEditor?): Boolean = editor == null
-}
-
-/**
- * Where focus goes back to when the editor closes: the Edit button of the rule it was opened on, or
- * New rule. Each such control asks for its requester by its tag; [opened] marks the one pressed, and
- * [closed] hands focus back to it once.
+ * Where focus goes back to when the editor closes: the row the page names (`focusAfterEditor`, by
+ * the row's `key`, which survives the read that follows a save), else New rule. Each such control
+ * asks for its requester; keys no longer listed are forgotten as each listing is drawn.
  */
 internal class RulesFocusReturn {
-    private val requesters = mutableMapOf<String, FocusRequester>()
-    private var pending: String? = null
+    private val rows = mutableMapOf<String, FocusRequester>()
+    val newRule = FocusRequester()
+    private var open = false
 
-    fun requester(tag: String): FocusRequester = requesters.getOrPut(tag) { FocusRequester() }
+    /** The Edit button's requester of the row keyed [key]. */
+    fun row(key: String): FocusRequester = rows.getOrPut(key) { FocusRequester() }
 
-    fun opened(tag: String) {
-        pending = tag
+    /** Forgets every row not in [keys], the listing now drawn. */
+    fun retain(keys: Collection<String>) {
+        rows.keys.retainAll(keys.toSet())
     }
 
-    /** Gives focus back to the control the editor was opened from, if it is still on the page. */
-    fun closed() {
-        val tag = pending ?: return
-        pending = null
-        // A control that left the page (a rule deleted elsewhere) has no node to focus.
-        runCatching { requesters[tag]?.requestFocus() }
+    /** How many rows have a requester: what a listing keeps, never more. */
+    val held: Int get() = rows.size
+
+    /**
+     * Follows whether the editor is open; when it has just closed, the control [target] names (a
+     * row's key, or null for New rule) is the one to focus, else nothing.
+     */
+    fun follow(editorOpen: Boolean, target: String?): FocusRequester? {
+        val closed = open && !editorOpen
+        open = editorOpen
+        if (!closed) return null
+        return target?.let { rows[it] } ?: newRule
     }
 }

@@ -100,7 +100,15 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
     val ctx = LocalContext.current
     val fields = editor.fields.copy(running = false)
     val send = ui::change
+    // Said here and never on the page too (docs/mail-rules.md rule 21).
+    RulesOutcomeAnnouncer(editor.outcome, "$RULE_EDITOR_TAG-announcer")
     editor.outcome?.let { RulesOutcomeText(it, "$RULE_EDITOR_TAG-outcome") }
+    editor.readFailure?.let { failure ->
+        Column(modifier = Modifier.padding(vertical = 4.dp).testTag("$RULE_EDITOR_TAG-read-failed")) {
+            RuleRowError(L10n.rules_editor_read_failed(ctx), "$RULE_EDITOR_TAG-read-failed-line")
+            RuleRowError(RulesWords.failure(ctx, failure), "$RULE_EDITOR_TAG-read-failed-why")
+        }
+    }
     val whole = editor.problems.filter { rowOf(it.part) == null }
     if (whole.isNotEmpty()) {
         Column(modifier = Modifier.padding(vertical = 4.dp).testTag("$RULE_EDITOR_TAG-problems")) {
@@ -138,7 +146,7 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
     }
     if (editor.conditions.isEmpty()) RulesNote(L10n.rules_no_conditions(ctx), "$RULE_EDITOR_TAG-no-conditions")
     ConditionRows(RuleConditionList.CONDITIONS, editor.conditions, editor, ui)
-    RulesCoreSeams.addCondition(editor)?.let { add ->
+    editor.addCondition?.let { add ->
         ControlTextButton(L10n.rules_add_condition(ctx), add.copy(running = false), "$RULE_EDITOR_TAG-add-condition", icon = R.drawable.ic_add) {
             send(RuleEditorChange.AddCondition(RuleConditionList.CONDITIONS))
         }
@@ -148,7 +156,7 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
         RuleEditorHeading(L10n.rules_exceptions_heading(ctx))
         ConditionRows(RuleConditionList.EXCEPTIONS, exceptions, editor, ui)
     }
-    RulesCoreSeams.addException(editor)?.let { add ->
+    editor.addException?.let { add ->
         ControlTextButton(L10n.rules_add_exception(ctx), add.copy(running = false), "$RULE_EDITOR_TAG-add-exception", icon = R.drawable.ic_add) {
             send(RuleEditorChange.AddCondition(RuleConditionList.EXCEPTIONS))
         }
@@ -169,7 +177,7 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
         }
     }
     if (editor.noAction) RuleRowError(L10n.rules_no_action(ctx), "$RULE_EDITOR_TAG-no-action")
-    RulesCoreSeams.addAction(editor)?.let { add ->
+    editor.addAction?.let { add ->
         ControlTextButton(L10n.rules_add_action(ctx), add.copy(running = false), "$RULE_EDITOR_TAG-add-action", icon = R.drawable.ic_add) {
             send(RuleEditorChange.AddAction)
         }

@@ -20,4 +20,8 @@ internal fun MainActivity.rulesUi(app: MailcalApp) = RulesUi(
         app.rulesPageOpened()
         pullRules(app)
     },
+    onClosed = { app.rulesPageClosed() },
+    // The same door as the account page's sign-in again (MainActivityBrowserSignIn.kt); the core
+    // reads the rules again once the account connects.
+    onSignInAgain = { account -> signInInBrowser(account, emptyList()) },
 )
