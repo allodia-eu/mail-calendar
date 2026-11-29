@@ -3,10 +3,13 @@
 //! The decision itself needs a mail server to answer and an issuer to publish metadata, and
 //! is exercised end to end against the local Stalwart harness rather than mocked: a mock that
 //! answers whatever it is asked proves the code calls itself. What is worth pinning offline
-//! is the arithmetic around it, where a wrong answer is silent: which port a probe dials, and
-//! which issuers it is willing to ask.
+//! is the arithmetic around it, where a wrong answer is silent: which port a probe dials, which
+//! issuers it is willing to ask, and how long one that does not answer can hold the others up.
 
 use super::*;
+
+/// A stall bound short enough to run out inside a test.
+const SHORT_STALL: Duration = Duration::from_millis(200);
 
 fn query(imap_host: &str, email: &str) -> ImapAuthQuery {
     ImapAuthQuery {
@@ -157,6 +160,97 @@ async fn an_issuer_that_never_answers_cannot_hold_the_setup_screen() {
         .await
         .expect("the issuer search outlived its own budget");
     assert!(found.is_none());
+}
+
+/// An issuer on loopback HTTP that answers every request with metadata naming itself, after
+/// `delay`. Discovery accepts plain HTTP on loopback only, so no certificate is involved.
+async fn issuer_host(delay: Duration) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let body = serde_json::json!({
+        "issuer": issuer,
+        "authorization_endpoint": format!("{issuer}/authorize"),
+        "token_endpoint": format!("{issuer}/token"),
+        "registration_endpoint": format!("{issuer}/register"),
+        "code_challenge_methods_supported": ["S256"],
+        "scopes_supported": ["imap", "smtp", "offline_access"],
+    })
+    .to_string();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let body = body.clone();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0_u8; 1024];
+                while !request.ends_with(b"\r\n\r\n") {
+                    let Ok(read @ 1..) = socket.read(&mut chunk).await else {
+                        return;
+                    };
+                    request.extend_from_slice(&chunk[..read]);
+                }
+                tokio::time::sleep(delay).await;
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len(),
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+            });
+        }
+    });
+    issuer
+}
+
+/// Runs the search over `candidates` with `stall` as its stall bound, returning the issuer found
+/// and how long finding it took.
+async fn search(candidates: Vec<String>, stall: Duration) -> (Option<String>, Duration) {
+    let http = issuer_search_client(stall).unwrap();
+    let started = std::time::Instant::now();
+    let found = tokio::time::timeout(ISSUER_SEARCH_BUDGET, first_usable_issuer(&http, candidates))
+        .await
+        .expect("the issuer search ran into its budget");
+    (found.map(|metadata| metadata.issuer), started.elapsed())
+}
+
+#[tokio::test]
+async fn an_issuer_that_stops_answering_does_not_hold_back_a_later_ones_answer() {
+    let silent = format!("http://127.0.0.1:{}", silent_host().await);
+    let answering = issuer_host(Duration::ZERO).await;
+
+    let (found, took) = search(vec![silent, answering.clone()], SHORT_STALL).await;
+    assert_eq!(found, Some(answering));
+    assert!(took < Duration::from_secs(1), "took {took:?}");
+}
+
+#[tokio::test]
+async fn a_host_that_never_completes_the_handshake_is_an_issuer_not_found() {
+    // The connection is accepted and the TLS handshake never answered.
+    let unconnectable = format!("https://127.0.0.1:{}", silent_host().await);
+    let answering = issuer_host(Duration::ZERO).await;
+
+    let (found, took) = search(vec![unconnectable, answering.clone()], SHORT_STALL).await;
+    assert_eq!(found, Some(answering));
+    assert!(took < Duration::from_secs(1), "took {took:?}");
+}
+
+#[tokio::test]
+async fn an_earlier_candidate_wins_over_a_later_one_that_answered_first() {
+    let slower = issuer_host(Duration::from_millis(100)).await;
+    let faster = issuer_host(Duration::ZERO).await;
+
+    let (found, _) = search(vec![slower.clone(), faster], SHORT_STALL).await;
+    assert_eq!(found, Some(slower));
+}
+
+#[tokio::test]
+async fn a_later_candidate_is_not_waited_for_once_an_earlier_one_answered() {
+    let answering = issuer_host(Duration::ZERO).await;
+    let silent = format!("http://127.0.0.1:{}", silent_host().await);
+
+    let (found, took) = search(vec![answering.clone(), silent], STALL_BOUND).await;
+    assert_eq!(found, Some(answering));
+    assert!(took < Duration::from_secs(1), "took {took:?}");
 }
 
 fn metadata_offering(scopes: &[&str]) -> AuthServerMetadata {

@@ -30,6 +30,7 @@
 
 pub mod credentials;
 mod discovery;
+mod discovery_client;
 mod grant;
 mod mail_providers;
 mod pkce;
@@ -46,8 +47,9 @@ use std::collections::HashMap;
 
 pub use discovery::{
     AuthServerMetadata, DiscoveryError, ProtectedResource, discover_auth_server,
-    discover_protected_resource, discovery_client, discovery_client_with,
+    discover_protected_resource,
 };
+pub use discovery_client::{discovery_client, discovery_client_builder, discovery_client_with};
 pub use grant::{GrantRefusal, GrantedScopes};
 pub use mail_providers::{StaticMailProvider, provider_for_host, static_mail_providers};
 pub use pkce::{Pkce, random_state};

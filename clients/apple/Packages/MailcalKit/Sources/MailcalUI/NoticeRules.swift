@@ -33,6 +33,12 @@ enum NoticeRules {
         notices.filter { $0.account == account }
     }
 
+    /// The action drawn beside `notice`: on its account's page, only one the core says that page
+    /// offers, never one that opens the page it is drawn on (rule 7).
+    static func action(_ notice: Notice, onAccountPage: Bool) -> NoticeAction? {
+        onAccountPage && !notice.actionOnPage ? nil : notice.action
+    }
+
     /// What an account's row says under its address: the first notice's few words, or how many
     /// there are when there are several (rule 6). `nil` when the account has none.
     static func rowLabel(_ about: [Notice]) -> String? {

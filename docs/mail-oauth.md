@@ -63,7 +63,10 @@ is recorded here.
    channels, in order: the `<oAuth2><issuer>` of the provider's **own** autoconfig, fetched
    over HTTPS from its own domain and read beside `<emailProvider>`, where the format puts it
    (inside it is accepted too); failing that, an RFC 8414 well-known probe of the **email
-   domain** and the mail server's **registrable domain**. The ISPDB's `<oAuth2>` block is
+   domain**, the mail server's **registrable domain** and the mail server itself. The order is
+   a preference, not a sequence: every candidate is asked at once, and the first in that order
+   to publish usable metadata wins, so a later candidate's answer is taken only once each one
+   before it has failed. The ISPDB's `<oAuth2>` block is
    dropped, and so is any issuer read off an **untrusted** (non-HTTPS) hop: those settings are
    approved by the user before a credential is *sent*
    ([`account-autodetect.md`](account-autodetect.md) rule 3), which is not the same question
@@ -103,7 +106,12 @@ is recorded here.
    field that appears and is then taken away reads as the app changing its mind. The core
    bounds its own work inside the deadline, because a server can accept a connection and never
    answer: 3 s for the capability probe, where running out is a server that did not answer, and
-   6 s for the issuer search, where it is an issuer not found.
+   6 s for the issuer search, where it is an issuer not found. Within the search each candidate
+   has 2 s to complete a connection and may then go no more than 2 s without sending anything;
+   a candidate that runs out is an issuer not found, and one that could not be reached is not
+   asked again at its OpenID Connect location. So a mail host with nothing behind its 443 costs
+   the search 2 s, not 6, and a candidate that stalls holds back the answers after it by no more
+   than that.
 
    The same reason keeps a field once it is drawn. Editing the address or the server asks again,
    and while it does, a password field already on screen stays, with Connect; only an answer

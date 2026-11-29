@@ -5,7 +5,9 @@
 
 use std::collections::HashMap;
 
-use crate::{FolderProblem, InsecureCause, NoticeAction, NoticeKind, NoticeText, UseProblem};
+use crate::{
+    AccountProvider, FolderProblem, InsecureCause, NoticeAction, NoticeKind, NoticeText, UseProblem,
+};
 
 fn text(key: &str, args: &[(&str, &str)]) -> NoticeText {
     NoticeText {
@@ -102,6 +104,27 @@ pub(crate) fn detail(kind: &NoticeKind) -> Option<NoticeText> {
         UseProblem::NoneOnServer => "none_on_server",
     };
     Some(text(&format!("notice_detail_{why}_{used}"), &[]))
+}
+
+/// What a dead sign-in's notice says under its title when the account's page mends it: what to
+/// enter again, in the section that takes it. `None` for a sign-in run again in the browser,
+/// whose button says it.
+pub(crate) fn sign_in_detail(
+    provider: Option<&AccountProvider>,
+    edits_servers: bool,
+) -> Option<NoticeText> {
+    let key = match provider? {
+        AccountProvider::Password if edits_servers => "notice_detail_signin_expired_password",
+        // The one standards account whose page has no servers form is a Nextcloud one, which
+        // signs in again through Nextcloud in its Sign-in section.
+        AccountProvider::Password => "notice_detail_signin_expired_nextcloud",
+        AccountProvider::Jmap => "notice_detail_signin_expired_token",
+        AccountProvider::Microsoft
+        | AccountProvider::Google
+        | AccountProvider::JmapOauth
+        | AccountProvider::ImapOauth => return None,
+    };
+    Some(text(key, &[]))
 }
 
 /// The few words an account's row says for `kind`, or `None` for a notice about the whole app.

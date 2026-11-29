@@ -47,50 +47,6 @@ const AS_WELL_KNOWN: &str = "/.well-known/oauth-authorization-server";
 /// metadata there instead (many do both).
 const OIDC_WELL_KNOWN: &str = "/.well-known/openid-configuration";
 
-/// Builds the HTTP client the discovery chain runs on, using the **shared TLS policy** every
-/// other network path in the product uses.
-///
-/// Not a convenience: `reqwest::Client::builder().build()` *panics* in this workspace. The build
-/// pins `rustls-no-provider`, so a client constructed without going through
-/// [`engine_tls::client_config`] has no crypto provider installed and dies at the first request
-/// , and because discovery is a fail-soft path whose errors are deliberately swallowed, that
-/// panic surfaces as "this server doesn't support sign-in" rather than as anything diagnosable.
-/// Callers must use this rather than rolling their own client.
-///
-/// **Redirects are not followed.** `draft-ietf-mailmaint-oauth-public` requires it of a
-/// metadata fetch, and the reason is that a redirect moves the document to a URL the issuer
-/// did not name: the issuer-match check (RFC 8414 §3.3) would then be validating a document
-/// that arrived from somewhere else. A redirect is treated exactly as an error response.
-///
-/// The policy is set on the whole client rather than per fetch, which reqwest has no way to
-/// express, so the resource probe that opens the chain follows its own redirects, within the
-/// resource's origin only (`resource_probe`).
-///
-/// # Errors
-///
-/// Returns [`OAuthError::Tls`] if the shared TLS policy cannot be built, or
-/// [`OAuthError::Transport`] if the client cannot be constructed.
-pub fn discovery_client() -> Result<reqwest::Client, OAuthError> {
-    discovery_client_with(&engine_tls::TlsPolicy::bundled_and_system())
-}
-
-/// [`discovery_client`] over the caller's trust `policy`, for the account layer, which decides
-/// what a mail account's setup trusts.
-///
-/// # Errors
-///
-/// As [`discovery_client`].
-pub fn discovery_client_with(
-    policy: &engine_tls::TlsPolicy,
-) -> Result<reqwest::Client, OAuthError> {
-    let tls = engine_tls::client_config(policy).map_err(OAuthError::Tls)?;
-    tls.reqwest_builder()
-        .user_agent(mailcal_user_agent::HEADER)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(OAuthError::Transport)
-}
-
 /// A failure anywhere in the discovery chain. Every variant means the same thing to a caller
 /// (**this server does not offer discoverable OAuth, use the manual secret**) but they are
 /// distinguished so a diagnostic log says which step gave up.
@@ -378,9 +334,10 @@ pub async fn discover_protected_resource(
 
 /// Fetches and validates an authorization server's metadata (RFC 8414) for `issuer`.
 ///
-/// Tries the OAuth well-known location, then the OpenID Connect one. The returned document is
-/// validated before it is trusted: its `issuer` must match what we asked for, it must name an
-/// authorisation **and** token endpoint, and it must advertise `S256` PKCE.
+/// Tries the OAuth well-known location, then, when that answered without a usable document, the
+/// OpenID Connect one. The returned document is validated before it is trusted: its `issuer`
+/// must match what we asked for, it must name an authorisation **and** token endpoint, and it
+/// must advertise `S256` PKCE.
 ///
 /// # Errors
 ///
@@ -395,12 +352,15 @@ pub async fn discover_auth_server(
         .map_err(|err| DiscoveryError::InsecureUrl(format!("{issuer}: {err}")))?;
 
     let oauth_url = well_known_url(&parsed, AS_WELL_KNOWN);
-    // Many servers publish only the OIDC document; the RFC names it as the fallback.
-    let raw = if let Ok(raw) = fetch_json::<RawAuthServerMetadata>(http, &oauth_url).await {
-        raw
-    } else {
-        let oidc_url = well_known_url(&parsed, OIDC_WELL_KNOWN);
-        fetch_json::<RawAuthServerMetadata>(http, &oidc_url).await?
+    // Many servers publish only the OIDC document; the RFC names it as the fallback. It is on the
+    // same host, so a host that could not be reached is not asked again.
+    let raw = match fetch_json::<RawAuthServerMetadata>(http, &oauth_url).await {
+        Ok(raw) => raw,
+        Err(unreached @ DiscoveryError::Transport(_)) => return Err(unreached),
+        Err(_) => {
+            let oidc_url = well_known_url(&parsed, OIDC_WELL_KNOWN);
+            fetch_json::<RawAuthServerMetadata>(http, &oidc_url).await?
+        }
     };
     validate(raw, &issuer, &oauth_url)
 }

@@ -4,7 +4,7 @@ use crate::{AccountProvider, InsecureCause, NoticeAction, UseProblem};
 
 /// A dead sign-in's remedy: the provider's browser sign-in where there is one, the account's
 /// page in Settings where a password or token has to be entered again.
-pub(super) fn sign_in_remedy(provider: Option<AccountProvider>) -> NoticeAction {
+pub(super) fn sign_in_remedy(provider: Option<&AccountProvider>) -> NoticeAction {
     match provider {
         Some(
             AccountProvider::Microsoft
@@ -16,6 +16,12 @@ pub(super) fn sign_in_remedy(provider: Option<AccountProvider>) -> NoticeAction 
             NoticeAction::OpenAccountSettings
         }
     }
+}
+
+/// Whether the account's page offers `action` beside a notice it lists: not one that opens the
+/// page it is drawn on.
+pub(super) fn offered_on_page(action: Option<NoticeAction>) -> bool {
+    action != Some(NoticeAction::OpenAccountSettings)
 }
 
 /// A use that did not connect: dialled again by a refresh when it could not be reached or the

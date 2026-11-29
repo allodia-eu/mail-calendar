@@ -138,7 +138,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         eprintln!("Syncing calendar (calendar list + events)…");
         let report = engine
-            .sync_calendar(&provider, &account, horizon, &host_zone)
+            .sync_calendar(&provider, &account, horizon, &host_zone, &IgnoreCommits)
             .await?;
 
         println!(

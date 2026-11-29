@@ -41,6 +41,7 @@ fn notice(
         mark: account.map(|_| text("notice_mark_unreachable", None)),
         action: Some(NoticeAction::Retry),
         action_label: Some(text("notice_action_retry", None)),
+        action_on_page: true,
         dismissible: false,
         remedy_failed: false,
         second_action: None,

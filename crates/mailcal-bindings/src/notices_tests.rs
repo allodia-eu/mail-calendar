@@ -383,6 +383,9 @@ mod retry;
 #[path = "notices_insecure_tests.rs"]
 mod insecure;
 
+#[path = "notices_sign_in_tests.rs"]
+mod sign_in;
+
 #[test]
 fn the_allodia_notice_is_blocked_while_a_paid_capability_is_about_to_lapse() {
     let mut book = NoticeBook::default();

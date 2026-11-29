@@ -35,7 +35,7 @@ struct AccountPageView: View {
                 // its remedy (docs/notices.md rule 6).
                 ForEach(model.notices(about: entry.id), id: \.id) { notice in
                     GroupBox {
-                        NoticeEntry(model: model, notice: notice)
+                        NoticeEntry(model: model, notice: notice, onAccountPage: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(6)
                     }

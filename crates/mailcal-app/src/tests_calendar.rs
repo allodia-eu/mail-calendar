@@ -15,6 +15,8 @@ mod colors;
 mod account_meeting;
 #[path = "tests_calendar_conference.rs"]
 mod conference;
+#[path = "tests_calendar_listed.rs"]
+mod listed;
 #[path = "tests_calendar_meeting_default.rs"]
 mod meeting_default;
 #[path = "tests_calendar_reach.rs"]

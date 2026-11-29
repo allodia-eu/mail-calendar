@@ -154,7 +154,7 @@ async fn jmap_calendar_create_read_patch_delete_round_trips() {
     // Precondition: a calendar must be synced once before a write (the reconcile needs an
     // expansion window). The sync is also how we learn a `CalendarId` to create into.
     engine
-        .sync_calendar(provider, &id, horizon, &zone)
+        .sync_calendar(provider, &id, horizon, &zone, &engine_api::IgnoreCommits)
         .await
         .expect("initial calendar sync");
     // The harness account has two calendars, and the write goes to the one that is not its

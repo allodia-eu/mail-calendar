@@ -27,14 +27,17 @@
 //!
 //! - the `<oAuth2><issuer>` of the provider's **own** HTTPS autoconfig, which detection already
 //!   fetched and which the parser carries through;
-//! - failing that, an RFC 8414 probe of the **email domain** and the **IMAP server's registrable
-//!   domain**, at their own well-known locations.
+//! - failing that, an RFC 8414 probe of the **email domain**, the **IMAP server's registrable
+//!   domain** and the IMAP server itself, at their own well-known locations.
+//!
+//! The order is a preference: every candidate is asked at once ([`imap_issuer`]).
 //!
 //! A JMAP account gets its issuer from an RFC 9728 `401` challenge instead. IMAP has no such
 //! HTTP surface to be challenged on, which is why this exists at all.
 
 use std::time::Duration;
 
+use futures::{StreamExt, stream::FuturesOrdered};
 use mailcal_oauth::AuthServerMetadata;
 use provider_imap::{AuthOffer, ImapSecurity, probe_imap_auth, probe_smtp_auth};
 
@@ -200,13 +203,12 @@ async fn probe(query: &ImapAuthQuery, budget: Duration) -> Option<AuthOffer> {
 ///
 /// A client stops waiting 10 s after it asked (`docs/mail-oauth.md` rule 8), and the capability
 /// probe comes first, so the search must finish inside what is left for its answer to be drawn
-/// at all. The bound is needed because a candidate can accept a connection and never answer: the
-/// mail host of a provider with nothing behind its 443 does, and the discovery client has no
-/// timeout of its own.
+/// at all. [`STALL_BOUND`] ends a candidate that stops answering; this ends one that keeps
+/// answering too slowly to finish.
 const ISSUER_SEARCH_BUDGET: Duration = Duration::from_secs(6);
 
-/// [`imap_issuer`], giving up after `budget`. Running out is an issuer not found, which is what
-/// a candidate that never answers amounts to; the requests still in flight are dropped with it.
+/// [`imap_issuer`], giving up after `budget`. Running out is an issuer not found; the requests
+/// still in flight are dropped with it.
 async fn imap_issuer_within(query: &ImapAuthQuery, budget: Duration) -> Option<AuthServerMetadata> {
     let found = tokio::time::timeout(budget, imap_issuer(query)).await;
     found.unwrap_or_else(|_| {
@@ -231,10 +233,43 @@ async fn imap_issuer_within(query: &ImapAuthQuery, budget: Duration) -> Option<A
 /// needs every field of it and re-fetching would be a second round trip that could disagree
 /// with the first.
 pub async fn imap_issuer(query: &ImapAuthQuery) -> Option<AuthServerMetadata> {
-    let http = mailcal_oauth::discovery_client_with(&crate::tls::setup_trust_policy()).ok()?;
+    let http = issuer_search_client(STALL_BOUND)?;
     let host = host_of(&query.imap_host);
-    for issuer in issuer_candidates(query, host) {
-        match mailcal_oauth::discover_auth_server(&http, &issuer).await {
+    first_usable_issuer(&http, issuer_candidates(query, host)).await
+}
+
+/// How long a candidate may take to complete a connection, and then go without sending a byte,
+/// before it is an issuer not found. A working issuer connects in well under half a second, so
+/// 2 s leaves a slow mobile link room; a mail host with nothing behind its 443 never connects.
+const STALL_BOUND: Duration = Duration::from_secs(2);
+
+/// The discovery client, with `stall` bounding every connection and every read. Bounded here
+/// rather than in the discovery client, which a sign-in's own requests also run on.
+fn issuer_search_client(stall: Duration) -> Option<reqwest::Client> {
+    mailcal_oauth::discovery_client_builder(&crate::tls::setup_trust_policy())
+        .ok()?
+        .connect_timeout(stall)
+        .read_timeout(stall)
+        .build()
+        .ok()
+}
+
+/// The metadata of the first of `candidates`, in their order, that a sign-in can use. Every
+/// candidate is asked at once, so one that stalls costs [`STALL_BOUND`] rather than holding
+/// back the ones after it, and an answer is taken once every candidate before it has failed.
+async fn first_usable_issuer(
+    http: &reqwest::Client,
+    candidates: Vec<String>,
+) -> Option<AuthServerMetadata> {
+    let mut answers: FuturesOrdered<_> = candidates
+        .into_iter()
+        .map(|issuer| async move {
+            let found = mailcal_oauth::discover_auth_server(http, &issuer).await;
+            (issuer, found)
+        })
+        .collect();
+    while let Some((issuer, found)) = answers.next().await {
+        match found {
             Ok(metadata) if metadata.registration_endpoint.is_none() => log::info!(
                 "imap auth: {} publishes metadata but no registration endpoint",
                 metadata.issuer,
