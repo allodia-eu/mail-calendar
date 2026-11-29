@@ -37,7 +37,8 @@ pub(in crate::ui) fn day_row(
     button.set_popover(Some(&popover));
     button.set_valign(gtk::Align::Center);
     button.update_property(&[gtk::accessible::Property::Label(title)]);
-    button.set_sensitive(control.enabled);
+    // The row is held, not only its button, so the whole row draws held.
+    row.set_sensitive(control.enabled);
     let picked = std::rc::Rc::new(picked);
     let (drawn, shut, pick) = (day.map(str::to_owned), popover.clone(), picked.clone());
     calendar.connect_day_selected(move |calendar| {

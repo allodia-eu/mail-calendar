@@ -89,7 +89,7 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         editor: RefCell::new(None),
         said: Cell::new(page.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         focus: focus::Owed::default(),
-        quiet: controls::QuietHold::default(),
+        quiet: controls::QuietHold::new("rule"),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
@@ -291,8 +291,6 @@ impl View {
         let browser = self.browser(&page);
         let drawn = self.drawn.borrow().clone();
         let before = drawn.as_ref().map(|(page, _)| page);
-        // Before anything is drawn held, so quick work greys nothing for a frame.
-        self.quiet.follow(self.body.upcast_ref(), page::runs(&page));
         self.remember_focus();
         let actions = self.actions();
         let picker_moved = before.is_none_or(|before| {
@@ -324,6 +322,8 @@ impl View {
             self.keys.replace(keys);
         }
         self.put_focus_back();
+        // Before the frame is drawn, so quick work greys nothing for a frame.
+        self.quiet.follow(self.body.upcast_ref(), page::runs(&page));
         self.drawn.replace(Some((page, browser)));
     }
 

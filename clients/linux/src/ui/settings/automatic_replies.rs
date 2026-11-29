@@ -89,7 +89,7 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
         waiting_on: RefCell::new(None),
         said: Cell::new(record.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         owed: RefCell::new(None),
-        quiet: controls::QuietHold::default(),
+        quiet: controls::QuietHold::new(NAMED),
         handlers: RefCell::new(Vec::new()),
     });
     view.draw(record);
@@ -226,8 +226,6 @@ impl View {
         let drawn = self.drawn.borrow().clone();
         let before = drawn.as_ref().map(|(page, _)| page);
         let runs = page::runs(&page);
-        // Before anything is drawn held, so quick work greys nothing for a frame.
-        self.quiet.follow(self.body.upcast_ref(), runs);
         self.remember_focus();
         let actions = self.actions();
         if before.is_none_or(|before| picker_of(before) != picker_of(&page)) {
@@ -253,6 +251,8 @@ impl View {
         }
         self.draw_form(&page, before.and_then(|before| before.selected.as_ref()));
         self.put_focus_back(runs);
+        // Before the frame is drawn, so quick work greys nothing for a frame.
+        self.quiet.follow(self.body.upcast_ref(), runs);
         self.drawn.replace(Some((page, browser)));
     }
 
