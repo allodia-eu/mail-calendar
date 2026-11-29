@@ -90,7 +90,9 @@ public sealed partial class NoticeBar : UserControl
         Bar.Severity = SeverityOf(notice.Severity);
         Bar.Title = MailboxModel.Words(notice.Title);
         Bar.Message = Beneath(notice) ?? string.Empty;
-        Bar.IsClosable = notice.Dismissible;
+        // An InfoBar's close cannot be held, so it is left out while an action runs, which the
+        // core refuses a dismiss during.
+        Bar.IsClosable = notice.Dismissible && !notice.Running;
         var question = NoticeRules.OffersSecond(notice);
         if (NoticeRules.Offers(notice) && !question)
         {
@@ -245,7 +247,7 @@ public sealed partial class NoticeBar : UserControl
         }
         if (notice.Dismissible)
         {
-            var close = new Button { Content = L10n.NoticesDismiss() };
+            var close = new Button { Content = L10n.NoticesDismiss(), IsEnabled = !notice.Running };
             AutomationProperties.SetAutomationId(close, "NoticeListDismiss");
             AutomationProperties.SetName(close, $"{L10n.NoticesDismiss()}: {title}");
             close.Click += (_, _) =>
