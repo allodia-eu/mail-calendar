@@ -1,13 +1,16 @@
 //! Holding one folder further back than its account (`docs/folder-pane.md`, rule 36).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use mailcal_viewmodel::MoreOnServer;
 
 use super::*;
 use crate::{FolderRef, MailboxConnector};
 
-fn inbox() -> FolderRef {
+pub(super) fn inbox() -> FolderRef {
     FolderRef {
         account: AccountId::try_from("acct").unwrap(),
         key: "inbox".to_owned(),
@@ -18,6 +21,8 @@ fn inbox() -> FolderRef {
 struct FolderConnector {
     provider: WindowProvider,
     connected: Arc<Mutex<Vec<String>>>,
+    /// Whether the connection to a folder fails, as with the network gone.
+    unreachable: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
@@ -28,12 +33,12 @@ impl MailboxConnector<WindowProvider> for FolderConnector {
         mailbox_key: &str,
     ) -> Option<WindowProvider> {
         self.connected.lock().unwrap().push(mailbox_key.to_owned());
-        Some(self.provider.clone())
+        (!self.unreachable.load(Ordering::SeqCst)).then(|| self.provider.clone())
     }
 }
 
 /// An account at three months over a folder holding mail 1, 4 and 7 months old.
-async fn bounded_app(provider: WindowProvider) -> App<WindowProvider> {
+pub(super) async fn bounded_app(provider: WindowProvider) -> App<WindowProvider> {
     bounded_app_noting_connects(provider).await.0
 }
 
@@ -41,19 +46,33 @@ async fn bounded_app(provider: WindowProvider) -> App<WindowProvider> {
 async fn bounded_app_noting_connects(
     provider: WindowProvider,
 ) -> (App<WindowProvider>, Arc<Mutex<Vec<String>>>) {
+    let (app, connected, _) = bounded_app_reaching(provider).await;
+    (app, connected)
+}
+
+/// As [`bounded_app_noting_connects`], with the switch that makes folders unreachable.
+pub(super) async fn bounded_app_reaching(
+    provider: WindowProvider,
+) -> (
+    App<WindowProvider>,
+    Arc<Mutex<Vec<String>>>,
+    Arc<AtomicBool>,
+) {
     let connected = Arc::new(Mutex::new(Vec::new()));
+    let unreachable = Arc::new(AtomicBool::new(false));
     let connector = FolderConnector {
         provider: provider.clone(),
         connected: Arc::clone(&connected),
+        unreachable: Arc::clone(&unreachable),
     };
     let app = test_app_connecting(vec![account("acct", provider)], Some(Box::new(connector)));
     app.set_account_sync_depth("acct", 3).await;
     app.dispatch(super::super::Intent::RefreshMail).await;
     connected.lock().unwrap().clear();
-    (app, connected)
+    (app, connected, unreachable)
 }
 
-fn folder_months(app: &App<WindowProvider>) -> u16 {
+pub(super) fn folder_months(app: &App<WindowProvider>) -> u16 {
     u16::from(app.effective_folder_depth("acct", "inbox"))
 }
 

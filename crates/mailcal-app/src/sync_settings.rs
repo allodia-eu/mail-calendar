@@ -94,6 +94,7 @@ impl SyncSettingsState {
     /// product defaults instead of resurrecting stale per-account choices.
     fn remove_entry(&mut self, id: &str) {
         self.stored.remove(id);
+        self.fetching.retain(|(account, _)| account != id);
         self.deeper.remove_account_folder_depths(id);
         self.persist();
     }

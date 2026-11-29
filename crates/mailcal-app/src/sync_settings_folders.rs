@@ -11,7 +11,7 @@ use mailcal_account::SyncDepth;
 use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, MoreOnServer, server_holds_more};
 
 use super::SyncSettingsState;
-use crate::{App, reference::FolderRef};
+use crate::{App, reference::FolderRef, sync_folder::FolderRefresh};
 
 /// Whether the engine can hold `mailbox` further back than its account.
 ///
@@ -43,6 +43,7 @@ impl SyncSettingsState {
 
     /// Forgets every folder of `account`, for an account the store no longer holds.
     pub(crate) fn forget_account_folders(&mut self, account: &str) {
+        self.fetching.retain(|(held, _)| held != account);
         if self.deeper.remove_account_folder_depths(account) {
             self.persist();
         }
@@ -54,7 +55,6 @@ impl SyncSettingsState {
             .contains(&(account.to_owned(), folder.to_owned()))
     }
 
-    /// Holds `folder` back to `depth` and persists it.
     /// Holds `folder` back to `depth` and marks it as being fetched, unless that changes nothing.
     pub(crate) fn start_fetch(&mut self, account: &str, folder: &str, depth: SyncDepth) -> bool {
         let changed = self.set_folder_override(account, folder, depth);
@@ -69,6 +69,23 @@ impl SyncSettingsState {
     pub(crate) fn end_fetch(&mut self, account: &str, folder: &str) {
         self.fetching
             .remove(&(account.to_owned(), folder.to_owned()));
+    }
+
+    /// Puts `folder` back to the depth it was held to before a fetch (`None`: it followed its
+    /// account), and persists it.
+    pub(crate) fn restore_folder_override(
+        &mut self,
+        account: &str,
+        folder: &str,
+        previous: Option<SyncDepth>,
+    ) {
+        let changed = match previous {
+            Some(depth) => self.deeper.set_folder_depth(account, folder, depth),
+            None => self.deeper.remove_folder_depth(account, folder),
+        };
+        if changed {
+            self.persist();
+        }
     }
 
     pub(crate) fn set_folder_override(
@@ -115,6 +132,38 @@ impl SyncSettingsState {
     }
 }
 
+/// A fetch of older messages in progress. Dropping it ends the fetch, and unless
+/// [`keep`](Self::keep) was called, puts the folder back to the depth it had before the press:
+/// a fetch that did not look at the server, or whose future was dropped part way (a shutdown, a
+/// host cancelling it), leaves the notice true and the button free to press again.
+struct FetchGuard<'a> {
+    settings: &'a std::sync::Mutex<SyncSettingsState>,
+    account: String,
+    folder: String,
+    previous: Option<SyncDepth>,
+    kept: bool,
+}
+
+impl FetchGuard<'_> {
+    /// The fetch looked at the server: its deeper depth stands.
+    fn keep(&mut self) {
+        self.kept = true;
+    }
+}
+
+impl Drop for FetchGuard<'_> {
+    fn drop(&mut self) {
+        // A poisoned lock is a panic elsewhere; do not panic again while unwinding.
+        let Ok(mut settings) = self.settings.lock() else {
+            return;
+        };
+        if !self.kept {
+            settings.restore_folder_override(&self.account, &self.folder, self.previous);
+        }
+        settings.end_fetch(&self.account, &self.folder);
+    }
+}
+
 impl<P: Provider> App<P> {
     /// How far back `folder` of `account` is held: its account's depth, or its own when the
     /// user held it further back.
@@ -142,14 +191,21 @@ impl<P: Provider> App<P> {
             .collect()
     }
 
-    /// Holds one folder one step further back and syncs that folder under it: the folder's
-    /// own depth moves to the next option of the sync-depth picker beyond what it is held to
-    /// now (all mail after the last), and the account's depth is left alone.
+    /// Holds one folder one step further back and refreshes it under that: the folder's own
+    /// depth moves to the next option of the sync-depth picker beyond what it is held to now
+    /// (all mail after the last), and the account's depth is left alone.
     ///
-    /// Deepening is a widening the engine's next sync starts by itself, so no cursor is cleared
-    /// and only the folder's older mail is fetched. The account is not synced: its other folders
-    /// stay as they are. A folder that is already held in full, or an
-    /// account that is not listed, changes nothing.
+    /// The refresh goes through the folder's own connection. For IMAP and Graph that is the
+    /// folder alone; JMAP and Gmail serve any folder from one account-wide mail scope, so for
+    /// them it is that one scope. Only this folder is deepened either way, so only its older
+    /// mail is fetched. Deepening is a widening the engine's next sync starts by itself, so no
+    /// cursor is cleared.
+    ///
+    /// A refresh that did not look at the server (offline, no connection to the folder, a
+    /// folder still held by another sync after the retries, an error) puts the folder's depth
+    /// back, so the notice stays true and the press can be made again; one that looked and found
+    /// nothing new keeps it. A folder that is already held in full, or an account that is not
+    /// listed, changes nothing.
     pub async fn fetch_older_in_folder(&self, folder: &FolderRef) {
         let account = &folder.account;
         if self.account_handle(account).await.is_none() {
@@ -169,34 +225,45 @@ impl<P: Provider> App<P> {
         }
         // One press at a time: a second one while the first still syncs would step past a depth
         // nobody has seen the result of. Set and checked under one lock.
-        let started = {
+        let previous = {
             let mut settings = self
                 .sync_settings
                 .lock()
                 .expect("sync-settings mutex poisoned");
-            !settings.is_fetching(account.as_str(), &folder.key)
-                && settings.start_fetch(account.as_str(), &folder.key, now.next_step())
+            let previous = settings.folder_override(account.as_str(), &folder.key);
+            if settings.is_fetching(account.as_str(), &folder.key)
+                || !settings.start_fetch(account.as_str(), &folder.key, now.next_step())
+            {
+                return;
+            }
+            previous
         };
-        if !started {
-            return;
-        }
+        let mut fetch = FetchGuard {
+            settings: &self.sync_settings,
+            account: account.as_str().to_owned(),
+            folder: folder.key.clone(),
+            previous,
+            kept: false,
+        };
         let acct = self.account_ordinal(account).await;
         log::info!("folder-depth[a{acct}]: holding a folder further back; syncing that folder");
         self.rebuild_snapshot().await;
-        // The folder alone, under the windows its deeper depth is part of
+        // Through the folder's own connection, under the windows its deeper depth is part of
         // (`sync_tuning_for`). Waiting out a sync that holds it: the press must not be dropped
         // because the account's pass was in the folder, and that pass may have read the server
         // under the old window.
-        let fetched = self
-            .resync_folder(account, &folder.key, "folder-depth", true)
+        let refresh = self
+            .refresh_one_folder(account, &folder.key, "folder-depth", true)
             .await;
-        self.sync_settings
-            .lock()
-            .expect("sync-settings mutex poisoned")
-            .end_fetch(account.as_str(), &folder.key);
+        if refresh.looked() {
+            fetch.keep();
+        } else {
+            log::info!("folder-depth[a{acct}]: the folder was not synced; keeping its old depth");
+        }
+        drop(fetch);
         self.rebuild_snapshot().await;
         // As after a push for one folder: warm what arrived, and skip the pass when nothing did.
-        if fetched {
+        if matches!(refresh, FolderRefresh::Ran { changed: true, .. }) {
             self.prefetch_account_bodies(account).await;
         }
     }

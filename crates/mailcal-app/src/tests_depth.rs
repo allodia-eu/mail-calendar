@@ -11,6 +11,7 @@ use engine_core::{
 use engine_provider::{
     Capabilities, ConnectionInfo, EmailChunk, EmailStream, Provider, ProviderResult, ScopeSync,
 };
+use futures::StreamExt as _;
 use mailcal_account::SyncDepth;
 use mailcal_viewmodel::EmptyReason;
 
@@ -30,6 +31,16 @@ struct WindowProvider {
     fails: bool,
     /// The unread count the server reports for the Inbox, when it reports one.
     server_unread: Option<u32>,
+    /// A sync of the mail that waits here when armed, to hold the account's mail scope.
+    hold: std::sync::Arc<Hold>,
+}
+
+/// Holds the next mail sync of a [`WindowProvider`] until released.
+#[derive(Default)]
+struct Hold {
+    armed: std::sync::atomic::AtomicBool,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
 }
 
 impl WindowProvider {
@@ -39,6 +50,7 @@ impl WindowProvider {
             caps: Capabilities::none().with_mail(),
             fails: false,
             server_unread: None,
+            hold: std::sync::Arc::default(),
         }
     }
 
@@ -105,6 +117,27 @@ impl Provider for WindowProvider {
         window: MailboxWindows,
         _fetch_batch: usize,
         _chunk_size: usize,
+    ) -> EmailStream<'a> {
+        let hold = std::sync::Arc::clone(&self.hold);
+        let inner = self.stream_email_now(cursor, &window);
+        Box::pin(
+            futures::stream::once(async move {
+                if hold.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    hold.started.notify_one();
+                    hold.release.notified().await;
+                }
+                inner
+            })
+            .flatten(),
+        )
+    }
+}
+
+impl WindowProvider {
+    fn stream_email_now<'a>(
+        &'a self,
+        cursor: Option<&'a SyncState>,
+        window: &MailboxWindows,
     ) -> EmailStream<'a> {
         if self.fails {
             return Box::pin(futures::stream::iter(vec![Err(
@@ -426,3 +459,5 @@ async fn a_list_explains_nothing_after_a_new_accounts_first_download_failed() {
 
 #[path = "tests_folder_depth.rs"]
 mod folder_depth;
+#[path = "tests_folder_depth_fetch.rs"]
+mod folder_depth_fetch;
