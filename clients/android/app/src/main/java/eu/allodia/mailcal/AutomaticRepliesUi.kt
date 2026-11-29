@@ -13,7 +13,7 @@ import uniffi.mailcal_bindings.AutomaticRepliesPage
 import uniffi.mailcal_bindings.AutomaticReplyChange
 
 /** The page as last read, held by the activity. */
-internal class AutomaticRepliesState {
+internal class AutomaticRepliesHolder {
     var page by mutableStateOf<AutomaticRepliesPage?>(null)
 }
 

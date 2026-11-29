@@ -64,19 +64,29 @@ internal object AutomaticRepliesWords {
 
     /**
      * The first day as its button says it: the day, with the time it starts at where the reply was
-     * set elsewhere with one, else what no first day means.
+     * set elsewhere with one, on the person's clock ([use24Hour], docs/timestamps.md), else what no
+     * first day means.
      */
-    fun firstDay(ctx: Context, day: AutomaticReplyDay, locale: Locale): String =
-        dayWithTime(day, locale) { L10n.automatic_replies_from_time(ctx, it) } ?: L10n.automatic_replies_no_first_day(ctx)
+    fun firstDay(ctx: Context, day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean): String =
+        dayWithTime(day, locale, use24Hour) { L10n.automatic_replies_from_time(ctx, it) }
+            ?: L10n.automatic_replies_no_first_day(ctx)
 
     /** The last day as its button says it, as [firstDay] does. */
-    fun lastDay(ctx: Context, day: AutomaticReplyDay, locale: Locale): String =
-        dayWithTime(day, locale) { L10n.automatic_replies_until_time(ctx, it) } ?: L10n.automatic_replies_no_last_day(ctx)
+    fun lastDay(ctx: Context, day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean): String =
+        dayWithTime(day, locale, use24Hour) { L10n.automatic_replies_until_time(ctx, it) }
+            ?: L10n.automatic_replies_no_last_day(ctx)
 
-    private fun dayWithTime(day: AutomaticReplyDay, locale: Locale, time: (String) -> String): String? {
+    private fun dayWithTime(day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean, time: (String) -> String): String? {
         val date = day.date ?: return null
         val shown = dayText(date, locale)
-        return day.time?.let { "$shown ${time(it)}" } ?: shown
+        return day.time?.let { "$shown ${time(clock(it, use24Hour))}" } ?: shown
+    }
+
+    /** The core's `HH:MM` on the person's clock; as given where it is not one. */
+    private fun clock(time: String, use24Hour: Boolean): String {
+        val parts = time.split(':').mapNotNull { it.toIntOrNull() }
+        if (parts.size != 2) return time
+        return clockTime(parts[0] * 60 + parts[1], use24Hour)
     }
 
     /** What the account's rules came to, where the write did something to them. */

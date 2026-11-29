@@ -86,7 +86,7 @@ internal fun repliesPage(
 )
 
 private fun saved(serial: ULong, change: AutomaticRepliesChangeKind, rules: AutomaticReplyRulesEffect? = null) =
-    AutomaticRepliesOutcome(serial, change, AutomaticReplyResult.Saved(rules), transient = rules == null)
+    AutomaticRepliesOutcome(serial, REPLY_ADA.accountId, change, AutomaticReplyResult.Saved(rules), transient = rules == null)
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsAutomaticRepliesTest {
@@ -221,7 +221,7 @@ class SettingsAutomaticRepliesTest {
     @Test
     fun every_other_outcome_is_worded_on_the_page() {
         fun lasting(result: AutomaticReplyResult) = repliesPage(
-            outcome = AutomaticRepliesOutcome(4uL, AutomaticRepliesChangeKind.SAVE, result, transient = false),
+            outcome = AutomaticRepliesOutcome(4uL, REPLY_ADA.accountId, AutomaticRepliesChangeKind.SAVE, result, transient = false),
         )
         show(lasting(AutomaticReplyResult.Refused(AutomaticRepliesFailure.STORAGE_FULL)))
         compose.onNodeWithText(L10n.automatic_replies_outcome_not_saved(ctx)).assertExists()
@@ -237,10 +237,10 @@ class SettingsAutomaticRepliesTest {
     @Test
     fun each_new_lasting_outcome_is_announced_and_the_one_standing_at_opening_is_not() {
         val refused = AutomaticReplyResult.Refused(AutomaticRepliesFailure.UNREACHABLE)
-        show(repliesPage(outcome = AutomaticRepliesOutcome(5uL, AutomaticRepliesChangeKind.SAVE, refused, transient = false)))
+        show(repliesPage(outcome = AutomaticRepliesOutcome(5uL, REPLY_ADA.accountId, AutomaticRepliesChangeKind.SAVE, refused, transient = false)))
         val announcer = compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-announcer")
         announcer.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-        page = repliesPage(outcome = AutomaticRepliesOutcome(6uL, AutomaticRepliesChangeKind.SAVE, refused, transient = false))
+        page = repliesPage(outcome = AutomaticRepliesOutcome(6uL, REPLY_ADA.accountId, AutomaticRepliesChangeKind.SAVE, refused, transient = false))
         compose.waitForIdle()
         val words = listOf(L10n.automatic_replies_outcome_not_saved(ctx), L10n.automatic_replies_failure_unreachable(ctx))
         announcer.assert(hasContentDescription(words.joinToString("\n")))

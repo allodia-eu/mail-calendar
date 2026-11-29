@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -51,7 +54,11 @@ internal class FieldText(initial: String) {
 
     /** Follows the record's [text]. */
     fun follow(text: String) {
-        if (text == drawn) return
+        if (text == drawn) {
+            // The record and the field agree: nothing still on its way can be the core catching up.
+            if (text == value.text) sent.clear()
+            return
+        }
         drawn = text
         val seen = sent.indexOf(text)
         if (seen >= 0) {
@@ -125,12 +132,15 @@ internal fun ControlDayPicker(
 ) {
     val ctx = LocalContext.current
     var picking by remember { mutableStateOf(false) }
+    // A hold closes the picker, and it stays closed once the hold ends.
+    LaunchedEffect(control.enabled) { if (!control.enabled) picking = false }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         TextButton(
             onClick = { if (control.enabled) picking = true },
             enabled = looksEnabled(control),
-            modifier = Modifier.testTag(tag),
+            // Said with its title: the value alone does not say which day it is.
+            modifier = Modifier.semantics { contentDescription = "$title, $shown" }.testTag(tag),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_calendar_month),
@@ -140,7 +150,7 @@ internal fun ControlDayPicker(
             Text(shown)
         }
     }
-    if (!picking || !control.enabled) return
+    if (!picking) return
     val state = rememberDatePickerState(initialSelectedDateMillis = day?.let { dayMillis(it) })
     DatePickerDialog(
         onDismissRequest = { picking = false },

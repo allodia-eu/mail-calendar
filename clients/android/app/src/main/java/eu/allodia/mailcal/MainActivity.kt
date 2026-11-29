@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
 
     // Settings → Automatic replies as the core draws it, read on the AUTOMATIC_REPLIES and SETTINGS
     // signals and when the page opens (MainActivityAutomaticReplies.kt).
-    internal val automaticReplies = AutomaticRepliesState()
+    internal val automaticReplies = AutomaticRepliesHolder()
 
     // The outgoing-send hint, pulled on a SENDING surface change: SENDING while a send is in
     // flight, then the terminal SENT/FAILED which auto-clears back to IDLE after a moment.

@@ -27,6 +27,7 @@ import uniffi.mailcal_bindings.AutomaticReplyForm
 internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticRepliesUi) {
     val ctx = LocalContext.current
     val locale = catalogLocale(ctx)
+    val use24Hour = LocalUse24Hour.current
     val tag = AUTOMATIC_REPLIES_TAG
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -41,7 +42,7 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
                 ControlDayPicker(
                     title = L10n.automatic_replies_first_day(ctx),
                     day = day.date,
-                    shown = AutomaticRepliesWords.firstDay(ctx, day, locale),
+                    shown = AutomaticRepliesWords.firstDay(ctx, day, locale, use24Hour),
                     clear = L10n.automatic_replies_no_first_day(ctx),
                     control = day.control,
                     tag = "$tag-first-day",
@@ -51,7 +52,7 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
                 ControlDayPicker(
                     title = L10n.automatic_replies_last_day(ctx),
                     day = day.date,
-                    shown = AutomaticRepliesWords.lastDay(ctx, day, locale),
+                    shown = AutomaticRepliesWords.lastDay(ctx, day, locale, use24Hour),
                     clear = L10n.automatic_replies_no_last_day(ctx),
                     control = day.control,
                     tag = "$tag-last-day",

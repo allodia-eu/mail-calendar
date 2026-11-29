@@ -7,10 +7,17 @@ package eu.allodia.mailcal
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -54,13 +61,15 @@ class SettingsAutomaticRepliesFormTest {
     private val sent = mutableListOf<AutomaticRepliesIntent>()
     private var form by mutableStateOf(replyForm())
 
-    private fun show(shown: AutomaticReplyForm, heldLookAfterMs: Long? = null) {
+    private fun show(shown: AutomaticReplyForm, heldLookAfterMs: Long? = null, use24Hour: Boolean = true) {
         form = shown
         compose.setContent {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                AutomaticRepliesCategory(
-                    AutomaticRepliesUi(page = repliesPage(form = form), onIntent = { sent += it }, heldLookAfterMs = heldLookAfterMs),
-                )
+            CompositionLocalProvider(LocalUse24Hour provides use24Hour) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AutomaticRepliesCategory(
+                        AutomaticRepliesUi(page = repliesPage(form = form), onIntent = { sent += it }, heldLookAfterMs = heldLookAfterMs),
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -103,6 +112,8 @@ class SettingsAutomaticRepliesFormTest {
         val locale = catalogLocale(ctx)
         val first = "${dayText("2026-12-21", locale)} ${L10n.automatic_replies_from_time(ctx, "09:30")}"
         compose.onNodeWithTag("$tag-first-day").assertTextContains(first)
+        // The person who reads it hears what it is as well as what it holds.
+        compose.onNodeWithContentDescription("${L10n.automatic_replies_first_day(ctx)}, $first").assertExists()
         compose.onNodeWithTag("$tag-last-day").assertTextContains(dayText("2027-01-04", locale))
         compose.onNodeWithTag("$tag-subject").assertTextContains("Away")
         compose.onNodeWithText(L10n.automatic_replies_subject_hint(ctx)).assertExists()
@@ -113,6 +124,18 @@ class SettingsAutomaticRepliesFormTest {
     }
 
     @Test
+    fun a_day_s_time_follows_the_twelve_hour_setting() {
+        show(everything(), use24Hour = false)
+        val first = "${dayText("2026-12-21", catalogLocale(ctx))} ${L10n.automatic_replies_from_time(ctx, "9:30 AM")}"
+        compose.onNodeWithTag("$tag-first-day").assertTextContains(first)
+        val until = AutomaticReplyDay(date = "2027-01-04", time = "17:00", control = FREE)
+        assertEquals(
+            "${dayText("2027-01-04", Locale.UK)} ${L10n.automatic_replies_until_time(ctx, "5:00 PM")}",
+            AutomaticRepliesWords.lastDay(ctx, until, Locale.UK, use24Hour = false),
+        )
+    }
+
+    @Test
     fun a_day_left_empty_says_what_no_day_means() {
         show(replyForm())
         compose.onNodeWithTag("$tag-first-day").assertTextContains(L10n.automatic_replies_no_first_day(ctx))
@@ -120,7 +143,7 @@ class SettingsAutomaticRepliesFormTest {
         val until = AutomaticReplyDay(date = "2027-01-04", time = "17:00", control = FREE)
         assertEquals(
             "${dayText("2027-01-04", Locale.UK)} ${L10n.automatic_replies_until_time(ctx, "17:00")}",
-            AutomaticRepliesWords.lastDay(ctx, until, Locale.UK),
+            AutomaticRepliesWords.lastDay(ctx, until, Locale.UK, use24Hour = true),
         )
     }
 
@@ -168,6 +191,7 @@ class SettingsAutomaticRepliesFormTest {
         compose.onNodeWithTag("$tag-first-day-done").performClick()
         assertEquals("nothing picked sends nothing", emptyList<AutomaticRepliesIntent>(), sent)
         val picked = dayMillis("2026-12-21")
+        assertEquals("the picker counts a day from midnight UTC", 1_797_811_200_000L, picked)
         assertEquals("2026-12-21", pickedDay(picked, null))
         assertEquals("2026-12-21", pickedDay(picked, "2026-12-20"))
         assertNull(pickedDay(picked, "2026-12-21"))
@@ -206,6 +230,11 @@ class SettingsAutomaticRepliesFormTest {
         form = replyForm(message = "A")
         compose.waitForIdle()
         field.assertTextContains("AB")
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(2)))
+        assertEquals(
+            listOf<AutomaticReplyChange>(AutomaticReplyChange.SetMessage("A"), AutomaticReplyChange.SetMessage("AB")),
+            changes(),
+        )
         // Discard: the core moved the text somewhere the field never sent.
         form = replyForm(message = "Away until Monday.")
         compose.waitForIdle()
@@ -226,8 +255,10 @@ class SettingsAutomaticRepliesFormTest {
 
     @Test
     fun quick_work_holds_the_fields_without_greying_them_and_refuses_every_edit() {
+        show(everything(), heldLookAfterMs = HELD_LOOK_AFTER_MS)
         compose.mainClock.autoAdvance = false
-        show(saving(), heldLookAfterMs = HELD_LOOK_AFTER_MS)
+        form = saving()
+        Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
         for (field in listOf("switch", "first-day", "subject", "message", "discard")) {
@@ -247,5 +278,35 @@ class SettingsAutomaticRepliesFormTest {
         compose.onNodeWithTag("$tag-message").assertIsNotEnabled()
         compose.onNodeWithTag("$tag-switch").assertIsNotEnabled()
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun a_control_held_when_first_drawn_or_after_its_own_work_looks_held_at_once() {
+        compose.mainClock.autoAdvance = false
+        show(replyForm().copy(refusal = AutomaticReplyRefusal.NO_MESSAGE), heldLookAfterMs = HELD_LOOK_AFTER_MS)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("$tag-save").assertIsNotEnabled()
+        // Save written: it ends held, nothing left to save, and says so at once.
+        form = saving()
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        form = everything().copy(save = HELD, discard = null)
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("$tag-save").assertIsNotEnabled()
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun the_date_picker_closes_when_its_day_is_held_and_stays_closed() {
+        show(everything())
+        compose.onNodeWithTag("$tag-first-day").performClick()
+        compose.onNodeWithTag("$tag-first-day-done").assertExists()
+        form = saving()
+        compose.waitForIdle()
+        compose.onNodeWithTag("$tag-first-day-done").assertDoesNotExist()
+        form = everything()
+        compose.waitForIdle()
+        compose.onNodeWithTag("$tag-first-day-done").assertDoesNotExist()
     }
 }

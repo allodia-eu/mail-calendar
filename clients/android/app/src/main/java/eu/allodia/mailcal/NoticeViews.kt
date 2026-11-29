@@ -167,7 +167,12 @@ private fun NoticeBody(notice: Notice, handlers: NoticeHandlers) {
             }
         }
         if (notice.dismissible) {
-            IconButton(onClick = { handlers.onDismiss(notice) }, modifier = Modifier.size(36.dp)) {
+            // The core refuses a close while the notice's action runs (docs/notices.md rule 7).
+            IconButton(
+                onClick = { handlers.onDismiss(notice) },
+                enabled = !NoticeRules.held(notice),
+                modifier = Modifier.size(36.dp),
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = L10n.notices_dismiss(ctx),

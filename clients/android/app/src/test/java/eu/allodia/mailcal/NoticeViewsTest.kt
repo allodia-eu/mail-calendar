@@ -148,6 +148,15 @@ class NoticeViewsTest {
     }
 
     @Test
+    fun `Close is held while the notice's action runs`() {
+        val running = skipped.copy(running = true)
+        area(listOf(running))
+        compose.onNodeWithContentDescription(L10n.notices_dismiss(ctx)).assertIsNotEnabled().performClick()
+        assertEquals(emptyList<String>(), dismissed)
+        assertNull("the core refuses it meanwhile, so none is sent", NoticeRules.dismissal(running))
+    }
+
+    @Test
     fun `a standing notice has no Close and its action runs it`() {
         area(listOf(mailReauth))
 
