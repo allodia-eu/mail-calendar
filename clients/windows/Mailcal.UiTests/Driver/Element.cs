@@ -30,14 +30,15 @@ internal sealed record Element(
 }
 
 /// <summary>An element's state as a suite asserts on it. <see cref="Active"/> is a toggle's state
-/// and <see cref="Expanded"/> an expander's, each null where the element has none.</summary>
+/// and <see cref="Expanded"/> an expander's, each null where the element has none; <see cref="Level"/>
+/// is its depth in a nested list, from 1, and null outside one.</summary>
 internal sealed record ElementState(
     Element Element, string? Value, bool? Active, bool? Selected, bool Focused, string? Selection, bool? Expanded, string Help,
-    int? FontWeight)
+    int? FontWeight, int? Level)
 {
     internal static ElementState From(JsonObject e) => new(
         Element.From(e), (string?)e["value"], (bool?)e["active"], (bool?)e["selected"], (bool?)e["focused"] ?? false,
-        (string?)e["selection"], (bool?)e["expanded"], (string?)e["help"] ?? "", (int?)e["fontWeight"]);
+        (string?)e["selection"], (bool?)e["expanded"], (string?)e["help"] ?? "", (int?)e["fontWeight"], (int?)e["level"]);
 }
 
 /// <summary>One of the app's top-level windows.</summary>

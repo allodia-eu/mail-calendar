@@ -74,10 +74,9 @@ public sealed partial class MailboxModel
             RaiseReplyDraftChanged();
             return;
         }
-        // Settings → Writing style moved: its page, the learning flow, a reveal or a detail.
-        if (changed == Surface.WritingStyle)
+        // Settings → Writing style or Settings → Rules moved, and nothing else.
+        if (FollowPageSignal(changed))
         {
-            RaiseWritingStyleChanged();
             return;
         }
         // A change on an account's page started, waited or ended, or a server answered what the
@@ -259,6 +258,7 @@ public sealed partial class MailboxModel
             // Whether the assistant is offered, and so whether its surfaces are drawn at all.
             RaiseAiEndpointChanged();
             RaiseWritingStyleChanged();
+            RaiseRulesChanged();
         }
 
         // The derived mail count/name labels may have changed with the collections.

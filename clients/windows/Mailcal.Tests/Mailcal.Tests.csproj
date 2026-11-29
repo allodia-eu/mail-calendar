@@ -383,6 +383,13 @@
     <Compile Include="..\Mailcal\Services\AiWords.cs" Link="Services\AiWords.cs" />
     <Compile Include="..\Mailcal\Services\ReplyDraftWords.cs" Link="Services\ReplyDraftWords.cs" />
     <Compile Include="..\Mailcal\Services\WritingStyleRules.cs" Link="Services\WritingStyleRules.cs" />
+    <!-- Settings → Rules in words, and what the page decides about drawing the core's records:
+         whether work runs, a kind picker's order, a field following the record as it is typed,
+         where focus goes once the editor closes. WinUI-free and L10n-free; the words arrive as a
+         RulesCatalog. -->
+    <Compile Include="..\Mailcal\Services\RulesCatalog.cs" Link="Services\RulesCatalog.cs" />
+    <Compile Include="..\Mailcal\Services\RulesWords.cs" Link="Services\RulesWords.cs" />
+    <Compile Include="..\Mailcal\Services\RulesPageRules.cs" Link="Services\RulesPageRules.cs" />
     <!-- The debug-only harness send gate: which recipients count as outside test.local. Pure BCL. -->
     <Compile Include="..\Mailcal\Services\HarnessRecipientGate.cs" Link="Services\HarnessRecipientGate.cs" />
     <!-- How the subscription section words what the core decided: who is charging, what a write
