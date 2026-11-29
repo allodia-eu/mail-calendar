@@ -295,12 +295,12 @@ internal fun ComposerEditorView(
 }
 
 // Puts the caret in the message body and brings the soft keyboard up, so a reply opens ready to
-// type. Two separate things have to be true for that, which is why this is more than one call:
+// type; a body editor's window (BodyEditorWindow.kt) opens the same way. Two separate things have to be true for that, which is why this is more than one call:
 // the editor's contenteditable needs *DOM* focus (the editor bundle focuses it on load, but a
 // seeded quote replaces the body, so re-assert it), and the WebView needs Android *view* focus:
 // the DOM focus alone never raises the IME. showSoftInput is posted because it is a no-op until
 // the view is attached and actually holds focus.
-private fun WebView.focusEditorAndShowKeyboard() {
+internal fun WebView.focusEditorAndShowKeyboard() {
     isFocusableInTouchMode = true
     evaluateJavascript("window.focusComposerBody()", null)
     post {

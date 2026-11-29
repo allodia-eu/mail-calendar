@@ -120,8 +120,9 @@ internal fun <K> BodyEditorWindow(
             focused = true
             // Writing the body is the only thing this window is for, so the caret opens in it.
             // Asked for rather than assumed: the shared bundle focuses nothing of its own accord,
-            // because in the composer the caret belongs in To (docs/contacts.md §4).
-            view.evaluateJavascript("window.focusComposerBody()", null)
+            // because in the composer the caret belongs in To (docs/contacts.md §4). The WebView
+            // takes the window's focus too, or the keyboard stays down until the body is tapped.
+            view.focusEditorAndShowKeyboard()
         }
         // Queued after the seed, so it counts loading it and nothing the person typed.
         view.evaluateJavascript("window.composerRevision()") { seeded(seedKey, it?.toIntOrNull() ?: -1) }

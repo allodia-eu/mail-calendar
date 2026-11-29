@@ -1,7 +1,10 @@
 // A WebView shadow that keeps every script a page was asked to run, in order: the stock shadow
-// keeps only the last, which cannot show what came before what.
+// keeps only the last, which cannot show what came before what. It also counts the requests for
+// the window's focus and grants them: Robolectric gives no view inside a Compose dialog the focus
+// a device does.
 package eu.allodia.mailcal
 
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ValueCallback
@@ -15,11 +18,19 @@ import org.robolectric.shadows.ShadowWebView
 @Implements(WebView::class)
 class RecordingWebViewShadow : ShadowWebView() {
     val scripts = mutableListOf<String>()
+    var focusRequests = 0
+        private set
 
     @Implementation
     override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
         scripts += script
         super.evaluateJavascript(script, callback)
+    }
+
+    @Implementation
+    fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean {
+        focusRequests++
+        return true
     }
 }
 
