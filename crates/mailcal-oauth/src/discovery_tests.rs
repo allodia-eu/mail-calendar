@@ -348,3 +348,32 @@ fn a_host_that_merely_looks_like_loopback_is_not_loopback() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_server_that_could_not_be_reached_is_not_asked_again_at_the_oidc_location() {
+    // The OpenID Connect location is a fallback for a server that publishes only that document.
+    // Both are on one host, so a second request to a host that just failed costs a second wait.
+    use std::io::Read;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let (asked, paths) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok((mut stream, _)) = listener.accept() {
+            let mut request = [0_u8; 1024];
+            let read = stream.read(&mut request).unwrap_or(0);
+            let line = String::from_utf8_lossy(&request[..read]).into_owned();
+            let _ = asked.send(line.split(' ').nth(1).unwrap_or_default().to_owned());
+        }
+    });
+
+    let http = crate::discovery_client().unwrap();
+    let found = discover_auth_server(&http, &issuer).await;
+    assert!(
+        matches!(found, Err(DiscoveryError::Transport(_))),
+        "{found:?}"
+    );
+    let timeout = std::time::Duration::from_millis(200);
+    assert_eq!(paths.recv_timeout(timeout).unwrap(), AS_WELL_KNOWN);
+    assert!(paths.recv_timeout(timeout).is_err());
+}
