@@ -132,7 +132,7 @@ struct AccountSeparateServerForm: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
         .onDisappear {
             form.leave(model)

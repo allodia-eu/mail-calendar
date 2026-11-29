@@ -87,7 +87,11 @@ opens.
 9. **Moving** is offered where the account keeps rules in an order: the first rule cannot move up and
    the last cannot move down. **Delete** is offered on every rule the server lets change, and the
    client asks the person before it sends the intent, naming the rule where it has a name
-   (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`).
+   (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`). On
+   macOS and iOS/iPadOS a row is a list row (HIG, "Lists and tables"): pressing it opens the
+   editor where Edit is offered, its switch is at its end, and Edit, the moves and Delete are in
+   its menu beside the switch, which a secondary click or a long press on the row raises too; while
+   work the row started runs, its spinner takes the menu's place.
 10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
     active one. The app never switches a script on or off.
 11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are held

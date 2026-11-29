@@ -177,7 +177,7 @@ struct OnboardingAllodiaCard: View {
                 .buttonStyle(.borderedProminent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(L10n.setup_allodia_title())

@@ -66,16 +66,7 @@ struct AccountsSettingsView: View {
                 Text(L10n.settings_accounts_empty())
                     .foregroundStyle(.secondary)
             } else {
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(
-                            Array(model.accountsSnapshot.accounts.enumerated()), id: \.element.id
-                        ) { index, entry in
-                            if index > 0 { Divider() }
-                            row(entry)
-                        }
-                    }
-                }
+                SettingsList(model.accountsSnapshot.accounts, id: \.id) { row($0) }
             }
         }
     }
@@ -102,7 +93,6 @@ struct AccountsSettingsView: View {
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 8)
-            .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -177,7 +167,7 @@ struct SettingsGroup<Content: View>: View {
                 content().padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
     }
 }

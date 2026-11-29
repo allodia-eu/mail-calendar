@@ -70,17 +70,27 @@ struct SettingsMailRules: View {
         if page.state == .noAccounts {
             MailRulesNote(L10n.rules_no_accounts(), id: "rules-no-accounts")
         } else {
-            ControlPicker(
-                title: L10n.rules_account(),
-                labels: page.accounts.map(MailRulesWords.account),
-                selected: page.accounts.firstIndex { $0.accountId == page.selected } ?? -1,
-                control: page.picker
-            ) { index in
-                if page.accounts.indices.contains(index) {
-                    model.rules(.selectAccount(account: page.accounts[index].accountId))
+            HStack(alignment: .bottom, spacing: 12) {
+                ControlPicker(
+                    title: L10n.rules_account(),
+                    labels: page.accounts.map(MailRulesWords.account),
+                    selected: page.accounts.firstIndex { $0.accountId == page.selected } ?? -1,
+                    control: page.picker
+                ) { index in
+                    if page.accounts.indices.contains(index) {
+                        model.rules(.selectAccount(account: page.accounts[index].accountId))
+                    }
+                }
+                .accessibilityIdentifier("rules-account")
+                Spacer(minLength: 0)
+                // Beside the account it reads again, once its rules are listed.
+                if page.state == .listed {
+                    ControlButton(title: L10n.rules_refresh(), control: page.refresh) {
+                        model.rules(.refresh)
+                    }
+                    .buttonStyle(.bordered)
                 }
             }
-            .accessibilityIdentifier("rules-account")
             if let lasting = page.outcome, !lasting.transient {
                 MailRulesOutcomeText(outcome: lasting, id: "rules-outcome")
             }
@@ -129,30 +139,20 @@ struct SettingsMailRules: View {
         }
     }
 
-    /// The selected account's rules, in the server's order, with Refresh and New rule.
+    /// The selected account's rules, in the server's order, with New rule beneath them.
     @ViewBuilder
     private func list(_ page: RulesPage) -> some View {
         if page.inactive {
             MailRulesNote(L10n.rules_inactive(), id: "rules-inactive")
         }
-        HStack {
-            Spacer()
-            ControlButton(title: L10n.rules_refresh(), control: page.refresh) {
-                model.rules(.refresh)
+        if page.rules.isEmpty {
+            GroupBox {
+                MailRulesNote(L10n.rules_empty(), id: "rules-empty")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Card.inset)
             }
-            .buttonStyle(.borderless)
-        }
-        GroupBox {
-            VStack(alignment: .leading, spacing: 0) {
-                if page.rules.isEmpty {
-                    MailRulesNote(L10n.rules_empty(), id: "rules-empty")
-                }
-                ForEach(Array(page.rules.enumerated()), id: \.element.key) { index, rule in
-                    if index > 0 { Divider() }
-                    row(rule)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            SettingsList(page.rules, id: \.key) { row($0) }
         }
         if let add = page.add {
             ControlButton(title: L10n.rules_new(), systemImage: "plus", control: add) {
@@ -166,34 +166,57 @@ struct SettingsMailRules: View {
         }
     }
 
-    /// One rule: its name, whether it runs, what it does, what the server says of it, its controls.
+    /// One rule as a list row: what it is and does, which opens the editor where the rule offers
+    /// Edit; then its switch, and a menu with every control it offers, which a secondary click or
+    /// a long press raises too. While work the row started runs, its spinner takes the menu's
+    /// place: the row is held meanwhile (docs/mail-rules.md rule 11), and nothing beside it moves.
     private func row(_ rule: RuleRow) -> some View {
         let title = MailRulesWords.title(name: rule.name, summary: rule.summary)
-        // Beside the title, so switching a rule does not change the row's height.
-        let off = rule.enabled ? nil : L10n.rules_off()
-        return VStack(alignment: .leading, spacing: 4) {
+        let works = [rule.toggle, rule.moveUp, rule.moveDown, rule.delete].contains { $0?.running == true }
+        return HStack(spacing: 10) {
+            description(rule, title: title)
             if let toggle = rule.toggle {
-                ControlSwitchTitle(title: title, off: off, on: rule.enabled, control: toggle) { _ in
+                ControlRowSwitch(title: title, on: rule.enabled, control: toggle) { _ in
                     model.rules(.toggle(rule: rule.id))
                 }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title)
-                    if let off {
-                        Text(off).font(.caption).foregroundStyle(.secondary)
-                    }
+            }
+            ZStack {
+                if works {
+                    ProgressView().controlSize(.small)
+                } else {
+                    actions(rule)
                 }
-                .frame(minHeight: 28, alignment: .leading)
+            }
+            #if os(iOS)
+            // A 44-point target whose glyph ends where the row's text does on the other side.
+            .frame(width: 44)
+            .padding(.trailing, -11)
+            #else
+            .frame(width: 20)
+            #endif
+        }
+        .padding(.vertical, 6)
+        .contextMenu { actionItems(rule) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("rules-row")
+        .id(MailRulesFocus.row(rule.key))
+    }
+
+    /// The rule's title, "Off" beside it while it is switched off, what it does and what the server
+    /// says of it.
+    @ViewBuilder
+    private func description(_ rule: RuleRow, title: String) -> some View {
+        let text = VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                if !rule.enabled {
+                    Text(L10n.rules_off()).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let summary = rule.summary {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(MailRulesWords.summary(summary).enumerated()), id: \.offset) {
-                        Text($0.element)
-                    }
+                ForEach(Array(MailRulesWords.summary(summary).enumerated()), id: \.offset) {
+                    Text($0.element).font(.subheadline).foregroundStyle(.secondary)
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             }
             if rule.madeElsewhere { MailRulesNote(L10n.rules_made_elsewhere(), id: nil) }
             if rule.inError {
@@ -202,42 +225,69 @@ struct SettingsMailRules: View {
                     .foregroundStyle(.red)
             }
             if rule.readOnly { MailRulesNote(L10n.rules_read_only(), id: nil) }
-            controls(rule)
         }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("rules-row")
-        .id(MailRulesFocus.row(rule.key))
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .contentShape(Rectangle())
+        if let edit = rule.edit {
+            Button { if edit.enabled { model.rules(.edit(rule: rule.id)) } } label: { text }
+                .buttonStyle(.plain)
+                .heldLook(edit)
+                .help(L10n.rules_edit())
+                .accessibilityHint(L10n.rules_edit())
+                .focused($focus, equals: .row(rule.key))
+                .accessibilityFocused($spoken, equals: .row(rule.key))
+        } else {
+            text.accessibilityElement(children: .combine)
+        }
     }
 
-    /// The row's controls, each only where the record offers it.
+    /// The row's menu, held while nothing in it can be used.
     @ViewBuilder
-    private func controls(_ rule: RuleRow) -> some View {
-        if [rule.edit, rule.moveUp, rule.moveDown, rule.delete].contains(where: { $0 != nil }) {
-            HStack(spacing: 4) {
-                if let edit = rule.edit {
-                    MailRuleIconButton(title: L10n.rules_edit(), systemImage: "pencil", control: edit) {
-                        model.rules(.edit(rule: rule.id))
-                    }
-                    .focused($focus, equals: .row(rule.key))
-                    .accessibilityFocused($spoken, equals: .row(rule.key))
-                }
-                if let up = rule.moveUp {
-                    MailRuleIconButton(title: L10n.rules_move_up(), systemImage: "arrow.up", control: up) {
-                        model.rules(.moveUp(rule: rule.id))
-                    }
-                }
-                if let down = rule.moveDown {
-                    MailRuleIconButton(title: L10n.rules_move_down(), systemImage: "arrow.down", control: down) {
-                        model.rules(.moveDown(rule: rule.id))
-                    }
-                }
-                Spacer(minLength: 0)
-                if let delete = rule.delete {
-                    MailRuleIconButton(
-                        title: L10n.rules_delete(), systemImage: "trash", role: .destructive, control: delete
-                    ) { deleting = rule }
-                }
+    private func actions(_ rule: RuleRow) -> some View {
+        let offered = [rule.edit, rule.moveUp, rule.moveDown, rule.delete].compactMap { $0 }
+        if !offered.isEmpty {
+            ControlMenu(control: ControlState(enabled: offered.contains(where: \.enabled), running: false)) {
+                actionItems(rule)
+            } label: {
+                Label(L10n.a11y_more_actions(), systemImage: "ellipsis.circle")
+                    .labelStyle(.iconOnly)
+                    #if os(iOS)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    #endif
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(L10n.a11y_more_actions())
+            .accessibilityIdentifier("rules-row-actions")
+        }
+    }
+
+    /// Every control the record offers on the rule, each only where it is offered.
+    @ViewBuilder
+    private func actionItems(_ rule: RuleRow) -> some View {
+        if let edit = rule.edit {
+            ControlButton(title: L10n.rules_edit(), systemImage: "pencil", control: edit) {
+                model.rules(.edit(rule: rule.id))
+            }
+        }
+        if let up = rule.moveUp {
+            ControlButton(title: L10n.rules_move_up(), systemImage: "arrow.up", control: up) {
+                model.rules(.moveUp(rule: rule.id))
+            }
+        }
+        if let down = rule.moveDown {
+            ControlButton(title: L10n.rules_move_down(), systemImage: "arrow.down", control: down) {
+                model.rules(.moveDown(rule: rule.id))
+            }
+        }
+        if let delete = rule.delete {
+            Divider()
+            ControlButton(title: L10n.rules_delete(), systemImage: "trash", role: .destructive, control: delete) {
+                deleting = rule
             }
         }
     }

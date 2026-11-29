@@ -37,7 +37,7 @@ struct AccountPageView: View {
                     GroupBox {
                         NoticeEntry(model: model, notice: notice, onAccountPage: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(6)
+                            .padding(Card.inset)
                     }
                 }
                 // What setup opened this page to say: a use the provider's sign-in withheld.
@@ -51,7 +51,7 @@ struct AccountPageView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(6)
+                        .padding(Card.inset)
                     }
                 }
             }
@@ -62,7 +62,7 @@ struct AccountPageView: View {
                 GroupBox {
                     AccountSharingControl(model: model, accountId: entry.id, sharing: sharing)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(6)
+                        .padding(Card.inset)
                 }
             }
             if let name = page.senderName {

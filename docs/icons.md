@@ -271,6 +271,7 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Edit a mail rule | `pencil` | `ic_edit` | — | — |
 | Move a mail rule up / down | `arrow.up` / `arrow.down` | `ic_arrow_upward` / `ic_arrow_downward` | — | `go-up-symbolic` / `go-down-symbolic` |
 | Delete a mail rule | `trash` | `ic_delete` | — | `user-trash-symbolic` |
+| A mail rule's menu (Edit, the moves, Delete) | `ellipsis.circle` | — | — | — |
 | Remove a condition, exception, value, address or action in the rule editor | `minus.circle` | `ic_close` | — | `list-remove-symbolic` |
 | The rule editor's sections: When, Except when, Then | `envelope` / `nosign` / `arrow.forward` | `ic_mail` / `ic_block` / `ic_arrow_forward` | — | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
 | A rule action that deletes mail for good | `exclamationmark.triangle` | `ic_warning` | — | — |

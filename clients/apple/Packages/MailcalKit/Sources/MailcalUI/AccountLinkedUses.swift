@@ -60,7 +60,7 @@ struct AccountLinkedFromSection: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
         .confirmAlert(
             $asking, action: L10n.settings_account_stop_linking(),

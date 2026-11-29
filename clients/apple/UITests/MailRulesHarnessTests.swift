@@ -103,13 +103,9 @@ final class MailRulesHarnessTests: XCTestCase {
 
     private func delete(_ name: String, in app: App) throws {
         try press("Delete", on: name, in: app)
-        // The question names the rule; its own Delete is the one outside every row.
+        // The question names the rule, and its Delete is the only one on screen: the menu has closed.
         try app.wait(.textLike("Delete the rule “\(name)”?"), "Delete did not ask first")
-        let inRows = Set(try app.query(.id("rules-row")).flatMap { row in
-            try app.query(.button("Delete").under(row)).map(\.h)
-        })
-        let answer = try app.query(.button("Delete")).first { !inRows.contains($0.h) }
-        try app.activate(try XCTUnwrap(answer, "the question has no Delete"))
+        try app.press(.button("Delete"), "the question has no Delete")
         try app.waitGone(switchOf(name), timeout: 30, "\(name) is still listed after Delete")
     }
 
@@ -131,8 +127,24 @@ final class MailRulesHarnessTests: XCTestCase {
         try app.wait(.id("rules-row").has(switchOf(name)), "\(name) has no row")
     }
 
+    /// Presses `button` in the row's menu, where the row keeps every control but its switch. A row
+    /// that opens the editor is named Edit too, as its hint, so the item is the one outside the rows.
     private func press(_ button: String, on name: String, in app: App) throws {
-        try app.press(.button(button).under(try row(name, in: app)).enabled(true), "\(name) has no \(button)")
+        let menu = try app.wait(.id("rules-row-actions").under(try row(name, in: app)).enabled(true),
+                                "\(name) has no menu")
+        try app.activate(menu)
+        XCTAssertTrue(
+            try HarnessApp.wait(until: {
+                let inRows = Set(try app.query(.id("rules-row")).flatMap { row in
+                    try app.query(.button(button).under(row)).map(\.h)
+                })
+                guard let item = try app.query(.button(button).enabled(true)).first(where: {
+                    !inRows.contains($0.h)
+                }) else { return false }
+                try app.activate(item)
+                return true
+            }),
+            "\(name)'s menu has no \(button)")
     }
 
     private func top(_ name: String, _ app: App) throws -> CGFloat {

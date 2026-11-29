@@ -60,7 +60,7 @@ struct AllodiaSubscriptionSettings: View {
                         if let note { caption(note) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(6)
+                    .padding(Card.inset)
                 }
             }
         }

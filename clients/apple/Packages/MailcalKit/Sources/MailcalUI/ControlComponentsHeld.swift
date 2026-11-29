@@ -1,4 +1,4 @@
-// The controls' held look (docs/waiting.md rule 8) and the switch that heads a row standing for one
+// The controls' held look (docs/waiting.md rule 8) and the switch at the end of a row standing for one
 // thing (a mail rule), beside ControlComponents.swift and part of the same set: every control a
 // page draws from a ControlState goes through them.
 
@@ -103,36 +103,25 @@ extension View {
     }
 }
 
-/// A switch heading a row that stands for one thing (a mail rule): its title, `off` beside the
-/// title where it is off so the row keeps its height, and the switch at the end. It shows the
-/// position being written at once, its spinner in a place kept for it so nothing beside it moves.
-struct ControlSwitchTitle: View {
+/// The switch at the end of a row that stands for one thing (a mail rule), named by `title` for
+/// assistive technology; the row draws the title. Mini on macOS, where a row in a grouped list keeps
+/// the height of the controls beside it (HIG, "Toggles").
+struct ControlRowSwitch: View {
     let title: String
-    let off: String?
     let on: Bool
     let control: ControlState
     let change: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).fixedSize(horizontal: false, vertical: true)
-                if let off {
-                    Text(off).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityHidden(true)
-            Spacer(minLength: 8)
-            ZStack {
-                if control.running { ProgressView().controlSize(.small) }
-            }
-            .frame(width: 18)
-            Toggle(title, isOn: Binding(get: { on }, set: { if control.enabled { change($0) } }))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .accessibilityLabel(title)
-                .heldLook(control)
-        }
-        .frame(minHeight: 44)
+        Toggle(title, isOn: Binding(get: { on }, set: { if control.enabled { change($0) } }))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            // An iOS switch takes the row's spare width even with its label hidden.
+            .fixedSize()
+            #if os(macOS)
+            .controlSize(.mini)
+            #endif
+            .accessibilityLabel(title)
+            .heldLook(control)
     }
 }
