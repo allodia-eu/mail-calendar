@@ -10,7 +10,6 @@ import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.Notice
 import uniffi.mailcal_bindings.NoticeAction
-import uniffi.mailcal_bindings.NoticeIntent
 
 /** The notices in force and what the activity derived from them. */
 internal class NoticesState {
@@ -51,7 +50,7 @@ internal fun MainActivity.noticeHandlers() = NoticeHandlers(
 
 /** Closes a notice the core offered to close. */
 internal fun MainActivity.dismissNotice(notice: Notice) {
-    if (notice.dismissible) app?.dispatch(Intent.Notices(NoticeIntent.Dismiss(notice.id)))
+    NoticeRules.dismissal(notice)?.let { app?.dispatch(Intent.Notices(it)) }
 }
 
 /**

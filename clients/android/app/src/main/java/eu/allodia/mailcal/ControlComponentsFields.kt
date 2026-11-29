@@ -1,12 +1,37 @@
-// The fields of a form the core holds, beside ControlComponents.kt and part of the same set: the
-// text a field shows while edits it sent are on their way to the core.
+// The fields of a form the core holds, beside ControlComponents.kt and part of the same set: a text
+// field that sends each edit as it is made, and a day picker. Each is held while its ControlState
+// is, keeping its usual look until the held look is due (docs/waiting.md rule 8), and draws no
+// spinner: the spinner is the form's button's.
 package eu.allodia.mailcal
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import uniffi.mailcal_bindings.ControlState
 
 /**
  * One field's text as typed, following the core's record.
@@ -46,3 +71,106 @@ internal class FieldText(initial: String) {
         return changed
     }
 }
+
+/**
+ * A text field whose every edit is sent as it is made ([onChange]), following the record's [text]
+ * as [FieldText] does. Held while [control] is: it takes no typing then, and keeps its usual look
+ * until the held look is due. More than one line makes room for a paragraph, Return starting a new
+ * line. [supporting] is said beneath it, as an error where [isError].
+ */
+@Composable
+internal fun ControlLiveTextField(
+    text: String,
+    label: String,
+    control: ControlState,
+    tag: String,
+    minLines: Int = 1,
+    supporting: String? = null,
+    isError: Boolean = false,
+    onChange: (String) -> Unit,
+) {
+    val field = remember { FieldText(text) }
+    field.follow(text)
+    OutlinedTextField(
+        value = field.value,
+        onValueChange = { if (control.enabled && field.type(it)) onChange(it.text) },
+        enabled = looksEnabled(control),
+        readOnly = !control.enabled,
+        singleLine = minLines == 1,
+        minLines = minLines,
+        label = { Text(label) },
+        isError = isError,
+        supportingText = supporting?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(imeAction = if (minLines == 1) ImeAction.Next else ImeAction.Default),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+}
+
+/**
+ * A day under its [title], drawn as [shown] says it (the day with any time, or what no day means),
+ * which opens the date picker on [day]. Done sends the day picked, `YYYY-MM-DD`, where it differs
+ * from [day]; [clear], where given while a day is set, sends none. Held while [control] is: the
+ * picker does not open then.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ControlDayPicker(
+    title: String,
+    day: String?,
+    shown: String,
+    clear: String?,
+    control: ControlState,
+    tag: String,
+    onPick: (String?) -> Unit,
+) {
+    val ctx = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        TextButton(
+            onClick = { if (control.enabled) picking = true },
+            enabled = looksEnabled(control),
+            modifier = Modifier.testTag(tag),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_calendar_month),
+                contentDescription = null,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Text(shown)
+        }
+    }
+    if (!picking || !control.enabled) return
+    val state = rememberDatePickerState(initialSelectedDateMillis = day?.let { dayMillis(it) })
+    DatePickerDialog(
+        onDismissRequest = { picking = false },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    picking = false
+                    pickedDay(state.selectedDateMillis, day)?.let { onPick(it) }
+                },
+                modifier = Modifier.testTag("$tag-done"),
+            ) { Text(L10n.action_done(ctx)) }
+        },
+        dismissButton = {
+            Row {
+                if (clear != null && day != null) {
+                    TextButton(
+                        onClick = {
+                            picking = false
+                            onPick(null)
+                        },
+                        modifier = Modifier.testTag("$tag-clear"),
+                    ) { Text(clear) }
+                }
+                TextButton(onClick = { picking = false }, modifier = Modifier.testTag("$tag-cancel")) {
+                    Text(L10n.action_cancel(ctx))
+                }
+            }
+        },
+    ) { DatePicker(state = state, modifier = Modifier.testTag("$tag-picker")) }
+}
+
+/** The day to send for what the picker holds ([millis]), or null where it holds none or [day] itself. */
+internal fun pickedDay(millis: Long?, day: String?): String? = millis?.let { millisDay(it) }?.takeIf { it != day }

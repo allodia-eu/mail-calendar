@@ -172,9 +172,9 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
-| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
-| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
+| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
 | The notice with Turn off, closed until the reply changes (rules 14 to 16) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 The notice is drawn by every client's notice components ([`notices.md`](notices.md)); each maps

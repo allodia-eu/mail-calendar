@@ -16,12 +16,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.mailcal_bindings.AutomaticRepliesIntent
+import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.Notice
 import uniffi.mailcal_bindings.NoticeAction
+import uniffi.mailcal_bindings.NoticeIntent
 import uniffi.mailcal_bindings.NoticeKind
 import uniffi.mailcal_bindings.NoticeScreens
 import uniffi.mailcal_bindings.NoticeSeverity
@@ -112,6 +116,35 @@ class NoticeViewsTest {
         area(listOf(calendarReauth), NoticeScreens.CONTACTS)
 
         compose.onAllNodesWithText(words(calendarReauth.title)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an automatic reply's notice closes through the core and Turn off sends its account's intent`() {
+        val replying = mailReauth.copy(
+            id = "replying",
+            kind = NoticeKind.AutomaticRepliesOn,
+            title = NoticeText("notice_automatic_replies_on", ada),
+            severity = NoticeSeverity.INFORMATIONAL,
+            mark = NoticeText("notice_mark_automatic_replies_on", emptyMap()),
+            action = NoticeAction.TURN_OFF_AUTOMATIC_REPLIES,
+            actionLabel = NoticeText("notice_action_turn_off_automatic_replies", emptyMap()),
+            dismissible = true,
+        )
+        val actions = mutableListOf<NoticeAction>()
+        val handlers = NoticeHandlers(onRun = { _, action -> actions.add(action) }, onDismiss = { dismissed.add(it.id) })
+        compose.setContent { NoticeArea(listOf(replying), NoticeScreens.MAIL, handlers) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(L10n.notice_action_turn_off_automatic_replies(ctx)).performClick()
+        assertEquals(listOf(NoticeAction.TURN_OFF_AUTOMATIC_REPLIES), actions)
+        assertEquals(
+            Intent.AutomaticReplies(AutomaticRepliesIntent.TurnOff("acct-a")),
+            NoticeRules.answer(replying, actions.single()) { _, summary -> summary },
+        )
+        compose.onNodeWithContentDescription(L10n.notices_dismiss(ctx)).performClick()
+        assertEquals(listOf("replying"), dismissed)
+        assertEquals(NoticeIntent.Dismiss("replying"), NoticeRules.dismissal(replying))
+        assertNull("a notice the core offers no close for sends none", NoticeRules.dismissal(mailReauth))
     }
 
     @Test

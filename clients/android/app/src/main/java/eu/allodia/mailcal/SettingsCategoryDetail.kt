@@ -89,6 +89,7 @@ internal fun CategoryDetail(
     writingStyle: WritingStyleUi? = null,
     aiEndpoint: AiEndpointUi? = null,
     rules: RulesUi = RulesUi(page = null, editor = null, onIntent = {}),
+    automaticReplies: AutomaticRepliesUi = AutomaticRepliesUi(page = null, onIntent = {}),
     // Another category, for a remedy that opens one: Writing style's way to the own endpoint.
     onOpenCategory: (SettingsCategory) -> Unit = {},
 ) {
@@ -231,6 +232,9 @@ internal fun CategoryDetail(
 
         // Rules: the selected account's server-side rules and the editor over them (SettingsRules.kt).
         SettingsCategory.RULES -> RulesCategory(rules)
+
+        // Automatic replies: the selected account's reply and its form (SettingsAutomaticReplies.kt).
+        SettingsCategory.AUTOMATIC_REPLIES -> AutomaticRepliesCategory(automaticReplies)
 
         // Notifications, the core's new-mail switch + the battery-exemption card
         // (SettingsNotifications.kt).
