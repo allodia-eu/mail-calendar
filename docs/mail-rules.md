@@ -81,14 +81,17 @@ opens.
    says so on its row.
 8. **The switch** is offered where the account stores a rule that does not run and would keep this
    one whole switched the other way; never on a rule kept as the server's text, whose text runs it.
+   While a rule's switch is written or waits to be, the row shows the position being written
+   (`enabled`), its `toggle` running; a write that fails leaves it where the server has it, and the
+   outcome says why.
 9. **Moving** is offered where the account keeps rules in an order: the first rule cannot move up and
    the last cannot move down. **Delete** is offered on every rule the server lets change, and the
    client asks the person before it sends the intent, naming the rule where it has a name
    (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`).
 10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
     active one. The app never switches a script on or off.
-11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are
-    held while a change is written or waits, while the shown account's rules are read or wait to be
+11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are held
+    while a change is written or waits, while the shown account's rules are read or wait to be
     (whose Refresh runs: a read of them, the survey when the page opens, which ends by reading them,
     or a recheck of the shown account), and while the editor is open; asking or reading other
     accounts holds nothing on the page. The account picker is held while a change is written or
@@ -97,7 +100,9 @@ opens.
     while the save runs, it runs until the save ends and the editor then closes, so a window closed
     meanwhile leaves no editor to land in later. The control that started a change runs
     (`docs/waiting.md` rule 2). The page's `held` and `picker_held` and the core's acceptance of an
-    intent are one answer, so an intent a held control would send does nothing.
+    intent are one answer, so an intent a held control would send does nothing. A held control is
+    drawn held only once the work has run longer than `held_look_after_ms()` (`docs/waiting.md` rule
+    8), so a switch written in a moment greys nothing.
 
 ## The editor
 
@@ -191,9 +196,11 @@ opens.
     (below), never written over.
 21. **What a change comes to** is said in one place: a save's on its editor while the editor stays
     open, until its next save starts; everything else, a save that closed its editor included, on
-    the page until the next change starts. An outcome said in the editor is never the page's too,
-    so a client never says it twice, and an editor closed by a Cancel pressed during its save
-    hands its outcome to the page:
+    the page until the next one is known: a change starting leaves the last outcome where it is, so
+    nothing below it moves. An outcome that confirms (written, every rule kept whole) is
+    `transient`, shown as a toast or snackbar that takes no room; every other one stays in its
+    place. An outcome said in the editor is never the page's too, so a client never says it twice,
+    and an editor closed by a Cancel pressed during its save hands its outcome to the page:
     - **Saved**: written and read again. The editor closes, unless the account did not keep its rule,
       when it stays open on the rules this write left, its rule found there as it was or, where
       the write left it out, made anew, so the next Save does not meet its own write as a change

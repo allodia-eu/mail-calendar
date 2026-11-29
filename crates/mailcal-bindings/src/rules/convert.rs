@@ -391,6 +391,7 @@ impl From<vm::RulesOutcome> for RulesOutcome {
         Self {
             serial: outcome.serial,
             change: outcome.change.into(),
+            transient: outcome.transient,
             result: match outcome.result {
                 vm::RulesResult::Saved { not_kept } => RulesResult::Saved {
                     not_kept: not_kept

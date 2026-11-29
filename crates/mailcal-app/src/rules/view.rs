@@ -106,7 +106,9 @@ impl<P: Provider> App<P> {
                 Some(Listing::Failed(failure)) => RulesListState::Failed(*failure),
                 Some(Listing::Listed(_)) => RulesListState::Listed,
             },
-            rules: listed.map(rows).unwrap_or_default(),
+            rules: listed
+                .map(|listed| switched(&state, listed, rows(listed)))
+                .unwrap_or_default(),
             inactive: listed
                 .is_some_and(|listed| listed.set.activation == RulesActivation::Inactive),
             can_add: listed.is_some_and(|listed| !listed.offers.actions.is_empty()),
@@ -319,6 +321,24 @@ fn condition_row(
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,
     }
+}
+
+/// `rows` with the switch of a rule whose toggle is written or waits drawn in the position being
+/// written; once the write ends, the rules read again say where it is.
+fn switched(state: &RulesState, listed: &Listed, mut rows: Vec<RuleRowView>) -> Vec<RuleRowView> {
+    for job in state.work() {
+        if let Job::Write {
+            listing,
+            change: Change::Toggle(index),
+            ..
+        } = job
+            && *listing == listed.serial
+            && let Some(row) = rows.get_mut(*index)
+        {
+            row.enabled = !listed.set.rules[*index].enabled;
+        }
+    }
+    rows
 }
 
 /// Each rule of `listed` as its row.

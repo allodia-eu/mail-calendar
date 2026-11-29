@@ -239,7 +239,7 @@ pub use error::MailcalError;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
-pub use launch::{launch_status_after_ms, stored_account_is_readable};
+pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_readable};
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
 pub use mailto::{MailtoPrefill, parse_mailto_uri};

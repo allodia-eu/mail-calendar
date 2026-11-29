@@ -147,6 +147,17 @@ pub struct RulesOutcome {
     pub change: RulesChangeKind,
     /// What it came to.
     pub result: RulesResult,
+    /// Whether it is a confirmation that needs no reading (written, every rule kept whole), which
+    /// a client shows as a toast that takes no room; otherwise it stays on the page.
+    pub transient: bool,
+}
+
+impl RulesOutcome {
+    /// Whether `result` is a confirmation, shown briefly, rather than something to read.
+    #[must_use]
+    pub fn is_transient(result: &RulesResult) -> bool {
+        matches!(result, RulesResult::Saved { not_kept } if not_kept.is_empty())
+    }
 }
 
 /// What runs on the page: one piece of work at a time.

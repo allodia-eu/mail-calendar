@@ -1,4 +1,5 @@
-//! What a host shows while the core it asked for is still opening.
+//! What a host shows while work it asked for runs: the core still opening, and work that holds a
+//! control.
 
 /// How long, in milliseconds, a host lets [`crate::MailcalApp::new_accounts`] run before its launch
 /// view says the mailbox is being opened (`docs/boot-sequence.md`). Until then the window is a
@@ -9,6 +10,17 @@
 #[must_use]
 pub fn launch_status_after_ms() -> u32 {
     2000
+}
+
+/// How long, in milliseconds, work may run before a control it holds is drawn held
+/// (`docs/waiting.md` rule 8). A held control is refused at once, but looks as it did until then,
+/// so work that ends sooner (a switch written, a list read) draws nothing disabled; the control
+/// that was pressed shows that it runs at once. The same threshold as the reading view's loading
+/// indicator.
+#[uniffi::export]
+#[must_use]
+pub fn held_look_after_ms() -> u32 {
+    u32::try_from(mailcal_app::QUICK_WORK.as_millis()).unwrap_or(u32::MAX)
 }
 
 /// Whether boot can read a stored account `config`: the same parse and id derivation

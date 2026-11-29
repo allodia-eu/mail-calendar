@@ -210,7 +210,8 @@ pub struct RuleRow {
     /// What it does; `None` for a rule kept only as the server's own text, which the client
     /// says was made elsewhere.
     pub summary: Option<RuleSummary>,
-    /// Whether it runs; a rule switched off is drawn so.
+    /// Whether it runs; a rule switched off is drawn so. While its `toggle` runs, the position
+    /// being written; if the write fails, the server's again, and the outcome says why.
     pub enabled: bool,
     /// The server marks it in error: it may not run as written.
     pub in_error: bool,
@@ -369,6 +370,11 @@ pub struct RulesOutcome {
     pub serial: u64,
     pub change: RulesChangeKind,
     pub result: RulesResult,
+    /// A confirmation that needs no reading: written, and every rule kept whole. A client shows
+    /// it as a toast or snackbar that takes no layout space. Every other outcome (refused,
+    /// changed elsewhere, may have saved, account gone, saved with a rule not kept whole) stays
+    /// in its place on the page or the editor until the next outcome is known.
+    pub transient: bool,
 }
 
 /// Settings → Rules (pulled after `Surface::Rules` and `Surface::Settings`). Read from memory, so
@@ -396,7 +402,8 @@ pub struct RulesPage {
     pub refresh: ControlState,
     /// Offered beside a failed read where Try again cannot help.
     pub remedy: Option<RulesRemedy>,
-    /// What the last change came to, until the next one starts.
+    /// What the last change came to, until the next one's is known: a change starting leaves it
+    /// in place, so nothing below it moves. Drawn as a toast where it is `transient`.
     pub outcome: Option<RulesOutcome>,
     /// The editor is open (`MailcalApp::rule_editor`): a client draws it in place of the page.
     pub editor_open: bool,

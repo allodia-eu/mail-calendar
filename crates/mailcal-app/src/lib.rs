@@ -161,6 +161,7 @@ pub use protocol::{
 pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;
 pub use reader::ReaderId;
+pub use reading::QUICK_WORK;
 pub use recipients::RecipientMatch;
 pub use reference::{EventRef, FolderRef, MessageRef, QueuedRef, RowRef, ThreadRef};
 use row_cache::CachedRows;

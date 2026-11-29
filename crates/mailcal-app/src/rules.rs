@@ -249,6 +249,7 @@ impl RulesState {
         let outcome = RulesOutcome {
             serial: self.outcome_serial,
             change,
+            transient: RulesOutcome::is_transient(&result),
             result,
         };
         if change == RulesChangeKind::Save {

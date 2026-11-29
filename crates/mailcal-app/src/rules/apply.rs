@@ -157,7 +157,6 @@ impl<P: Provider> App<P> {
                             listing: editor.base.serial,
                             change: Change::Save,
                         };
-                        state.outcome = None;
                         state.queue(job)
                     }
                     // Save held on a refused rule shows every refusal, typed in or not, so the
@@ -200,14 +199,11 @@ fn write(
     };
     let listing = listed.serial;
     match change(view::controls(listed, index), index) {
-        Some(change) => {
-            state.outcome = None;
-            state.queue(Job::Write {
-                account,
-                listing,
-                change,
-            })
-        }
+        Some(change) => state.queue(Job::Write {
+            account,
+            listing,
+            change,
+        }),
         None => false,
     }
 }

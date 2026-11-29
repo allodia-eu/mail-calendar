@@ -306,7 +306,7 @@ pub struct RuleRowView {
     pub name: Option<String>,
     /// What it does; `None` for a rule kept only as the server's own text.
     pub summary: Option<RuleSummary>,
-    /// Whether it runs.
+    /// Whether it runs: while its switch is written or waits, the position being written.
     pub enabled: bool,
     /// Whether the server marks it in error.
     pub in_error: bool,
@@ -355,7 +355,7 @@ pub struct RulesView {
     pub held: bool,
     /// Whether the account picker is held: a change is written or waits, or the editor is open.
     pub picker_held: bool,
-    /// What the last change came to, until the next starts.
+    /// What the last change came to, until the next one's is known.
     pub outcome: Option<RulesOutcome>,
     /// Whether the editor is open.
     pub editor_open: bool,

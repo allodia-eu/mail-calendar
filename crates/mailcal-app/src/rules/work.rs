@@ -51,8 +51,8 @@ impl<P: Provider> App<P> {
                     break;
                 };
                 if let Job::Write { change, .. } = &job {
-                    // What the last change came to holds until the next starts.
-                    state.outcome = None;
+                    // The page's last outcome holds until the next is known, so nothing below it
+                    // moves while a change runs; an editor's until its next save starts.
                     if *change == super::Change::Save
                         && let Some(editor) = state.editor.as_mut()
                     {

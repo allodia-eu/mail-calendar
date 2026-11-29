@@ -38,6 +38,8 @@ mod races;
 mod refind;
 #[path = "tests_review.rs"]
 mod review;
+#[path = "tests_switch.rs"]
+mod switch;
 
 /// Where a rule was read from: the fake numbers each version of its script from 1.
 #[expect(
