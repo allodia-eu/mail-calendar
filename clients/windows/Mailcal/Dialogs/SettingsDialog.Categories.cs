@@ -63,6 +63,8 @@ public sealed partial class SettingsDialog
             "advanced" => RefreshAdvanced,
             // The new-mail switch follows the core's choice.
             "notifications" => RefreshNotifications,
+            // A browser sign-in started from the page's Sign in again: its waiting line and Cancel.
+            RulesTag => FollowRules,
             _ => null,
         };
         follow?.Invoke();

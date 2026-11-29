@@ -39,9 +39,11 @@ public sealed partial class SettingsDialog
 
     private DispatcherQueueTimer? _passingTimer;
 
-    // The page's container while Rules is shown, and what it was last drawn from.
+    // The page's container while Rules is shown, and what it was last drawn from: the page, and
+    // the browser sign-in its Sign in again started.
     private StackPanel? _rulesBody;
     private RulesPage? _rulesDrawn;
+    private BrowserSignIn? _rulesBrowserDrawn;
 
     // Whether the core has been told the page is open since it was last left.
     private bool _rulesOpened;
@@ -54,7 +56,8 @@ public sealed partial class SettingsDialog
     // The control owed the focus once it can take it, by automation id.
     private string? _rulesOwedFocus;
 
-    // The rule whose deletion is being asked about inline, by its id.
+    // The rule whose deletion is being asked about inline, by its key: its id changes with each
+    // listing, and a read again must not close the question.
     private string? _rulesDeleting;
 
     // A redraw waits while one of the page's lists is open.
@@ -194,7 +197,8 @@ public sealed partial class SettingsDialog
             _rulesOwedFocus = focus is { Length: > 0 } key ? RuleControlId(key, "Edit") : "RulesNew";
         }
         SayRulesOutcome(page);
-        if (_rulesDrawn is not null && RulesPageRules.Same(page, _rulesDrawn))
+        if (_rulesDrawn is not null && RulesPageRules.Same(page, _rulesDrawn)
+            && RulesPageRules.Same(RulesBrowser(page), _rulesBrowserDrawn))
         {
             return;
         }
@@ -228,6 +232,10 @@ public sealed partial class SettingsDialog
 
     private static RulesWords RulesWordsNow() => new(RulesCatalog.App());
 
+    /// <summary>The browser sign-in out for the account shown, while the page offers Sign in again.</summary>
+    private BrowserSignIn? RulesBrowser(RulesPage page) =>
+        page.Remedy is null ? null : _model.BrowserSignInNow() is { } browser && browser.Account == page.Selected ? browser : null;
+
     /// <summary>Draws the page again, keeping the focus on the control that held it.</summary>
     private void DrawRules(RulesPage page)
     {
@@ -237,9 +245,11 @@ public sealed partial class SettingsDialog
         }
         _rulesHold.Follow(RulesPageRules.Runs(page), DispatcherQueue, () =>
         {
-            if (_ruleEditor is null && _rulesBody is not null && _model.RulesPage() is { } now)
+            // Drawn held through FollowRules, which waits while a list is open.
+            if (_ruleEditor is null && _rulesBody is not null)
             {
-                DrawRules(now);
+                _rulesDrawn = null;
+                FollowRules();
             }
         });
         // A control of the page holding the focus is where the person put it, which outranks
@@ -251,12 +261,13 @@ public sealed partial class SettingsDialog
         _rulesBody.Children.Clear();
         DrawRulesPage(_rulesBody, page, RulesWordsNow());
         _rulesDrawn = page;
+        _rulesBrowserDrawn = RulesBrowser(page);
         GiveRulesFocusBack(RulesPageRules.Runs(page));
     }
 
     /// <summary>Once the page is laid out, gives the owed control the focus, or its rule's Edit
     /// where the control is gone or stays held once the work has ended (Down on the last rule);
-    /// still owed while work holds it.</summary>
+    /// still owed while it is drawn held.</summary>
     private void GiveRulesFocusBack(bool runs)
     {
         if (_rulesOwedFocus is not { } owed)
@@ -279,7 +290,8 @@ public sealed partial class SettingsDialog
             {
                 target = Find(_rulesBody, RuleEditIdOf(owed)) ?? Find(_rulesBody, "RulesNew");
             }
-            if (target is { IsEnabled: true, IsHitTestVisible: true } control)
+            // A running or quietly held control takes the focus: it refuses presses itself.
+            if (target is { IsEnabled: true } control)
             {
                 control.StartBringIntoView();
                 control.Focus(FocusState.Programmatic);

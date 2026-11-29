@@ -55,7 +55,7 @@ internal static partial class ControlComponents
             ? new TextBlock { Text = label, TextWrapping = TextWrapping.WrapWholeWords, MaxWidth = width, TextAlignment = TextAlignment.Center }
             : label;
         var button = new Button { Content = content };
-        Look(button, control, quiet);
+        Look(button, control, quiet, automationId);
         AutomationProperties.SetName(button, label);
         if (style is not null)
         {
@@ -80,7 +80,7 @@ internal static partial class ControlComponents
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Look(button, control, quiet);
+        Look(button, control, quiet, automationId);
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetAutomationId(button, automationId);
@@ -319,7 +319,7 @@ internal static partial class ControlComponents
         Action<int> pick, QuietHold? quiet = null)
     {
         var box = new ComboBox { Header = header, MinWidth = 260 };
-        Look(box, control, quiet);
+        Look(box, control, quiet, automationId);
         AutomationProperties.SetName(box, header);
         AutomationProperties.SetAutomationId(box, automationId);
         foreach (var label in labels)

@@ -71,14 +71,16 @@ public sealed partial class SettingsDialog
         if (page.Remedy == RulesRemedy.SignInAgain && page.Selected is { } account)
         {
             panel.Children.Add(RulesNote(L10n.RulesSignInAgainHint(), "RulesSignInAgainHint"));
-            // Opens the browser and starts nothing on this page: held with the page, never running.
+            // The account page's own sign-in, which replaces one still out, so a press is never
+            // refused; where it waits is the line beneath, with its Cancel.
             panel.Children.Add(ControlComponents.Button(
-                L10n.RulesSignInAgain(),
-                page.Refresh with { Running = false },
-                "RulesSignInAgain",
-                () => _model.SignIn(account, []),
-                AccentButton(),
-                quiet: _rulesHold));
+                L10n.RulesSignInAgain(), new ControlState(true, false), "RulesSignInAgain", () => _model.SignIn(account, []),
+                AccentButton()));
+            if (_model.AccountsSnapshot().Accounts.FirstOrDefault(entry => entry.Id == account) is { } entry
+                && BrowserWaiting(entry, RulesBrowser(page)) is { } waiting)
+            {
+                panel.Children.Add(waiting);
+            }
         }
         panel.Children.Add(ControlComponents.Button(
             L10n.RulesTryAgain(), page.Refresh, "RulesTryAgain", () => _model.ChangeRules(new RulesIntent.Refresh()),
@@ -186,7 +188,7 @@ public sealed partial class SettingsDialog
         }
         // Held while another change runs, as Delete is; still asked when the page is drawn again.
         confirm.Enabled = rule.Delete is { Enabled: true };
-        if (_rulesDeleting == rule.Id)
+        if (_rulesDeleting == rule.Key)
         {
             confirm.Show();
         }
@@ -222,7 +224,7 @@ public sealed partial class SettingsDialog
             // Asked first, beneath the row: a nested ContentDialog is not allowed here.
             var button = ControlComponents.IconButton("", L10n.RulesDelete(), delete, RuleControlId(rule.Key, "Delete"), () =>
             {
-                _rulesDeleting = rule.Id;
+                _rulesDeleting = rule.Key;
                 confirm.Show();
             }, _rulesHold);
             Grid.SetColumn(button, 1);

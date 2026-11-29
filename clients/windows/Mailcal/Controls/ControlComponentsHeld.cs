@@ -15,24 +15,25 @@ using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Controls;
 
-/// <summary>One page's held look, followed on each of its draws.</summary>
+/// <summary>One page's held look, followed on each of its draws: the threshold's timer here, and
+/// which control looks free decided per control by <see cref="HeldLook"/>.</summary>
 internal sealed class QuietHold
 {
     private DispatcherQueueTimer? _timer;
     private bool _running;
 
-    /// <summary>Work runs and has not yet run longer than the core's threshold: a held control
-    /// keeps its usual look.</summary>
-    internal bool Quiet { get; private set; }
+    internal HeldLook Look { get; } = new();
 
-    /// <summary>Follows the page: <paramref name="running"/> says work runs on it. Once it has run
-    /// longer than <c>held_look_after_ms()</c>, <paramref name="late"/> draws the page again, held.</summary>
+    /// <summary>Follows the page as a draw of it starts: <paramref name="running"/> says work runs
+    /// on it. Once it has run longer than <c>held_look_after_ms()</c>, <paramref name="late"/>
+    /// draws the page again, held.</summary>
     internal void Follow(bool running, DispatcherQueue queue, Action late)
     {
+        Look.Drawing(running);
         if (!running)
         {
             _running = false;
-            Quiet = false;
+            Look.Quiet = false;
             _timer?.Stop();
             return;
         }
@@ -41,7 +42,7 @@ internal sealed class QuietHold
             return;
         }
         _running = true;
-        Quiet = true;
+        Look.Quiet = true;
         _timer?.Stop();
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(MailcalBindingsMethods.HeldLookAfterMs());
@@ -49,11 +50,11 @@ internal sealed class QuietHold
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (_timer != timer || !Quiet)
+            if (_timer != timer || !Look.Quiet)
             {
                 return;
             }
-            Quiet = false;
+            Look.Quiet = false;
             late();
         };
         _timer = timer;
@@ -66,7 +67,7 @@ internal sealed class QuietHold
         _timer?.Stop();
         _timer = null;
         _running = false;
-        Quiet = false;
+        Look.Quiet = false;
     }
 }
 
@@ -76,13 +77,12 @@ internal sealed record MenuEntry(string Label, bool Heading = false, int Indent 
 
 internal static partial class ControlComponents
 {
-    /// <summary>Draws <paramref name="control"/> held, or, on a page held quietly, as it looks when
-    /// free while it takes no press; a running control keeps its usual look there throughout, beside
-    /// its ring.</summary>
-    internal static void Look(Control control, ControlState state, QuietHold? quiet)
+    /// <summary>Draws <paramref name="control"/>, named <paramref name="id"/>, held; or, on a page
+    /// that holds quietly, as it looks when free while it takes no press, where
+    /// <see cref="HeldLook"/> says so.</summary>
+    internal static void Look(Control control, ControlState state, QuietHold? quiet, string id)
     {
-        var looksFree = state.Enabled || (quiet is not null && (quiet.Quiet || state.Running));
-        control.IsEnabled = looksFree;
+        control.IsEnabled = quiet is null ? state.Enabled : quiet.Look.LooksFree(id, state);
         control.IsHitTestVisible = state.Enabled;
     }
 
@@ -116,7 +116,7 @@ internal static partial class ControlComponents
         Grid.SetColumn(ring, 1);
         row.Children.Add(ring);
         var toggle = new ToggleSwitch { IsOn = on, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
-        Look(toggle, control, quiet);
+        Look(toggle, control, quiet, automationId);
         AutomationProperties.SetName(toggle, title);
         AutomationProperties.SetAutomationId(toggle, automationId);
         var restoring = false;
@@ -165,7 +165,7 @@ internal static partial class ControlComponents
         string header, bool on, ControlState control, string automationId, Action<bool> change, QuietHold? quiet)
     {
         var toggle = new ToggleSwitch { Header = header, IsOn = on };
-        Look(toggle, control, quiet);
+        Look(toggle, control, quiet, automationId);
         AutomationProperties.SetName(toggle, header);
         AutomationProperties.SetAutomationId(toggle, automationId);
         var restoring = false;
@@ -226,7 +226,7 @@ internal static partial class ControlComponents
             MinWidth = 160,
             HorizontalContentAlignment = HorizontalAlignment.Left,
         };
-        Look(button, control, quiet);
+        Look(button, control, quiet, automationId);
         AutomationProperties.SetName(button, $"{name}, {shown}");
         AutomationProperties.SetAutomationId(button, automationId);
         return button;
@@ -246,6 +246,8 @@ internal static partial class ControlComponents
         AutomationProperties.SetName(box, name);
         AutomationProperties.SetAutomationId(box, automationId);
         var live = new LiveText(box, new RuleFieldText(text));
+        // What the box made of the text: a single-line box can change it (a line break).
+        live.Field.Shown(box.Text);
         live.Hold(control, quiet);
         // TextChanging, raised as the text changes, rather than TextChanged, which WinUI raises
         // later: a Save pressed in between would be sent before the edit it should carry.
@@ -287,14 +289,15 @@ internal sealed class LiveText(TextBox box, RuleFieldText field)
         }
         Following = true;
         Box.Text = Field.Text;
-        Box.SelectionStart = Field.Text.Length;
+        Field.Shown(Box.Text);
+        Box.SelectionStart = Box.Text.Length;
         Following = false;
     }
 
     /// <summary>Holds the box as <paramref name="control"/> says: read-only while held quietly.</summary>
     internal void Hold(ControlState control, QuietHold? quiet)
     {
-        ControlComponents.Look(Box, control, quiet);
+        ControlComponents.Look(Box, control, quiet, AutomationProperties.GetAutomationId(Box));
         Box.IsReadOnly = !control.Enabled;
     }
 }

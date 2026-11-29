@@ -97,9 +97,12 @@ public sealed partial class SettingsDialog
         {
             _hold.Follow(record.Save.Running, _dialog.DispatcherQueue, () =>
             {
-                if (_dialog._ruleEditor == this && _dialog._model.RuleEditor() is { } now)
+                // Drawn again held, through FollowRules, which waits while a list is open.
+                if (_dialog._ruleEditor == this)
                 {
-                    Draw(now);
+                    _drawn = null;
+                    _drawnControls = null;
+                    _dialog.FollowRules();
                 }
             });
             var words = RulesWordsNow();
@@ -176,6 +179,11 @@ public sealed partial class SettingsDialog
                 if (Find(root, id) is { IsEnabled: true } control)
                 {
                     control.Focus(FocusState.Programmatic);
+                    // A field drawn again takes its caret at the end of what is typed, not before it.
+                    if (control is TextBox box)
+                    {
+                        box.SelectionStart = box.Text.Length;
+                    }
                 }
             });
 

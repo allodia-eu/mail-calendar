@@ -80,6 +80,56 @@ public class RulesPageRulesTests
     }
 
     [Fact]
+    public void TypingASizeKeepsTheEditorsShapeThoughItsNumberMoves()
+    {
+        // Drawn again whole on each keystroke, the field would be made anew with its caret first,
+        // and "512" typed would land as "215".
+        RuleConditionRow Size(string text, ulong? kb) =>
+            Condition(Value(text)) with { Kind = RuleConditionKind.LargerThan, Operator = null, Operators = [], InKb = true, SizeKb = kb, CanAddValue = false };
+        Assert.True(RulesPageRules.Same(
+            RulesPageRules.Shape(Editor([Size("5", 5)])), RulesPageRules.Shape(Editor([Size("51", 51)]))));
+        Assert.True(RulesPageRules.Same(
+            RulesPageRules.Shape(Editor([Size("51", 51)])), RulesPageRules.Shape(Editor([Size("51x", null)]))));
+    }
+
+    [Fact]
+    public void AControlHeldForItsOwnReasonIsDrawnHeldAtOnceWhileWorkRuns()
+    {
+        var look = new HeldLook();
+        // Nothing runs: the first rule's Move up is held for its own reason, its Edit free.
+        look.Drawing(working: false);
+        Assert.False(look.LooksFree("Rule_k1_Up", Held));
+        Assert.True(look.LooksFree("Rule_k1_Edit", Free));
+        // Work starts and is still quick: what was free keeps its look, Move up stays held.
+        look.Drawing(working: true);
+        look.Quiet = true;
+        Assert.False(look.LooksFree("Rule_k1_Up", Held));
+        Assert.True(look.LooksFree("Rule_k1_Edit", Held));
+        // A control first drawn while the work runs is held at once; a running one keeps its look.
+        Assert.False(look.LooksFree("Rule_k2_Edit", Held));
+        Assert.True(look.LooksFree("Rule_k1_Toggle", Running));
+        // The work outlasts the threshold: every held control is drawn held.
+        look.Quiet = false;
+        Assert.False(look.LooksFree("Rule_k1_Edit", Held));
+        Assert.True(look.LooksFree("Rule_k1_Toggle", Running));
+    }
+
+    [Fact]
+    public void WhatASingleLineBoxMakesOfTheRecordsTextIsNotSentAsAnEdit()
+    {
+        const string LineBreak = "\n";
+        var field = new RuleFieldText("a" + LineBreak + "b");
+        // The box drops the line break; nobody typed that.
+        field.Shown("ab");
+        Assert.False(field.Type("ab"));
+        Assert.True(field.Type("abc"));
+        // The same when the record moves the field to such a text later.
+        Assert.True(field.Follow("x" + LineBreak + "y"));
+        field.Shown("xy");
+        Assert.False(field.Type("xy"));
+    }
+
+    [Fact]
     public void AFieldIgnoresARecordThatIsTheCoreCatchingUpWithWhatWasTyped()
     {
         var field = new RuleFieldText("b");

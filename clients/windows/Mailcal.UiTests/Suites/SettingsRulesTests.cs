@@ -85,11 +85,15 @@ public abstract class RulesCases(HarnessApp harness)
         }
         var before = Below();
         Assert.True(app.Agent.Read(rules.Find(dialog, toggle)!).Active, "a new rule runs");
+        // Flipped where the keyboard is, so the focus is followed across the write.
+        app.Agent.Focus(rules.Find(dialog, toggle)!);
         app.Agent.SetToggle(rules.Find(dialog, toggle)!, false);
         Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_Off") is not null, TimeSpan.FromSeconds(30)),
             "the switched rule says Off beside its title");
         rules.Idle(dialog);
         Assert.False(app.Agent.Read(rules.Find(dialog, toggle)!).Active);
+        Assert.True(App.Eventually(() => app.Agent.Focused()?.Id == toggle, TimeSpan.FromSeconds(5)),
+            $"the switch keeps the focus across its write; it is on #{app.Agent.Focused()?.Id}");
         var after = Below();
         Assert.True(Math.Abs(after - before) < 1, $"the row keeps its height: its summary sat {before} below its title, and {after} once off");
         app.Agent.SetToggle(rules.Find(dialog, toggle)!, true);
@@ -142,6 +146,34 @@ public abstract class RulesCases(HarnessApp harness)
         rules.Press(dialog, "RuleSaveAsksConfirm");
         Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(30)), "confirmed, the rule is written");
         rules.Row(dialog, sender);
+    });
+
+    [HarnessFact]
+    public void TheDeleteQuestionStaysOpenWhileTheRulesAreReadAgain() => Case(nameof(TheDeleteQuestionStaysOpenWhileTheRulesAreReadAgain), (app, rules, dialog) =>
+    {
+        var key = rules.Add(dialog, Marker + "asked@test.local");
+        rules.Press(dialog, $"Rule_{key}_Delete");
+        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_DeleteAskConfirm") is { Width: > 0 }, TimeSpan.FromSeconds(5)),
+            "Delete asks first");
+        // A read again lists the rules under new ids; the question is the rule's, not the listing's.
+        rules.Press(dialog, "RulesRefresh");
+        rules.Idle(dialog);
+        // Collapsed, the question would stay in the tree with no size; drawn again, it is laid out
+        // a moment after the draw.
+        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_DeleteAskConfirm") is { Width: > 0 }, TimeSpan.FromSeconds(5)),
+            "the question Delete asked is still open once the rules are read again");
+        rules.Press(dialog, $"Rule_{key}_DeleteAskConfirm");
+        Assert.True(app.Agent.WaitGone(new Filter { Id = $"Rule_{key}_Title", Under = dialog }, TimeSpan.FromSeconds(30)), "confirmed, the rule goes");
+    });
+
+    [HarnessFact]
+    public void ClosingSettingsWithTheEditorOpenLeavesNoEditorToComeBackTo() => Case(nameof(ClosingSettingsWithTheEditorOpenLeavesNoEditorToComeBackTo), (app, rules, dialog) =>
+    {
+        rules.Draft(dialog, Marker + "abandoned@test.local");
+        app.CloseDialogs();
+        var reopened = rules.Page();
+        Assert.Null(rules.Find(reopened, "RuleEditorTitle"));
+        Assert.DoesNotContain(rules.Rows(reopened), row => row.Title.Contains(Marker + "abandoned@", StringComparison.Ordinal));
     });
 
     [HarnessFact]

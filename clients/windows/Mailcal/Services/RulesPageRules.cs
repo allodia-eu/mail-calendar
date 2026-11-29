@@ -57,9 +57,9 @@ internal static class RulesPageRules
             .All(property => Same(property.GetValue(a), property.GetValue(b)));
     }
 
-    /// <summary>The editor without what is drawn in place (what was typed, the refusals, the
-    /// problems, Save, Cancel, the outcome, the preview and a failed read): when it moves, the
-    /// form is drawn again whole; otherwise only those are.</summary>
+    /// <summary>The editor without what is drawn in place (what was typed and a size's number with
+    /// it, the refusals, the problems, Save, Cancel, the outcome, the preview and a failed read):
+    /// when it moves, the form is drawn again whole; otherwise only those are.</summary>
     internal static RuleEditor Shape(RuleEditor editor)
     {
         static RuleValue Blank(RuleValue value) => new(string.Empty, null);
@@ -67,6 +67,8 @@ internal static class RulesPageRules
         {
             Header = row.Header is null ? null : Blank(row.Header),
             Values = row.Values.Select(Blank).ToArray(),
+            // A size's number follows what is typed in its field, as the field's text does.
+            SizeKb = null,
         };
         var free = new ControlState(false, false);
         return editor with
@@ -142,6 +144,11 @@ internal sealed class RuleFieldText(string initial)
         return true;
     }
 
+    /// <summary>The box shows <paramref name="shown"/> for the text it was given, which a
+    /// single-line box can change (a value with a line break): that is what the field holds, and
+    /// nothing anybody typed, so it is not sent.</summary>
+    internal void Shown(string shown) => Text = shown;
+
     /// <summary>The person typed <paramref name="next"/>; true when it differs from what the
     /// field held, and so is sent.</summary>
     internal bool Type(string next)
@@ -195,5 +202,43 @@ internal sealed class RulesOutcomeSerials(ulong? standing)
         }
         _said = outcome.Serial;
         return true;
+    }
+}
+
+/// <summary>
+/// Whether a control keeps its usual look while work runs on its page (docs/waiting.md rule 8),
+/// decided per control. While work runs and has not yet outlasted the core's threshold
+/// (<see cref="Quiet"/>), a held control looks free only where the last draw in which nothing ran
+/// showed it free: one held for its own reason (the first rule's Move up) or first drawn while the
+/// work runs is drawn held at once. A running control keeps its usual look throughout.
+/// </summary>
+internal sealed class HeldLook
+{
+    private readonly HashSet<string> _free = [];
+    private bool _working;
+
+    /// <summary>Work runs and has not yet run longer than the core's threshold.</summary>
+    internal bool Quiet { get; set; }
+
+    /// <summary>A draw starts: <paramref name="working"/> says whether work runs on the page.</summary>
+    internal void Drawing(bool working) => _working = working;
+
+    /// <summary>Whether the control named <paramref name="id"/>, in <paramref name="state"/>, is
+    /// drawn as it looks when free; a draw in which nothing runs remembers it.</summary>
+    internal bool LooksFree(string id, ControlState state)
+    {
+        if (!_working)
+        {
+            if (state.Enabled)
+            {
+                _free.Add(id);
+            }
+            else
+            {
+                _free.Remove(id);
+            }
+            return state.Enabled;
+        }
+        return state.Enabled || state.Running || (Quiet && _free.Contains(id));
     }
 }
