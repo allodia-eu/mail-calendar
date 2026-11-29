@@ -1647,6 +1647,8 @@
 	"automatic_replies_end": "Einde",
 	"automatic_replies_end_date": "Einddatum",
 	"automatic_replies_end_time": "Eindtijd",
+	"time_picker_hours": "Uren",
+	"time_picker_minutes": "Minuten",
 	"automatic_replies_no_start": "Zodra het aan staat",
 	"automatic_replies_no_end": "Tot het wordt uitgeschakeld",
 	"automatic_replies_subject": "Onderwerp",

@@ -11,9 +11,9 @@ use mailcal_bindings::{
     AutomaticRepliesAccount, AutomaticRepliesChangeKind, AutomaticRepliesFailure,
     AutomaticRepliesIntent, AutomaticRepliesOffer, AutomaticRepliesOutcome, AutomaticRepliesPage,
     AutomaticRepliesRemedy, AutomaticRepliesState, AutomaticReplyAudience,
-    AutomaticReplyAudiencePicker, AutomaticReplyChange, AutomaticReplyDates, AutomaticReplyDay,
-    AutomaticReplyForm, AutomaticReplyMessage, AutomaticReplyResult, AutomaticReplyRulesEffect,
-    AutomaticReplyText, ControlState,
+    AutomaticReplyAudiencePicker, AutomaticReplyBody, AutomaticReplyChange, AutomaticReplyForm,
+    AutomaticReplyMessage, AutomaticReplyMoment, AutomaticReplyResult, AutomaticReplyRulesEffect,
+    AutomaticReplyText, AutomaticReplyWindow, ControlState,
 };
 
 use super::{
@@ -99,10 +99,10 @@ fn account(id: &str, offer: AutomaticRepliesOffer) -> AutomaticRepliesAccount {
     }
 }
 
-fn day(date: Option<&str>) -> AutomaticReplyDay {
-    AutomaticReplyDay {
+fn moment(date: Option<&str>, time: Option<&str>) -> AutomaticReplyMoment {
+    AutomaticReplyMoment {
         date: date.map(str::to_owned),
-        time: None,
+        time: time.map(str::to_owned),
         control: FREE,
     }
 }
@@ -113,17 +113,19 @@ fn full_form() -> AutomaticReplyForm {
         enabled: false,
         switch: FREE,
         sending_now: false,
-        dates: Some(AutomaticReplyDates::EitherDay),
-        first_day: Some(day(Some("2026-12-21"))),
-        last_day: Some(day(None)),
+        window: Some(AutomaticReplyWindow::EitherEnd),
+        start: Some(moment(Some("2026-12-21"), Some("09:00"))),
+        end: Some(moment(None, None)),
         subject: Some(AutomaticReplyText {
             text: "Away".to_owned(),
             control: FREE,
         }),
         message: AutomaticReplyMessage {
-            text: "Back in January.".to_owned(),
+            body: AutomaticReplyBody::Html {
+                html: "<p>Back in January.</p>".to_owned(),
+            },
+            seed: 1,
             control: FREE,
-            formatting: None,
         },
         audience: Some(AutomaticReplyAudiencePicker {
             selected: AutomaticReplyAudience::Everyone,
@@ -163,10 +165,18 @@ fn drawn_with(record: &AutomaticRepliesPage, waiting: Option<&'static str>) -> (
     page::outcome(&body, record.outcome.as_ref());
     page::state(&body, record, &actions);
     if let Some(record) = &record.form {
-        form::draw(&body, record, &actions.send, TWENTY_FOUR);
+        form::draw(&parts(&body), record, &actions.send, TWENTY_FOUR);
     }
     every_row_belongs_to_a_list(body.upcast_ref());
     (body, asked)
+}
+
+/// The form's two halves, one after the other in `body`.
+fn parts(body: &gtk::Box) -> form::Parts<'_> {
+    form::Parts {
+        head: body,
+        tail: body,
+    }
 }
 
 fn drawn(record: &AutomaticRepliesPage) -> (gtk::Box, Asked) {

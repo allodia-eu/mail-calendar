@@ -1647,6 +1647,8 @@
 	"automatic_replies_end": "Ende",
 	"automatic_replies_end_date": "Enddatum",
 	"automatic_replies_end_time": "Endzeit",
+	"time_picker_hours": "Stunden",
+	"time_picker_minutes": "Minuten",
 	"automatic_replies_no_start": "Sobald sie eingeschaltet ist",
 	"automatic_replies_no_end": "Bis sie ausgeschaltet wird",
 	"automatic_replies_subject": "Betreff",

@@ -1,6 +1,7 @@
 //! What Settings → Automatic replies asks of the app around it: the core's page and the intents it
-//! sends, the browser sign-in its remedy starts, the clock it says times on, and how it says an
-//! outcome. The window's is [`App`]; a test draws the page over one of its own.
+//! sends, the browser sign-in its remedy starts, the clock it says times on, the editor the message
+//! is written in, and how it says an outcome. The window's is [`App`]; a test draws the page over
+//! one of its own.
 
 use std::sync::Arc;
 
@@ -9,7 +10,13 @@ use mailcal_bindings::{
 };
 
 use super::super::per_account;
-use crate::ui::{AppInput, account_settings::AccountsInput};
+use crate::ui::{
+    AppInput,
+    account_settings::AccountsInput,
+    composer::EDITOR_HTML,
+    composer_host, composer_scheme,
+    webview::{DocumentKind, SecureWebView},
+};
 
 pub(super) trait Host {
     fn page(&self) -> AutomaticRepliesPage;
@@ -23,6 +30,10 @@ pub(super) trait Host {
     fn sign_in(&self, account: String);
     /// Where the browser sign-in waits, with its Cancel, while it waits for the selected account.
     fn waiting(&self) -> Option<adw::ActionRow>;
+    /// A web view for the message's editor, with the composer's gates and request channel, empty.
+    fn editor(&self) -> SecureWebView;
+    /// Puts the shared editor bundle in `web`.
+    fn load_editor(&self, web: &SecureWebView);
     /// Says a new outcome: a toast for a confirmation, else to assistive technology.
     fn say(&self, body: &gtk::Widget, said: &str, transient: bool) {
         per_account::say_outcome(body, said, transient);
@@ -57,6 +68,17 @@ impl Host for App {
             self.app.display_settings().time_format,
             TimeFormat::TwentyFourHour
         )
+    }
+
+    fn editor(&self) -> SecureWebView {
+        let web = SecureWebView::new(DocumentKind::Composer, self.sender.clone());
+        composer_host::install(web.widget(), None, None, Some(Arc::clone(&self.app)));
+        composer_scheme::follow(web.widget());
+        web
+    }
+
+    fn load_editor(&self, web: &SecureWebView) {
+        web.load_editor(EDITOR_HTML, &composer_scheme::preload());
     }
 
     fn sign_in(&self, account: String) {

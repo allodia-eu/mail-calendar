@@ -5,8 +5,9 @@
 //! The window asks the page to follow each `Surface::AutomaticReplies`, `Surface::Settings` and
 //! `Surface::AccountPage` signal (the last for a sign-in the page offers). Each part is drawn again
 //! only when what it reads moved, and the form changes in place while only what was typed moved,
-//! so a field is never rewritten under the caret. A redraw waits while a list or a calendar is
-//! open, and the focus goes back to the control that held it, found by its name.
+//! so a field is never rewritten under the caret; the message's editor is never drawn again at all.
+//! A redraw waits while a list or a calendar is open, and the focus goes back to the control that
+//! held it, found by its name.
 
 use std::{
     cell::{Cell, RefCell},
@@ -15,7 +16,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use mailcal_bindings::{AutomaticRepliesPage, BrowserSignIn};
+use mailcal_bindings::{AutomaticRepliesIntent, AutomaticRepliesPage, BrowserSignIn};
 
 use super::{
     PageContext, SettingsWindow, calendar_follow::Followers, page_box, per_account, redraw,
@@ -26,6 +27,8 @@ use crate::{l10n, ui::controls};
 mod form;
 #[path = "automatic_replies_host.rs"]
 mod host;
+#[path = "automatic_replies_message.rs"]
+mod message;
 #[path = "automatic_replies_page.rs"]
 mod page;
 #[path = "automatic_replies_words.rs"]
@@ -85,12 +88,12 @@ fn build(
 ) -> (gtk::Box, Rc<View>) {
     let content = page_box(l10n::settings_category_automatic_replies());
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    let parts = [(); 4].map(|()| gtk::Box::new(gtk::Orientation::Vertical, 18));
+    let parts = [(); 6].map(|()| gtk::Box::new(gtk::Orientation::Vertical, 18));
     for part in &parts {
         body.append(part);
     }
     content.append(&body);
-    let [picker, outcome, state, form] = parts;
+    let [picker, outcome, state, head, message, tail] = parts;
     let record = host.page();
     let view = Rc::new(View {
         host,
@@ -100,7 +103,10 @@ fn build(
         picker,
         outcome,
         state,
-        form,
+        head,
+        message,
+        tail,
+        editor: RefCell::new(None),
         drawn: RefCell::new(None),
         shown_form: RefCell::new(None),
         caret: Cell::new(None),
@@ -141,10 +147,15 @@ struct View {
     picker: gtk::Box,
     outcome: gtk::Box,
     state: gtk::Box,
-    form: gtk::Box,
+    /// The form above the message, the message, and the form below it.
+    head: gtk::Box,
+    message: gtk::Box,
+    tail: gtk::Box,
+    /// The message's editor, built with the first form.
+    editor: RefCell<Option<Rc<message::Message>>>,
     drawn: RefCell<Option<Drawn>>,
     shown_form: RefCell<Option<form::Form>>,
-    /// The caret of the field typed in, while the form is drawn again whole.
+    /// The caret of the subject, while the form is drawn again whole.
     caret: Cell<Option<form::Caret>>,
     waiting_on: RefCell<Option<glib::WeakRef<gtk::Popover>>>,
     /// The newest outcome said.
@@ -283,20 +294,24 @@ impl View {
     }
 
     /// The form, in place where the same account's form only moved in what was typed; drawn
-    /// again whole, it keeps the caret of the field typed in and does not say a standing refusal
-    /// again.
+    /// again whole, it keeps the caret of the subject and does not say a standing refusal again.
+    /// The message's editor follows on its own and stays where it is.
     fn draw_form(
-        &self,
+        self: &Rc<Self>,
         page: &AutomaticRepliesPage,
         selected_before: Option<&String>,
         use_24_hour: bool,
     ) {
         let mut shown = self.shown_form.borrow_mut();
         let Some(record) = &page.form else {
-            clear(&self.form);
+            clear(&self.head);
+            clear(&self.tail);
+            self.message.set_visible(false);
             *shown = None;
             return;
         };
+        self.message.set_visible(true);
+        self.editor().follow(&record.message);
         let same = shown
             .as_ref()
             .filter(|_| selected_before == page.selected.as_ref());
@@ -310,17 +325,51 @@ impl View {
             self.caret.set(None);
             return;
         }
-        clear(&self.form);
+        clear(&self.head);
+        clear(&self.tail);
         let drawing = form::Drawing {
             use_24_hour,
             refusal_before,
         };
-        *shown = Some(form::draw(&self.form, record, &self.send(), drawing));
+        let parts = form::Parts {
+            head: &self.head,
+            tail: &self.tail,
+        };
+        *shown = Some(form::draw(&parts, record, &self.send(), drawing));
     }
 
+    /// The message's editor, built the first time a form is drawn.
+    fn editor(self: &Rc<Self>) -> Rc<message::Message> {
+        if let Some(editor) = self.editor.borrow().as_ref() {
+            return Rc::clone(editor);
+        }
+        let host = Rc::clone(&self.host);
+        let sends = Rc::clone(&self.host);
+        let editor = message::Message::new(
+            self.host.editor(),
+            move |web| host.load_editor(web),
+            &self.window,
+            Rc::new(move |intent| sends.send(intent)),
+        );
+        self.message.append(editor.widget());
+        self.editor.replace(Some(Rc::clone(&editor)));
+        editor
+    }
+
+    /// Sends an intent; Save once what was written in the message since its last read is sent.
     fn send(&self) -> page::Send {
         let host = Rc::clone(&self.host);
-        Rc::new(move |intent| host.send(intent))
+        let editor = self.editor.borrow().as_ref().map(Rc::downgrade);
+        Rc::new(move |intent| {
+            let editor = editor.as_ref().and_then(std::rc::Weak::upgrade);
+            match (intent, editor) {
+                (AutomaticRepliesIntent::Save, Some(editor)) => {
+                    let host = Rc::clone(&host);
+                    editor.flush(move || host.send(AutomaticRepliesIntent::Save));
+                }
+                (intent, _) => host.send(intent),
+            }
+        })
     }
 
     fn actions(&self) -> page::Actions {

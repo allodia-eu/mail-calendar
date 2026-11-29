@@ -1,7 +1,7 @@
 //! The page as the window draws it, over a host of the test's own: what follows the core in place,
-//! where the focus and the caret go when the form is drawn again, the held look while work runs,
-//! each outcome said once, and showing the category opening the page. Called from
-//! [`super::all`].
+//! where the focus and the caret go when the form is drawn again, the message's editor staying in
+//! its place, the held look while work runs, each outcome said once, and showing the category
+//! opening the page. Called from [`super::all`].
 
 use std::{
     cell::{Cell, RefCell},
@@ -15,7 +15,10 @@ use mailcal_bindings::{
 };
 
 use super::{super::host::Host, FREE, HELD, RUNNING, page};
-use crate::ui::controls::QuietHold;
+use crate::ui::{
+    controls::QuietHold,
+    webview::{DocumentKind, SecureWebView},
+};
 
 /// A host that holds the page the test sets and notes what the page asked.
 #[derive(Default)]
@@ -53,6 +56,15 @@ impl Host for Fake {
         None
     }
 
+    fn editor(&self) -> SecureWebView {
+        let (sender, _receiver) = relm4::channel::<crate::ui::AppInput>();
+        SecureWebView::new(DocumentKind::Composer, sender)
+    }
+
+    /// Left empty: the bundle's half is its own suite's, and an editor that never parsed is one
+    /// this page must still draw around.
+    fn load_editor(&self, _web: &SecureWebView) {}
+
     fn say(&self, _body: &gtk::Widget, said: &str, transient: bool) {
         self.said.borrow_mut().push((said.to_owned(), transient));
     }
@@ -61,6 +73,7 @@ impl Host for Fake {
 pub(super) fn all() {
     a_read_of_the_same_form_follows_in_place_through_the_page();
     the_focus_and_the_caret_come_back_when_the_form_is_drawn_again();
+    the_message_editor_stays_in_place_and_is_held_with_the_message();
     quick_work_draws_held_only_what_it_held();
     each_outcome_is_said_once();
     showing_the_category_opens_the_page_once_each_time();
@@ -102,23 +115,21 @@ fn widget<T: IsA<gtk::Widget>>(view: &super::super::View, name: &str) -> T {
 
 fn a_read_of_the_same_form_follows_in_place_through_the_page() {
     let (fake, window, view) = shown(page(AutomaticRepliesState::Read));
-    let message = widget::<gtk::TextView>(&view, "automatic-replies-message");
+    let subject = widget::<adw::EntryRow>(&view, "automatic-replies-subject");
     signal(&fake, &view, |record| {
         let form = record.form.as_mut().expect("form");
-        form.message.text = "Back on the 5th.".to_owned();
+        if let Some(field) = form.subject.as_mut() {
+            field.text = "Away until the 5th".to_owned();
+        }
         form.save = FREE;
         form.discard = Some(FREE);
     });
     assert_eq!(
-        widget::<gtk::TextView>(&view, "automatic-replies-message"),
-        message,
+        widget::<adw::EntryRow>(&view, "automatic-replies-subject"),
+        subject,
         "the field is never rewritten under the caret"
     );
-    let buffer = message.buffer();
-    assert_eq!(
-        buffer.text(&buffer.start_iter(), &buffer.end_iter(), false),
-        "Back on the 5th."
-    );
+    assert_eq!(subject.text(), "Away until the 5th");
     assert!(widget::<gtk::Button>(&view, "automatic-replies-save").is_sensitive());
     assert!(
         fake.sent.borrow().is_empty(),
@@ -129,28 +140,68 @@ fn a_read_of_the_same_form_follows_in_place_through_the_page() {
 
 fn the_focus_and_the_caret_come_back_when_the_form_is_drawn_again() {
     let (fake, window, view) = shown(page(AutomaticRepliesState::Read));
-    let message = widget::<gtk::TextView>(&view, "automatic-replies-message");
-    message.grab_focus();
-    let buffer = message.buffer();
-    buffer.select_range(&buffer.iter_at_offset(7), &buffer.iter_at_offset(3));
+    let subject = widget::<adw::EntryRow>(&view, "automatic-replies-subject");
+    subject.grab_focus_without_selecting();
+    subject.select_region(3, 1);
+    let caret = (subject.position(), subject.selection_bounds());
+    assert_eq!(caret.1, Some((1, 3)), "a selection to keep");
     // A read moves the switch while the person types: the fields are drawn again whole.
     signal(&fake, &view, |record| {
         record.form.as_mut().expect("form").enabled = true;
     });
-    let drawn = widget::<gtk::TextView>(&view, "automatic-replies-message");
-    assert_ne!(drawn, message, "drawn again");
-    assert_eq!(
-        GtkWindowExt::focus(&window).as_ref(),
-        Some(drawn.upcast_ref::<gtk::Widget>()),
+    let drawn = widget::<adw::EntryRow>(&view, "automatic-replies-subject");
+    assert_ne!(drawn, subject, "drawn again");
+    assert!(
+        GtkWindowExt::focus(&window).is_some_and(|focus| focus.is_ancestor(&drawn)),
         "the focus is back in the field"
     );
-    let buffer = drawn.buffer();
-    let at = |mark: &gtk::TextMark| buffer.iter_at_mark(mark).offset();
     assert_eq!(
-        (at(&buffer.get_insert()), at(&buffer.selection_bound())),
-        (7, 3),
+        (drawn.position(), drawn.selection_bounds()),
+        caret,
         "and the caret and the selection where they were"
     );
+    window.close();
+}
+
+fn the_message_editor_stays_in_place_and_is_held_with_the_message() {
+    let (fake, window, view) = shown(page(AutomaticRepliesState::Read));
+    let editor = widget::<gtk::Frame>(&view, "automatic-replies-message");
+    assert!(editor.is_sensitive() && editor.is_drawable());
+    signal(&fake, &view, |record| {
+        let form = record.form.as_mut().expect("form");
+        form.enabled = true;
+        form.message.control = HELD;
+    });
+    assert_eq!(
+        widget::<gtk::Frame>(&view, "automatic-replies-message"),
+        editor,
+        "a form drawn again whole leaves the editor where it is"
+    );
+    assert!(!editor.is_sensitive(), "held with the message");
+    signal(&fake, &view, |record| {
+        record.state = AutomaticRepliesState::Loading;
+        record.form = None;
+    });
+    assert!(!editor.is_drawable(), "no form, no message");
+    signal(&fake, &view, |record| {
+        record.state = AutomaticRepliesState::Read;
+        record.form = page(AutomaticRepliesState::Read).form;
+    });
+    assert_eq!(
+        widget::<gtk::Frame>(&view, "automatic-replies-message"),
+        editor,
+        "and the next form takes the same editor"
+    );
+    assert!(editor.is_sensitive() && editor.is_drawable());
+
+    // Save while the editor has not parsed: nothing written to read, so Save goes at once.
+    signal(&fake, &view, |record| {
+        let form = record.form.as_mut().expect("form");
+        form.enabled = false;
+        form.save = FREE;
+    });
+    widget::<gtk::Button>(&view, "automatic-replies-save").emit_clicked();
+    assert_eq!(*fake.sent.borrow(), [AutomaticRepliesIntent::Save]);
     window.close();
 }
 
@@ -201,7 +252,9 @@ fn each_outcome_is_said_once() {
     let (fake, window, view) = shown(page(AutomaticRepliesState::Read));
     signal(&fake, &view, |record| record.outcome = Some(outcome(2)));
     signal(&fake, &view, |record| {
-        record.form.as_mut().expect("form").message.text = "More".to_owned();
+        if let Some(field) = record.form.as_mut().expect("form").subject.as_mut() {
+            field.text = "More".to_owned();
+        }
     });
     view.follow();
     assert_eq!(

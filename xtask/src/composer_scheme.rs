@@ -9,9 +9,9 @@
 //! colours inside the app's, and nothing throws, logs or fails a build.
 //!
 //! The page fails the same way: a host that stops naming it leaves the message on the light page in
-//! a dark app. Each editor surface (the composer, the signature editor) is checked on every client,
-//! at the place that names the scheme and the page on load and on change, plus the scripts the
-//! client builds.
+//! a dark app. Each editor surface (the composer, the signature editor, and the automatic reply's
+//! message where a client hosts it) is checked on every client, at the place that names the scheme
+//! and the page on load and on change, plus the scripts the client builds.
 
 use std::path::Path;
 
@@ -167,6 +167,24 @@ const SITES: &[Site] = &[
         file: "clients/linux/src/ui/settings/signature_editor.rs",
         needle: "composer_scheme::follow(",
         what: "the signature editor's scheme on change",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_host.rs",
+        needle: "load_editor(EDITOR_HTML, &composer_scheme::preload())",
+        what: "the automatic reply editor's page before its first frame",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_message.rs",
+        needle: "composer_scheme::current_script()",
+        what: "the automatic reply editor's scheme at load",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_host.rs",
+        needle: "composer_scheme::follow(",
+        what: "the automatic reply editor's scheme on change",
     },
     // One host serves both editors on Windows.
     Site {

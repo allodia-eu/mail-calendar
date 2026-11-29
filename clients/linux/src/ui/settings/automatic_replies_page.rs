@@ -39,8 +39,8 @@ pub(super) fn runs(page: &AutomaticRepliesPage) -> bool {
     let form = page.form.iter().flat_map(|form| {
         [
             Some(form.switch),
-            form.first_day.as_ref().map(|day| day.control),
-            form.last_day.as_ref().map(|day| day.control),
+            form.start.as_ref().map(|moment| moment.control),
+            form.end.as_ref().map(|moment| moment.control),
             form.subject.as_ref().map(|subject| subject.control),
             Some(form.message.control),
             form.audience.as_ref().map(|audience| audience.control),

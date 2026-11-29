@@ -1647,6 +1647,8 @@
 	"automatic_replies_end": "Fine",
 	"automatic_replies_end_date": "Data di fine",
 	"automatic_replies_end_time": "Ora di fine",
+	"time_picker_hours": "Ore",
+	"time_picker_minutes": "Minuti",
 	"automatic_replies_no_start": "Appena è attiva",
 	"automatic_replies_no_end": "Finché non viene disattivata",
 	"automatic_replies_subject": "Oggetto",

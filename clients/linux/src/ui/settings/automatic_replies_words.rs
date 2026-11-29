@@ -4,9 +4,8 @@
 
 use mailcal_bindings::{
     AutomaticRepliesAccount, AutomaticRepliesChangeKind, AutomaticRepliesFailure,
-    AutomaticRepliesOffer, AutomaticRepliesOutcome, AutomaticReplyAudience,
-    AutomaticReplyFormatting, AutomaticReplyRefusal, AutomaticReplyResult,
-    AutomaticReplyRulesEffect,
+    AutomaticRepliesOffer, AutomaticRepliesOutcome, AutomaticReplyAudience, AutomaticReplyBound,
+    AutomaticReplyRefusal, AutomaticReplyResult, AutomaticReplyRulesEffect,
 };
 
 use crate::{
@@ -57,56 +56,22 @@ pub(super) fn audience(audience: AutomaticReplyAudience) -> &'static str {
 pub(super) fn refusal(refusal: AutomaticReplyRefusal) -> &'static str {
     match refusal {
         AutomaticReplyRefusal::NoMessage => l10n::automatic_replies_refusal_no_message(),
-        AutomaticReplyRefusal::EndsBeforeStart => {
-            l10n::automatic_replies_refusal_ends_before_start()
+        AutomaticReplyRefusal::EndNotAfterStart => {
+            l10n::automatic_replies_refusal_end_not_after_start()
         }
-        AutomaticReplyRefusal::NeedsBothDays => l10n::automatic_replies_refusal_needs_both_days(),
+        AutomaticReplyRefusal::NeedsBothEnds => l10n::automatic_replies_refusal_needs_both_ends(),
         AutomaticReplyRefusal::NotHeld => l10n::automatic_replies_refusal_not_held(),
     }
 }
 
-pub(super) fn formatting(formatting: AutomaticReplyFormatting) -> &'static str {
-    match formatting {
-        AutomaticReplyFormatting::KeptUntilEdited => l10n::automatic_replies_formatting_kept(),
-        AutomaticReplyFormatting::PlainText => l10n::automatic_replies_formatting_plain(),
-    }
-}
-
-/// Which end of the reply's window a day is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum End {
-    First,
-    Last,
-}
-
 /// A day as its picker shows it, or what no day means at that end.
-pub(super) fn day(end: End, date: Option<&str>) -> String {
-    match (date, end) {
+pub(super) fn day(bound: AutomaticReplyBound, date: Option<&str>) -> String {
+    match (date, bound) {
         (Some(date), _) => {
             timestamps::account_date(date, l10n::active_locale()).unwrap_or_else(|| date.to_owned())
         }
-        (None, End::First) => l10n::automatic_replies_no_first_day().to_owned(),
-        (None, End::Last) => l10n::automatic_replies_no_last_day().to_owned(),
-    }
-}
-
-/// The time an end kept from a reply set elsewhere, on the person's clock: "from 09:00", "until
-/// 5:30 PM". The core sends it as `HH:MM`; one it does not is said as it came.
-pub(super) fn time(end: End, time: &str, use_24_hour: bool) -> String {
-    let minutes = time
-        .split_once(':')
-        .and_then(|(hours, minutes)| {
-            Some((hours.parse::<u32>().ok()?, minutes.parse::<u32>().ok()?))
-        })
-        .filter(|(hours, minutes)| *hours < 24 && *minutes < 60)
-        .map(|(hours, minutes)| hours * 60 + minutes);
-    let said = minutes.map_or_else(
-        || time.to_owned(),
-        |minutes| crate::ui::calendar::date::full_clock(minutes, use_24_hour),
-    );
-    match end {
-        End::First => l10n::automatic_replies_from_time(&said),
-        End::Last => l10n::automatic_replies_until_time(&said),
+        (None, AutomaticReplyBound::Start) => l10n::automatic_replies_no_start().to_owned(),
+        (None, AutomaticReplyBound::End) => l10n::automatic_replies_no_end().to_owned(),
     }
 }
 

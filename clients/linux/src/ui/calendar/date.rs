@@ -184,13 +184,18 @@ pub(in crate::ui) fn full_clock(minutes: u32, use_24_hour: bool) -> String {
     if use_24_hour {
         format!("{hour:02}:{minute:02}")
     } else {
-        let suffix = if hour < 12 { "AM" } else { "PM" };
+        let suffix = meridiem(hour >= 12);
         let display_hour = match hour % 12 {
             0 => 12,
             value => value,
         };
         format!("{display_hour}:{minute:02} {suffix}")
     }
+}
+
+/// What a 12-hour clock says after the time, before noon or from it.
+pub(in crate::ui) fn meridiem(afternoon: bool) -> &'static str {
+    if afternoon { "PM" } else { "AM" }
 }
 
 pub(super) fn local_date_time(raw: &str, zone: &str, use_24_hour: bool) -> String {

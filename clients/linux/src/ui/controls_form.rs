@@ -1,7 +1,9 @@
 //! The controls of a form the core holds, where every edit is sent as it is made so what depends on
 //! it (the form's Save, its refusal) follows as the person types: a day picker, a one-line text
-//! row and a text area. Each is held while its `ControlState` is, and the record's text is put
-//! back in a field only where it differs, without being sent again.
+//! row and the frame a web editor is hosted in. Each is held while its `ControlState` is, and the
+//! record's text is put back in a field only where it differs, without being sent again.
+
+use std::cell::Cell;
 
 use adw::prelude::*;
 use gtk::glib;
@@ -24,6 +26,23 @@ pub(in crate::ui) fn day_row(
     if let Some(spinner) = spinner(control) {
         row.add_suffix(&spinner);
     }
+    let button = day_button(title, day, label, none, picked);
+    // The row is held, not only its button, so the whole row draws held.
+    row.set_sensitive(control.enabled);
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
+    row
+}
+
+/// The button of a [`day_row`], named `name` to assistive technology, for a row that holds more
+/// than the day.
+pub(in crate::ui) fn day_button(
+    name: &str,
+    day: Option<&str>,
+    label: &str,
+    none: Option<&str>,
+    picked: impl Fn(Option<String>) + 'static,
+) -> gtk::MenuButton {
     let calendar = gtk::Calendar::new();
     if let Some(date) = day.and_then(date_of) {
         calendar.set_date(&date);
@@ -36,9 +55,7 @@ pub(in crate::ui) fn day_row(
     button.set_label(label);
     button.set_popover(Some(&popover));
     button.set_valign(gtk::Align::Center);
-    button.update_property(&[gtk::accessible::Property::Label(title)]);
-    // The row is held, not only its button, so the whole row draws held.
-    row.set_sensitive(control.enabled);
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
     let picked = std::rc::Rc::new(picked);
     let (drawn, shut, pick) = (day.map(str::to_owned), popover.clone(), picked.clone());
     picks_on_act(&calendar, move |calendar| {
@@ -60,9 +77,7 @@ pub(in crate::ui) fn day_row(
         });
         content.append(&clear);
     }
-    row.add_suffix(&button);
-    row.set_activatable_widget(Some(&button));
-    row
+    button
 }
 
 /// Tells `chosen` the day `calendar` holds each time the person picks one: a press on a day, or
@@ -169,56 +184,28 @@ impl LiveEntry {
     }
 }
 
-/// A text area of a few lines, named `label`, that tells its `changed` what it holds on every
-/// edit the person makes.
-pub(in crate::ui) struct LiveText {
+/// The frame a web editor is hosted in, `height` pixels tall: held while its `ControlState` is,
+/// with a spinner beside it while the work it started runs. The host labels the frame itself:
+/// WebKit puts no document of its own on the accessibility bus here.
+pub(in crate::ui) struct EditorArea {
     area: gtk::Box,
-    view: gtk::TextView,
-    handler: glib::SignalHandlerId,
+    frame: gtk::Frame,
+    drawn: Cell<Option<ControlState>>,
 }
 
-impl LiveText {
-    pub(in crate::ui) fn new(
-        label: &str,
-        text: &str,
-        control: ControlState,
-        changed: impl Fn(String) + 'static,
-    ) -> Self {
-        let view = gtk::TextView::new();
-        view.set_wrap_mode(gtk::WrapMode::WordChar);
-        view.set_accepts_tab(false);
-        for set in [
-            gtk::TextView::set_top_margin,
-            gtk::TextView::set_bottom_margin,
-            gtk::TextView::set_left_margin,
-            gtk::TextView::set_right_margin,
-        ] {
-            set(&view, 12);
-        }
-        view.update_property(&[gtk::accessible::Property::Label(label)]);
-        view.buffer().set_text(text);
-        view.set_sensitive(control.enabled);
-        let handler = view.buffer().connect_changed(move |buffer| {
-            let (start, end) = buffer.bounds();
-            changed(buffer.text(&start, &end, false).to_string());
-        });
-        let scroll = gtk::ScrolledWindow::new();
-        scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroll.set_min_content_height(160);
-        scroll.set_child(Some(&view));
+impl EditorArea {
+    pub(in crate::ui) fn new(editor: &impl IsA<gtk::Widget>, height: i32) -> Self {
         let frame = gtk::Frame::new(None);
-        frame.add_css_class("view");
-        frame.set_child(Some(&scroll));
+        frame.set_accessible_role(gtk::AccessibleRole::Group);
+        frame.set_child(Some(editor));
         frame.set_hexpand(true);
+        frame.set_size_request(-1, height);
         let area = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         area.append(&frame);
-        if let Some(spinner) = spinner(control) {
-            area.append(&spinner);
-        }
         Self {
             area,
-            view,
-            handler,
+            frame,
+            drawn: Cell::new(None),
         }
     }
 
@@ -226,24 +213,22 @@ impl LiveText {
         &self.area
     }
 
-    pub(in crate::ui) fn view(&self) -> &gtk::TextView {
-        &self.view
+    pub(in crate::ui) fn frame(&self) -> &gtk::Frame {
+        &self.frame
     }
 
-    /// What the area holds.
-    pub(in crate::ui) fn text(&self) -> String {
-        let buffer = self.view.buffer();
-        let (start, end) = buffer.bounds();
-        buffer.text(&start, &end, false).to_string()
-    }
-
-    /// Puts `text` in the area where it holds something else, without telling.
-    pub(in crate::ui) fn show(&self, text: &str) {
-        if self.text() != text {
-            let buffer = self.view.buffer();
-            buffer.block_signal(&self.handler);
-            buffer.set_text(text);
-            buffer.unblock_signal(&self.handler);
+    /// Holds the editor while `control` is, and draws the spinner beside it while it runs; only
+    /// where the state moved, so the editor never leaves its place.
+    pub(in crate::ui) fn hold(&self, control: ControlState) {
+        if self.drawn.replace(Some(control)) == Some(control) {
+            return;
+        }
+        self.frame.set_sensitive(control.enabled);
+        while let Some(spinner) = self.frame.next_sibling() {
+            self.area.remove(&spinner);
+        }
+        if let Some(spinner) = spinner(control) {
+            self.area.append(&spinner);
         }
     }
 }

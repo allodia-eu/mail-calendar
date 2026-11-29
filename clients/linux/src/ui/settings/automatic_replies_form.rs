@@ -1,56 +1,60 @@
 //! The selected account's reply as the core's form holds it (`docs/automatic-replies.md` rules 5 to
-//! 11): the switch, the days, the subject, the message with what becomes of its formatting, who
-//! gets it, why Save is held, Save and Discard. A field the record leaves out is one the account
-//! cannot hold, and is not drawn. Every control sends one `AutomaticReplyChange` as it is made.
+//! 11): the switch, the start and the end, the subject, who gets it, why Save is held, Save and
+//! Discard. A field the record leaves out is one the account cannot hold, and is not drawn. Every
+//! control sends one `AutomaticReplyChange` as it is made.
 //!
-//! [`Form`] keeps what a read changes in place: the text in each field, put there only where it
-//! differs from what the field holds, whether the reply is being sent now, the formatting and
-//! refusal lines, and Save and Discard. The fields are drawn again whole only when anything else
-//! moved, and the caret of the field being typed in is kept across it ([`Caret`]).
+//! The message sits between the two halves this draws ([`Parts`]) and is not drawn here: its
+//! editor stays in its place however the form moves (`super::message`).
+//!
+//! [`Form`] keeps what a read changes in place: the subject, put there only where it differs from
+//! what the field holds, whether the reply is being sent now, the refusal line, and Save and
+//! Discard. The fields are drawn again whole only when anything else moved, and the caret of the
+//! subject is kept across it ([`Caret`]).
 
 use std::cell::Cell;
 
 use adw::prelude::*;
 use mailcal_bindings::{
-    AutomaticRepliesIntent, AutomaticReplyChange, AutomaticReplyDay, AutomaticReplyForm,
-    AutomaticReplyRefusal, ControlState,
+    AutomaticRepliesIntent, AutomaticReplyBound, AutomaticReplyChange, AutomaticReplyForm,
+    AutomaticReplyMessage, AutomaticReplyMoment, AutomaticReplyRefusal, ControlState,
 };
 
-use super::{
-    page::Send,
-    words::{self, End},
-};
+use super::{page::Send, words};
 use crate::{
     l10n,
     ui::{
-        controls::{self, LiveEntry, LiveText},
-        settings::{group, group_titled, per_account::wrapped},
+        controls::{self, LiveEntry, Moment},
+        settings::{group, per_account::wrapped},
     },
 };
+
+/// Where the form is drawn: the fields above the message, and those below it.
+pub(super) struct Parts<'a> {
+    pub(super) head: &'a gtk::Box,
+    pub(super) tail: &'a gtk::Box,
+}
 
 /// What the form is drawn with beside its record.
 #[derive(Clone, Copy)]
 pub(super) struct Drawing {
-    /// The clock a time kept from elsewhere is said on.
+    /// The clock the times are shown and set on.
     pub(super) use_24_hour: bool,
     /// The refusal the same account's form said before it was drawn again, so a standing one is
     /// not announced again.
     pub(super) refusal_before: Option<AutomaticReplyRefusal>,
 }
 
-/// Where the caret and the selection were in the field being typed in, by character.
+/// Where the caret and the selection were in the subject, by character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Caret {
-    Subject { cursor: i32, bound: i32 },
-    Message { cursor: i32, bound: i32 },
+pub(super) struct Caret {
+    cursor: i32,
+    bound: i32,
 }
 
 /// The form as drawn, and what a read of the same shape changes in place.
 pub(super) struct Form {
     switch: adw::SwitchRow,
     subject: Option<LiveEntry>,
-    message: LiveText,
-    formatting: gtk::Label,
     refusal: gtk::Label,
     buttons: gtk::Box,
     send: Send,
@@ -60,9 +64,9 @@ pub(super) struct Form {
     said: Cell<u32>,
 }
 
-/// Draws `form` into `part`.
+/// Draws `form` into `parts`.
 pub(super) fn draw(
-    part: &gtk::Box,
+    parts: &Parts<'_>,
     form: &AutomaticReplyForm,
     send: &Send,
     drawing: Drawing,
@@ -91,11 +95,15 @@ pub(super) fn draw(
     );
     switch.set_widget_name("automatic-replies-switch");
     when.add(&switch);
-    for (end, day) in [(End::First, &form.first_day), (End::Last, &form.last_day)] {
-        if let Some(day) = day {
-            when.add(&day_row(end, day, send, drawing.use_24_hour));
+    for (bound, moment) in [
+        (AutomaticReplyBound::Start, &form.start),
+        (AutomaticReplyBound::End, &form.end),
+    ] {
+        if let Some(moment) = moment {
+            when.add(&moment_row(bound, moment, send, drawing.use_24_hour));
         }
     }
+    let part = parts.head;
     part.append(&when);
 
     let subject = form.subject.as_ref().map(|subject| {
@@ -112,22 +120,7 @@ pub(super) fn draw(
         field
     });
 
-    let written = group_titled(l10n::automatic_replies_message());
-    let message = LiveText::new(
-        l10n::automatic_replies_message(),
-        &form.message.text,
-        form.message.control,
-        change(|text| AutomaticReplyChange::SetMessage { text }),
-    );
-    message.view().set_widget_name("automatic-replies-message");
-    written.add(message.area());
-    let formatting = wrapped("");
-    formatting.add_css_class("dim-label");
-    formatting.set_widget_name("automatic-replies-formatting");
-    formatting.set_margin_top(6);
-    written.add(&formatting);
-    part.append(&written);
-
+    let part = parts.tail;
     if let Some(audience) = &form.audience {
         let to = adw::PreferencesGroup::new();
         let labels = audience
@@ -172,8 +165,6 @@ pub(super) fn draw(
     let drawn = Form {
         switch,
         subject,
-        message,
-        formatting,
         refusal,
         buttons,
         send: send.clone(),
@@ -186,39 +177,55 @@ pub(super) fn draw(
     drawn
 }
 
-/// A day of the window: the day, or what no day means at its end, and the time kept from a reply
-/// set elsewhere beside it.
-fn day_row(end: End, day: &AutomaticReplyDay, send: &Send, use_24_hour: bool) -> adw::ActionRow {
-    let (title, none, name) = match end {
-        End::First => (
-            l10n::automatic_replies_first_day(),
-            l10n::automatic_replies_no_first_day(),
-            "automatic-replies-first-day",
+/// One end of the window: its day, or what no day means at that end, and beside a day its time.
+fn moment_row(
+    bound: AutomaticReplyBound,
+    moment: &AutomaticReplyMoment,
+    send: &Send,
+    use_24_hour: bool,
+) -> adw::ActionRow {
+    let (title, day_name, time_name, none, name) = match bound {
+        AutomaticReplyBound::Start => (
+            l10n::automatic_replies_start(),
+            l10n::automatic_replies_start_date(),
+            l10n::automatic_replies_start_time(),
+            l10n::automatic_replies_no_start(),
+            "automatic-replies-start",
         ),
-        End::Last => (
-            l10n::automatic_replies_last_day(),
-            l10n::automatic_replies_no_last_day(),
-            "automatic-replies-last-day",
+        AutomaticReplyBound::End => (
+            l10n::automatic_replies_end(),
+            l10n::automatic_replies_end_date(),
+            l10n::automatic_replies_end_time(),
+            l10n::automatic_replies_no_end(),
+            "automatic-replies-end",
         ),
     };
-    let send = send.clone();
-    let row = controls::day_row(
+    let day_label = words::day(bound, moment.date.as_deref());
+    let shown = Moment {
         title,
-        day.date.as_deref(),
-        &words::day(end, day.date.as_deref()),
-        Some(none),
-        day.control,
+        day: moment.date.as_deref(),
+        day_label: &day_label,
+        day_name,
+        none: Some(none),
+        time: moment.time.as_deref(),
+        time_name,
+        use_24_hour,
+    };
+    let (day_send, time_send) = (send.clone(), send.clone());
+    let row = controls::moment_row(
+        &shown,
+        moment.control,
         move |date| {
-            let change = match end {
-                End::First => AutomaticReplyChange::SetFirstDay { date },
-                End::Last => AutomaticReplyChange::SetLastDay { date },
-            };
-            send(AutomaticRepliesIntent::Change { change });
+            day_send(AutomaticRepliesIntent::Change {
+                change: AutomaticReplyChange::SetDate { bound, date },
+            });
+        },
+        move |time| {
+            time_send(AutomaticRepliesIntent::Change {
+                change: AutomaticReplyChange::SetTime { bound, time },
+            });
         },
     );
-    if let Some(time) = &day.time {
-        row.set_subtitle(&words::time(end, time, use_24_hour));
-    }
     row.set_widget_name(name);
     row
 }
@@ -237,7 +244,6 @@ impl Form {
         if let (Some(field), Some(subject)) = (&self.subject, &form.subject) {
             field.show(&subject.text);
         }
-        self.message.show(&form.message.text);
         let before = self.drawn.refusal;
         self.lines(form, before);
         if (self.drawn.save, self.drawn.discard) != (form.save, form.discard) {
@@ -247,11 +253,8 @@ impl Form {
         true
     }
 
-    /// The formatting and refusal lines; a refusal newly said is announced.
+    /// The refusal line; a refusal newly said is announced.
     fn lines(&self, form: &AutomaticReplyForm, before: Option<AutomaticReplyRefusal>) {
-        let formatting = form.message.formatting.map(words::formatting);
-        self.formatting.set_text(formatting.unwrap_or_default());
-        self.formatting.set_visible(formatting.is_some());
         let refusal = form.refusal.map(words::refusal);
         self.refusal.set_text(refusal.unwrap_or_default());
         self.refusal.set_visible(refusal.is_some());
@@ -299,56 +302,32 @@ impl Form {
         self.drawn.refusal
     }
 
-    /// Where the caret is in the field being typed in, if one is.
+    /// Where the caret is in the subject, while the subject is typed in.
     pub(super) fn caret(&self) -> Option<Caret> {
-        let focused = |widget: &gtk::Widget| {
-            widget
-                .root()
-                .and_then(|root| root.focus())
-                .is_some_and(|focus| focus == *widget || focus.is_ancestor(widget))
-        };
-        if let Some(subject) = &self.subject
-            && focused(subject.row().upcast_ref())
-        {
-            let row = subject.row();
-            let cursor = row.position();
-            let bound =
-                row.selection_bounds().map_or(
-                    cursor,
-                    |(start, end)| if start == cursor { end } else { start },
-                );
-            return Some(Caret::Subject { cursor, bound });
+        let row = self.subject.as_ref()?.row();
+        let typed_in = row
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| {
+                focus == *row.upcast_ref::<gtk::Widget>() || focus.is_ancestor(row)
+            });
+        if !typed_in {
+            return None;
         }
-        let view = self.message.view();
-        if focused(view.upcast_ref()) {
-            let buffer = view.buffer();
-            let cursor = buffer.iter_at_mark(&buffer.get_insert()).offset();
-            let bound = buffer.iter_at_mark(&buffer.selection_bound()).offset();
-            return Some(Caret::Message { cursor, bound });
-        }
-        None
+        let cursor = row.position();
+        let bound =
+            row.selection_bounds().map_or(
+                cursor,
+                |(start, end)| if start == cursor { end } else { start },
+            );
+        Some(Caret { cursor, bound })
     }
 
-    /// Puts the caret and the selection back where `caret` says, in the field it names.
+    /// Puts the caret and the selection back in the subject where `caret` says.
     pub(super) fn restore(&self, caret: Caret) {
-        match caret {
-            Caret::Subject { cursor, bound } => {
-                if let Some(subject) = &self.subject {
-                    subject.row().select_region(bound, cursor);
-                }
-            }
-            Caret::Message { cursor, bound } => {
-                let buffer = self.message.view().buffer();
-                let (insert, selection) =
-                    (buffer.iter_at_offset(cursor), buffer.iter_at_offset(bound));
-                buffer.select_range(&insert, &selection);
-            }
+        if let Some(subject) = &self.subject {
+            subject.row().select_region(caret.bound, caret.cursor);
         }
-    }
-
-    #[cfg(test)]
-    pub(super) fn message(&self) -> &LiveText {
-        &self.message
     }
 
     #[cfg(test)]
@@ -364,8 +343,17 @@ fn shape(form: &AutomaticReplyForm) -> AutomaticReplyForm {
     if let Some(subject) = shape.subject.as_mut() {
         subject.text.clear();
     }
-    shape.message.text.clear();
-    shape.message.formatting = None;
+    // The message is its editor's, which follows every read on its own.
+    shape.message = AutomaticReplyMessage {
+        body: mailcal_bindings::AutomaticReplyBody::Text {
+            text: String::new(),
+        },
+        seed: 0,
+        control: ControlState {
+            enabled: false,
+            running: false,
+        },
+    };
     shape.sending_now = false;
     shape.refusal = None;
     shape.save = ControlState {
