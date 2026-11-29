@@ -43,6 +43,10 @@ pub struct Notice {
     pub action: Option<NoticeAction>,
     /// The label of `action`'s button, there exactly when `action` is.
     pub action_label: Option<NoticeText>,
+    /// Whether the account's own page in Settings, which lists the notice at its top
+    /// (`docs/notices.md` rule 6), offers `action` there: false when `action` opens that page.
+    #[uniffi(default = true)]
+    pub action_on_page: bool,
     /// A question's other answer, drawn beside `action` as the lesser button; `None` for
     /// anything that is not a question.
     #[uniffi(default = None)]

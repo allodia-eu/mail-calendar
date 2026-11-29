@@ -18,7 +18,7 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | 4 | **Three severities, each with a meaning.** `Blocked`: something the person relies on has stopped. `Degraded`: part of it works. `Informational`: nothing is broken. Only Blocked uses the warning colour, and colour is never the only signal. | A permission gap and a dead sign-in drawn with the same triangle tell the person nothing about which to fix first. |
 | 5 | **One notice per account and fact.** Three expired sign-ins are three notices, each with its own button, ranked together; two facts about one account are two notices. | Text naming three accounts above one button that fixes the first is a button that lies. |
 | 6 | **The account carries its own notices.** Every notice with an `account` also marks that account's row in the sidebar, and its group heading in the calendar pane that replaces the sidebar's tree beside the calendar ([`calendar-pane.md`](calendar-pane.md), rule 7): on one line under the address, never wrapping, the first notice's glyph and its `mark`, a few words with no address (the row already shows it), or `notices_account_count` ("2 issues") when there are several. The full sentences are for the notice itself, the Issues list, the account's Settings page, at whose top they all appear, and the screen reader. Never a tooltip only. | A touch screen has no hover, so a tooltip is text nobody can read; a sentence that repeats the address wraps over three lines of a narrow sidebar. |
-| 7 | **One action, typed.** A notice has at most one `NoticeAction`, and a question (rule 8) a second, its other answer (`second_action`); both come from a closed enum the client maps onto a flow it already has: `SignInAgain` (the account's browser sign-in, which also grants what a narrower grant withheld), `OpenAccountSettings`, `SignInToAllodia`, `Retry` (dispatched as `NoticeIntent::Retry`, for which the core refreshes the notice's screen, which dials the account again), `Review` (the question whether to allow an account's new server), and the questions' answers, each an intent the client already sends: `FileSentCopy` and `LeaveSentCopy` (`Intent::RetryUnfiledCopy`, `Intent::DismissUnfiledCopy`), `SendReply` and `DontSendReply` (`Intent::AnswerReplyPrompt`, never with `remember`; the subject composed from the notice's `response`), `UseDeviceTimeZone` and `KeepTimeZone` (`Intent::AcceptTimeZoneChange`, `Intent::DismissTimeZoneChange`). While `running` is set an answer is being carried out, and both buttons are held. The core picks the action: a dead sign-in on a password or token account opens Settings, because there is no browser flow to run. | A client that picks the remedy itself picks a different one per platform. |
+| 7 | **One action, typed.** A notice has at most one `NoticeAction`, and a question (rule 8) a second, its other answer (`second_action`); both come from a closed enum the client maps onto a flow it already has: `SignInAgain` (the account's browser sign-in, which also grants what a narrower grant withheld), `OpenAccountSettings`, `SignInToAllodia`, `Retry` (dispatched as `NoticeIntent::Retry`, for which the core refreshes the notice's screen, which dials the account again), `Review` (the question whether to allow an account's new server), and the questions' answers, each an intent the client already sends: `FileSentCopy` and `LeaveSentCopy` (`Intent::RetryUnfiledCopy`, `Intent::DismissUnfiledCopy`), `SendReply` and `DontSendReply` (`Intent::AnswerReplyPrompt`, never with `remember`; the subject composed from the notice's `response`), `UseDeviceTimeZone` and `KeepTimeZone` (`Intent::AcceptTimeZoneChange`, `Intent::DismissTimeZoneChange`). While `running` is set an answer is being carried out, and both buttons are held. The core picks the action: a dead sign-in on a password or token account opens Settings, because there is no browser flow to run, and its `detail` names what to enter again under which heading of the account's page: the password under "Server and sign-in" where the page edits the servers, the password or API token under "Sign-in" for a JMAP account, and a sign-in again under "Sign-in" for a Nextcloud one. **On the account's own page** a notice offers its action only where `action_on_page` is set, which is never for `OpenAccountSettings`: that button would reopen the page it is drawn on. | A client that picks the remedy itself picks a different one per platform. A notice that sends the person to a page, drawn on that page, says neither what to do nor where. |
 | 8 | **A question is a notice, not a dialog.** A dialog is kept for a choice the person must make before they can continue. A question is answered, never closed, and the button for its other answer is drawn as the lesser of the two. | A modal at an arbitrary moment interrupts whatever the person was doing, for something that can wait. |
 | 9 | **Dismissing is for what already happened.** A notice about a state that holds has `dismissible` false and goes when the state does. One about an event (accounts skipped at launch, a refused folder change) can be closed with `NoticeIntent::Dismiss`, and the core remembers it until the fact goes. | Closing "your sign-in no longer works" leaves the sign-in dead and the person without the button. |
 | 10 | **A failed remedy is said on the notice.** When the action does not complete, the client dispatches `NoticeIntent::RemedyFailed`; the core sets `remedy_failed` and every platform adds the same sentence beside the notice. It stands until the notice goes. A browser the person closed is not a failure and is not reported. A **Retry** is the core's to judge, because only the core knows when the dial it starts has ended: it marks the notice when that dial ends and the notice still stands. | A sign-in that failed and a sign-in nobody tried look the same otherwise. |
@@ -29,7 +29,7 @@ where its platform puts it. Two platforms showing the same moment show the same 
 
 | Fact | `NoticeKind` | Severity | Screens | Account | Action | Closes |
 |---|---|---|---|---|---|---|
-| `signin_expired_accounts` | `SignInExpired` | Blocked | Everywhere | ✓ | `SignInAgain`, or `OpenAccountSettings` for a password or token account | No |
+| `signin_expired_accounts` | `SignInExpired` | Blocked | Everywhere | ✓ | `SignInAgain`, or `OpenAccountSettings` with a detail naming where for a password or token account (rule 7) | No |
 | `insecure_server_accounts` | `InsecureServer { cause, address_editable }` | Blocked | Everywhere | ✓ | `OpenAccountSettings` for a plaintext address, `Retry` where the server led to plaintext | No |
 | `mail_reauth_accounts` | `MailReauth` | Blocked | Mail | ✓ | `SignInAgain` | No |
 | `calendar_reauth_accounts` | `CalendarReauth` | Degraded | Calendar | ✓ | `SignInAgain` | No |
@@ -104,6 +104,7 @@ heavier reload.
 | One prominent notice and an Issues entry (rule 2) | | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The first `Everywhere` notice at the top of Settings (rule 2) | | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The account row's glyph and label, and its Settings page (rule 6) | | ✅ | ✅ | ✅ | ✅ | ✅ |
+| No button on the account's page that opens it, and the dead sign-in's detail (rule 7) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The three questions as notices (rule 8) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Generated words per kind (rule 11) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Announced once (rule 12) | | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -122,7 +123,8 @@ Windows: [`NoticeBar`](../clients/windows/Mailcal/Views/NoticeBar.xaml.cs) above
 `NoticeRulesTests`), each action in
 [`MailboxModel.Notices.cs`](../clients/windows/Mailcal/Services/MailboxModel.Notices.cs), and the
 account's page in
-[`SettingsDialog.AccountNotices.cs`](../clients/windows/Mailcal/Dialogs/SettingsDialog.AccountNotices.cs).
+[`SettingsDialog.AccountNotices.cs`](../clients/windows/Mailcal/Dialogs/SettingsDialog.AccountNotices.cs),
+which draws each notice's words and no action, the page's own sections below holding each remedy.
 An `InfoBar` holds one action button and nothing beside it, so a single action carries its spinner
 inside the button while `running`, and a question draws both answers in its content instead, the
 first in the accent style, held with a spinner beside them while `running`. The event detail is a
@@ -136,7 +138,8 @@ Review) opens the account's page there instead, because WinUI shows one dialog a
 Linux: [`NoticeBar`](../clients/linux/src/ui/notice_bar.rs) across the top of the window,
 [`notice_rules`](../clients/linux/src/ui/notice_rules.rs) (pinned by `notice_rules_tests.rs`),
 each action in [`notices.rs`](../clients/linux/src/ui/notices.rs), and the account's page in
-[`account_notices.rs`](../clients/linux/src/ui/settings/account_notices.rs). An `AdwBanner` holds
+[`account_notices.rs`](../clients/linux/src/ui/settings/account_notices.rs), which draws each
+notice's words and no action, as Windows and Android do there. An `AdwBanner` holds
 one sentence and one button, so the strip around it carries the severity's glyph, the spinner while
 the button's sign-in runs and the Issues button; the detail shares the banner's sentence, a line
 below the title. A question's banner draws neither answer: the strip draws both after the sentence,
@@ -149,7 +152,7 @@ Android: [`NoticeArea`](../clients/android/app/src/main/java/eu/allodia/mailcal/
 under each screen's bar, [`NoticeRules`](../clients/android/app/src/main/java/eu/allodia/mailcal/NoticeRules.kt)
 (pinned by `NoticeRulesTest`, `NoticeViewsTest` and, for the questions, `QuestionNoticesTest`), each action in
 [`MainActivityNotices.kt`](../clients/android/app/src/main/java/eu/allodia/mailcal/MainActivityNotices.kt),
-and the account's page through `AccountNoticesGroup`. Settings draws the first `Everywhere` notice in the same card,
+and the account's page through `AccountNoticesGroup`, which draws each notice's words and no action. Settings draws the first `Everywhere` notice in the same card,
 through `SettingsNotice`, under its title bar and above the hub or whichever category is open, with
 no Issues button, because Settings covers the screen whose Issues entry holds the rest. The account's mark is a second line under its
 address in the folder drawer, and its glyph leads its entry in the account switcher. A notice is
@@ -159,14 +162,16 @@ On iPhone the row sits under each tab's bar rather than inside the list, so the 
 no list, draws it in the same place. An iPad whose sidebar column is hidden, as a split view hides it in
 portrait, draws that same row over its detail column, so a notice is never out of sight. On Apple the rules are `NoticeRules.swift`, tested in
 `NoticeRulesTests`; the views are `NoticeViews.swift`, the model's pull, announcement and remedies
-`MailcalModel.Notices.swift`, and `BannerPlacementTests` holds the iPhone row under the bar. Settings draws the first `Everywhere` notice through `SettingsNotice` in `NoticeViews.swift`, above the open category's scrolling page: in the detail column of the Mac's Settings window, the iPad's detail and each category the iPhone pushes, and on an account's page (`NoticeRules.settings`).
+`MailcalModel.Notices.swift`, and `BannerPlacementTests` holds the iPhone row under the bar. Settings draws the first `Everywhere` notice through `SettingsNotice` in `NoticeViews.swift`, above the open category's scrolling page: in the detail column of the Mac's Settings window, the iPad's detail and each category the iPhone pushes, and on an account's page (`NoticeRules.settings`). The account's page draws its notices through the same `NoticeEntry`, leaving off an action the core does not offer there (`NoticeRules.action`).
 
 Legend as [`README.md`](../README.md): ✅ shipped · 🚧 in progress · ⬜ planned.
 
 ## Enforcement
 
 - [`notices_tests.rs`](../crates/mailcal-bindings/src/notices_tests.rs) pins the table above,
-  the ranking, one notice per account and fact, dismissal and the failed remedy;
+  the ranking, one notice per account and fact, dismissal and the failed remedy, and
+  [`notices_sign_in_tests.rs`](../crates/mailcal-bindings/src/notices_sign_in_tests.rs) what a
+  notice the account's page mends says and offers there;
   [`app_notices_tests.rs`](../crates/mailcal-bindings/src/app_notices_tests.rs) pins the pull, the
   signal and the intents through the FFI.
 - [`notice_words_tests.rs`](../crates/mailcal-bindings/src/notice_words_tests.rs) holds every key

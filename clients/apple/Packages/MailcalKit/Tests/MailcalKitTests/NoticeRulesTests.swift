@@ -14,7 +14,9 @@ import Testing
         severity: NoticeSeverity = .degraded,
         failed: Bool = false,
         detail: NoticeText? = nil,
-        kind: NoticeKind = .offline
+        kind: NoticeKind = .offline,
+        action: NoticeAction? = nil,
+        actionOnPage: Bool = true
     ) -> Notice {
         Notice(
             id: id,
@@ -25,8 +27,9 @@ import Testing
             screens: screens,
             account: account,
             mark: account.map { _ in NoticeText(key: "notice_mark_signin_expired", args: [:]) },
-            action: nil,
-            actionLabel: nil,
+            action: action,
+            actionLabel: action.map { _ in NoticeText(key: "notice_action_retry", args: [:]) },
+            actionOnPage: actionOnPage,
             dismissible: false,
             remedyFailed: failed
         )
@@ -42,6 +45,15 @@ import Testing
         #expect(NoticeRules.shown(ranked, on: .mail).map(\.id) == ["mail", "everywhere"])
         #expect(NoticeRules.shown(ranked, on: .calendar).map(\.id) == ["calendar", "everywhere"])
         #expect(NoticeRules.shown(ranked, on: .contacts).map(\.id) == ["everywhere", "contacts"])
+    }
+
+    @Test func anAccountsPageLeavesOffOnlyTheButtonTheCoreSaysItDoesNotOffer() {
+        let opens = notice(
+            "a-signin", .everywhere, account: "a", action: .openAccountSettings, actionOnPage: false)
+        let signs = notice("b-signin", .everywhere, account: "b", action: .signInAgain)
+        #expect(NoticeRules.action(opens, onAccountPage: true) == nil)
+        #expect(NoticeRules.action(opens, onAccountPage: false) == .openAccountSettings)
+        #expect(NoticeRules.action(signs, onAccountPage: true) == .signInAgain)
     }
 
     @Test func anAccountCarriesEveryNoticeAboutItWhateverItsScreen() {

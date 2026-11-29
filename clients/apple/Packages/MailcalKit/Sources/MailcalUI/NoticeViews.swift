@@ -21,6 +21,8 @@ struct NoticeGlyph: View {
 struct NoticeEntry: View {
     var model: MailboxModel
     let notice: Notice
+    /// Drawn at the top of its account's page in Settings.
+    var onAccountPage = false
 
     @State private var serverChange: ServerChangeReview?
     /// An answer is running, so neither button can start a second one.
@@ -56,7 +58,9 @@ struct NoticeEntry: View {
                     .accessibilityLabel(L10n.notices_dismiss())
                 }
             }
-            if let action = notice.action, let label = notice.actionLabel {
+            if let action = NoticeRules.action(notice, onAccountPage: onAccountPage),
+                let label = notice.actionLabel
+            {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     if let second = notice.secondAction, let secondLabel = notice.secondActionLabel {

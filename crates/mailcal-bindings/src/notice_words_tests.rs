@@ -4,10 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{action_label, detail, mark, title};
+use super::{action_label, detail, mark, sign_in_detail, title};
 use crate::{
-    FolderAction, FolderProblem, InsecureCause, InvitationResponse, NoticeAction, NoticeKind,
-    NoticeText, UseProblem,
+    AccountProvider, FolderAction, FolderProblem, InsecureCause, InvitationResponse, NoticeAction,
+    NoticeKind, NoticeText, UseProblem,
 };
 
 const CATALOG: &str = include_str!("../../../messages/en.json");
@@ -98,6 +98,23 @@ fn every_kind() -> Vec<NoticeKind> {
         .collect()
 }
 
+/// What a dead sign-in says for every provider, with and without a servers form on its page.
+fn every_sign_in_detail() -> Vec<NoticeText> {
+    let providers = [
+        AccountProvider::Password,
+        AccountProvider::Microsoft,
+        AccountProvider::Google,
+        AccountProvider::Jmap,
+        AccountProvider::JmapOauth,
+        AccountProvider::ImapOauth,
+    ];
+    providers
+        .iter()
+        .flat_map(|provider| [true, false].map(|edits| sign_in_detail(Some(provider), edits)))
+        .flatten()
+        .collect()
+}
+
 fn every_text() -> Vec<NoticeText> {
     let actions = [
         NoticeAction::SignInAgain,
@@ -118,6 +135,7 @@ fn every_text() -> Vec<NoticeText> {
         .map(|kind| title(kind, "anna@example.org"))
         .chain(kinds.iter().filter_map(detail))
         .chain(kinds.iter().filter_map(mark))
+        .chain(every_sign_in_detail())
         .chain(actions.into_iter().map(action_label))
         .collect()
 }
@@ -169,7 +187,51 @@ fn an_outage_the_reply_question_and_an_unsaved_setting_have_a_detail_and_each_pr
     );
     assert!(details.contains("notice_detail_reply_not_delivered"));
     assert!(details.contains("notice_detail_settings_not_saved"));
-    assert_eq!(detail(&NoticeKind::SignInExpired), None);
+    assert_eq!(
+        detail(&NoticeKind::SignInExpired),
+        None,
+        "it depends on the sign-in"
+    );
+}
+
+/// The detail names the section of the account's page that takes the sign-in by its heading,
+/// so in every locale it carries that heading as the page draws it.
+#[test]
+fn a_dead_sign_in_names_the_section_that_mends_it_by_its_heading() {
+    let heading = |provider, edits| {
+        let key = sign_in_detail(Some(provider), edits).map(|text| text.key);
+        match key.as_deref() {
+            Some("notice_detail_signin_expired_password") => "settings_account_servers_heading",
+            Some(_) => "settings_account_signin_heading",
+            None => panic!("a password or token account is mended on its page"),
+        }
+    };
+    let cases = [
+        (AccountProvider::Password, true),
+        (AccountProvider::Password, false),
+        (AccountProvider::Jmap, false),
+    ];
+    for locale in ["en", "nl", "de", "fr", "es", "it", "pt"] {
+        let path = format!(
+            "{}/../../messages/{locale}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let catalog: BTreeMap<String, serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("the catalog is there"))
+                .expect("the catalog is JSON");
+        let words = |key: &str| catalog[key].as_str().expect("a string").to_owned();
+        for (provider, edits) in &cases {
+            let detail = sign_in_detail(Some(provider), *edits).expect("a detail");
+            let section = words(heading(provider, *edits));
+            assert!(
+                words(&detail.key).contains(&section),
+                "{locale}: {} names {section}",
+                detail.key
+            );
+        }
+    }
+    assert_eq!(sign_in_detail(Some(&AccountProvider::Google), false), None);
+    assert_eq!(sign_in_detail(None, false), None);
 }
 
 /// No new sign-in clears a server reached only over plaintext, so its notice says what does: a

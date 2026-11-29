@@ -77,6 +77,7 @@ pub(crate) struct Raised {
     id: NoticeId,
     kind: NoticeKind,
     title: NoticeText,
+    detail: Option<NoticeText>,
     severity: NoticeSeverity,
     screens: NoticeScreens,
     account: Option<String>,
@@ -99,6 +100,7 @@ impl Raised {
         let title = notice_words::title(&kind, &account.map(address).unwrap_or_default());
         Self {
             id: NoticeId::new(slug, account),
+            detail: notice_words::detail(&kind),
             kind,
             title,
             severity,
@@ -194,17 +196,19 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
         );
     }
     for account in sorted(&connectivity.signin_expired_accounts) {
-        let action = sign_in_remedy((facts.provider)(account));
-        let kind = NoticeKind::SignInExpired;
-        raised.push(Raised::new(
+        let provider = (facts.provider)(account);
+        let mut expired = Raised::new(
             facts.address,
             "signin_expired",
             Some(account),
-            kind,
+            NoticeKind::SignInExpired,
             Blocked,
             Everywhere,
-            Some(action),
-        ));
+            Some(sign_in_remedy(provider.as_ref())),
+        );
+        expired.detail =
+            notice_words::sign_in_detail(provider.as_ref(), (facts.edits_servers)(account));
+        raised.push(expired);
     }
     // No sign-in clears a server reached only over plaintext: a secure address does, or the
     // server's operator, after which a retry connects.
@@ -420,7 +424,7 @@ impl NoticeBook {
             .into_iter()
             .map(|(_, notice, remedy_failed)| Notice {
                 id: notice.id.0,
-                detail: notice_words::detail(&notice.kind),
+                detail: notice.detail,
                 mark: notice_words::mark(&notice.kind),
                 kind: notice.kind,
                 title: notice.title,
@@ -429,6 +433,7 @@ impl NoticeBook {
                 account: notice.account,
                 action: notice.action,
                 action_label: notice.action.map(notice_words::action_label),
+                action_on_page: remedies::offered_on_page(notice.action),
                 second_action: notice.second_action,
                 second_action_label: notice.second_action.map(notice_words::action_label),
                 running: notice.running,
