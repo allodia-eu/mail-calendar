@@ -81,9 +81,17 @@ impl<P: Provider> App<P> {
         };
         self.read_reply(account).await;
         let mut state = self.replies_state();
-        state.settle_form(account, change, &result);
+        state.settle_form(account, change, &result, &reply);
         state.record(account, change, result);
     }
+}
+
+/// Whether `read` holds what was `written`: the parts the form changes.
+fn landed(read: &VacationResponse, written: &VacationResponse) -> bool {
+    read.enabled == written.enabled
+        && read.window == written.window
+        && read.reply == written.reply
+        && read.audience == written.audience
 }
 
 /// What the receipt says the write did to the account's own rules, where it did something.
@@ -120,12 +128,19 @@ impl RepliesState {
         }
     }
 
-    /// Puts the form where a write that came to `result` leaves it, the reply read again since.
-    /// Saved, or perhaps saved, the form shows the reply as read, and is let go where it could not
-    /// be read again, so it never offers what was saved as a change still to make. Otherwise it
-    /// keeps what was typed on the reply read since: changed elsewhere, the next Save replaces
-    /// that; after a Turn off, the form follows the switch as read unless it was changed there.
-    fn settle_form(&mut self, account: &AccountId, change: Change, result: &ReplyResult) {
+    /// Puts the form where a write of `written` that came to `result` leaves it, the reply read
+    /// again since. Saved, the form shows the reply as read, and is let go where it could not be
+    /// read again, so it never offers what was saved as a change still to make; perhaps saved, the
+    /// same where the read shows it landed. Otherwise it keeps what was typed on the reply read
+    /// since: changed elsewhere, or not landed, the next Save replaces that; after a Turn off, the
+    /// form follows the switch as read unless it was changed there.
+    fn settle_form(
+        &mut self,
+        account: &AccountId,
+        change: Change,
+        result: &ReplyResult,
+        written: &VacationResponse,
+    ) {
         let read = self
             .readings
             .get(account)
@@ -136,10 +151,13 @@ impl RepliesState {
         let Some(form) = self.draft.as_ref().filter(|d| d.account == *account) else {
             return;
         };
-        let saved = matches!(
-            result,
-            ReplyResult::Saved { .. } | ReplyResult::MayHaveSaved
-        );
+        let saved = match result {
+            ReplyResult::Saved { .. } => true,
+            ReplyResult::MayHaveSaved => read
+                .as_ref()
+                .is_none_or(|read| landed(&read.reply, written)),
+            _ => false,
+        };
         let touched = form.touched();
         match read {
             Some(read) if change == Change::Save && saved => self.form_on(account.clone(), &read),

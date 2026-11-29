@@ -120,6 +120,8 @@ pub enum ReplyBody {
 pub struct ReplyMessageView {
     /// What the editor opens with.
     pub body: ReplyBody,
+    /// The message as text, for a row that shows it without an editor: the text of `body`.
+    pub preview: String,
     /// Changes when the core puts another message in the form than the editor sent it (another
     /// account, Discard, the reply read again): an editor showing an older seed loads `body`.
     pub seed: u64,

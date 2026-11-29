@@ -129,8 +129,9 @@ impl Draft {
     }
 
     /// Applies `change`; a day or a time that is not one, or an audience the account does not
-    /// offer, does nothing, and a day or a time set to the one shown keeps the instant it was read
-    /// with.
+    /// offer, does nothing. A field brought back to what was read is as read again, so a day or a
+    /// time set to the one shown keeps the instant it was read with, and a form that comes to no
+    /// change holds none (it follows the next read, and offers no Discard).
     pub(super) fn apply(&mut self, change: AutomaticReplyChange, zone: &TimeZoneId) {
         match change {
             AutomaticReplyChange::SetEnabled { enabled } => self.enabled = enabled,
@@ -146,6 +147,7 @@ impl Draft {
                         day,
                         time: time.unwrap_or_default(),
                     };
+                    self.settle_bound(bound, zone);
                 }
             }
             AutomaticReplyChange::SetTime { bound, time } => {
@@ -155,15 +157,25 @@ impl Draft {
                 let (day, shown) = self.moment(bound, zone);
                 if shown != Some(time) || self.bound(bound) != Bound::AsRead {
                     *self.bound_mut(bound) = Bound::Set { day, time };
+                    self.settle_bound(bound, zone);
                 }
             }
             AutomaticReplyChange::SetSubject { subject } => {
-                self.subject = Typed::Text(subject);
+                let read = self.base.reply.reply.subject.as_deref().unwrap_or_default();
+                self.subject = if one_line_break(&subject) == read {
+                    Typed::AsRead
+                } else {
+                    Typed::Text(subject)
+                };
             }
             // Sanitised as it comes in: it is the editor's, and it is given back to an editor
             // (`docs/composer-security.md`, Gate 10).
             AutomaticReplyChange::SetMessage { html } => {
-                self.message = Typed::Text(engine_html::sanitize_inert(&html));
+                let html = engine_html::sanitize_inert(&html);
+                self.message = match read_body(&self.base.reply.reply) {
+                    ReplyBody::Html(read) if read == html => Typed::AsRead,
+                    _ => Typed::Text(html),
+                };
             }
             AutomaticReplyChange::SetAudience { audience } => {
                 let audience = audience_of(audience);
@@ -171,6 +183,19 @@ impl Draft {
                     self.audience = audience;
                 }
             }
+        }
+    }
+
+    /// Puts one end back to as read where it comes to the instant read: a day cleared where none
+    /// was read, a time set with no day, a day moved away and back.
+    fn settle_bound(&mut self, bound: ReplyBound, zone: &TimeZoneId) {
+        let window = &self.base.reply.window;
+        let read = match bound {
+            ReplyBound::Start => window.start,
+            ReplyBound::End => window.end,
+        };
+        if instant(self.bound(bound), read, zone).is_ok_and(|at| at == read) {
+            *self.bound_mut(bound) = Bound::AsRead;
         }
     }
 
@@ -248,6 +273,15 @@ impl Draft {
             Typed::AsRead => self.base.reply.reply.subject.clone().unwrap_or_default(),
             Typed::Text(text) => text.clone(),
         }
+    }
+}
+
+/// `body` as text, for a row that shows the message without an editor: the engine's text of its
+/// HTML, or its text, without the white space around it.
+pub(super) fn preview(body: &ReplyBody) -> String {
+    match body {
+        ReplyBody::Html(html) => engine_api::html_to_text(html).trim().to_owned(),
+        ReplyBody::Text(text) => text.trim().to_owned(),
     }
 }
 

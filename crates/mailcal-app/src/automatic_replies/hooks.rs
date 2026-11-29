@@ -90,10 +90,16 @@ impl<P: Provider> App<P> {
                 }
             }
             AutomaticRepliesIntent::Discard => {
+                // Back to the reply as last read, which a re-read may have moved past the one the
+                // form was working on.
                 if !state.held()
                     && let Some(draft) = state.draft.as_ref()
                 {
-                    let (account, read) = (draft.account.clone(), draft.base.clone());
+                    let account = draft.account.clone();
+                    let read = match state.readings.get(&account) {
+                        Some(Reading::Read(read)) => read.clone(),
+                        _ => draft.base.clone(),
+                    };
                     state.form_on(account, &read);
                 }
                 false

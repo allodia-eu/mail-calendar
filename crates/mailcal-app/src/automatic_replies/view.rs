@@ -116,9 +116,13 @@ fn form(state: &RepliesState, draft: &Draft, zone: &TimeZoneId) -> ReplyFormView
         // never written over unseen.
         subject: (vocabulary.has_subject() || read.reply.subject.is_some())
             .then(|| draft.shown_subject()),
-        message: ReplyMessageView {
-            body: draft.body(),
-            seed: draft.seed,
+        message: {
+            let body = draft.body();
+            ReplyMessageView {
+                preview: draft::preview(&body),
+                body,
+                seed: draft.seed,
+            }
         },
         audience,
         audiences,

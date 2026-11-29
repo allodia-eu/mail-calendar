@@ -68,7 +68,7 @@ answered, kept in memory.
    the clock skips that day is the moment after the gap (02:30 on a spring-forward night is
    03:30), and a time it shows twice is the first of the two, as the calendar resolves a wall
    clock; midnight on a day whose clock moves on at midnight is where that day starts. A time is
-   shown only beside a day. An end read from elsewhere shows its day and time to the minute and
+   shown only beside a day, and one set with no day is not kept. An end read from elsewhere shows its day and time to the minute and
    keeps its instant, seconds included, until that end is changed: the day or time already shown
    sent back changes nothing.
 8. **The message is written in the app's composer**, hosted as the Settings signature editor hosts
@@ -81,11 +81,15 @@ answered, kept in memory.
    `seed` only when it puts another message in the form than the editor sent (another account,
    Discard, the reply read again with other words), never as the person types. After loading, the
    client notes `composerRevision()`; once it moves, it sends `signatureBody()`'s `body_html` as
-   `SetMessage`. **Sanitised both ways** (Gate 10): the HTML the core gives the editor is the
+   `SetMessage`. A client that shows the message in a row and opens the editor from it (Android)
+   draws `preview`, the text of what the editor opens with, which follows every `SetMessage`; no
+   client reads the HTML itself. **No pictures are added**: the host calls
+   `setComposerPicturesAllowed(false)` after loading the bundle, so a pasted picture is dropped and
+   the bundle's picture seams do nothing, and offers no file picker for one. **Sanitised both ways** (Gate 10): the HTML the core gives the editor is the
    reading view's allowlist over the reply as read (`engine_html::sanitize_inert`), and what the
    editor sends is sanitised again before the form keeps it. **What is written**: a reply not
    edited is written back exactly as read, its HTML or text and both where it held both; the HTML
-   the editor was given, sent back, changes nothing. An edited one is HTML: with its text beside it,
+   the editor was given, sent back, is as read. An edited one is HTML: with its text beside it,
    rendered by the engine (`engine_api::html_to_text`), where the account keeps both
    (`ReplyBodies::TextAndHtml`), and alone where it keeps one body (`ReplyBodies::One`).
 9. **A part not changed is written back exactly as it was read**: opening the page and saving
@@ -96,7 +100,10 @@ answered, kept in memory.
     (`NotHeld`); a reply with nothing to say, on or off (`NoMessage`), which a Sieve server refuses
     to keep. Whether a reply says something is judged by the text of its HTML, else its text
     (`says_something`): an editor's empty paragraph is no message. The refusal is said once the form was changed. **Save** is offered once something changed and nothing is refused; **Discard**
-    puts the form back to the reply as read and is offered once something changed.
+    puts the form back to the reply as last read and is offered once something changed. A field
+    brought back to what was read (a letter typed and deleted, a day cleared where none was read,
+    a day moved away and back) is as read again, so a form that comes to no change holds none and
+    follows the next read (rule 3).
 11. **One piece of work at a time, and what is held is refused.** The fields are held while a change
     to the shown reply is written or waits; Save, Discard and Refresh also while the shown reply is
     read or waits to be (Refresh runs); the account picker while a change is written and while the
@@ -121,7 +128,8 @@ answered, kept in memory.
     - **Changed elsewhere**: nothing was written; the reply was read again. The form keeps what was
       typed on the reply read since, what was not typed follows it, and the next Save replaces it.
     - **May have been saved**: the request went out and no answer came; the reply is read again
-      before another write, and the form shows it as read.
+      before another write. Where the read shows the change landed the form shows it as read;
+      where it does not, the form keeps what was typed on it, and the next Save writes it.
     - **Refused**, with why: nothing was written, and the form keeps what was typed.
     - **Account gone**: the account was removed or is no longer used for mail.
 

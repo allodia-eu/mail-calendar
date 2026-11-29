@@ -47,6 +47,7 @@ fn form(changed: bool) -> vm::ReplyFormView {
         subject: Some("Away".to_owned()),
         message: vm::ReplyMessageView {
             body: vm::ReplyBody::Html("<p>Back soon.</p>".to_owned()),
+            preview: "Back soon.".to_owned(),
             seed: 7,
         },
         audience: vm::ReplyAudienceView::Everyone,
@@ -90,6 +91,7 @@ fn every_control_is_free_while_nothing_runs_and_save_waits_for_a_change() {
         }
     );
     assert_eq!(form.message.seed, 7);
+    assert_eq!(form.message.preview, "Back soon.");
     assert_eq!(form.save, HELD, "nothing to save yet");
     assert_eq!(form.discard, None);
     assert_eq!(form.audience, None, "one audience is nothing to choose");

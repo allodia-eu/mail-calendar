@@ -125,6 +125,9 @@ pub enum AutomaticReplyBody {
 pub struct AutomaticReplyMessage {
     /// What the editor opens with.
     pub body: AutomaticReplyBody,
+    /// The message as text, for a row that shows it without an editor (Android's preview row):
+    /// the text of `body`, following every `SetMessage`. A client never reads the HTML itself.
+    pub preview: String,
     /// Changes when the core puts another message in the form than the editor sent (another
     /// account, Discard, the reply read again): an editor that loaded an older seed loads `body`.
     pub seed: u64,

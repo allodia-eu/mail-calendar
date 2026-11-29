@@ -26,6 +26,8 @@ mod dates;
 mod details;
 #[path = "tests_foreground.rs"]
 mod foreground;
+#[path = "tests_form.rs"]
+mod form_held;
 #[path = "tests_gone.rs"]
 mod gone;
 #[path = "tests_message.rs"]

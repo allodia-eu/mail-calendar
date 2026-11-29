@@ -64,6 +64,7 @@ pub(super) fn page(
                         vm::ReplyBody::Html(html) => AutomaticReplyBody::Html { html },
                         vm::ReplyBody::Text(text) => AutomaticReplyBody::Text { text },
                     },
+                    preview: form.message.preview,
                     seed: form.message.seed,
                     control: field,
                 },

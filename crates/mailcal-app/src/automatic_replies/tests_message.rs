@@ -187,3 +187,27 @@ async fn the_editor_is_given_the_message_again_only_when_the_core_changed_it() {
     );
     assert_ne!(form(&page).message.seed, discarded);
 }
+
+#[tokio::test]
+async fn the_preview_is_the_message_s_text_and_follows_what_is_typed() {
+    let gmail = FakeVacation::new(
+        html_only("<p onclick=\"steal()\">Away until <b>Monday</b>.</p><script>steal()</script>"),
+        gmail_vacation(),
+    );
+    let (app, _) = fixture(&gmail);
+    act(&app, I::Opened).await;
+    let preview = || form(&app.automatic_replies_page()).message.preview.clone();
+    assert_eq!(preview(), "Away until Monday.");
+
+    type_message(&app, "<p>Back on <i>Tuesday</i>.</p><p>Ask Sam.</p>").await;
+    assert_eq!(preview(), "Back on Tuesday.\nAsk Sam.");
+
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    assert_eq!(
+        form(&app.automatic_replies_page()).message.preview,
+        "Back on the 11th.",
+        "a reply read as text, as it is"
+    );
+}
