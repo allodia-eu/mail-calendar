@@ -305,6 +305,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::controls::tests::
         a_control_spins_while_its_work_runs_and_tells_only_what_the_person_did();
     crate::ui::controls::tests::a_confirmation_closed_without_its_action_answers_no();
+    crate::ui::controls::tests::a_switch_keeps_its_place_and_quick_work_draws_nothing_held();
     crate::ui::server_change::tests::the_question_holds_while_allow_runs_and_says_a_failure();
     crate::ui::settings::sign_in_section::tests::the_section_draws_the_switch_its_server_takes();
     crate::ui::settings::sign_in_section::tests::each_route_goes_to_the_sign_in_its_account_takes();
@@ -449,6 +450,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     signatures::the_page_is_drawn_from_the_cores_record_and_asks_only_what_the_person_did();
     signatures::an_empty_library_says_so_and_new_signature_opens_the_editor();
     crate::ui::settings::writing_style::tests::all();
+    crate::ui::settings::rules::tests::all();
     crate::ui::composer_reply_draft::tests::all();
 
     invitation::an_invitations_own_text_is_never_parsed_as_markup();

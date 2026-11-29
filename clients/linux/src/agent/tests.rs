@@ -93,12 +93,11 @@ fn fixture() -> Fixture {
     });
     content.append(&list);
     content.append(&gtk::Label::new(Some("Copied")));
-    // A button whose words are a child label, as most of the app's are.
-    content.append(
-        &gtk::Button::builder()
-            .child(&gtk::Label::new(Some("Keep current")))
-            .build(),
-    );
+    // A button whose words are a child label, as most of the app's are, inside the overlay the
+    // control components lay their spinner over.
+    let words = gtk::Overlay::new();
+    words.set_child(Some(&gtk::Label::new(Some("Keep current"))));
+    content.append(&gtk::Button::builder().child(&words).build());
     let banner = adw::Banner::new("Images are blocked");
     content.append(&banner);
     let window = gtk::Window::builder()

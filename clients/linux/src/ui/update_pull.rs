@@ -76,6 +76,7 @@ impl AppModel {
                 self.signatures_read = self.signatures_read.wrapping_add(1);
                 self.writing_style_read = self.writing_style_read.wrapping_add(1);
                 self.ai_endpoint_read = self.ai_endpoint_read.wrapping_add(1);
+                self.rules_read = self.rules_read.wrapping_add(1);
                 self.follow_ai_offer(&app);
                 self.calendar_settings_read = self.calendar_settings_read.wrapping_add(1);
                 self.calendar.refresh_settings(&app);
@@ -92,6 +93,8 @@ impl AppModel {
             // the page asked: the pages and the list read it again, what the change came to is
             // said, and the questions it shares with other screens follow. Nothing else moves.
             Surface::AccountPage => {
+                // A sign-in Settings → Rules offers moved.
+                self.rules_read = self.rules_read.wrapping_add(1);
                 self.settings.signalled();
                 self.account_work_signalled();
                 self.server_change_signalled();
@@ -117,8 +120,8 @@ impl AppModel {
                 self.ai_endpoint_read = self.ai_endpoint_read.wrapping_add(1);
                 self.follow_ai_offer(&app);
             }
-            // Settings → Rules moved; nothing on this client draws it.
-            Surface::Rules => {}
+            // Settings → Rules or its editor moved, or a change to them started or ended.
+            Surface::Rules => self.rules_read = self.rules_read.wrapping_add(1),
             // An open composer's Draft a reply moved.
             Surface::ReplyDraft => self.reply_draft_read = self.reply_draft_read.wrapping_add(1),
             // The Allodia account's card moved: its sign-in or sign-out, or the service refusing

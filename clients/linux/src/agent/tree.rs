@@ -121,9 +121,10 @@ pub(super) fn texts(widget: &gtk::Widget) -> Vec<String> {
         push(inscription.text());
     } else if let Some(button) = widget.downcast_ref::<gtk::Button>() {
         // A label set as the button's child is still what a person reads on the button, and the
-        // button is what a click on it reaches.
+        // button is what a click on it reaches; the control components draw it inside the overlay
+        // that carries their spinner.
         push(button.label().or_else(|| {
-            let child = button.child()?;
+            let child = unwrapped(button.child()?);
             if let Some(label) = child.downcast_ref::<gtk::Label>() {
                 Some(label.text())
             } else {
@@ -370,6 +371,15 @@ fn write_tree(widget: &gtk::Widget, depth: usize, args: &DumpArgs, above: &Said,
     }
 }
 
+/// A button's content: inside the overlay a control component lays its spinner over, the
+/// content itself.
+fn unwrapped(child: gtk::Widget) -> gtk::Widget {
+    child
+        .downcast_ref::<gtk::Overlay>()
+        .and_then(gtk::Overlay::child)
+        .unwrap_or(child)
+}
+
 /// The named icon a widget shows: an image's, or a button's own or that of the image inside it.
 pub(super) fn icon(widget: &gtk::Widget) -> Option<String> {
     let name = if let Some(image) = widget.downcast_ref::<gtk::Image>() {
@@ -378,6 +388,7 @@ pub(super) fn icon(widget: &gtk::Widget) -> Option<String> {
         button.icon_name().or_else(|| {
             button
                 .child()
+                .map(unwrapped)
                 .and_then(|child| icon(&child).map(glib::GString::from))
         })
     } else if let Some(menu) = widget.downcast_ref::<gtk::MenuButton>() {

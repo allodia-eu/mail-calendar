@@ -358,6 +358,7 @@ fn taxonomy_order_matches_the_cross_platform_contract() {
             Category::Composing,
             Category::Signatures,
             Category::WritingStyle,
+            Category::Rules,
             Category::Notifications,
             Category::Privacy,
             Category::Accounts,
@@ -416,6 +417,8 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
     );
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let window = gtk::Window::new();
+    let own = adw::HeaderBar::new();
+    window.set_titlebar(Some(&own));
     let navigation = gtk::Stack::new();
     navigation.add_named(
         &gtk::Box::new(gtk::Orientation::Vertical, 0),
@@ -438,6 +441,7 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
         follow: super::calendar_follow::Followers::default(),
         ai_endpoint: super::calendar_follow::Followers::default(),
         writing_style: super::calendar_follow::Followers::default(),
+        rules: super::rules::Shown::default(),
         sidebar: super::category::Sidebar::default(),
     };
 
@@ -455,11 +459,26 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
         .next()
         .expect("the editor's view")
         .downgrade();
-    descendants::<gtk::Button>(&shown)
+    // One bar while the editor is shown: its own, as the window's title bar, with Cancel and Save.
+    let bar = window.titlebar().expect("a title bar");
+    assert!(bar.is::<adw::HeaderBar>() && bar != *own.upcast_ref::<gtk::Widget>());
+    assert_eq!(
+        descendants::<adw::HeaderBar>(&shown).len(),
+        0,
+        "and none in the content"
+    );
+    let buttons = descendants::<gtk::Button>(&bar);
+    let shown_words = crate::ui::mailbox::tests::rendered_labels(&bar);
+    assert!(shown_words.contains(&l10n::settings_signatures_save().to_owned()));
+    buttons
         .into_iter()
         .find(|button| button.label().as_deref() == Some(l10n::action_cancel()))
         .expect("Cancel")
         .emit_clicked();
+    assert_eq!(
+        window.titlebar().as_ref(),
+        Some(own.upcast_ref::<gtk::Widget>())
+    );
     drop(shown);
 
     // The editor leaves on the next turn of the loop, and the content filter's compile holds the

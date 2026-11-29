@@ -1,8 +1,8 @@
 //! The parts of pages that follow a core record in place, each set counted by its own signals:
 //! the pages drawn from records the core changes on its own (Settings → Calendar's default
 //! calendar and Settings → Videoconferencing, from what the calendars offer, and Settings →
-//! Advanced, from the assistant server and the reset), the own AI endpoint's form, and Settings →
-//! Writing style.
+//! Advanced, from the assistant server and the reset), the own AI endpoint's form, Settings →
+//! Writing style and Settings → Rules.
 //!
 //! Each redraws only the part of its page whose record changed, so a check or picker the person
 //! just used keeps its focus and the Jitsi field keeps what is being typed. The window's own
@@ -45,7 +45,7 @@ impl Followers {
     }
 
     /// Brings every part to the core's record, once for each read counted.
-    fn follow(&self, read: u64) {
+    pub(super) fn follow(&self, read: u64) {
         if self.read.replace(read) == read {
             return;
         }
