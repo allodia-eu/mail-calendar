@@ -1503,7 +1503,6 @@
 	"rules_summary_unknown_condition": "Una condición que esta app no puede mostrar",
 	"rules_summary_unknown_action": "Una acción que esta app no puede mostrar",
 	"rules_summary_unknown_folder": "una carpeta que esta cuenta ya no tiene",
-	"rules_summary_stop": "Después parar: las reglas siguientes no se aplican",
 	"rules_size_kb": "{count} KB",
 	"rules_condition_from": "De",
 	"rules_condition_to": "Para",

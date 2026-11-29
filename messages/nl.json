@@ -1503,7 +1503,6 @@
 	"rules_summary_unknown_condition": "Een voorwaarde die deze app niet kan tonen",
 	"rules_summary_unknown_action": "Een actie die deze app niet kan tonen",
 	"rules_summary_unknown_folder": "een map die dit account niet meer heeft",
-	"rules_summary_stop": "Daarna stoppen: latere regels gelden niet",
 	"rules_size_kb": "{count} kB",
 	"rules_condition_from": "Van",
 	"rules_condition_to": "Aan",

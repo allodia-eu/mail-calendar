@@ -1503,7 +1503,6 @@
 	"rules_summary_unknown_condition": "A condition this app cannot show",
 	"rules_summary_unknown_action": "An action this app cannot show",
 	"rules_summary_unknown_folder": "a folder this account no longer has",
-	"rules_summary_stop": "Then stop: later rules do not apply",
 	"rules_size_kb": "{count} KB",
 	"rules_condition_from": "From",
 	"rules_condition_to": "To",
