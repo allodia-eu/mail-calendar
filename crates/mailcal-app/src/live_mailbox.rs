@@ -132,10 +132,9 @@ impl<P: Provider> App<P> {
         // A message the view does not hold is not a row of it: a folder's list is the folder's
         // mail, so other mail arriving, or mail moving out, must not take a place in (or push a
         // row out of) the window. It stays only as a member of a conversation the list shows.
-        let threads: HashSet<ThreadId> = rows
-            .iter()
-            .filter_map(|row| row.mail.thread_id.clone())
-            .collect();
+        // Their old places go first, so that a conversation whose only row here just moved out
+        // is no conversation of the list any more and keeps no members.
+        let mut moved = Vec::new();
         for mut row in elsewhere {
             let (owner, key) = (row.account.clone(), row.mail.key.clone());
             let same = |other: &Arc<MailListRow>| other.account == owner && other.mail.key == key;
@@ -147,6 +146,20 @@ impl<P: Provider> App<P> {
             rows.retain(|r| !same(r));
             members.retain(|m| !same(m));
             carry_over(&mut row, earlier.as_deref());
+            moved.push(row);
+        }
+        let threads: HashSet<ThreadId> = rows
+            .iter()
+            .filter_map(|row| row.mail.thread_id.clone())
+            .collect();
+        members.retain(|member| {
+            member
+                .mail
+                .thread_id
+                .as_ref()
+                .is_some_and(|thread| threads.contains(thread))
+        });
+        for row in moved {
             if row
                 .mail
                 .thread_id
@@ -297,6 +310,8 @@ impl<P: Provider> App<P> {
             return None;
         }
         let hidden = self.live_hidden_keys();
+        // The members are never shown as flat rows: they are not held by the view, so the flat
+        // projection leaves them out; they only complete a conversation of the threaded list.
         Some(
             cached
                 .rows

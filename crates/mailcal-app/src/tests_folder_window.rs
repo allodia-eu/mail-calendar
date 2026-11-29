@@ -176,8 +176,42 @@ async fn mail_arriving_in_another_folder_does_not_displace_the_open_folders_rows
     assert_eq!(after, before, "nothing of the open folder was pushed out");
 }
 
+/// A conversation of the inbox (`t`) holding the Sent reply `s1` and, unless `inbox` is empty, the
+/// received `r1`, shown as conversations with the folder `a` open.
+async fn conversation_app(inbox: &[&str]) -> crate::App<FakeProvider> {
+    let mut messages: Vec<Message> = inbox
+        .iter()
+        .map(|key| {
+            let mut received = threaded(key, "a", &format!("Subject {key}"), "t");
+            received.received_at = Some(UtcDateTime::new(2026, 3, 1, 9, 0, 0).unwrap());
+            received
+        })
+        .collect();
+    if inbox.len() < 2 {
+        let mut reply = threaded("s1", "sent", "Re: Question", "t");
+        reply.received_at = Some(UtcDateTime::new(2026, 3, 1, 10, 0, 0).unwrap());
+        messages.push(reply);
+    }
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "acct-1",
+            FakeProvider::with_sent_and_archive(messages),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+    app.dispatch(Intent::SetViewMode(ViewMode::Threaded)).await;
+    app
+}
+
+fn acct() -> AccountId {
+    AccountId::try_from("acct-1").unwrap()
+}
+
 #[tokio::test]
-async fn a_live_message_moving_out_of_the_open_folder_leaves_its_list() {
+async fn a_live_message_moving_out_of_the_open_folder_leaves_its_rows() {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(
         vec![account(
@@ -189,10 +223,80 @@ async fn a_live_message_moving_out_of_the_open_folder_leaves_its_list() {
     app.dispatch(Intent::RefreshMail).await;
     app.dispatch(open_folder("acct-1", "a")).await;
 
-    let account = AccountId::try_from("acct-1").unwrap();
-    app.apply_live_mail_delta(&account, &[dated("m2", "archive", 2, 2)], &[], 0);
+    app.apply_live_mail_delta(&acct(), &[dated("m2", "archive", 2, 2)], &[], 0);
 
+    assert_eq!(cached_keys(&app), (vec!["m1".to_owned()], 0));
     assert_eq!(flat_subjects(&app.mailbox_list()), vec!["Subject m1"]);
+}
+
+#[tokio::test]
+async fn a_live_message_moving_into_the_open_folder_joins_its_rows() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "acct-1",
+            FakeProvider::with(vec![dated("m1", "a", 2, 1), dated("m2", "archive", 2, 2)]),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+
+    app.apply_live_mail_delta(&acct(), &[dated("m2", "a", 2, 2)], &[], 0);
+
+    assert_eq!(cached_keys(&app).0, ["m2", "m1"]);
+    assert_eq!(
+        flat_subjects(&app.mailbox_list()),
+        vec!["Subject m2", "Subject m1"]
+    );
+}
+
+#[tokio::test]
+async fn a_conversation_whose_only_row_moves_out_keeps_no_members() {
+    let app = conversation_app(&["r1"]).await;
+    assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 1));
+
+    app.apply_live_mail_delta(
+        &acct(),
+        &[threaded("r1", "archive", "Subject r1", "t")],
+        &[],
+        0,
+    );
+
+    assert_eq!(cached_keys(&app), (Vec::new(), 0));
+}
+
+#[tokio::test]
+async fn a_member_deleted_live_leaves_its_conversation() {
+    let app = conversation_app(&["r1"]).await;
+
+    let reply = engine_api::ProviderKey::new("s1").unwrap();
+    app.apply_live_mail_delta(&acct(), &[], &[reply], 0);
+
+    assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 0));
+}
+
+#[tokio::test]
+async fn a_sent_reply_arriving_live_joins_the_conversation_on_screen() {
+    let app = conversation_app(&["r1", "r2"]).await;
+    assert_eq!(cached_keys(&app).1, 0, "no reply yet");
+
+    app.apply_live_mail_delta(
+        &acct(),
+        &[threaded("s9", "sent", "Re: Question", "t")],
+        &[],
+        0,
+    );
+
+    assert_eq!(cached_keys(&app).1, 1, "kept as a member, not a row");
+    assert!(
+        matches!(
+            app.mailbox_list().rows.as_slice(),
+            [SnapshotRow::Thread(row)] if row.message_count == 3
+        ),
+        "{:?}",
+        app.mailbox_list().rows,
+    );
 }
 
 #[tokio::test]
@@ -233,15 +337,21 @@ async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_
     assert_eq!(
         cached_keys(&app).1,
         0,
-        "the cache was not read at that depth"
+        "a cache shallower than the read that found them holds less than was asked"
     );
 
+    // A cache read deeper than the caller asked still serves it, so its members are kept.
     app.keep_thread_members(
         &accounts,
         &in_view,
         generation,
-        MIN_LOAD_WINDOW,
+        MIN_LOAD_WINDOW / 2,
         vec![reply.clone()],
+    );
+    assert_eq!(
+        cached_keys(&app).1,
+        1,
+        "kept: the cache is deeper than the read that found them"
     );
     app.keep_thread_members(
         &accounts,
@@ -275,4 +385,19 @@ async fn a_folder_page_for_an_agent_lists_a_quiet_folder() {
 
     assert_eq!(page.total, 3);
     assert!(!page.windowed, "the folder was read to its end");
+}
+
+#[tokio::test]
+async fn a_folder_key_no_mailbox_can_have_lists_nothing_and_claims_no_unreachable_mail() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+
+    let page = app.query_folder_page(&acct(), Some(""), false, 0, 20).await;
+
+    assert_eq!(page.total, 0);
+    assert!(!page.windowed);
 }

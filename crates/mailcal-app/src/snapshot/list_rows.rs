@@ -158,12 +158,12 @@ impl<P: Provider> App<P> {
         let Some(cached) = cache.as_mut() else {
             return;
         };
-        // A load that is not unbounded was read at exactly this depth; an unbounded one holds
-        // everything the view has, so it answers any depth.
+        // A cache read at least as deep as the caller's answers it (`serves`), and its rows hold
+        // every thread the caller's window touched; only a shallower one was read for less.
         if self.row_cache_generation.load(Ordering::SeqCst) != generation
             || cached.accounts != accounts
             || !cached.reads(mailboxes.as_deref())
-            || (cached.window != window && cached.window != usize::MAX)
+            || cached.window < window
         {
             return;
         }

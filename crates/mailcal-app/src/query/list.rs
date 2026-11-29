@@ -40,14 +40,16 @@ impl<P: Provider> App<P> {
     ) -> MessagePage {
         let requested = offset.saturating_add(limit);
         let window = requested.clamp(MIN_LOAD_WINDOW, MAX_QUERY_WINDOW);
-        let read = match folder.and_then(|key| MailboxId::try_from(key).ok()) {
-            Some(mailbox) => {
-                self.engine
-                    .mailbox_window(&[(account.clone(), mailbox)], window)
-                    .await
-            }
-            // An unnamed folder is the account's whole mailbox; a key no mailbox can have holds
-            // nothing, which `in_folder` below says.
+        let read = match folder {
+            Some(key) => match MailboxId::try_from(key) {
+                Ok(mailbox) => {
+                    self.engine
+                        .mailbox_window(&[(account.clone(), mailbox)], window)
+                        .await
+                }
+                // A key no mailbox can have names a folder that holds nothing.
+                Err(_) => Ok(Vec::new()),
+            },
             None => {
                 self.engine
                     .mail_window(std::slice::from_ref(account), window)
