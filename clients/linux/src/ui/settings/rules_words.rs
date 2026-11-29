@@ -2,10 +2,10 @@
 //! the catalog (`docs/mail-rules.md`). The core decides what each one is; this file only says it.
 
 use mailcal_bindings::{
-    FolderRole, RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary,
-    RuleElsewhere, RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow,
-    RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount, RulesFailure, RulesOffer,
-    RulesOutcome, RulesResult,
+    FolderRole, RuleActionKind, RuleActionRow, RuleActionSummary, RuleConditionKind,
+    RuleConditionSummary, RuleElsewhere, RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart,
+    RuleReceiptRow, RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount, RulesFailure,
+    RulesOffer, RulesOutcome, RulesResult,
 };
 
 use crate::{l10n, ui::folder_names::folder_label};
@@ -163,8 +163,26 @@ pub(super) fn unlisted_or(
         .unwrap_or_else(|| l10n::rules_summary_unknown_folder().to_owned())
 }
 
+/// What an action row's folder picker says while no folder of the editor's is chosen: the folder
+/// the row names by its name, its role or the path the rule names it by; a folder the account no
+/// longer has; else "Choose a folder".
+pub(super) fn unchosen_folder(row: &RuleActionRow) -> String {
+    row.folder_name
+        .clone()
+        .or_else(|| role_name(row.folder_role?))
+        .or_else(|| row.folder_path.clone())
+        .unwrap_or_else(|| {
+            if row.folder_gone {
+                l10n::rules_summary_unknown_folder()
+            } else {
+                l10n::rules_choose_folder()
+            }
+            .to_owned()
+        })
+}
+
 /// The app's own word for a role's folder; none for a role it has no word for.
-pub(super) fn role_name(role: FolderRole) -> Option<String> {
+fn role_name(role: FolderRole) -> Option<String> {
     let named = folder_label(Some(&role), "");
     (!named.is_empty()).then_some(named)
 }

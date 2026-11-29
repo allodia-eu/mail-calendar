@@ -122,8 +122,8 @@ pub(super) fn action_row(
 /// An action's folder, from the editor's `folders` in the folder pane's order and indented by
 /// depth. While the row holds none the account lists, the first entry says what it holds instead:
 /// the path or the role a rule read from the server files into, a folder the account no longer
-/// has, or "Choose a folder"; picking it changes nothing. Once a folder is chosen it is gone, so
-/// the picker can never show no folder while the row holds one.
+/// has, or "Choose a folder" ([`words::unchosen_folder`]); picking it changes nothing. Once a
+/// folder is chosen it is gone, so the picker can never show no folder while the row holds one.
 fn folder_picker(
     key: &str,
     at: u32,
@@ -151,19 +151,7 @@ fn folder_picker(
         .folder
         .as_ref()
         .and_then(|chosen| keys.iter().position(|key| key == chosen));
-    let holds = chosen.is_none().then(|| {
-        if row.needs_folder {
-            l10n::rules_choose_folder().to_owned()
-        } else {
-            // The folder the editor does not offer, by its role where it has one.
-            let named = row.folder_name.as_ref().map(|name| {
-                row.folder_role
-                    .and_then(words::role_name)
-                    .unwrap_or_else(|| name.clone())
-            });
-            words::unlisted_or(named, row.folder_path.as_deref(), row.folder_role)
-        }
-    });
+    let holds = chosen.is_none().then(|| words::unchosen_folder(row));
     let first = usize::from(holds.is_some());
     let labels = holds
         .iter()

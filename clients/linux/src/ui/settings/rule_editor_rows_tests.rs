@@ -97,8 +97,8 @@ fn the_folder_picker_shows_what_the_row_files_into_and_never_no_folder_for_one()
     let (body, ..) = drawn(&read);
     assert_eq!(
         folders(&body, 0).0[0],
-        l10n::folder_archive(),
-        "and by its role where it has one"
+        "Mail / All",
+        "its name before its role"
     );
     read.actions[0].folder_name = None;
     read.actions[0].folder_role = None;
@@ -117,8 +117,23 @@ fn the_folder_picker_shows_what_the_row_files_into_and_never_no_folder_for_one()
         "the role it files by"
     );
     read.actions[0].folder_role = None;
+    read.actions[0].folder_gone = true;
     let (body, ..) = drawn(&read);
-    assert_eq!(folders(&body, 0).0[0], l10n::rules_summary_unknown_folder());
+    assert_eq!(
+        folders(&body, 0).0[0],
+        l10n::rules_summary_unknown_folder(),
+        "a read row whose folder is gone"
+    );
+
+    // A fresh row, not touched yet: the core withholds `needs_folder`, and nothing is gone.
+    let mut fresh = editor();
+    fresh.actions[0].needs_folder = false;
+    let (body, ..) = drawn(&fresh);
+    assert_eq!(folders(&body, 0).0[0], l10n::rules_choose_folder());
+    assert!(
+        !visible(&body, l10n::rules_needs_folder()),
+        "not drawn as an error"
+    );
 }
 
 fn each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_drawn() {
