@@ -31,6 +31,8 @@ mod host;
 mod message;
 #[path = "automatic_replies_page.rs"]
 mod page;
+#[path = "automatic_replies_sync.rs"]
+mod sync;
 #[path = "automatic_replies_words.rs"]
 mod words;
 
@@ -348,7 +350,6 @@ impl View {
         let editor = message::Message::new(
             self.host.editor(),
             move |web| host.load_editor(web),
-            &self.window,
             Rc::new(move |intent| sends.send(intent)),
         );
         self.message.append(editor.widget());
@@ -356,23 +357,36 @@ impl View {
         editor
     }
 
-    /// Sends an intent; Save once what was written in the message since its last read is sent.
-    fn send(&self) -> page::Send {
-        let host = Rc::clone(&self.host);
-        let editor = self.editor.borrow().as_ref().map(Rc::downgrade);
+    /// Sends an intent, looked up through the page when it is sent.
+    fn send(self: &Rc<Self>) -> page::Send {
+        let view = Rc::downgrade(self);
         Rc::new(move |intent| {
-            let editor = editor.as_ref().and_then(std::rc::Weak::upgrade);
-            match (intent, editor) {
-                (AutomaticRepliesIntent::Save, Some(editor)) => {
-                    let host = Rc::clone(&host);
-                    editor.flush(move || host.send(AutomaticRepliesIntent::Save));
-                }
-                (intent, _) => host.send(intent),
+            if let Some(view) = view.upgrade() {
+                view.dispatch(intent);
             }
         })
     }
 
-    fn actions(&self) -> page::Actions {
+    /// Sends `intent`; Save, Discard and another account only once what was written in the
+    /// message is sent, so none goes before the last keystrokes.
+    fn dispatch(&self, intent: AutomaticRepliesIntent) {
+        let editor = self.editor.borrow().clone();
+        let waits = matches!(
+            intent,
+            AutomaticRepliesIntent::Save
+                | AutomaticRepliesIntent::Discard
+                | AutomaticRepliesIntent::SelectAccount { .. }
+        );
+        match editor.filter(|_| waits) {
+            Some(editor) => {
+                let host = Rc::clone(&self.host);
+                editor.flush(move || host.send(intent));
+            }
+            None => self.host.send(intent),
+        }
+    }
+
+    fn actions(self: &Rc<Self>) -> page::Actions {
         let (signing, waiting) = (Rc::clone(&self.host), Rc::clone(&self.host));
         page::Actions {
             send: self.send(),

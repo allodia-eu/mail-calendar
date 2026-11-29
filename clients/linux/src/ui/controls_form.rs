@@ -34,8 +34,8 @@ pub(in crate::ui) fn day_row(
     row
 }
 
-/// The button of a [`day_row`], named `name` to assistive technology, for a row that holds more
-/// than the day.
+/// The button of a [`day_row`], named `name` to assistive technology and described by the day it
+/// shows, for a row that holds more than the day.
 pub(in crate::ui) fn day_button(
     name: &str,
     day: Option<&str>,
@@ -55,7 +55,11 @@ pub(in crate::ui) fn day_button(
     button.set_label(label);
     button.set_popover(Some(&popover));
     button.set_valign(gtk::Align::Center);
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    // Named for what it sets, and described by the day it shows, which the name would hide.
+    button.update_property(&[
+        gtk::accessible::Property::Label(name),
+        gtk::accessible::Property::Description(label),
+    ]);
     let picked = std::rc::Rc::new(picked);
     let (drawn, shut, pick) = (day.map(str::to_owned), popover.clone(), picked.clone());
     picks_on_act(&calendar, move |calendar| {
@@ -184,7 +188,7 @@ impl LiveEntry {
     }
 }
 
-/// The frame a web editor is hosted in, `height` pixels tall: held while its `ControlState` is,
+/// The frame a web editor `height` pixels tall is hosted in: held while its `ControlState` is,
 /// with a spinner beside it while the work it started runs. The host labels the frame itself:
 /// WebKit puts no document of its own on the accessibility bus here.
 pub(in crate::ui) struct EditorArea {
@@ -195,6 +199,9 @@ pub(in crate::ui) struct EditorArea {
 
 impl EditorArea {
     pub(in crate::ui) fn new(editor: &impl IsA<gtk::Widget>, height: i32) -> Self {
+        // The editor itself is never without a height, not even before it loads: WebKitGTK never
+        // paints a page laid out while its view had none (`docs/client-traps.md`).
+        editor.set_height_request(height);
         let frame = gtk::Frame::new(None);
         frame.set_accessible_role(gtk::AccessibleRole::Group);
         frame.set_child(Some(editor));

@@ -79,9 +79,9 @@ pub(in crate::ui) fn time_button(
 ) -> gtk::MenuButton {
     let minutes = minutes_of(time).unwrap_or(0);
     let button = gtk::MenuButton::new();
-    button.set_label(&full_clock(minutes, use_24_hour));
     button.set_valign(gtk::Align::Center);
     button.update_property(&[gtk::accessible::Property::Label(name)]);
+    show(&button, &full_clock(minutes, use_24_hour));
     let (hour, afternoon) = shown_hour(minutes / 60, use_24_hour);
     let hours = if use_24_hour {
         spin(0, 23, hour, l10n::time_picker_hours())
@@ -108,7 +108,7 @@ pub(in crate::ui) fn time_button(
         both.append(&morning);
         both.append(&later);
         content.append(&both);
-        later
+        (morning, later)
     });
     let popover = gtk::Popover::new();
     popover.set_child(Some(&content));
@@ -118,7 +118,7 @@ pub(in crate::ui) fn time_button(
     let told = Rc::new(RefCell::new(hhmm(minutes)));
     let (weak_button, weak_hours, weak_minute) =
         (button.downgrade(), hours.downgrade(), minute.downgrade());
-    let weak_period = period.as_ref().map(gtk::ToggleButton::downgrade);
+    let weak_period = period.as_ref().map(|(_, later)| later.downgrade());
     let changed = Rc::new(move || {
         let (Some(button), Some(hours), Some(minute)) = (
             weak_button.upgrade(),
@@ -133,21 +133,54 @@ pub(in crate::ui) fn time_button(
             .is_some_and(|later| later.is_active());
         let set = whole(hours.value_as_int());
         let at = hour_of(set, afternoon, use_24_hour) * 60 + whole(minute.value_as_int());
-        button.set_label(&full_clock(at, use_24_hour));
+        show(&button, &full_clock(at, use_24_hour));
         let value = hhmm(at);
         if *told.borrow() != value {
             told.replace(value.clone());
             picked(value);
         }
     });
-    for spin in [&hours, &minute] {
-        let changed = changed.clone();
-        spin.connect_value_changed(move |_| changed());
-    }
-    if let Some(later) = &period {
+    let before = std::cell::Cell::new(hour);
+    let crossing = changed.clone();
+    let flip = period
+        .as_ref()
+        .map(|(morning, later)| (morning.downgrade(), later.downgrade()));
+    hours.connect_value_changed(move |hours| {
+        let now = whole(hours.value_as_int());
+        // Toggled first, which tells the time with the new hour; the hour's own tell then finds
+        // nothing new.
+        // The other one of the pair is pressed: one of a group is never let go by itself.
+        if crosses_noon(before.replace(now), now)
+            && let Some((morning, later)) = flip.as_ref()
+            && let (Some(morning), Some(later)) = (morning.upgrade(), later.upgrade())
+        {
+            if later.is_active() {
+                morning.set_active(true);
+            } else {
+                later.set_active(true);
+            }
+        }
+        crossing();
+    });
+    let minute_changed = changed.clone();
+    minute.connect_value_changed(move |_| minute_changed());
+    if let Some((_, later)) = &period {
         later.connect_toggled(move |_| changed());
     }
     button
+}
+
+/// Shows `said` on the time button, and describes the button by it: its name says what it sets,
+/// and would otherwise hide the time to a screen reader.
+fn show(button: &gtk::MenuButton, said: &str) {
+    button.set_label(said);
+    button.update_property(&[gtk::accessible::Property::Description(said)]);
+}
+
+/// Whether a 12-hour clock's hour moved across noon or midnight, from 11 to 12 or back: AM and PM
+/// change with it.
+fn crosses_noon(before: u32, after: u32) -> bool {
+    matches!((before, after), (11, 12) | (12, 11))
 }
 
 /// A wrapping spin button from `low` to `high`, showing `value` in two digits, named `name`.
