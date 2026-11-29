@@ -266,3 +266,60 @@ pub(crate) fn a_question_offers_both_answers_and_holds_them_while_one_runs() {
         Some(l10n::notices_dismiss())
     );
 }
+
+/// The notice that an account's automatic reply is being sent: Turn off, and Close beside it
+/// (`docs/automatic-replies.md` rule 16).
+fn replies_on(running: bool) -> Notice {
+    Notice {
+        id: "replies".to_owned(),
+        kind: NoticeKind::AutomaticRepliesOn,
+        title: text("notice_automatic_replies_on", "alice@example.org"),
+        detail: None,
+        severity: NoticeSeverity::Informational,
+        screens: NoticeScreens::Mail,
+        account: Some("alice".to_owned()),
+        mark: None,
+        action: Some(NoticeAction::TurnOffAutomaticReplies),
+        action_label: Some(text("notice_action_turn_off_automatic_replies", "")),
+        action_on_page: true,
+        dismissible: true,
+        remedy_failed: false,
+        second_action: None,
+        second_action_label: None,
+        running,
+    }
+}
+
+/// A banner's own button can have no sibling, so a notice with an action that can also be closed
+/// draws both in the strip, Close the lesser, as a question's answers are.
+pub(crate) fn a_notice_that_offers_an_action_and_closes_draws_both() {
+    let (sender, receiver) = relm4::channel();
+    let mut bar = NoticeBar::new(&sender);
+    bar.render(&[replies_on(false)], PrimaryView::Mail);
+    assert!(!bar.issues.is_visible(), "one notice, no Issues button");
+    assert_eq!(bar.banner.button_label(), None, "the strip draws both");
+    let drawn = answers(&bar);
+    let words: Vec<_> = drawn.iter().map(|(_, words)| words.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            l10n::notices_dismiss(),
+            l10n::notice_action_turn_off_automatic_replies()
+        ],
+        "Close is the lesser"
+    );
+    let (close, turn_off) = (&drawn[0].0, &drawn[1].0);
+    assert!(close.has_css_class("flat"));
+    close.emit_clicked();
+    assert!(matches!(pressed(&receiver), Some(NoticeInput::Dismiss(id)) if id == "replies"));
+    turn_off.emit_clicked();
+    assert!(matches!(pressed(&receiver), Some(NoticeInput::Run(id)) if id == "replies"));
+
+    // While Turn off is written, both are held and Turn off spins.
+    bar.render(&[replies_on(true)], PrimaryView::Mail);
+    let drawn = answers(&bar);
+    let (close, turn_off) = (&drawn[0].0, &drawn[1].0);
+    assert!(!close.is_sensitive() && !turn_off.is_sensitive());
+    assert!(spins(turn_off) && !spins(close));
+    assert!(!bar.spinner.is_visible(), "the spinner is the button's");
+}

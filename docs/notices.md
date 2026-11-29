@@ -118,7 +118,8 @@ with the rest; Windows, one `InfoBar` above the list, severity mapped to Error, 
 `IsClosable` only when `dismissible`; Android, one Material outlined card at the top of the list
 (Material 3 has no banner component, and a snackbar disappears), the rest in a bottom sheet;
 Linux, one `AdwBanner` under the header bar, the rest behind an Issues button that appears only
-when there is more than one.
+when there is more than one; a banner holds one button, so a question's two answers, and an action
+with Close beside it on a notice that can be closed, are drawn in the strip after it.
 
 Windows: [`NoticeBar`](../clients/windows/Mailcal/Views/NoticeBar.xaml.cs) above every screen,
 [`NoticeRules`](../clients/windows/Mailcal/Services/NoticeRules.cs) (pinned by

@@ -10,7 +10,9 @@
 //!
 //! A question (rule 8) has two answers, and its banner draws neither: the strip draws both after
 //! the sentence, the lesser first, because a banner's own button can be neither held nor given a
-//! sibling. While the core carries an answer out, both are held and the primary's spins.
+//! sibling. A notice with an action that can also be closed (an automatic reply being sent) is
+//! drawn the same way, Close the lesser. While the core carries an answer out, both are held and
+//! the primary's spins.
 
 use std::{cell::RefCell, rc::Rc, sync::Once};
 
@@ -42,7 +44,7 @@ pub(super) struct NoticeBar {
     root: gtk::Box,
     glyph: gtk::Image,
     banner: adw::Banner,
-    /// A question's two answers, in place of the banner's button.
+    /// A question's two answers, or an action and Close, in place of the banner's button.
     answers: gtk::Box,
     spinner: adw::Spinner,
     issues: gtk::MenuButton,
@@ -180,7 +182,7 @@ impl NoticeBar {
             .set_icon_name(Some(notice_rules::glyph(notice.severity)));
         self.banner.set_title(&sentence(&notice));
         let running = notice.running;
-        let asks = notice_rules::asks(&notice);
+        let asks = notice_rules::asks(&notice) || closes_beside(&notice);
         self.banner
             .set_button_label(button_label(&notice).filter(|_| !asks).as_deref());
         self.fill_answers(&notice, asks, running);
@@ -350,9 +352,15 @@ fn wrapped(text: &str) -> gtk::Label {
     label
 }
 
-/// A question's two answers, the lesser first. While one is carried out, by the core or by a flow
-/// this client started, both are held and the primary's spins (`docs/waiting.md`). In the Issues
-/// list (`issues`) each is named with the question and closes the list as it acts.
+/// Whether a notice offers its action and can be closed too, so the strip draws both.
+fn closes_beside(notice: &Notice) -> bool {
+    notice_rules::offers(notice) && notice.dismissible
+}
+
+/// A question's two answers, the lesser first; for a notice that is no question but can be
+/// closed, Close in the lesser's place. While one is carried out, by the core or by a flow this
+/// client started, both are held and the primary's spins (`docs/waiting.md`). In the Issues list
+/// (`issues`) each is named with the question and closes the list as it acts.
 fn answer_buttons(
     notice: &Notice,
     running: bool,
@@ -363,13 +371,23 @@ fn answer_buttons(
     let title = notice_rules::words(&notice.title);
     let about = issues.map(|_| title.as_str());
     let mut buttons = Vec::with_capacity(2);
-    if let Some(label) = &notice.second_action_label {
+    let lesser = match &notice.second_action_label {
+        Some(label) => Some((
+            notice_rules::words(label),
+            NoticeInput::Second(notice.id.clone()),
+        )),
+        None => notice.dismissible.then(|| {
+            (
+                l10n::notices_dismiss().to_owned(),
+                NoticeInput::Dismiss(notice.id.clone()),
+            )
+        }),
+    };
+    if let Some((label, input)) = lesser {
         let control = ControlState {
             enabled: !held,
             running: false,
         };
-        let input = NoticeInput::Second(notice.id.clone());
-        let label = notice_rules::words(label);
         let second = notice_button(&label, about, control, input, issues, sender);
         second.add_css_class("flat");
         buttons.push(second);

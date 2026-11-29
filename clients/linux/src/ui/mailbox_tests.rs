@@ -324,6 +324,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::separate_sign_in_view::tests::the_page_form_offers_the_sign_in_in_place();
     crate::ui::notice_bar::tests::one_banner_per_screen_and_the_rest_behind_issues();
     crate::ui::notice_bar::tests::a_question_offers_both_answers_and_holds_them_while_one_runs();
+    crate::ui::notice_bar::tests::a_notice_that_offers_an_action_and_closes_draws_both();
     // The ampersand has to sit in **both** halves. A property builder applies `use-markup` in
     // GObject's order, not the written one: it landed after `title` but before `subtitle`,
     // so a fixture with an ampersand only in the subject stays silent while every real
