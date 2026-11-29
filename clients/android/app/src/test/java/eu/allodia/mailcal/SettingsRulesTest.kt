@@ -113,6 +113,8 @@ internal fun ruleRow(
     delete = controls,
 )
 
+private val UNREACHABLE = RulesResult.Refused(RulesFailure.UNREACHABLE)
+
 @RunWith(RobolectricTestRunner::class)
 class SettingsRulesTest {
     @get:Rule val compose = createComposeRule()
@@ -250,17 +252,20 @@ class SettingsRulesTest {
         compose.onNodeWithTag("$RULES_TAG-new").assertIsFocused()
     }
 
+    private fun unreachable() =
+        listOf(L10n.rules_outcome_not_saved(ctx), L10n.rules_failure_unreachable(ctx)).joinToString("\n")
+
     @Test
     fun each_new_outcome_is_announced_even_in_the_same_words() {
         show(rulesPage())
         val announcer = compose.onNodeWithTag("$RULES_TAG-announcer")
         announcer.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-        page = rulesPage(outcome = RulesOutcome(1uL, RulesChangeKind.TOGGLE, RulesResult.Saved(emptyList())))
+        page = rulesPage(outcome = RulesOutcome(1uL, RulesChangeKind.TOGGLE, UNREACHABLE, transient = false))
         compose.waitForIdle()
-        announcer.assert(hasContentDescription(L10n.rules_outcome_saved(ctx)))
+        announcer.assert(hasContentDescription(unreachable()))
         // The same words again, from the next change: emptied for a frame, then said again.
         compose.mainClock.autoAdvance = false
-        page = rulesPage(outcome = RulesOutcome(2uL, RulesChangeKind.TOGGLE, RulesResult.Saved(emptyList())))
+        page = rulesPage(outcome = RulesOutcome(2uL, RulesChangeKind.TOGGLE, UNREACHABLE, transient = false))
         val silent = SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription)
         var emptied = false
         repeat(10) {
@@ -269,14 +274,15 @@ class SettingsRulesTest {
         }
         compose.mainClock.autoAdvance = true
         assertTrue("the description is emptied before the same words come back", emptied)
-        announcer.assert(hasContentDescription(L10n.rules_outcome_saved(ctx)))
+        announcer.assert(hasContentDescription(unreachable()))
     }
 
     @Test
     fun a_rule_reads_its_name_or_none_whether_it_runs_and_its_summary() {
         show(rulesPage(rules = listOf(ruleRow("r1", name = "Lists"), ruleRow("r2", enabled = false))))
         compose.onNodeWithText("Lists").assertExists()
-        compose.onNodeWithText(L10n.rules_unnamed(ctx)).assertExists()
+        // A rule without a name is titled by its first condition and its first action.
+        compose.onNodeWithText("From contains ada@test.local → Move to folder Archive").assertExists()
         compose.onNodeWithText(L10n.rules_off(ctx)).assertExists()
         compose.onAllNodesWithText("When: From contains ada@test.local").assertCountEquals(2)
     }
@@ -344,7 +350,7 @@ class SettingsRulesTest {
             compose.onNodeWithTag("$tag-$control").assertDoesNotExist()
         }
         compose.onNodeWithTag("$RULES_TAG-new").assertDoesNotExist()
-        compose.onNodeWithText(L10n.rules_unnamed(ctx)).assertExists()
+        compose.onNodeWithText("From contains ada@test.local → Move to folder Archive").assertExists()
     }
 
     @Test
@@ -359,7 +365,7 @@ class SettingsRulesTest {
 
     @Test
     fun the_last_outcome_is_said_on_the_page() {
-        val refused = RulesOutcome(3uL, RulesChangeKind.DELETE, RulesResult.Refused(RulesFailure.STORAGE_FULL))
+        val refused = RulesOutcome(3uL, RulesChangeKind.DELETE, RulesResult.Refused(RulesFailure.STORAGE_FULL), transient = false)
         show(rulesPage(outcome = refused))
         compose.onNodeWithText(L10n.rules_outcome_not_saved(ctx)).assertExists()
         compose.onNodeWithText(L10n.rules_failure_storage_full(ctx)).assertExists()

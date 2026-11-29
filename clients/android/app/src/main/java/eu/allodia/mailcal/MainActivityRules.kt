@@ -5,6 +5,7 @@ package eu.allodia.mailcal
 
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
+import uniffi.mailcal_bindings.heldLookAfterMs
 
 /** Reads the page and the editor again. */
 internal fun MainActivity.pullRules(app: MailcalApp) {
@@ -24,4 +25,5 @@ internal fun MainActivity.rulesUi(app: MailcalApp) = RulesUi(
     // The same door as the account page's sign-in again (MainActivityBrowserSignIn.kt); the core
     // reads the rules again once the account connects.
     onSignInAgain = { account -> signInInBrowser(account, emptyList()) },
+    heldLookAfterMs = heldLookAfterMs().toLong(),
 )

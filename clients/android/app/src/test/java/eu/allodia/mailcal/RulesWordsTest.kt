@@ -223,7 +223,8 @@ class RulesWordsTest {
         assertNull(RulesWords.kept(ctx, RuleKept.WHOLE))
     }
 
-    private fun outcome(result: RulesResult) = RulesOutcome(serial = 1uL, change = RulesChangeKind.SAVE, result = result)
+    private fun outcome(result: RulesResult) =
+        RulesOutcome(serial = 1uL, change = RulesChangeKind.SAVE, result = result, transient = false)
 
     @Test
     fun a_save_kept_whole_says_saved_and_is_no_failure() {

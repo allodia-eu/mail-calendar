@@ -69,6 +69,7 @@ internal object RulesWords {
     fun operator(ctx: Context, operator: RuleTextOperator): String = when (operator) {
         RuleTextOperator.CONTAINS -> L10n.rules_operator_contains(ctx)
         RuleTextOperator.IS -> L10n.rules_operator_is(ctx)
+        RuleTextOperator.WORDS -> L10n.rules_operator_words(ctx)
     }
 
     fun actionKind(ctx: Context, kind: RuleActionKind): String = when (kind) {
@@ -199,9 +200,24 @@ internal object RulesWords {
         if (summary.exceptions.isNotEmpty()) {
             lines += L10n.rules_summary_except(ctx, summary.exceptions.joinToString(BETWEEN) { condition(ctx, it) })
         }
-        val actions = summary.actions.joinToString(BETWEEN) { action(ctx, it) }
-        lines += if (summary.stop) L10n.rules_summary_then_stop(ctx, actions) else L10n.rules_summary_then(ctx, actions)
+        // An editor's preview leaves out what is not filled in yet, actions included.
+        if (summary.actions.isNotEmpty()) {
+            val actions = summary.actions.joinToString(BETWEEN) { action(ctx, it) }
+            lines += if (summary.stop) L10n.rules_summary_then_stop(ctx, actions) else L10n.rules_summary_then(ctx, actions)
+        }
         return lines
+    }
+
+    /**
+     * A rule's title: its name, else what it does, its first condition and its first action as the
+     * summary words them ("From has the words bob → Copy to folder Archive / 2026"). A rule kept
+     * only as the server's text, which says neither, is a rule without a name.
+     */
+    fun title(ctx: Context, name: String?, summary: RuleSummary?): String {
+        name?.takeIf { it.isNotEmpty() }?.let { return it }
+        val then = summary?.actions?.firstOrNull() ?: return L10n.rules_unnamed(ctx)
+        val first = summary.conditions.firstOrNull()?.let { condition(ctx, it) } ?: L10n.rules_summary_every_message(ctx)
+        return L10n.rules_title_unnamed(ctx, first, action(ctx, then))
     }
 
     /** A rule a write did not keep whole: its name or its place, how much was kept, each part lost. */

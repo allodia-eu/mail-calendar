@@ -6,9 +6,13 @@ package eu.allodia.mailcal
 
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -23,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.ControlState
@@ -51,7 +56,7 @@ internal fun RuleConditionRowView(
     list: RuleConditionList,
     index: Int,
     row: RuleConditionRow,
-    kinds: List<RuleConditionKind>,
+    menu: KindMenu<RuleConditionKind>,
     problems: List<RuleLoss>,
     fields: ControlState,
     send: (RuleEditorChange) -> Unit,
@@ -68,8 +73,9 @@ internal fun RuleConditionRowView(
     RuleRowCard(tag) {
         RuleKindHeader(
             title = part,
-            labels = kinds.map { RulesWords.conditionKind(ctx, it) },
-            selected = kinds.indexOf(row.kind),
+            labels = menu.kinds.map { RulesWords.conditionKind(ctx, it) },
+            selected = menu.kinds.indexOf(row.kind),
+            moreFrom = menu.moreFrom,
             placeholder = RulesWords.conditionKind(ctx, row.kind),
             removeLabel = if (list == RuleConditionList.CONDITIONS) {
                 L10n.rules_remove_condition(ctx, RulesWords.counted(at))
@@ -78,16 +84,16 @@ internal fun RuleConditionRowView(
             },
             fields = fields,
             tag = tag,
-            onPick = { send(RuleEditorChange.SetConditionKind(list, at, kinds[it])) },
+            onPick = { send(RuleEditorChange.SetConditionKind(list, at, menu.kinds[it])) },
             onRemove = { send(RuleEditorChange.RemoveCondition(list, at)) },
         )
-        if (row.operators.size > 1) {
-            ControlSegmented(
-                labels = row.operators.map { RulesWords.operator(ctx, it) },
-                selected = row.operators.indexOf(row.operator),
-                control = fields,
-                tag = "$tag-operator",
-            ) { send(RuleEditorChange.SetOperator(list, at, row.operators[it])) }
+        val operators = row.operators.map { RulesWords.operator(ctx, it) }
+        val pickOperator = { position: Int -> send(RuleEditorChange.SetOperator(list, at, row.operators[position])) }
+        if (row.operators.size == 2) {
+            ControlSegmented(operators, row.operators.indexOf(row.operator), fields, "$tag-operator") { pickOperator(it) }
+        } else if (row.operators.size > 2) {
+            // Three words side by side do not fit a phone's row.
+            ControlDropdown(null, operators, row.operators.indexOf(row.operator), fields, "$tag-operator") { pickOperator(it) }
         } else {
             row.operator?.let { Text(RulesWords.operator(ctx, it), style = MaterialTheme.typography.bodyMedium) }
         }
@@ -140,7 +146,7 @@ internal fun RuleConditionRowView(
 internal fun RuleActionRowView(
     index: Int,
     row: RuleActionRow,
-    kinds: List<RuleActionKind>,
+    menu: KindMenu<RuleActionKind>,
     folders: List<RuleFolder>,
     problems: List<RuleLoss>,
     fields: ControlState,
@@ -155,15 +161,17 @@ internal fun RuleActionRowView(
     RuleRowCard(tag) {
         RuleKindHeader(
             title = part,
-            labels = kinds.map { RulesWords.actionKind(ctx, it) },
-            selected = kinds.indexOf(row.kind),
+            labels = menu.kinds.map { RulesWords.actionKind(ctx, it) },
+            selected = menu.kinds.indexOf(row.kind),
+            moreFrom = menu.moreFrom,
             placeholder = RulesWords.actionKind(ctx, row.kind),
             removeLabel = L10n.rules_remove_action(ctx, RulesWords.counted(at)),
             fields = fields,
             tag = tag,
-            onPick = { send(RuleEditorChange.SetActionKind(at, kinds[it])) },
+            onPick = { send(RuleEditorChange.SetActionKind(at, menu.kinds[it])) },
             onRemove = { send(RuleEditorChange.RemoveAction(at)) },
         )
+        if (row.destructive) RuleRowWarning(L10n.rules_action_delete_warning(ctx), "$tag-delete-warning")
         if (row.takesFolder) {
             // Only the folders are items: "Choose a folder" is what the picker shows while none is
             // chosen, never a pick that would show no folder while the core keeps one.
@@ -240,6 +248,7 @@ private fun RuleKindHeader(
     labels: List<String>,
     selected: Int,
     placeholder: String,
+    moreFrom: Int?,
     removeLabel: String,
     fields: ControlState,
     tag: String,
@@ -256,10 +265,12 @@ private fun RuleKindHeader(
                 control = fields,
                 tag = "$tag-kind",
                 placeholder = placeholder,
+                moreFrom = moreFrom,
+                moreLabel = L10n.rules_more_options(LocalContext.current),
                 onPick = onPick,
             )
         }
-        ControlIconButton(R.drawable.ic_delete, removeLabel, fields, "$tag-remove", onClick = onRemove)
+        ControlIconButton(R.drawable.ic_close, removeLabel, fields, "$tag-remove", onClick = onRemove)
     }
 }
 
@@ -274,7 +285,7 @@ private fun RuleValueLine(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         field(Modifier.weight(1f))
-        removeLabel?.let { ControlIconButton(R.drawable.ic_delete, it, fields, tag, onClick = onRemove) }
+        removeLabel?.let { ControlIconButton(R.drawable.ic_close, it, fields, tag, onClick = onRemove) }
     }
 }
 
@@ -295,6 +306,21 @@ private fun RuleRowProblems(problems: List<RuleLoss>, tag: String) {
     val ctx = LocalContext.current
     problems.forEachIndexed { index, loss ->
         RuleRowError(RulesWords.lossReason(ctx, loss.reason), "$tag-problem-$index")
+    }
+}
+
+/** A warning beside a row that does something that cannot be taken back, under its glyph. */
+@Composable
+private fun RuleRowWarning(text: String, tag: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).testTag(tag)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_warning),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 

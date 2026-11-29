@@ -271,8 +271,10 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Edit a mail rule | — | `ic_edit` | — | — |
 | Move a mail rule up / down | — | `ic_arrow_upward` / `ic_arrow_downward` | — | `go-up-symbolic` / `go-down-symbolic` |
 | Delete a mail rule | — | `ic_delete` | — | `user-trash-symbolic` |
-| Remove a condition, exception, value, address or action in the rule editor | — | `ic_delete` | — | `list-remove-symbolic` |
-| The rule editor's sections: When, Except when, Then | — | — | — | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
+| Remove a condition, exception, value, address or action in the rule editor | — | `ic_close` | — | `list-remove-symbolic` |
+| The rule editor's sections: When, Except when, Then | — | `ic_mail` / `ic_block` / `ic_arrow_forward` | — | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
+| A rule action that deletes mail for good | — | `ic_warning` | — | — |
+| Open / close the rule editor's More options | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | — | — |
 | A mail rule the server marks in error | — | `ic_warning` | — | `dialog-warning-symbolic` |
 | Add a condition, exception, value or action in the rule editor | — | `ic_add` | — | — |
 | Save / cancel the rule editor | — | `ic_check` / `ic_close` | — | — |

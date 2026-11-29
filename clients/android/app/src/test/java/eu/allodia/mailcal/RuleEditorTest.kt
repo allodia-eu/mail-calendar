@@ -41,6 +41,7 @@ import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
+import uniffi.mailcal_bindings.RuleSummary
 import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleTextOperator
 import uniffi.mailcal_bindings.RuleValue
@@ -79,6 +80,7 @@ internal fun moveRow(
     addresses = emptyList(),
     canAddAddress = false,
     canRemoveAddress = false,
+    destructive = false,
 )
 
 internal fun forwardRow(vararg addresses: String) = RuleActionRow(
@@ -93,6 +95,7 @@ internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     addresses = addresses.map { RuleValue(it, null) },
     canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
+    destructive = false,
 )
 
 internal fun ruleEditor(
@@ -111,6 +114,7 @@ internal fun ruleEditor(
     nameRefusal = null,
     enabled = enabled,
     stop = stop,
+    stopExpert = false,
     matchAny = matchAny,
     conditions = conditions,
     exceptions = exceptions,
@@ -118,6 +122,10 @@ internal fun ruleEditor(
     conditionKinds = listOf(RuleConditionKind.FROM, RuleConditionKind.SUBJECT),
     exceptionKinds = listOf(RuleConditionKind.SUBJECT),
     actionKinds = listOf(RuleActionKind.MOVE_TO_FOLDER, RuleActionKind.FORWARD, RuleActionKind.MARK_READ),
+    expertConditionKinds = emptyList(),
+    expertActionKinds = emptyList(),
+    preview = RuleSummary(matchAny = false, conditions = emptyList(), exceptions = emptyList(), actions = emptyList(), stop = false),
+    saveAsks = null,
     folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
     problems = problems,
     noAction = actions.isEmpty(),
@@ -363,7 +371,7 @@ class RuleEditorTest {
         show(ruleEditor(), dialog = true)
         compose.onNodeWithTag("$RULE_EDITOR_TAG-save").performClick()
         compose.onNodeWithTag("$RULE_EDITOR_TAG-cancel").performClick()
-        assertEquals(listOf(RulesIntent.Save, RulesIntent.Cancel), sent)
+        assertEquals(listOf(RulesIntent.Save(confirmed = false), RulesIntent.Cancel), sent)
         editor = editor.copy(save = HELD)
         compose.waitForIdle()
         compose.onNodeWithTag("$RULE_EDITOR_TAG-save").assertIsNotEnabled()

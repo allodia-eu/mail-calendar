@@ -33,6 +33,9 @@ internal class RulesUi(
     val onClosed: () -> Unit = {},
     // The page's Sign in again remedy for this account: the account page's own browser sign-in.
     val onSignInAgain: (account: String) -> Unit = {},
+    // How long a held control keeps its usual look (docs/waiting.md rule 8): the core's
+    // `heldLookAfterMs()`, read by the activity; null draws a held control held at once.
+    val heldLookAfterMs: Long? = null,
 ) {
     fun change(change: RuleEditorChange) = onIntent(RulesIntent.Change(change))
 }

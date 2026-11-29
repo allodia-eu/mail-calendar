@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,12 @@ internal fun ruleRowTag(key: String) = "$RULES_TAG-row-$key"
 
 @Composable
 internal fun RulesCategory(ui: RulesUi) {
+    // Quick work draws nothing disabled on this page (docs/waiting.md rule 8).
+    CompositionLocalProvider(LocalHeldLookAfterMs provides ui.heldLookAfterMs) { RulesPageContent(ui) }
+}
+
+@Composable
+private fun RulesPageContent(ui: RulesUi) {
     val ctx = LocalContext.current
     val opened by rememberUpdatedState(ui.onOpened)
     val closed by rememberUpdatedState(ui.onClosed)
@@ -77,7 +84,11 @@ internal fun RulesCategory(ui: RulesUi) {
         target.view?.bringIntoView()
         runCatching { target.focus.requestFocus() }
     }
-    RulesOutcomeAnnouncer(page.outcome, "$RULES_TAG-announcer")
+    // A lasting outcome is a line, said by the announcer; a transient one a snackbar, which says
+    // itself and takes no room on the page.
+    val lasting = page.outcome?.takeIf { !it.transient }
+    RulesOutcomeAnnouncer(lasting, "$RULES_TAG-announcer")
+    RulesSnackbar(page.outcome, "$RULES_TAG-snackbar")
     if (page.state == RulesListState.NoAccounts) {
         RulesNote(L10n.rules_no_accounts(ctx), "$RULES_TAG-no-accounts")
         return
@@ -90,7 +101,7 @@ internal fun RulesCategory(ui: RulesUi) {
         tag = "$RULES_TAG-account",
     ) { index -> page.accounts.getOrNull(index)?.let { ui.onIntent(RulesIntent.SelectAccount(it.accountId)) } }
     Spacer(modifier = Modifier.height(8.dp))
-    page.outcome?.let { RulesOutcomeText(it, "$RULES_TAG-outcome") }
+    lasting?.let { RulesOutcomeText(it, "$RULES_TAG-outcome") }
     when (val state = page.state) {
         RulesListState.NoAccounts -> Unit
         RulesListState.Loading -> Row(
@@ -186,7 +197,8 @@ private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onD
 private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onDelete: (RuleRow) -> Unit) {
     val ctx = LocalContext.current
     val tag = ruleRowTag(rule.key)
-    val name = rule.name?.takeIf { it.isNotEmpty() } ?: L10n.rules_unnamed(ctx)
+    val name = RulesWords.title(ctx, rule.name, rule.summary)
+    // Beside the title, so switching a rule does not change the card's height.
     val off = L10n.rules_off(ctx).takeIf { !rule.enabled }
     Column(
         modifier = Modifier
@@ -197,12 +209,22 @@ private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onD
     ) {
         val toggle = rule.toggle
         if (toggle != null) {
-            ControlSwitchRow(title = name, note = off, on = rule.enabled, control = toggle, tag = "$tag-toggle") {
+            ControlSwitchTitle(title = name, off = off, on = rule.enabled, control = toggle, tag = "$tag-toggle") {
                 ui.onIntent(RulesIntent.Toggle(rule.id))
             }
         } else {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            off?.let { RulesNote(it, "$tag-off") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                off?.let {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("$tag-off"),
+                    )
+                }
+            }
         }
         rule.summary?.let { summary ->
             Column(modifier = Modifier.padding(top = 4.dp).testTag("$tag-summary")) {
@@ -265,43 +287,6 @@ private fun RuleRowControls(rule: RuleRow, tag: String, ui: RulesUi, focus: Rule
             }
         }
     }
-}
-
-/** What a change came to, a line each, drawn as an error where it did not go as asked. */
-@Composable
-internal fun RulesOutcomeText(outcome: RulesOutcome, tag: String) {
-    val ctx = LocalContext.current
-    val color = if (RulesWords.isFailure(outcome)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(tag)) {
-        RulesWords.outcome(ctx, outcome).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = color) }
-    }
-}
-
-/**
- * Says each new outcome to assistive technology once, by its serial: a node that is always there,
- * a polite live region whose own description changes, as the notices' announcer does. The
- * description is emptied for a frame first, so the same words arriving again are said again. The
- * outcome standing when the node first draws was said before, and is not said again.
- */
-@Composable
-internal fun RulesOutcomeAnnouncer(outcome: RulesOutcome?, tag: String) {
-    val ctx = LocalContext.current
-    val serials = remember { OutcomeSerials(outcome?.serial) }
-    var said by remember { mutableStateOf("") }
-    LaunchedEffect(outcome?.serial) {
-        if (outcome == null || !serials.fresh(outcome.serial)) return@LaunchedEffect
-        said = ""
-        withFrameNanos { }
-        said = RulesWords.outcome(ctx, outcome).joinToString("\n")
-    }
-    // Read here, in composition, so a change draws the node again.
-    val text = said
-    Box(
-        modifier = Modifier.size(1.dp).testTag(tag).semantics {
-            liveRegion = LiveRegionMode.Polite
-            if (text.isNotEmpty()) contentDescription = text
-        },
-    )
 }
 
 /** A plain line of explanation under or between controls. */
