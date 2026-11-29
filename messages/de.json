@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Außer wenn: {list}",
 	"rules_summary_then": "Dann: {list}",
 	"rules_summary_then_stop": "Dann: {list}, danach anhalten",
-	"rules_outcome_account_gone": "Das Konto wird nicht mehr für E-Mail verwendet, daher wurde die Regel nicht gespeichert."
+	"rules_outcome_account_gone": "Das Konto wird nicht mehr für E-Mail verwendet, daher wurde die Regel nicht gespeichert.",
+	"rules_operator_words": "enthält die Wörter",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "E-Mails, auf die diese Regel zutrifft, werden sofort gelöscht und nicht in den Papierkorb verschoben.",
+	"rules_delete_permanently_confirm_title": "Eine Regel speichern, die E-Mails endgültig löscht?",
+	"rules_delete_permanently_confirm": "Regel speichern",
+	"rules_more_options": "Weitere Optionen"
 }

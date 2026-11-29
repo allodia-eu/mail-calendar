@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Behalve als: {list}",
 	"rules_summary_then": "Dan: {list}",
 	"rules_summary_then_stop": "Dan: {list}, daarna stoppen",
-	"rules_outcome_account_gone": "Het account wordt niet meer voor e-mail gebruikt, dus de regel is niet opgeslagen."
+	"rules_outcome_account_gone": "Het account wordt niet meer voor e-mail gebruikt, dus de regel is niet opgeslagen.",
+	"rules_operator_words": "bevat de woorden",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "E-mail waarop deze regel van toepassing is, wordt meteen verwijderd en niet naar de prullenbak verplaatst.",
+	"rules_delete_permanently_confirm_title": "Een regel opslaan die e-mail definitief verwijdert?",
+	"rules_delete_permanently_confirm": "Regel opslaan",
+	"rules_more_options": "Meer opties"
 }

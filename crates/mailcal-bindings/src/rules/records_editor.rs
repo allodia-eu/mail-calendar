@@ -3,9 +3,20 @@
 //! again on `Surface::Rules`; it keeps no copy of the rule and decides nothing about it.
 
 use super::records::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleTextOperator, RulesOutcome,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSummary, RuleTextOperator,
+    RulesOutcome,
 };
 use crate::ControlState;
+
+/// What Save asks the person before the rule is written. The client asks, then sends
+/// `RulesIntent::Save { confirmed: true }`; an unconfirmed save is refused while it is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleSaveQuestion {
+    /// The rule deletes the mail it matches for good, an action this editor added: asked with
+    /// `rules_delete_permanently_confirm_title`, `rules_action_delete_warning` and the button
+    /// `rules_delete_permanently_confirm`.
+    DeletesMail,
+}
 
 /// Why a value is refused. The client words it beside the field; Save is held while any is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -93,6 +104,9 @@ pub struct RuleActionRow {
     pub can_add_address: bool,
     /// Whether an address may be removed: there is more than one.
     pub can_remove_address: bool,
+    /// The kind deletes the mail it matches for good: the row carries
+    /// `rules_action_delete_warning` beside it.
+    pub destructive: bool,
 }
 
 /// The editor, open on one rule of the selected account (pulled after `Surface::Rules`; `None`
@@ -109,11 +123,17 @@ pub struct RuleEditor {
     /// The name as typed; empty is no name.
     pub name: Option<String>,
     pub name_refusal: Option<RuleValueRefusal>,
-    /// Whether the rule runs.
+    /// Whether the rule runs. `None` where the account stores no rule switched off, and on a new
+    /// rule, which starts on: the switch is for a rule that exists.
     pub enabled: Option<bool>,
     /// Whether no later rule runs on mail it matched.
     pub stop: Option<bool>,
-    /// Whether any one condition suffices, rather than all of them.
+    /// The stop switch goes under "More options": it is offered and off. On, it is drawn up
+    /// front.
+    pub stop_expert: bool,
+    /// Whether any one condition suffices, rather than all of them. `None` where the account
+    /// combines them one way only, and where there are fewer than two conditions, where the
+    /// choice is not worth asking.
     pub match_any: Option<bool>,
     /// None: every message.
     pub conditions: Vec<RuleConditionRow>,
@@ -125,6 +145,19 @@ pub struct RuleEditor {
     pub exception_kinds: Vec<RuleConditionKind>,
     /// What an action row's kind picker offers; "add an action" adds the first.
     pub action_kinds: Vec<RuleActionKind>,
+    /// Of `condition_kinds` and `exception_kinds`, those a kind picker offers under "More
+    /// options" (`rules_more_options`) rather than up front. A row already of such a kind is
+    /// drawn where it is.
+    pub expert_condition_kinds: Vec<RuleConditionKind>,
+    /// Of `action_kinds`, those offered under "More options", as `expert_condition_kinds`.
+    pub expert_action_kinds: Vec<RuleActionKind>,
+    /// The rule as the draft stands, in the structure a page row's summary has, so a client
+    /// words it with the same `rules_summary_*` keys, as a sentence above the fields. What is not
+    /// filled in yet is left out of it, never drawn as an error.
+    pub preview: RuleSummary,
+    /// What Save asks first, where it asks anything. While it is set, a client asks the person
+    /// before it sends `Save { confirmed: true }`.
+    pub save_asks: Option<RuleSaveQuestion>,
     /// What a folder picker offers, in the folder pane's order.
     pub folders: Vec<RuleFolder>,
     /// What the account would not keep of the rule as it stands, each by the part it names: a

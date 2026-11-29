@@ -112,6 +112,13 @@ impl RuleConditionKind {
         Self::ImportanceLow,
     ];
 
+    /// Whether a client offers the kind under "More options" rather than up front: a test of a
+    /// named header field. A row already of the kind is shown where it is.
+    #[must_use]
+    pub fn is_expert(self) -> bool {
+        self == Self::Header
+    }
+
     /// Whether the kind compares text, so it has an operator and values.
     #[must_use]
     pub fn is_text(self) -> bool {
@@ -141,6 +148,9 @@ pub enum RuleTextOperator {
     Contains,
     /// It is one of the values.
     Is,
+    /// It has the words of one of the values, as a search matches whole words: how Gmail
+    /// compares a sender and a subject.
+    Words,
 }
 
 /// What an action does.
@@ -182,6 +192,20 @@ impl RuleActionKind {
         Self::Redirect,
         Self::Delete,
     ];
+
+    /// Whether a client offers the kind under "More options" rather than up front: a redirect,
+    /// beside the common forward. A row already of the kind is shown where it is.
+    #[must_use]
+    pub fn is_expert(self) -> bool {
+        self == Self::Redirect
+    }
+
+    /// Whether the kind deletes mail it matches for good, which the editor warns of beside the
+    /// row and a save asks about first.
+    #[must_use]
+    pub fn is_destructive(self) -> bool {
+        self == Self::Delete
+    }
 
     /// Whether the kind names a folder.
     #[must_use]
@@ -346,7 +370,8 @@ mod editor;
 mod outcome;
 
 pub use editor::{
-    RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleValueRefusal, RuleValueView,
+    RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleSaveQuestion, RuleValueRefusal,
+    RuleValueView,
 };
 pub use outcome::{
     RuleElsewhere, RuleKept, RuleLoss, RuleLossReason, RulePartView, RuleReceiptRow,

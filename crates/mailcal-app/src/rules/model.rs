@@ -23,15 +23,40 @@ use super::{
 /// Bytes in a KB, the unit the editor's sizes are in.
 const KB: u64 = 1024;
 
+/// The operator a row shows for `op`; `None` for one the editor has no word for.
+fn operator_of(op: TextOp) -> Option<Operator> {
+    match op {
+        TextOp::Contains => Some(Operator::Contains),
+        TextOp::Is => Some(Operator::Is),
+        TextOp::Words => Some(Operator::Words),
+        _ => None,
+    }
+}
+
+/// The engine's comparison for a row's `operator`.
+pub(super) fn text_op(operator: Operator) -> TextOp {
+    match operator {
+        Operator::Contains => TextOp::Contains,
+        Operator::Is => TextOp::Is,
+        Operator::Words => TextOp::Words,
+    }
+}
+
+/// The part of an address a row compared by `op` tests: the address itself, or, by words, the
+/// address with its display name, as a search over a sender reads both (Gmail's `from:`).
+pub(super) fn address_part(op: TextOp) -> AddressPart {
+    if op == TextOp::Words {
+        AddressPart::WithName
+    } else {
+        AddressPart::All
+    }
+}
+
 /// A condition as a row: its kind, operator, header name and values; `None` for a part no kind
 /// holds exactly.
 fn condition_row(condition: &Condition) -> Option<ConditionRow> {
     let textual = |kind: Kind, test: &TextTest, header: String| {
-        let operator = match test.op() {
-            TextOp::Contains => Operator::Contains,
-            TextOp::Is => Operator::Is,
-            _ => return None,
-        };
+        let operator = operator_of(test.op())?;
         Some(ConditionRow {
             kind,
             operator,
@@ -61,11 +86,7 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             field: HeaderField::Named(name),
             test,
         } => textual(Kind::Header, test, name.clone()),
-        Condition::Address {
-            field,
-            part: AddressPart::All,
-            test,
-        } => {
+        Condition::Address { field, part, test } if *part == address_part(test.op()) => {
             let kind = match field {
                 AddressField::From => Kind::From,
                 AddressField::To => Kind::To,
@@ -267,18 +288,15 @@ pub(super) fn condition_of(row: &ConditionRow) -> Option<Condition> {
         return Some(original.clone());
     }
     let test = || {
-        let op = match row.operator {
-            Operator::Contains => TextOp::Contains,
-            Operator::Is => TextOp::Is,
-        };
         let values = row.values.iter().map(|v| v.trim().to_owned()).collect();
-        TextTest::new(op, values).ok()
+        TextTest::new(text_op(row.operator), values).ok()
     };
     let address = |field| {
+        let test = test()?;
         Some(Condition::Address {
             field,
-            part: AddressPart::All,
-            test: test()?,
+            part: address_part(test.op()),
+            test,
         })
     };
     let size = || kilobytes(row.values.first()?).map(|kb| kb * KB);

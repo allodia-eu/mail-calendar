@@ -139,8 +139,12 @@ pub enum RulesIntent {
     },
     /// Writes the open editor's rule. The editor closes once the account kept it, and stays open
     /// with its `outcome` otherwise. Sent while Save is held for a refused field (a keyboard
-    /// shortcut), it writes nothing and every refusal shows, typed in or not.
-    Save,
+    /// shortcut), it writes nothing and every refusal shows, typed in or not. `confirmed` says
+    /// the person answered what the editor's `save_asks` asked; without it such a save is
+    /// refused.
+    Save {
+        confirmed: bool,
+    },
     /// Closes the editor without writing.
     Cancel,
 }
@@ -246,7 +250,8 @@ impl From<RulesIntent> for AppIntent {
             RulesIntent::Edit { rule } => Self::Edit { rule },
             RulesIntent::New => Self::New,
             RulesIntent::Change { change } => Self::Change(change.into()),
-            RulesIntent::Save => Self::Save,
+            RulesIntent::Save { confirmed: false } => Self::Save,
+            RulesIntent::Save { confirmed: true } => Self::SaveConfirmed,
             RulesIntent::Cancel => Self::Cancel,
         }
     }

@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Tranne se: {list}",
 	"rules_summary_then": "Allora: {list}",
 	"rules_summary_then_stop": "Allora: {list}, poi fermarsi",
-	"rules_outcome_account_gone": "L’account non è più usato per la posta, quindi la regola non è stata salvata."
+	"rules_outcome_account_gone": "L’account non è più usato per la posta, quindi la regola non è stata salvata.",
+	"rules_operator_words": "contiene le parole",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "La posta a cui si applica questa regola viene eliminata subito, senza passare dal cestino.",
+	"rules_delete_permanently_confirm_title": "Salvare una regola che elimina la posta definitivamente?",
+	"rules_delete_permanently_confirm": "Salva regola",
+	"rules_more_options": "Altre opzioni"
 }

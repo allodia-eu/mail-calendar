@@ -11,7 +11,9 @@ use super::{
         RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState,
         RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
     },
-    records_editor::{RuleActionRow, RuleConditionRow, RuleEditor, RuleValue, RuleValueRefusal},
+    records_editor::{
+        RuleActionRow, RuleConditionRow, RuleEditor, RuleSaveQuestion, RuleValue, RuleValueRefusal,
+    },
 };
 use crate::ControlState;
 
@@ -100,6 +102,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
         name_refusal: view.name_refusal.map(Into::into),
         enabled: view.enabled,
         stop: view.stop,
+        stop_expert: view.stop_expert,
         match_any: view.match_any,
         conditions: rows(view.conditions),
         exceptions: view.exceptions.map(rows),
@@ -118,11 +121,26 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
                 can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,
+                destructive: row.destructive,
             })
             .collect(),
         condition_kinds: view.condition_kinds.into_iter().map(Into::into).collect(),
         exception_kinds: view.exception_kinds.into_iter().map(Into::into).collect(),
         action_kinds: view.action_kinds.into_iter().map(Into::into).collect(),
+        expert_condition_kinds: view
+            .expert_condition_kinds
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        expert_action_kinds: view
+            .expert_action_kinds
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        preview: view.preview.into(),
+        save_asks: view.save_asks.map(|question| match question {
+            vm::RuleSaveQuestion::DeletesMail => RuleSaveQuestion::DeletesMail,
+        }),
         folders: view.folders.into_iter().map(Into::into).collect(),
         problems: view.problems.into_iter().map(Into::into).collect(),
         no_action: view.no_action,
@@ -254,7 +272,11 @@ both_ways!(
         ImportanceLow,
     ]
 );
-both_ways!(RuleTextOperator, vm::RuleTextOperator, [Contains, Is]);
+both_ways!(
+    RuleTextOperator,
+    vm::RuleTextOperator,
+    [Contains, Is, Words]
+);
 both_ways!(
     RuleActionKind,
     vm::RuleActionKind,

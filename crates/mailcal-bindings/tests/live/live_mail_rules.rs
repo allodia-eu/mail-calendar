@@ -124,7 +124,7 @@ fn add(app: &MailcalApp, account: &str, marker: &str) {
     );
     let editor = app.rule_editor().expect("open");
     assert!(editor.save.enabled, "a rule the account keeps: {editor:?}");
-    rules(app, RulesIntent::Save);
+    rules(app, RulesIntent::Save { confirmed: false });
     assert!(matches!(
         outcome_after(app, account, before),
         RulesResult::Saved { .. }
@@ -234,7 +234,7 @@ fn the_rules_are_read_changed_and_restored(
             text: added.clone(),
         },
     );
-    rules(app, RulesIntent::Save);
+    rules(app, RulesIntent::Save { confirmed: false });
     assert!(matches!(
         outcome_after(app, account, before),
         RulesResult::Saved { .. }

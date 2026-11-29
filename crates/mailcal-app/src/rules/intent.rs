@@ -189,8 +189,10 @@ pub enum RulesIntent {
     New,
     /// Changes the rule being edited.
     Change(RuleEditorChange),
-    /// Writes the rule being edited.
+    /// Writes the rule being edited. Refused while the editor's `save_asks` is set.
     Save,
+    /// Writes the rule being edited, the person having answered what `save_asks` asked.
+    SaveConfirmed,
     /// Closes the editor without writing.
     Cancel,
 }

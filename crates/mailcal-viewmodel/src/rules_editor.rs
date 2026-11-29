@@ -2,8 +2,16 @@
 //! typed, why one is refused, the kinds the account offers, and what the account would not keep.
 
 use super::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleTextOperator, RulesOutcome,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSummary, RuleTextOperator,
+    RulesOutcome,
 };
+
+/// What Save asks the person before it writes the rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleSaveQuestion {
+    /// The rule deletes the mail it matches for good, an action this editor added.
+    DeletesMail,
+}
 
 /// Why a value in the editor is refused. The client words it beside the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +99,8 @@ pub struct RuleActionRowView {
     pub can_add_address: bool,
     /// Whether an address may be removed: there is more than one.
     pub can_remove_address: bool,
+    /// Whether the kind deletes the mail it matches for good: the row carries a warning.
+    pub destructive: bool,
 }
 
 /// The editor, open on one rule of one account.
@@ -109,11 +119,16 @@ pub struct RuleEditorView {
     pub name: Option<String>,
     /// Why the name is refused.
     pub name_refusal: Option<RuleValueRefusal>,
-    /// Whether the rule runs; `None` where the account cannot store a rule switched off.
+    /// Whether the rule runs; `None` where the account cannot store a rule switched off, and on a
+    /// new rule, which starts on: the switch is for a rule that exists.
     pub enabled: Option<bool>,
     /// Whether no later rule runs on mail it matched; `None` where the account cannot say it.
     pub stop: Option<bool>,
-    /// Whether any condition suffices; `None` where the account combines them one way only.
+    /// Whether the stop switch goes under "More options": it is offered and off.
+    pub stop_expert: bool,
+    /// Whether any condition suffices; `None` where the account combines them one way only, and
+    /// where there are fewer than two conditions, where the choice is not worth asking. The mode
+    /// a rule with one condition was read with is written back as it was.
     pub match_any: Option<bool>,
     /// The conditions.
     pub conditions: Vec<RuleConditionRowView>,
@@ -127,6 +142,17 @@ pub struct RuleEditorView {
     pub exception_kinds: Vec<RuleConditionKind>,
     /// The kinds an action may be.
     pub action_kinds: Vec<RuleActionKind>,
+    /// Of `condition_kinds` and `exception_kinds`, those a client offers under "More options".
+    pub expert_condition_kinds: Vec<RuleConditionKind>,
+    /// Of `action_kinds`, those a client offers under "More options".
+    pub expert_action_kinds: Vec<RuleActionKind>,
+    /// The rule as the draft stands, as a row of the page summarises a rule: what a client words
+    /// as a sentence above the fields. A part not filled in yet is left out, never shown as an
+    /// error.
+    pub preview: RuleSummary,
+    /// What Save asks first, where it asks anything: the client asks, and sends a confirmed save.
+    /// An unconfirmed save is refused while this is set.
+    pub save_asks: Option<RuleSaveQuestion>,
     /// The folders a rule may file into, in the folder pane's order.
     pub folders: Vec<RuleFolder>,
     /// What the account would not keep of the rule as it stands, by part.

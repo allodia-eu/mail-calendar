@@ -99,6 +99,9 @@ pub enum RuleTextOperator {
     Contains,
     /// It is one of the values.
     Is,
+    /// It has the words of one of the values, matched as whole words: how Gmail compares a sender
+    /// and a subject. Worded `rules_operator_words`.
+    Words,
 }
 
 /// What an action does. The client words each kind from the catalog.

@@ -5,10 +5,9 @@
 use std::collections::BTreeSet;
 
 use engine_api::{
-    Action, AddressField, AddressPart, Condition, HeaderField, Importance, Kept, Keyword,
-    LossReason, MailRule, MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature,
-    RuleMailbox, RulePart, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp, TextTest,
-    plan_rules,
+    Action, AddressField, Condition, HeaderField, Importance, Kept, Keyword, LossReason, MailRule,
+    MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature, RuleMailbox, RulePart,
+    RuleVocabulary, SizeBound, Support, SystemKeyword, TextTest, plan_rules,
 };
 use mailcal_viewmodel::rules::{
     RuleActionKind as ActionKind, RuleConditionKind as Kind, RuleLoss, RuleLossReason,
@@ -44,7 +43,7 @@ impl Offers {
                 .into_iter()
                 .filter_map(|kind| {
                     let ops: Vec<Operator> = if kind.is_text() {
-                        [Operator::Contains, Operator::Is]
+                        [Operator::Contains, Operator::Is, Operator::Words]
                             .into_iter()
                             .filter(|op| holds(vocabulary, part(0), when(sample(kind, *op)), None))
                             .collect()
@@ -114,14 +113,11 @@ fn holds(vocabulary: &RuleVocabulary, part: RulePart, when: Match, action: Optio
 
 /// A condition of `kind`, compared by `op`, as a probe.
 fn sample(kind: Kind, op: Operator) -> Condition {
-    let op = match op {
-        Operator::Contains => TextOp::Contains,
-        Operator::Is => TextOp::Is,
-    };
+    let op = super::model::text_op(op);
     let test = || TextTest::new(op, vec!["probe".to_owned()]).expect("one value");
     let address = |field| Condition::Address {
         field,
-        part: AddressPart::All,
+        part: super::model::address_part(op),
         test: test(),
     };
     match kind {

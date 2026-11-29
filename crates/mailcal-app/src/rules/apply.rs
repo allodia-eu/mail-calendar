@@ -92,6 +92,7 @@ impl<P: Provider> App<P> {
                         outcome: None,
                         closing: false,
                         reveal: false,
+                        deletes_confirmed: false,
                     });
                     if editor.is_some() {
                         state.focus = None;
@@ -115,6 +116,7 @@ impl<P: Provider> App<P> {
                         outcome: None,
                         closing: false,
                         reveal: false,
+                        deletes_confirmed: false,
                     };
                     state.editor = Some(editor);
                     state.focus = None;
@@ -130,10 +132,22 @@ impl<P: Provider> App<P> {
                 }
                 false
             }
-            RulesIntent::Save => {
+            RulesIntent::Save | RulesIntent::SaveConfirmed => {
+                if intent_confirms(&intent)
+                    && let Some(editor) = state.editor.as_mut()
+                {
+                    editor.deletes_confirmed = true;
+                }
                 let writing = state.writing();
-                let ready =
-                    !writing && view::editor_view(&state).is_some_and(|editor| editor.can_save);
+                // A save that asks first is refused until the person answered.
+                let ready = !writing
+                    && view::editor_view(&state)
+                        .is_some_and(|editor| editor.can_save && editor.save_asks.is_none());
+                let asks = state
+                    .editor
+                    .as_ref()
+                    .and_then(view::save_question)
+                    .is_some();
                 match state.editor.as_mut() {
                     Some(editor) if ready => {
                         // What the last save came to holds until this one starts.
@@ -148,7 +162,7 @@ impl<P: Provider> App<P> {
                     }
                     // Save held on a refused rule shows every refusal, typed in or not, so the
                     // person learns what holds it. Nothing is queued, so nothing is started.
-                    Some(editor) if !writing && !editor.reveal => {
+                    Some(editor) if !writing && !asks && !editor.reveal => {
                         editor.reveal = true;
                         false
                     }
@@ -236,4 +250,9 @@ fn new_draft(offers: &Offers) -> Draft {
         actions: defaults.action.map(ActionRow::new).into_iter().collect(),
         ..Draft::default()
     }
+}
+
+/// Whether `intent` carries the person's answer to what a save asked.
+fn intent_confirms(intent: &RulesIntent) -> bool {
+    matches!(intent, RulesIntent::SaveConfirmed)
 }

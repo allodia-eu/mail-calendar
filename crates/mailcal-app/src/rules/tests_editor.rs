@@ -107,8 +107,8 @@ async fn the_editor_offers_only_what_the_account_holds_exactly() {
     assert_eq!(editor.name, None);
     assert_eq!(editor.stop, None);
     assert_eq!(editor.exceptions, None);
-    assert_eq!(editor.enabled, Some(true));
-    assert_eq!(editor.match_any, Some(false));
+    assert_eq!(editor.enabled, None, "a new rule starts on");
+    assert_eq!(editor.match_any, None, "one condition");
     assert!(!editor.condition_kinds.contains(&RuleConditionKind::Body));
     assert!(
         editor

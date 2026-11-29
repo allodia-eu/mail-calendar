@@ -23,6 +23,7 @@ mod intent;
 mod keys;
 mod model;
 mod offer;
+mod preview;
 mod refind;
 mod view;
 mod work;
@@ -122,6 +123,8 @@ struct Editor {
     closing: bool,
     /// Save was pressed on a refused rule: every refusal shows, typed in or not.
     reveal: bool,
+    /// The person confirmed a save that deletes mail for good; asked once per editor.
+    deletes_confirmed: bool,
 }
 
 /// The rule focus goes back to once the editor closes: as it was read or written, and where.

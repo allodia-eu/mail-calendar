@@ -72,7 +72,7 @@ pub(super) use invitation::{
     invitation_app_with_prefs, linked_invitation_app, shared_calendar_app,
 };
 pub(super) use provider::{EditGate, FakeProvider, SourceFailure};
-pub(super) use rules::{FakeRules, sieve_vocabulary};
+pub(super) use rules::{FakeRules, gmail_vocabulary, sieve_vocabulary};
 
 /// Records the surfaces the app signals, so the test can assert the loop fired.
 struct RecordingObserver {

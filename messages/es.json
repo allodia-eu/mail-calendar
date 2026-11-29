@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Excepto si: {list}",
 	"rules_summary_then": "Entonces: {list}",
 	"rules_summary_then_stop": "Entonces: {list}, y después detenerse",
-	"rules_outcome_account_gone": "La cuenta ya no se usa para el correo, así que la regla no se ha guardado."
+	"rules_outcome_account_gone": "La cuenta ya no se usa para el correo, así que la regla no se ha guardado.",
+	"rules_operator_words": "contiene las palabras",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "Los mensajes a los que se aplica esta regla se eliminan al instante, sin pasar por la papelera.",
+	"rules_delete_permanently_confirm_title": "¿Guardar una regla que elimina mensajes definitivamente?",
+	"rules_delete_permanently_confirm": "Guardar regla",
+	"rules_more_options": "Más opciones"
 }

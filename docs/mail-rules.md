@@ -68,7 +68,10 @@ opens.
    wrote, nearest where it was written, else, where the server stored it otherwise (reduced,
    approximated), the row at that place, on an account that keeps an order of its own (Gmail sorts
    its filters, and an edit there is a new filter, so there it has none); or to New where it made
-   nothing. Choosing an account, or the page showing another, drops it.
+   nothing. Choosing an account, or the page showing another, drops it. A rule without a name is
+   titled by what it does: its first condition and its first action as the summary words them,
+   joined by `rules_title_unnamed` ("From has the words bob → Copy to folder Archive / 2026"); a
+   rule without conditions starts with `rules_summary_every_message`.
 6. **A rule the editor cannot show whole is made elsewhere, and is never opened in the editor**: a
    rule kept as the server's own text, or one with a part the editor has no kind for (a pattern
    match, a domain test, a size that is not a whole number of KB, a provider's own condition or
@@ -100,7 +103,17 @@ opens.
 
 12. **The editor is held in the core while it is open.** A client sends each edit as it is made
     (`RuleEditorChange`) and draws the record again on `Surface::Rules`; it keeps no copy of the
-    rule. It is drawn in place of the page.
+    rule. It is drawn in place of the page. Above the fields it says the rule as it stands as a
+    sentence (`preview`): the summary a page row carries, built by the same function from what is
+    filled in, worded with the same keys; a part not filled in yet is left out of it, never shown as
+    an error. Up front it shows only what a person needs. The mode (`match_any`) is asked only of
+    two conditions or more, and a rule with one condition keeps the mode it was read with. The
+    switch is shown on a rule that exists, not on a new one, which starts on. Under "More options"
+    (`rules_more_options`) go the kinds the core marks expert (`expert_condition_kinds`: a named
+    header field; `expert_action_kinds`: redirect, beside the common forward) and the stop switch
+    while it is off (`stop_expert`); body text and sizes stay up front, and a row already of an
+    expert kind is shown where it is. An empty exception list is drawn as its Add button alone, on
+    every client.
 13. **It offers what the account holds exactly, and nothing else.** Each condition kind, each
     operator and each action kind is offered where the engine's own plan keeps a rule holding that
     one part whole. A field the account cannot keep (a name, the switch, stop, any-or-all, the
@@ -109,18 +122,21 @@ opens.
     takes (a folder picker, addresses, a size in KB) is the core's too (`takes_folder`,
     `can_add_address`, `in_kb`), so no client decides it from the kind.
 14. **The kinds.** Conditions: from, to, cc, to or cc, subject, body and a named header field, each
-    *contains* or *is* with a list of values any one of which matches; sent to me; has an attachment;
-    larger than and smaller than, in KB of 1024 bytes, given as a number besides its text
-    (`size_kb`) so no client parses one; importance high or low. Actions: move to a
-    folder, copy to a folder, move to Trash, mark read, flag, mark importance high or low, **forward**
-    (sends it on and keeps it), **redirect** (sends it on and keeps no copy in the account), and
-    delete for good. A forward is written as a redirect that keeps a copy where the account holds one
-    exactly, else as the account's own forward. The editor's action order is not kept on a Sieve
-    account: the engine writes what marks the message (mark read, flag, importance) before what
-    delivers it, since a flag set after a filing does not reach the copy already filed, so "Move to
-    Archive, Mark as read" reads back as "Mark as read, Move to Archive". A summary shows the order
-    the rule was read in. A Sieve account stores a rule matching any of a single condition as that
-    test alone, so it reads back as matching all of its conditions, which means the same.
+    *contains*, *is* or, where the account matches whole words, *has the words* (`Words`: Gmail's
+    sender and subject, a sender by words tested with its display name as Gmail's `from:` reads it,
+    so a Gmail filter opens in the editor and is written back as the same rule), with a list of
+    values any one of which matches; sent to me; has an attachment; larger than and smaller than, in
+    KB of 1024 bytes, given as a number besides its text (`size_kb`) so no client parses one;
+    importance high or low. Actions: move to a folder, copy to a folder, move to Trash, mark read,
+    flag, mark importance high or low, **forward** (sends it on and keeps it), **redirect** (sends
+    it on and keeps no copy in the account), and delete for good. A forward is written as a redirect
+    that keeps a copy where the account holds one exactly, else as the account's own forward. The
+    editor's action order is not kept on a Sieve account: the engine writes what marks the message
+    (mark read, flag, importance) before what delivers it, since a flag set after a filing does not
+    reach the copy already filed, so "Move to Archive, Mark as read" reads back as "Mark as read,
+    Move to Archive". A summary shows the order the rule was read in. A Sieve account stores a rule
+    matching any of a single condition as that test alone, so it reads back as matching all of its
+    conditions, which means the same.
 15. **Folders are the engine's to name.** Whether an action files into a folder is the core's
     (`takes_folder`), on a summary and on an editor row alike. The editor offers the folders the
     engine says a rule on that account can file into (`RuleMailbox::for_folder`), in the folder
@@ -141,7 +157,7 @@ opens.
     "Choose a folder", as an error only where `needs_folder`. The core never derives how a rule
     names a folder from the folder itself.
 16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
-    is added after the others.
+    is added after the others. Its switch is not shown (rule 12).
 17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an
     address mail is sent on to when the engine does not read it as an address; a size when it is not
     a whole number above zero; a header field's name when it holds a space, a colon or anything but
@@ -155,7 +171,13 @@ opens.
 18. **Save is held** while a field is refused, while the rule has no action or a folder action has
     no folder, and while the account would not keep the rule whole, as the engine's plan says in its
     edit mode; each part the account would not keep is listed by the part it names (`problems`). A
-    part the account keeps with a stated difference does not hold Save.
+    part the account keeps with a stated difference does not hold Save. A save that would write a
+    delete for good the editor added asks first (`save_asks`): the client asks
+    (`rules_delete_permanently_confirm_title`, `rules_action_delete_warning`, and the button
+    `rules_delete_permanently_confirm`) and sends the save confirmed; an unconfirmed one is refused
+    while it asks, one function deciding both. The answer holds for that editor, and a delete read
+    from the server and left as it was asks nothing. A delete row says it is one (`destructive`) and
+    carries `rules_action_delete_warning` beside it.
 19. **A part not changed is written back exactly as it was read**, its name too, spaces and all, so
     opening a rule and saving it changes nothing.
 

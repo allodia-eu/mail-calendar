@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Except when: {list}",
 	"rules_summary_then": "Then: {list}",
 	"rules_summary_then_stop": "Then: {list}, then stop",
-	"rules_outcome_account_gone": "The account is no longer used for mail, so the rule was not saved."
+	"rules_outcome_account_gone": "The account is no longer used for mail, so the rule was not saved.",
+	"rules_operator_words": "has the words",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "Mail this rule matches is deleted at once, not moved to Trash.",
+	"rules_delete_permanently_confirm_title": "Save a rule that deletes mail permanently?",
+	"rules_delete_permanently_confirm": "Save rule",
+	"rules_more_options": "More options"
 }

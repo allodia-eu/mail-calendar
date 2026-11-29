@@ -1615,5 +1615,11 @@
 	"rules_summary_except": "Exceto se: {list}",
 	"rules_summary_then": "Então: {list}",
 	"rules_summary_then_stop": "Então: {list}, depois parar",
-	"rules_outcome_account_gone": "A conta já não é usada para correio, por isso a regra não foi guardada."
+	"rules_outcome_account_gone": "A conta já não é usada para correio, por isso a regra não foi guardada.",
+	"rules_operator_words": "contém as palavras",
+	"rules_title_unnamed": "{when} → {then}",
+	"rules_action_delete_warning": "O correio a que esta regra se aplica é eliminado de imediato, sem passar pelo lixo.",
+	"rules_delete_permanently_confirm_title": "Guardar uma regra que elimina correio definitivamente?",
+	"rules_delete_permanently_confirm": "Guardar regra",
+	"rules_more_options": "Mais opções"
 }

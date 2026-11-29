@@ -45,6 +45,57 @@ pub(crate) fn sieve_vocabulary() -> RuleVocabulary {
     ])
 }
 
+/// Gmail's vocabulary as the engine's Google adapter builds it for an account with no labels of
+/// its own: a sender and a subject matched by words, a sender with its display name.
+pub(crate) fn gmail_vocabulary() -> RuleVocabulary {
+    use engine_api::{NativeKind, RuleLimit, Support, TextOp};
+    let approximated = [
+        RuleFeature::SubjectText(TextOp::Contains),
+        RuleFeature::Discard,
+        RuleFeature::RedirectCopy,
+        RuleFeature::Forward,
+        RuleFeature::MarkImportance,
+        RuleFeature::Order,
+    ];
+    let limits = [
+        RuleLimit::NoOtherSystemKeyword,
+        RuleLimit::RealFoldersOnly,
+        RuleLimit::OneFolderPerRule,
+        RuleLimit::SomeTest,
+        RuleLimit::ExactExceptions,
+        RuleLimit::ImportanceHighOrLow,
+        RuleLimit::NativeConditionsAllOf,
+        RuleLimit::PhraseValues,
+        RuleLimit::TrashJunkArchiveOnly,
+        RuleLimit::WordsOnSubjectAndSender,
+    ];
+    let vocabulary = approximated
+        .into_iter()
+        .fold(RuleVocabulary::new(), |vocabulary, feature| {
+            vocabulary.with(feature, Support::Approximated)
+        })
+        .with_exact([
+            RuleFeature::MatchAny,
+            RuleFeature::Except,
+            RuleFeature::SubjectText(TextOp::Words),
+            RuleFeature::AddressText(TextOp::Words),
+            RuleFeature::AddressWithName,
+            RuleFeature::HasAttachment,
+            RuleFeature::SizeOver,
+            RuleFeature::SizeUnder,
+            RuleFeature::FileIntoId,
+            RuleFeature::FileIntoCopy,
+            RuleFeature::FileIntoRole,
+            RuleFeature::MarkRead,
+            RuleFeature::Flag,
+        ])
+        .with_max_redirects(1)
+        .with_native(NativeKind::Gmail);
+    limits
+        .into_iter()
+        .fold(vocabulary, RuleVocabulary::with_limit)
+}
+
 /// What the fake server holds and what a test has scripted.
 #[derive(Debug)]
 pub(crate) struct Held {

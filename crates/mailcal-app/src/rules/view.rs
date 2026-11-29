@@ -4,8 +4,8 @@
 use engine_api::{Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules};
 use mailcal_viewmodel::rules::{
     RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
-    RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer, RulesView,
-    RulesWork,
+    RuleSaveQuestion, RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer,
+    RulesView, RulesWork,
 };
 
 use super::{
@@ -181,6 +181,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                 .collect(),
             can_add_address: row.kind.sends_on(),
             can_remove_address: row.addresses.len() > 1,
+            destructive: row.kind.is_destructive(),
         })
         .collect();
     let conditions_view = conditions(&draft.conditions, &offers.conditions);
@@ -211,9 +212,12 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         is_new: editor.editing.is_none(),
         name: offers.name.then(|| draft.name.clone()),
         name_refusal,
-        enabled: offers.disabled.then_some(draft.enabled),
+        // A new rule starts on; one switched off still shows its switch.
+        enabled: (offers.disabled && (editor.editing.is_some() || !draft.enabled))
+            .then_some(draft.enabled),
         stop: offers.stop.then_some(draft.stop),
-        match_any: offers.match_any.then_some(draft.match_any),
+        stop_expert: offers.stop && !draft.stop,
+        match_any: (offers.match_any && draft.conditions.len() > 1).then_some(draft.match_any),
         conditions: conditions_view,
         // A rule read with exceptions shows them, so none is written back unseen.
         exceptions: (!offers.exceptions.is_empty() || !draft.exceptions.is_empty())
@@ -222,6 +226,26 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         condition_kinds: first_kind(&offers.conditions),
         exception_kinds: first_kind(&offers.exceptions),
         action_kinds: offers.actions.clone(),
+        expert_condition_kinds: offers
+            .conditions
+            .iter()
+            .chain(&offers.exceptions)
+            .map(|(kind, _)| *kind)
+            .filter(|kind| kind.is_expert())
+            .fold(Vec::new(), |mut kinds, kind| {
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+                kinds
+            }),
+        expert_action_kinds: offers
+            .actions
+            .iter()
+            .copied()
+            .filter(|kind| kind.is_expert())
+            .collect(),
+        preview: super::preview::preview(draft, &listed.folders, &listed.vocabulary),
+        save_asks: save_question(editor),
         folders: folders::offered(&listed.folders, &listed.vocabulary),
         problems,
         no_action: no_action_shown,
@@ -234,6 +258,18 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         read_failure,
         outcome: editor.outcome.clone(),
     })
+}
+
+/// What a save of `editor`'s rule asks first: whether to write a delete for good the editor
+/// added, until the person confirmed one. One answer behind the editor's `save_asks` and the
+/// refusal of an unconfirmed save.
+pub(super) fn save_question(editor: &super::Editor) -> Option<RuleSaveQuestion> {
+    let adds_delete = editor
+        .draft
+        .actions
+        .iter()
+        .any(|row| row.kind.is_destructive() && row.original.is_none());
+    (adds_delete && !editor.deletes_confirmed).then_some(RuleSaveQuestion::DeletesMail)
 }
 
 /// A value as the editor shows it, its refusal only where `shown`: not on a value read from the
