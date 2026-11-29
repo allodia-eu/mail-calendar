@@ -71,6 +71,7 @@ struct ActionFields {
 
 /// What a read of the same shape changes in place.
 pub(super) struct Fields {
+    preview: gtk::Label,
     problems: gtk::Box,
     name: Option<Value>,
     conditions: Vec<ConditionFields>,
@@ -86,6 +87,10 @@ pub(super) fn draw(
     change: &Change,
     quiet: &Rc<Cell<bool>>,
 ) -> Fields {
+    // The rule as it stands, said as its row on the page says it.
+    let preview = wrapped("");
+    preview.set_widget_name("rule-preview");
+    body.append(&preview);
     let problems = gtk::Box::new(gtk::Orientation::Vertical, 4);
     body.append(&problems);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -111,21 +116,11 @@ pub(super) fn draw(
         row.set_widget_name("rule-enabled");
         general.add(&row);
     }
-    if let Some(stop) = record.stop {
-        let change = change.clone();
-        let row = controls::switch_row(
-            l10n::rules_stop(),
-            None,
-            stop,
-            record.fields,
-            move |_, on| {
-                change(RuleEditorChange::SetStop { stop: on });
-            },
-        );
-        row.set_widget_name("rule-stop");
-        general.add(&row);
+    let up_front = record.stop.filter(|_| !record.stop_expert);
+    if let Some(stop) = up_front {
+        general.add(&stop_row(stop, record, change));
     }
-    if name.is_some() || record.enabled.is_some() || record.stop.is_some() {
+    if name.is_some() || record.enabled.is_some() || up_front.is_some() {
         form.append(&general);
     }
 
@@ -141,16 +136,23 @@ pub(super) fn draw(
         .map(|rows| lists.draw(&form, RuleConditionList::Exceptions, rows))
         .unwrap_or_default();
 
-    let group = crate::ui::settings::group_titled(l10n::rules_actions_heading());
-    if let Some(add) = widgets::add_control(
+    let add = widgets::add_control(
         l10n::rules_add_action(),
         "rule-a-add",
         record.add_action,
         change,
         RuleEditorChange::AddAction,
-    ) {
-        group.set_header_suffix(Some(&add));
-    }
+    );
+    let suffixes = add
+        .map(Cast::upcast)
+        .into_iter()
+        .collect::<Vec<gtk::Widget>>();
+    form.append(&widgets::heading(
+        crate::ui::icons::RULE_THEN,
+        l10n::rules_actions_heading(),
+        &suffixes,
+    ));
+    let group = adw::PreferencesGroup::new();
     let actions = record
         .actions
         .iter()
@@ -165,8 +167,19 @@ pub(super) fn draw(
     let no_action = error_line();
     no_action.set_text(l10n::rules_no_action());
     form.append(&no_action);
+    // Stop, while it is off, waits under More options at the foot of the form.
+    if let Some(stop) = record.stop.filter(|_| record.stop_expert) {
+        let more = adw::ExpanderRow::new();
+        more.set_title(l10n::rules_more_options());
+        more.set_widget_name("rule-more-options");
+        more.add_row(&stop_row(stop, record, change));
+        let group = adw::PreferencesGroup::new();
+        group.add(&more);
+        form.append(&group);
+    }
 
     let fields = Fields {
+        preview,
         problems,
         name,
         conditions,
@@ -181,6 +194,8 @@ pub(super) fn draw(
 impl Fields {
     /// Brings what is drawn in place to `record`, which has the shape the form was drawn from.
     pub(super) fn update(&self, record: &RuleEditor, quiet: &Cell<bool>) {
+        self.preview
+            .set_text(&words::summary(&record.preview).join("\n"));
         while let Some(child) = self.problems.first_child() {
             self.problems.remove(&child);
         }
@@ -271,6 +286,21 @@ fn said(line: &gtk::Label, problems: &[RuleLoss], row: Row) {
     line.set_visible(!reasons.is_empty());
 }
 
+fn stop_row(stop: bool, record: &RuleEditor, change: &Change) -> adw::SwitchRow {
+    let change = change.clone();
+    let row = controls::switch_row(
+        l10n::rules_stop(),
+        None,
+        stop,
+        record.fields,
+        move |_, on| {
+            change(RuleEditorChange::SetStop { stop: on });
+        },
+    );
+    row.set_widget_name("rule-stop");
+    row
+}
+
 fn name_row(group: &adw::PreferencesGroup, change: &Change, quiet: &Rc<Cell<bool>>) -> Value {
     let row = adw::ActionRow::new();
     row.set_use_markup(false);
@@ -305,6 +335,9 @@ mod conditions;
 #[path = "rule_editor_widgets.rs"]
 mod widgets;
 
+#[cfg(test)]
+#[path = "rule_editor_layout_tests.rs"]
+mod layout_tests;
 #[cfg(test)]
 #[path = "rule_editor_rows_tests.rs"]
 pub(crate) mod tests;

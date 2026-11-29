@@ -64,6 +64,7 @@ pub(super) fn operator(operator: RuleTextOperator) -> &'static str {
     match operator {
         RuleTextOperator::Contains => l10n::rules_operator_contains(),
         RuleTextOperator::Is => l10n::rules_operator_is(),
+        RuleTextOperator::Words => l10n::rules_operator_words(),
     }
 }
 
@@ -234,6 +235,25 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
         Some(named) => format!("{} {named}", action_kind(kind)),
         None => action_kind(kind).to_owned(),
     }
+}
+
+/// A rule's title: its name, else what it does, its first condition and its first action as its
+/// summary words them ("From has the words bob → Copy to folder Archive / 2026"), a rule without
+/// conditions starting with "Every message".
+pub(super) fn title(name: Option<&str>, summary: Option<&RuleSummary>) -> String {
+    if let Some(name) = name.filter(|name| !name.is_empty()) {
+        return name.to_owned();
+    }
+    let Some((summary, first)) =
+        summary.and_then(|summary| Some((summary, summary.actions.first()?)))
+    else {
+        return l10n::rules_unnamed().to_owned();
+    };
+    let when = summary
+        .conditions
+        .first()
+        .map_or_else(|| l10n::rules_summary_every_message().to_owned(), condition);
+    l10n::rules_title_unnamed(&when, &action(first))
 }
 
 /// What a rule does, a line per list: its conditions, its exceptions, and its actions with whether

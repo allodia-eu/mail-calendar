@@ -9,8 +9,8 @@ use mailcal_bindings::{RuleActionRow, RuleEditor, RuleEditorChange, RulePart};
 use super::{
     ActionFields, Change, Value,
     widgets::{
-        add_button, error_line, list_row, picker, position, refusal_line, remove_button,
-        row_column, sends, spacer, text_field,
+        add_button, error_line, kind_picker, list_row, offered, picker, position, refusal_line,
+        remove_button, row_column, sends, spacer, text_field,
     },
     words::{self, Removes},
 };
@@ -27,21 +27,19 @@ pub(super) fn action_row(
     let at = u32::try_from(index).unwrap_or(u32::MAX);
     let column = row_column();
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let mut offered = record.action_kinds.clone();
-    if !offered.contains(&row.kind) {
-        offered.insert(0, row.kind);
-    }
+    let (offered, split) = offered(&record.action_kinds, &record.expert_action_kinds, row.kind);
     let labels = offered
         .iter()
         .map(|kind| words::action_kind(*kind))
         .collect::<Vec<_>>();
     let current = row.kind;
     let part = words::part(RulePart::Action { index: at });
-    line.append(&picker(
-        &labels,
+    line.append(&kind_picker(
+        &labels[..split],
+        &labels[split..],
         position(&offered, &current),
         &key("kind"),
-        Some(&part),
+        &part,
         {
             let change = change.clone();
             move |picked| {
@@ -65,6 +63,14 @@ pub(super) fn action_row(
     let needs_folder = error_line();
     needs_folder.set_text(l10n::rules_needs_folder());
     column.append(&needs_folder);
+    if row.destructive {
+        let warning = gtk::Label::new(Some(l10n::rules_action_delete_warning()));
+        warning.set_wrap(true);
+        warning.set_xalign(0.0);
+        warning.add_css_class("warning");
+        warning.set_widget_name(&key("warning"));
+        column.append(&warning);
+    }
     let addresses = row
         .addresses
         .iter()

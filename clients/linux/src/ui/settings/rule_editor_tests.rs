@@ -23,6 +23,7 @@ pub(crate) fn all() {
     the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save();
     the_editors_bar_is_the_window_title_bar_while_it_is_shown();
     an_outcome_and_a_failed_read_are_banners_under_the_bar();
+    a_save_that_deletes_mail_asks_first();
     super::rows::tests::all();
 }
 
@@ -59,6 +60,7 @@ fn an_outcome_and_a_failed_read_are_banners_under_the_bar() {
     let mut record = editor();
     record.outcome = Some(mailcal_bindings::RulesOutcome {
         serial: 3,
+        transient: false,
         change: mailcal_bindings::RulesChangeKind::Save,
         result: mailcal_bindings::RulesResult::Refused {
             failure: mailcal_bindings::RulesFailure::Unreachable,
@@ -99,6 +101,45 @@ fn an_outcome_and_a_failed_read_are_banners_under_the_bar() {
     cleared.read_failure = None;
     shown.follow(cleared);
     assert!(banners.iter().all(|banner| !banner.is_revealed()));
+    window.close();
+}
+
+fn a_save_that_deletes_mail_asks_first() {
+    let (window, navigation, _) = settings_window();
+    let mut record = editor();
+    record.save = FREE;
+    record.save_asks = Some(mailcal_bindings::RuleSaveQuestion::DeletesMail);
+    let sent: Rc<RefCell<Vec<RulesIntent>>> = Rc::default();
+    let heard = sent.clone();
+    let _shown = open(
+        &navigation,
+        &window,
+        record,
+        Rc::new(move |intent| heard.borrow_mut().push(intent)),
+        || {},
+    );
+    let bar = window.titlebar().expect("the editor's bar");
+    named(&bar, "rule-save")
+        .and_downcast::<gtk::Button>()
+        .expect("Save")
+        .emit_clicked();
+    assert!(
+        sent.borrow().is_empty(),
+        "nothing is saved before the answer"
+    );
+    let question = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+        .find(|asked| {
+            asked.title().as_deref() == Some(l10n::rules_delete_permanently_confirm_title())
+        })
+        .expect("the question");
+    super::super::tests::descendants::<gtk::Button>(question.upcast_ref())
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(l10n::rules_delete_permanently_confirm()))
+        .expect("Save rule")
+        .emit_clicked();
+    assert_eq!(*sent.borrow(), [RulesIntent::Save { confirmed: true }]);
     window.close();
 }
 
@@ -167,6 +208,7 @@ fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save
     let mut refused = record;
     refused.outcome = Some(mailcal_bindings::RulesOutcome {
         serial: 9,
+        transient: false,
         change: mailcal_bindings::RulesChangeKind::Save,
         result: mailcal_bindings::RulesResult::Refused {
             failure: mailcal_bindings::RulesFailure::Unreachable,
@@ -238,7 +280,10 @@ fn the_editor_takes_the_details_place_follows_in_place_and_gives_it_back() {
         .downcast::<gtk::Button>()
         .expect("a button")
         .emit_clicked();
-    assert_eq!(*sent.borrow(), [RulesIntent::Cancel, RulesIntent::Save]);
+    assert_eq!(
+        *sent.borrow(),
+        [RulesIntent::Cancel, RulesIntent::Save { confirmed: false }]
+    );
 
     shown.close();
     let context = gtk::glib::MainContext::default();
@@ -281,6 +326,7 @@ pub(super) fn editor() -> RuleEditor {
         name_refusal: None,
         enabled: Some(true),
         stop: Some(false),
+        stop_expert: false,
         match_any: Some(false),
         conditions: vec![from],
         exceptions: Some(vec![header]),
@@ -294,6 +340,7 @@ pub(super) fn editor() -> RuleEditor {
                 folder_path: None,
                 folder_role: None,
                 folder_gone: false,
+                destructive: false,
                 addresses: Vec::new(),
                 can_add_address: false,
                 can_remove_address: false,
@@ -307,6 +354,7 @@ pub(super) fn editor() -> RuleEditor {
                 folder_path: None,
                 folder_role: None,
                 folder_gone: false,
+                destructive: false,
                 addresses: vec![value("one@test.local"), value("two@test.local")],
                 can_add_address: true,
                 can_remove_address: true,
@@ -340,6 +388,16 @@ pub(super) fn editor() -> RuleEditor {
                 depth: 1,
             },
         ],
+        expert_condition_kinds: Vec::new(),
+        expert_action_kinds: Vec::new(),
+        preview: mailcal_bindings::RuleSummary {
+            match_any: false,
+            conditions: Vec::new(),
+            exceptions: Vec::new(),
+            actions: Vec::new(),
+            stop: false,
+        },
+        save_asks: None,
         problems: Vec::new(),
         no_action: false,
         add_condition: Some(FREE),

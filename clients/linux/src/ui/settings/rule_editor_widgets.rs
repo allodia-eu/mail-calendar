@@ -12,28 +12,88 @@ use crate::{
     ui::{controls, icons},
 };
 
-/// Any condition or all of them, as two choices of one group.
-pub(super) fn mode(any: bool, fields: ControlState, change: &Change) -> gtk::Box {
-    let choices = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    choices.set_margin_top(8);
-    choices.set_margin_bottom(8);
-    choices.set_margin_start(12);
-    let pick = |match_any: bool| {
-        let change = change.clone();
-        move |on: bool| {
-            if on {
+/// Any condition or all of them, as the When heading's choice: "All of these", "Any of these".
+pub(super) fn mode(any: bool, change: &Change) -> gtk::DropDown {
+    let labels = [l10n::rules_summary_all_of(), l10n::rules_summary_any_of()];
+    let change = change.clone();
+    picker(
+        &labels,
+        usize::from(any),
+        "rule-mode",
+        Some(l10n::rules_part_mode()),
+        move |picked| {
+            let match_any = picked == 1;
+            if match_any != any {
                 change(RuleEditorChange::SetMatchAny { match_any });
             }
+        },
+    )
+}
+
+/// A section's heading line: its glyph, its title, and what `suffixes` add at its end.
+pub(super) fn heading(icon: &str, title: &str, suffixes: &[gtk::Widget]) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    // The title says it; the glyph is for the eye alone.
+    let glyph = gtk::Image::builder()
+        .icon_name(icon)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    line.append(&glyph);
+    let label = gtk::Label::new(Some(title));
+    label.add_css_class("heading");
+    label.set_xalign(0.0);
+    line.append(&label);
+    line.append(&spacer());
+    for suffix in suffixes {
+        line.append(suffix);
+    }
+    line
+}
+
+/// A kind picker: the kinds offered up front, then under "More options" those `more` names, as a
+/// section of their own. `picked` is told the position the person picked, counted over both.
+pub(super) fn kind_picker(
+    up_front: &[&str],
+    more: &[&str],
+    selected: usize,
+    key: &str,
+    name: &str,
+    picked: impl Fn(usize) + 'static,
+) -> gtk::DropDown {
+    if more.is_empty() {
+        return picker(up_front, selected, key, Some(name), picked);
+    }
+    let sections = gtk::gio::ListStore::new::<gtk::StringList>();
+    sections.append(&gtk::StringList::new(up_front));
+    sections.append(&gtk::StringList::new(more));
+    let flat = gtk::FlattenListModel::new(Some(sections));
+    let words = gtk::PropertyExpression::new(
+        gtk::StringObject::static_type(),
+        None::<&gtk::Expression>,
+        "string",
+    );
+    let dropdown = gtk::DropDown::new(Some(flat), Some(words));
+    let headers = gtk::SignalListItemFactory::new();
+    headers.connect_setup(|_, item| {
+        if let Some(header) = item.downcast_ref::<gtk::ListHeader>() {
+            let label = gtk::Label::new(None);
+            label.add_css_class("dim-label");
+            label.set_xalign(0.0);
+            header.set_child(Some(&label));
         }
-    };
-    let all = controls::check(l10n::rules_match_all(), !any, fields, pick(false));
-    all.set_widget_name("rule-mode-all");
-    let some = controls::check(l10n::rules_match_any(), any, fields, pick(true));
-    some.set_widget_name("rule-mode-any");
-    some.set_group(Some(&all));
-    choices.append(&all);
-    choices.append(&some);
-    choices
+    });
+    headers.connect_bind(|_, item| {
+        if let Some(header) = item.downcast_ref::<gtk::ListHeader>()
+            && let Some(label) = header.child().and_downcast::<gtk::Label>()
+        {
+            // The kinds up front need no heading of their own.
+            label.set_text(l10n::rules_more_options());
+            label.set_visible(header.start() > 0);
+        }
+    });
+    dropdown.set_header_factory(Some(&headers));
+    finish(&dropdown, selected, key, Some(name), picked);
+    dropdown
 }
 
 /// A list of `labels` that tells `picked` the position the person picked. Named `name` where
@@ -46,6 +106,17 @@ pub(super) fn picker(
     picked: impl Fn(usize) + 'static,
 ) -> gtk::DropDown {
     let dropdown = gtk::DropDown::from_strings(labels);
+    finish(&dropdown, selected, key, name, picked);
+    dropdown
+}
+
+fn finish(
+    dropdown: &gtk::DropDown,
+    selected: usize,
+    key: &str,
+    name: Option<&str>,
+    picked: impl Fn(usize) + 'static,
+) {
     dropdown.set_selected(u32::try_from(selected).unwrap_or_default());
     dropdown.set_valign(gtk::Align::Center);
     dropdown.set_widget_name(key);
@@ -53,7 +124,24 @@ pub(super) fn picker(
         dropdown.update_property(&[gtk::accessible::Property::Label(name)]);
     }
     dropdown.connect_selected_notify(move |dropdown| picked(dropdown.selected() as usize));
-    dropdown
+}
+
+/// The kinds a picker offers, the row's own first where it is not offered, those up front before
+/// those under More options (`expert`); and how many are up front. A row already of an expert kind
+/// keeps it, under More options.
+pub(super) fn offered<K: Copy + PartialEq>(
+    kinds: &[K],
+    expert: &[K],
+    current: K,
+) -> (Vec<K>, usize) {
+    let mut all = kinds.to_vec();
+    if !all.contains(&current) {
+        all.insert(0, current);
+    }
+    let (more, up_front): (Vec<K>, Vec<K>) =
+        all.into_iter().partition(|kind| expert.contains(kind));
+    let split = up_front.len();
+    (up_front.into_iter().chain(more).collect(), split)
 }
 
 pub(super) fn position<T: PartialEq>(items: &[T], item: &T) -> usize {
@@ -126,7 +214,7 @@ pub(super) fn remove_button(
     change: &Change,
     sent: RuleEditorChange,
 ) -> gtk::Button {
-    let button = gtk::Button::from_icon_name(icons::REMOVE);
+    let button = gtk::Button::from_icon_name(icons::REMOVE_PART);
     button.set_tooltip_text(Some(name));
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button.add_css_class("flat");

@@ -23,6 +23,7 @@ use crate::{
 };
 
 pub(crate) fn all() {
+    super::layout_tests::all();
     a_field_the_record_leaves_out_is_not_drawn();
     every_field_and_row_control_sends_its_change();
     a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused();
@@ -182,9 +183,9 @@ fn each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_dr
     );
 }
 
-type Sent = Rc<RefCell<Vec<RuleEditorChange>>>;
+pub(super) type Sent = Rc<RefCell<Vec<RuleEditorChange>>>;
 
-fn drawn(record: &RuleEditor) -> (gtk::Box, Fields, Sent, Rc<Cell<bool>>) {
+pub(super) fn drawn(record: &RuleEditor) -> (gtk::Box, Fields, Sent, Rc<Cell<bool>>) {
     let sent = Sent::default();
     let heard = sent.clone();
     let change: super::Change = Rc::new(move |change| heard.borrow_mut().push(change));
@@ -195,7 +196,7 @@ fn drawn(record: &RuleEditor) -> (gtk::Box, Fields, Sent, Rc<Cell<bool>>) {
     (body, fields, sent, quiet)
 }
 
-fn shown(body: &gtk::Box) -> Vec<String> {
+pub(super) fn shown(body: &gtk::Box) -> Vec<String> {
     rendered_labels(body.upcast_ref())
 }
 
@@ -225,7 +226,7 @@ fn a_field_the_record_leaves_out_is_not_drawn() {
         "rule-name",
         "rule-enabled",
         "rule-stop",
-        "rule-mode-all",
+        "rule-mode",
         "rule-e-add",
         "rule-e-0-kind",
     ] {
@@ -245,7 +246,7 @@ fn a_field_the_record_leaves_out_is_not_drawn() {
         "rule-name",
         "rule-enabled",
         "rule-stop",
-        "rule-mode-any",
+        "rule-mode",
         "rule-e-add",
     ] {
         assert!(
@@ -286,9 +287,7 @@ fn every_field_and_row_control_sends_its_change() {
     named::<adw::SwitchRow>(&body, "rule-stop")
         .expect("stop")
         .set_active(true);
-    named::<gtk::CheckButton>(&body, "rule-mode-any")
-        .expect("any")
-        .set_active(true);
+    dropdown("rule-mode").set_selected(1);
     dropdown("rule-c-0-kind").set_selected(1);
     dropdown("rule-c-0-operator").set_selected(1);
     typed(&entry("rule-c-0-value-1"), "!");
@@ -420,6 +419,7 @@ fn a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused() {
     ];
     read.outcome = Some(RulesOutcome {
         serial: 2,
+        transient: false,
         change: RulesChangeKind::Save,
         result: RulesResult::ChangedElsewhere {
             edited: mailcal_bindings::RuleElsewhere::Removed,

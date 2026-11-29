@@ -252,6 +252,38 @@ fn a_rule_is_asked_about_by_its_name_where_it_has_one() {
 }
 
 #[test]
+fn a_rule_without_a_name_is_titled_by_what_it_does() {
+    let from = text(RuleConditionKind::From, &["bob"]);
+    let flag = act(Some(RuleActionKind::Flag));
+    let summary = RuleSummary {
+        match_any: false,
+        conditions: vec![from.clone(), text(RuleConditionKind::Subject, &["x"])],
+        exceptions: Vec::new(),
+        actions: vec![flag.clone(), act(Some(RuleActionKind::MarkRead))],
+        stop: false,
+    };
+    assert_eq!(
+        super::title(None, Some(&summary)),
+        l10n::rules_title_unnamed(&condition(&from), &action(&flag)),
+        "its first condition and its first action"
+    );
+    let every = RuleSummary {
+        conditions: Vec::new(),
+        ..summary.clone()
+    };
+    assert_eq!(
+        super::title(Some(""), Some(&every)),
+        l10n::rules_title_unnamed(l10n::rules_summary_every_message(), &action(&flag))
+    );
+    assert_eq!(super::title(Some("News"), Some(&summary)), "News");
+    assert_eq!(super::title(None, None), l10n::rules_unnamed());
+    assert_eq!(
+        super::operator(RuleTextOperator::Words),
+        l10n::rules_operator_words()
+    );
+}
+
+#[test]
 fn a_part_is_counted_from_one() {
     assert_eq!(
         part(RulePart::Condition { index: 0 }),
@@ -269,6 +301,7 @@ fn each_outcome_is_said_with_what_the_account_did_not_keep() {
     let said = |result| {
         outcome(&RulesOutcome {
             serial: 1,
+            transient: false,
             change: RulesChangeKind::Save,
             result,
         })

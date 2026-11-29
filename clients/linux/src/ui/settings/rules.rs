@@ -87,6 +87,7 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         editor: RefCell::new(None),
         said: Cell::new(page.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         focus: focus::Owed::default(),
+        quiet: controls::QuietHold::default(),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
@@ -130,6 +131,8 @@ struct View {
     said: Cell<u64>,
     /// Where the focus goes back to once its control is free.
     focus: focus::Owed,
+    /// How the controls work holds look while it is quick.
+    quiet: controls::QuietHold,
     /// Rules is the category shown.
     on_rules: Cell<bool>,
     /// The editor is closing and the focus is to land on the page: the focus it held is not the
@@ -197,10 +200,18 @@ impl View {
                 .filter(|outcome| outcome.serial > self.said.get())
         {
             self.said.set(outcome.serial);
-            self.body.announce(
-                &words::outcome(outcome).join("\n"),
-                gtk::AccessibleAnnouncementPriority::Medium,
-            );
+            let said = words::outcome(outcome).join("\n");
+            match self.toasts().filter(|_| outcome.transient) {
+                // A confirmation takes no room on the page: a toast, which says itself.
+                Some(toasts) => {
+                    let toast = adw::Toast::new(&said);
+                    toast.set_use_markup(false);
+                    toasts.add_toast(toast);
+                }
+                None => self
+                    .body
+                    .announce(&said, gtk::AccessibleAnnouncementPriority::Medium),
+            }
         }
         let browser = self.browser(&page);
         if self.drawn.borrow().as_ref() == Some(&(page.clone(), browser.clone())) {
@@ -210,6 +221,13 @@ impl View {
             Some(open) => self.wait_for(&open),
             None => self.draw(page),
         }
+    }
+
+    /// Where the Settings window shows its toasts.
+    fn toasts(&self) -> Option<adw::ToastOverlay> {
+        self.body
+            .ancestor(adw::ToastOverlay::static_type())
+            .and_downcast()
     }
 
     /// The browser sign-in the page's remedy started, while it is for the account shown.
@@ -294,6 +312,8 @@ impl View {
         let browser = self.browser(&page);
         let drawn = self.drawn.borrow().clone();
         let before = drawn.as_ref().map(|(page, _)| page);
+        // Before anything is drawn held, so quick work greys nothing for a frame.
+        self.quiet.follow(self.body.upcast_ref(), page::runs(&page));
         self.remember_focus();
         let actions = self.actions();
         let picker_moved = before.is_none_or(|before| {

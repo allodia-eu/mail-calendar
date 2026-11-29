@@ -5,8 +5,16 @@
 
 use adw::prelude::*;
 use mailcal_bindings::ControlState;
+pub(super) use quiet::QuietHold;
+use unsent::{SENDS_ITSELF, UNSENT};
+pub(super) use unsent::{form_unsent, holds_unsent, unsent};
 
 pub(super) use super::confirm::confirm;
+
+#[path = "controls_quiet.rs"]
+mod quiet;
+#[path = "controls_unsent.rs"]
+mod unsent;
 
 /// A spinner beside a control whose work is running, or nothing.
 fn spinner(control: ControlState) -> Option<adw::Spinner> {
@@ -50,6 +58,38 @@ pub(super) fn switch_row(
         }
     });
     row
+}
+
+/// A switch for a row's suffix, named `label` to assistive technology. It moves when pressed and
+/// `changed` is told; while the work runs, a spinner beside it, in a place kept for it either way,
+/// so nothing beside it moves.
+pub(super) fn switch(
+    label: &str,
+    on: bool,
+    control: ControlState,
+    changed: impl Fn(bool) + 'static,
+) -> gtk::Box {
+    let switch = gtk::Switch::new();
+    switch.set_active(on);
+    switch.set_valign(gtk::Align::Center);
+    switch.update_property(&[gtk::accessible::Property::Label(label)]);
+    switch.set_sensitive(control.enabled);
+    switch.connect_active_notify(move |switch| {
+        if switch.is_active() != on {
+            changed(switch.is_active());
+        }
+    });
+    let place = gtk::Stack::new();
+    place.add_child(&gtk::Box::new(gtk::Orientation::Horizontal, 0));
+    if let Some(spinner) = spinner(control) {
+        place.add_child(&spinner);
+        place.set_visible_child(&spinner);
+    }
+    place.set_size_request(16, 16);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.append(&place);
+    line.append(&switch);
+    line
 }
 
 /// A button. A destructive one is drawn as the platform draws one. While its work runs, the
@@ -162,35 +202,10 @@ pub(super) fn work_row(
     }
 }
 
-/// Marks a field that sends what was typed itself, so a redraw of the page does not wait on it
-/// once it has.
-const SENDS_ITSELF: &str = "sends-itself";
-/// Marks such a field while it holds text it has not sent.
-const UNSENT: &str = "unsent";
-
 /// Holds a form's `field` while `control` is held, without a spinner: the spinner is its send
 /// button's.
 pub(super) fn hold_field(field: &impl IsA<gtk::Widget>, control: ControlState) {
     field.set_sensitive(control.enabled);
-}
-
-/// Marks `form`, whose fields are sent together by a button, as holding edits it has not sent
-/// (`unsent`) or not. A redraw waits while it does, wherever the caret is: the fields are the
-/// person's until the button sends them.
-pub(super) fn form_unsent(form: &impl IsA<gtk::Widget>, unsent: bool) {
-    form.add_css_class(SENDS_ITSELF);
-    if unsent {
-        form.add_css_class(UNSENT);
-    } else {
-        form.remove_css_class(UNSENT);
-    }
-}
-
-/// Whether anything under `root` holds edits it has not sent.
-pub(super) fn holds_unsent(root: &gtk::Widget) -> bool {
-    root.has_css_class(UNSENT)
-        || std::iter::successors(root.first_child(), gtk::Widget::next_sibling)
-            .any(|child| holds_unsent(&child))
 }
 
 /// A form's button that sends its fields, in a row whose title says what the fields still leave
@@ -234,14 +249,6 @@ impl FormSend {
         self.button
             .set_sensitive(self.control.enabled && missing.is_none());
     }
-}
-
-/// Whether `widget` sits in a field that sends what was typed itself, and if so, whether that
-/// field holds text it has not sent yet.
-pub(super) fn unsent(widget: &gtk::Widget) -> Option<bool> {
-    std::iter::successors(Some(widget.clone()), gtk::Widget::parent)
-        .find(|widget| widget.has_css_class(SENDS_ITSELF))
-        .map(|field| field.has_css_class(UNSENT))
 }
 
 /// A row with a text field, which tells `committed` what was typed on Return and when it loses

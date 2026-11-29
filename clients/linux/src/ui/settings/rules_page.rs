@@ -30,6 +30,24 @@ pub(super) struct Actions {
     pub(super) waiting: Rc<dyn Fn() -> Option<adw::ActionRow>>,
 }
 
+/// Whether work runs on the page: some control on it runs.
+pub(super) fn runs(page: &RulesPage) -> bool {
+    let rows = page.rules.iter().flat_map(|rule| {
+        [
+            rule.toggle,
+            rule.edit,
+            rule.move_up,
+            rule.move_down,
+            rule.delete,
+        ]
+    });
+    [Some(page.picker), Some(page.refresh), page.add]
+        .into_iter()
+        .chain(rows)
+        .flatten()
+        .any(|control| control.running)
+}
+
 /// The picker, when any account is used for mail: every account with what it offers, and
 /// Refresh beside it.
 pub(super) fn picker(part: &gtk::Box, page: &RulesPage, actions: &Actions) {
@@ -77,9 +95,10 @@ pub(super) fn picker(part: &gtk::Box, page: &RulesPage, actions: &Actions) {
     part.append(&group);
 }
 
-/// What the last change came to, a line each; drawn as an error where it did not go as asked.
+/// What the last change came to, a line each, where it lasts; drawn as an error where it did not
+/// go as asked. A transient outcome is a toast instead, and takes no line.
 pub(super) fn outcome(part: &gtk::Box, outcome: Option<&RulesOutcome>) {
-    if let Some(outcome) = outcome {
+    if let Some(outcome) = outcome.filter(|outcome| !outcome.transient) {
         let label = wrapped(&words::outcome(outcome).join("\n"));
         if words::is_failure(outcome) {
             label.add_css_class("error");
@@ -181,12 +200,8 @@ pub(super) fn keys(rules: &[RuleRow]) -> Vec<String> {
 /// One rule: its name, what it does and what the server says of it, and exactly the controls it
 /// offers. The row itself is not activatable: Delete sits beside it.
 fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
-    let row = text_row(
-        rule.name
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .unwrap_or(l10n::rules_unnamed()),
-    );
+    let title = words::title(rule.name.as_deref(), rule.summary.as_ref());
+    let row = text_row(&title);
     let mut lines = rule
         .summary
         .as_ref()
@@ -209,7 +224,9 @@ fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
         lines.push(l10n::rules_read_only().to_owned());
     }
     row.set_subtitle(&lines.join("\n"));
-    if !rule.enabled {
+    // Where the rule offers no switch, a mark beside the controls says it is off; it takes no
+    // line of its own, so the row's height never moves with it.
+    if !rule.enabled && rule.toggle.is_none() {
         let off = gtk::Label::new(Some(l10n::rules_off()));
         off.add_css_class("dim-label");
         row.add_suffix(&off);
@@ -220,15 +237,13 @@ fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
         move || send(make(id.clone()))
     };
     if let Some(toggle) = rule.toggle {
-        let label = if rule.enabled {
-            l10n::rules_turn_off()
-        } else {
-            l10n::rules_turn_on()
-        };
+        // The switch shows the position being written while its write runs, as the record does.
         let pressed = intent(|rule| RulesIntent::Toggle { rule });
-        let button = controls::button(label, toggle, false, pressed);
-        button.set_widget_name(&name("toggle"));
-        row.add_suffix(&button);
+        let switch = controls::switch(&title, rule.enabled, toggle, move |_| pressed());
+        if let Some(control) = switch.last_child() {
+            control.set_widget_name(&name("toggle"));
+        }
+        row.add_suffix(&switch);
     }
     if let Some(edit) = rule.edit {
         let pressed = intent(|rule| RulesIntent::Edit { rule });

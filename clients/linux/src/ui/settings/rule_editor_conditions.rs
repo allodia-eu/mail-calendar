@@ -11,12 +11,13 @@ use mailcal_bindings::{
 use super::{
     Change, ConditionFields, Value,
     widgets::{
-        add_button, add_control, error_line, list_row, mode, note_row, picker, position,
-        refusal_line, remove_button, row_column, sends, spacer, text_field,
+        add_button, add_control, error_line, heading, kind_picker, list_row, mode, note_row,
+        offered, picker, position, refusal_line, remove_button, row_column, sends, spacer,
+        text_field,
     },
     words::{self, Removes},
 };
-use crate::l10n;
+use crate::{l10n, ui::icons};
 
 /// The condition lists, drawn alike.
 pub(super) struct Lists<'a> {
@@ -32,37 +33,48 @@ impl Lists<'_> {
         list: RuleConditionList,
         rows: &[RuleConditionRow],
     ) -> Vec<ConditionFields> {
-        let (heading, add, kinds, tag) = match list {
+        let (title, icon, add, kinds, tag) = match list {
             RuleConditionList::Conditions => (
                 l10n::rules_conditions_heading(),
+                icons::RULE_WHEN,
                 l10n::rules_add_condition(),
                 &self.record.condition_kinds,
                 "c",
             ),
             RuleConditionList::Exceptions => (
                 l10n::rules_exceptions_heading(),
+                icons::RULE_EXCEPT,
                 l10n::rules_add_exception(),
                 &self.record.exception_kinds,
                 "e",
             ),
         };
-        let group = crate::ui::settings::group_titled(heading);
         let state = match list {
             RuleConditionList::Conditions => self.record.add_condition,
             RuleConditionList::Exceptions => self.record.add_exception,
         };
         let key = format!("rule-{tag}-add");
         let sent = RuleEditorChange::AddCondition { list };
-        if let Some(add) = add_control(add, &key, state, self.change, sent) {
-            group.set_header_suffix(Some(&add));
+        let add = add_control(add, &key, state, self.change, sent);
+        // No exception yet: its Add alone, with no heading over an empty section.
+        if list == RuleConditionList::Exceptions && rows.is_empty() {
+            if let Some(add) = add {
+                add.set_halign(gtk::Align::Start);
+                form.append(&add);
+            }
+            return Vec::new();
         }
-        if list == RuleConditionList::Conditions {
-            if let Some(any) = self.record.match_any {
-                group.add(&mode(any, self.record.fields, self.change));
-            }
-            if rows.is_empty() {
-                group.add(&note_row(l10n::rules_no_conditions()));
-            }
+        let mut suffixes = Vec::<gtk::Widget>::new();
+        if list == RuleConditionList::Conditions
+            && let Some(any) = self.record.match_any
+        {
+            suffixes.push(mode(any, self.change).upcast());
+        }
+        suffixes.extend(add.map(Cast::upcast));
+        form.append(&heading(icon, title, &suffixes));
+        let group = adw::PreferencesGroup::new();
+        if list == RuleConditionList::Conditions && rows.is_empty() {
+            group.add(&note_row(l10n::rules_no_conditions()));
         }
         let fields = rows
             .iter()
@@ -94,20 +106,18 @@ impl Lists<'_> {
             RuleConditionList::Conditions => RulePart::Condition { index: at },
             RuleConditionList::Exceptions => RulePart::Exception { index: at },
         };
-        let mut offered = kinds.to_vec();
-        if !offered.contains(&row.kind) {
-            offered.insert(0, row.kind);
-        }
+        let (offered, split) = offered(kinds, &self.record.expert_condition_kinds, row.kind);
         let labels = offered
             .iter()
             .map(|kind| words::condition_kind(*kind))
             .collect::<Vec<_>>();
         let current = row.kind;
-        line.append(&picker(
-            &labels,
+        line.append(&kind_picker(
+            &labels[..split],
+            &labels[split..],
             position(&offered, &current),
             &key("kind"),
-            Some(&words::part(part)),
+            &words::part(part),
             {
                 let change = change.clone();
                 move |picked| {

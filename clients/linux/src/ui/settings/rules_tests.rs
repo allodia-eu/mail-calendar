@@ -312,11 +312,12 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
         &words::summary(listed.rules[0].summary.as_ref().expect("summary"))[1]
     ));
 
-    let toggle = named::<gtk::Button>(&body, &at(0, "toggle")).expect("switch");
-    assert!(rendered_labels(toggle.upcast_ref()).contains(&l10n::rules_turn_off().to_owned()));
+    let toggle = named::<gtk::Switch>(&body, &at(0, "toggle")).expect("switch");
+    assert!(toggle.is_active(), "on as the rule runs");
     let up = named::<gtk::Button>(&body, &at(0, "up")).expect("move up");
     assert!(!up.is_sensitive(), "held on the first rule");
-    toggle.emit_clicked();
+    toggle.set_active(false);
+    assert!(!toggle.is_active(), "it moves when pressed");
     named::<gtk::Button>(&body, &at(0, "edit"))
         .expect("edit")
         .emit_clicked();
@@ -338,8 +339,12 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
         "a deletion is asked before it is sent"
     );
 
-    let switching = named::<gtk::Button>(&body, &at(1, "toggle")).expect("switch");
-    assert!(spins(&switching) && !switching.is_sensitive());
+    let switching = named::<gtk::Switch>(&body, &at(1, "toggle")).expect("switch");
+    assert!(!switching.is_sensitive());
+    assert!(
+        switching.parent().is_some_and(|line| spins(&line)),
+        "its spinner beside it"
+    );
     assert!(named::<gtk::Button>(&body, &at(1, "edit")).is_none());
     assert!(named::<gtk::Button>(&body, &at(1, "up")).is_none());
     for control in ["toggle", "edit", "up", "down", "delete"] {
@@ -369,18 +374,38 @@ fn a_rule_made_elsewhere_in_error_and_off_says_so() {
         l10n::rules_made_elsewhere(),
         l10n::rules_in_error(),
         l10n::rules_read_only(),
-        l10n::rules_off(),
     ] {
         assert!(shows(&body, said), "{said:?} is said");
     }
-    let toggle = named::<gtk::Button>(&body, &format!("rule-{key}-toggle")).expect("switch");
-    assert!(rendered_labels(toggle.upcast_ref()).contains(&l10n::rules_turn_on().to_owned()));
+    let toggle = named::<gtk::Switch>(&body, &format!("rule-{key}-toggle")).expect("switch");
+    assert!(!toggle.is_active());
+    assert!(
+        !shows(&body, l10n::rules_off()),
+        "the switch says it is off"
+    );
+
+    // Without a switch, a mark beside the controls says so; a rule without a name is titled by
+    // what it does.
+    listed.rules = vec![RuleRow {
+        name: None,
+        enabled: false,
+        ..rule("r2")
+    }];
+    let (body, _) = drawn(&listed);
+    assert!(shows(&body, l10n::rules_off()));
+    let summary = listed.rules[0].summary.as_ref().expect("summary");
+    let title = l10n::rules_title_unnamed(
+        l10n::rules_summary_every_message(),
+        &words::action(&summary.actions[0]),
+    );
+    assert!(shows(&body, &title), "{title:?} titles it");
 }
 
 fn the_last_outcome_is_said_on_the_page() {
     let mut saved = page(RulesListState::Listed);
     saved.outcome = Some(RulesOutcome {
         serial: 3,
+        transient: false,
         change: RulesChangeKind::Delete,
         result: RulesResult::Refused {
             failure: RulesFailure::Unreachable,
@@ -392,13 +417,31 @@ fn the_last_outcome_is_said_on_the_page() {
 
     saved.outcome = Some(RulesOutcome {
         serial: 4,
+        transient: false,
         change: RulesChangeKind::Save,
         result: RulesResult::AccountGone,
     });
     let (body, _) = drawn(&saved);
+    assert!(!page::runs(&saved), "nothing runs");
     let gone = crate::ui::mailbox::tests::labels(body.upcast_ref())
         .into_iter()
         .find(|label| label.text() == l10n::rules_outcome_account_gone())
         .expect("said on the page");
     assert!(gone.has_css_class("error"), "drawn as a failure");
+
+    saved.outcome = Some(RulesOutcome {
+        serial: 5,
+        transient: true,
+        change: RulesChangeKind::Toggle,
+        result: RulesResult::Saved {
+            not_kept: Vec::new(),
+        },
+    });
+    let (body, _) = drawn(&saved);
+    assert!(
+        !shows(&body, l10n::rules_outcome_saved()),
+        "a confirmation is a toast, never a line on the page"
+    );
+    saved.refresh = RUNNING;
+    assert!(page::runs(&saved), "a control that runs is work running");
 }

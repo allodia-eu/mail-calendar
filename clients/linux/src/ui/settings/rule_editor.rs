@@ -12,7 +12,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use mailcal_bindings::{ControlState, RuleEditor, RuleEditorChange, RulesIntent};
+use mailcal_bindings::{ControlState, RuleEditor, RuleEditorChange, RuleSaveQuestion, RulesIntent};
 
 use super::{focus, redraw, words};
 use crate::{l10n, ui::controls};
@@ -41,7 +41,7 @@ pub(super) struct Editor {
     save_owed: Cell<bool>,
     drawn: RefCell<Option<RuleEditor>>,
     /// Save and Cancel as drawn, so they are drawn again only when they move.
-    drawn_controls: Cell<Option<(ControlState, ControlState)>>,
+    drawn_controls: Cell<Option<(ControlState, ControlState, Option<RuleSaveQuestion>)>>,
     fields: RefCell<Option<rows::Fields>>,
     /// Set while the editor puts text in a field itself, which is not an edit to send.
     quiet: Rc<Cell<bool>>,
@@ -130,7 +130,7 @@ fn title(record: &RuleEditor) -> &'static str {
 impl Editor {
     /// Brings the editor to a read of the core's record.
     pub(super) fn follow(self: &Rc<Self>, record: RuleEditor) {
-        self.draw_controls(record.save, record.cancel);
+        self.draw_controls(record.save, record.cancel, record.save_asks);
         if let Some(outcome) = record
             .outcome
             .as_ref()
@@ -226,8 +226,14 @@ impl Editor {
 
     /// Draws Save and Cancel from the core's, when they moved. Save keeps the focus across its
     /// save: Cancel, which is never held, holds it while Save runs, and Save takes it back.
-    fn draw_controls(&self, save: ControlState, cancel: ControlState) {
-        if self.drawn_controls.replace(Some((save, cancel))) == Some((save, cancel)) {
+    fn draw_controls(
+        &self,
+        save: ControlState,
+        cancel: ControlState,
+        asks: Option<RuleSaveQuestion>,
+    ) {
+        let drawn = Some((save, cancel, asks));
+        if self.drawn_controls.replace(drawn) == drawn {
             return;
         }
         let now = GtkWindowExt::focus(&self.window);
@@ -246,9 +252,24 @@ impl Editor {
         });
         cancel.set_widget_name("rule-cancel");
         self.cancel_slot.append(&cancel);
-        let send = self.send.clone();
-        let save = controls::button(l10n::rules_save(), save, false, move || {
-            send(RulesIntent::Save);
+        let (send, window) = (self.send.clone(), self.window.clone());
+        let save = controls::button(l10n::rules_save(), save, false, move || match asks {
+            // A rule that deletes mail for good is saved only once the person has said so.
+            Some(RuleSaveQuestion::DeletesMail) => {
+                let send = send.clone();
+                controls::confirm(
+                    &window,
+                    l10n::rules_delete_permanently_confirm_title(),
+                    l10n::rules_action_delete_warning(),
+                    l10n::rules_delete_permanently_confirm(),
+                    move |confirmed| {
+                        if confirmed {
+                            send(RulesIntent::Save { confirmed: true });
+                        }
+                    },
+                );
+            }
+            None => send(RulesIntent::Save { confirmed: false }),
         });
         save.add_css_class("suggested-action");
         save.set_widget_name("rule-save");
@@ -313,6 +334,10 @@ fn shape(record: &RuleEditor) -> RuleEditor {
     };
     shape.cancel = shape.save;
     shape.outcome = None;
+    shape.save_asks = None;
+    shape.preview.conditions.clear();
+    shape.preview.exceptions.clear();
+    shape.preview.actions.clear();
     shape.read_failure = None;
     shape
 }
