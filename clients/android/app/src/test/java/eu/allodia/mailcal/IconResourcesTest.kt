@@ -36,6 +36,7 @@ private fun iconResources(): List<Pair<String, Int>> =
 // a bug you only notice in an RTL locale, so the flag is pinned here rather than eyeballed.
 private val MUST_AUTO_MIRROR = setOf(
     "ic_arrow_back",
+    "ic_arrow_forward",
     "ic_forward",
     "ic_keyboard_arrow_right",
     "ic_reply",

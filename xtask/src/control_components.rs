@@ -1,10 +1,12 @@
 //! A control drawn from the core's `ControlState` is drawn through its client's control components
 //! (`docs/waiting.md`).
 //!
-//! Each client has one file of components that turn a `ControlState` into a held control with the
-//! platform's spinner beside it. A platform control that reads the state's `enabled` itself is held
-//! correctly and never shows the work running, which is the gap the components exist to close, and
-//! it looks right in every review because it greys exactly when it should.
+//! Each client has one set of components that turn a `ControlState` into a held control with the
+//! platform's spinner beside it: its components file, and files beside it whose names start with
+//! the same name, where one file would pass the 500-line limit. A platform control that reads the
+//! state's `enabled` itself is held correctly and never shows the work running, which is the gap
+//! the components exist to close, and it looks right in every review because it greys exactly when
+//! it should.
 //!
 //! So this refuses, outside each client's components file, a line that sets a platform control's
 //! enabled state from a `ControlState`: `.disabled(` in Swift, `enabled =` in Kotlin, `IsEnabled`
@@ -20,8 +22,8 @@ use std::path::Path;
 
 use crate::git;
 
-/// One client: its sources, the one file allowed to draw a `ControlState` itself, and how its
-/// toolkit holds a control.
+/// One client: its sources, the components file allowed to draw a `ControlState` itself (with its
+/// siblings named after it), and how its toolkit holds a control.
 struct Client {
     sources: &'static str,
     home: &'static str,
@@ -69,7 +71,7 @@ pub(crate) fn run(root: &Path) -> Result<bool, String> {
             ));
         }
         for name in git::listed(root, &[client.sources])? {
-            if name == client.home {
+            if is_home(&name, client.home) {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(root.join(&name)) else {
@@ -102,6 +104,19 @@ pub(crate) fn run(root: &Path) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Whether the file `name` is one of a client's components: its components file `home`, or a file
+/// beside it whose name starts with the same name and has the same extension
+/// (`ControlComponentsHeld.kt` beside `ControlComponents.kt`).
+fn is_home(name: &str, home: &str) -> bool {
+    let Some((stem, extension)) = home.rsplit_once('.') else {
+        return name == home;
+    };
+    name == home
+        || (name.starts_with(stem)
+            && name.ends_with(&format!(".{extension}"))
+            && !name[stem.len()..].contains('/'))
+}
+
 /// Whether `line` holds a platform control from a `ControlState`'s `enabled`.
 fn holds_from_state(line: &str, holds: &[&str]) -> bool {
     let code = line.trim_start();
@@ -117,7 +132,29 @@ fn holds_from_state(line: &str, holds: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::holds_from_state;
+    use super::{holds_from_state, is_home};
+
+    #[test]
+    fn a_components_file_s_siblings_are_its_components_and_nothing_else_is() {
+        let home = "clients/android/app/src/main/java/eu/allodia/mailcal/ControlComponents.kt";
+        assert!(is_home(home, home));
+        assert!(is_home(
+            "clients/android/app/src/main/java/eu/allodia/mailcal/ControlComponentsHeld.kt",
+            home
+        ));
+        assert!(!is_home(
+            "clients/android/app/src/main/java/eu/allodia/mailcal/SettingsRules.kt",
+            home
+        ));
+        assert!(!is_home(
+            "clients/android/app/src/main/java/eu/allodia/mailcal/ControlComponents/Other.kt",
+            home
+        ));
+        assert!(!is_home(
+            "clients/android/app/src/main/java/eu/allodia/mailcal/ControlComponents.swift",
+            home
+        ));
+    }
 
     const SWIFT: &[&str] = &[".disabled("];
     const KOTLIN: &[&str] = &["enabled ="];

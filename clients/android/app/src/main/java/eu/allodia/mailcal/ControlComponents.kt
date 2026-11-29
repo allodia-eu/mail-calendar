@@ -24,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -79,10 +80,11 @@ internal fun ControlSwitchRow(
     tag: String,
     onChange: (Boolean) -> Unit,
 ) {
+    val looks = looksEnabled(control)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = on, enabled = control.enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = on, enabled = looks, role = Role.Switch) { if (control.enabled) onChange(it) }
             .padding(vertical = 4.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -99,7 +101,7 @@ internal fun ControlSwitchRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Running(control, tag)
-        Switch(checked = on, onCheckedChange = null, enabled = control.enabled)
+        Switch(checked = on, onCheckedChange = null, enabled = looks)
     }
 }
 
@@ -188,10 +190,12 @@ internal fun ControlButton(
         Running(control, tag)
         Text(label, textAlign = TextAlign.Center)
     }
+    val looks = looksEnabled(control) && ready
+    val press = { if (control.enabled && ready) onClick() }
     if (outlined) {
         OutlinedButton(
-            onClick = onClick,
-            enabled = control.enabled && ready,
+            onClick = press,
+            enabled = looks,
             colors = if (destructive) {
                 ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
             } else {
@@ -211,8 +215,8 @@ internal fun ControlButton(
         ButtonDefaults.buttonColors()
     }
     Button(
-        onClick = onClick,
-        enabled = control.enabled && ready,
+        onClick = press,
+        enabled = looks,
         colors = colors,
         modifier = modifier.testTag(tag),
         content = content,
@@ -229,7 +233,7 @@ internal fun ControlTextButton(
     icon: Int? = null,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, enabled = control.enabled, modifier = modifier.testTag(tag)) {
+    TextButton(onClick = { if (control.enabled) onClick() }, enabled = looksEnabled(control), modifier = modifier.testTag(tag)) {
         Running(control, tag)
         if (icon != null && !control.running) {
             Icon(
@@ -259,7 +263,8 @@ internal fun ControlIconButton(
     iconSize: Dp = 20.dp,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = control.enabled, modifier = modifier.testTag(tag)) {
+    val looks = looksEnabled(control)
+    IconButton(onClick = { if (control.enabled) onClick() }, enabled = looks, modifier = modifier.testTag(tag)) {
         if (control.running) {
             CircularProgressIndicator(modifier = Modifier.size(iconSize - 2.dp).testTag("$tag-running"))
         } else {
@@ -267,7 +272,7 @@ internal fun ControlIconButton(
                 painter = painterResource(icon),
                 contentDescription = label,
                 modifier = Modifier.size(iconSize),
-                tint = if (destructive && control.enabled) {
+                tint = if (destructive && looks) {
                     MaterialTheme.colorScheme.error
                 } else {
                     LocalContentColor.current
@@ -326,39 +331,60 @@ internal fun ControlTextField(
 }
 
 /**
- * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown.
- * [onPick] is told the position the person picked, and only when it differs from [selected].
+ * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown
+ * (as [shown] says it while closed, where the list's words are not the closed button's), or
+ * [placeholder] while no position is selected. A null [title] draws none, for a dropdown whose
+ * placeholder already says what it is. [onPick] is told the position the person picked, and only
+ * when it differs from [selected].
  */
 @Composable
 internal fun ControlDropdown(
-    title: String,
+    title: String?,
     labels: List<String>,
     selected: Int,
     control: ControlState,
     tag: String,
     note: String? = null,
+    placeholder: String = "",
+    shown: List<String> = labels,
+    // The positions from here on are listed after a divider under [moreLabel]: what most people
+    // never need, kept out of the way.
+    moreFrom: Int? = null,
+    moreLabel: String? = null,
     onPick: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Text(title, style = MaterialTheme.typography.labelLarge)
+    title?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
     note?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
             TextButton(
-                onClick = { expanded = true },
-                enabled = control.enabled,
+                onClick = { if (control.enabled) expanded = true },
+                enabled = looksEnabled(control),
                 modifier = Modifier.testTag(tag),
             ) {
-                Text(labels.getOrElse(selected) { "" }, maxLines = 1)
+                Text(shown.getOrElse(selected) { placeholder }, maxLines = 1)
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_drop_down),
+                    // Without a title, the button's own words say what it is, and are not said twice.
                     contentDescription = title,
                 )
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 labels.forEachIndexed { index, label ->
+                    if (index == moreFrom) {
+                        HorizontalDivider()
+                        moreLabel?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                     DropdownMenuItem(
                         text = { Text(label) },
                         onClick = {
@@ -392,8 +418,8 @@ internal fun ControlSegmented(
             labels.forEachIndexed { index, label ->
                 SegmentedButton(
                     selected = index == selected,
-                    onClick = { if (index != selected) onPick(index) },
-                    enabled = control.enabled,
+                    onClick = { if (control.enabled && index != selected) onPick(index) },
+                    enabled = looksEnabled(control),
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
                     modifier = Modifier.testTag("$tag-$index"),
                 ) { Text(label, maxLines = 1) }
@@ -427,33 +453,4 @@ internal fun ControlCheckRow(
         Spacer(modifier = Modifier.width(4.dp))
         content()
     }
-}
-
-/**
- * Asks before a change that deletes something: [action] does it, Cancel does not. [onAnswer] is
- * told which, however the question goes away.
- */
-@Composable
-internal fun ConfirmDialog(
-    title: String,
-    message: String,
-    action: String,
-    tag: String,
-    onAnswer: (Boolean) -> Unit,
-) {
-    val ctx = LocalContext.current
-    AlertDialog(
-        onDismissRequest = { onAnswer(false) },
-        title = { Text(title) },
-        text = { Text(message, modifier = Modifier.testTag("$tag-message")) },
-        confirmButton = {
-            TextButton(
-                onClick = { onAnswer(true) },
-                modifier = Modifier.testTag("$tag-confirm"),
-            ) { Text(action) }
-        },
-        dismissButton = {
-            TextButton(onClick = { onAnswer(false) }) { Text(L10n.action_cancel(ctx)) }
-        },
-    )
 }
