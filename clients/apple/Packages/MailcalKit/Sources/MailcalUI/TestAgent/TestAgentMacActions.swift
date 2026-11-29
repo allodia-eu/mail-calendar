@@ -10,6 +10,7 @@ extension AgentPlatform {
     static let rowRoles: Set<NSAccessibility.Role> = [.row, .cell]
 
     static func activate(_ object: NSObject) throws -> [String: Any] {
+        if let chosen = try chooseItem(object) { return chosen }
         if perform("AXPress", on: object) { return ["how": "pressed"] }
         if perform("AXPick", on: object) { return ["how": "picked"] }
         // A row is chosen by a click on it, and a list row has no press of its own.
@@ -21,6 +22,31 @@ extension AgentPlatform {
             "the element has no press: activate the control inside it, or one around it",
             "not-activatable"
         ).with("element", AgentTree.describe(object)).with("actions", actions(of: object))
+    }
+
+    /// Chooses the item of an open menu that `object` names, as a click on it does: the menu
+    /// closes and the item's action is sent. Nil when `object` is not in an open menu.
+    ///
+    /// An open menu is drawn in a window of its own whose elements lead back to no menu item, and
+    /// pressing its text does nothing. So the item is found by what it says, in the menus AppKit
+    /// reports open, the one opened last first.
+    private static func chooseItem(_ object: NSObject) throws -> [String: Any]? {
+        guard !openMenus.isEmpty, let window = window(of: object), window.level >= .popUpMenu,
+              let title = texts(of: object).first
+        else { return nil }
+        for menu in openMenus.reversed() {
+            guard let item = menu.items.first(where: {
+                !$0.isSeparatorItem && !$0.isHidden && $0.title == title
+            }) else { continue }
+            guard item.isEnabled else {
+                throw AgentFailure("the element is disabled", "disabled")
+                    .with("element", AgentTree.describe(object))
+            }
+            menu.cancelTracking()
+            menu.performActionForItem(at: menu.index(of: item))
+            return ["how": "chosen"]
+        }
+        return nil
     }
 
     static func setText(_ object: NSObject, to text: String, submit: Bool) throws {
@@ -102,15 +128,25 @@ extension AgentPlatform {
             let rows = children(of: object).filter { rowRoles.contains(kind(of: $0)) }
             try within(rows.count)
             set("AXSelected", to: true, on: rows[index])
+        case .popUpButton, .menuButton:
+            throw AgentFailure(
+                "the element chooses through its menu: activate it, then activate the item",
+                "not-selectable"
+            ).with("element", AgentTree.describe(object))
         default:
             throw AgentFailure("the element offers no choice", "not-selectable")
                 .with("element", AgentTree.describe(object))
         }
     }
 
-    /// VoiceOver's escape: the cancel action of the element or the nearest parent that has one,
-    /// and otherwise what Escape sends along the responder chain.
+    /// VoiceOver's escape: the menu opened last closes, as Escape closes it; with no menu open,
+    /// the cancel action of the element or the nearest parent that has one, and otherwise what
+    /// Escape sends along the responder chain.
     static func escape(from object: NSObject) throws -> String {
+        if let menu = openMenus.last {
+            menu.cancelTracking()
+            return "cancelled"
+        }
         var current: NSObject? = object
         for _ in 0..<128 {
             guard let here = current else { break }

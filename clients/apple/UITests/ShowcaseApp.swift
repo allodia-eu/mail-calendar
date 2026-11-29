@@ -127,21 +127,30 @@ enum ShowcaseApp {
     /// rather than a launch hook, for the reason `openFirstMessage` gives.
     static func openMessage(containing text: String, in app: App) throws {
         try showMailbox(app)
-        let because = "the mailbox drew no row mentioning '\(text)'"
-        var found = try app.wait(row(mentioning: text), because)
-        // A row low in the list can lie under the iPhone's floating tab bar, which would take the
-        // tap: a swipe brings the end of the list up above it. A swipe rather than the agent's
-        // scroll, which a SwiftUI list does not take.
-        if let bar = try app.query(Filter().type("UITabBar")).first?.frame,
-           let frame = found.frame, frame.maxY > bar.minY {
-            app.input.swipeUp()
-            found = try app.wait(row(mentioning: text), because)
+        _ = try app.waitAll(Filter().type("UICollectionViewCell").has(.role("AXStaticText")),
+                            "the mailbox drew no message rows")
+        // A row below the fold has no cell until the list scrolls to it, and one low on screen can
+        // lie under the iPhone's floating tab bar, which would take the tap. Each drag moves the
+        // list up by about three rows and holds before letting go, so it does not fling the row
+        // past the top. A drag rather than the agent's scroll, which a SwiftUI list does not take.
+        let bar = try app.query(Filter().type("UITabBar")).first?.frame
+        for _ in 0..<5 {
+            if let found = try app.query(row(mentioning: text)).first, let frame = found.frame,
+               frame.maxY <= bar?.minY ?? .infinity {
+                try app.tap(found)
+                return
+            }
+            let from = app.input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let to = app.input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .default,
+                       thenHoldForDuration: 0.3)
         }
-        try app.tap(found)
+        try app.tap(app.wait(row(mentioning: text), "the mailbox drew no row mentioning '\(text)'"))
     }
 
-    /// The first line of the message in an open composer: just under the header's action row,
-    /// where the message starts on every size (docs/composer-layout.md). A point a fraction of the
+    /// The top of the message in an open composer, just under the header's action row: a tap there
+    /// puts the caret on the first line, on every size (docs/composer-layout.md), though the line
+    /// itself starts lower and the caret is not under the tap. A point a fraction of the
     /// way down the web view misses it on an iPad, whose sheet is tall enough to put that point
     /// below the text, where a tap focuses nothing.
     static func composerBody(_ app: App) throws -> XCUICoordinate {
