@@ -35,6 +35,9 @@ public sealed partial class SettingsDialog
         // Only while the writing assistant is offered: the core's page is null otherwise, and so
         // the category is absent (docs/ai.md rule 4).
         _model.WritingStylePage() is null ? null : (WritingStyleTag, L10n.SettingsCategoryWritingStyle()),
+        // Present whatever the accounts: one that offers no rules says so on the page
+        // (docs/mail-rules.md rule 1).
+        (RulesTag, L10n.SettingsCategoryRules()),
         ("notifications", L10n.SettingsCategoryNotifications()),
         ("privacy", L10n.SettingsCategoryPrivacy()),
         ("accounts", L10n.SettingsCategoryAccounts()),
@@ -60,6 +63,8 @@ public sealed partial class SettingsDialog
             "advanced" => RefreshAdvanced,
             // The new-mail switch follows the core's choice.
             "notifications" => RefreshNotifications,
+            // A browser sign-in started from the page's Sign in again: its waiting line and Cancel.
+            RulesTag => FollowRules,
             _ => null,
         };
         follow?.Invoke();

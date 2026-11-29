@@ -27,6 +27,11 @@ internal static partial class TestAgent
         {
             described["fontWeight"] = drawn.FontWeight.Weight;
         }
+        // Its depth in a nested list, which a screen reader says ("level 2").
+        if (peer.GetLevel() is > 0 and var level)
+        {
+            described["level"] = level;
+        }
         if (peer.GetPattern(PatternInterface.Value) is IValueProvider value)
         {
             described["value"] = value.Value;

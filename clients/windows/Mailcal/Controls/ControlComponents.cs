@@ -16,7 +16,7 @@ using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Controls;
 
-internal static class ControlComponents
+internal static partial class ControlComponents
 {
     /// <summary>The ring beside a control whose work is running; collapsed otherwise.</summary>
     internal static ProgressRing Running(ControlState control, string automationId)
@@ -45,43 +45,46 @@ internal static class ControlComponents
 
     /// <summary>A button, drawn with <paramref name="style"/> when one is given.
     /// <paramref name="click"/> runs only while it is enabled. With <paramref name="maxWidth"/>,
-    /// a label wider than that wraps between words, never inside one.</summary>
+    /// a label wider than that wraps between words, never inside one. With <paramref name="quiet"/>,
+    /// it keeps its usual look while held quietly (<see cref="QuietHold"/>).</summary>
     internal static StackPanel Button(
         string label, ControlState control, string automationId, Action click, Style? style = null,
-        double? maxWidth = null)
+        double? maxWidth = null, QuietHold? quiet = null)
     {
         object content = maxWidth is { } width
             ? new TextBlock { Text = label, TextWrapping = TextWrapping.WrapWholeWords, MaxWidth = width, TextAlignment = TextAlignment.Center }
             : label;
-        var button = new Button { Content = content, IsEnabled = control.Enabled };
+        var button = new Button { Content = content };
+        Look(button, control, quiet, automationId);
         AutomationProperties.SetName(button, label);
         if (style is not null)
         {
             button.Style = style;
         }
         AutomationProperties.SetAutomationId(button, automationId);
-        button.Click += (_, _) => click();
+        button.Click += (_, _) => Press(control, click);
         return Beside(button, control, automationId);
     }
 
     /// <summary>A button drawn as a glyph, named <paramref name="name"/> for assistive technology
-    /// and in its tooltip. <paramref name="click"/> runs only while it is enabled.</summary>
+    /// and in its tooltip. <paramref name="click"/> runs only while it is enabled; with
+    /// <paramref name="quiet"/>, it keeps its usual look while held quietly.</summary>
     internal static StackPanel IconButton(
-        string glyph, string name, ControlState control, string automationId, Action click)
+        string glyph, string name, ControlState control, string automationId, Action click, QuietHold? quiet = null)
     {
         var button = new Button
         {
             Content = new FontIcon { Glyph = glyph, FontSize = 12 },
-            IsEnabled = control.Enabled,
             Padding = new Thickness(8),
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Look(button, control, quiet, automationId);
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetAutomationId(button, automationId);
-        button.Click += (_, _) => click();
+        button.Click += (_, _) => Press(control, click);
         var line = Beside(button, control, automationId);
         line.VerticalAlignment = VerticalAlignment.Center;
         return line;
@@ -308,13 +311,15 @@ internal static class ControlComponents
     /// <summary>
     /// A combo box under its header: <paramref name="labels"/> listed, <paramref name="selected"/>
     /// shown. <paramref name="pick"/> is told the position the person picked, and only when it
-    /// differs from <paramref name="selected"/>.
+    /// differs from <paramref name="selected"/>, and only while it is enabled; with
+    /// <paramref name="quiet"/>, it keeps its usual look while held quietly.
     /// </summary>
     internal static StackPanel ComboBox(
         string header, IReadOnlyList<string> labels, int selected, ControlState control, string automationId,
-        Action<int> pick)
+        Action<int> pick, QuietHold? quiet = null)
     {
-        var box = new ComboBox { Header = header, MinWidth = 260, IsEnabled = control.Enabled };
+        var box = new ComboBox { Header = header, MinWidth = 260 };
+        Look(box, control, quiet, automationId);
         AutomationProperties.SetName(box, header);
         AutomationProperties.SetAutomationId(box, automationId);
         foreach (var label in labels)
@@ -324,9 +329,17 @@ internal static class ControlComponents
         box.SelectedIndex = selected;
         box.SelectionChanged += (_, _) =>
         {
-            if (box.SelectedIndex >= 0 && box.SelectedIndex != selected)
+            if (box.SelectedIndex < 0 || box.SelectedIndex == selected)
+            {
+                return;
+            }
+            if (control.Enabled)
             {
                 pick(box.SelectedIndex);
+            }
+            else
+            {
+                box.SelectedIndex = selected;
             }
         };
         return Beside(box, control, automationId);

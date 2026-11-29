@@ -268,15 +268,15 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Delete a signature, or remove an account | `trash` | `ic_delete` | — | — |
 | Insert an image into a signature | `photo` | `ic_image` | — | — |
 | Save / cancel the signature editor | — | `ic_check` / `ic_close` | — | — |
-| Edit a mail rule | `pencil` | `ic_edit` | — | — |
-| Move a mail rule up / down | `arrow.up` / `arrow.down` | `ic_arrow_upward` / `ic_arrow_downward` | — | `go-up-symbolic` / `go-down-symbolic` |
-| Delete a mail rule | `trash` | `ic_delete` | — | `user-trash-symbolic` |
+| Edit a mail rule | `pencil` | `ic_edit` | `E70F` Edit | — |
+| Move a mail rule up / down | `arrow.up` / `arrow.down` | `ic_arrow_upward` / `ic_arrow_downward` | `E74A` Up / `E74B` Down | `go-up-symbolic` / `go-down-symbolic` |
+| Delete a mail rule | `trash` | `ic_delete` | `E74D` Delete | `user-trash-symbolic` |
 | A mail rule's menu (Edit, the moves, Delete) | `ellipsis.circle` | — | — | — |
-| Remove a condition, exception, value, address or action in the rule editor | `minus.circle` | `ic_close` | — | `list-remove-symbolic` |
-| The rule editor's sections: When, Except when, Then | `envelope` / `nosign` / `arrow.forward` | `ic_mail` / `ic_block` / `ic_arrow_forward` | — | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
-| A rule action that deletes mail for good | `exclamationmark.triangle` | `ic_warning` | — | — |
-| Open / close the rule editor's More options | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | — | — |
-| A mail rule the server marks in error | `exclamationmark.triangle` | `ic_warning` | — | `dialog-warning-symbolic` |
+| Remove a condition, exception, value, address or action in the rule editor | `minus.circle` | `ic_close` | `E711` Cancel | `list-remove-symbolic` |
+| The rule editor's sections: When, Except when, Then | `envelope` / `nosign` / `arrow.forward` | `ic_mail` / `ic_block` / `ic_arrow_forward` | `E715` Mail / `E733` Blocked / `E72A` Forward | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
+| A rule action that deletes mail for good | `exclamationmark.triangle` | `ic_warning` | `E7BA` Warning | — |
+| Open / close the rule editor's More options | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | `E70D` ChevronDown / `E70E` ChevronUp | — |
+| A mail rule the server marks in error | `exclamationmark.triangle` | `ic_warning` | `E7BA` Warning | `dialog-warning-symbolic` |
 | Add a condition, exception, value or action in the rule editor | `plus` | `ic_add` | — | — |
 | Save / cancel the rule editor | — | `ic_check` / `ic_close` | — | — |
 | The reveal's card on tone | — | `ic_tune` | — | — |
