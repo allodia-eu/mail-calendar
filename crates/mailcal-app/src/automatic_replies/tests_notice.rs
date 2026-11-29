@@ -27,7 +27,10 @@ fn clocked(
 ) -> (App<FakeProvider>, Asked, Arc<Mutex<Vec<Surface>>>) {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app_with_prefs(
-        vec![account("jmap", FakeProvider::new().with_vacation(Arc::clone(held)))],
+        vec![account(
+            "jmap",
+            FakeProvider::new().with_vacation(Arc::clone(held)),
+        )],
         prefs.path(),
         &surfaces,
     );
@@ -59,7 +62,11 @@ async fn the_notice_is_raised_and_lowered_at_the_window_edges_by_a_timer() {
 
     assert_eq!(sending(&app), Vec::<String>::new());
     let (after, generation) = *asked.lock().unwrap().last().unwrap();
-    assert_eq!(after, Duration::from_hours(2), "a timer to the window's start");
+    assert_eq!(
+        after,
+        Duration::from_hours(2),
+        "a timer to the window's start"
+    );
 
     *clock.lock().unwrap() = at(2026, 7, 1, 0, 0);
     surfaces.lock().unwrap().clear();
@@ -81,7 +88,11 @@ async fn the_notice_is_raised_and_lowered_at_the_window_edges_by_a_timer() {
     app.automatic_replies_timer_fired(generation);
 
     assert_eq!(sending(&app), Vec::<String>::new());
-    assert_eq!(asked.lock().unwrap().len(), timers, "no edge is left to wait for");
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        timers,
+        "no edge is left to wait for"
+    );
 }
 
 #[tokio::test]
@@ -104,10 +115,13 @@ async fn a_dismissal_survives_a_restart_and_ends_when_the_reply_changes() {
     }
     let on_disk = mailcal_account::load_preferences(prefs.path());
     let fingerprint = &on_disk.dismissed_automatic_replies["jmap"];
-    assert!(!fingerprint.contains("Back"), "no word of the reply is stored");
+    assert!(
+        !fingerprint.contains("Back"),
+        "no word of the reply is stored"
+    );
 
     // Relaunched: still dismissed.
-    let (app, _, _) = clocked(&held, &clock, &prefs);
+    let (app, ..) = clocked(&held, &clock, &prefs);
     act(&app, I::Opened).await;
     assert_eq!(sending(&app), Vec::<String>::new());
 
@@ -127,7 +141,7 @@ async fn a_reply_seen_switched_off_comes_back_on_with_its_notice() {
     let held = holiday();
     let clock = Arc::new(Mutex::new(at(2026, 7, 2, 9, 0)));
     let prefs = ScratchPreferences::new();
-    let (app, _, _) = clocked(&held, &clock, &prefs);
+    let (app, ..) = clocked(&held, &clock, &prefs);
     act(&app, I::Opened).await;
     let fingerprint = app.automatic_replies_sending()[0].fingerprint.clone();
     app.dismiss_automatic_reply("jmap", &fingerprint);
@@ -138,7 +152,11 @@ async fn a_reply_seen_switched_off_comes_back_on_with_its_notice() {
     held.changed_elsewhere(on);
     act(&app, I::Refresh).await;
 
-    assert_eq!(sending(&app), ["jmap"], "turned off and on again is another reply");
+    assert_eq!(
+        sending(&app),
+        ["jmap"],
+        "turned off and on again is another reply"
+    );
 }
 
 #[tokio::test]
@@ -146,17 +164,32 @@ async fn turn_off_from_the_notice_writes_the_reply_as_read_switched_off() {
     let held = holiday();
     let clock = Arc::new(Mutex::new(at(2026, 7, 2, 9, 0)));
     let prefs = ScratchPreferences::new();
-    let (app, _, _) = clocked(&held, &clock, &prefs);
+    let (app, ..) = clocked(&held, &clock, &prefs);
     act(&app, I::Opened).await;
-    change(&app, C::SetSubject { subject: "Typed, not saved".to_owned() }).await;
+    change(
+        &app,
+        C::SetSubject {
+            subject: "Typed, not saved".to_owned(),
+        },
+    )
+    .await;
 
-    assert!(app.automatic_replies_intent(I::TurnOff { account: "jmap".to_owned() }));
-    assert!(app.automatic_replies_sending()[0].turning_off, "its button runs");
+    assert!(app.automatic_replies_intent(I::TurnOff {
+        account: "jmap".to_owned()
+    }));
+    assert!(
+        app.automatic_replies_sending()[0].turning_off,
+        "its button runs"
+    );
     app.run_automatic_replies().await;
 
     let written = held.held().writes[0].clone();
     assert!(!written.enabled);
-    assert_eq!(written.reply.subject.as_deref(), Some("Away"), "the reply as read");
+    assert_eq!(
+        written.reply.subject.as_deref(),
+        Some("Away"),
+        "the reply as read"
+    );
     assert_eq!(written.window.start, Some(at(2026, 7, 1, 0, 0)));
     assert_eq!(sending(&app), Vec::<String>::new());
     let page = app.automatic_replies_page();
@@ -165,21 +198,32 @@ async fn turn_off_from_the_notice_writes_the_reply_as_read_switched_off() {
     assert_eq!(outcome.result, ReplyResult::Saved { rules: None });
     let shown = form(&page);
     assert!(!shown.enabled, "the form is switched off too");
-    assert_eq!(shown.subject.as_deref(), Some("Typed, not saved"), "and keeps what was typed");
+    assert_eq!(
+        shown.subject.as_deref(),
+        Some("Typed, not saved"),
+        "and keeps what was typed"
+    );
 
     // Off already: nothing to turn off.
-    assert!(!app.automatic_replies_intent(I::TurnOff { account: "jmap".to_owned() }));
+    assert!(!app.automatic_replies_intent(I::TurnOff {
+        account: "jmap".to_owned()
+    }));
 }
 
 #[tokio::test]
 async fn an_account_is_read_when_it_connects_and_the_runner_starts_it() {
     let held = FakeVacation::new(
-        reply("Away", "Back soon.", at(2026, 7, 1, 0, 0), at(2026, 7, 11, 0, 0)),
+        reply(
+            "Away",
+            "Back soon.",
+            at(2026, 7, 1, 0, 0),
+            at(2026, 7, 11, 0, 0),
+        ),
         jmap_vacation(),
     );
     let clock = Arc::new(Mutex::new(at(2026, 7, 2, 9, 0)));
     let prefs = ScratchPreferences::new();
-    let (app, _, _) = clocked(&held, &clock, &prefs);
+    let (app, ..) = clocked(&held, &clock, &prefs);
     app.automatic_replies_account_changed(&engine_api::AccountId::try_from("jmap").unwrap());
     assert_eq!(held.held().reads, 0, "nothing runs it yet");
 

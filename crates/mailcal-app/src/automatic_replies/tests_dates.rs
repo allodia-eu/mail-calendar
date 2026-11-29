@@ -17,14 +17,40 @@ async fn whole_days_start_and_end_at_local_midnight_across_a_clock_change() {
 
     // Summer time starts in Amsterdam on Sunday the 29th of March 2026: that day is 23 hours.
     change(&app, C::SetEnabled { enabled: true }).await;
-    change(&app, C::SetMessage { text: "Away.".to_owned() }).await;
-    change(&app, C::SetFirstDay { date: Some("2026-03-28".to_owned()) }).await;
-    change(&app, C::SetLastDay { date: Some("2026-03-29".to_owned()) }).await;
+    change(
+        &app,
+        C::SetMessage {
+            text: "Away.".to_owned(),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetFirstDay {
+            date: Some("2026-03-28".to_owned()),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-03-29".to_owned()),
+        },
+    )
+    .await;
     act(&app, I::Save).await;
 
     let window = held.held().reply.window;
-    assert_eq!(window.start, Some(at(2026, 3, 27, 23, 0)), "midnight in winter time");
-    assert_eq!(window.end, Some(at(2026, 3, 29, 22, 0)), "the midnight after, in summer time");
+    assert_eq!(
+        window.start,
+        Some(at(2026, 3, 27, 23, 0)),
+        "midnight in winter time"
+    );
+    assert_eq!(
+        window.end,
+        Some(at(2026, 3, 29, 22, 0)),
+        "the midnight after, in summer time"
+    );
     let page = app.automatic_replies_page();
     assert_eq!(form(&page).first_day.date.as_deref(), Some("2026-03-28"));
     assert_eq!(form(&page).last_day.date.as_deref(), Some("2026-03-29"));
@@ -50,15 +76,39 @@ async fn a_window_set_elsewhere_to_the_minute_keeps_its_instants_until_its_day_c
     assert_eq!(shown.last_day.time.as_deref(), Some("17:00"));
 
     // The days sent back as shown, as a date picker does, change nothing.
-    change(&app, C::SetFirstDay { date: Some("2026-07-01".to_owned()) }).await;
-    change(&app, C::SetLastDay { date: Some("2026-07-10".to_owned()) }).await;
-    change(&app, C::SetMessage { text: "Back on the 13th.".to_owned() }).await;
+    change(
+        &app,
+        C::SetFirstDay {
+            date: Some("2026-07-01".to_owned()),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-07-10".to_owned()),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetMessage {
+            text: "Back on the 13th.".to_owned(),
+        },
+    )
+    .await;
     act(&app, I::Save).await;
     assert_eq!(held.held().reply.window.start, Some(start));
     assert_eq!(held.held().reply.window.end, Some(end));
 
     // A last day changed is a whole day; the first day keeps its time.
-    change(&app, C::SetLastDay { date: Some("2026-07-12".to_owned()) }).await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-07-12".to_owned()),
+        },
+    )
+    .await;
     act(&app, I::Save).await;
     assert_eq!(held.held().reply.window.start, Some(start));
     assert_eq!(held.held().reply.window.end, Some(at(2026, 7, 12, 22, 0)));
@@ -70,7 +120,12 @@ async fn a_window_set_elsewhere_to_the_minute_keeps_its_instants_until_its_day_c
 #[tokio::test]
 async fn a_last_day_left_empty_runs_the_reply_on() {
     let held = FakeVacation::new(
-        reply("Away", "Back soon.", at(2026, 7, 1, 0, 0), at(2026, 7, 3, 0, 0)),
+        reply(
+            "Away",
+            "Back soon.",
+            at(2026, 7, 1, 0, 0),
+            at(2026, 7, 3, 0, 0),
+        ),
         jmap_vacation(),
     );
     let (app, _) = fixture(&held);
@@ -86,13 +141,24 @@ async fn a_last_day_left_empty_runs_the_reply_on() {
 #[tokio::test]
 async fn a_last_day_before_the_first_day_holds_save() {
     let held = FakeVacation::new(
-        reply("Away", "Back soon.", at(2026, 7, 1, 0, 0), at(2026, 7, 3, 0, 0)),
+        reply(
+            "Away",
+            "Back soon.",
+            at(2026, 7, 1, 0, 0),
+            at(2026, 7, 3, 0, 0),
+        ),
         jmap_vacation(),
     );
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
 
-    change(&app, C::SetLastDay { date: Some("2026-06-30".to_owned()) }).await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-06-30".to_owned()),
+        },
+    )
+    .await;
 
     let page = app.automatic_replies_page();
     assert_eq!(form(&page).refusal, Some(ReplyRefusal::EndsBeforeStart));
@@ -101,21 +167,38 @@ async fn a_last_day_before_the_first_day_holds_save() {
     assert_eq!(held.held().writes.len(), 0);
 
     // One day long is a window: the first day is the last.
-    change(&app, C::SetLastDay { date: Some("2026-07-01".to_owned()) }).await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-07-01".to_owned()),
+        },
+    )
+    .await;
     assert_eq!(form(&app.automatic_replies_page()).refusal, None);
 }
 
 #[tokio::test]
 async fn a_day_that_is_not_one_changes_nothing() {
     let held = FakeVacation::new(
-        reply("Away", "Back soon.", at(2026, 7, 1, 0, 0), at(2026, 7, 3, 0, 0)),
+        reply(
+            "Away",
+            "Back soon.",
+            at(2026, 7, 1, 0, 0),
+            at(2026, 7, 3, 0, 0),
+        ),
         jmap_vacation(),
     );
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
 
     for date in ["2026-02-30", "1 July", "2026-7-1"] {
-        change(&app, C::SetFirstDay { date: Some(date.to_owned()) }).await;
+        change(
+            &app,
+            C::SetFirstDay {
+                date: Some(date.to_owned()),
+            },
+        )
+        .await;
     }
 
     assert!(!form(&app.automatic_replies_page()).changed);

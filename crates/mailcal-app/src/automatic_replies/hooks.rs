@@ -127,7 +127,10 @@ impl<P: Provider> App<P> {
     /// Gives the core what wakes it after a delay, for the next moment a reply starts or stops
     /// being sent: it calls [`App::automatic_replies_timer_fired`] with the generation it was
     /// given.
-    pub fn set_automatic_replies_timer(&self, timer: impl Fn(Duration, u64) + Send + Sync + 'static) {
+    pub fn set_automatic_replies_timer(
+        &self,
+        timer: impl Fn(Duration, u64) + Send + Sync + 'static,
+    ) {
         self.replies_state().timer = Some(Timer(Arc::new(timer)));
         self.schedule_reply_edge();
     }
@@ -158,7 +161,10 @@ impl<P: Provider> App<P> {
             }
             if state.selected.as_ref() == Some(account) {
                 state.chosen = false;
-                let others: Vec<_> = senders.into_iter().filter(|(id, _)| id != account).collect();
+                let others: Vec<_> = senders
+                    .into_iter()
+                    .filter(|(id, _)| id != account)
+                    .collect();
                 state.show_by_rule_3(&others);
             }
             None
@@ -236,8 +242,7 @@ impl RepliesState {
             return;
         };
         let keep = self.draft.as_ref().is_some_and(|draft| {
-            draft.account == account
-                && (draft.base.serial == read.serial || draft.touched())
+            draft.account == account && (draft.base.serial == read.serial || draft.touched())
         });
         if !keep {
             self.draft = Some(Draft::of(account, &read));

@@ -61,7 +61,10 @@ pub(super) fn end_shown(at: UtcDateTime, zone: &TimeZoneId) -> (Option<String>, 
     };
     let date = date_of(local);
     if is_midnight(local) {
-        return (date.and_then(|d| d.checked_add_days(-1)).map(day_text), None);
+        return (
+            date.and_then(|d| d.checked_add_days(-1)).map(day_text),
+            None,
+        );
     }
     (date.map(day_text), Some(time_text(local)))
 }
@@ -77,11 +80,14 @@ pub(super) fn end_day(at: UtcDateTime, zone: &TimeZoneId) -> Option<String> {
 }
 
 fn as_time(at: UtcDateTime) -> Option<time::PrimitiveDateTime> {
-    let date =
-        time::Date::from_calendar_date(at.year(), time::Month::try_from(at.month()).ok()?, at.day())
-            .ok()?;
-    let clock = time::Time::from_hms_nano(at.hour(), at.minute(), at.second(), at.nanosecond())
-        .ok()?;
+    let date = time::Date::from_calendar_date(
+        at.year(),
+        time::Month::try_from(at.month()).ok()?,
+        at.day(),
+    )
+    .ok()?;
+    let clock =
+        time::Time::from_hms_nano(at.hour(), at.minute(), at.second(), at.nanosecond()).ok()?;
     Some(time::PrimitiveDateTime::new(date, clock))
 }
 

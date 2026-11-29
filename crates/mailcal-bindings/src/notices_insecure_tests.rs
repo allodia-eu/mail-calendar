@@ -29,6 +29,7 @@ fn a_server_reached_only_over_plaintext_blocks_the_account_and_says_what_clears_
         edits_servers: &|id| id == "imap",
         address: &mail_address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };

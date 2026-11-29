@@ -90,6 +90,7 @@ internal fun MainActivity.runNotice(notice: Notice, action: NoticeAction) {
         NoticeAction.DONT_SEND_REPLY,
         NoticeAction.USE_DEVICE_TIME_ZONE,
         NoticeAction.KEEP_TIME_ZONE,
+        NoticeAction.TURN_OFF_AUTOMATIC_REPLIES,
         -> Unit
     }
 }

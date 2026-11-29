@@ -77,6 +77,10 @@ impl MailcalApp {
             self.dispatch_rules(intent);
             return;
         }
+        if let Intent::AutomaticReplies { intent } = intent {
+            self.dispatch_automatic_replies(intent);
+            return;
+        }
         if let Intent::Ai { intent } = intent {
             self.dispatch_ai(intent);
             return;

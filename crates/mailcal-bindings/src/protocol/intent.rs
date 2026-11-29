@@ -368,6 +368,12 @@ pub enum Intent {
         /// What it asks.
         intent: crate::RulesIntent,
     },
+    /// Something Settings → Automatic replies, or the notice that a reply is being sent, asks
+    /// ([`AutomaticRepliesIntent`](crate::AutomaticRepliesIntent)).
+    AutomaticReplies {
+        /// What it asks.
+        intent: crate::AutomaticRepliesIntent,
+    },
     /// A change to one of the writing assistant's surfaces ([`AiIntent`](super::AiIntent)).
     Ai {
         /// Which change.

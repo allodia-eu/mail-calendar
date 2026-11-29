@@ -1,5 +1,5 @@
 //! Writing an account's reply, guarded by the reply as it was read, and what it came to
-//! (`docs/automatic-replies.md` rules 11 to 13). Nothing goes through the outbox.
+//! (`docs/automatic-replies.md` rules 12 and 13). Nothing goes through the outbox.
 
 use engine_api::{
     AccountId, FailureClass, Provider, RulesEffect, VacationPrecondition, VacationResponse,
@@ -22,7 +22,8 @@ impl<P: Provider> App<P> {
             // Nothing to write any more: the form went with its account, or the reply was read
             // switched off meanwhile, which is what Turn off asked for.
             if change == Change::Save {
-                self.replies_state().record(change, ReplyResult::AccountGone);
+                self.replies_state()
+                    .record(change, ReplyResult::AccountGone);
             }
             return;
         };
@@ -44,7 +45,11 @@ impl<P: Provider> App<P> {
             return;
         };
         let written = vacation
-            .set_vacation(account, VacationPrecondition::IfUnchanged(&base.reply), &reply)
+            .set_vacation(
+                account,
+                VacationPrecondition::IfUnchanged(&base.reply),
+                &reply,
+            )
             .await;
         drop(handle);
         if !self.uses_mail(account) {

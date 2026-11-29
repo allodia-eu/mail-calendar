@@ -4,8 +4,8 @@
 //! (`docs/automatic-replies.md` rules 7 to 10).
 
 use engine_api::{
-    AccountId, AutoReply, CalendarDate, ReplyAudience, TimeZoneId, VacationPart,
-    VacationResponse, VacationVocabulary, WindowSupport,
+    AccountId, AutoReply, CalendarDate, ReplyAudience, TimeZoneId, VacationPart, VacationResponse,
+    VacationVocabulary, WindowSupport,
 };
 use mailcal_viewmodel::automatic_replies::{ReplyAudienceView, ReplyRefusal};
 
@@ -194,7 +194,11 @@ pub(crate) fn refusal(
         return Some(ReplyRefusal::NotHeld);
     }
     let says_nothing = reply.reply.html.is_none()
-        && reply.reply.text.as_deref().is_none_or(|text| text.trim().is_empty());
+        && reply
+            .reply
+            .text
+            .as_deref()
+            .is_none_or(|text| text.trim().is_empty());
     (reply.enabled && says_nothing).then_some(ReplyRefusal::NoMessage)
 }
 

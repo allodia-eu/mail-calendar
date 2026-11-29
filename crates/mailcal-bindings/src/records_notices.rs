@@ -156,6 +156,9 @@ pub enum NoticeKind {
         /// Why it did not happen.
         problem: FolderProblem,
     },
+    /// The account's automatic reply is on and inside its window, so everyone it answers who
+    /// writes gets it (`docs/automatic-replies.md`). The person's own choice: it can be closed.
+    AutomaticRepliesOn,
 }
 
 /// How much of what the person relies on a notice touches (`docs/notices.md` rule 4).
@@ -214,4 +217,8 @@ pub enum NoticeAction {
     UseDeviceTimeZone,
     /// Keep the zone it is shown in: `Intent::DismissTimeZoneChange`.
     KeepTimeZone,
+    /// Switch the account's automatic reply off, as it was read: `Intent::AutomaticReplies`
+    /// with `AutomaticRepliesIntent::TurnOff` naming the notice's `account`. While it is written
+    /// the notice is `running`.
+    TurnOffAutomaticReplies,
 }

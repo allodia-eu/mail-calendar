@@ -99,7 +99,10 @@ enum Job {
     /// Reads every account used for mail, all at once.
     ReadAll,
     Read(AccountId),
-    Write { account: AccountId, change: Change },
+    Write {
+        account: AccountId,
+        change: Change,
+    },
 }
 
 /// What starts [`App::run_automatic_replies`] off the caller's thread, for work the core queues
@@ -196,7 +199,10 @@ impl RepliesState {
     /// The change written, or waiting to be, to `account`'s reply.
     fn writing(&self, account: &AccountId) -> Option<Change> {
         self.work().find_map(|job| match job {
-            Job::Write { account: id, change } if id == account => Some(*change),
+            Job::Write {
+                account: id,
+                change,
+            } if id == account => Some(*change),
             _ => None,
         })
     }

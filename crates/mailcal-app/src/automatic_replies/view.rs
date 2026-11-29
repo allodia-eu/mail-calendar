@@ -8,8 +8,7 @@ use mailcal_viewmodel::automatic_replies::{
 };
 
 use super::{
-    Reading, RepliesState,
-    dates,
+    Reading, RepliesState, dates,
     draft::{self, Bound, Draft, Typed},
 };
 use crate::App;

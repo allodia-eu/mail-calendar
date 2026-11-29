@@ -72,6 +72,7 @@ mod app_shared_stores;
 mod app_signatures;
 mod app_snapshots;
 mod autodetect;
+mod automatic_replies;
 mod background;
 mod background_sync;
 mod boot;
@@ -211,6 +212,7 @@ pub use autodetect::{
     DetectedServerRow, DnsError, MissReason, MxRecord, MxResolution, MxResolver,
     SetupRecommendation, SrvRecord, SrvResolution,
 };
+pub use automatic_replies::*;
 use background::BackgroundManager;
 pub use background_sync::*;
 pub use command_bar::{Command, CommandBar, CommandItem, CommandSection};

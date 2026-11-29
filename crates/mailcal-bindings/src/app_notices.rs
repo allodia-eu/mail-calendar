@@ -29,6 +29,7 @@ impl MailcalApp {
         };
         let edits_servers = |account: &str| self.registry.server_form(account).is_some();
         let questions = self.questions();
+        let replies_sending = self.app.automatic_replies_sending();
         let signing_in = self.account_work.browser.working_account();
         let facts = NoticeFacts {
             connectivity: &connectivity,
@@ -38,6 +39,7 @@ impl MailcalApp {
             address: &address,
             edits_servers: &edits_servers,
             questions: &questions,
+            replies_sending: &replies_sending,
             signing_in: signing_in.as_deref(),
             settings_not_saved: self.app.preferences_not_saved(),
         };
@@ -105,6 +107,14 @@ impl MailcalApp {
                         })
                         .await;
                     });
+                }
+                // The core remembers it, persisted, and signals the notices.
+                Some(Dismissal::AutomaticReply {
+                    account,
+                    fingerprint,
+                }) => {
+                    drop(book);
+                    self.app.dismiss_automatic_reply(&account, &fingerprint);
                 }
                 None => {}
             },

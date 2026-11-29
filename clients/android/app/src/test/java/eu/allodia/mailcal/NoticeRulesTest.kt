@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.mailcal_bindings.AutomaticRepliesIntent
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.Notice
@@ -171,6 +172,11 @@ class NoticeRulesTest {
         assertEquals(Intent.AcceptTimeZoneChange, NoticeRules.answer(reply, NoticeAction.USE_DEVICE_TIME_ZONE, subject))
         assertEquals(Intent.DismissTimeZoneChange, NoticeRules.answer(reply, NoticeAction.KEEP_TIME_ZONE, subject))
         assertNull(NoticeRules.answer(reply, NoticeAction.SIGN_IN_AGAIN, subject))
+        val on = notice("on", account = "acct", kind = NoticeKind.AutomaticRepliesOn)
+        assertEquals(
+            Intent.AutomaticReplies(AutomaticRepliesIntent.TurnOff("acct")),
+            NoticeRules.answer(on, NoticeAction.TURN_OFF_AUTOMATIC_REPLIES, subject),
+        )
         assertNull(NoticeRules.answer(notice("other"), NoticeAction.SEND_REPLY, subject))
     }
 

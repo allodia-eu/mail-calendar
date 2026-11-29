@@ -94,6 +94,7 @@ fn every_kind() -> Vec<NoticeKind> {
             NoticeKind::TimeZoneChanged {
                 zone: "Europe/Lisbon".to_owned(),
             },
+            NoticeKind::AutomaticRepliesOn,
         ])
         .collect()
 }
@@ -128,6 +129,7 @@ fn every_text() -> Vec<NoticeText> {
         NoticeAction::DontSendReply,
         NoticeAction::UseDeviceTimeZone,
         NoticeAction::KeepTimeZone,
+        NoticeAction::TurnOffAutomaticReplies,
     ];
     let kinds = every_kind();
     kinds

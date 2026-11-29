@@ -22,6 +22,7 @@ fn pull(book: &mut NoticeBook, questions: &Questions) -> Vec<Notice> {
         edits_servers: &|_| false,
         address: &address,
         questions,
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };
@@ -150,6 +151,7 @@ fn a_notice_that_is_not_a_question_has_one_answer() {
         edits_servers: &|_| false,
         address: &address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };
