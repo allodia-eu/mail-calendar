@@ -8,6 +8,7 @@
 //! engine and calls [`view::build`]/[`calendar::build`] to refresh these.
 
 pub mod attendee;
+pub mod automatic_replies;
 pub mod avatar;
 pub mod calendar;
 pub mod color;

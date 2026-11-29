@@ -1,11 +1,10 @@
 //! `mailcal-app`: the product runtime for Allodia Mail & Calendar.
 //!
-//! It proves the thick-core architecture in Rust: the app owns
-//! one [`engine_api::Engine`] shared across every configured [`Account`] (the engine store
-//! is account-scoped), drives their providers, and exposes a **unidirectional loop**; a
-//! host calls [`App::dispatch`] with an [`Intent`], the app commits new state, and it
-//! signals the changed [`Surface`] through an [`AppObserver`] the host then pulls a
-//! snapshot for.
+//! It proves the thick-core architecture in Rust: the app owns one [`engine_api::Engine`]
+//! shared across every configured [`Account`] (the engine store is account-scoped), drives
+//! their providers, and exposes a **unidirectional loop**; a host calls [`App::dispatch`] with
+//! an [`Intent`], the app commits new state, and it signals the changed [`Surface`] through an
+//! [`AppObserver`] the host then pulls a snapshot for.
 //!
 //! Multiple accounts ride one engine: a [`Surface::MailboxList`] snapshot is the unified "all
 //! inboxes" or one selected account's folders. Mail actions route to the message's **owning**
@@ -28,6 +27,7 @@ use tokio::sync::watch;
 pub mod account_links;
 mod accounts;
 pub mod ai;
+pub mod automatic_replies;
 mod avatars;
 mod background_sync;
 mod calendar_cache;
@@ -108,6 +108,7 @@ mod scope;
 mod send_settings;
 mod sender_identity;
 mod sender_names;
+mod settings_accounts;
 mod signatures;
 mod snapshot;
 mod snapshot_search;
@@ -279,8 +280,10 @@ pub struct App<P> {
     signatures: Mutex<SignatureState>,
     /// The writing assistant's stores, ports and work ([`ai`]), boxed so futures stay small.
     ai: Box<ai::AiState<P>>,
-    /// Settings → Rules: each account's rules as read, the editor, and the work queued on them.
+    /// Settings → Rules and Settings → Automatic replies: what each account's server answered,
+    /// what is being edited, and the work queued on them.
     rules: Box<Mutex<rules::RulesState>>,
+    automatic_replies: Box<Mutex<automatic_replies::RepliesState>>,
     /// The persisted local-MCP (AI assistant access) decisions: whether the server is on, which
     /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]; the
     /// binding layer reads it to (re)configure the server. Off with nothing exposed by default;

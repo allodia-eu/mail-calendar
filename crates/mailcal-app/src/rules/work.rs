@@ -9,17 +9,15 @@ use engine_provider::TargetRefusal;
 use mailcal_viewmodel::rules::{RulesFailure, RulesOffer};
 
 use super::{Job, Listed, Listing, RulesState, folders, offer};
-use crate::{Account, App, Surface};
+use crate::{Account, App, Surface, settings_accounts::Unreached};
 
 /// What `account` is to its rules before any is asked for: not dialled yet, not connected, or
 /// its mail provider. One answer for the offer and the listing, so the two never disagree.
 fn connection<P>(account: Option<&Arc<Account<P>>>) -> Result<&P, Listing> {
-    let account = account.ok_or(Listing::NotConnected)?;
-    match account.providers.first() {
-        Some(provider) => Ok(provider),
-        None if account.dialled => Err(Listing::NotConnected),
-        None => Err(Listing::NotKnownYet),
-    }
+    crate::settings_accounts::connection(account).map_err(|unreached| match unreached {
+        Unreached::NotKnownYet => Listing::NotKnownYet,
+        Unreached::NotConnected => Listing::NotConnected,
+    })
 }
 
 /// The offer a listing says.
@@ -122,7 +120,7 @@ impl<P: Provider> App<P> {
     }
 
     /// Whether `account` is still one used for mail, which the page holds anything for.
-    pub(super) fn uses_mail(&self, account: &AccountId) -> bool {
+    pub(crate) fn uses_mail(&self, account: &AccountId) -> bool {
         self.accounts
             .senders()
             .iter()
@@ -196,7 +194,7 @@ impl<P: Provider> App<P> {
 }
 
 /// Why a read or a write failed, as the page says it.
-pub(super) fn failure(err: &ProviderError) -> RulesFailure {
+pub(crate) fn failure(err: &ProviderError) -> RulesFailure {
     if err.target_refusal() == Some(TargetRefusal::StorageFull) {
         return RulesFailure::StorageFull;
     }

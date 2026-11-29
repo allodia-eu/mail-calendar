@@ -61,6 +61,10 @@ fn save_then_load_round_trips_the_preferences() {
             "me@imap.example.com".to_owned(),
             "2026-06-01T09:30:00Z".to_owned(),
         )]),
+        dismissed_automatic_replies: BTreeMap::from([(
+            "me@imap.example.com".to_owned(),
+            "9c1f0e2a4b6d8f10".to_owned(),
+        )]),
         new_mail_notifications: false,
         analytics_consent: Some(true),
         default_mail_app_offer: Some(false),
