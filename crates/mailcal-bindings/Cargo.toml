@@ -153,3 +153,6 @@ warnings = { level = "deny", priority = -1 }
 
 [lints.rustdoc]
 all = { level = "deny", priority = -1 }
+
+[lints.cargo]
+default = { level = "deny", priority = -1 }
