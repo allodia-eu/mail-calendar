@@ -245,6 +245,10 @@ async fn a_new_rule_does_not_say_what_it_lacks_until_touched_or_a_held_save() {
     let editor = app.rule_editor().unwrap();
     assert_eq!(editor.actions[0].kind, RuleActionKind::MoveToFolder);
     assert!(!editor.actions[0].needs_folder && !editor.can_save);
+    assert!(
+        !editor.actions[0].folder_gone,
+        "no folder chosen yet, none gone"
+    );
 
     act(&app, RulesIntent::Save).await;
     assert!(
@@ -275,4 +279,29 @@ async fn a_new_rule_does_not_say_what_it_lacks_until_touched_or_a_held_save() {
         "a kind chosen"
     );
     assert_eq!(held.held().writes.len(), 0);
+}
+
+#[tokio::test]
+async fn an_editor_row_naming_a_folder_the_account_no_longer_has_says_so() {
+    let gone = MailboxId::try_from("Gone").unwrap();
+    let (app, _) = filing(vec![filing_into(RuleMailbox::Id(gone))]).await;
+    act(
+        &app,
+        RulesIntent::Edit {
+            rule: id(&app.rules_page(), 0),
+        },
+    )
+    .await;
+
+    let editor = app.rule_editor().unwrap();
+    let row = &editor.actions[0];
+    assert!(row.folder_gone && !row.needs_folder);
+    assert_eq!(
+        (
+            row.folder.as_ref(),
+            row.folder_name.as_ref(),
+            row.folder_path.as_ref()
+        ),
+        (None, None, None)
+    );
 }

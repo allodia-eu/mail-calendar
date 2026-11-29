@@ -114,6 +114,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 folder_name: row.folder_name,
                 folder_path: row.folder_path,
                 folder_role: row.folder_role.map(Into::into),
+                folder_gone: row.folder_gone,
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
                 can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,

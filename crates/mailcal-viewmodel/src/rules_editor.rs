@@ -80,9 +80,11 @@ pub struct RuleActionRowView {
     pub folder_path: Option<String>,
     /// Where `folder` is `None` on a row read from the server and not changed: the role of the
     /// folder named, where a client can name it, beside `folder_name`, or alone for a role no
-    /// single folder holds; drawn in place of `folder_name`. With `folder_name`, `folder_path`
-    /// and this all `None`, the row reads as a folder the account no longer has.
+    /// single folder holds; drawn in place of `folder_name`.
     pub folder_role: Option<crate::FolderRole>,
+    /// Whether the row was read from the server and names a folder nothing else here names: one
+    /// the account no longer has, or one that resolves to no folder. Such a row stays savable.
+    pub folder_gone: bool,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,
     /// Whether an address may be added: a kind that sends mail on.

@@ -105,6 +105,9 @@ pub(super) struct RowFolder {
     pub(super) name: Option<String>,
     pub(super) path: Option<String>,
     pub(super) role: Option<FolderRole>,
+    /// The row was read from the server and names a folder nothing here names: one the account
+    /// no longer has, or one that resolves to no folder.
+    pub(super) gone: bool,
 }
 
 /// How `row` shows its folder, against the account's `folders`.
@@ -135,6 +138,7 @@ pub(super) fn row_folder(
     }
     let (path, role) = unlisted(mailbox);
     RowFolder {
+        gone: path.is_none() && role.is_none(),
         path,
         role,
         ..RowFolder::default()

@@ -168,6 +168,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             folder_name: shown.name,
             folder_path: shown.path,
             folder_role: shown.role,
+            folder_gone: shown.gone,
             addresses: row
                 .addresses
                 .iter()

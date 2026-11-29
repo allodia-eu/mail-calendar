@@ -134,8 +134,12 @@ opens.
     folder the account no longer has. On an editor row the folder's key is always one the editor
     offers; a row read from the server and not changed whose folder the editor does not offer says
     it by the folder's name with the folders it sits inside (`folder_name`), its path or its role
-    instead, and stays savable. The core never derives how a rule names a folder from the folder
-    itself.
+    instead, and stays savable. An editor row whose folder nothing names any more says so
+    (`folder_gone`), so a client can tell it from a row with no folder chosen yet. The picker draws,
+    in this order: `folder` as that folder's `path`; `folder_name`; `folder_role` as the role's own
+    name; `folder_path` as it is; `folder_gone` as "a folder this account no longer has"; otherwise
+    "Choose a folder", as an error only where `needs_folder`. The core never derives how a rule
+    names a folder from the folder itself.
 16. **A new rule** starts enabled, with one condition and one action of the first kinds offered, and
     is added after the others.
 17. **What is refused, and where.** A value is refused when it is empty or holds a line break; an
