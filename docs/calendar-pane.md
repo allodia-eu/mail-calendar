@@ -26,6 +26,7 @@ in-memory calendar cache and the preferences; a client keeps only the month the 
 | 10 | **Mail, Calendar, Contacts, Settings are pinned under the pane**, in that order on every desktop, the current one highlighted ([`folder-pane.md`](folder-pane.md), rule 21). Mail returns to the mail view last open. | The way back to mail must be where the way to the calendar was. |
 | 11 | **Accessibility.** Every mini-month day is a button whose spoken label is the full date, plus `calendar_today`, `a11y_calendar_focus_day` and `a11y_calendar_pane_day_shown` where they apply; arrow keys move between days. A calendar row is a checkbox named `a11y_calendar_pane_calendar` (calendar and account address). The list is named `calendar_pane_calendars`. | The mini month is otherwise a grid of bare numbers. |
 | 12 | **The pane is pulled, never pushed**: on `Surface::Calendar`, on `Surface::Settings` (the week start), and when the grid comes to rest on other days, never per frame of a scroll. | It reads the same cache as the grid, under [`calendar.md`](calendar.md) §5's discipline. |
+| 13 | **An account's calendars are listed once a sync has stored its calendar list**, not once every calendar's events are in. The engine reports the list stored before it fetches events, and the core puts the account's rows in the cache then, signalling `Surface::Calendar` only when the rows changed. The occurrences and the window wait for the end of the pass, so a week the events have not reached still reads as not yet looked at. | A large calendar takes many seconds to download, and a new account with no calendars under it reads as one that has none. Claiming the window early would draw an empty week instead, the one thing [`calendar.md`](calendar.md) forbids. |
 
 Not part of the pane, so nobody adds them: event dots under mini-month days (an unmaterialised month
 would show none, which reads as "nothing on"); "Add calendar" (the core cannot create one); a
@@ -38,6 +39,7 @@ tri-state check on the group heading; "show only this calendar".
 | 2, 3, 4, 6 | `mini_month`, `followed_month`, `groups` (`mailcal-viewmodel/src/calendar/pane.rs`) | `pane_tests.rs` |
 | 2 (week numbers) | `iso_week` (`calendar/days.rs`), also behind `GridDay::week` | `days_tests.rs` |
 | 5, 7 | `App::calendar_seat`, `App::set_calendar_group_expanded` (`mailcal-app/src/calendar_pane.rs`); `Preferences::calendar_group_expanded` | `calendar_pane_tests.rs`, `preferences/calendar_pane.rs` |
+| 13 | `App::redraw_listed_calendars`, `ListStored` (`mailcal-app/src/calendar_listed.rs`, a module of `calendar_refresh.rs`), driven from `refresh_account_calendar` (`calendar_refresh.rs`) | `tests_calendar_listed.rs` |
 | FFI | `calendar_pane`, `calendar_seat`, `calendar_groups` (`app_calendar_pane.rs`) | `records_calendar_pane_tests.rs` |
 
 ## Per-platform

@@ -12,6 +12,11 @@ use crate::{
     use_problems::refresh::RefreshedUse,
 };
 
+#[path = "calendar_listed.rs"]
+pub(crate) mod listed;
+
+use listed::ListStored;
+
 /// What one account's calendar pass did, for the refresh's summary line.
 #[derive(Default)]
 struct CalendarPass {
@@ -115,7 +120,8 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Syncs one account's calendars when `sync` asks for it.
+    /// Syncs one account's calendars when `sync` asks for it, drawing them on the pane once their
+    /// list is stored ([`App::redraw_listed_calendars`]) rather than once every event is in.
     async fn refresh_account_calendar(
         &self,
         acct: usize,
@@ -127,10 +133,24 @@ impl<P: Provider> App<P> {
         let mut pass = CalendarPass::default();
         if let Some(provider) = account.calendar_provider.as_ref().filter(|_| sync) {
             let started = Instant::now();
-            let result = self
-                .engine
-                .sync_calendar(provider, &account.id, horizon, zone)
-                .await;
+            // The engine says the list is stored from inside the pass, where nothing can be
+            // awaited, so the redraw runs beside the pass and waits for that word.
+            let (stored, listed) = ListStored::new();
+            let sync = async move {
+                let result = self
+                    .engine
+                    .sync_calendar(provider, &account.id, horizon, zone, &stored)
+                    .await;
+                // Ends the redraw's wait when the list was never stored.
+                drop(stored);
+                result
+            };
+            let draw = async {
+                if listed.await.is_ok() {
+                    self.redraw_listed_calendars(&account.id).await;
+                }
+            };
+            let (result, ()) = futures::join!(sync, draw);
             let list = reach_of_api(&result);
             let mut reaches = Vec::new();
             match result {

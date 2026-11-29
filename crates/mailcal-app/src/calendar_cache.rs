@@ -248,27 +248,13 @@ impl<P: Provider> App<P> {
             every_account_connected &= account.dialled
                 && self.use_problems(&account.id).calendar != Some(crate::UseProblem::Unreachable);
             let can_write = self.account_can_write(&account);
-            let mut listed = self.engine.calendars(&account.id).await.unwrap_or_default();
-            // The server's default first, so the first writable row `mark_default` falls back to
-            // is the calendar `calendar_for_new_events` picks.
-            listed.sort_by_key(|calendar| !calendar.is_default);
+            let listed = self.engine.calendars(&account.id).await.unwrap_or_default();
             let read_only = crate::calendar_ops::read_only_calendars(&listed);
-            for calendar in listed {
-                calendars.push(CachedCalendar {
-                    account: account_id.clone(),
-                    account_address: account.identity.email.clone(),
-                    id: calendar.id.key().as_str().to_owned(),
-                    name: calendar.name,
-                    server_color: calendar.color,
-                    may_write: calendar.access.may_write,
-                    // Filled from the accounts as they are when the cache is written, below.
-                    can_write: false,
-                    can_invite: false,
-                    writes_meetings: false,
-                    server_meetings: calendar.native_conferences,
-                    account_meetings: Vec::new(),
-                });
-            }
+            // What the account allows is filled from the accounts as they are when the cache is
+            // written, below.
+            calendars.extend(crate::calendar_refresh::listed::cached_calendars(
+                &account, listed,
+            ));
             // The account's own addresses; primary plus configured aliases. The *persisted* set
             // only: a grid has no message to read delivery headers from, so the zero-configuration
             // alias source the reading view enjoys is unavailable here (`docs/invitations.md`).
