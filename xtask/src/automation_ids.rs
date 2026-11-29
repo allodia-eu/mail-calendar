@@ -58,6 +58,10 @@ pub(crate) const PLATFORM: &[(&str, &str)] = &[
     ("TogglePaneButton", "the NavigationView's pane toggle"),
     ("SettingsItem", "the NavigationView's settings item"),
     ("MenuItemsScrollViewer", "the NavigationView's scroller"),
+    (
+        "NavigationViewBackButton",
+        "the NavigationView's back button",
+    ),
     ("TextBox", "the AutoSuggestBox's inner text box"),
     ("printerSelector", "the Windows print dialog"),
     ("PrintButton", "the Windows print dialog"),

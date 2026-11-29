@@ -1,5 +1,5 @@
 // Settings → Allodia account: the whole category, and the only place the app draws one. Its
-// Android, Windows and Linux twins are SettingsAllodia.kt, SettingsDialog.Allodia.cs and
+// Android, Windows and Linux twins are SettingsAllodia.kt, SettingsView.Allodia.cs and
 // settings/allodia.rs, keep the states and the wording in step.
 //
 // A category of its own rather than a card under Accounts, because an Allodia account is not a mail

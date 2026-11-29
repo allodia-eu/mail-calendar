@@ -145,7 +145,7 @@ a dial-in row open the core's links as sent. On Windows the section is `EventCon
 over the WinUI-free `EventMeeting.cs`, which `EventMeetingTests` pins the same way; the grid draws
 its camera in `CalendarBlockDraw.cs`. The editor's Video meeting row is drawn by
 `EventEditorDialog.cs` over the WinUI-free `EventEditorMeeting.cs`, which `EventEditorMeetingTests`
-drives, and the Jitsi server is `SettingsDialog.Videoconferencing.cs`. On Android the section is `EventConferenceSection.kt` over
+drives, and the Jitsi server is `SettingsView.Videoconferencing.cs`. On Android the section is `EventConferenceSection.kt` over
 `EventMeeting.kt`, and `EventMeetingTest` drives the section; the grid draws its camera in
 `CalendarBlockDraw.kt` and the all-day bars in `CalendarTitleDraw.kt`. On Linux the rows are
 `conference.rs` over `meeting.rs`, and the grid paints its camera in `grid/glyphs.rs`. The editor's Video meeting row is `meeting_row.rs` over the

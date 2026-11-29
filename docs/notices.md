@@ -123,7 +123,7 @@ Windows: [`NoticeBar`](../clients/windows/Mailcal/Views/NoticeBar.xaml.cs) above
 `NoticeRulesTests`), each action in
 [`MailboxModel.Notices.cs`](../clients/windows/Mailcal/Services/MailboxModel.Notices.cs), and the
 account's page in
-[`SettingsDialog.AccountNotices.cs`](../clients/windows/Mailcal/Dialogs/SettingsDialog.AccountNotices.cs),
+[`SettingsView.AccountNotices.cs`](../clients/windows/Mailcal/Settings/SettingsView.AccountNotices.cs),
 which draws each notice's words and no action, the page's own sections below holding each remedy.
 An `InfoBar` holds one action button and nothing beside it, so a single action carries its spinner
 inside the button while `running`, and a question draws both answers in its content instead, the
@@ -131,9 +131,9 @@ first in the accent style, held with a spinner beside them while `running`. The 
 `ContentDialog` whose overlay hides the bar, so it draws the reply question about an answer given
 there as well
 ([`EventDetailDialog.Answer.cs`](../clients/windows/Mailcal/Dialogs/EventDetailDialog.Answer.cs)). Settings draws the same `NoticeBar` across its top, above the category list and whichever category
-is open ([`SettingsDialog.Notice.cs`](../clients/windows/Mailcal/Dialogs/SettingsDialog.Notice.cs)),
+is open ([`SettingsView.Notice.cs`](../clients/windows/Mailcal/Settings/SettingsView.Notice.cs)),
 with no Issues entry of its own; an action that would open a dialog (opening account settings,
-Review) opens the account's page there instead, because WinUI shows one dialog at a time.
+Review) opens the account's page there instead.
 
 Linux: [`NoticeBar`](../clients/linux/src/ui/notice_bar.rs) across the top of the window,
 [`notice_rules`](../clients/linux/src/ui/notice_rules.rs) (pinned by `notice_rules_tests.rs`),

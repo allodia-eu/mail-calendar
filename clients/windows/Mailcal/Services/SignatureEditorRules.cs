@@ -1,7 +1,7 @@
 // What the Settings signature editor does with the core's page (docs/signatures.md, "Changing the
 // library"): which signature it saves under, Save's state, which outcome closes it and how a
 // refusal is worded. WinUI-free and L10n-free, so Mailcal.Tests can link it; the words arrive as
-// parameters and the editor itself (Dialogs/SettingsDialog.SignatureEditor.cs) draws the answer.
+// parameters and the editor itself (Settings/SettingsView.SignatureEditor.cs) draws the answer.
 
 using uniffi.mailcal_bindings;
 

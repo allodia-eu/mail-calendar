@@ -1,7 +1,7 @@
 // What Settings → Advanced's own endpoint form does with the core's record (docs/ai.md rules 6 and
 // 7): the words beside each field for what a save would refuse, Save as drawn, the key sent with a
 // save, and which outcome is said, once. WinUI-free and L10n-free, so Mailcal.Tests can link it;
-// the words arrive as parameters and the form itself (Dialogs/SettingsDialog.AiEndpoint.cs) draws
+// the words arrive as parameters and the form itself (Settings/SettingsView.AiEndpoint.cs) draws
 // the answer.
 
 using uniffi.mailcal_bindings;

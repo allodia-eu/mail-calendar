@@ -6,6 +6,7 @@
 using Allodia.Mailcal;
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -67,7 +68,7 @@ public sealed partial class AccountSetupView
         {
             var picker = step.Pickers[index];
             var at = index;
-            var box = new ComboBox { Header = SettingsDialog.LinkTitle(picker.Slot), MinWidth = 260 };
+            var box = new ComboBox { Header = SettingsView.LinkTitle(picker.Slot), MinWidth = 260 };
             AutomationProperties.SetAutomationId(box, $"SetupLink_{picker.Slot}");
             box.Items.Add(L10n.SettingsAccountLinkNone());
             foreach (var option in picker.Options)

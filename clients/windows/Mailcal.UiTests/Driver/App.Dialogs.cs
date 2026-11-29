@@ -18,8 +18,43 @@ internal sealed partial class App
         return dialog;
     }
 
+    /// <summary>The Settings window, or null while it is not open.</summary>
+    internal AppWindow? SettingsWindow() => Agent.Windows().FirstOrDefault(w => w.Kind == "SettingsWindow");
+
+    /// <summary>The Settings window's content, to look elements up under, or null while it is not
+    /// open.</summary>
+    internal Element? SettingsContent() =>
+        SettingsWindow() is { } window ? Agent.Find(Filter.ById("SettingsView") with { Window = window.Hwnd }) : null;
+
+    /// <summary>The Settings window's content, once the window has opened and finished settling: for
+    /// a case whose own action opens it.</summary>
+    internal Element WaitSettings()
+    {
+        Element? content = null;
+        if (!Eventually(() => (content = SettingsContent()) is not null, TimeSpan.FromSeconds(15)))
+        {
+            throw new InvalidOperationException("the Settings window did not open");
+        }
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        return content!;
+    }
+
+    /// <summary>Closes the Settings window, as its close button does, and waits until it is gone.</summary>
+    internal void CloseSettings()
+    {
+        if (SettingsWindow() is not { } window)
+        {
+            return;
+        }
+        SendMessage((nint)window.Hwnd, WmClose, 0, 0);
+        if (!Eventually(() => SettingsWindow() is null, TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException("the Settings window would not close");
+        }
+    }
+
     /// <summary>
-    /// Closes every open dialog, the editor stacked over a detail included, and waits until the
+    /// Closes every open dialog and the Settings window, the editor stacked over a detail included, and waits until the
     /// last of them has finished closing. A dialog's own popup goes at once, but the layer that dims
     /// the window behind it stays until the close is complete, and the app opens no other dialog
     /// before then: a press on the next event in that time opens nothing. And a dialog closed can
@@ -28,6 +63,7 @@ internal sealed partial class App
     /// </summary>
     internal void CloseDialogs()
     {
+        CloseSettings();
         var close = Filter.ById("CloseButton", "Button");
         var closed = false;
         for (var i = 0; i < 6; i++)

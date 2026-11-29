@@ -79,16 +79,17 @@ internal sealed class SetupFlow(App app)
         throw new InvalidOperationException("setting the account up did not reach the mailbox within 60 s");
     }
 
-    /// <summary>The Settings dialog, opened from the sidebar gear if it is not up already.</summary>
+    /// <summary>The Settings window's content, opened from the sidebar gear if it is not up already.
+    /// Elements are looked up under it, which keeps a lookup out of the mailbox behind.</summary>
     internal Element Settings()
     {
-        var holding = Filter.ById("SettingsCategory_accounts");
-        if (Agent.Find(new Filter { Type = "Window", Window = app.Mailbox.Hwnd, Has = holding }) is { } open)
+        if (app.SettingsContent() is { } open)
         {
             return open;
         }
         Agent.Invoke(Agent.Find(Filter.ById("SettingsItem")) ?? throw new InvalidOperationException("the sidebar has no Settings gear (#SettingsItem)"));
-        return app.Dialog(holding);
+        var content = app.WaitSettings();
+        return content;
     }
 
     /// <summary>The categories' tags, in the order the dialog draws them.</summary>

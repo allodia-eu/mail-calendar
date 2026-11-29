@@ -1,7 +1,7 @@
 // The question a calendar or address book server found on another site asks, as the calendar and
 // contacts screens open it (docs/account-autodetect.md rule 14). Its buttons are the question's
 // own, drawn from the core's record; Escape is the dialog's, and waits while Allow runs. The account's page draws the same
-// question inline (SettingsDialog.AccountServerChange.cs). Both draw the core's record, read again
+// question inline (SettingsView.AccountServerChange.cs). Both draw the core's record, read again
 // whenever the accounts change: an allow starting or ending, or a lookup replacing the question.
 
 using Allodia.Mailcal.Services;

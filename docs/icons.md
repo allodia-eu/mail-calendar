@@ -236,32 +236,32 @@ noted beside it, and the two without one are this app's own drawings.
 
 ### Settings categories
 
-The order and names are [`settings.md`](settings.md). Windows draws none (Known gaps).
+The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent Icons through `SymbolThemeFontFamily`.
 
 | Meaning | Apple | Android | Windows | Linux |
 |---|---|---|---|---|
-| Allodia account | `person.crop.circle` | `ic_account_circle` | — | `avatar-default-symbolic` |
-| General | `gearshape` | `ic_settings` | — | `mailcal-cogged-wheel-symbolic` (`cogged-wheel`) |
-| Calendar | `calendar` | `ic_calendar_month` | — | `x-office-calendar-symbolic` |
-| Videoconferencing | `video` | `ic_videocam` | — | `camera-video-symbolic` |
-| Reading | `envelope.open` | `ic_mail` | — | `mailcal-mail-read-symbolic` (`mail-read`) |
-| Composing | `square.and.pencil` | `ic_edit` | — | `document-edit-symbolic` |
-| Signatures | `signature` | `ic_signature` | — | `mailcal-signature-symbolic` (`signature`) |
-| Writing style | `text.quote` | `ic_text_format` | — | `format-text-rich-symbolic` |
-| Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | — | `mailcal-filter-symbolic` (`filter`) |
-| Notifications | `bell` | `ic_notifications` | — | `mailcal-bell-symbolic` (`bell`) |
-| Privacy | `hand.raised` | `ic_lock` | — | `channel-secure-symbolic` |
-| Accounts | `tray.2` | `ic_inbox` | — | `mailcal-inbox-symbolic` |
-| Advanced | `wrench.and.screwdriver` | `ic_build` | — | `mailcal-wrench-symbolic` (`wrench`) |
-| Diagnostics | `stethoscope` | `ic_troubleshoot` | — | `mailcal-stethoscope-symbolic` (`stethoscope`) |
-| About | `info.circle` | `ic_info` | — | `help-about-symbolic` |
+| Allodia account | `person.crop.circle` | `ic_account_circle` | `E77B` Contact | `avatar-default-symbolic` |
+| General | `gearshape` | `ic_settings` | `E713` Setting | `mailcal-cogged-wheel-symbolic` (`cogged-wheel`) |
+| Calendar | `calendar` | `ic_calendar_month` | `E787` Calendar | `x-office-calendar-symbolic` |
+| Videoconferencing | `video` | `ic_videocam` | `E714` Video | `camera-video-symbolic` |
+| Reading | `envelope.open` | `ic_mail` | `E8C3` Read | `mailcal-mail-read-symbolic` (`mail-read`) |
+| Composing | `square.and.pencil` | `ic_edit` | `E70F` Edit | `document-edit-symbolic` |
+| Signatures | `signature` | `ic_signature` | `EE56` InkingTool | `mailcal-signature-symbolic` (`signature`) |
+| Writing style | `text.quote` | `ic_text_format` | `E8D2` Font | `format-text-rich-symbolic` |
+| Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
+| Notifications | `bell` | `ic_notifications` | `EA8F` Ringer | `mailcal-bell-symbolic` (`bell`) |
+| Privacy | `hand.raised` | `ic_lock` | `E72E` Lock | `channel-secure-symbolic` |
+| Accounts | `tray.2` | `ic_inbox` | `E910` Accounts | `mailcal-inbox-symbolic` |
+| Advanced | `wrench.and.screwdriver` | `ic_build` | `E90F` Repair | `mailcal-wrench-symbolic` (`wrench`) |
+| Diagnostics | `stethoscope` | `ic_troubleshoot` | `E9D9` Diagnostic | `mailcal-stethoscope-symbolic` (`stethoscope`) |
+| About | `info.circle` | `ic_info` | `E946` Info | `help-about-symbolic` |
 
 ### Inside Settings and setup
 
 | Meaning | Apple | Android | Windows | Linux |
 |---|---|---|---|---|
 | Open a category (phone) | — | `ic_keyboard_arrow_right` | — | — |
-| Open an account's page in Settings, and back to the list | `chevron.right` / `chevron.left` (macOS; iOS pushes it, and the bar draws its own back) | — | `E76C` ChevronRight / `E72B` Back | `go-next-symbolic` / `go-previous-symbolic` |
+| Open an account's page in Settings, and back to the list | `chevron.right` / `chevron.left` (macOS; iOS pushes it, and the bar draws its own back) | — | `E76C` ChevronRight into the page; the window's Back (the pane's back button) and the breadcrumb out of it | `go-next-symbolic` / `go-previous-symbolic` |
 | Open a list of choices | — | `ic_arrow_drop_down` | — | — |
 | Add a signature | `plus` | `ic_add` | — | — |
 | A signature in the library | `signature` | — | — | — |
@@ -334,8 +334,6 @@ Adding or changing a glyph:
 
 ## Known gaps
 
-- **Windows' Settings draws no category icons.** Segoe Fluent covers most of the meanings, so this
-  is wiring rather than a missing set.
 - **A few meanings differ in kind, not only in artwork.** Android marks a flagged message with a
   star where the others draw a flag, draws no glyph for a waiting or sending Outbox row, and none
   for an invitation's answer, which Apple does.

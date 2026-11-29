@@ -4,6 +4,7 @@
 using System.Threading.Tasks;
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 
 namespace Allodia.Mailcal;
 
@@ -43,8 +44,8 @@ public sealed partial class MainWindow
     private async Task SayWithheldAsync(WithheldUses withheld)
     {
         await DialogHelper.WhenIdleAsync();
-        var uses = string.Join(", ", withheld.Uses.Select(SettingsDialog.UseName));
-        await OpenSettingsAsync(
+        var uses = string.Join(", ", withheld.Uses.Select(SettingsView.UseName));
+        OpenSettings(
             "accounts", withheld.AccountId, (L10n.SetupWithheldTitle(), L10n.SetupWithheldDetail(uses)));
     }
 

@@ -1,5 +1,5 @@
 // The quote-style surface of the model: projects the core's (internal) QuoteSettings into the
-// public QuoteSettingsChoice the settings dialog and composer use, and forwards the setters to the
+// public QuoteSettingsChoice the Settings view and composer use, and forwards the setters to the
 // Rust app. Split into its own partial to keep MailboxModel.cs under the 500-line limit. State
 // lives in Rust (persisted); the core re-signals Surface.Settings after each setter.
 
@@ -14,7 +14,7 @@ public sealed partial class MailboxModel
     /// The persisted reply/forward quoting settings, projected from the core, the default style,
     /// and whether the composer offers a per-message override of it. Falls back to the product
     /// default (indented, no per-message picker) before the app has connected. Read fresh each
-    /// time (the core owns the value), so the settings dialog and composer reflect the latest.
+    /// time (the core owns the value), so the Settings view and composer reflect the latest.
     /// </summary>
     public QuoteSettingsChoice QuoteSettings
     {

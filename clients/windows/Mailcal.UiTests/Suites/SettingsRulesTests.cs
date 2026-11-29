@@ -187,6 +187,24 @@ public abstract class RulesCases(HarnessApp harness)
     });
 
     [HarnessFact]
+    public void EscapeAndBackStepOutOfTheEditorAsItsCancelDoesAndLeaveTheWindowOpen() => Case(nameof(EscapeAndBackStepOutOfTheEditorAsItsCancelDoesAndLeaveTheWindowOpen), (app, rules, dialog) =>
+    {
+        var before = rules.Rows(dialog).Count;
+        rules.Draft(dialog, Marker + "escaped@test.local");
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Press(Input.Escape);
+        Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(10)), "Escape closes the editor, as Cancel does");
+        Assert.NotNull(app.SettingsWindow());
+        Assert.Equal(before, rules.Rows(dialog).Count);
+
+        rules.Draft(dialog, Marker + "back@test.local");
+        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "NavigationViewBackButton", Under = dialog })
+            ?? throw new InvalidOperationException("the editor shows no Back button"));
+        Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(10)), "Back closes the editor, as Cancel does");
+        Assert.Equal(before, rules.Rows(dialog).Count);
+    });
+
+    [HarnessFact]
     public void CancellingANewRuleWritesNothingAndGivesFocusToNewRule() => Case(nameof(CancellingANewRuleWritesNothingAndGivesFocusToNewRule), (app, rules, dialog) =>
     {
         var before = rules.Rows(dialog).Count;

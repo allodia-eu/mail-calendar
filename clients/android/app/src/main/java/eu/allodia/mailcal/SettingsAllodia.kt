@@ -1,5 +1,5 @@
 // Settings → Allodia account: the Allodia-account card, drawn from the core's `allodiaCard()`. Its
-// Apple, Windows and Linux twins are AllodiaAccountSettings.swift, SettingsDialog.Allodia.cs and
+// Apple, Windows and Linux twins are AllodiaAccountSettings.swift, SettingsView.Allodia.cs and
 // settings/allodia.rs: keep the states and the wording in step.
 //
 // It sits apart from the account list rather than in it, because an Allodia account is not a mail

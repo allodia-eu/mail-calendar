@@ -311,7 +311,7 @@
              for the window's top row (MainWindow.xaml): it searches every account and every folder
              rather than the column it sat over, so the window's centre is where it belongs
              (docs/search.md). The title trims with an ellipsis rather than wrapping a character
-             per line when the pane is narrow. (Conversation grouping moved to the Settings dialog,
+             per line when the pane is narrow. (Conversation grouping moved to the Settings window,
              reached from the pane's Settings gear.) -->
         <Grid Grid.Row="0" Padding="16,12">
             <TextBlock x:Name="HeaderText" VerticalAlignment="Center"
@@ -475,7 +475,7 @@
 
         <!-- Footer: the status line alone. New Mail moved to the window's top row and Sync to the
              actions bar above the list, which is where a user reaches for them (docs/list-selection.md,
-             rule 5). (Reset + per-account sync settings are in the Settings dialog, reached from
+             rule 5). (Reset + per-account sync settings are in the Settings window, reached from
              the pane's Settings gear.) -->
         <!-- Background-download progress: a thin bar with a "downloading Y of X" count beside it,
              shown only while a sync is fetching mail (the Auto row collapses when idle).

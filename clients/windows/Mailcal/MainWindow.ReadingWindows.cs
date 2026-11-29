@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 using Allodia.Mailcal.ViewModels;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Xaml;
@@ -19,6 +20,9 @@ public sealed partial class MainWindow
 {
     private readonly List<ReadingWindow> _readingWindows = new();
     private readonly List<ComposerWindow> _composerWindows = new();
+
+    // The one Settings window, while it is open.
+    private SettingsWindow? _settingsWindow;
 
     /// <summary>
     /// Opens <paramref name="opened"/> in a window of its own, or brings the window already
@@ -216,6 +220,7 @@ public sealed partial class MainWindow
         {
             window.Close();
         }
+        _settingsWindow?.Close();
         // Belt as well as braces: each window's own close frees its slot, but a window torn down
         // without its Closed event would leave a body in the core with nobody left to read it.
         Model.CloseAllReadingWindows();
@@ -232,5 +237,6 @@ public sealed partial class MainWindow
         {
             window.AppearanceApplied(appearance);
         }
+        _settingsWindow?.AppearanceApplied(appearance);
     }
 }

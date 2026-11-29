@@ -179,10 +179,10 @@ per-message picker is an **app-bar action** in the bar's overflow menu: the app 
 platform's action bar, which is where the control belongs, and its overflow is where an action
 most messages never need waits, so the bar itself keeps to Attach and Send.
 
-Windows likewise: the Signatures category sits in the Settings dialog's source list, and the body
-editor renders **inside that dialog's detail panel** rather than in a window of its own, because
-WinUI forbids a nested `ContentDialog`: the same constraint that already makes the destructive
-database reset confirm in place, and the reason deleting a signature confirms inline too. The
+Windows likewise: the Signatures category sits in the Settings window's category list, and the body
+editor is a **sub-page of that window** (breadcrumb Signatures › the signature) rather than a window
+of its own, with Cancel and Save in the page header, Save the only accent button. Leaving it (Back,
+another category, closing the window) cancels it. Deleting a signature is asked in place on the page. The
 per-message picker is a `DropDownButton` in the composer's action row, beside Attach: things you do
 *to* the message, as against the From/To/Cc fields you address it with. Its entries are
 `RadioMenuFlyoutItem`s: one choice from a set, drawn with the platform's own checkmark and
