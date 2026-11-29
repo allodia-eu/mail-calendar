@@ -159,6 +159,8 @@ impl View {
         if id.is_some() && entry.is_none() {
             return;
         }
+        // One editor at a time: the one before gives the window its title bar back first.
+        self.editor.replace(None);
         let view = Rc::downgrade(self);
         let editor = signature_editor::open(&self.ctx, &page, entry, move || {
             if let Some(view) = view.upgrade() {

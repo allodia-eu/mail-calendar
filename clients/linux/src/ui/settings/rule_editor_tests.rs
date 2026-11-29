@@ -20,11 +20,16 @@ use super::{
 pub(crate) fn all() {
     the_editor_takes_the_details_place_follows_in_place_and_gives_it_back();
     the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save();
+    the_editors_bar_is_the_window_title_bar_while_it_is_shown();
     super::rows::tests::all();
 }
 
-fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save() {
+/// A Settings window as `modal::new` draws one: its own title bar, and the stack the editor takes
+/// the detail's place in.
+fn settings_window() -> (gtk::Window, gtk::Stack, adw::HeaderBar) {
     let window = gtk::Window::new();
+    let own = adw::HeaderBar::new();
+    window.set_titlebar(Some(&own));
     let navigation = gtk::Stack::new();
     navigation.add_named(
         &gtk::Box::new(gtk::Orientation::Vertical, 0),
@@ -32,6 +37,57 @@ fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save
     );
     window.set_child(Some(&navigation));
     window.present();
+    (window, navigation, own)
+}
+
+/// Every header bar in `window`: its title bar's and its content's.
+fn header_bars(window: &gtk::Window) -> Vec<adw::HeaderBar> {
+    let mut found = Vec::new();
+    for root in [window.titlebar(), window.child()].into_iter().flatten() {
+        if let Some(bar) = root.downcast_ref::<adw::HeaderBar>() {
+            found.push(bar.clone());
+        }
+        found.extend(super::super::tests::descendants::<adw::HeaderBar>(&root));
+    }
+    found
+}
+
+fn the_editors_bar_is_the_window_title_bar_while_it_is_shown() {
+    let context = gtk::glib::MainContext::default();
+    for leaving in ["rule-cancel", "rule-save"] {
+        let (window, navigation, own) = settings_window();
+        let mut record = editor();
+        record.save = FREE;
+        let shown = open(&navigation, &window, record, Rc::new(|_| {}), || {});
+        let bars = header_bars(&window);
+        assert_eq!(bars.len(), 1, "one bar while the editor is shown");
+        let bar = bars[0].upcast_ref::<gtk::Widget>();
+        assert_eq!(
+            window.titlebar().as_ref(),
+            Some(bar),
+            "and it is the title bar"
+        );
+        assert!(named(bar, "rule-cancel").is_some() && named(bar, "rule-save").is_some());
+        assert!(!bars[0].shows_end_title_buttons() && !bars[0].shows_start_title_buttons());
+        named(bar, leaving)
+            .and_downcast::<gtk::Button>()
+            .expect(leaving)
+            .emit_clicked();
+        // The core closes the editor once Cancel or the save has ended.
+        shown.close();
+        while context.iteration(false) {}
+        assert_eq!(
+            window.titlebar().as_ref(),
+            Some(own.upcast_ref::<gtk::Widget>()),
+            "the window's own bar is back after {leaving}"
+        );
+        assert_eq!(header_bars(&window).len(), 1);
+        window.close();
+    }
+}
+
+fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save() {
+    let (window, navigation, _) = settings_window();
     let mut record = editor();
     record.save = FREE;
     let shown = open(&navigation, &window, record.clone(), Rc::new(|_| {}), || {});
@@ -52,16 +108,8 @@ fn the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save
         "rule-name",
         "the caret starts in the first field"
     );
-    let page = navigation.child_by_name("rule-editor").expect("the editor");
-    let headers = super::super::tests::descendants::<adw::HeaderBar>(&page);
-    assert!(
-        headers
-            .iter()
-            .all(|bar| !bar.shows_end_title_buttons() && !bar.shows_start_title_buttons()),
-        "the window's own title bar carries its controls"
-    );
-
-    assert!(named(&page, "rule-save").expect("Save").grab_focus());
+    let bar = window.titlebar().expect("the editor's bar");
+    assert!(named(&bar, "rule-save").expect("Save").grab_focus());
     let mut saving = record.clone();
     saving.save = super::super::tests::RUNNING;
     shown.follow(saving);

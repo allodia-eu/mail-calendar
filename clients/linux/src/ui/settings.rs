@@ -31,6 +31,7 @@ mod calendar_follow;
 mod category;
 pub(super) mod dark_messages;
 mod diagnostics;
+mod edit_bar;
 pub(super) mod general;
 mod give_way;
 mod mcp;

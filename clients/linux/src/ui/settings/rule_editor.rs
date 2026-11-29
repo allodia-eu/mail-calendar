@@ -47,6 +47,8 @@ pub(super) struct Editor {
     waiting_on: RefCell<Option<glib::WeakRef<gtk::Popover>>>,
     /// Reads the core's record again and follows it, once a list open over the form has closed.
     refollow: Box<dyn Fn()>,
+    /// The editor's header bar, the window's title bar while it is shown.
+    bar: super::super::edit_bar::EditBar,
 }
 
 /// Opens the editor in `window`'s `navigation`, in place of the Settings window's detail, on the
@@ -63,10 +65,6 @@ pub(super) fn open(
     }
     let view = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    // The Settings window's own title bar carries the window's controls; a second set here would
-    // be a second close button under the first.
-    header.set_show_start_title_buttons(false);
-    header.set_show_end_title_buttons(false);
     let title = adw::WindowTitle::new(title(&record), "");
     header.set_title_widget(Some(&title));
     let cancel_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -77,7 +75,7 @@ pub(super) fn open(
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_vexpand(true);
     scroll.set_child(Some(&body));
-    view.add_top_bar(&header);
+    let bar = super::super::edit_bar::EditBar::take(window, &header, &view);
     view.set_content(Some(&scroll));
     navigation.add_named(&view, Some(EDITOR));
     navigation.set_visible_child_name(EDITOR);
@@ -98,6 +96,7 @@ pub(super) fn open(
         said: Cell::new(record.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         waiting_on: RefCell::new(None),
         refollow: Box::new(refollow),
+        bar,
     });
     editor.follow(record);
     // Once the stack shows the editor: the caret goes to the first field it offers.
@@ -244,6 +243,7 @@ impl Editor {
     /// Puts the Settings page back in place of the editor, on the next turn of the loop: the call
     /// may come from inside one of the editor's own handlers.
     pub(super) fn close(&self) {
+        self.bar.give_back();
         let navigation = self.navigation.clone();
         glib::idle_add_local_once(move || {
             let Some(navigation) = navigation.upgrade() else {

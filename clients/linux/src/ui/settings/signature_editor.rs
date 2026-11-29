@@ -54,6 +54,8 @@ pub(super) struct Editor {
     navigation: glib::WeakRef<gtk::Stack>,
     /// Tells the page the editor has gone.
     closed: Box<dyn Fn()>,
+    /// The editor's header bar, the window's title bar while it is shown.
+    bar: super::edit_bar::EditBar,
 }
 
 /// Opens the editor as a Settings detail on `entry`, or on a new signature when there is none.
@@ -84,9 +86,6 @@ pub(super) fn open(
     }
     let view = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
-    // The Settings window's own title bar carries the window's controls.
-    header.set_show_start_title_buttons(false);
-    header.set_show_end_title_buttons(false);
     header.set_title_widget(Some(&adw::WindowTitle::new(&title, "")));
     let cancel = gtk::Button::with_label(l10n::action_cancel());
     header.pack_start(&cancel);
@@ -148,7 +147,7 @@ pub(super) fn open(
     content.append(&actions);
     content.append(&error);
 
-    view.add_top_bar(&header);
+    let bar = super::edit_bar::EditBar::take(&ctx.window, &header, &view);
     view.set_content(Some(&content));
     ctx.navigation.add_named(&view, Some(EDITOR));
     ctx.navigation.set_visible_child_name(EDITOR);
@@ -167,6 +166,7 @@ pub(super) fn open(
         web: web.widget().clone(),
         navigation: ctx.navigation.downgrade(),
         closed: Box::new(closed),
+        bar,
     });
     let leaving = Rc::downgrade(&editor);
     cancel.connect_clicked(move |_| {
@@ -272,6 +272,7 @@ impl Editor {
     /// On the next turn of the loop: removing this detail destroys the WebView, and the call may
     /// come from inside one of its own callbacks.
     fn close(&self) {
+        self.bar.give_back();
         (self.closed)();
         let navigation = self.navigation.clone();
         glib::idle_add_local_once(move || {
