@@ -142,12 +142,13 @@ impl<P: Provider> App<P> {
             .collect()
     }
 
-    /// Holds one folder one step further back and syncs its account under that: the folder's
+    /// Holds one folder one step further back and syncs that folder under it: the folder's
     /// own depth moves to the next option of the sync-depth picker beyond what it is held to
     /// now (all mail after the last), and the account's depth is left alone.
     ///
-    /// Deepening is a widening the engine's next pass starts by itself, so no cursor is cleared
-    /// and only the folder's older mail is fetched. A folder that is already held in full, or an
+    /// Deepening is a widening the engine's next sync starts by itself, so no cursor is cleared
+    /// and only the folder's older mail is fetched. The account is not synced: its other folders
+    /// stay as they are. A folder that is already held in full, or an
     /// account that is not listed, changes nothing.
     pub async fn fetch_older_in_folder(&self, folder: &FolderRef) {
         let account = &folder.account;
@@ -180,16 +181,24 @@ impl<P: Provider> App<P> {
             return;
         }
         let acct = self.account_ordinal(account).await;
-        log::info!("folder-depth[a{acct}]: holding a folder further back; syncing the account");
+        log::info!("folder-depth[a{acct}]: holding a folder further back; syncing that folder");
         self.rebuild_snapshot().await;
-        self.refresh_account_with_busy_retry(account, "folder-depth", false)
+        // The folder alone, under the windows its deeper depth is part of
+        // (`sync_tuning_for`). Waiting out a sync that holds it: the press must not be dropped
+        // because the account's pass was in the folder, and that pass may have read the server
+        // under the old window.
+        let fetched = self
+            .resync_folder(account, &folder.key, "folder-depth", true)
             .await;
         self.sync_settings
             .lock()
             .expect("sync-settings mutex poisoned")
             .end_fetch(account.as_str(), &folder.key);
         self.rebuild_snapshot().await;
-        self.prefetch_account_bodies(account).await;
+        // As after a push for one folder: warm what arrived, and skip the pass when nothing did.
+        if fetched {
+            self.prefetch_account_bodies(account).await;
+        }
     }
 
     /// Forgets the further-back depth of every folder the account no longer lists, so a deleted

@@ -22,6 +22,7 @@ impl AppObserver for SilentObserver {
     fn surface_changed(&self, _surface: Surface) {}
 }
 
+#[derive(Clone)]
 struct WindowProvider {
     messages: Vec<Message>,
     caps: Capabilities,
@@ -306,6 +307,13 @@ async fn open_only_folder(app: &App<WindowProvider>, account: &str) {
 }
 
 fn test_app(accounts: Vec<Account<WindowProvider>>) -> App<WindowProvider> {
+    test_app_connecting(accounts, None)
+}
+
+fn test_app_connecting(
+    accounts: Vec<Account<WindowProvider>>,
+    connector: Option<Box<dyn super::MailboxConnector<WindowProvider>>>,
+) -> App<WindowProvider> {
     App::new(
         Engine::open_in_memory().unwrap(),
         accounts,
@@ -313,7 +321,7 @@ fn test_app(accounts: Vec<Account<WindowProvider>>) -> App<WindowProvider> {
             device_zone: TimeZoneId::utc(),
             prefs_path: None,
         },
-        None,
+        connector,
         std::sync::Arc::new(SilentObserver),
         Telemetry::off(),
     )

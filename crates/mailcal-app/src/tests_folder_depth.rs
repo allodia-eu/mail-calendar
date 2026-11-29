@@ -1,9 +1,11 @@
 //! Holding one folder further back than its account (`docs/folder-pane.md`, rule 36).
 
+use std::sync::{Arc, Mutex};
+
 use mailcal_viewmodel::MoreOnServer;
 
 use super::*;
-use crate::FolderRef;
+use crate::{FolderRef, MailboxConnector};
 
 fn inbox() -> FolderRef {
     FolderRef {
@@ -12,12 +14,43 @@ fn inbox() -> FolderRef {
     }
 }
 
+/// The on-demand connector of a host: a provider bound to one folder, and a note of which.
+struct FolderConnector {
+    provider: WindowProvider,
+    connected: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl MailboxConnector<WindowProvider> for FolderConnector {
+    async fn connect_folder(
+        &self,
+        _account: &AccountId,
+        mailbox_key: &str,
+    ) -> Option<WindowProvider> {
+        self.connected.lock().unwrap().push(mailbox_key.to_owned());
+        Some(self.provider.clone())
+    }
+}
+
 /// An account at three months over a folder holding mail 1, 4 and 7 months old.
 async fn bounded_app(provider: WindowProvider) -> App<WindowProvider> {
-    let app = test_app(vec![account("acct", provider)]);
+    bounded_app_noting_connects(provider).await.0
+}
+
+/// As [`bounded_app`], with the folders the app connected a provider to since it was set up.
+async fn bounded_app_noting_connects(
+    provider: WindowProvider,
+) -> (App<WindowProvider>, Arc<Mutex<Vec<String>>>) {
+    let connected = Arc::new(Mutex::new(Vec::new()));
+    let connector = FolderConnector {
+        provider: provider.clone(),
+        connected: Arc::clone(&connected),
+    };
+    let app = test_app_connecting(vec![account("acct", provider)], Some(Box::new(connector)));
     app.set_account_sync_depth("acct", 3).await;
     app.dispatch(super::super::Intent::RefreshMail).await;
-    app
+    connected.lock().unwrap().clear();
+    (app, connected)
 }
 
 fn folder_months(app: &App<WindowProvider>) -> u16 {
@@ -45,6 +78,20 @@ async fn each_press_holds_the_folder_one_step_further_back_and_fetches_it() {
         3,
         "the account's depth is untouched"
     );
+}
+
+#[tokio::test]
+async fn a_press_syncs_the_one_folder_and_not_the_account() {
+    let (app, connected) = bounded_app_noting_connects(window_provider()).await;
+
+    app.fetch_older_in_folder(&inbox()).await;
+
+    assert_eq!(
+        *connected.lock().unwrap(),
+        vec!["inbox"],
+        "one folder is refreshed, through a provider bound to it",
+    );
+    assert_eq!(stored_keys(&app, "acct").await, vec!["middle", "recent"]);
 }
 
 #[tokio::test]
