@@ -267,6 +267,10 @@ pub(super) fn summary(summary: &RuleSummary) -> Vec<String> {
         let exceptions = summary.exceptions.iter().map(condition).collect::<Vec<_>>();
         lines.push(l10n::rules_summary_except(&exceptions.join(BETWEEN)));
     }
+    // An action not chosen yet is left out, and its line with it (`docs/mail-rules.md` rule 12).
+    if summary.actions.is_empty() {
+        return lines;
+    }
     let actions = summary
         .actions
         .iter()
