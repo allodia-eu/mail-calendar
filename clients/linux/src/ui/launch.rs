@@ -117,7 +117,7 @@ impl WindowWidgets {
                     let shell = AppWidgets::new(self.root.clone(), self.input.clone());
                     announce_on_screen(&self.root);
                     if let Some(app) = &model.app {
-                        super::foreground::follow(&self.root, app);
+                        super::foreground::follow(app);
                     }
                     shell
                 });

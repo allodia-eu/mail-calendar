@@ -454,7 +454,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::settings::writing_style::tests::all();
     crate::ui::settings::rules::tests::all();
     crate::ui::settings::automatic_replies::tests::all();
-    crate::ui::foreground::tests::each_activation_tells_the_core();
+    crate::ui::foreground::tests::a_return_to_any_window_tells_the_core_once();
     crate::ui::composer_reply_draft::tests::all();
 
     invitation::an_invitations_own_text_is_never_parsed_as_markup();
