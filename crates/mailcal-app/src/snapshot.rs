@@ -139,9 +139,9 @@ impl<P: Provider> App<P> {
     /// `selected` names one account's folder view; `None` is the unified "all inboxes", where
     /// every account contributes and each one's INBOX is what counts as in view. Either way the
     /// rows are one ordered read of the mailboxes in view (the whole accounts for an all-mail
-    /// view), and the flat list shows the in-view
-    /// ones while the threaded list shows the conversations that touch them; each carrying its
-    /// other messages (the owner's Sent replies) from the rest of the mailbox.
+    /// view). The flat list shows the in-view ones; the threaded list shows the conversations
+    /// that touch them, each carrying its other messages (the owner's Sent replies) from the
+    /// rest of the mailbox.
     async fn mailbox_snapshot(
         &self,
         selected: Option<&AccountId>,
@@ -309,7 +309,7 @@ impl<P: Provider> App<P> {
             items.push(account_message(in_view, account_rows, &member));
             members.push(member);
         }
-        self.keep_thread_members(accounts, in_view, generation, members);
+        self.keep_thread_members(accounts, in_view, generation, window, members);
         items
     }
 

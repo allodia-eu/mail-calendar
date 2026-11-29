@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use engine_api::{AccountId, MailListRow, Provider};
+use engine_api::{AccountId, MailListRow, MailboxId, Provider};
 use mailcal_viewmodel::{AccountMessage, ViewMode, view};
 
 use super::{MAX_QUERY_WINDOW, MessagePage};
@@ -18,12 +18,14 @@ impl<P: Provider> App<P> {
     ///
     /// # Paging is a window, not a cursor
     ///
-    /// The page is cut from the account's **newest-N** slice, read straight from the store. Two
-    /// consequences a caller must be told about rather than left to discover:
+    /// The page is cut from the **newest-N** rows filed in `folder` (the account's newest-N rows
+    /// when `folder` is `None`), read straight from the store, so a quiet folder lists its mail
+    /// however busy the rest of the account is. Two consequences a caller must be told about
+    /// rather than left to discover:
     ///
-    /// * A folder whose mail is all older than that slice is not reachable by raising `offset`.
-    ///   [`MessagePage::windowed`] is set when that is possible, so the answer can be "older mail
-    ///   exists I cannot reach" instead of "that folder is empty".
+    /// * Mail older than that slice is not reachable by raising `offset`. [`MessagePage::windowed`]
+    ///   is set when the slice was filled to its limit, so the answer can be "older mail exists I
+    ///   cannot reach" instead of "that is all there is".
     /// * The read **bypasses the shared list cache** the UI projects from. That is deliberate: the
     ///   cache holds the depth it was asked for, so an agent paging to offset 4 000 would leave the
     ///   UI's cache four thousand rows deep and slow every later snapshot rebuild. A query must not
@@ -38,11 +40,21 @@ impl<P: Provider> App<P> {
     ) -> MessagePage {
         let requested = offset.saturating_add(limit);
         let window = requested.clamp(MIN_LOAD_WINDOW, MAX_QUERY_WINDOW);
-        let base: Vec<MailListRow> = self
-            .engine
-            .mail_window(std::slice::from_ref(account), window)
-            .await
-            .unwrap_or_default();
+        let read = match folder.and_then(|key| MailboxId::try_from(key).ok()) {
+            Some(mailbox) => {
+                self.engine
+                    .mailbox_window(&[(account.clone(), mailbox)], window)
+                    .await
+            }
+            // An unnamed folder is the account's whole mailbox; a key no mailbox can have holds
+            // nothing, which `in_folder` below says.
+            None => {
+                self.engine
+                    .mail_window(std::slice::from_ref(account), window)
+                    .await
+            }
+        };
+        let base: Vec<MailListRow> = read.unwrap_or_default();
         // The window was filled to the brim, so the account holds mail beyond it.
         let windowed = base.len() >= window;
         // Honour the optimistic hides, so a message the agent just archived does not reappear in

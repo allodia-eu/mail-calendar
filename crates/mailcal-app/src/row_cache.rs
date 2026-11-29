@@ -16,7 +16,12 @@ pub(crate) struct CachedRows {
     /// were read (an account's all-mail).
     pub(crate) mailboxes: Option<Vec<(AccountId, MailboxId)>>,
     pub(crate) window: usize,
+    /// The folder's own rows, newest first, never more than `window` of them.
     pub(crate) rows: Arc<Vec<Arc<MailListRow>>>,
+    /// The other messages of the conversations `rows` touch (the owner's Sent replies, filed
+    /// elsewhere), kept so the live path, which cannot read the store, still draws a conversation
+    /// whole. Never counted as the view's rows.
+    pub(crate) members: Arc<Vec<Arc<MailListRow>>>,
 }
 
 impl CachedRows {
@@ -57,6 +62,7 @@ impl CachedRows {
             mailboxes,
             window,
             rows: Arc::new(Vec::new()),
+            members: Arc::new(Vec::new()),
         }
     }
 }

@@ -19,7 +19,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit};
+use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit, ThreadId};
 use mailcal_viewmodel::{AccountMessage, AccountRow, view};
 
 use crate::{
@@ -102,35 +102,58 @@ impl<P: Provider> App<P> {
             return false;
         }
         self.row_cache_generation.fetch_add(1, Ordering::SeqCst);
-        let mut rows: Vec<Arc<MailListRow>> = cached
-            .rows
+        let kept = |row: &&Arc<MailListRow>| {
+            row.account.as_str() != account.as_str() || !removed.contains(row.mail.key.as_str())
+        };
+        let mut rows: Vec<Arc<MailListRow>> = cached.rows.iter().filter(kept).cloned().collect();
+        let mut members: Vec<Arc<MailListRow>> =
+            cached.members.iter().filter(kept).cloned().collect();
+        // Projected here, through the engine's own projection, so a row spliced from a stream and
+        // a row read back from the store are the same row.
+        let (held, elsewhere): (Vec<MailListRow>, Vec<MailListRow>) = upserted
             .iter()
-            .filter(|row| {
-                row.account.as_str() != account.as_str() || !removed.contains(row.mail.key.as_str())
-            })
-            .cloned()
-            .collect();
-        for message in upserted {
-            // Projected here, through the engine's own projection, so a row spliced from a
-            // stream and a row read back from the store are the same row.
-            let mut row = MailListRow::project(account, message);
-            if let Some(existing) = rows
+            .map(|message| MailListRow::project(account, message))
+            .partition(|row| in_view.holds(row));
+        for mut row in held {
+            let (owner, key) = (row.account.clone(), row.mail.key.clone());
+            let same = |other: &Arc<MailListRow>| other.account == owner && other.mail.key == key;
+            let earlier = rows
                 .iter()
-                .position(|cached| cached.account == row.account && cached.mail.key == row.mail.key)
+                .position(same)
+                .map(|at| rows[at].clone())
+                .or_else(|| members.iter().find(|m| same(m)).cloned());
+            members.retain(|m| !same(m));
+            carry_over(&mut row, earlier.as_deref());
+            match rows.iter().position(same) {
+                Some(at) => rows[at] = Arc::new(row),
+                None => rows.push(Arc::new(row)),
+            }
+        }
+        // A message the view does not hold is not a row of it: a folder's list is the folder's
+        // mail, so other mail arriving, or mail moving out, must not take a place in (or push a
+        // row out of) the window. It stays only as a member of a conversation the list shows.
+        let threads: HashSet<ThreadId> = rows
+            .iter()
+            .filter_map(|row| row.mail.thread_id.clone())
+            .collect();
+        for mut row in elsewhere {
+            let (owner, key) = (row.account.clone(), row.mail.key.clone());
+            let same = |other: &Arc<MailListRow>| other.account == owner && other.mail.key == key;
+            let earlier = rows
+                .iter()
+                .find(|r| same(r))
+                .or_else(|| members.iter().find(|m| same(m)))
+                .cloned();
+            rows.retain(|r| !same(r));
+            members.retain(|m| !same(m));
+            carry_over(&mut row, earlier.as_deref());
+            if row
+                .mail
+                .thread_id
+                .as_ref()
+                .is_some_and(|thread| threads.contains(thread))
             {
-                // The two columns no provider supplies: the thread the engine derived, and the
-                // preview a provider with no server snippet has none of. A message re-sent whole
-                // carries `None` for each, meaning "nothing to say", and the store keeps what it
-                // holds rather than blanking them, so a row spliced from the stream has to do the
-                // same or the list disagrees with the store it is standing in for. Dropping the
-                // thread tears the open conversation into one row per message and puts it back a
-                // moment later.
-                let cached = &rows[existing].mail;
-                row.mail.thread_id = row.mail.thread_id.or_else(|| cached.thread_id.clone());
-                row.mail.preview = row.mail.preview.or_else(|| cached.preview.clone());
-                rows[existing] = Arc::new(row);
-            } else {
-                rows.push(Arc::new(row));
+                members.push(Arc::new(row));
             }
         }
         rows.sort_by(|a, b| {
@@ -145,6 +168,7 @@ impl<P: Provider> App<P> {
             rows.truncate(cached.window);
         }
         cached.rows = Arc::new(rows);
+        cached.members = Arc::new(members);
         true
     }
 
@@ -277,6 +301,7 @@ impl<P: Provider> App<P> {
             cached
                 .rows
                 .iter()
+                .chain(cached.members.iter())
                 .filter(|row| {
                     !hidden.contains(&(
                         row.account.as_str().to_owned(),
@@ -290,5 +315,26 @@ impl<P: Provider> App<P> {
 
     fn live_hidden_keys(&self) -> HashSet<(String, String)> {
         self.pending_hidden_keys()
+    }
+}
+
+/// The two columns no provider supplies: the thread the engine derived, and the preview a provider
+/// with no server snippet has none of. A message re-sent whole carries `None` for each, meaning
+/// "nothing to say", and the store keeps what it holds rather than blanking them, so a row spliced
+/// from the stream has to do the same or the list disagrees with the store it is standing in for.
+/// Dropping the thread tears the open conversation into one row per message and puts it back a
+/// moment later.
+fn carry_over(row: &mut MailListRow, earlier: Option<&MailListRow>) {
+    if let Some(earlier) = earlier {
+        row.mail.thread_id = row
+            .mail
+            .thread_id
+            .take()
+            .or_else(|| earlier.mail.thread_id.clone());
+        row.mail.preview = row
+            .mail
+            .preview
+            .take()
+            .or_else(|| earlier.mail.preview.clone());
     }
 }

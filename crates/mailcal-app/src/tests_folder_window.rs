@@ -4,10 +4,14 @@
 
 use std::sync::{Arc, Mutex};
 
+use engine_api::{AccountId, MailListRow};
 use engine_core::{mail::Message, time::UtcDateTime};
+use mailcal_viewmodel::{SnapshotRow, ViewMode};
 
 use super::{Intent, MIN_LOAD_WINDOW};
-use crate::tests_fakes::{FakeProvider, account, app, flat_subjects, message, open_folder};
+use crate::tests_fakes::{
+    FakeProvider, account, app, flat_subjects, message, open_folder, threaded,
+};
 
 /// A message in `mailbox` delivered `hours_after_start` hours into `month` of 2026.
 fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Message {
@@ -73,7 +77,7 @@ async fn a_quiet_accounts_inbox_is_not_drowned_by_a_busy_accounts_other_folders(
 }
 
 #[tokio::test]
-async fn switching_folders_never_serves_the_previous_folders_rows() {
+async fn a_folder_list_shows_only_its_own_rows_when_the_folder_changes() {
     let messages = vec![
         dated("a1", "a", 2, 1),
         dated("a2", "a", 2, 2),
@@ -98,4 +102,177 @@ async fn switching_folders_never_serves_the_previous_folders_rows() {
         flat_subjects(&app.mailbox_list()),
         vec!["Subject a2", "Subject a1"]
     );
+}
+
+/// The keys of the folder's own cached rows, and how many conversation members sit beside them.
+fn cached_keys(app: &crate::App<FakeProvider>) -> (Vec<String>, usize) {
+    let cache = app.row_cache.lock().unwrap();
+    let cached = cache.as_ref().expect("the list is cached");
+    let keys = cached
+        .rows
+        .iter()
+        .map(|row| row.mail.key.as_str().to_owned())
+        .collect();
+    (keys, cached.members.len())
+}
+
+#[tokio::test]
+async fn a_threaded_folder_completes_its_conversations_and_flat_mode_lists_only_the_folder() {
+    let mut inbound = threaded("r1", "a", "Question", "t");
+    inbound.received_at = Some(UtcDateTime::new(2026, 3, 1, 9, 0, 0).unwrap());
+    let mut reply = threaded("s1", "sent", "Re: Question", "t");
+    reply.received_at = Some(UtcDateTime::new(2026, 3, 1, 10, 0, 0).unwrap());
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "acct-1",
+            FakeProvider::with_sent_and_archive(vec![inbound, reply]),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+    app.dispatch(Intent::SetViewMode(ViewMode::Threaded)).await;
+
+    let snapshot = app.mailbox_list();
+    assert!(
+        matches!(snapshot.rows.as_slice(), [SnapshotRow::Thread(row)] if row.message_count == 2),
+        "one conversation holding the Sent reply: {:?}",
+        snapshot.rows,
+    );
+    let (keys, members) = cached_keys(&app);
+    assert_eq!(
+        keys,
+        ["r1"],
+        "the Sent reply is not one of the folder's rows"
+    );
+    assert_eq!(members, 1, "it is kept beside them for the live path");
+
+    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
+    let snapshot = app.mailbox_list();
+    assert_eq!(snapshot.total, 1);
+    assert_eq!(flat_subjects(&snapshot), vec!["Question"]);
+}
+
+#[tokio::test]
+async fn mail_arriving_in_another_folder_does_not_displace_the_open_folders_rows() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+    let (before, _) = cached_keys(&app);
+    assert_eq!(before.len(), MIN_LOAD_WINDOW, "the folder's window is full");
+
+    let arrivals: Vec<Message> = (0..40)
+        .map(|index| dated(&format!("new{index}"), "archive", 7, index))
+        .collect();
+    let account = AccountId::try_from("acct-1").unwrap();
+    app.apply_live_mail_delta(&account, &arrivals, &[], 0);
+
+    let (after, _) = cached_keys(&app);
+    assert_eq!(after, before, "nothing of the open folder was pushed out");
+}
+
+#[tokio::test]
+async fn a_live_message_moving_out_of_the_open_folder_leaves_its_list() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "acct-1",
+            FakeProvider::with(vec![dated("m1", "a", 2, 1), dated("m2", "a", 2, 2)]),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+
+    let account = AccountId::try_from("acct-1").unwrap();
+    app.apply_live_mail_delta(&account, &[dated("m2", "archive", 2, 2)], &[], 0);
+
+    assert_eq!(flat_subjects(&app.mailbox_list()), vec!["Subject m1"]);
+}
+
+#[tokio::test]
+async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_kept() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+    let account = AccountId::try_from("acct-1").unwrap();
+    let in_view = crate::snapshot::InView::folder(&account, Some("a"));
+    let generation = app
+        .row_cache_generation
+        .load(std::sync::atomic::Ordering::SeqCst);
+    let accounts = [account.clone()];
+    let held = Arc::clone(&app.row_cache.lock().unwrap().as_ref().unwrap().rows[0]);
+
+    app.keep_thread_members(&accounts, &in_view, generation, MIN_LOAD_WINDOW, vec![held]);
+    assert_eq!(
+        cached_keys(&app).1,
+        0,
+        "a row the cache holds is not also a member"
+    );
+
+    let reply = Arc::new(MailListRow::project(
+        &account,
+        &message("s1", "sent", "Reply"),
+    ));
+    app.keep_thread_members(
+        &accounts,
+        &in_view,
+        generation,
+        MIN_LOAD_WINDOW * 2,
+        vec![Arc::clone(&reply)],
+    );
+    assert_eq!(
+        cached_keys(&app).1,
+        0,
+        "the cache was not read at that depth"
+    );
+
+    app.keep_thread_members(
+        &accounts,
+        &in_view,
+        generation,
+        MIN_LOAD_WINDOW,
+        vec![reply.clone()],
+    );
+    app.keep_thread_members(
+        &accounts,
+        &in_view,
+        generation,
+        MIN_LOAD_WINDOW,
+        vec![reply],
+    );
+    assert_eq!(
+        cached_keys(&app).1,
+        1,
+        "kept once, however often it is offered"
+    );
+}
+
+#[tokio::test]
+async fn a_folder_page_for_an_agent_lists_a_quiet_folder() {
+    let mut messages = busy_mail("a");
+    messages.extend((0..3).map(|index| dated(&format!("quiet{index}"), "quiet", 1, index)));
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(messages))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    let account = AccountId::try_from("acct-1").unwrap();
+
+    let page = app
+        .query_folder_page(&account, Some("quiet"), false, 0, 20)
+        .await;
+
+    assert_eq!(page.total, 3);
+    assert!(!page.windowed, "the folder was read to its end");
 }
