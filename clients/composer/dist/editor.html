@@ -4410,11 +4410,12 @@
     const only = out.childNodes.length === 1 ? out.firstChild : null;
     return only?.localName === "p" ? only.innerHTML : out.innerHTML;
   }
-  function pasteContent(doc, transfer, inline, attachments = null) {
-    const html = pastedHtml(doc, transfer?.getData("text/html") ?? "", inline, attachments);
+  function pasteContent(doc, transfer, inline, attachments = null, pictures = true) {
+    const markup = transfer?.getData("text/html") ?? "";
+    const html = pastedHtml(doc, markup, inline, pictures ? attachments : null);
     if (html !== null)
       return { html };
-    const images = imageFilesFrom(transfer);
+    const images = pictures ? imageFilesFrom(transfer) : [];
     if (images.length > 0)
       return { images };
     return { text: transfer?.getData("text/plain") ?? "" };
@@ -6100,6 +6101,7 @@
   });
   installImageResize(editor);
   var revision = installRevisionCounter(editor);
+  var picturesAllowed = true;
   var replyDraft = installReplyDraft(editor, history, (report) => hostRequests.tell("reply_draft", report));
   var page = installPage(editor, (scheme, pieces) => hostRequests.request("colours", { scheme, pieces }), (change) => history.unseen(() => revision.quietly(change)), () => pageToggle.update());
   history.around((change) => page.asWritten(change));
@@ -6111,7 +6113,7 @@
     page.set(preset.composerPage);
   editor.addEventListener("paste", (event) => {
     event.preventDefault();
-    const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments);
+    const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments, picturesAllowed);
     if ("images" in content) {
       insertImageFiles(editor, attachments, content.images, saveSelection(editor));
       return;
@@ -6197,12 +6199,19 @@
     return typeof value === "string" ? JSON.parse(value) : value;
   }
   window.addComposerAttachment = (meta) => attachments.add(meta);
-  window.addComposerInlineImage = (meta) => attachments.addInlineImage(editor, meta);
-  window.insertComposerImage = (image) => insertCapturedImage(editor, attachments, parsed(image));
+  window.addComposerInlineImage = (meta) => {
+    if (picturesAllowed)
+      attachments.addInlineImage(editor, meta);
+  };
+  window.insertComposerImage = (image) => {
+    if (picturesAllowed)
+      insertCapturedImage(editor, attachments, parsed(image));
+  };
   window.pasteComposerHtml = (html) => {
     if (!rangeWithin(editor))
       return false;
-    const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), attachments);
+    const kept = picturesAllowed ? attachments : null;
+    const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
     return markup !== null && insertHtml(markup);
   };
   window.setComposerQuote = (quote) => replyDraft.loaded(() => history.restart(() => setComposerQuote(editor, parsed(quote))));
@@ -6245,8 +6254,13 @@
     setScheme(doc.documentElement, scheme);
     pageToggle.update();
   };
+  window.setComposerPicturesAllowed = (allowed) => {
+    picturesAllowed = allowed !== false;
+  };
   window.setComposerPage = (value) => page.set(value);
   window.insertSignatureImage = (image) => {
+    if (!picturesAllowed)
+      return;
     const data = (image ? parsed(image) : {}) ?? {};
     const given = String(data.data_url ?? "");
     const head = given.indexOf(",");

@@ -191,7 +191,11 @@ port:
     Settings → Automatic replies hosts the same bundle as the signature editor does, for a reply's
     message: the core sanitises the reply's HTML before an editor is given it (a server holds it,
     and anything can write it there) and what the editor sends back before it is kept or written
-    ([`automatic-replies.md`](automatic-replies.md) rule 8).
+    ([`automatic-replies.md`](automatic-replies.md) rule 8). That editor takes no pictures: its
+    host calls `setComposerPicturesAllowed(false)`, after which a pasted picture is dropped (inside
+    pasted markup, or on its own, which gives way to the clipboard's text) and the bundle's picture
+    seams (`insertComposerImage`, `addComposerInlineImage`, `insertSignatureImage`) do nothing.
+    Pictures are allowed until a host says otherwise.
 11. **The quote seed's `initial_text` is text, never markup.** `setComposerQuote` accepts an optional
     `initial_text` that pre-fills the lead paragraph above the quote (the showcase/screenshot mode is
     its only caller; see `docs/debugging.md`). The editor assigns it via `textContent`, so it is never
