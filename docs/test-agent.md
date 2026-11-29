@@ -75,6 +75,7 @@ Every element is described the same way (`query`, `wait`, `read`):
 | `showing` | yes | Drawn on screen now. |
 | `enabled` | yes | A person could act on it. |
 | `focused`, `active`, `selected`, `expanded`, `readOnly` | when they apply | Its state. |
+| `level` | on Windows, in a nested list | Its depth there, from 1, as a screen reader says it. |
 
 ## Filters
 

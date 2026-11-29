@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -198,6 +199,7 @@ internal static partial class ControlComponents
         Action<int> pick, QuietHold? quiet)
     {
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var nested = entries.Any(entry => entry.Indent > 0);
         for (var at = 0; at < entries.Count; at++)
         {
             var entry = entries[at];
@@ -210,11 +212,12 @@ internal static partial class ControlComponents
                 continue;
             }
             var position = at;
-            var item = new MenuFlyoutItem
+            var item = new MenuFlyoutItem { Text = entry.Label };
+            if (nested)
             {
-                Text = entry.Label,
-                Padding = new Thickness(11 + (16 * entry.Indent), 8, 11, 9),
-            };
+                Indent(item, entry.Indent);
+                AutomationProperties.SetLevel(item, entry.Indent + 1);
+            }
             AutomationProperties.SetAutomationId(item, $"{automationId}_Pick_{position}");
             item.Click += (_, _) => Press(control, () => pick(position));
             menu.Items.Add(item);
@@ -230,6 +233,36 @@ internal static partial class ControlComponents
         AutomationProperties.SetName(button, $"{name}, {shown}");
         AutomationProperties.SetAutomationId(button, automationId);
         return button;
+    }
+
+    /// <summary>How far one level of a nested list steps in, as a TreeView's does.</summary>
+    private const double IndentStep = 16;
+
+    /// <summary>Steps <paramref name="item"/>'s text in by <paramref name="depth"/> levels, the
+    /// highlight still spanning the row. On the text, since the item's own padding is replaced by
+    /// its template whenever the menu opens by mouse.</summary>
+    private static void Indent(MenuFlyoutItem item, int depth)
+    {
+        if (depth == 0)
+        {
+            return;
+        }
+        item.Loaded += (_, _) =>
+        {
+            var pending = new Stack<DependencyObject>([item]);
+            while (pending.TryPop(out var node))
+            {
+                if (node is TextBlock { Name: "TextBlock" } text)
+                {
+                    text.Margin = new Thickness(IndentStep * depth, 0, 0, 0);
+                    return;
+                }
+                for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                {
+                    pending.Push(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i));
+                }
+            }
+        };
     }
 
     /// <summary>

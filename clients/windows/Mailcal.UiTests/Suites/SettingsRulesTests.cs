@@ -197,4 +197,31 @@ public abstract class RulesCases(HarnessApp harness)
         Assert.True(App.Eventually(() => app.Agent.Focused()?.Id == "RulesNew", TimeSpan.FromSeconds(5)),
             $"New rule takes the focus; it is on #{app.Agent.Focused()?.Id}");
     });
+
+    [HarnessFact]
+    public void TheFolderPickerSaysHowDeepEachFolderSits() => Case(nameof(TheFolderPickerSaysHowDeepEachFolderSits), (app, rules, dialog) =>
+    {
+        rules.Press(dialog, "RulesNew");
+        Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(30)));
+        rules.Pick(dialog, "RuleAction_0_Kind", Catalog.English("rules_action_move_to_folder"));
+        var picker = app.Agent.Wait(new Filter { Id = "RuleAction_0_Folder", Under = dialog }, TimeSpan.FromSeconds(30))
+            ?? throw new InvalidOperationException("Move to folder draws no folder picker");
+        app.Agent.ScrollIntoView(picker);
+        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
+        app.Agent.Expand(picker);
+        // The harness's Projects/Clients/Acme, each a level deeper than the one it sits in, as the
+        // folder pane draws them; the picker's indent is drawn with the same depth.
+        int? Level(string folder) =>
+            app.Agent.Read(app.Agent.Wait(new Filter { Name = folder, Type = "MenuItem" }, TimeSpan.FromSeconds(5))
+                ?? throw new InvalidOperationException($"the folder picker offers no '{folder}'")).Level;
+        try
+        {
+            Assert.Equal(new int?[] { 1, 2, 3 }, new[] { Level("Projects"), Level("Clients"), Level("Acme") });
+        }
+        finally
+        {
+            // An open list keeps the page from being drawn again, so the case's cleanup would wait.
+            app.Agent.Collapse(picker);
+        }
+    });
 }
