@@ -2,10 +2,9 @@
 //! ManageSieve: dave's reply is set through the page, from a day and a time to a day and a time,
 //! read back from a second app, raises the notice, which is closed; a change made from the second
 //! app first is answered as the reply having changed elsewhere, and the next Save replaces it;
-//! Turn off switches it off (`docs/automatic-replies.md`). Over JMAP the message is written as
-//! HTML. The engine writes no HTML over ManageSieve yet, so there the message is set as text over
-//! JMAP first, left untouched (and so written back as read), and the race is run on the subject.
-//! Dave's reply and Sieve scripts are left as they were found, however the run ends (`restore`).
+//! Turn off switches it off (`docs/automatic-replies.md`). The message is written as HTML, with
+//! its text beside it on both transports. Dave's reply and Sieve scripts are left as they were
+//! found, however the run ends (`restore`).
 //!
 //! Both halves, and the mail-rules suite, write dave's Sieve scripts, so they run one at a time.
 //! Skips unless `STALWART_HTTP_ADDR` is set, which the copy of what was found is taken over; the
@@ -131,42 +130,30 @@ impl Drop for Restore {
     }
 }
 
-/// Writes `words` to the message as HTML where the transport holds it, else to the
-/// subject: the part a racing change is made in.
-fn write_words(app: &MailcalApp, html: bool, words: &str) {
-    let change = if html {
-        AutomaticReplyChange::SetMessage {
-            html: format!("<p>{words}</p>"),
-        }
-    } else {
-        AutomaticReplyChange::SetSubject {
-            subject: words.to_owned(),
-        }
-    };
-    replies(app, AutomaticRepliesIntent::Change { change });
+/// Writes `words` to the message, as the editor sends it.
+fn write_words(app: &MailcalApp, words: &str) {
+    let html = format!("<p>{words}</p>");
+    replies(
+        app,
+        AutomaticRepliesIntent::Change {
+            change: AutomaticReplyChange::SetMessage { html },
+        },
+    );
 }
 
-/// The words `write_words` wrote, as the form shows them.
-fn words(form: &AutomaticReplyForm, html: bool) -> Option<String> {
-    if !html {
-        return form.subject.as_ref().map(|subject| subject.text.clone());
-    }
-    match &form.message.body {
-        AutomaticReplyBody::Html { html } => Some(html.clone()),
-        AutomaticReplyBody::Text { .. } => None,
-    }
+/// Whether the form's message holds `words`.
+fn holds(form: &AutomaticReplyForm, words: &str) -> bool {
+    matches!(&form.message.body, AutomaticReplyBody::Html { html } if html.contains(words))
 }
 
 /// Sets, reads back, closes the notice of, races and turns off dave's reply on `account`, with
-/// `other` the same account in a second app. `html` is whether the engine writes the transport's
-/// message as HTML.
+/// `other` the same account in a second app.
 fn the_reply_is_set_read_back_and_turned_off(
     app: &Arc<MailcalApp>,
     other: &Arc<MailcalApp>,
     account: &str,
     transport: &str,
     http: &str,
-    html: bool,
 ) {
     let run = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -174,9 +161,6 @@ fn the_reply_is_set_read_back_and_turned_off(
         .as_nanos();
     let marker = format!("replies-live-{transport}-{run}");
     let _restore = Restore(restore::take(http).expect("a copy of dave's reply and scripts"));
-    if !html {
-        restore::put_text(http, &format!("{marker} away")).expect("a text reply set over JMAP");
-    }
     let found = open(app, account);
     let (first, last) = days();
 
@@ -190,29 +174,22 @@ fn the_reply_is_set_read_back_and_turned_off(
     change(app, AutomaticReplyChange::SetDate { bound, date });
     let time = "12:30".to_owned();
     change(app, AutomaticReplyChange::SetTime { bound, time });
-    if found.subject.is_some() && html {
+    if found.subject.is_some() {
         let subject = format!("{marker} subject");
         change(app, AutomaticReplyChange::SetSubject { subject });
     }
-    if html {
-        let html = format!("<p>{marker} <b>away</b></p>");
-        change(app, AutomaticReplyChange::SetMessage { html });
-    }
+    let html = format!("<p>{marker} <b>away</b></p>");
+    change(app, AutomaticReplyChange::SetMessage { html });
     assert!(matches!(save(app), AutomaticReplyResult::Saved { .. }));
 
     // Read back from another app.
     let theirs = open(other, account);
     assert!(theirs.enabled);
-    let message = if html {
-        AutomaticReplyBody::Html {
-            html: format!("<p>{marker} <b>away</b></p>"),
-        }
-    } else {
-        AutomaticReplyBody::Text {
-            text: format!("{marker} away"),
-        }
+    let message = AutomaticReplyBody::Html {
+        html: format!("<p>{marker} <b>away</b></p>"),
     };
-    assert_eq!(theirs.message.body, message);
+    assert_eq!(theirs.message.body, message, "read back as HTML");
+    assert_eq!(theirs.message.preview, format!("{marker} away"));
     let start = theirs.start.expect("a start");
     assert_eq!(
         (start.date, start.time.as_deref()),
@@ -242,13 +219,11 @@ fn the_reply_is_set_read_back_and_turned_off(
     );
 
     // Changed from the other app first: nothing is written here, and the next Save replaces it.
-    write_words(other, html, &format!("{marker} theirs"));
+    write_words(other, &format!("{marker} theirs"));
     assert!(matches!(save(other), AutomaticReplyResult::Saved { .. }));
-    write_words(app, html, &format!("{marker} mine"));
+    write_words(app, &format!("{marker} mine"));
     assert_eq!(save(app), AutomaticReplyResult::ChangedElsewhere);
-    let mine = |form: &AutomaticReplyForm| {
-        words(form, html).is_some_and(|words| words.contains(&format!("{marker} mine")))
-    };
+    let mine = |form: &AutomaticReplyForm| holds(form, &format!("{marker} mine"));
     assert!(mine(&read(app, account)), "what was typed stays");
     assert!(matches!(save(app), AutomaticReplyResult::Saved { .. }));
     assert!(mine(&open(other, account)), "and replaced theirs");
@@ -290,7 +265,7 @@ fn automatic_replies_over_jmap() {
     let (_dir, app) = app("replies-jmap", RecordingStore::default());
     let account = app.add_account(config()).expect("dave connects").id;
     other.add_account(config()).expect("dave connects again");
-    the_reply_is_set_read_back_and_turned_off(&app, &other, &account, "jmap", &http, true);
+    the_reply_is_set_read_back_and_turned_off(&app, &other, &account, "jmap", &http);
 }
 
 #[test]
@@ -319,5 +294,5 @@ fn automatic_replies_over_managesieve() {
     let (_dir, app) = app("replies-imap", RecordingStore::default());
     let account = app.add_account(config.clone()).expect("dave connects").id;
     other.add_account(config).expect("dave connects again");
-    the_reply_is_set_read_back_and_turned_off(&app, &other, &account, "managesieve", &http, false);
+    the_reply_is_set_read_back_and_turned_off(&app, &other, &account, "managesieve", &http);
 }
