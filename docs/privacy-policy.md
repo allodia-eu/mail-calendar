@@ -92,8 +92,13 @@ option is ticked, and an address you type goes to Microsoft alone, to check that
 Nothing about them reaches Allodia, even with an Allodia account, and switching one off removes it
 from your device.
 
-**Your sender name** is also saved to the account's own settings where the provider allows it: the
-only setting the app changes at your provider, and the app reads no other.
+**Settings at your provider.** The app reads and changes three of an account's own settings
+there: your sender name, where the provider allows it; your mail rules (Settings → Rules), which
+sort incoming mail at the provider; and your automatic replies (Settings → Automatic replies). Your
+rules are read when you open them; your automatic replies also when the app starts or comes back to
+the screen, so it can tell you while they are being sent. Neither is kept on your device: only
+whether you closed that notice is, as a fingerprint that holds none of the reply's words. The app
+reads no other setting.
 
 **What you start yourself** goes to parties you choose, never via Allodia:
 

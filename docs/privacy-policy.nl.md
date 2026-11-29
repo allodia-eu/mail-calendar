@@ -99,9 +99,13 @@ zolang die optie is aangevinkt, en een adres dat je typt gaat alleen naar Micros
 controleren dat je het kunt openen. Er gaat niets over naar Allodia, ook niet met een
 Allodia-account, en zet je er een uit, dan verdwijnt hij van je apparaat.
 
-**Je afzendernaam** wordt ook in de instellingen van het account zelf opgeslagen, waar de provider
-dat toestaat: de enige instelling die de app bij je provider wijzigt, en de app leest er geen
-andere.
+**Instellingen bij je provider.** De app leest en wijzigt daar drie instellingen van een account:
+je afzendernaam, waar de provider dat toestaat; je e-mailregels (Instellingen → Regels), die
+binnenkomende mail bij de provider sorteren; en je automatische antwoorden (Instellingen →
+Automatische antwoorden). Je regels worden gelezen als je ze opent; je automatische antwoorden ook
+als de app start of weer in beeld komt, zodat de app kan melden dat ze worden verstuurd. Geen van
+beide wordt op je apparaat bewaard: alleen of je die melding hebt gesloten, als een vingerafdruk
+waarin geen woord van het antwoord staat. Andere instellingen leest de app niet.
 
 **Wat je zelf start**, gaat naar partijen die jij kiest, nooit via Allodia:
 
