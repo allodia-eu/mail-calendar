@@ -25,10 +25,7 @@ pub(super) fn offer(offer: RulesOffer) -> Option<&'static str> {
 
 /// An account as the picker lists it: its address, and what it offers where that is not rules.
 pub(super) fn account(account: &RulesAccount) -> String {
-    match offer(account.offer) {
-        Some(said) => format!("{}{BETWEEN}{said}", account.email),
-        None => account.email.clone(),
-    }
+    super::super::per_account::account_label(&account.email, offer(account.offer))
 }
 
 pub(super) fn failure(failure: RulesFailure) -> &'static str {

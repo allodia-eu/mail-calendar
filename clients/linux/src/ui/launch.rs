@@ -116,6 +116,9 @@ impl WindowWidgets {
                     // Takes the window's content, so the launch page goes with it.
                     let shell = AppWidgets::new(self.root.clone(), self.input.clone());
                     announce_on_screen(&self.root);
+                    if let Some(app) = &model.app {
+                        super::foreground::follow(&self.root, app);
+                    }
                     shell
                 });
                 shell.render(model);

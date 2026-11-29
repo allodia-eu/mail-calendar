@@ -16,6 +16,7 @@ mod account_notices;
 mod account_page;
 pub(super) mod account_rows;
 mod ai_endpoint;
+pub(super) mod automatic_replies;
 pub(super) mod sign_in_section;
 pub(super) use account_rows::{link_labels, link_title, suggested_name, use_name};
 mod account_reply_fallback;
@@ -37,6 +38,7 @@ mod give_way;
 mod mcp;
 pub(super) mod notice;
 mod pages;
+mod per_account;
 pub(super) mod redraw;
 pub(super) mod rules;
 pub(super) mod sender_name;
@@ -59,6 +61,9 @@ mod writing_style_reveal_pages;
 mod writing_style_stages;
 pub(super) mod writing_style_words;
 
+#[cfg(test)]
+use category::CATEGORIES;
+use category::visible_categories;
 pub(super) use give_way::PaneComposer;
 use state::Redraw;
 pub(super) use state::SettingsState;
@@ -77,6 +82,7 @@ pub(crate) enum Category {
     Signatures,
     WritingStyle,
     Rules,
+    AutomaticReplies,
     Notifications,
     Privacy,
     Accounts,
@@ -95,42 +101,6 @@ pub(super) struct RenderState<'a> {
     pub(super) separate: Option<&'a super::separate_sign_in::SeparateForm>,
     pub(super) notice: Option<&'a notice::Raised>,
     pub(super) redraw: Redraw,
-}
-
-/// Every category, in order. What a given build **shows** is [`visible_categories`].
-const CATEGORIES: [Category; 15] = [
-    Category::Allodia,
-    Category::General,
-    Category::Calendar,
-    Category::Videoconferencing,
-    Category::Reading,
-    Category::Composing,
-    Category::Signatures,
-    Category::WritingStyle,
-    Category::Rules,
-    Category::Notifications,
-    Category::Privacy,
-    Category::Accounts,
-    Category::Advanced,
-    Category::Diagnostics,
-    Category::About,
-];
-
-/// The categories this build shows, and this core offers.
-///
-/// [`Category::Allodia`] is absent when the build carries no registration, and the whole category
-/// goes rather than its contents: a sidebar row that opens an empty page reads as a broken page
-/// rather than as a build without a route, and that is what every build from source would see.
-/// [`Category::WritingStyle`] is absent while the core offers no page for it (`docs/ai.md` rule 4).
-fn visible_categories(writing_style: bool) -> Vec<Category> {
-    CATEGORIES
-        .into_iter()
-        .filter(|category| match category {
-            Category::Allodia => mailcal_bindings::allodia_sign_in_available(),
-            Category::WritingStyle => writing_style,
-            _ => true,
-        })
-        .collect()
 }
 
 #[derive(Clone)]
@@ -155,6 +125,7 @@ struct PageContext {
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
     rules: rules::Shown,
+    automatic_replies: automatic_replies::Shown,
     /// The sidebar's rows, so a page can send the person to another category.
     sidebar: category::Sidebar,
 }
@@ -190,6 +161,7 @@ pub(super) struct SettingsWindow {
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
     rules: rules::Shown,
+    automatic_replies: automatic_replies::Shown,
 }
 
 impl SettingsWindow {
@@ -313,6 +285,7 @@ impl SettingsWindow {
             ai_endpoint: self.ai_endpoint.clone(),
             writing_style: self.writing_style.clone(),
             rules: self.rules.clone(),
+            automatic_replies: self.automatic_replies.clone(),
             sidebar: category::Sidebar::default(),
         };
         // Read before the pages are built, which draw the account's page from it: a change
@@ -341,6 +314,7 @@ impl SettingsWindow {
         self.ai_endpoint.clear();
         self.writing_style.clear();
         self.rules.clear();
+        self.automatic_replies.clear();
         let (content, pages) = window_content(state.category, &ctx);
         navigation.add_named(&content, Some("settings"));
         navigation.set_visible_child_name("settings");
@@ -477,6 +451,7 @@ fn page(category: Category, ctx: &PageContext) -> gtk::ScrolledWindow {
         Category::Signatures => signatures::signatures(ctx),
         Category::WritingStyle => writing_style::writing_style(ctx),
         Category::Rules => rules::rules(ctx),
+        Category::AutomaticReplies => automatic_replies::page(ctx),
         Category::Notifications => pages::notifications(ctx),
         Category::Privacy => pages::privacy(ctx),
         Category::Accounts => accounts::accounts(ctx),

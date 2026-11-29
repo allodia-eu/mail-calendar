@@ -164,6 +164,8 @@ icons! {
     RULE_WHEN = "edit-find-symbolic";
     RULE_EXCEPT = "action-unavailable-symbolic";
     RULE_THEN = "go-jump-symbolic";
+    /// The reply the server sends for the person: Reply's own arrow.
+    SETTINGS_AUTOMATIC_REPLIES = REPLY;
     SETTINGS_NOTIFICATIONS = "mailcal-bell-symbolic";
     SETTINGS_PRIVACY = "channel-secure-symbolic";
     SETTINGS_ACCOUNTS = INBOX;

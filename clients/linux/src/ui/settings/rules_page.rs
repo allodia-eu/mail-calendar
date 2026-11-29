@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use mailcal_bindings::{
-    ControlState, RuleRow, RulesIntent, RulesListState, RulesOutcome, RulesPage, RulesRemedy,
+    RuleRow, RulesIntent, RulesListState, RulesOutcome, RulesPage, RulesRemedy,
 };
 
 use super::words;
@@ -15,7 +15,10 @@ use crate::{
     ui::{
         controls, icons,
         mailbox::plain_text_row,
-        settings::{group, group_titled},
+        settings::{
+            group,
+            per_account::{self, note},
+        },
     },
 };
 
@@ -51,59 +54,33 @@ pub(super) fn runs(page: &RulesPage) -> bool {
 /// The picker, when any account is used for mail: every account with what it offers, and
 /// Refresh beside it.
 pub(super) fn picker(part: &gtk::Box, page: &RulesPage, actions: &Actions) {
-    if page.accounts.is_empty() {
-        return;
-    }
-    let group = adw::PreferencesGroup::new();
-    let labels = page.accounts.iter().map(words::account).collect::<Vec<_>>();
-    let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let selected = page
+    let accounts = page
         .accounts
         .iter()
-        .position(|account| Some(&account.account_id) == page.selected.as_ref())
-        .and_then(|index| u32::try_from(index).ok())
-        .unwrap_or_default();
-    let ids = page
-        .accounts
-        .iter()
-        .map(|account| account.account_id.clone())
-        .collect::<Vec<_>>();
-    let send = actions.send.clone();
-    let row = controls::combo_row(
-        l10n::rules_account(),
-        &labels,
-        selected,
-        page.picker,
-        move |index| {
-            if let Some(account) = ids.get(index as usize) {
-                send(RulesIntent::SelectAccount {
-                    account: account.clone(),
-                });
-            }
+        .map(|account| (account.account_id.clone(), words::account(account)))
+        .collect();
+    let (select, refresh) = (actions.send.clone(), actions.send.clone());
+    per_account::picker(
+        part,
+        per_account::Picker {
+            name: "rules",
+            title: l10n::rules_account(),
+            accounts,
+            selected: page.selected.as_deref(),
+            control: page.picker,
+            refresh_label: l10n::rules_refresh(),
+            refresh: page.refresh,
         },
+        move |account| select(RulesIntent::SelectAccount { account }),
+        move || refresh(RulesIntent::Refresh),
     );
-    row.set_widget_name("rules-account");
-    // Refresh reads the account picked here again, so it sits on its row, drawn as the record
-    // says whatever the account's state.
-    let send = actions.send.clone();
-    let refresh = controls::button(l10n::rules_refresh(), page.refresh, false, move || {
-        send(RulesIntent::Refresh);
-    });
-    refresh.set_widget_name("rules-refresh");
-    row.add_suffix(&refresh);
-    group.add(&row);
-    part.append(&group);
 }
 
 /// What the last change came to, a line each, where it lasts; drawn as an error where it did not
 /// go as asked. A transient outcome is a toast instead, and takes no line.
 pub(super) fn outcome(part: &gtk::Box, outcome: Option<&RulesOutcome>) {
     if let Some(outcome) = outcome.filter(|outcome| !outcome.transient) {
-        let label = wrapped(&words::outcome(outcome).join("\n"));
-        if words::is_failure(outcome) {
-            label.add_css_class("error");
-        }
-        part.append(&label);
+        per_account::outcome_line(part, &words::outcome(outcome), words::is_failure(outcome));
     }
 }
 
@@ -111,12 +88,7 @@ pub(super) fn outcome(part: &gtk::Box, outcome: Option<&RulesOutcome>) {
 pub(super) fn list(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: &Actions) {
     match page.state {
         RulesListState::NoAccounts => part.append(&note(l10n::rules_no_accounts())),
-        RulesListState::Loading => {
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            line.append(&adw::Spinner::new());
-            line.append(&wrapped(l10n::rules_loading()));
-            part.append(&line);
-        }
+        RulesListState::Loading => part.append(&per_account::loading(l10n::rules_loading())),
         RulesListState::NotConnected => part.append(&note(l10n::rules_not_connected())),
         RulesListState::NotOffered => part.append(&note(l10n::rules_not_offered())),
         RulesListState::Failed { failure } => {
@@ -132,37 +104,20 @@ pub(super) fn list(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: 
             if page.remedy == Some(RulesRemedy::SignInAgain)
                 && let Some(account) = page.selected.clone()
             {
-                part.append(&sign_in_again(account, actions));
+                part.append(&per_account::sign_in_again(
+                    "rules",
+                    (
+                        l10n::rules_sign_in_again(),
+                        l10n::rules_sign_in_again_hint(),
+                    ),
+                    account,
+                    actions.sign_in.clone(),
+                    (actions.waiting)(),
+                ));
             }
         }
         RulesListState::Listed => listed(part, page, keys, actions),
     }
-}
-
-/// Signing the account in again, where its grant lacks the permission its rules need: the
-/// account page's own sign-in, and the line saying where it waits.
-fn sign_in_again(account: String, actions: &Actions) -> adw::PreferencesGroup {
-    let remedy = group_titled(l10n::rules_sign_in_again());
-    remedy.set_description(Some(
-        gtk::glib::markup_escape_text(l10n::rules_sign_in_again_hint()).as_str(),
-    ));
-    let sign_in = actions.sign_in.clone();
-    // The sign-in replaces one still out, so a press is never refused; where it waits is the
-    // row beneath, which the core's record draws.
-    let free = ControlState {
-        enabled: true,
-        running: false,
-    };
-    let button = controls::button(l10n::rules_sign_in_again(), free, false, move || {
-        sign_in(account.clone());
-    });
-    button.add_css_class("suggested-action");
-    button.set_widget_name("rules-sign-in-again");
-    remedy.set_header_suffix(Some(&button));
-    if let Some(waiting) = (actions.waiting)() {
-        remedy.add(&waiting);
-    }
-    remedy
 }
 
 /// The selected account's rules, in the server's order, with New rule.
@@ -271,19 +226,6 @@ fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
         row.add_suffix(&button);
     }
     row
-}
-
-fn note(text: &str) -> gtk::Label {
-    let label = wrapped(text);
-    label.add_css_class("dim-label");
-    label
-}
-
-fn wrapped(text: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
-    label.set_wrap(true);
-    label.set_xalign(0.0);
-    label
 }
 
 /// A row whose title is text somebody else may have written, a rule's name or an address, so it
