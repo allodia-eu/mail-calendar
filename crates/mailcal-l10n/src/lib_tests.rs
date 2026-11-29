@@ -306,6 +306,24 @@ fn kotlin_emits_positional_args_and_accessor() {
 }
 
 #[test]
+fn kotlin_backticks_a_placeholder_that_is_a_keyword() {
+    let mut raw = raw();
+    for map in raw.maps.values_mut() {
+        map.insert("title".to_string(), "{when} → {then}".to_string());
+    }
+    let files = emit_kotlin::render(&Catalog::from_raw(&raw), "eu.allodia.mailcal");
+    let kt = &files
+        .iter()
+        .find(|(p, _)| p.ends_with("L10n.kt"))
+        .unwrap()
+        .1;
+    assert!(kt.contains(
+        "fun title(ctx: Context, `when`: String, then: String): String = \
+         ctx.getString(R.string.title, `when`, then)"
+    ));
+}
+
+#[test]
 fn winui_emits_resw_and_accessor() {
     let files = emit_winui::render(
         &Catalog::from_raw(&raw()),
