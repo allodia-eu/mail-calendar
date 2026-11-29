@@ -23,9 +23,9 @@ final class ComposerPasteTests: XCTestCase {
             "public.html": Data(Self.wordList.utf8),
             "public.utf8-plain-text": "Apples\nPears",
         ]])
-        let body = try ShowcaseApp.composerBody(app)
-        body.tap()
-        choose("Paste", in: app.input, at: body)
+        try ShowcaseApp.composerBody(app).tap()
+        let onCaret = try caret(in: web)
+        choose("Paste", in: app.input, at: onCaret)
 
         let apples = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Apples"))
         XCTAssertTrue(apples.firstMatch.waitForExistence(timeout: 5), "nothing was pasted")
@@ -35,6 +35,20 @@ final class ComposerPasteTests: XCTestCase {
             web.staticTexts.matching(typedBullet).count, 0,
             "Word's bullet arrived as text, so the list did not:\n\(web.debugDescription)"
         )
+    }
+
+    /// The caret of a new message, on the empty first line just above the signature.
+    ///
+    /// WebKit raises the edit menu for a tap on the caret only. The point `composerBody` taps lies
+    /// in the page's space above that line: it places the caret, and tapping it again raises
+    /// nothing.
+    private func caret(in web: XCUIElement) throws -> XCUICoordinate {
+        let line = web.staticTexts["Eva Jansen"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "the new message has no signature")
+        let signature = line.frame
+        return web.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: signature.minX + 2 - web.frame.minX,
+                                 dy: signature.minY - 12 - web.frame.minY))
     }
 
     /// Taps an item of the edit menu, raising the menu at `point` until it shows.

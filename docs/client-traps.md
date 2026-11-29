@@ -156,6 +156,14 @@ that same file.
   (Continue then opens no sign-in), and holding the session until then changes nothing. An idle account page beside that prompt is not a sign-in still
   running: the log line `account sign-in: the sign-in no longer waits on the browser` says the
   session closed.
+- **On iOS, WebKit raises the edit menu for a tap on the caret only.** In the composer a second tap
+  anywhere else, even in the page's space above the first line where the first tap placed the
+  caret, raises nothing, so a UI test never sees Paste and reads like a pasteboard that did not
+  reach the app. It does reach it, on a headless simulator too: the keyboard's bar offers "Paste
+  from" the runner. Tap the caret itself (`ComposerPasteTests` measures it off the line below).
+- **Closing a menu that AppKit opened ends a `swift test` run, with exit status 0.** The tests after
+  it are never reported, so the run reads as green. A MailcalKit test about a menu draws and
+  announces one itself (`TestAgentMacTests`); a real menu is checked against the running app.
 
 ## Windows
 

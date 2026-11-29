@@ -11,7 +11,32 @@ import AppKit
 
 @MainActor
 enum AgentPlatform {
-    static func prepare() {}
+    /// The menus open now, the one opened last at the end (`chooseItem`).
+    static var openMenus: [NSMenu] = []
+
+    private static let menuWatcher = MenuWatcher()
+
+    static func prepare() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            menuWatcher, selector: #selector(MenuWatcher.began),
+            name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(
+            menuWatcher, selector: #selector(MenuWatcher.ended),
+            name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+
+    /// Keeps `openMenus`, from the notifications AppKit posts on the main thread.
+    @MainActor
+    private final class MenuWatcher: NSObject {
+        @objc func began(_ note: Notification) {
+            if let menu = note.object as? NSMenu { openMenus.append(menu) }
+        }
+
+        @objc func ended(_ note: Notification) {
+            openMenus.removeAll { $0 === note.object as? NSMenu }
+        }
+    }
 
     /// Every window on screen, the key window first.
     static func windows() -> [NSObject] {
@@ -95,9 +120,11 @@ enum AgentPlatform {
                 children += host.accessibilityChildren() ?? []
             }
         }
+        // A window answers its sheet as a child, and the sheet is a window of its own in
+        // `windows()`: kept here, everything in it would be found twice.
         var seen = Set<ObjectIdentifier>()
         return NSAccessibility.unignoredChildren(from: children).compactMap { $0 as? NSObject }
-            .filter { seen.insert(ObjectIdentifier($0)).inserted }
+            .filter { !($0 is NSWindow) && seen.insert(ObjectIdentifier($0)).inserted }
     }
 
     /// Read as the server's accessor reads them: the element's own `accessibilityChildren` first,
@@ -176,19 +203,19 @@ enum AgentPlatform {
         return flag(object, NSAccessibility.Attribute.enabled.rawValue) ?? true
     }
 
-    /// The window an element is drawn in.
+    /// The window an element is drawn in: the window of the view it lies in.
+    ///
+    /// Not `AXWindow` while a view can be reached: inside a sheet, SwiftUI's elements answer it
+    /// with the window the sheet is attached to, and an open menu's items answer none.
     static func window(of object: NSObject) -> NSWindow? {
         var current: NSObject? = object
         for _ in 0..<128 {
-            guard let here = current else { return nil }
+            guard let here = current else { break }
             if let window = here as? NSWindow { return window }
-            if let view = here as? NSView { return view.window }
-            if let window = attribute(here, NSAccessibility.Attribute.window.rawValue) as? NSWindow {
-                return window
-            }
+            if let view = here as? NSView ?? (here as? NSCell)?.controlView { return view.window }
             current = attribute(here, NSAccessibility.Attribute.parent.rawValue) as? NSObject
         }
-        return nil
+        return attribute(object, NSAccessibility.Attribute.window.rawValue) as? NSWindow
     }
 
     static func isAttached(_ object: NSObject) -> Bool {
