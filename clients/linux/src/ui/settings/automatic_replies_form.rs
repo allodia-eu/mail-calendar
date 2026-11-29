@@ -348,6 +348,7 @@ fn shape(form: &AutomaticReplyForm) -> AutomaticReplyForm {
         body: mailcal_bindings::AutomaticReplyBody::Text {
             text: String::new(),
         },
+        preview: String::new(),
         seed: 0,
         control: ControlState {
             enabled: false,

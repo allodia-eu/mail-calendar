@@ -124,6 +124,7 @@ fn full_form() -> AutomaticReplyForm {
             body: AutomaticReplyBody::Html {
                 html: "<p>Back in January.</p>".to_owned(),
             },
+            preview: "Back in January.".to_owned(),
             seed: 1,
             control: FREE,
         },

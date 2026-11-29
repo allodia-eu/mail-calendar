@@ -37,8 +37,9 @@ use crate::{
 };
 
 /// Whether a picture may go into the message, by the signature editor's button and paste and under
-/// its rule. The one place the choice is made: an automatic reply carries none, and the core drops
-/// any that reaches it (`docs/automatic-replies.md` rule 8).
+/// its rule. The one place the choice is made: an automatic reply carries none. The bundle is told
+/// (`setComposerPicturesAllowed`), so it drops a picture in pasted markup, and the host swallows a
+/// paste of pixels or files and offers no picker.
 const PICTURES: bool = false;
 /// The editor's height inside the page: room for its toolbar and a few paragraphs, past which it
 /// scrolls on its own.
@@ -193,7 +194,10 @@ impl Message {
             let labels = editor_labels();
             let scheme = crate::ui::composer_scheme::current_script();
             let announce = crate::ui::composer_host::announce_script();
-            let script = format!("window.setComposerLabels({labels});{scheme}{announce}");
+            let script = format!(
+                "window.setComposerLabels({labels});\
+                 window.setComposerPicturesAllowed({PICTURES});{scheme}{announce}"
+            );
             view.evaluate_javascript(&script, None, None, None::<&gio::Cancellable>, |_| {});
             message.ready.set(true);
             message.load();
