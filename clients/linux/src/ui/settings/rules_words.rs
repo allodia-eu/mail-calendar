@@ -293,6 +293,14 @@ pub(super) fn outcome(outcome: &RulesOutcome) -> Vec<String> {
     }
 }
 
+/// The question asked before a rule is deleted: by its name where it has one.
+pub(super) fn delete_title(name: Option<&str>) -> String {
+    name.map_or_else(
+        || l10n::rules_delete_title().to_owned(),
+        l10n::rules_delete_title_named,
+    )
+}
+
 /// The accessible name of the button that removes the row or field at `index` of `part`, counted
 /// from 1.
 pub(super) fn remove(part: Removes, index: usize) -> String {

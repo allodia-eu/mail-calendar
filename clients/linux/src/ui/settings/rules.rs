@@ -336,11 +336,11 @@ impl View {
         let (app, input) = (self.ctx.app.clone(), self.ctx.sender.clone());
         page::Actions {
             send,
-            delete: Rc::new(move |rule| {
+            delete: Rc::new(move |rule, name| {
                 let send = asked.clone();
                 controls::confirm(
                     &parent,
-                    l10n::rules_delete_title(),
+                    &words::delete_title(name.as_deref()),
                     l10n::rules_delete_message(),
                     l10n::rules_delete_confirm(),
                     move |confirmed| {

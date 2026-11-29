@@ -22,8 +22,8 @@ use crate::{
 /// What the page's controls ask for.
 pub(super) struct Actions {
     pub(super) send: Rc<dyn Fn(RulesIntent)>,
-    /// A deletion, which is asked first.
-    pub(super) delete: Rc<dyn Fn(String)>,
+    /// A deletion of the rule with this id and name, which is asked first.
+    pub(super) delete: Rc<dyn Fn(String, Option<String>)>,
     /// Signs the selected account in again, as its page does.
     pub(super) sign_in: Rc<dyn Fn(String)>,
     /// Where the browser sign-in waits, with its Cancel, while it waits for the selected account.
@@ -251,9 +251,10 @@ fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
     }
     if let Some(delete) = rule.delete {
         let (ask, id) = (actions.delete.clone(), rule.id.clone());
+        let named = rule.name.clone().filter(|name| !name.is_empty());
         let button =
             controls::icon_button(icons::REMOVE, l10n::rules_delete(), delete, move || {
-                ask(id.clone());
+                ask(id.clone(), named.clone());
             });
         button.set_widget_name(&name("delete"));
         row.add_suffix(&button);

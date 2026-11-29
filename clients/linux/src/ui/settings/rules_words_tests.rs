@@ -243,6 +243,15 @@ fn the_picker_says_what_an_account_offers_only_where_it_is_not_rules() {
 }
 
 #[test]
+fn a_rule_is_asked_about_by_its_name_where_it_has_one() {
+    assert_eq!(
+        super::delete_title(Some("News")),
+        l10n::rules_delete_title_named("News")
+    );
+    assert_eq!(super::delete_title(None), l10n::rules_delete_title());
+}
+
+#[test]
 fn a_part_is_counted_from_one() {
     assert_eq!(
         part(RulePart::Condition { index: 0 }),

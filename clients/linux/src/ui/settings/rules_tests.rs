@@ -54,7 +54,11 @@ pub(super) fn actions(asked: &Asked, waiting: Option<&'static str>) -> Actions {
     let (send, delete, sign_in) = (asked.clone(), asked.clone(), asked.clone());
     Actions {
         send: Rc::new(move |intent: RulesIntent| send.borrow_mut().push(format!("{intent:?}"))),
-        delete: Rc::new(move |rule| delete.borrow_mut().push(format!("ask delete {rule}"))),
+        delete: Rc::new(move |rule, name: Option<String>| {
+            delete
+                .borrow_mut()
+                .push(format!("ask delete {rule} {name:?}"));
+        }),
         sign_in: Rc::new(move |account| sign_in.borrow_mut().push(format!("sign in {account}"))),
         waiting: Rc::new(move || {
             waiting.map(|title| {
@@ -329,7 +333,7 @@ fn a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent() {
             format!("{:?}", RulesIntent::Toggle { rule: id() }),
             format!("{:?}", RulesIntent::Edit { rule: id() }),
             format!("{:?}", RulesIntent::MoveDown { rule: id() }),
-            "ask delete listing-r1".to_owned(),
+            "ask delete listing-r1 Some(\"Rule r1\")".to_owned(),
         ],
         "a deletion is asked before it is sent"
     );
