@@ -86,11 +86,12 @@ private fun RulesPageContent(ui: RulesUi) {
     }
     // A lasting outcome is a line, said by the announcer; a transient one a snackbar, which says
     // itself and takes no room on the page.
-    val lasting = page.outcome?.takeIf { !it.transient }
-    RulesOutcomeAnnouncer(lasting, "$RULES_TAG-announcer")
-    RulesSnackbar(page.outcome, "$RULES_TAG-snackbar")
+    val said = page.outcome?.let { RulesWords.said(ctx, it) }
+    val lasting = said?.takeIf { !it.transient }
+    OutcomeAnnouncer(lasting, "$RULES_TAG-announcer")
+    OutcomeSnackbar(said, "$RULES_TAG-snackbar")
     if (page.state == RulesListState.NoAccounts) {
-        RulesNote(L10n.rules_no_accounts(ctx), "$RULES_TAG-no-accounts")
+        SettingsNote(L10n.rules_no_accounts(ctx), "$RULES_TAG-no-accounts")
         return
     }
     ControlDropdown(
@@ -101,7 +102,7 @@ private fun RulesPageContent(ui: RulesUi) {
         tag = "$RULES_TAG-account",
     ) { index -> page.accounts.getOrNull(index)?.let { ui.onIntent(RulesIntent.SelectAccount(it.accountId)) } }
     Spacer(modifier = Modifier.height(8.dp))
-    lasting?.let { RulesOutcomeText(it, "$RULES_TAG-outcome") }
+    lasting?.let { OutcomeText(it, "$RULES_TAG-outcome") }
     when (val state = page.state) {
         RulesListState.NoAccounts -> Unit
         RulesListState.Loading -> Row(
@@ -112,8 +113,8 @@ private fun RulesPageContent(ui: RulesUi) {
             Spacer(modifier = Modifier.width(8.dp))
             Text(L10n.rules_loading(ctx), style = MaterialTheme.typography.bodyMedium)
         }
-        RulesListState.NotConnected -> RulesNote(L10n.rules_not_connected(ctx), "$RULES_TAG-not-connected")
-        RulesListState.NotOffered -> RulesNote(L10n.rules_not_offered(ctx), "$RULES_TAG-not-offered")
+        RulesListState.NotConnected -> SettingsNote(L10n.rules_not_connected(ctx), "$RULES_TAG-not-connected")
+        RulesListState.NotOffered -> SettingsNote(L10n.rules_not_offered(ctx), "$RULES_TAG-not-offered")
         is RulesListState.Failed -> SettingsGroupCard(L10n.rules_read_failed(ctx), RulesWords.failure(ctx, state.failure)) {
             RulesFailedControls(page, ui)
         }
@@ -140,7 +141,7 @@ private fun RulesFailedControls(page: RulesPage, ui: RulesUi) {
     val ctx = LocalContext.current
     val account = page.selected
     if (page.remedy == RulesRemedy.SIGN_IN_AGAIN && account != null) {
-        RulesNote(L10n.rules_sign_in_again_hint(ctx), "$RULES_TAG-sign-in-again-hint")
+        SettingsNote(L10n.rules_sign_in_again_hint(ctx), "$RULES_TAG-sign-in-again-hint")
         // Opens the browser and starts nothing on this page: held with the page, never running.
         ControlButton(
             label = L10n.rules_sign_in_again(ctx),
@@ -162,7 +163,7 @@ private fun RulesFailedControls(page: RulesPage, ui: RulesUi) {
 private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onDelete: (RuleRow) -> Unit) {
     val ctx = LocalContext.current
     focus.retain(page.rules.map { it.key })
-    if (page.inactive) RulesNote(L10n.rules_inactive(ctx), "$RULES_TAG-inactive")
+    if (page.inactive) SettingsNote(L10n.rules_inactive(ctx), "$RULES_TAG-inactive")
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         ControlTextButton(
             label = L10n.rules_refresh(ctx),
@@ -172,7 +173,7 @@ private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onD
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (page.rules.isEmpty()) RulesNote(L10n.rules_empty(ctx), "$RULES_TAG-empty")
+            if (page.rules.isEmpty()) SettingsNote(L10n.rules_empty(ctx), "$RULES_TAG-empty")
             page.rules.forEachIndexed { index, rule ->
                 key(rule.key) {
                     if (index > 0) HorizontalDivider()
@@ -231,7 +232,7 @@ private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onD
                 RulesWords.summary(ctx, summary).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         }
-        if (rule.madeElsewhere) RulesNote(L10n.rules_made_elsewhere(ctx), "$tag-made-elsewhere")
+        if (rule.madeElsewhere) SettingsNote(L10n.rules_made_elsewhere(ctx), "$tag-made-elsewhere")
         if (rule.inError) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp).testTag("$tag-in-error")) {
                 Icon(
@@ -250,7 +251,7 @@ private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onD
                 )
             }
         }
-        if (rule.readOnly) RulesNote(L10n.rules_read_only(ctx), "$tag-read-only")
+        if (rule.readOnly) SettingsNote(L10n.rules_read_only(ctx), "$tag-read-only")
         RuleRowControls(rule, tag, ui, focus, onDelete)
     }
 }
@@ -287,15 +288,4 @@ private fun RuleRowControls(rule: RuleRow, tag: String, ui: RulesUi, focus: Rule
             }
         }
     }
-}
-
-/** A plain line of explanation under or between controls. */
-@Composable
-internal fun RulesNote(text: String, tag: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 4.dp).testTag(tag),
-    )
 }

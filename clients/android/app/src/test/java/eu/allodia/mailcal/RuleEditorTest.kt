@@ -395,7 +395,7 @@ class RuleEditorTest {
 
     @Test
     fun the_field_text_follows_the_record_only_when_it_moved_elsewhere() {
-        val field = RuleFieldText("ab")
+        val field = FieldText("ab")
         assertTrue(field.type(TextFieldValue("axb", TextRange(2))))
         field.follow("ab")
         assertEquals("a record not yet caught up leaves the field alone", TextFieldValue("axb", TextRange(2)), field.value)
