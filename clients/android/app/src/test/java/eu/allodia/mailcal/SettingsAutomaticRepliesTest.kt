@@ -76,6 +76,7 @@ internal fun repliesPage(
     form: AutomaticReplyForm? = replyForm(),
     accounts: List<AutomaticRepliesAccount> = listOf(REPLY_ADA, REPLY_GRACE),
     remedy: AutomaticRepliesRemedy? = null,
+    readFailed: AutomaticRepliesFailure? = null,
     outcome: AutomaticRepliesOutcome? = null,
 ) = AutomaticRepliesPage(
     accounts = accounts,
@@ -84,6 +85,7 @@ internal fun repliesPage(
     state = state,
     form = form.takeIf { state == AutomaticRepliesState.Read },
     refresh = FREE,
+    readFailed = readFailed,
     remedy = remedy,
     outcome = outcome,
 )
@@ -163,6 +165,25 @@ class SettingsAutomaticRepliesTest {
         compose.onNodeWithText(L10n.automatic_replies_failure_unreachable(ctx)).assertExists()
         compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-try-again").performClick()
         assertEquals(listOf<AutomaticRepliesIntent>(AutomaticRepliesIntent.Refresh), sent)
+    }
+
+    @Test
+    fun a_failed_re_read_keeps_the_form_says_why_above_it_and_goes_once_a_read_succeeds() {
+        show(repliesPage(readFailed = AutomaticRepliesFailure.NOT_PERMITTED, remedy = AutomaticRepliesRemedy.SIGN_IN_AGAIN))
+        compose.onNodeWithText(L10n.automatic_replies_read_again_failed(ctx)).assertExists()
+        compose.onNodeWithText(L10n.automatic_replies_failure_not_permitted(ctx)).assertExists()
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-switch").assertExists()
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-message").assertExists()
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-sign-in-again").performClick()
+        assertEquals(listOf(REPLY_ADA.accountId), signedIn)
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-try-again").performClick()
+        assertEquals(listOf<AutomaticRepliesIntent>(AutomaticRepliesIntent.Refresh), sent)
+        // Read again: the line goes, and Refresh is back in its place.
+        page = repliesPage()
+        compose.waitForIdle()
+        compose.onNodeWithText(L10n.automatic_replies_read_again_failed(ctx)).assertDoesNotExist()
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-try-again").assertDoesNotExist()
+        compose.onNodeWithTag("$AUTOMATIC_REPLIES_TAG-refresh").assertExists()
     }
 
     @Test

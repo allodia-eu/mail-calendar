@@ -47,13 +47,14 @@ class AutomaticReplyEditorTest {
     private var form by mutableStateOf(replyForm())
     private var state by mutableStateOf<AutomaticRepliesState>(AutomaticRepliesState.Read)
     private var accounts by mutableStateOf(listOf(REPLY_ADA, REPLY_GRACE))
+    private var readFailed by mutableStateOf<AutomaticRepliesFailure?>(null)
 
     private fun show() {
         compose.setContent {
             Column {
                 AutomaticRepliesCategory(
                     AutomaticRepliesUi(
-                        page = repliesPage(state = state, form = form, accounts = accounts),
+                        page = repliesPage(state = state, form = form, accounts = accounts, readFailed = readFailed),
                         onIntent = { sent += it },
                     ),
                 )
@@ -92,7 +93,8 @@ class AutomaticReplyEditorTest {
 
     private fun editorIsOpen() = runCatching { compose.onNodeWithTag(BODY_EDITOR_CLOSE_TAG).assertExists() }.isSuccess
 
-    private fun message(html: String) = AutomaticRepliesIntent.Change(AutomaticReplyChange.SetMessage(html))
+    private fun message(html: String, seed: ULong = 1u) =
+        AutomaticRepliesIntent.Change(AutomaticReplyChange.SetMessage(html, seed))
 
     @Test
     fun the_preview_row_draws_the_core_s_text_and_the_placeholder_while_it_is_empty() {
@@ -222,6 +224,12 @@ class AutomaticReplyEditorTest {
         state = AutomaticRepliesState.Read
         compose.waitForIdle()
         assertTrue(editorIsOpen())
+        // A re-read that failed with the form kept, as the core now draws it.
+        readFailed = AutomaticRepliesFailure.UNREACHABLE
+        compose.waitForIdle()
+        assertTrue(editorIsOpen())
+        readFailed = null
+        compose.waitForIdle()
         assertSame("the same editor, never built again over the typing", view, dialogEditor().first)
         assertEquals(listOf(message("<p>Back soon.</p>")), sent)
     }

@@ -1,8 +1,9 @@
 // Settings → Automatic replies (docs/automatic-replies.md), drawn from the core's
 // `AutomaticRepliesPage`: the account picker, the selected account's state or its reply's form
-// (AutomaticRepliesForm.kt), Refresh, and what the last change came to. Every control is the
-// record's, drawn through the control components (docs/waiting.md), and sends an
-// `AutomaticRepliesIntent`; a control the record leaves out is not drawn.
+// (AutomaticRepliesForm.kt), Refresh, why a reply read before could not be read again, and what
+// the last change came to. Every control is the record's, drawn through the control components
+// (docs/waiting.md), and sends an `AutomaticRepliesIntent`; a control the record leaves out is not
+// drawn.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Arrangement
@@ -97,12 +98,22 @@ private fun AutomaticRepliesPageContent(ui: AutomaticRepliesUi) {
             AutomaticRepliesWords.failure(ctx, state.failure),
         ) { AutomaticRepliesFailedControls(page, ui) }
         AutomaticRepliesState.Read -> {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ControlTextButton(
-                    label = L10n.automatic_replies_refresh(ctx),
-                    control = page.refresh,
-                    tag = "$AUTOMATIC_REPLIES_TAG-refresh",
-                ) { ui.onIntent(AutomaticRepliesIntent.Refresh) }
+            val readFailed = page.readFailed
+            if (readFailed != null) {
+                // The reply as last read stays on the page, with why it could not be read again.
+                SettingsGroupCard(
+                    L10n.automatic_replies_read_again_failed(ctx),
+                    AutomaticRepliesWords.failure(ctx, readFailed),
+                ) { AutomaticRepliesFailedControls(page, ui) }
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ControlTextButton(
+                        label = L10n.automatic_replies_refresh(ctx),
+                        control = page.refresh,
+                        tag = "$AUTOMATIC_REPLIES_TAG-refresh",
+                    ) { ui.onIntent(AutomaticRepliesIntent.Refresh) }
+                }
             }
             page.form?.let { AutomaticRepliesForm(it, ui) { writing = true } }
         }

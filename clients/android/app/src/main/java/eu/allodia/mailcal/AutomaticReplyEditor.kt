@@ -43,7 +43,7 @@ internal class ReplyEditorEdits {
     var baseline by mutableStateOf<Int?>(null)
         private set
 
-    /** The core's seed the editor last loaded, which every send belongs to. */
+    /** The core's seed the editor last loaded, which every send names. */
     var seed: ULong? = null
         private set
     private var sent: Int? = null
@@ -112,10 +112,10 @@ internal fun AutomaticReplyMessageEditor(message: AutomaticReplyMessage, ui: Aut
 
     /** Sends what the editor holds at [now], unless another seed was loaded meanwhile. */
     suspend fun send(view: WebView, now: Int) {
-        val seed = edits.seed
+        val seed = edits.seed ?: return
         val html = view.editorHtml() ?: return
         if (edits.seed != seed || !current.control.enabled) return
-        ui.change(AutomaticReplyChange.SetMessage(html))
+        ui.change(AutomaticReplyChange.SetMessage(html, seed))
         edits.sent(now)
     }
 
