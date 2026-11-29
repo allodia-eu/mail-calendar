@@ -49,7 +49,7 @@ struct AllodiaAccountSettings: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
     }
 

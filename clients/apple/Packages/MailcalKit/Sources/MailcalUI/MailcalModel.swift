@@ -194,6 +194,8 @@ final class MailboxModel {
     var aiEndpoint: AiEndpointForm?
     /// Settings → Writing style and its flow (MailcalModel.WritingStyle.swift).
     var writingStyle = WritingStyleState()
+    /// Settings → Rules: the page and the editor (MailcalModel.MailRules.swift).
+    var mailRules = MailRulesState()
     /// The account whose "your name" step is open, or `nil` when none is.
     ///
     /// Set by `accountWasAdded`, the one hook every add route ends at, so the step follows a

@@ -79,6 +79,11 @@ extension MailboxModel {
             reloadWritingStyle()
             return
         }
+        // Settings → Rules: the page, the editor, a change starting or ending, an account asked.
+        if case .rules = surface {
+            reloadMailRules()
+            return
+        }
         // The own endpoint's form: a change to it starting or ending, and nothing else.
         if case .aiEndpoint = surface {
             aiEndpoint = app?.aiEndpointForm()
@@ -105,6 +110,7 @@ extension MailboxModel {
             signatures = app?.signaturesPage() ?? .empty
             aiEndpoint = app?.aiEndpointForm()
             writingStyle.page = app?.writingStylePage()
+            reloadMailRules()
             advancedPage = app?.advancedPage() ?? .empty
             refreshAccountsSnapshot()
             return

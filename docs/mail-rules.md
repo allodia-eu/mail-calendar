@@ -87,7 +87,11 @@ opens.
 9. **Moving** is offered where the account keeps rules in an order: the first rule cannot move up and
    the last cannot move down. **Delete** is offered on every rule the server lets change, and the
    client asks the person before it sends the intent, naming the rule where it has a name
-   (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`).
+   (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`). On
+   macOS and iOS/iPadOS a row is a list row (HIG, "Lists and tables"): pressing it opens the
+   editor where Edit is offered, its switch is at its end, and Edit, the moves and Delete are in
+   its menu beside the switch, which a secondary click or a long press on the row raises too; while
+   work the row started runs, its spinner takes the menu's place.
 10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
     active one. The app never switches a script on or off.
 11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are held
@@ -108,12 +112,14 @@ opens.
 
 12. **The editor is held in the core while it is open.** A client sends each edit as it is made
     (`RuleEditorChange`) and draws the record again on `Surface::Rules`; it keeps no copy of the
-    rule. It is drawn in place of the page. Above the fields it says the rule as it stands as a
-    sentence (`preview`): the summary a page row carries, built by the same function from what is
-    filled in, worded with the same keys; a part not filled in yet is left out of it, never shown as
-    an error. Up front it shows only what a person needs. The mode (`match_any`) is asked only of
-    two conditions or more, and a rule with one condition keeps the mode it was read with. The
-    switch is shown on a rule that exists, not on a new one, which starts on. Under "More options"
+    rule. It is drawn in place of the page, except on macOS and iOS/iPadOS, where it is a sheet over
+    the page, as the signature editor is: the HIG gives a scoped edit that the person finishes or
+    cancels a modal sheet. Above the fields it says the rule as it stands as a sentence (`preview`):
+    the summary a page row carries, built by the same function from what is filled in, worded with
+    the same keys; a part not filled in yet is left out of it, never shown as an error. Up front it
+    shows only what a person needs. The mode (`match_any`) is asked only of two conditions or more,
+    and a rule with one condition keeps the mode it was read with. The switch is shown on a rule
+    that exists, not on a new one, which starts on. Under "More options"
     (`rules_more_options`) go the kinds the core marks expert (`expert_condition_kinds`: a named
     header field; `expert_action_kinds`: redirect, beside the common forward) and the stop switch
     while it is off (`stop_expert`); body text and sizes stay up front, and a row already of an
@@ -238,11 +244,11 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Settings → Rules, after Writing style: the accounts, the selected account's rules, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| Outcomes worded where the person is (rule 21) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Settings → Rules, after Writing style: the accounts, the selected account's rules, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Outcomes worded where the person is (rule 21) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Enforcement
 

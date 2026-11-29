@@ -144,7 +144,7 @@ struct McpSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) { content() }.padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
+            .padding(Card.inset)
         }
     }
 }

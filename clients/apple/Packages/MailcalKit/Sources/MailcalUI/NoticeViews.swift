@@ -156,7 +156,7 @@ struct SettingsNotice: View {
             GroupBox {
                 NoticeEntry(model: model, notice: notice)
                     .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
-                    .padding(6)
+                    .padding(Card.inset)
             }
             .padding([.horizontal, .top], 20)
             .accessibilityIdentifier("settings-notice")
