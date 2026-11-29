@@ -92,6 +92,9 @@ answered, kept in memory.
    shows the message in a row and opens the editor from it (Android, macOS and iOS/iPadOS) draws
    `preview`, the text of
    what the editor opens with, which follows every `SetMessage`; no client reads the HTML itself.
+   Such an editor sends as the person writes, once the typing pauses, so the form holds what is
+   written: closing it (its back arrow, the system's Back) keeps that, and the form's Discard undoes
+   it. It outlives a form absent for a moment and closes when another account is chosen.
    **No pictures**: the app puts none in an automatic reply. The core makes every message inert and takes
    its media out (`engine_api::sanitize_inert_without_media`: pictures, video, sound, image maps
    and every CSS that loads something) on the HTML it gives the editor and on what the editor sends

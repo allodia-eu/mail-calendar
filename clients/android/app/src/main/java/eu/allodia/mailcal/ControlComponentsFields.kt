@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import uniffi.mailcal_bindings.ControlState
 
 /**
@@ -247,9 +248,12 @@ internal fun clockParts(time: String): Pair<Int, Int>? {
     return hour to minute
 }
 
-/** The time to send for what the picker holds, `HH:MM`, or null where it is [time] itself. */
+/**
+ * The time to send for what the picker holds, `HH:MM` in ASCII digits whatever the person's
+ * language, or null where it is [time] itself.
+ */
 internal fun pickedTime(hour: Int, minute: Int, time: String?): String? =
-    "%02d:%02d".format(hour, minute).takeIf { it != time }
+    String.format(Locale.ROOT, "%02d:%02d", hour, minute).takeIf { it != time }
 
 /**
  * A field that shows what it holds and is changed elsewhere: [label] above [preview], or

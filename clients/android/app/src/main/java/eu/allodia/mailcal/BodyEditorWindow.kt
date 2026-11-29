@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,33 +64,39 @@ internal fun bodyEditorSeedScripts(seed: BodyEditorSeed, placeholder: String): L
     seed.text?.let { add("window.setPlainText(${JSONObject.quote(it)})") }
 }
 
+/** The button that closes a [BodyEditorWindow], for a test to find. */
+internal const val BODY_EDITOR_CLOSE_TAG = "body-editor-close"
+
 /** The editor a [BodyEditorWindow] made, for the actions that read from it or insert into it. */
 internal class BodyEditorHandle {
     var view by mutableStateOf<WebView?>(null)
 }
 
 /**
- * The editor's window: [title] and a Close button that calls [onCancel], the [actions] at the end
- * of its bar, [above] between the bar and the editor, and the editor itself, loaded with [seed].
+ * The editor's window: [title] and a button at the start of its bar, [closeIcon] named
+ * [closeLabel], that calls [onClose] as the system's Back does, the [actions] at the end of its bar, [above] between the bar and the editor, and the editor itself, loaded with [seed].
  * Where [picturesAllowed] is false the editor drops a pasted picture and its picture seams do
  * nothing; the caller then offers no picture picker either.
- * The seed is loaded once the bundle has parsed and again whenever [seedKey] changes; after each
- * load [onSeeded] is told the editor's change count (`composerRevision()`, -1 where it could not
- * be read), the baseline an edit is measured from.
+ * The seed is loaded once the bundle has parsed and again whenever [seedKey] changes. [onSeeding]
+ * is told the key before each load, and [onSeeded] after it the key and the editor's change count
+ * (`composerRevision()`, -1 where it could not be read), the baseline an edit is measured from.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BodyEditorWindow(
+internal fun <K> BodyEditorWindow(
     title: String,
     placeholder: String,
     seed: BodyEditorSeed,
-    seedKey: Any?,
+    seedKey: K,
     editor: BodyEditorHandle,
     picturesAllowed: Boolean,
-    onCancel: () -> Unit,
-    onSeeded: (revision: Int) -> Unit = {},
+    closeIcon: Int,
+    closeLabel: String,
+    onClose: () -> Unit,
+    onSeeding: (key: K) -> Unit = {},
+    onSeeded: (key: K, revision: Int) -> Unit = { _, _ -> },
     above: @Composable ColumnScope.() -> Unit = {},
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val html = remember(ctx) { loadComposerAsset(ctx) }
@@ -98,6 +105,7 @@ internal fun BodyEditorWindow(
     var parsed by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val currentSeed by rememberUpdatedState(seed)
+    val seeding by rememberUpdatedState(onSeeding)
     val seeded by rememberUpdatedState(onSeeded)
 
     // The bundle has parsed, and its window.* hooks exist. `setComposerLabels` (sent on page
@@ -106,6 +114,7 @@ internal fun BodyEditorWindow(
     LaunchedEffect(parsed, seedKey) {
         val view = editor.view
         if (!parsed || view == null) return@LaunchedEffect
+        seeding(seedKey)
         for (script in bodyEditorSeedScripts(currentSeed, placeholder)) view.evaluateJavascript(script, null)
         if (!focused) {
             focused = true
@@ -115,7 +124,7 @@ internal fun BodyEditorWindow(
             view.evaluateJavascript("window.focusComposerBody()", null)
         }
         // Queued after the seed, so it counts loading it and nothing the person typed.
-        view.evaluateJavascript("window.composerRevision()") { seeded(it?.toIntOrNull() ?: -1) }
+        view.evaluateJavascript("window.composerRevision()") { seeded(seedKey, it?.toIntOrNull() ?: -1) }
     }
 
     DisposableEffect(Unit) {
@@ -126,7 +135,7 @@ internal fun BodyEditorWindow(
     }
 
     Dialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         SystemBarsMatchTheme()
@@ -137,10 +146,10 @@ internal fun BodyEditorWindow(
                     TopAppBar(
                         title = { Text(title) },
                         navigationIcon = {
-                            IconButton(onClick = onCancel) {
+                            IconButton(onClick = onClose, modifier = Modifier.testTag(BODY_EDITOR_CLOSE_TAG)) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = L10n.action_cancel(ctx),
+                                    painter = painterResource(closeIcon),
+                                    contentDescription = closeLabel,
                                 )
                             }
                         },
@@ -224,14 +233,19 @@ private fun WebView.configureBodyEditorWebView(
  */
 internal fun WebView.readEditorBody(onBody: (html: String, plain: String) -> Unit) {
     evaluateJavascript("window.signatureBody()") { encoded ->
-        val json = decodeJsString(encoded) ?: return@evaluateJavascript
-        val parsed = try {
-            JSONObject(json)
-        } catch (_: Exception) {
-            return@evaluateJavascript
-        }
-        onBody(parsed.optString("body_html"), parsed.optString("body_plain"))
+        editorBody(encoded)?.let { (html, plain) -> onBody(html, plain) }
     }
+}
+
+/** The HTML and plain text in `signatureBody()`'s answer, or null where it holds none. */
+internal fun editorBody(encoded: String?): Pair<String, String>? {
+    val json = decodeJsString(encoded) ?: return null
+    val parsed = try {
+        JSONObject(json)
+    } catch (_: Exception) {
+        return null
+    }
+    return parsed.optString("body_html") to parsed.optString("body_plain")
 }
 
 /**

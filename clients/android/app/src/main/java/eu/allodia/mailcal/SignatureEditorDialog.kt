@@ -74,7 +74,9 @@ internal fun SignatureEditorDialog(
         editor = editor,
         // A signature holds its logo inline (docs/signatures.md).
         picturesAllowed = true,
-        onCancel = onDismiss,
+        closeIcon = R.drawable.ic_close,
+        closeLabel = L10n.action_cancel(ctx),
+        onClose = onDismiss,
         above = {
             HeldFields(page.save) { enabled ->
                 OutlinedTextField(

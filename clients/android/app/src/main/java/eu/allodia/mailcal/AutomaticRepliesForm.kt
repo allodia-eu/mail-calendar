@@ -16,10 +16,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,12 +28,9 @@ import uniffi.mailcal_bindings.AutomaticReplyForm
 import uniffi.mailcal_bindings.AutomaticReplyMoment
 
 @Composable
-internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticRepliesUi) {
+internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticRepliesUi, onWrite: () -> Unit) {
     val ctx = LocalContext.current
     val tag = AUTOMATIC_REPLIES_TAG
-    // The message's editor is open; it closes itself on Done or Close.
-    var writing by rememberSaveable { mutableStateOf(false) }
-    if (writing) AutomaticReplyMessageEditor(form.message, ui) { writing = false }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             ControlSwitchRow(
@@ -64,7 +57,8 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
                 placeholder = L10n.automatic_replies_message_placeholder(ctx),
                 control = form.message.control,
                 tag = "$tag-message",
-            ) { writing = true }
+                onOpen = onWrite,
+            )
             form.audience?.let { picker ->
                 Spacer(modifier = Modifier.height(8.dp))
                 ControlDropdown(
@@ -118,11 +112,12 @@ private fun AutomaticReplyMomentRow(bound: AutomaticReplyBound, moment: Automati
                 control = moment.control,
                 tag = "$tag-date",
             ) { ui.change(AutomaticReplyChange.SetDate(bound, it)) }
-            val time = moment.time?.takeIf { moment.date != null }
-            if (time != null) {
+            val time = moment.time
+            val shown = AutomaticRepliesWords.time(moment, use24Hour)
+            if (time != null && shown != null) {
                 ControlTimeButton(
                     time = time,
-                    shown = AutomaticRepliesWords.clock(time, use24Hour),
+                    shown = shown,
                     label = AutomaticRepliesWords.timeLabel(ctx, bound),
                     use24Hour = use24Hour,
                     control = moment.control,

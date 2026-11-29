@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +33,7 @@ import uniffi.mailcal_bindings.AutomaticRepliesIntent
 import uniffi.mailcal_bindings.AutomaticRepliesPage
 import uniffi.mailcal_bindings.AutomaticRepliesRemedy
 import uniffi.mailcal_bindings.AutomaticRepliesState
+import uniffi.mailcal_bindings.AutomaticReplyMessage
 
 internal const val AUTOMATIC_REPLIES_TAG = "automatic-replies"
 
@@ -45,6 +49,14 @@ private fun AutomaticRepliesPageContent(ui: AutomaticRepliesUi) {
     val opened by rememberUpdatedState(ui.onOpened)
     LaunchedEffect(Unit) { opened() }
     val page = ui.page ?: return
+    // The message's editor sits above the form, so a form absent for a moment (a read that failed,
+    // then succeeded) does not take the editor and what is being written with it. It shows the
+    // message as the form last held it, and closes when another account is chosen.
+    var writing by remember { mutableStateOf(false) }
+    val lastMessage = remember { LastMessage() }
+    page.form?.let { lastMessage.value = it.message }
+    LaunchedEffect(page.selected) { writing = false }
+    if (writing) lastMessage.value?.let { AutomaticReplyMessageEditor(it, ui) { writing = false } }
     // A lasting outcome is a line, said by the announcer; a transient one a snackbar, which says
     // itself and takes no room on the page.
     val said = page.outcome?.let { AutomaticRepliesWords.said(ctx, it) }
@@ -92,7 +104,7 @@ private fun AutomaticRepliesPageContent(ui: AutomaticRepliesUi) {
                     tag = "$AUTOMATIC_REPLIES_TAG-refresh",
                 ) { ui.onIntent(AutomaticRepliesIntent.Refresh) }
             }
-            page.form?.let { AutomaticRepliesForm(it, ui) }
+            page.form?.let { AutomaticRepliesForm(it, ui) { writing = true } }
         }
     }
 }
@@ -118,4 +130,9 @@ private fun AutomaticRepliesFailedControls(page: AutomaticRepliesPage, ui: Autom
         tag = "$AUTOMATIC_REPLIES_TAG-try-again",
         outlined = page.remedy != null,
     ) { ui.onIntent(AutomaticRepliesIntent.Refresh) }
+}
+
+/** The form's message as last drawn, kept while the form is absent. */
+private class LastMessage {
+    var value: AutomaticReplyMessage? = null
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -227,6 +228,18 @@ class SettingsAutomaticRepliesFormTest {
     }
 
     @Test
+    fun a_picked_time_is_sent_in_ascii_digits_whatever_the_language() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            assertEquals("17:05", pickedTime(17, 5, null))
+            assertEquals("2026-12-21", pickedDay(dayMillis("2026-12-21"), null))
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
     fun clearing_the_start_sends_the_start() {
         show(everything())
         compose.onNodeWithTag("$tag-start-date").performClick()
@@ -301,7 +314,7 @@ class SettingsAutomaticRepliesFormTest {
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("$tag-start-date-done").assertDoesNotExist()
         compose.onNodeWithTag("$tag-start-time-done").assertDoesNotExist()
-        compose.onNodeWithTag("$AUTOMATIC_REPLY_EDITOR_TAG-done").assertDoesNotExist()
+        compose.onNodeWithTag(BODY_EDITOR_CLOSE_TAG).assertDoesNotExist()
         assertEquals("a held field refuses an edit however it looks", emptyList<AutomaticRepliesIntent>(), sent)
 
         // Work that runs past the threshold draws what it holds held.
