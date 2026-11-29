@@ -171,10 +171,22 @@ impl MailboxNotice {
         self.footer.append(&actions);
     }
 
-    /// Holds this one folder further back. Insensitive while the core says a fetch runs, so a
-    /// second press cannot skip a step.
+    /// Holds this one folder further back. While the core says a fetch runs it is insensitive,
+    /// so a second press cannot skip a step, and it spins, so the user can see it was heard.
     fn fetch_button(&self, more: &MoreOnServer, primary: bool) -> gtk::Button {
-        let button = gtk::Button::with_label(l10n::mailbox_more_fetch());
+        let button = gtk::Button::new();
+        let label = gtk::Label::new(Some(l10n::mailbox_more_fetch()));
+        if more.fetching {
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            content.set_halign(gtk::Align::Center);
+            let spinner = gtk::Spinner::new();
+            spinner.set_spinning(true);
+            content.append(&spinner);
+            content.append(&label);
+            button.set_child(Some(&content));
+        } else {
+            button.set_child(Some(&label));
+        }
         if primary {
             button.add_css_class("pill");
             button.add_css_class("suggested-action");
@@ -207,7 +219,7 @@ impl MailboxNotice {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use mailcal_bindings::{FlatRow, MailboxListSnapshot, MoreOnServer, SnapshotRow};
 
     use super::{Drawn, footer_shown};
@@ -221,6 +233,11 @@ mod tests {
             can_fetch_older: true,
             fetching: false,
         }
+    }
+
+    /// A list of two rows that is all there is, with the notice's footer.
+    pub(super) fn listing_for_widgets() -> MailboxListSnapshot {
+        listing(2, 2)
     }
 
     fn listing(rows: usize, total: u64) -> MailboxListSnapshot {
@@ -280,5 +297,68 @@ mod tests {
             first != Drawn::of(&snapshot),
             "the folder is held further back now"
         );
+    }
+}
+
+/// The drawing of the notice, which needs a display: run from the crate's one GTK test.
+#[cfg(test)]
+pub(super) mod widget_tests {
+    use adw::prelude::*;
+    use mailcal_bindings::{MailboxListSnapshot, MoreOnServer};
+
+    use super::MailboxNotice;
+    use crate::ui::AppInput;
+
+    /// The footer's fetch button: the first button of the footer's row of actions.
+    fn footer_fetch_button(notice: &MailboxNotice) -> gtk::Button {
+        let actions = notice
+            .footer
+            .last_child()
+            .expect("the footer has its actions");
+        actions
+            .first_child()
+            .and_then(|child| child.downcast::<gtk::Button>().ok())
+            .expect("the first action is the fetch button")
+    }
+
+    fn has_spinner(widget: &gtk::Widget) -> bool {
+        widget.is::<gtk::Spinner>()
+            || std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+                .any(|child| has_spinner(&child))
+    }
+
+    fn snapshot(fetching: bool) -> MailboxListSnapshot {
+        let mut snapshot = super::tests::listing_for_widgets();
+        snapshot.more_on_server = Some(MoreOnServer {
+            account: "acct".to_owned(),
+            folder: "inbox".to_owned(),
+            months: 6,
+            can_fetch_older: true,
+            fetching,
+        });
+        snapshot
+    }
+
+    pub(in crate::ui) fn a_fetching_folders_button_is_busy_and_cannot_be_pressed_again() {
+        let list = gtk::ListBox::new();
+        let scroll = gtk::ScrolledWindow::new();
+        let (sender, _receiver) = relm4::channel::<AppInput>();
+        let mut notice = MailboxNotice::new(&list, &scroll, &sender);
+
+        notice.render(&snapshot(false));
+        let idle = footer_fetch_button(&notice);
+        assert!(idle.is_sensitive());
+        assert!(!has_spinner(idle.upcast_ref()));
+
+        notice.render(&snapshot(true));
+        let busy = footer_fetch_button(&notice);
+        assert!(!busy.is_sensitive(), "a second press would skip a step");
+        assert!(
+            has_spinner(busy.upcast_ref()),
+            "the press shows it is heard"
+        );
+
+        notice.render(&snapshot(false));
+        assert!(footer_fetch_button(&notice).is_sensitive());
     }
 }

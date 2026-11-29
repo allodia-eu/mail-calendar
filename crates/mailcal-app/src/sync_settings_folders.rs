@@ -234,8 +234,14 @@ impl<P: Provider> App<P> {
         let empty = snapshot.total == 0;
         // Only once the folder has actually been looked at: a list published while its first
         // download is still to come, or still running for a new account, has no rows yet either,
-        // and "this folder is empty" is not something we know there.
+        // and "this folder is empty" is not something we know there. A folder being fetched
+        // further back has been looked at (its notice is what the press came from), and the sync
+        // that runs for it must not take the notice away.
+        let fetching = selected
+            .zip(folder)
+            .is_some_and(|(account, key)| self.fetching_folder(account, key));
         let looked_at = !empty
+            || fetching
             || (!self.awaiting_download(accounts)
                 && !self.list_download_pending(selected, folder).await);
         if !looked_at {
@@ -264,6 +270,14 @@ impl<P: Provider> App<P> {
         } else {
             self.empty_reason(accounts)
         };
+    }
+
+    /// Whether `folder` of `account` is being fetched further back right now.
+    fn fetching_folder(&self, account: &AccountId, folder: &str) -> bool {
+        self.sync_settings
+            .lock()
+            .expect("sync-settings mutex poisoned")
+            .is_fetching(account.as_str(), folder)
     }
 
     /// Whether the folder on screen has older mail on the server, and how far back it is held.
@@ -303,11 +317,7 @@ impl<P: Provider> App<P> {
             folder: key.to_owned(),
             months,
             can_fetch_older: can_fetch_further_back(mailbox),
-            fetching: self
-                .sync_settings
-                .lock()
-                .expect("sync-settings mutex poisoned")
-                .is_fetching(account.as_str(), key),
+            fetching: self.fetching_folder(account, key),
         })
     }
 }

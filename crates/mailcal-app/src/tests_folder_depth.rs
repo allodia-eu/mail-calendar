@@ -358,6 +358,38 @@ async fn the_snapshot_says_a_fetch_runs_until_it_ends() {
 }
 
 #[tokio::test]
+async fn the_notice_stays_up_while_its_folder_is_fetched() {
+    let app = bounded_app(WindowProvider::new(vec![dated_message(
+        "old", "Old mail", 7,
+    )]))
+    .await;
+    open_only_folder(&app, "acct").await;
+    let account = AccountId::try_from("acct").unwrap();
+    // A running sync makes the list read as one whose first download is still to come.
+    app.note_first_download(&account, true);
+    app.rebuild_snapshot().await;
+    assert_eq!(
+        app.mailbox_list().empty_reason,
+        None,
+        "nothing is claimed yet"
+    );
+    assert_eq!(app.mailbox_list().more_on_server, None);
+
+    app.sync_settings
+        .lock()
+        .unwrap()
+        .start_fetch("acct", "inbox", SyncDepth::Months(6));
+    app.rebuild_snapshot().await;
+
+    let snapshot = app.mailbox_list();
+    assert_eq!(
+        snapshot.empty_reason,
+        Some(EmptyReason::OutsideSyncDepth(6))
+    );
+    assert!(snapshot.more_on_server.is_some_and(|more| more.fetching));
+}
+
+#[tokio::test]
 async fn only_gmails_synthetic_archive_cannot_be_fetched_further_back() {
     let mut inbox_box =
         engine_api::Mailbox::new(MailboxId::try_from("ALL_MAIL").unwrap(), "Archive");
