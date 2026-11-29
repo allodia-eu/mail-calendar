@@ -140,7 +140,7 @@ pub struct AutomaticReplyAudiencePicker {
 /// Why Save is held. The client says it above Save.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AutomaticReplyRefusal {
-    /// The reply is on and says nothing.
+    /// The reply says nothing: every transport keeps one with a body, on or off.
     NoMessage,
     /// The last day is before the first day.
     EndsBeforeStart,

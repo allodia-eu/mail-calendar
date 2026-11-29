@@ -193,13 +193,14 @@ pub(crate) fn refusal(
     if !lost.is_empty() {
         return Some(ReplyRefusal::NotHeld);
     }
+    // Every transport keeps a reply with a body, on or off: a Sieve server refuses one without.
     let says_nothing = reply.reply.html.is_none()
         && reply
             .reply
             .text
             .as_deref()
             .is_none_or(|text| text.trim().is_empty());
-    (reply.enabled && says_nothing).then_some(ReplyRefusal::NoMessage)
+    says_nothing.then_some(ReplyRefusal::NoMessage)
 }
 
 /// The engine's audience for `view`.

@@ -70,8 +70,8 @@ answered, kept in memory.
 10. **What is refused is decided once**, by the function the write calls too: a last day before the
     first (`EndsBeforeStart`); one day without the other on an account that keeps both or neither
     (`NeedsBothDays`); a part the account cannot hold, as the engine's `lost_parts` says
-    (`NotHeld`); a reply switched on with nothing to say (`NoMessage`). The refusal is said once the
-    form was changed. **Save** is offered once something changed and nothing is refused; **Discard**
+    (`NotHeld`); a reply with nothing to say, on or off (`NoMessage`), which a Sieve server refuses
+    to keep. The refusal is said once the form was changed. **Save** is offered once something changed and nothing is refused; **Discard**
     puts the form back to the reply as read and is offered once something changed.
 11. **One piece of work at a time, and what is held is refused.** The fields are held while a change
     to the shown reply is written or waits; Save, Discard and Refresh also while the shown reply is

@@ -254,11 +254,23 @@ async fn an_account_keeping_both_days_or_neither_holds_save_on_one() {
 }
 
 #[tokio::test]
-async fn a_reply_switched_on_with_nothing_to_say_holds_save() {
+async fn a_reply_with_nothing_to_say_holds_save_on_or_off() {
     let empty = FakeVacation::new(VacationResponse::default(), jmap_vacation());
     let (app, _) = fixture(&empty);
     act(&app, I::Opened).await;
 
+    // Off too: a Sieve server refuses to keep a reply with no body.
+    change(
+        &app,
+        C::SetFirstDay {
+            date: Some("2026-07-01".to_owned()),
+        },
+    )
+    .await;
+    assert_eq!(
+        form(&app.automatic_replies_page()).refusal,
+        Some(ReplyRefusal::NoMessage)
+    );
     change(&app, C::SetEnabled { enabled: true }).await;
     assert_eq!(
         form(&app.automatic_replies_page()).refusal,

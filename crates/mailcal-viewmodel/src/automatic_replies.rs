@@ -112,7 +112,7 @@ pub enum ReplyFormatting {
 /// Why Save is held on the form's reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplyRefusal {
-    /// The reply is on and says nothing.
+    /// The reply says nothing: every transport keeps one with a body, on or off.
     NoMessage,
     /// The last day is before the first day, so the reply would never be sent.
     EndsBeforeStart,

@@ -27,7 +27,9 @@ impl<P: Provider> App<P> {
             }
             return;
         };
-        if draft::refusal(&base.vocabulary, &reply).is_some() {
+        // A Turn off writes the reply as read, which the server judges; a Save is refused here as
+        // the form refuses it.
+        if change == Change::Save && draft::refusal(&base.vocabulary, &reply).is_some() {
             let failure = ReplyFailure::NotAccepted;
             self.replies_state()
                 .record(change, ReplyResult::Refused { failure });
