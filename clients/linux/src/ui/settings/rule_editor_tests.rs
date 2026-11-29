@@ -16,11 +16,13 @@ use super::{
     },
     open, shape,
 };
+use crate::l10n;
 
 pub(crate) fn all() {
     the_editor_takes_the_details_place_follows_in_place_and_gives_it_back();
     the_editor_opens_on_its_first_field_and_save_keeps_the_focus_through_its_save();
     the_editors_bar_is_the_window_title_bar_while_it_is_shown();
+    an_outcome_and_a_failed_read_are_banners_under_the_bar();
     super::rows::tests::all();
 }
 
@@ -50,6 +52,54 @@ fn header_bars(window: &gtk::Window) -> Vec<adw::HeaderBar> {
         found.extend(super::super::tests::descendants::<adw::HeaderBar>(&root));
     }
     found
+}
+
+fn an_outcome_and_a_failed_read_are_banners_under_the_bar() {
+    let (window, navigation, _) = settings_window();
+    let mut record = editor();
+    record.outcome = Some(mailcal_bindings::RulesOutcome {
+        serial: 3,
+        change: mailcal_bindings::RulesChangeKind::Save,
+        result: mailcal_bindings::RulesResult::Refused {
+            failure: mailcal_bindings::RulesFailure::Unreachable,
+        },
+    });
+    record.read_failure = Some(mailcal_bindings::RulesFailure::SignIn);
+    let shown = open(&navigation, &window, record.clone(), Rc::new(|_| {}), || {});
+    let page = navigation.child_by_name("rule-editor").expect("the editor");
+    let banners = super::super::tests::descendants::<adw::Banner>(&page);
+    let said = |banner: &adw::Banner| (banner.title().to_string(), banner.is_revealed());
+    assert_eq!(
+        banners.iter().map(said).collect::<Vec<_>>(),
+        [
+            (
+                format!(
+                    "{} {}",
+                    l10n::rules_outcome_not_saved(),
+                    l10n::rules_failure_unreachable()
+                ),
+                true
+            ),
+            (
+                format!(
+                    "{} {}",
+                    l10n::rules_editor_read_failed(),
+                    l10n::rules_failure_sign_in()
+                ),
+                true
+            ),
+        ]
+    );
+    assert!(
+        banners.iter().all(|banner| !banner.uses_markup()),
+        "their words are text"
+    );
+    let mut cleared = record;
+    cleared.outcome = None;
+    cleared.read_failure = None;
+    shown.follow(cleared);
+    assert!(banners.iter().all(|banner| !banner.is_revealed()));
+    window.close();
 }
 
 fn the_editors_bar_is_the_window_title_bar_while_it_is_shown() {

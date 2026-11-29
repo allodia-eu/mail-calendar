@@ -94,7 +94,8 @@ pub(super) fn add_button(
     sent: RuleEditorChange,
 ) -> gtk::Button {
     let button = gtk::Button::with_label(label);
-    button.add_css_class("flat");
+    // Drawn with its frame, so its edge lines up with the field above it, as a flat button's text
+    // sits inside its padding and would not.
     button.set_halign(gtk::Align::Start);
     button.set_valign(gtk::Align::Center);
     button.set_widget_name(key);

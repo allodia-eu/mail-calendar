@@ -31,9 +31,12 @@ pub(super) struct Editor {
     title: adw::WindowTitle,
     cancel_slot: gtk::Box,
     save_slot: gtk::Box,
-    /// The form, drawn again whole when the record's shape moves, and the scroll it is in.
+    /// The form, drawn again whole when the record's shape moves.
     body: gtk::Box,
-    scroll: gtk::ScrolledWindow,
+    /// What the last save came to, and that the rules could not be read again: notices about the
+    /// whole editor, under its bar, so they stay in view while the form scrolls.
+    outcome: adw::Banner,
+    read_failure: adw::Banner,
     /// Save held the focus and is owed it back once its save has ended; Cancel holds it meanwhile.
     save_owed: Cell<bool>,
     drawn: RefCell<Option<RuleEditor>>,
@@ -76,6 +79,12 @@ pub(super) fn open(
     scroll.set_vexpand(true);
     scroll.set_child(Some(&body));
     let bar = super::super::edit_bar::EditBar::take(window, &header, &view);
+    let [outcome, read_failure] = [(); 2].map(|()| {
+        let banner = adw::Banner::new("");
+        banner.set_use_markup(false);
+        view.add_top_bar(&banner);
+        banner
+    });
     view.set_content(Some(&scroll));
     navigation.add_named(&view, Some(EDITOR));
     navigation.set_visible_child_name(EDITOR);
@@ -87,7 +96,8 @@ pub(super) fn open(
         cancel_slot,
         save_slot,
         body,
-        scroll,
+        outcome,
+        read_failure,
         save_owed: Cell::new(false),
         drawn: RefCell::new(None),
         drawn_controls: Cell::new(None),
@@ -131,9 +141,8 @@ impl Editor {
                 &words::outcome(outcome).join("\n"),
                 gtk::AccessibleAnnouncementPriority::Medium,
             );
-            // The outcome is drawn at the top of the form: brought into view.
-            self.scroll.vadjustment().set_value(0.0);
         }
+        self.notices(&record);
         let same_shape = self
             .drawn
             .borrow()
@@ -183,6 +192,21 @@ impl Editor {
             });
         });
         *waiting = Some(open.downgrade());
+    }
+
+    /// Says what the last save came to and whether the rules could be read again, in the banners
+    /// under the bar.
+    fn notices(&self, record: &RuleEditor) {
+        let outcome = record.outcome.as_ref().map(words::outcome);
+        self.outcome
+            .set_title(&outcome.as_deref().unwrap_or_default().join(" "));
+        self.outcome.set_revealed(outcome.is_some());
+        let failed = record
+            .read_failure
+            .map(|failure| [l10n::rules_editor_read_failed(), words::failure(failure)].join(" "));
+        self.read_failure
+            .set_title(failed.as_deref().unwrap_or_default());
+        self.read_failure.set_revealed(failed.is_some());
     }
 
     /// The name field where the record offers one, else the first condition's first value, else

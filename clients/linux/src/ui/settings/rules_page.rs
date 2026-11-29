@@ -142,7 +142,13 @@ fn listed(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: &Actions)
     if page.inactive {
         part.append(&note(l10n::rules_inactive()));
     }
-    let list = adw::PreferencesGroup::new();
+    // Titled by the account shown, so Refresh shares the heading's row rather than taking one.
+    let shown = page
+        .accounts
+        .iter()
+        .find(|account| Some(&account.account_id) == page.selected.as_ref())
+        .map_or("", |account| account.email.as_str());
+    let list = group_titled(shown);
     let send = actions.send.clone();
     let refresh = controls::button(l10n::rules_refresh(), page.refresh, false, move || {
         send(RulesIntent::Refresh);

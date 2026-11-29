@@ -71,9 +71,6 @@ struct ActionFields {
 
 /// What a read of the same shape changes in place.
 pub(super) struct Fields {
-    outcome: gtk::Label,
-    /// The rules could not be read again since the editor opened.
-    read_failure: gtk::Label,
     problems: gtk::Box,
     name: Option<Value>,
     conditions: Vec<ConditionFields>,
@@ -89,10 +86,6 @@ pub(super) fn draw(
     change: &Change,
     quiet: &Rc<Cell<bool>>,
 ) -> Fields {
-    let outcome = error_line();
-    body.append(&outcome);
-    let read_failure = error_line();
-    body.append(&read_failure);
     let problems = gtk::Box::new(gtk::Orientation::Vertical, 4);
     body.append(&problems);
     let form = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -174,8 +167,6 @@ pub(super) fn draw(
     form.append(&no_action);
 
     let fields = Fields {
-        outcome,
-        read_failure,
         problems,
         name,
         conditions,
@@ -190,21 +181,6 @@ pub(super) fn draw(
 impl Fields {
     /// Brings what is drawn in place to `record`, which has the shape the form was drawn from.
     pub(super) fn update(&self, record: &RuleEditor, quiet: &Cell<bool>) {
-        match &record.outcome {
-            Some(outcome) => {
-                self.outcome.set_text(&words::outcome(outcome).join("\n"));
-                self.outcome.set_visible(true);
-            }
-            None => self.outcome.set_visible(false),
-        }
-        match record.read_failure {
-            Some(failure) => {
-                let said = [l10n::rules_editor_read_failed(), words::failure(failure)];
-                self.read_failure.set_text(&said.join("\n"));
-                self.read_failure.set_visible(true);
-            }
-            None => self.read_failure.set_visible(false),
-        }
         while let Some(child) = self.problems.first_child() {
             self.problems.remove(&child);
         }

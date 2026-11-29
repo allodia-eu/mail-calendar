@@ -260,6 +260,16 @@ fn each_state_of_the_selected_account_is_drawn() {
             format!("{:?}", RulesIntent::Refresh)
         ]
     );
+    let refresh = named::<gtk::Button>(&body, "rules-refresh").expect("Refresh");
+    let heading = refresh
+        .ancestor(adw::PreferencesGroup::static_type())
+        .and_downcast::<adw::PreferencesGroup>()
+        .expect("in the list's group");
+    assert_eq!(
+        heading.title(),
+        "ada@test.local",
+        "Refresh shares the heading's row, named by the account shown"
+    );
     let mut no_add = page(RulesListState::Listed);
     no_add.add = None;
     let (body, _) = drawn(&no_add);

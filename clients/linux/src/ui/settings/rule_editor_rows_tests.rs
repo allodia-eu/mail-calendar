@@ -153,7 +153,6 @@ fn each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_dr
     none.add_condition = None;
     none.add_exception = None;
     none.add_action = None;
-    none.read_failure = Some(mailcal_bindings::RulesFailure::Unreachable);
     let (body, ..) = drawn(&none);
     for absent in ["rule-c-add", "rule-e-add", "rule-a-add"] {
         assert!(
@@ -161,14 +160,11 @@ fn each_remove_is_named_by_its_number_and_an_add_the_record_leaves_out_is_not_dr
             "{absent} is not offered"
         );
     }
-    assert!(visible(
-        &body,
-        &format!(
-            "{}\n{}",
-            l10n::rules_editor_read_failed(),
-            l10n::rules_failure_unreachable()
-        )
-    ));
+    let add = named::<gtk::Button>(&body, "rule-c-0-add-value").expect("Add value");
+    assert!(
+        !add.has_css_class("flat"),
+        "framed, so its edge lines up with the field above"
+    );
 }
 
 type Sent = Rc<RefCell<Vec<RuleEditorChange>>>;
@@ -431,9 +427,10 @@ fn a_read_of_the_same_shape_leaves_what_was_typed_and_says_what_is_refused() {
         "said beside its row"
     );
     assert!(
-        shown(&body)
+        !shown(&body)
             .iter()
-            .any(|text| text.contains(l10n::rules_outcome_edited_gone()))
+            .any(|text| text.contains(l10n::rules_outcome_edited_gone())),
+        "an outcome is the editor's banner, not a line in the form"
     );
     let name = named::<gtk::Entry>(&body, "rule-name").expect("name");
     let row = name
