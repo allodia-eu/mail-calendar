@@ -90,8 +90,7 @@ fn loaded(section: &adw::PreferencesGroup, ctx: &PageContext, view: &AllodiaSubs
         let offers = view
             .checkout
             .as_ref()
-            .map(|checkout| offers(ctx, checkout))
-            .unwrap_or_default();
+            .map_or_default(|checkout| offers(ctx, checkout));
         let row = free_row(&ctx.sender, &offers);
         for manage in store_page_buttons(&ctx.sender, view) {
             row.add_suffix(&manage);

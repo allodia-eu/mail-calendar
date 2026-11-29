@@ -55,7 +55,7 @@ fn next(asked: &Rc<RefCell<Vec<&'static str>>>, control: ControlState) -> FlowAc
 fn tags(host: &FlowHost) -> Vec<String> {
     host.stack()
         .iter()
-        .map(|page| page.tag().map(|tag| tag.to_string()).unwrap_or_default())
+        .map(|page| page.tag().map_or_default(|tag| tag.to_string()))
         .collect()
 }
 

@@ -703,8 +703,9 @@ What the repo already does, and what to keep in mind when editing it:
   several ~1.5 GB copies can be one rustc. The sibling engine repo has no pin and builds on
   `stable`, so keep that one.
 - **Stale test binaries**: every rebuild links a new test executable and keeps the old (434 of them,
-  5.7 GB, in a day). Deleting executables in `target/debug/deps` older than a couple of days is safe
-  (worst case a relink); deleting the `.rlib`s beside them rebuilds every dependency.
+  5.7 GB, in a day). Deleting executables under `target/debug/build/*/*/out/` older than a couple
+  of days is safe (worst case a relink); deleting the `.rlib`s beside them rebuilds every
+  dependency.
 
 **On macOS, check Gatekeeper before you profile anything.** `syspolicyd` and `XProtectService`
 assess every new executable on first run, so a workspace test run pays one assessment per test
@@ -729,7 +730,7 @@ rm -rf target/*/incremental        # safe, always; costs one non-incremental reb
 du -sh target/*                    # where the rest went
 ```
 
-Leave `target/debug/deps` alone: that is the three-minute rebuild.
+Leave the rest of `target/debug/build` alone: that is the three-minute rebuild.
 
 ### Link with lld
 

@@ -147,7 +147,7 @@ impl SetupState {
             Some(SetupForm::Manual(form)) => form.kind == super::setup_model::AccountKind::Jmap,
             _ => false,
         };
-        let email = self.form.as_ref().map(SetupForm::email).unwrap_or_default();
+        let email = self.form.as_ref().map_or_default(SetupForm::email);
         if let Some(found) = self
             .found
             .as_ref()
@@ -297,7 +297,7 @@ impl SetupState {
     /// Back from the second step to the address it was reached with, which stays in the field
     /// (`docs/account-autodetect.md` rule 12).
     pub(super) fn back_to_address(&mut self, required: bool) {
-        let email = self.form.as_ref().map(SetupForm::email).unwrap_or_default();
+        let email = self.form.as_ref().map_or_default(SetupForm::email);
         let (returning_to, added, links, beside) = (
             self.returning_to.take(),
             std::mem::take(&mut self.added),

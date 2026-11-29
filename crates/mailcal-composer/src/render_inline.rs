@@ -237,7 +237,7 @@ pub(crate) fn render_inlines_text(inlines: &[InlineContent], out: &mut String) {
         if let Some(link) = link {
             let words = out[start..].trim();
             let target = link.as_str();
-            let bare = target.strip_prefix("mailto:").unwrap_or(target);
+            let bare = target.trim_prefix("mailto:");
             if words != target && words != bare {
                 out.push_str(" <");
                 out.push_str(target);

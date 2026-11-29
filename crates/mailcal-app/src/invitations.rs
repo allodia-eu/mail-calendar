@@ -297,8 +297,7 @@ pub(crate) fn organizer_line(event: &Event) -> String {
         .email
         .as_deref()
         .map(engine_api::normalize_address)
-        .map(|address| plain_text(&address, TEXT_LIMIT).0)
-        .unwrap_or_default();
+        .map_or_default(|address| plain_text(&address, TEXT_LIMIT).0);
     match organizer.name.as_deref().map(str::trim) {
         Some(name) if !name.is_empty() && !email.is_empty() => {
             format!("{} <{}>", plain_text(name, TEXT_LIMIT).0, email)

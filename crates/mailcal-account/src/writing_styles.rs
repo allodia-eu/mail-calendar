@@ -159,8 +159,7 @@ pub fn load_writing_styles(path: impl AsRef<Path>) -> WritingStyles {
     fs::read_to_string(path)
         .ok()
         .and_then(|body| toml::from_str::<WritingStyles>(&body).ok())
-        .map(WritingStyles::keep_valid_ids)
-        .unwrap_or_default()
+        .map_or_default(WritingStyles::keep_valid_ids)
 }
 
 /// Writes the library to `path`, beside it and renamed over it, so a reader sees the old file or

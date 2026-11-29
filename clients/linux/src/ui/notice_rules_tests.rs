@@ -18,8 +18,7 @@ fn text(key: &str, address: Option<&str>) -> NoticeText {
     NoticeText {
         key: key.to_owned(),
         args: address
-            .map(|address| HashMap::from([("address".to_owned(), address.to_owned())]))
-            .unwrap_or_default(),
+            .map_or_default(|address| HashMap::from([("address".to_owned(), address.to_owned())])),
     }
 }
 

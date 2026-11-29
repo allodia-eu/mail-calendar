@@ -105,12 +105,10 @@ pub fn rule_from_draft(draft: &RepeatDraft) -> SimpleRecurrence {
                 .into_iter()
                 .map(|day| RecurrenceDay { day, nth: None })
                 .collect(),
-            _ => kept.map(|stored| stored.days.clone()).unwrap_or_default(),
+            _ => kept.map_or_default(|stored| stored.days.clone()),
         },
-        month_days: kept
-            .map(|stored| stored.month_days.clone())
-            .unwrap_or_default(),
-        months: kept.map(|stored| stored.months.clone()).unwrap_or_default(),
+        month_days: kept.map_or_default(|stored| stored.month_days.clone()),
+        months: kept.map_or_default(|stored| stored.months.clone()),
         end: draft.end.clone(),
     }
 }

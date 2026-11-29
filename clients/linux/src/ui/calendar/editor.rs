@@ -322,12 +322,10 @@ impl EventEditor {
                 .attendees
                 .iter()
                 .find(|attendee| attendee.is_organizer)
-                .map(|attendee| attendee.email.clone())
-                .unwrap_or_default(),
+                .map_or_default(|attendee| attendee.email.clone()),
             None => self
                 .choice(index)
-                .map(|choice| choice.address.clone())
-                .unwrap_or_default(),
+                .map_or_default(|choice| choice.address.clone()),
         }
     }
 

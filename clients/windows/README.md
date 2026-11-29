@@ -157,8 +157,8 @@ versa.
   The presses [`winapp.ps1`](winapp.ps1) makes go through it; the UI suites send their own input.
 
 Latest-only, no legacy: the app's compile + runtime closure is **.NET 10** exclusively (no
-.NET Framework). Verified on an `aarch64-pc-windows-msvc` host: Windows 11, VS Community
-2026 (18.11), .NET 10.0.403, Windows App SDK 2.6.5, Windows 11 SDK 26100, Rust 1.99.
+.NET Framework). Verified on an `x86_64-pc-windows-msvc` host: Windows 11, VS Community
+2026 (18.12), .NET 10.0.404, Windows App SDK 2.6.5, Windows 11 SDK 26100, Rust 1.100.
 
 ## Packaging for the Microsoft Store
 

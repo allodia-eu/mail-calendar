@@ -189,7 +189,7 @@ fn parse(text: &str) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
     for line in text.lines() {
         let line = line.trim();
-        let line = line.strip_prefix("export ").unwrap_or(line).trim();
+        let line = line.trim_prefix("export ").trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }

@@ -179,8 +179,7 @@ impl AccountRegistry {
             .lock()
             .expect("account registry mutex poisoned")
             .get(parent)
-            .map(|entry| children(parent, entry))
-            .unwrap_or_default()
+            .map_or_default(|entry| children(parent, entry))
     }
 
     /// What a push watch on a folder of `id` needs: the IMAP half of `id` itself, or of the

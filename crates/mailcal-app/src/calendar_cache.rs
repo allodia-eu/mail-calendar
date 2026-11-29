@@ -348,8 +348,7 @@ impl<P: Provider> App<P> {
                         .calendars
                         .iter()
                         .next()
-                        .map(|id| id.key().as_str().to_owned())
-                        .unwrap_or_default(),
+                        .map_or_default(|id| id.key().as_str().to_owned()),
                     title: if event.title.is_empty() {
                         "(no title)".to_owned()
                     } else {

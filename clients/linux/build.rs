@@ -58,10 +58,7 @@ fn stamp_build(repo_root: &Path, manifest_dir: &Path) {
         println!("cargo:rerun-if-changed={}", path.display());
         hash_bytes(
             &mut hash,
-            path.strip_prefix(repo_root)
-                .unwrap_or(&path)
-                .as_os_str()
-                .as_encoded_bytes(),
+            path.trim_prefix(repo_root).as_os_str().as_encoded_bytes(),
         );
         if let Ok(bytes) = fs::read(&path) {
             hash_bytes(&mut hash, &bytes);

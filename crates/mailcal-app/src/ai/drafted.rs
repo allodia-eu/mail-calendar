@@ -40,7 +40,7 @@ impl DraftedLog {
     pub(super) fn new(dir: Option<&Path>, on_failure: impl Fn() + Send + Sync + 'static) -> Self {
         let path = dir.map(drafted_replies_path);
         Self {
-            log: path.as_ref().map(load_drafted_replies).unwrap_or_default(),
+            log: path.as_ref().map_or_default(load_drafted_replies),
             file: DraftedFile::at(path, on_failure),
         }
     }

@@ -387,8 +387,7 @@ pub(crate) fn notice_for(
             stored
                 .iter()
                 .find(|m| &m.id == target)
-                .map(|m| m.name.clone())
-                .unwrap_or_default(),
+                .map_or_default(|m| m.name.clone()),
             FolderAction::Delete,
         ),
     };

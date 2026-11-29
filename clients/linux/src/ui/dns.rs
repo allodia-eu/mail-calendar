@@ -53,7 +53,7 @@ fn trim_dns_name(name: &str) -> String {
     if name == "." {
         name.to_owned()
     } else {
-        name.strip_suffix('.').unwrap_or(name).to_owned()
+        name.trim_suffix('.').to_owned()
     }
 }
 

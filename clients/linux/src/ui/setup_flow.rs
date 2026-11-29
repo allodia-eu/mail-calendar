@@ -26,8 +26,7 @@ impl AppModel {
         let choices = self
             .app
             .as_ref()
-            .map(|app| app.signed_in_setup_choices(account.to_owned()))
-            .unwrap_or_default();
+            .map_or_default(|app| app.signed_in_setup_choices(account.to_owned()));
         // The add's own dial found out whether its calendar and contacts need a sign-in of their
         // own; that is asked before the link step (`docs/onboarding.md`).
         if let Some(section) = self

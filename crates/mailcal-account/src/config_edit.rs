@@ -159,20 +159,12 @@ impl AccountConfig {
                 .imap
                 .as_ref()
                 .map(|imap| as_typed(&imap.addr, imap_default_port(imap.security))),
-            imap_security: self
-                .imap
-                .as_ref()
-                .map(|imap| imap.security)
-                .unwrap_or_default(),
+            imap_security: self.imap.as_ref().map_or_default(|imap| imap.security),
             smtp_host: self
                 .smtp
                 .as_ref()
                 .map(|smtp| as_typed(&smtp.addr, smtp_default_port(smtp.security))),
-            smtp_security: self
-                .smtp
-                .as_ref()
-                .map(|smtp| smtp.security)
-                .unwrap_or_default(),
+            smtp_security: self.smtp.as_ref().map_or_default(|smtp| smtp.security),
             caldav_url: self.caldav.as_ref().map(|caldav| caldav.base_url.clone()),
             carddav_url: self
                 .carddav

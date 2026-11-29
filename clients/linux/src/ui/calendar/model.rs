@@ -252,7 +252,7 @@ impl CalendarModel {
     }
 
     pub(crate) fn toggle_all_day(&mut self) {
-        self.all_day_expanded = !self.all_day_expanded;
+        self.all_day_expanded.toggle();
     }
 
     pub(crate) fn visible_day_range(&self) -> (usize, usize) {

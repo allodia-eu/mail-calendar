@@ -61,7 +61,7 @@ pub(crate) fn linux_store_screens(showcase_sh: &str) -> Vec<String> {
         // In `linux) printf '%s\n' a b c ;;` the command and its format string are dropped before
         // the words are read. Without that, `printf` itself is shaped exactly like a screen name
         // and is reported as one the client cannot reach.
-        let words = rest.trim().strip_suffix(";;").unwrap_or(rest);
+        let words = rest.trim().trim_suffix(";;");
         let tokens: Vec<&str> = words.split_whitespace().collect();
         let names = if tokens.first() == Some(&"printf") {
             tokens.get(2..).unwrap_or_default()

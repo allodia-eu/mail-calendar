@@ -84,7 +84,7 @@ impl<P: Provider> App<P> {
                 targets.push(ContactTarget {
                     account: account.id.as_str().to_owned(),
                     address_book: destination.address_book.as_str().to_owned(),
-                    name: book.map(|book| book.name.clone()).unwrap_or_default(),
+                    name: book.map_or_default(|book| book.name.clone()),
                     is_default: book.is_some_and(|book| book.is_default),
                 });
             }

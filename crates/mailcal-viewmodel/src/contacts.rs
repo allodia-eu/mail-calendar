@@ -147,8 +147,7 @@ fn row(person: &Person) -> ContactRow {
     let primary_email = person
         .emails
         .first()
-        .map(|email| email.value.as_str().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|email| email.value.as_str().to_owned());
     let avatar = avatar::resolve(&display_name, &primary_email, None);
     ContactRow {
         id: person.id.get().to_string(),

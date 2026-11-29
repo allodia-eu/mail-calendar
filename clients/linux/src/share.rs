@@ -100,8 +100,7 @@ fn readable_file(argument: &OsStr) -> Option<SharedFile> {
     }
     let file_name = path
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_default(|name| name.to_string_lossy().into_owned());
     Some(SharedFile {
         declared_media_type: media_type_for(&file_name),
         // Left blank: the core takes the path's own final component, which for a local file is

@@ -27,13 +27,12 @@ fn shown_folders(app: &crate::App<FakeProvider>, id: &str) -> Vec<String> {
         .account_folders
         .iter()
         .find(|row| row.account_id == id)
-        .map(|row| {
+        .map_or_default(|row| {
             row.folders
                 .iter()
                 .map(|folder| folder.key.clone())
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 #[tokio::test]

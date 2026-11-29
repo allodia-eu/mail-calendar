@@ -171,8 +171,7 @@ fn naming_a_calendar_s_mail_account_links_both_ends_and_stores_them() {
             .iter()
             .rev()
             .find(|(id, _)| id == account)
-            .map(|(_, config)| config.clone())
-            .unwrap_or_default()
+            .map_or_default(|(_, config)| config.clone())
     };
     assert!(last_stored(MAILBOX_ID).contains(&format!("calendar = \"{CLOUD_ID}\"")));
     assert!(last_stored(CLOUD_ID).contains(&format!("mail = \"{MAILBOX_ID}\"")));

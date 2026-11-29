@@ -49,8 +49,7 @@ pub(super) fn append_invitee_section(
     let attendees = editor
         .editing
         .as_ref()
-        .map(|detail| detail.attendees.clone())
-        .unwrap_or_default();
+        .map_or_default(|detail| detail.attendees.clone());
     if editor.editing.is_some() && !editor.can_invite(calendar.selected()) {
         // Shown so an edit is not made blind to who is coming, and stated to be read-only rather
         // than offered as a field that would quietly drop the change.

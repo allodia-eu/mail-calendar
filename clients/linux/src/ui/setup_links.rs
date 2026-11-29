@@ -107,8 +107,7 @@ impl Beside {
         self.caldav_url
             .as_deref()
             .or(self.carddav_url.as_deref())
-            .map(super::setup_uses::url_host)
-            .unwrap_or_default()
+            .map_or_default(super::setup_uses::url_host)
     }
 }
 

@@ -88,8 +88,7 @@ impl MailcalApp {
             uses: self
                 .registry
                 .dial(account_id)
-                .map(|dial| dial.capabilities().clone())
-                .unwrap_or_default(),
+                .map_or_default(|dial| dial.capabilities().clone()),
             live,
         }
     }

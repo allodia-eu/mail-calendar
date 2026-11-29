@@ -101,7 +101,7 @@ fn stray_signal(name: &str, number: usize, line: &str) -> Option<String> {
 fn signalled_surface(line: &str) -> Option<&str> {
     let after = &line[line.find("surface_changed")? + "surface_changed".len()..];
     let inner = after.trim_start().strip_prefix('(')?.trim_start();
-    let inner = inner.strip_prefix("crate::").unwrap_or(inner);
+    let inner = inner.trim_prefix("crate::");
     let name = inner.strip_prefix("Surface::")?;
     let end = name
         .find(|c: char| !c.is_ascii_alphabetic())

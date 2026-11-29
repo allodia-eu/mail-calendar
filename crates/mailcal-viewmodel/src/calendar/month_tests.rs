@@ -48,8 +48,7 @@ fn titles(grid: &MonthGrid, iso: &str) -> Vec<String> {
     grid.cells
         .iter()
         .find(|cell| cell.date == iso)
-        .map(|cell| cell.chips.iter().map(|chip| chip.title.clone()).collect())
-        .unwrap_or_default()
+        .map_or_default(|cell| cell.chips.iter().map(|chip| chip.title.clone()).collect())
 }
 
 #[test]

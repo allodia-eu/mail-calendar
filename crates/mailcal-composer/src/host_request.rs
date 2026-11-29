@@ -255,7 +255,7 @@ pub fn link_address(typed: &str) -> Option<LinkUrl> {
     if is_email_address(value) {
         return LinkUrl::new(&format!("mailto:{value}"));
     }
-    let host = value.strip_prefix("//").unwrap_or(value);
+    let host = value.trim_prefix("//");
     is_host(host)
         .then(|| LinkUrl::new(&format!("https://{host}")))
         .flatten()

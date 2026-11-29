@@ -59,7 +59,7 @@ version = "0.20.0"
 edition = "2024"
 # Every build compiles with the pin in rust-toolchain.toml, the Flatpak and snap included, so this
 # moves with it; clippy's `incompatible_msrv` keeps an API newer than this out until it does.
-rust-version = "1.99"
+rust-version = "1.100"
 publish = false
 # The application is GPL-3.0-only (docs/pledge.md, LICENSE). Stated here so `cargo metadata`
 # carries it, and in REUSE.toml for every non-Rust file; `reuse lint` gates the pair.
@@ -70,7 +70,7 @@ license = "GPL-3.0-only"
 # rather than left to rustc's default (`debug = 2`, full CodeView/DWARF for everything).
 #
 # Measured on a Surface Pro X (SQ1, 8 cores, arm64) at the default: `target/` reached 19 GB, of
-# which 2.8 GB was PDBs under `debug/deps` and 4.4 GB was `debug/incremental` — most of that
+# which 2.8 GB was PDBs and 4.4 GB was `debug/incremental`, most of that
 # debug info too, since the incremental cache stores what it would regenerate. A drive with 8 GB
 # free cannot hold that, which is why `cargo clean` had become routine — and every clean throws
 # away the cache that makes an incremental build 22s instead of 2m45s. Small target dirs and warm
@@ -104,7 +104,7 @@ debug = 0
 # link. Cargo evicts nothing, and every feature set, rustflag or dependency bump mints another
 # `-<metadata hash>` generation beside the last, so the objects accumulate one full set at a time.
 # Measured on this workspace, one `cargo test -p mailcal-app --no-run` leaves 1,208 objects and
-# 340.0 MB in `target/debug/deps` for good at `line-tables-only`, and nothing at all at 0. A tree
+# 340.0 MB in the build directory for good at `line-tables-only`, and nothing at all at 0. A tree
 # that had reached 487 generations of 25 crates held 39.5 GB of them.
 #
 # `[profile.test]` has to say it again, and this is the trap. `cargo test` builds its targets
@@ -210,6 +210,12 @@ unreachable_pub = "deny"
 # accidental HTML tag is caught locally instead of in CI.
 [workspace.lints.rustdoc]
 all = { level = "deny", priority = -1 }
+
+# Cargo's own lints hard-fail as well, so a dependency nothing uses any more
+# (`unused_dependencies`) fails the build that stopped using it. Cargo checks it per build, so a
+# dependency only one platform or feature uses is declared under that target or feature.
+[workspace.lints.cargo]
+default = { level = "deny", priority = -1 }
 
 # Clippy's `pedantic` group is a hard error here — *stricter* than the engine, which keeps it
 # at `warn` (this core is the reference the engine adopts later). `priority = -1` lets the

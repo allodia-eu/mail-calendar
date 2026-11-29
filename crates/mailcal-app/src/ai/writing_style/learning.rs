@@ -175,8 +175,7 @@ impl<P: Provider> App<P> {
         let address = flow
             .account
             .as_ref()
-            .map(|(_, address)| address.clone())
-            .unwrap_or_default();
+            .map_or_default(|(_, address)| address.clone());
         let reach = flow
             .account
             .as_ref()
@@ -281,8 +280,7 @@ impl<P: Provider> App<P> {
                 address: flow
                     .account
                     .as_ref()
-                    .map(|(_, address)| address.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|(_, address)| address.clone()),
                 done,
                 total,
                 stop: StyleControl::of(false, false),

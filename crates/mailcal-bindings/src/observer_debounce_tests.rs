@@ -128,24 +128,33 @@ fn a_gapped_burst_repaints_at_a_bounded_rate() {
     let gap = Duration::from_millis(DEBOUNCE_MS / 4);
     let obs = Arc::new(obs);
     let obs2 = Arc::clone(&obs);
-    thread::spawn(move || {
-        for _ in 0..5 {
+    let sender = thread::spawn(move || {
+        let first = Instant::now();
+        for signal in 0..5 {
             obs2.surface_changed(AppSurface::MailboxList);
-            thread::sleep(gap);
+            if signal < 4 {
+                thread::sleep(gap);
+            }
         }
+        first.elapsed()
     });
-    // Five signals spanning rather more than one window: the leading one, then at most one
-    // notification per window while they keep coming. Bounded, and never one per signal.
-    let mut delivered = 0;
+    let mut delivered: u64 = 0;
     while rx
         .recv_timeout(Duration::from_millis(DEBOUNCE_MS * 2))
         .is_ok()
     {
         delivered += 1;
     }
+    // Deliveries are at least a window apart and each after the first carries a signal sent
+    // after the one before it, so a burst spanning `span` delivers at most
+    // `2 + span / window`: three for the nominal one window. The bound is taken from the span
+    // the sender measured, since a loaded host oversleeps every gap.
+    let span = sender.join().expect("sender thread");
+    let span_ms = u64::try_from(span.as_millis()).expect("span fits in u64");
+    let bound = 2 + span_ms / DEBOUNCE_MS;
     assert!(
-        (1..=3).contains(&delivered),
-        "five signals over ~two windows delivered {delivered} time(s)"
+        (1..=bound).contains(&delivered),
+        "five signals over {span_ms} ms delivered {delivered} time(s), at most {bound} allowed"
     );
 }
 

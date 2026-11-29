@@ -90,8 +90,7 @@ impl<P: Provider> App<P> {
         } = opening;
         let body_html = html
             .filter(|html| !html.trim().is_empty())
-            .map(|html| engine_html::sanitize_for_composer(&html, &pictures))
-            .unwrap_or_default();
+            .map_or_default(|html| engine_html::sanitize_for_composer(&html, &pictures));
         let reply_draft =
             ReplyDraftHeld::opening(body_html.is_empty() && text.trim().is_empty(), drafted);
         let mut state = self.drafts.lock().expect("drafts mutex poisoned");
