@@ -214,14 +214,15 @@ internal fun RuleActionRowView(
 }
 
 /**
- * What the folder picker shows while no folder it offers is chosen: for a row read from the server,
- * the role it files into by, else the folder the account has but the picker does not offer, else
- * the path the rule names; otherwise the invitation to choose one.
+ * What the folder picker shows while no folder it offers is chosen, in the record's order: the
+ * folder the account has but the picker does not offer, the role it files into by, the path the
+ * rule names, a folder the account no longer has; otherwise the invitation to choose one.
  */
 private fun folderPlaceholder(ctx: Context, row: RuleActionRow): String =
-    row.folderRole?.let { RulesWords.role(ctx, it) }
-        ?: row.folderName
+    row.folderName
+        ?: row.folderRole?.let { RulesWords.role(ctx, it) }
         ?: row.folderPath
+        ?: L10n.rules_summary_unknown_folder(ctx).takeIf { row.folderGone }
         ?: L10n.rules_choose_folder(ctx)
 
 /** A row's frame. */

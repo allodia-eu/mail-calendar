@@ -66,6 +66,7 @@ internal fun moveRow(
     folderPath: String? = null,
     folderRole: FolderRole? = null,
     folderName: String? = null,
+    folderGone: Boolean = false,
 ) = RuleActionRow(
     kind = RuleActionKind.MOVE_TO_FOLDER,
     takesFolder = true,
@@ -74,6 +75,7 @@ internal fun moveRow(
     needsFolder = needsFolder,
     folderPath = folderPath,
     folderRole = folderRole,
+    folderGone = folderGone,
     addresses = emptyList(),
     canAddAddress = false,
     canRemoveAddress = false,
@@ -87,6 +89,7 @@ internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     needsFolder = false,
     folderPath = null,
     folderRole = null,
+    folderGone = false,
     addresses = addresses.map { RuleValue(it, null) },
     canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
@@ -254,7 +257,7 @@ class RuleEditorTest {
     }
 
     @Test
-    fun a_folder_the_picker_does_not_offer_is_shown_by_role_name_or_path() {
+    fun a_folder_the_picker_does_not_offer_is_shown_by_name_role_path_or_as_gone() {
         show(
             ruleEditor(
                 actions = listOf(
@@ -263,15 +266,20 @@ class RuleEditorTest {
                     moveRow(null, needsFolder = false),
                     moveRow(null),
                     moveRow(null, needsFolder = false, folderName = "All Mail"),
+                    moveRow(null, needsFolder = false, folderGone = true),
                 ),
             ),
         )
         compose.onNodeWithTag("${ruleActionTag(4)}-folder").performScrollTo().assert(hasText("All Mail", substring = true))
         compose.onNodeWithTag("${ruleActionTag(0)}-folder").assert(hasText("Old/Lists", substring = true))
         compose.onNodeWithTag("${ruleActionTag(1)}-folder").assert(hasText("Archive", substring = true))
-        // A row naming none of them, a new rule's untouched one among them, is asked for a folder.
+        // A new rule's untouched row is asked for a folder, and not as an error.
         compose.onNodeWithTag("${ruleActionTag(2)}-folder").performScrollTo()
             .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
+        compose.onNodeWithTag("${ruleActionTag(2)}-needs-folder").assertDoesNotExist()
+        // A row read from the server whose folder is gone says so.
+        compose.onNodeWithTag("${ruleActionTag(5)}-folder").performScrollTo()
+            .assert(hasText(L10n.rules_summary_unknown_folder(ctx), substring = true))
         compose.onNodeWithTag("${ruleActionTag(3)}-folder").performScrollTo()
             .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
     }
