@@ -53,6 +53,7 @@ internal val REPLY_GRACE = AutomaticRepliesAccount("acc-grace", "grace@test.loca
 internal fun replyForm(
     enabled: Boolean = false,
     message: String = "<p>Away until Monday.</p>",
+    preview: String = "Away until Monday.",
     window: AutomaticReplyWindow? = AutomaticReplyWindow.EITHER_END,
     seed: ULong = 1u,
 ) = AutomaticReplyForm(
@@ -63,7 +64,7 @@ internal fun replyForm(
     start = window?.let { AutomaticReplyMoment(date = null, time = null, control = FREE) },
     end = window?.let { AutomaticReplyMoment(date = null, time = null, control = FREE) },
     subject = null,
-    message = AutomaticReplyMessage(body = AutomaticReplyBody.Html(message), seed = seed, control = FREE),
+    message = AutomaticReplyMessage(body = AutomaticReplyBody.Html(message), preview = preview, seed = seed, control = FREE),
     audience = null,
     refusal = null,
     save = HELD,

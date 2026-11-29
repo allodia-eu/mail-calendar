@@ -1,8 +1,8 @@
 // The automatic reply's message, written in the app's composer as Settings → Signatures writes a
 // signature (docs/automatic-replies.md rule 8): the body editor's window (BodyEditorWindow.kt),
 // opened from the form's preview row. Done sends what was written as one `SetMessage` where the
-// editor was written in; Close and back send nothing. Unlike the signature editor it offers no
-// picture: an automatic reply carries none, and the core drops any that reaches it.
+// editor was written in; Close and back send nothing. Unlike the signature editor it takes no
+// picture: the bundle is told so and drops a pasted one, and no picker is offered.
 package eu.allodia.mailcal
 
 import androidx.compose.runtime.Composable
@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.text.HtmlCompat
 import uniffi.mailcal_bindings.AutomaticReplyBody
 import uniffi.mailcal_bindings.AutomaticReplyChange
 import uniffi.mailcal_bindings.AutomaticReplyMessage
@@ -37,27 +36,6 @@ internal fun replyMessageEdited(seeded: Int?, now: Int): Boolean = when {
 }
 
 /**
- * The message as the form's row shows it: its text, line breaks kept, without markup or pictures.
- * The HTML is the core's sanitised copy; only its text is taken, and it is drawn as a `String`,
- * never as markup.
- */
-internal fun replyMessagePreview(body: AutomaticReplyBody): String {
-    val text = when (body) {
-        is AutomaticReplyBody.Text -> body.text
-        is AutomaticReplyBody.Html -> HtmlCompat.fromHtml(body.html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
-    }
-    return text
-        .replace(OBJECT_REPLACEMENT, "")
-        .lines()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .joinToString("\n")
-}
-
-/** What `fromHtml` puts where a picture was. */
-private const val OBJECT_REPLACEMENT = "\uFFFC"
-
-/**
  * The editor for the form's [message]. It loads the message when it opens and again whenever the
  * core's `seed` moves. Done is the message's own control: held, it sends nothing.
  */
@@ -73,6 +51,7 @@ internal fun AutomaticReplyMessageEditor(message: AutomaticReplyMessage, ui: Aut
         seed = replyEditorSeed(message.body),
         seedKey = message.seed,
         editor = editor,
+        picturesAllowed = false,
         onCancel = onClose,
         onSeeded = { seeded = it },
     ) {

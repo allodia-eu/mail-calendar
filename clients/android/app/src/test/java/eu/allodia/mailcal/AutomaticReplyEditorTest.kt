@@ -6,6 +6,7 @@ package eu.allodia.mailcal
 
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -26,15 +28,31 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowWebView
 import uniffi.mailcal_bindings.AutomaticRepliesIntent
 import uniffi.mailcal_bindings.AutomaticReplyBody
 import uniffi.mailcal_bindings.AutomaticReplyChange
 import uniffi.mailcal_bindings.AutomaticReplyText
 
+/** Every script a WebView was asked to run, in order: the stock shadow keeps only the last. */
+@Implements(WebView::class)
+class RecordingWebViewShadow : ShadowWebView() {
+    val scripts = mutableListOf<String>()
+
+    @Implementation
+    override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
+        scripts += script
+        super.evaluateJavascript(script, callback)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [RecordingWebViewShadow::class])
 class AutomaticReplyEditorTest {
     @get:Rule val compose = createComposeRule()
 
@@ -64,11 +82,11 @@ class AutomaticReplyEditorTest {
         else -> null
     }
 
-    private fun editor(): Pair<WebView, ShadowWebView> {
+    private fun editor(): Pair<WebView, RecordingWebViewShadow> {
         val view = checkNotNull(webViewIn(checkNotNull(ShadowDialog.getLatestDialog().window).decorView)) {
             "the message's window holds no editor"
         }
-        return view to shadowOf(view)
+        return view to Shadow.extract(view)
     }
 
     /** Answers the script the editor ran last, which must be [script], as the bundle would. */
@@ -94,17 +112,15 @@ class AutomaticReplyEditorTest {
     private fun editorIsOpen() = runCatching { compose.onNodeWithTag(done).assertExists() }.isSuccess
 
     @Test
-    fun the_preview_shows_the_message_s_text_and_the_placeholder_while_it_says_nothing() {
-        assertEquals("Away\nBack on Monday.", replyMessagePreview(AutomaticReplyBody.Html("<p>Away</p><p>Back on <b>Monday</b>.</p>")))
-        assertEquals("Hello", replyMessagePreview(AutomaticReplyBody.Html("<p><img src=\"data:image/png;base64,AA==\">Hello</p>")))
-        assertEquals("Line one\nLine two", replyMessagePreview(AutomaticReplyBody.Text("Line one\n\n  Line two  ")))
-        assertEquals("", replyMessagePreview(AutomaticReplyBody.Html("<p><br></p>")))
-        form = replyForm(message = "<p><br></p>")
+    fun the_preview_row_draws_the_core_s_text_and_the_placeholder_while_it_is_empty() {
+        form = replyForm(message = "<p><br></p>", preview = "")
         show()
         compose.onNodeWithTag("$tag-message").assertTextContains(L10n.automatic_replies_message_placeholder(ctx))
-        form = replyForm(message = "<p>Away <i>until</i> Monday.</p>")
+        // The core's text, not the HTML beside it: the row never reads markup.
+        form = replyForm(message = "<p>Not this</p>", preview = "Away until Monday.")
         compose.waitForIdle()
         compose.onNodeWithTag("$tag-message").assertTextContains("Away until Monday.")
+        compose.onNodeWithText("Not this", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -201,10 +217,27 @@ class AutomaticReplyEditorTest {
     }
 
     @Test
-    fun the_editor_offers_no_picture() {
+    fun the_editor_is_told_it_takes_no_pictures_and_offers_no_picker() {
         show()
         open()
+        val (_, shadow) = editor()
+        val labels = shadow.scripts.indexOfFirst { it.startsWith("window.setComposerLabels(") }
+        val pictures = shadow.scripts.indexOf("window.setComposerPicturesAllowed(false)")
+        assertTrue("told once the bundle has loaded, beside its labels", labels >= 0 && pictures > labels)
         compose.onNodeWithContentDescription(L10n.settings_signatures_insert_image(ctx)).assertDoesNotExist()
+    }
+
+    @Test
+    fun the_seed_is_loaded_into_the_editor_and_another_seed_loads_its_body() {
+        form = replyForm(message = "<p>Away</p>")
+        show()
+        open()
+        val (_, shadow) = editor()
+        val placeholder = L10n.automatic_replies_message_placeholder(ctx)
+        assertTrue(shadow.scripts.containsAll(bodyEditorSeedScripts(BodyEditorSeed("<p>Away</p>"), placeholder)))
+        form = replyForm(message = "<p>Back</p>", seed = 2u)
+        compose.waitForIdle()
+        assertTrue(shadow.scripts.containsAll(bodyEditorSeedScripts(BodyEditorSeed("<p>Back</p>"), placeholder)))
     }
 
     private companion object {

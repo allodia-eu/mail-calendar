@@ -71,6 +71,8 @@ internal class BodyEditorHandle {
 /**
  * The editor's window: [title] and a Close button that calls [onCancel], the [actions] at the end
  * of its bar, [above] between the bar and the editor, and the editor itself, loaded with [seed].
+ * Where [picturesAllowed] is false the editor drops a pasted picture and its picture seams do
+ * nothing; the caller then offers no picture picker either.
  * The seed is loaded once the bundle has parsed and again whenever [seedKey] changes; after each
  * load [onSeeded] is told the editor's change count (`composerRevision()`, -1 where it could not
  * be read), the baseline an edit is measured from.
@@ -83,6 +85,7 @@ internal fun BodyEditorWindow(
     seed: BodyEditorSeed,
     seedKey: Any?,
     editor: BodyEditorHandle,
+    picturesAllowed: Boolean,
     onCancel: () -> Unit,
     onSeeded: (revision: Int) -> Unit = {},
     above: @Composable ColumnScope.() -> Unit = {},
@@ -163,6 +166,7 @@ internal fun BodyEditorWindow(
                                     }
                                     configureBodyEditorWebView(
                                         labelsJson = labelsJson,
+                                        picturesAllowed = picturesAllowed,
                                         dark = { currentDark.value },
                                         page = { currentPage.value },
                                         onParsed = { parsed = true },
@@ -191,6 +195,7 @@ internal fun BodyEditorWindow(
 
 private fun WebView.configureBodyEditorWebView(
     labelsJson: String,
+    picturesAllowed: Boolean,
     dark: () -> Boolean,
     page: () -> ComposerPageHost?,
     onParsed: () -> Unit,
@@ -205,6 +210,7 @@ private fun WebView.configureBodyEditorWebView(
             // one tappable line (see fillViewport in editor.html).
             view?.evaluateJavascript("window.useNativeComposerChrome()", null)
             view?.evaluateJavascript("window.setComposerLabels($labelsJson)", null)
+            view?.evaluateJavascript("window.setComposerPicturesAllowed($picturesAllowed)", null)
             view?.evaluateJavascript(composerAppearanceScript(dark(), page()), null)
             view?.announceComposerHost()
         }

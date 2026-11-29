@@ -72,6 +72,8 @@ internal fun SignatureEditorDialog(
         seed = seed,
         seedKey = Unit,
         editor = editor,
+        // A signature holds its logo inline (docs/signatures.md).
+        picturesAllowed = true,
         onCancel = onDismiss,
         above = {
             HeldFields(page.save) { enabled ->

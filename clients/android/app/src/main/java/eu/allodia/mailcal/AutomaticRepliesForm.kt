@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +60,7 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
             }
             ControlPreviewField(
                 label = L10n.automatic_replies_message(ctx),
-                preview = remember(form.message.body) { replyMessagePreview(form.message.body) },
+                preview = form.message.preview,
                 placeholder = L10n.automatic_replies_message_placeholder(ctx),
                 control = form.message.control,
                 tag = "$tag-message",
