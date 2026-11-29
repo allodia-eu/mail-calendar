@@ -32,6 +32,7 @@ pub(crate) fn all() {
     the_picker_lists_every_account_and_a_pick_selects_it();
     each_state_of_the_selected_account_is_drawn();
     a_permission_only_a_sign_in_gives_offers_sign_in_again();
+    a_failed_read_again_is_said_above_the_reply_as_last_read();
     the_last_outcome_is_said_on_the_page();
     form_tests::all();
     view_tests::all();
@@ -152,6 +153,7 @@ fn page(state: AutomaticRepliesState) -> AutomaticRepliesPage {
         picker: FREE,
         state,
         form: (state == AutomaticRepliesState::Read).then(full_form),
+        read_failed: None,
         refresh: FREE,
         remedy: None,
         outcome: None,
@@ -318,6 +320,40 @@ fn a_permission_only_a_sign_in_gives_offers_sign_in_again() {
         .expect("Sign in again")
         .emit_clicked();
     assert_eq!(*asked.borrow(), ["sign in ada"]);
+}
+
+fn a_failed_read_again_is_said_above_the_reply_as_last_read() {
+    let mut stale = page(AutomaticRepliesState::Read);
+    stale.read_failed = Some(AutomaticRepliesFailure::Unreachable);
+    let (body, asked) = drawn(&stale);
+    assert!(shows(&body, l10n::automatic_replies_read_again_failed()));
+    assert!(shows(&body, l10n::automatic_replies_failure_unreachable()));
+    assert!(
+        named::<adw::SwitchRow>(&body, "automatic-replies-switch").is_some(),
+        "the form stays, as last read"
+    );
+    assert!(!shows(&body, l10n::automatic_replies_read_failed()));
+    named::<gtk::Button>(&body, "automatic-replies-try-again")
+        .expect("Try again")
+        .emit_clicked();
+    assert_eq!(
+        *asked.borrow(),
+        [asked_for(&AutomaticRepliesIntent::Refresh)]
+    );
+
+    stale.read_failed = Some(AutomaticRepliesFailure::NotPermitted);
+    stale.remedy = Some(AutomaticRepliesRemedy::SignInAgain);
+    let (body, asked) = drawn(&stale);
+    named::<gtk::Button>(&body, "automatic-replies-sign-in-again")
+        .expect("Sign in again, as beside a first read that failed")
+        .emit_clicked();
+    assert_eq!(*asked.borrow(), ["sign in ada"]);
+
+    let (body, _) = drawn(&page(AutomaticRepliesState::Read));
+    assert!(
+        !shows(&body, l10n::automatic_replies_read_again_failed()),
+        "nothing said once a read succeeds"
+    );
 }
 
 fn outcome(

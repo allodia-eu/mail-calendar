@@ -15,6 +15,8 @@ use std::{
 };
 
 use adw::prelude::*;
+#[cfg(test)]
+use focus::named;
 use gtk::glib;
 use mailcal_bindings::{AutomaticRepliesIntent, AutomaticRepliesPage, BrowserSignIn};
 
@@ -23,6 +25,8 @@ use super::{
 };
 use crate::{l10n, ui::controls};
 
+#[path = "automatic_replies_focus.rs"]
+mod focus;
 #[path = "automatic_replies_form.rs"]
 mod form;
 #[path = "automatic_replies_host.rs"]
@@ -273,10 +277,17 @@ impl View {
             *drawn_browser != browser
                 || (
                     before.state,
+                    before.read_failed,
                     before.remedy,
                     &before.selected,
                     before.refresh,
-                ) != (page.state, page.remedy, &page.selected, page.refresh)
+                ) != (
+                    page.state,
+                    page.read_failed,
+                    page.remedy,
+                    &page.selected,
+                    page.refresh,
+                )
         });
         if state_moved {
             clear(&self.state);
@@ -394,53 +405,6 @@ impl View {
             waiting: Rc::new(move || waiting.waiting()),
         }
     }
-
-    /// Notes the named control holding the focus before a part is drawn again. While the focus is
-    /// owed, the focus nowhere or outside the page is not the person's choice and changes nothing.
-    fn remember_focus(&self) {
-        let now = GtkWindowExt::focus(&self.window);
-        let under = now.filter(|focus| focus.is_ancestor(&self.body));
-        if under.is_none() && self.owed.borrow().is_some() {
-            return;
-        }
-        self.owed
-            .replace(under.and_then(|focus| named_from(&focus)));
-    }
-
-    /// Puts the focus back on the control it is owed to, once that control is drawn and free.
-    /// Where it stays held after the work ended (Save once the reply is saved), the switch takes
-    /// it.
-    fn put_focus_back(&self, runs: bool) {
-        let Some(name) = self.owed.borrow().clone() else {
-            return;
-        };
-        let root = self.body.upcast_ref::<gtk::Widget>();
-        let target = named(root, &name).filter(gtk::Widget::is_sensitive);
-        let now = GtkWindowExt::focus(&self.window);
-        let target = match target {
-            Some(found) => found,
-            None if runs => return,
-            None => match named(root, "automatic-replies-switch") {
-                Some(switch) if switch.is_sensitive() => switch,
-                _ => {
-                    self.owed.replace(None);
-                    return;
-                }
-            },
-        };
-        self.owed.replace(None);
-        if now.is_some_and(|focus| focus == target || focus.is_ancestor(&target)) {
-            return;
-        }
-        match target.downcast_ref::<adw::EntryRow>() {
-            Some(row) => {
-                row.grab_focus_without_selecting();
-            }
-            None => {
-                target.grab_focus();
-            }
-        }
-    }
 }
 
 /// What the picker is drawn from.
@@ -458,28 +422,6 @@ fn picker_of(
         page.picker,
         page.refresh,
     )
-}
-
-/// The name of the page's control `focus` is in.
-fn named_from(focus: &gtk::Widget) -> Option<String> {
-    std::iter::successors(Some(focus.clone()), gtk::Widget::parent)
-        .map(|widget| widget.widget_name().to_string())
-        .find(|name| name.starts_with(NAMED))
-}
-
-/// The widget named `name` under `root`.
-fn named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
-    let mut child = root.first_child();
-    while let Some(widget) = child {
-        if widget.widget_name() == name {
-            return Some(widget);
-        }
-        if let Some(found) = named(&widget, name) {
-            return Some(found);
-        }
-        child = widget.next_sibling();
-    }
-    None
 }
 
 fn clear(part: &gtk::Box) {

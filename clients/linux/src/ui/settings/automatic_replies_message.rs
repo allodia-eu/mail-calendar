@@ -265,9 +265,9 @@ impl Message {
                 };
                 let html = result.ok().and_then(|value| written_html(&value.to_str()));
                 let seed = message.sync.borrow().written(read);
-                if let (Some(html), Some(_seed)) = (html, seed) {
+                if let (Some(html), Some(seed)) = (html, seed) {
                     (message.send)(AutomaticRepliesIntent::Change {
-                        change: AutomaticReplyChange::SetMessage { html },
+                        change: AutomaticReplyChange::SetMessage { html, seed },
                     });
                 }
                 message.end();

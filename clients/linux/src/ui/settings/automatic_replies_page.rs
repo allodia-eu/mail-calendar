@@ -1,13 +1,14 @@
 //! Settings → Automatic replies' parts above the form, each drawn on its own so a redraw of one
 //! never takes a control from under a press on another: the account picker, what the last change
-//! came to, and the selected account's state where its reply is not read.
+//! came to, and the selected account's state where its reply is not read, or why it could not be
+//! read again.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
 use mailcal_bindings::{
-    AutomaticRepliesIntent, AutomaticRepliesOutcome, AutomaticRepliesPage, AutomaticRepliesRemedy,
-    AutomaticRepliesState,
+    AutomaticRepliesFailure, AutomaticRepliesIntent, AutomaticRepliesOutcome, AutomaticRepliesPage,
+    AutomaticRepliesRemedy, AutomaticRepliesState,
 };
 
 use super::words;
@@ -105,36 +106,62 @@ pub(super) fn state(part: &gtk::Box, page: &AutomaticRepliesPage, actions: &Acti
             part.append(&note(l10n::automatic_replies_not_offered()));
         }
         AutomaticRepliesState::Failed { failure } => {
-            let failed = group(
+            failed(
+                part,
+                page,
+                actions,
                 l10n::automatic_replies_read_failed(),
-                words::failure(failure),
+                failure,
             );
-            let send = actions.send.clone();
-            let again = controls::button(
-                l10n::automatic_replies_try_again(),
-                page.refresh,
-                false,
-                move || send(AutomaticRepliesIntent::Refresh),
-            );
-            again.set_widget_name("automatic-replies-try-again");
-            again.set_halign(gtk::Align::Start);
-            failed.add(&again);
-            part.append(&failed);
-            if page.remedy == Some(AutomaticRepliesRemedy::SignInAgain)
-                && let Some(account) = page.selected.clone()
-            {
-                part.append(&per_account::sign_in_again(
-                    "automatic-replies",
-                    (
-                        l10n::automatic_replies_sign_in_again(),
-                        l10n::automatic_replies_sign_in_again_hint(),
-                    ),
-                    account,
-                    actions.sign_in.clone(),
-                    (actions.waiting)(),
-                ));
+        }
+        // The reply as last read stays in the form; a read since that failed is said above it.
+        AutomaticRepliesState::Read => {
+            if let Some(failure) = page.read_failed {
+                failed(
+                    part,
+                    page,
+                    actions,
+                    l10n::automatic_replies_read_again_failed(),
+                    failure,
+                );
             }
         }
-        AutomaticRepliesState::Read => {}
+    }
+}
+
+/// A read that failed, titled `title`, in the failure's words: Try again, and where a sign-in is
+/// what can help, Sign in again.
+fn failed(
+    part: &gtk::Box,
+    page: &AutomaticRepliesPage,
+    actions: &Actions,
+    title: &str,
+    failure: AutomaticRepliesFailure,
+) {
+    let failed = group(title, words::failure(failure));
+    let send = actions.send.clone();
+    let again = controls::button(
+        l10n::automatic_replies_try_again(),
+        page.refresh,
+        false,
+        move || send(AutomaticRepliesIntent::Refresh),
+    );
+    again.set_widget_name("automatic-replies-try-again");
+    again.set_halign(gtk::Align::Start);
+    failed.add(&again);
+    part.append(&failed);
+    if page.remedy == Some(AutomaticRepliesRemedy::SignInAgain)
+        && let Some(account) = page.selected.clone()
+    {
+        part.append(&per_account::sign_in_again(
+            "automatic-replies",
+            (
+                l10n::automatic_replies_sign_in_again(),
+                l10n::automatic_replies_sign_in_again_hint(),
+            ),
+            account,
+            actions.sign_in.clone(),
+            (actions.waiting)(),
+        ));
     }
 }

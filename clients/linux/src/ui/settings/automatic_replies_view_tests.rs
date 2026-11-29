@@ -194,6 +194,23 @@ fn the_message_editor_stays_in_place_and_is_held_with_the_message() {
     );
     assert!(editor.is_sensitive() && editor.is_drawable());
 
+    // A re-read that fails is said above the form, which stays as it is with its editor.
+    let said = |view: &super::super::View| {
+        crate::ui::mailbox::tests::rendered_labels(view.body.upcast_ref())
+            .iter()
+            .any(|label| label == crate::l10n::automatic_replies_read_again_failed())
+    };
+    signal(&fake, &view, |record| {
+        record.read_failed = Some(mailcal_bindings::AutomaticRepliesFailure::Unreachable);
+    });
+    assert!(said(&view));
+    assert_eq!(
+        widget::<gtk::Frame>(&view, "automatic-replies-message"),
+        editor
+    );
+    signal(&fake, &view, |record| record.read_failed = None);
+    assert!(!said(&view), "gone once a read succeeds");
+
     // Save while the editor has not parsed: nothing written to read, so Save goes at once.
     signal(&fake, &view, |record| {
         let form = record.form.as_mut().expect("form");
