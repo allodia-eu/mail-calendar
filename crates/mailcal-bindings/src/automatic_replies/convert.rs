@@ -78,6 +78,7 @@ pub(super) fn page(
                 discard: form.changed.then(|| control(!view.held, false)),
             }
         }),
+        read_failed: view.read_failed.map(Into::into),
         refresh: control(!view.held, view.work == Some(vm::ReplyWork::Reading)),
         remedy,
         outcome: view.outcome.map(|outcome| AutomaticRepliesOutcome {

@@ -34,6 +34,8 @@ pub enum AutomaticReplyChange {
     /// nothing.
     SetMessage {
         html: String,
+        /// The `message.seed` the editor last loaded; a message from an older one is ignored.
+        seed: u64,
     },
     /// One the form's audience picker offers.
     SetAudience {
@@ -76,7 +78,7 @@ impl From<AutomaticReplyChange> for AppChange {
                 time,
             },
             AutomaticReplyChange::SetSubject { subject } => Self::SetSubject { subject },
-            AutomaticReplyChange::SetMessage { html } => Self::SetMessage { html },
+            AutomaticReplyChange::SetMessage { html, seed } => Self::SetMessage { html, seed },
             AutomaticReplyChange::SetAudience { audience } => Self::SetAudience {
                 audience: audience.into(),
             },

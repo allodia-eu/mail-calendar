@@ -33,7 +33,7 @@ impl<P: Provider> App<P> {
             .draft
             .as_ref()
             .filter(|draft| Some(&draft.account) == selected.as_ref())
-            .filter(|_| matches!(reading, Some(Reading::Read(_))))
+            .filter(|_| reading.and_then(Reading::known).is_some())
             .map(|draft| form(&state, draft, &zone));
         AutomaticRepliesView {
             accounts: senders
@@ -53,8 +53,21 @@ impl<P: Provider> App<P> {
                 None | Some(Reading::NotKnownYet) => ReplyListState::Loading,
                 Some(Reading::NotConnected) => ReplyListState::NotConnected,
                 Some(Reading::NotOffered) => ReplyListState::NotOffered,
-                Some(Reading::Failed { failure, .. }) => ReplyListState::Failed(*failure),
-                Some(Reading::Read(_)) => ReplyListState::Read,
+                Some(Reading::Failed {
+                    failure,
+                    last: None,
+                }) => ReplyListState::Failed(*failure),
+                // A read that fails once one succeeded leaves the page on the reply as last read.
+                Some(Reading::Read(_) | Reading::Failed { last: Some(_), .. }) => {
+                    ReplyListState::Read
+                }
+            },
+            read_failed: match reading {
+                Some(Reading::Failed {
+                    failure,
+                    last: Some(_),
+                }) => Some(*failure),
+                _ => None,
             },
             form,
             work: match state.writing_shown() {

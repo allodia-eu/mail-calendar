@@ -1636,6 +1636,7 @@
 	"automatic_replies_not_offered": "Il server di questo account non ha una risposta automatica modificabile qui.",
 	"automatic_replies_no_accounts": "Nessun account è usato per la posta, quindi non c’è nessuna risposta automatica da mostrare.",
 	"automatic_replies_read_failed": "Non è stato possibile leggere la risposta automatica.",
+	"automatic_replies_read_again_failed": "Non è stato possibile rileggere la risposta automatica. Questa pagina la mostra com’era all’ultima lettura.",
 	"automatic_replies_refresh": "Aggiorna",
 	"automatic_replies_try_again": "Riprova",
 	"automatic_replies_switch": "Invia risposte automatiche",

@@ -99,6 +99,13 @@ pub(super) fn html(markup: &str) -> ReplyBody {
     ReplyBody::Html(markup.to_owned())
 }
 
+/// Sends `markup` as the editor's message, from the editor showing the form's current seed.
+pub(super) async fn type_message(app: &App<FakeProvider>, markup: &str) {
+    let seed = form(&app.automatic_replies_page()).message.seed;
+    let html = markup.to_owned();
+    change(app, C::SetMessage { html, seed }).await;
+}
+
 /// Sets the day of one end of the window.
 pub(super) async fn set_date(app: &App<FakeProvider>, bound: ReplyBound, date: Option<&str>) {
     let date = date.map(str::to_owned);
@@ -233,13 +240,7 @@ async fn the_form_offers_only_what_the_account_holds() {
         },
     )
     .await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Away".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Away").await;
     change(&app, C::SetEnabled { enabled: true }).await;
     act(&app, I::Save).await;
     assert_eq!(gmail.held().reply.audience, ReplyAudience::Contacts);
@@ -291,26 +292,14 @@ async fn a_reply_with_nothing_to_say_holds_save_on_or_off() {
         form(&app.automatic_replies_page()).refusal,
         Some(ReplyRefusal::NoMessage)
     );
-    change(
-        &app,
-        C::SetMessage {
-            html: "<div><br></div><p>  </p>".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "<div><br></div><p>  </p>").await;
     assert_eq!(
         form(&app.automatic_replies_page()).refusal,
         Some(ReplyRefusal::NoMessage),
         "an editor's empty lines are no message"
     );
 
-    change(
-        &app,
-        C::SetMessage {
-            html: "<p>Away until Monday.</p>".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "<p>Away until Monday.</p>").await;
     assert_eq!(form(&app.automatic_replies_page()).refusal, None);
 }
 
@@ -327,13 +316,7 @@ async fn save_writes_the_form_on_the_reply_as_read_and_shows_it_read_again() {
         },
     )
     .await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "<p>Back later.</p>".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "<p>Back later.</p>").await;
     let page = app.automatic_replies_page();
     assert!(form(&page).changed && form(&page).can_save);
     assert!(page.picker_held, "a change not saved holds the picker");
@@ -377,13 +360,7 @@ async fn discard_puts_the_form_back_to_the_reply_as_read() {
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Something else.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Something else.").await;
 
     let seed = form(&app.automatic_replies_page()).message.seed;
 

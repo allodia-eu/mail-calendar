@@ -170,7 +170,15 @@ impl Draft {
             }
             // Sanitised as it comes in: it is the editor's, and it is given back to an editor
             // (`docs/composer-security.md`, Gate 10).
-            AutomaticReplyChange::SetMessage { html } => {
+            AutomaticReplyChange::SetMessage { html, seed } => {
+                // Sent by an editor that loaded another message (before Discard, another
+                // account's, or a re-read with other words): it is not what the form shows.
+                if seed != self.seed {
+                    log::debug!(
+                        "automatic replies: dropped a message from an editor on an older seed"
+                    );
+                    return;
+                }
                 let html = engine_html::sanitize_inert(&html);
                 self.message = match read_body(&self.base.reply.reply) {
                     ReplyBody::Html(read) if read == html => Typed::AsRead,

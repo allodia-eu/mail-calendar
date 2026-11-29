@@ -7,7 +7,7 @@ use std::sync::Arc;
 use engine_api::ProviderError;
 use mailcal_viewmodel::automatic_replies::ReplyResult;
 
-use super::{C, I, act, change, fixture, form, holiday, html};
+use super::{I, act, fixture, form, holiday, html, type_message};
 use crate::tests_fakes::{FakeProvider, account};
 
 async fn stop_using_for_mail(
@@ -24,13 +24,7 @@ async fn a_save_queued_behind_a_read_that_finds_the_account_gone_is_dropped() {
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
     // The read it queues runs first.
     stop_using_for_mail(&app, &held).await;
     app.automatic_replies_intent(I::Save);
@@ -57,13 +51,7 @@ async fn a_save_taken_up_after_its_account_stopped_being_used_for_mail_sends_not
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
     assert!(app.automatic_replies_intent(I::Save));
     stop_using_for_mail(&app, &held).await;
 
@@ -85,13 +73,7 @@ async fn a_save_that_landed_and_could_not_be_read_again_leaves_no_stale_form() {
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
     held.held()
         .read_failures
         .push_back(ProviderError::retryable("no answer"));
@@ -103,13 +85,7 @@ async fn a_save_that_landed_and_could_not_be_read_again_leaves_no_stale_form() {
     let shown = form(&page);
     assert_eq!(shown.message.body, html("Mine."));
     assert!(!shown.changed, "the reply as saved, nothing left to save");
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine, again.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine, again.").await;
     act(&app, I::Save).await;
     assert_eq!(
         app.automatic_replies_page().outcome.unwrap().result,

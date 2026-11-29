@@ -7,20 +7,14 @@ use mailcal_viewmodel::automatic_replies::{
     ReplyChangeKind, ReplyFailure, ReplyResult, ReplyRulesEffect,
 };
 
-use super::{C, I, act, at, change, fixture, form, holiday, html, reply};
+use super::{I, act, at, fixture, form, holiday, html, reply, type_message};
 
 #[tokio::test]
 async fn a_reply_changed_elsewhere_is_read_again_and_the_next_save_replaces_it() {
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
     held.changed_elsewhere(reply(
         "Theirs",
         "Theirs.",
@@ -68,13 +62,7 @@ async fn an_answer_lost_says_it_may_have_been_saved_and_reads_again() {
     }
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
     let reads = held.held().reads;
 
     act(&app, I::Save).await;
@@ -107,13 +95,7 @@ async fn a_server_that_switched_the_account_rules_off_says_so() {
         held.held().rules = effect;
         let (app, _) = fixture(&held);
         act(&app, I::Opened).await;
-        change(
-            &app,
-            C::SetMessage {
-                html: "Mine.".to_owned(),
-            },
-        )
-        .await;
+        type_message(&app, "Mine.").await;
 
         act(&app, I::Save).await;
 
@@ -131,13 +113,7 @@ async fn a_refused_write_says_why_and_keeps_the_form() {
         .push_back(ProviderError::retryable("no answer yet"));
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
 
     act(&app, I::Save).await;
 
@@ -161,13 +137,7 @@ async fn while_a_save_runs_the_form_is_held_and_the_core_refuses_what_it_would_s
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Mine.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Mine.").await;
 
     assert!(
         app.automatic_replies_intent(I::Save),
@@ -176,13 +146,7 @@ async fn while_a_save_runs_the_form_is_held_and_the_core_refuses_what_it_would_s
     let page = app.automatic_replies_page();
     assert!(page.fields_held && page.held && page.picker_held);
     assert!(!form(&page).can_save);
-    change(
-        &app,
-        C::SetMessage {
-            html: "Changed meanwhile.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Changed meanwhile.").await;
     assert!(
         !app.automatic_replies_intent(I::Save),
         "held: nothing more is queued"

@@ -40,7 +40,11 @@ answered, kept in memory.
    the notice again even where it reads nothing, since a timer does not count the time a device
    sleeps. An account that stops being used for mail takes what waits for it with it, and a form
    holding a change on it says it was not saved (`AccountGone`). What was read before is
-   drawn meanwhile; a read that fails keeps the reply last read for the notice. **A permission only
+   drawn meanwhile. A read that fails once the account's reply was read keeps the page on the reply
+   as last read, with the form as it stands (what was typed kept, the editor not reloaded), and
+   says so above it (`read_failed`, worded `automatic_replies_read_again_failed` and the failure's
+   words) until a read succeeds; Refresh tries again, and the notice follows the reply last read.
+   Only a read that fails with nothing read yet shows `Failed` in place of the form. **A permission only
    a sign-in can give**: a read refused for want of one (`NotPermitted`) on an account that signs in
    through its provider offers **Sign in again** (`remedy`), the account page's own sign-in.
 
@@ -81,7 +85,9 @@ answered, kept in memory.
    `seed` only when it puts another message in the form than the editor sent (another account,
    Discard, the reply read again with other words), never as the person types. After loading, the
    client notes `composerRevision()`; once it moves, it sends `signatureBody()`'s `body_html` as
-   `SetMessage`. A client that shows the message in a row and opens the editor from it (Android)
+   `SetMessage`, with the seed it loaded. The core ignores a message sent on any other seed, so
+   words still on their way from an editor that has since been given another message (after
+   Discard, another account's, a re-read with other words) never land in the form. A client that shows the message in a row and opens the editor from it (Android)
    draws `preview`, the text of what the editor opens with, which follows every `SetMessage`; no
    client reads the HTML itself. **No pictures are added**: the host calls
    `setComposerPicturesAllowed(false)` after loading the bundle, so a pasted picture is dropped and

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use engine_api::ProviderError;
 use mailcal_viewmodel::automatic_replies::ReplyResult;
 
-use super::{C, I, act, at, change, fixture, form, reply};
+use super::{C, I, act, at, change, fixture, form, reply, type_message};
 use crate::{
     Surface,
     tests_fakes::{FakeVacation, jmap_vacation},
@@ -127,13 +127,7 @@ async fn turn_off_waits_behind_a_save_of_the_same_reply() {
     let held = away();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    change(
-        &app,
-        C::SetMessage {
-            html: "Back on the 11th.".to_owned(),
-        },
-    )
-    .await;
+    type_message(&app, "Back on the 11th.").await;
     assert!(app.automatic_replies_intent(I::Save));
 
     app.automatic_replies_intent(turn_off());

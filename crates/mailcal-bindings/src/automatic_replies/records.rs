@@ -270,11 +270,17 @@ pub struct AutomaticRepliesPage {
     /// The picker: held while a change is written or the form holds one not saved.
     pub picker: ControlState,
     pub state: AutomaticRepliesState,
-    /// The selected account's reply, while `state` is `Read`.
+    /// The selected account's reply, while `state` is `Read`: as last read where a later read
+    /// failed, with what was typed on it.
     pub form: Option<AutomaticReplyForm>,
+    /// Why the last read failed, where a reply was read before: `state` stays `Read` and the form
+    /// stays as it is. The client says it above the form (`automatic_replies_read_again_failed`
+    /// with the failure's words), and `refresh` tries again; it goes once a read succeeds.
+    pub read_failed: Option<AutomaticRepliesFailure>,
     /// Reads the reply again, and is Try again after a failed read: running while a read runs.
     pub refresh: ControlState,
-    /// Offered beside a failed read where Try again cannot help.
+    /// Offered beside a failed read (`state` `Failed`, or `read_failed`) where Try again cannot
+    /// help.
     pub remedy: Option<AutomaticRepliesRemedy>,
     /// What the last change came to, until the next one's is known.
     pub outcome: Option<AutomaticRepliesOutcome>,

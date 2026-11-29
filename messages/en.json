@@ -1636,6 +1636,7 @@
 	"automatic_replies_not_offered": "This account’s server has no automatic reply that can be changed here.",
 	"automatic_replies_no_accounts": "No account is used for mail, so there is no automatic reply to show.",
 	"automatic_replies_read_failed": "The automatic reply could not be read.",
+	"automatic_replies_read_again_failed": "The automatic reply could not be read again. This page shows it as last read.",
 	"automatic_replies_refresh": "Refresh",
 	"automatic_replies_try_again": "Try again",
 	"automatic_replies_switch": "Send automatic replies",

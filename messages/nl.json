@@ -1636,6 +1636,7 @@
 	"automatic_replies_not_offered": "De server van dit account heeft geen automatisch antwoord dat hier kan worden gewijzigd.",
 	"automatic_replies_no_accounts": "Er wordt geen account voor e-mail gebruikt, dus er is geen automatisch antwoord om te tonen.",
 	"automatic_replies_read_failed": "Het automatische antwoord kon niet worden gelezen.",
+	"automatic_replies_read_again_failed": "Het automatische antwoord kon niet opnieuw worden gelezen. Deze pagina toont het zoals het het laatst is gelezen.",
 	"automatic_replies_refresh": "Vernieuwen",
 	"automatic_replies_try_again": "Opnieuw proberen",
 	"automatic_replies_switch": "Automatische antwoorden versturen",

@@ -64,15 +64,15 @@ impl MailcalApp {
     /// `Surface::AutomaticReplies` and `Surface::Settings`). Read from memory, so a UI thread may
     /// ask it.
     pub fn automatic_replies_page(&self) -> AutomaticRepliesPage {
+        use mailcal_viewmodel::automatic_replies::{ReplyFailure, ReplyListState};
         let view = self.app.automatic_replies_page();
-        let remedy = (view.state
-            == mailcal_viewmodel::automatic_replies::ReplyListState::Failed(
-                mailcal_viewmodel::automatic_replies::ReplyFailure::NotPermitted,
-            ))
-        .then_some(view.selected.as_deref())
-        .flatten()
-        .filter(|account| self.signs_in_through_provider(account))
-        .map(|_| AutomaticRepliesRemedy::SignInAgain);
+        let not_permitted = view.state == ReplyListState::Failed(ReplyFailure::NotPermitted)
+            || view.read_failed == Some(ReplyFailure::NotPermitted);
+        let remedy = not_permitted
+            .then_some(view.selected.as_deref())
+            .flatten()
+            .filter(|account| self.signs_in_through_provider(account))
+            .map(|_| AutomaticRepliesRemedy::SignInAgain);
         convert::page(view, remedy)
     }
 

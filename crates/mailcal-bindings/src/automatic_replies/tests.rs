@@ -10,8 +10,8 @@ use std::{
 use mailcal_viewmodel::automatic_replies as vm;
 
 use super::{
-    AutomaticRepliesIntent, AutomaticRepliesState, AutomaticReplyAudience, AutomaticReplyBody,
-    AutomaticReplyRefusal, convert::page,
+    AutomaticRepliesFailure, AutomaticRepliesIntent, AutomaticRepliesState, AutomaticReplyAudience,
+    AutomaticReplyBody, AutomaticReplyRefusal, convert::page,
 };
 use crate::{
     ControlState, Intent, LogLevel, MailcalApp, Surface,
@@ -73,6 +73,7 @@ fn view(form: vm::ReplyFormView, work: Option<vm::ReplyWork>) -> vm::AutomaticRe
         work,
         fields_held: writing,
         held: work.is_some(),
+        read_failed: None,
         outcome: None,
     }
 }
@@ -193,4 +194,16 @@ fn a_host_reaches_the_page_and_its_opening_signals_it() {
     assert_eq!(page.selected, None);
     assert_eq!(page.state, AutomaticRepliesState::NoAccounts);
     assert_eq!(page.form, None);
+}
+
+#[test]
+fn a_read_that_failed_after_one_succeeded_keeps_the_form_beside_why() {
+    let mut failed = view(form(true), None);
+    failed.read_failed = Some(vm::ReplyFailure::Unreachable);
+    let page = page(failed, None);
+    assert_eq!(page.state, AutomaticRepliesState::Read);
+    assert_eq!(page.read_failed, Some(AutomaticRepliesFailure::Unreachable));
+    let form = page.form.expect("the form stays");
+    assert_eq!((form.save, form.discard), (FREE, Some(FREE)));
+    assert_eq!(page.refresh, FREE, "Try again");
 }

@@ -1636,6 +1636,7 @@
 	"automatic_replies_not_offered": "Der Server dieses Kontos hat keine automatische Antwort, die hier geändert werden kann.",
 	"automatic_replies_no_accounts": "Kein Konto wird für E-Mails verwendet, daher gibt es keine automatische Antwort anzuzeigen.",
 	"automatic_replies_read_failed": "Die automatische Antwort konnte nicht gelesen werden.",
+	"automatic_replies_read_again_failed": "Die automatische Antwort konnte nicht erneut gelesen werden. Diese Seite zeigt sie, wie sie zuletzt gelesen wurde.",
 	"automatic_replies_refresh": "Aktualisieren",
 	"automatic_replies_try_again": "Erneut versuchen",
 	"automatic_replies_switch": "Automatische Antworten senden",

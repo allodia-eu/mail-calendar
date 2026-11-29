@@ -254,12 +254,9 @@ impl RepliesState {
         self.fields_held() || self.reading_shown()
     }
 
-    /// The shown account's reply as last read.
+    /// The shown account's reply as last read, whether or not the last read succeeded.
     fn shown(&self) -> Option<&Read> {
-        match self.readings.get(self.selected.as_ref()?)? {
-            Reading::Read(read) => Some(read),
-            _ => None,
-        }
+        self.readings.get(self.selected.as_ref()?)?.known()
     }
 
     /// A seed no editor has been given.

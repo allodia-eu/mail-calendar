@@ -30,10 +30,13 @@ pub enum AutomaticReplyChange {
         /// As typed.
         subject: String,
     },
-    /// Sets the message: the editor's HTML once the person changed it.
+    /// Sets the message: the editor's HTML once the person changed it. Ignored unless `seed` is the
+    /// form's seed, so words from an editor showing another message never land.
     SetMessage {
         /// As the editor wrote it.
         html: String,
+        /// The seed the editor loaded.
+        seed: u64,
     },
     /// Sets who gets the reply.
     SetAudience {

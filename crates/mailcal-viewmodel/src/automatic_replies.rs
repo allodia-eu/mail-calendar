@@ -259,8 +259,10 @@ pub struct AutomaticRepliesView {
     pub selected: Option<String>,
     /// What is shown for it.
     pub state: ReplyListState,
-    /// Its reply, while it is read.
+    /// Its reply, while it is read: as last read where a later read failed.
     pub form: Option<ReplyFormView>,
+    /// Why the last read of a reply read before failed; the form stays on the reply as last read.
+    pub read_failed: Option<ReplyFailure>,
     /// What runs on the selected account.
     pub work: Option<ReplyWork>,
     /// Whether the form's fields are held: a change is written or waits.

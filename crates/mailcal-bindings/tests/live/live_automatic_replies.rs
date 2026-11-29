@@ -130,13 +130,23 @@ impl Drop for Restore {
     }
 }
 
+/// The seed an editor showing `app`'s form has loaded.
+fn seed(app: &MailcalApp) -> u64 {
+    app.automatic_replies_page()
+        .form
+        .map_or(0, |form| form.message.seed)
+}
+
 /// Writes `words` to the message, as the editor sends it.
 fn write_words(app: &MailcalApp, words: &str) {
     let html = format!("<p>{words}</p>");
     replies(
         app,
         AutomaticRepliesIntent::Change {
-            change: AutomaticReplyChange::SetMessage { html },
+            change: AutomaticReplyChange::SetMessage {
+                html,
+                seed: seed(app),
+            },
         },
     );
 }
@@ -179,7 +189,8 @@ fn the_reply_is_set_read_back_and_turned_off(
         change(app, AutomaticReplyChange::SetSubject { subject });
     }
     let html = format!("<p>{marker} <b>away</b></p>");
-    change(app, AutomaticReplyChange::SetMessage { html });
+    let seed = seed(app);
+    change(app, AutomaticReplyChange::SetMessage { html, seed });
     assert!(matches!(save(app), AutomaticReplyResult::Saved { .. }));
 
     // Read back from another app.

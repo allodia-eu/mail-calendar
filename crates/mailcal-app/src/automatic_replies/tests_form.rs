@@ -1,14 +1,17 @@
 //! What the form holds over the reply as read (`docs/automatic-replies.md` rules 10 and 13): a
 //! field brought back to what was read is no change, so the form follows the next read; Discard
 //! goes back to the reply as last read; an answer lost on a write that did not land keeps what was
-//! typed; and each account's editor is given its own message.
+//! typed; a read that fails once one succeeded keeps the form; and each account's editor is given
+//! its own message.
 
 use std::sync::{Arc, Mutex};
 
 use engine_api::{AutoReply, ProviderError, VacationResponse};
-use mailcal_viewmodel::automatic_replies::{ReplyBound, ReplyResult};
+use mailcal_viewmodel::automatic_replies::{ReplyBound, ReplyFailure, ReplyListState, ReplyResult};
 
-use super::{C, I, act, at, change, fixture, form, holiday, html, reply, set_date, set_time};
+use super::{
+    C, I, act, at, change, fixture, form, holiday, html, reply, set_date, set_time, type_message,
+};
 use crate::tests_fakes::{FakeProvider, FakeVacation, account, app, jmap_vacation};
 
 fn subject(app: &crate::App<FakeProvider>) -> Option<String> {
@@ -30,8 +33,7 @@ async fn words_sent_back_as_read_follow_a_reply_changed_elsewhere() {
     let seed = form(&app.automatic_replies_page()).message.seed;
 
     // The editor and the subject field send back what they were given; only the switch moves.
-    let given = "<p>Away</p>".to_owned();
-    change(&app, C::SetMessage { html: given }).await;
+    type_message(&app, "<p>Away</p>").await;
     let subject_typed = "Away".to_owned();
     change(
         &app,
@@ -157,8 +159,7 @@ async fn an_answer_lost_on_a_write_that_did_not_land_keeps_what_was_typed() {
         .push_back(ProviderError::needs_confirmation("no answer"));
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
-    let typed = "<p>A long message.</p>".to_owned();
-    change(&app, C::SetMessage { html: typed }).await;
+    type_message(&app, "<p>A long message.</p>").await;
 
     act(&app, I::Save).await;
 
@@ -211,4 +212,53 @@ async fn another_account_s_reply_is_a_new_seed_for_the_editor() {
         first,
         "the same words, another reply"
     );
+}
+
+#[tokio::test]
+async fn a_read_that_fails_after_one_succeeded_keeps_the_form_and_says_so() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    let typed = "Mine".to_owned();
+    change(&app, C::SetSubject { subject: typed }).await;
+    let seed = form(&app.automatic_replies_page()).message.seed;
+    held.held()
+        .read_failures
+        .push_back(ProviderError::retryable("no answer"));
+
+    act(&app, I::Refresh).await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(page.state, ReplyListState::Read, "the reply as last read");
+    assert_eq!(page.read_failed, Some(ReplyFailure::Unreachable));
+    assert_eq!(
+        subject(&app).as_deref(),
+        Some("Mine"),
+        "what was typed stays"
+    );
+    assert!(form(&page).changed && form(&page).can_save);
+    assert_eq!(form(&page).message.seed, seed, "the editor is left alone");
+
+    act(&app, I::Refresh).await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(page.read_failed, None, "read again");
+    assert_eq!(subject(&app).as_deref(), Some("Mine"));
+}
+
+#[tokio::test]
+async fn a_read_that_fails_with_nothing_read_yet_shows_the_failure_alone() {
+    let held = holiday();
+    held.held()
+        .read_failures
+        .push_back(ProviderError::retryable("no answer"));
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(
+        page.state,
+        ReplyListState::Failed(ReplyFailure::Unreachable)
+    );
+    assert_eq!((page.form, page.read_failed), (None, None));
 }

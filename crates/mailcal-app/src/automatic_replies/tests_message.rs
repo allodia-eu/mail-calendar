@@ -6,7 +6,9 @@
 use engine_api::{AutoReply, VacationResponse};
 use mailcal_viewmodel::automatic_replies::{ReplyBody, ReplyRefusal};
 
-use super::{C, I, act, at, change, fixture, form, gmail_vacation, holiday, html, reply};
+use super::{
+    C, I, act, at, change, fixture, form, gmail_vacation, holiday, html, reply, type_message,
+};
 use crate::{
     App,
     tests_fakes::{FakeProvider, FakeVacation, jmap_vacation},
@@ -17,11 +19,6 @@ fn html_only(markup: &str) -> VacationResponse {
     VacationResponse::default()
         .turned_on()
         .with_reply(AutoReply::default().with_subject("Away").with_html(markup))
-}
-
-async fn type_message(app: &App<FakeProvider>, markup: &str) {
-    let html = markup.to_owned();
-    change(app, C::SetMessage { html }).await;
 }
 
 fn seed(app: &App<FakeProvider>) -> u64 {
@@ -209,5 +206,86 @@ async fn the_preview_is_the_message_s_text_and_follows_what_is_typed() {
         form(&app.automatic_replies_page()).message.preview,
         "Back on the 11th.",
         "a reply read as text, as it is"
+    );
+}
+
+/// Sends `markup` from an editor that loaded `seed`.
+async fn type_on(app: &App<FakeProvider>, seed: u64, markup: &str) {
+    let html = markup.to_owned();
+    change(app, C::SetMessage { html, seed }).await;
+}
+
+#[tokio::test]
+async fn words_from_an_editor_on_an_older_seed_are_ignored_after_discard() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    let loaded = seed(&app);
+    type_message(&app, "<p>Mine.</p>").await;
+    act(&app, I::Discard).await;
+
+    // Still in flight from before Discard.
+    type_on(&app, loaded, "<p>Mine, more.</p>").await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(
+        form(&page).message.body,
+        ReplyBody::Text("Back on the 11th.".to_owned())
+    );
+    assert!(!form(&page).changed);
+}
+
+#[tokio::test]
+async fn words_from_an_editor_on_an_older_seed_are_ignored_after_a_re_read_with_other_words() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    let loaded = seed(&app);
+    held.changed_elsewhere(reply(
+        "Away",
+        "Theirs.",
+        at(2026, 7, 1, 0, 0),
+        at(2026, 7, 11, 0, 0),
+    ));
+    act(&app, I::Refresh).await;
+    assert_ne!(seed(&app), loaded, "the editor is to load the words read");
+
+    type_on(&app, loaded, "<p>Mine.</p>").await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(
+        form(&page).message.body,
+        ReplyBody::Text("Theirs.".to_owned())
+    );
+    assert!(!form(&page).changed);
+}
+
+#[tokio::test]
+async fn words_from_an_editor_on_another_account_s_seed_are_ignored() {
+    let surfaces = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let app = crate::tests_fakes::app(
+        vec![
+            crate::tests_fakes::account("one", FakeProvider::new().with_vacation(holiday())),
+            crate::tests_fakes::account("two", FakeProvider::new().with_vacation(holiday())),
+        ],
+        &surfaces,
+    );
+    act(&app, I::Opened).await;
+    let on_one = seed(&app);
+    let account = "two".to_owned();
+    act(&app, I::SelectAccount { account }).await;
+
+    type_on(&app, on_one, "<p>Meant for one.</p>").await;
+
+    let page = app.automatic_replies_page();
+    assert_eq!(page.selected.as_deref(), Some("two"));
+    assert!(
+        !form(&page).changed,
+        "account one's words never reach two's form"
+    );
+    type_message(&app, "<p>For two.</p>").await;
+    assert_eq!(
+        form(&app.automatic_replies_page()).message.body,
+        html("<p>For two.</p>")
     );
 }

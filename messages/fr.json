@@ -1636,6 +1636,7 @@
 	"automatic_replies_not_offered": "Le serveur de ce compte n’a pas de réponse automatique modifiable ici.",
 	"automatic_replies_no_accounts": "Aucun compte n’est utilisé pour le courrier, il n’y a donc aucune réponse automatique à afficher.",
 	"automatic_replies_read_failed": "La réponse automatique n’a pas pu être lue.",
+	"automatic_replies_read_again_failed": "La réponse automatique n’a pas pu être relue. Cette page l’affiche telle qu’elle a été lue en dernier.",
 	"automatic_replies_refresh": "Actualiser",
 	"automatic_replies_try_again": "Réessayer",
 	"automatic_replies_switch": "Envoyer des réponses automatiques",

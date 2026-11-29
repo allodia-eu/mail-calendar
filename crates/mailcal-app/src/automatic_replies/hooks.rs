@@ -96,10 +96,11 @@ impl<P: Provider> App<P> {
                     && let Some(draft) = state.draft.as_ref()
                 {
                     let account = draft.account.clone();
-                    let read = match state.readings.get(&account) {
-                        Some(Reading::Read(read)) => read.clone(),
-                        _ => draft.base.clone(),
-                    };
+                    let read = state
+                        .readings
+                        .get(&account)
+                        .and_then(Reading::known)
+                        .map_or_else(|| (*draft.base).clone(), Clone::clone);
                     state.form_on(account, &read);
                 }
                 false

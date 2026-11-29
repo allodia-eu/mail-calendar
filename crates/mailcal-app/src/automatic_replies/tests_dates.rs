@@ -5,7 +5,7 @@
 use engine_api::{UtcDateTime, VacationResponse};
 use mailcal_viewmodel::automatic_replies::{ReplyBound, ReplyRefusal};
 
-use super::{C, I, act, at, change, fixture, form, reply, set_date, set_time};
+use super::{C, I, act, at, change, fixture, form, reply, set_date, set_time, type_message};
 use crate::{
     App,
     tests_fakes::{FakeProvider, FakeVacation, jmap_vacation},
@@ -21,8 +21,7 @@ async fn new_reply(zone: &str) -> (App<FakeProvider>, std::sync::Arc<FakeVacatio
     app.set_timezone(zone.to_owned()).await;
     act(&app, I::Opened).await;
     change(&app, C::SetEnabled { enabled: true }).await;
-    let html = "<p>Away.</p>".to_owned();
-    change(&app, C::SetMessage { html }).await;
+    type_message(&app, "<p>Away.</p>").await;
     (app, held)
 }
 
