@@ -24,13 +24,15 @@ struct SettingsMailRules: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // Quick work draws nothing disabled on this page (docs/waiting.md rule 8).
-        .environment(\.heldLookAfter, Self.heldLookAfter)
-        .onAppear { model.rulesPageOpened() }
-        .onDisappear { model.rulesPageClosed() }
+        .heldQuietly(while: page?.runs ?? false, for: Self.heldLookAfter)
+        .onAppear {
+            focusReturn.appeared(editorOpen: model.mailRules.editor != nil)
+            model.rulesPageOpened()
+        }
+        .onDisappear(perform: leave)
         .mailRulesOutcomes(page?.outcome)
         .sheet(isPresented: editorShown) {
             MailRuleEditorView(model: model)
-                .environment(\.heldLookAfter, Self.heldLookAfter)
         }
         .confirmAlert(
             $deleting,
@@ -46,6 +48,13 @@ struct SettingsMailRules: View {
     }
 
     static var heldLookAfter: Duration { .milliseconds(Int(heldLookAfterMs())) }
+
+    /// The page was left or Settings closed: an editor still open is cancelled, so none is left
+    /// to land in later (docs/mail-rules.md rule 11), and nothing is asked until the page opens again.
+    private func leave() {
+        if model.mailRules.editor != nil { model.rules(.cancel) }
+        model.rulesPageClosed()
+    }
 
     /// The editor sheet, shown while the core holds an editor open. It is never swiped away
     /// (`interactiveDismissDisabled`), so its Cancel is the way out.

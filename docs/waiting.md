@@ -48,7 +48,7 @@ before the work does.
    ends sooner, a switch written or a list read, leaves every control looking as it did, so
    nothing flickers grey and back. The control that was pressed shows that it runs at once (rule
    1). Every client applies this on every page that holds controls while work runs; the Rules
-   page on Android and Linux applies it first, beside the change that brought the rule.
+   page applies it first, beside the change that brought the rule.
 
 ## How the core says it
 

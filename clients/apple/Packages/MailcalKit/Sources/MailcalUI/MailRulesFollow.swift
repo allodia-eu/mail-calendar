@@ -74,6 +74,12 @@ enum MailRulesFocus: Hashable {
 struct MailRulesFocusReturn {
     private var open = false
 
+    /// The page came on screen, an editor open or not: one already open, as when the page is shown
+    /// again while the core still holds it, gives focus back when it closes.
+    mutating func appeared(editorOpen: Bool) {
+        open = editorOpen
+    }
+
     /// Follows whether the editor is open; when it has just closed, what takes focus.
     mutating func follow(editorOpen: Bool, target: String?, rows: [RuleRow]) -> MailRulesFocus? {
         let closed = open && !editorOpen
@@ -114,7 +120,22 @@ struct MailRuleKindMenu<Kind: Equatable> {
     }
 }
 
+extension RulesPage {
+    /// Work runs on the page: a control on it running. Only then may a control that becomes held
+    /// keep its look (docs/waiting.md rule 8).
+    var runs: Bool {
+        var controls = [picker, refresh] + [add].compactMap { $0 }
+        for row in rules {
+            controls += [row.toggle, row.edit, row.moveUp, row.moveDown, row.delete].compactMap { $0 }
+        }
+        return controls.contains { $0.running }
+    }
+}
+
 extension RuleEditor {
+    /// Work runs in the editor: its save, or a Cancel waiting for the save to end.
+    var runs: Bool { save.running || cancel.running }
+
     /// The row a problem is said beside, or `nil` for a part of the whole rule, said above the rows.
     static func row(of part: RulePart) -> UInt32? {
         switch part {

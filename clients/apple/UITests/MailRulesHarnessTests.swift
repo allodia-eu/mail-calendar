@@ -54,17 +54,15 @@ final class MailRulesHarnessTests: XCTestCase {
         try delete(renamed, in: app)
     }
 
-    /// The editor's Save refuses until the rule has a value and its folder action a folder, and is
-    /// drawn held once it has been held `held_look_after_ms()` (docs/waiting.md rule 8): a keystroke
-    /// that leaves it held does not bring its usual look back.
+    /// The editor's Save refuses until the rule has a value and its folder action a folder, and a
+    /// Save held for that, with no work running, is drawn held at once (docs/waiting.md rule 8).
     func testSaveIsHeldUntilTheRuleIsComplete() throws {
         let app = try HarnessApp.launch("stalwart-imap", ports: [12993, 12190])
         try HarnessApp.openSettings("Rules", landed: .id("rules-account"), in: app)
         try app.press(new.enabled(true), timeout: 30)
         let save = Filter.id("rule-editor-save").role("AXButton")
-        XCTAssertTrue(
-            try HarnessApp.wait(until: { try !app.wait(save).enabled }, for: 5),
-            "Save is offered for an empty rule")
+        // Held from its first draw, so drawn held at once: no work runs.
+        XCTAssertFalse(try app.wait(save).enabled, "Save is offered for an empty rule")
         try app.fill(.id("rule-editor-condition-0-value-0").role("AXTextField"), "held@test.local")
         XCTAssertFalse(try app.wait(save).enabled, "a keystroke drew Save usable again")
         try app.wait(.textLike("When: From contains held@test.local"), "the preview does not say the rule")

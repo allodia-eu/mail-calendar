@@ -1,7 +1,7 @@
 // What Settings → Rules keeps between two reads of the core's records (docs/mail-rules.md rules 5,
 // 11 and 12, docs/waiting.md rule 8): a field's text while the record catches up, where focus goes
-// once the editor closes, which outcome is new, how a kind picker lists its kinds, and when a held
-// control looks held.
+// once the editor closes, which outcome is new, how a kind picker lists its kinds, when a held
+// control looks held, and when the page runs work.
 
 import MailcalBindings
 import Testing
@@ -102,15 +102,66 @@ private func rule(_ key: String, editable: Bool = true) -> RuleRow {
         #expect(menu.more == [.redirect])
     }
 
-    @Test func aQuickHoldDrawsNothingHeldAndARunningControlLooksUsable() {
+    @Test func aControlThatAppearsHeldIsDrawnHeldAtOnce() {
+        let held = ControlState(enabled: false, running: false)
+        // The first row's Move up, a new rule's Save: held from their first draw.
+        let look = HeldLook().advanced(to: .init(enabled: false, quiet: false))
+        #expect(!look.looksEnabled(held, quiet: false))
+        // Still held once work starts on the page.
+        #expect(!look.looksEnabled(held, quiet: true))
+        // Drawn for the first time while work runs.
+        #expect(!HeldLook().looksEnabled(held, quiet: true))
+    }
+
+    @Test func aControlThatBecomesHeldWhileWorkRunsIsQuietThenHeld() {
+        let held = ControlState(enabled: false, running: false)
+        var look = HeldLook().advanced(to: .init(enabled: true, quiet: false))
+        // Work starts: the same draw holds the control and makes the page quiet.
+        #expect(look.looksEnabled(held, quiet: true))
+        look = look.advanced(to: .init(enabled: false, quiet: true))
+        #expect(look.looksEnabled(held, quiet: true))
+        // The quiet window ends while the work still runs.
+        look = look.advanced(to: .init(enabled: false, quiet: false))
+        #expect(!look.looksEnabled(held, quiet: false))
+    }
+
+    @Test func aControlHeldWithNoWorkRunningIsDrawnHeld() {
+        let held = ControlState(enabled: false, running: false)
+        let look = HeldLook().advanced(to: .init(enabled: true, quiet: false))
+        #expect(!look.looksEnabled(held, quiet: false))
+    }
+
+    @Test func aRunningControlLooksUsableOnlyOnAPageThatOptsIn() {
+        let running = ControlState(enabled: false, running: true)
+        #expect(HeldLook().looksEnabled(running, quiet: false))
+        #expect(HeldLook().looksEnabled(free, quiet: true))
+        // Every other page draws a control as its `enabled` says, its spinner beside it.
+        #expect(!HeldLook().looksEnabled(running, quiet: nil))
+        #expect(HeldLook().looksEnabled(free, quiet: nil))
+    }
+
+    @Test func thePageRunsWhileAControlOnItRuns() {
         let held = ControlState(enabled: false, running: false)
         let running = ControlState(enabled: false, running: true)
-        #expect(HeldLook.looksEnabled(held, late: false, quiet: true))
-        #expect(!HeldLook.looksEnabled(held, late: true, quiet: true))
-        #expect(HeldLook.looksEnabled(running, late: true, quiet: true))
-        // A page that does not opt in draws a held control held at once.
-        #expect(!HeldLook.looksEnabled(held, late: false, quiet: false))
-        #expect(HeldLook.looksEnabled(free, late: true, quiet: true))
+        func page(refresh: ControlState, rows: [RuleRow]) -> RulesPage {
+            RulesPage(
+                accounts: [], selected: "a", picker: held, state: .listed, rules: rows,
+                inactive: false, add: held, refresh: refresh, remedy: nil, outcome: nil,
+                editorOpen: false, focusAfterEditor: nil)
+        }
+        // The editor open holds everything and runs nothing.
+        #expect(!page(refresh: held, rows: [rule("a")]).runs)
+        #expect(page(refresh: running, rows: []).runs)
+        var switching = rule("b")
+        switching.toggle = running
+        #expect(page(refresh: held, rows: [rule("a"), switching]).runs)
+    }
+
+    @Test func anEditorOpenWhenThePageAppearsGivesFocusBackWhenItCloses() {
+        var focus = MailRulesFocusReturn()
+        focus.appeared(editorOpen: true)
+        let answer = focus.follow(editorOpen: false, target: "a", rows: [rule("a")])
+        #expect(answer == .row("a"))
     }
 
     @Test func aFolderPickerSaysWhatStandsInForAFolderItDoesNotOffer() {

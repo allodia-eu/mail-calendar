@@ -38,7 +38,7 @@ struct MailRuleTextField: View {
                 .keyboardType(kind == .number ? .numberPad : kind == .address ? .emailAddress : .default)
                 .textInputAutocapitalization(kind == .text ? .sentences : .never)
                 #endif
-                .heldLook(fields)
+                .heldAtOnce(fields)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(id)
             if let refusal {
@@ -48,6 +48,8 @@ struct MailRuleTextField: View {
         }
         .onAppear { if field == nil { field = MailRuleFieldText(text) } }
         .onChange(of: text) { _, record in field?.follow(record) }
+        // Held, it took no typing; free again, it shows what the core holds.
+        .onChange(of: fields.enabled) { _, free in if free { field = MailRuleFieldText(text) } }
     }
 
     private var typed: Binding<String> {

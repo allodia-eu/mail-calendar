@@ -15,6 +15,7 @@ struct MailRuleEditorView: View {
     var body: some View {
         if let editor = model.mailRules.editor {
             sheet(editor)
+                .heldQuietly(while: editor.runs, for: SettingsMailRules.heldLookAfter)
                 // Cancel is the way out, and is never held: a save it is pressed during runs to its
                 // end.
                 .interactiveDismissDisabled()

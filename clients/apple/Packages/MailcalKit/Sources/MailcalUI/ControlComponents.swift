@@ -198,7 +198,7 @@ struct HeldFields<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        content.heldLook(control)
+        content.heldAtOnce(control)
     }
 }
 
@@ -283,7 +283,7 @@ struct ControlTextField: View {
                 .lineLimit(axis == .vertical ? 3...8 : 1...1)
                 .focused($focused)
                 .frame(maxWidth: maxWidth, alignment: .leading)
-                .heldLook(control)
+                .heldAtOnce(control)
                 .onSubmit(send)
                 // Also when another change holds the field and takes its focus: the core runs
                 // what was typed once that change ends.
