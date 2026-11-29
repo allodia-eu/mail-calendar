@@ -84,7 +84,7 @@ async fn an_edited_message_is_html_with_its_text_beside_it_where_the_account_kee
         Some("<p>Back on the <b>12th</b>.</p><p>Ask Sam.</p>")
     );
     assert_eq!(
-        stored.text.as_deref().map(str::trim),
+        stored.text.as_deref(),
         Some("Back on the 12th.\nAsk Sam."),
         "the engine's text for it"
     );
@@ -117,23 +117,65 @@ async fn an_edited_message_is_html_alone_where_the_account_keeps_one_body() {
     assert_eq!(stored.text, None);
 }
 
+/// A one-pixel PNG.
+const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+/// A message with a script, a picture and a CSS background, as a server or an editor may hold it.
+fn with_pictures() -> String {
+    format!(
+        "<p onclick=\"steal()\">Away<img src=\"{PNG}\"></p>\
+         <div style=\"background-image: url({PNG}); color: #336699\">Back on Monday.</div>\
+         <script>steal()</script>"
+    )
+}
+
 #[tokio::test]
-async fn what_the_editor_sends_is_sanitised_before_it_is_kept() {
+async fn what_the_editor_sends_is_kept_without_scripts_or_pictures() {
     let held = holiday();
     let (app, _) = fixture(&held);
     act(&app, I::Opened).await;
 
-    type_message(
-        &app,
-        "<p>Away<img src=\"x\" onerror=\"steal()\"></p><script>steal()</script>",
-    )
-    .await;
+    type_message(&app, &with_pictures()).await;
 
-    let shown = form(&app.automatic_replies_page()).message.body.clone();
-    assert_eq!(shown, html("<p>Away<img src=\"x\"></p>"));
+    let page = app.automatic_replies_page();
+    let ReplyBody::Html(kept) = form(&page).message.body.clone() else {
+        panic!("an edited message is HTML")
+    };
+    for gone in ["script", "onclick", "<img", "url(", "data:"] {
+        assert!(!kept.contains(gone), "{gone} in {kept}");
+    }
+    assert!(kept.contains("Back on Monday.") && kept.contains("color"));
+    assert_eq!(form(&page).message.preview, "Away\nBack on Monday.");
     act(&app, I::Save).await;
-    let stored = held.held().reply.reply.html.clone().unwrap();
-    assert!(!stored.contains("script") && !stored.contains("onerror"));
+    let stored = held.held().reply.reply.clone();
+    assert_eq!(stored.html.as_deref(), Some(kept.as_str()));
+    assert_eq!(stored.text.as_deref(), Some("Away\nBack on Monday."));
+}
+
+#[tokio::test]
+async fn a_reply_read_with_pictures_opens_without_them_and_untouched_keeps_them() {
+    let markup = with_pictures();
+    let jmap = FakeVacation::new(html_only(&markup), jmap_vacation());
+    let (app, _) = fixture(&jmap);
+    act(&app, I::Opened).await;
+
+    let ReplyBody::Html(given) = form(&app.automatic_replies_page()).message.body.clone() else {
+        panic!("a reply read with HTML opens with it")
+    };
+    for gone in ["script", "<img", "url(", "data:"] {
+        assert!(!given.contains(gone), "{gone} in {given}");
+    }
+
+    // The editor sends back what it was given: no change, so nothing is rewritten.
+    type_message(&app, &given).await;
+    let subject = "Out".to_owned();
+    change(&app, C::SetSubject { subject }).await;
+    act(&app, I::Save).await;
+    assert_eq!(
+        jmap.held().reply.reply.html.as_deref(),
+        Some(markup.as_str()),
+        "written back exactly as read, pictures and all"
+    );
 }
 
 #[tokio::test]

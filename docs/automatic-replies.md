@@ -87,17 +87,19 @@ answered, kept in memory.
    client notes `composerRevision()`; once it moves, it sends `signatureBody()`'s `body_html` as
    `SetMessage`, with the seed it loaded. The core ignores a message sent on any other seed, so
    words still on their way from an editor that has since been given another message (after
-   Discard, another account's, a re-read with other words) never land in the form. A client that shows the message in a row and opens the editor from it (Android)
-   draws `preview`, the text of what the editor opens with, which follows every `SetMessage`; no
-   client reads the HTML itself. **No pictures are added**: the host calls
-   `setComposerPicturesAllowed(false)` after loading the bundle, so a pasted picture is dropped and
-   the bundle's picture seams do nothing, and offers no file picker for one. **Sanitised both ways** (Gate 10): the HTML the core gives the editor is the
-   reading view's allowlist over the reply as read (`engine_html::sanitize_inert`), and what the
-   editor sends is sanitised again before the form keeps it. **What is written**: a reply not
-   edited is written back exactly as read, its HTML or text and both where it held both; the HTML
-   the editor was given, sent back, is as read. An edited one is HTML: with its text beside it,
-   rendered by the engine (`engine_api::html_to_text`), where the account keeps both
-   (`ReplyBodies::TextAndHtml`), and alone where it keeps one body (`ReplyBodies::One`).
+   Discard, another account's, a re-read with other words) never land in the form. A client that
+   shows the message in a row and opens the editor from it (Android) draws `preview`, the text of
+   what the editor opens with, which follows every `SetMessage`; no client reads the HTML itself.
+   **No pictures**: the app puts none in an automatic reply. The core makes every message inert and takes
+   its media out (`engine_api::sanitize_inert_without_media`: pictures, video, sound, image maps
+   and every CSS that loads something) on the HTML it gives the editor and on what the editor sends
+   back (Gate 10), and the host calls `setComposerPicturesAllowed(false)` after loading the bundle,
+   so a pasted picture is dropped and the bundle's picture seams do nothing, and offers no file
+   picker for one. **What is written**: a reply not edited is written back exactly as read, its
+   HTML or text and both where it held both, pictures it holds from elsewhere included; the HTML
+   the editor was given, sent back, is as read. An edited one is the editor's HTML, without media:
+   with its text beside it, rendered by the engine (`engine_api::html_to_text`), where the account
+   keeps both (`ReplyBodies::TextAndHtml`), and alone where it keeps one body (`ReplyBodies::One`).
 9. **A part not changed is written back exactly as it was read**: opening the page and saving
    changes nothing, and what the app does not model (a second reply for outside senders) is kept.
 10. **What is refused is decided once**, by the function the write calls too: an end not after the

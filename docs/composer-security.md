@@ -189,7 +189,8 @@ port:
     [`signatures.md`](signatures.md).
 
     Settings → Automatic replies hosts the same bundle as the signature editor does, for a reply's
-    message: the core sanitises the reply's HTML before an editor is given it (a server holds it,
+    message: the core sanitises the reply's HTML, media taken out
+    (`engine_api::sanitize_inert_without_media`), before an editor is given it (a server holds it,
     and anything can write it there) and what the editor sends back before it is kept or written
     ([`automatic-replies.md`](automatic-replies.md) rule 8). That editor takes no pictures: its
     host calls `setComposerPicturesAllowed(false)`, after which a pasted picture is dropped (inside

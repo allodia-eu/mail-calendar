@@ -179,7 +179,7 @@ impl Draft {
                     );
                     return;
                 }
-                let html = engine_html::sanitize_inert(&html);
+                let html = engine_api::sanitize_inert_without_media(&html);
                 self.message = match read_body(&self.base.reply.reply) {
                     ReplyBody::Html(read) if read == html => Typed::AsRead,
                     _ => Typed::Text(html),
@@ -296,7 +296,7 @@ pub(super) fn preview(body: &ReplyBody) -> String {
 /// What the editor opens with for a reply as read: its HTML, sanitised, else its text.
 fn read_body(reply: &AutoReply) -> ReplyBody {
     match (&reply.html, &reply.text) {
-        (Some(html), _) => ReplyBody::Html(engine_html::sanitize_inert(html)),
+        (Some(html), _) => ReplyBody::Html(engine_api::sanitize_inert_without_media(html)),
         (None, text) => ReplyBody::Text(text.clone().unwrap_or_default()),
     }
 }

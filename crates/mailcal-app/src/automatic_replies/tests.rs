@@ -338,7 +338,7 @@ async fn save_writes_the_form_on_the_reply_as_read_and_shows_it_read_again() {
     assert_eq!(stored.reply.subject.as_deref(), Some("Out"));
     assert_eq!(stored.reply.html.as_deref(), Some("<p>Back later.</p>"));
     assert_eq!(
-        stored.reply.text.as_deref().map(str::trim),
+        stored.reply.text.as_deref(),
         Some("Back later."),
         "beside it, its text, where the account keeps both"
     );
