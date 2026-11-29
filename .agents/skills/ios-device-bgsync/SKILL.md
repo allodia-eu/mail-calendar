@@ -1,95 +1,79 @@
 ---
 name: ios-device-bgsync
-description: Test Allodia Mail background sync + new-mail notifications on a PHYSICAL iPhone/iPad, where BGTaskScheduler actually runs and a notification can be seen (the simulator can't do either). Wraps build/install/launch/log-pull and a seed→detect loop via scripts/dev/device.sh. Use when verifying or debugging background delivery, local notifications, or anything needing a real iOS device rather than a simulator.
+description: Test background sync and new-mail notifications on a PHYSICAL iPhone or iPad (scripts/dev/device.sh); a simulator runs no BGTaskScheduler and shows no banner. Use for background delivery, local notifications, anything needing a real iOS device.
 ---
 
-# ios-device-bgsync: background sync + notifications on a real iOS device
-
-The simulator-only `debug-app` skill (`scripts/dev/*`) can't test background delivery: `BGTaskScheduler`
-never runs on a simulator, and local-notification banners don't render there. This skill drives a
-**physical iPhone/iPad** through the whole loop with one script:
+# ios-device-bgsync: background sync and notifications on a real iOS device
 
 ```
 scripts/dev/device.sh <doctor|build|install|run|logs|marks|bgsync|all>
 ```
 
-It encodes the gotchas that otherwise cost a round of trial-and-error (see `docs/background-sync.md`
-→ "Testing on a physical device"): the right signing team (auto-derived), the Developer-Mode
-precondition, terminate-before-launch (so a fresh `onAppear` fires the launch hook), and pulling the
-on-device log + `preferences.toml` to verify the mark moved.
+It derives the signing team, checks Developer Mode, terminates before launching (so a fresh
+`onAppear` fires the launch hook), and pulls the on-device log and `preferences.toml` to show the
+mark moved. Contract: [`docs/background-sync.md`](../../../docs/background-sync.md), "Testing on a
+physical device". Everything here is **Debug-build only** (`MAILCAL_RUN_BGSYNC` and the foreground
+presenter are `#if DEBUG`).
 
-## 0. Preconditions (one-time, mostly manual: surfaced by `doctor`)
+## 0. Preconditions: `scripts/dev/device.sh doctor`
 
-```
-scripts/dev/device.sh doctor
-```
-
-- **Device connected + paired** (USB or same-network Wi-Fi). Auto-detected; override with
-  `MAILCAL_DEVICE=<udid>` if more than one is attached.
-- **Developer Mode ON** (on the device: *Settings → Privacy & Security → Developer Mode → On →
-  restart → confirm*). This is manual and needs a reboot; it **cannot** be toggled from the CLI, and
-  without it install fails. `doctor` flags it.
-- **Device registered in the dev account** + an *Apple Development* signing identity in the keychain.
-  The team id is `DEVELOPMENT_TEAM`, else the one in `clients/apple/signing.local.xcconfig`, else the
-  OU of the keychain's Apple Development certificates when they all belong to one team; certificates
-  of several teams with neither set is refused, naming them. The device must be added to the team's devices (do it once in Xcode, or it happens on the first device build).
+- **Device connected and paired** (USB or the same Wi-Fi). With several attached, set
+  `MAILCAL_DEVICE=<udid>`.
+- **Developer Mode on**, on the device: *Settings → Privacy & Security → Developer Mode → On*,
+  restart, confirm. No CLI can set it, and install fails without it.
+- **Device unlocked** to launch: a locked device refuses the launch.
+- **Signing**: an *Apple Development* identity in the keychain, and the device added to the team's
+  devices (once in Xcode, or by the first device build). The team is `DEVELOPMENT_TEAM`, else the
+  one in `clients/apple/signing.local.xcconfig`, else the OU of the keychain's Apple Development
+  certificates when they all belong to one team; certificates of several teams with neither set is
+  refused, naming them.
 
 ## 1. Build, install, launch
 
 ```
 scripts/dev/device.sh all        # build + install + fresh launch
-# or step by step:
-scripts/dev/device.sh build       # add --core to rebuild the Rust XCFramework
+scripts/dev/device.sh build      # --core also rebuilds the Rust XCFramework
 scripts/dev/device.sh install
-scripts/dev/device.sh run         # terminate + FRESH launch
+scripts/dev/device.sh run        # terminate, then a FRESH launch
 ```
 
-(`clients/apple/Scripts/build-and-run.sh --iphone` does build + install + launch too: it targets a
-connected device by itself, and rebuilds the core every time. Use it to *run* the app; the verbs
-below are what this loop needs beyond that.)
+`clients/apple/Scripts/build-and-run.sh --iphone` also builds, installs and launches on a connected
+device (rebuilding the core every time); use it to run the app, and `device.sh` for this loop.
 
-On a **fresh install there is no account**: the app opens on the setup screen. Add a real IMAP/JMAP
-account **in the app** (only you can enter credentials; they live in the device Keychain). Accept the
-notification-permission prompt that appears **after the first account connects** (no prompt = no
-banners). Confirm it synced: `... logs --grep 'refresh_mail: syncing'` should show `1 account(s)`.
+A fresh install has **no account**. ⚠️ This is a real account: only the user can enter its
+credentials in the app (they live in the device Keychain), and the mail is theirs. Accept the
+notification prompt that appears **after the first account connects**; without it there are no
+banners. Confirm the sync: `device.sh logs --grep 'refresh_mail: syncing'` shows `1 account(s)`.
 
-## 2. The background-sync test loop
+## 2. The test loop
 
-`bgsync` runs one bounded background pass on the device via the `MAILCAL_RUN_BGSYNC=1` DEBUG launch
-hook (the only CLI-drivable trigger: `BGTaskScheduler` can't be simulated over the CoreDevice tunnel
-from the CLI, and the Darwin `notifyutil` trigger is simulator-only). It reports the per-account
-high-water **mark before/after**, which makes the outcome unambiguous:
+`bgsync` launches with `MAILCAL_RUN_BGSYNC=1`, which runs one bounded background pass: the only
+trigger the CLI can reach (`BGTaskScheduler` cannot be simulated over the CoreDevice tunnel, and
+`notifyutil` works only on a simulator). It prints each account's high-water **mark before and
+after**:
 
 ```
-scripts/dev/device.sh bgsync      # 1st time  → RESULT: SEEDED  (no notification, by design)
-# ...send a new email to the account (from anywhere)...
-scripts/dev/device.sh bgsync      # next time → RESULT: DETECTED → banner on the device
+scripts/dev/device.sh bgsync      # first time → RESULT: SEEDED  (no notification, by design)
+# ...send a new email to the account, from anywhere...
+scripts/dev/device.sh bgsync      # next time  → RESULT: DETECTED → banner on the device
 ```
 
-- **SEEDED**: first pass per account, sets the mark to the newest existing message and reports
-  nothing (so enabling the feature never floods the existing inbox). No banner is expected.
-- **DETECTED**: a mark advanced, so new inbound Inbox mail was found and `notifyNewMail` fired.
-  **Watch the device**: the banner shows even in-foreground via the DEBUG foreground presenter.
-- **no mark change**: no new mail since the last pass, or the pass didn't run. Check
-  `... logs --grep 'session start|refresh_mail'`: a new `session start` line per run confirms the
-  fresh launch (and hence the trigger) fired.
+- **SEEDED**: an account's first pass sets the mark to its newest message and reports nothing, so
+  enabling the feature never floods the inbox. No banner is expected.
+- **DETECTED**: a mark advanced; new inbound Inbox mail was found and `notifyNewMail` fired. Look at
+  the device: the DEBUG foreground presenter shows the banner even in the foreground.
+- **No mark change**: no new mail, or the pass did not run. A new `session start` line per run in
+  `device.sh logs --grep 'session start|refresh_mail'` confirms the fresh launch, and so the trigger.
+
+`bgsync` with the app in the foreground exercises the **live-core reuse** path (no second store
+opened); the cold worker shares the same core path.
 
 ## 3. Observe
 
 ```
-scripts/dev/device.sh logs [--grep RE]   # pull & print the on-device mailcal.log
-scripts/dev/device.sh marks              # print notify_marks (the high-water marks)
+scripts/dev/device.sh logs [--grep RE]   # pull and print the on-device mailcal.log
+scripts/dev/device.sh marks              # print notify_marks, the high-water marks
 ```
 
-There is **no CLI screenshot** for a physical device (unlike simulators); for the banner itself,
-look at the device. The log + marks give the deterministic, machine-checkable signal.
-
-## Notes
-
-- Everything here is **Debug-build only**: `MAILCAL_RUN_BGSYNC` and the foreground presenter are
-  `#if DEBUG`, stripped from release.
-- This complements, not replaces, the `debug-app` skill: use that for macOS/simulator/Android UI
-  work against the Stalwart harness; use this when you specifically need a real iOS device.
-- The same core path serves the live app (warm reuse) and a cold worker; see the `#1`/`#3` notes in
-  `docs/background-sync.md`. On device, `bgsync` while foregrounded exercises the **live-core reuse**
-  path (no second store opened).
+A physical device has no CLI screenshot: look at it for the banner. The log and the marks are the
+machine-checkable signal. For simulator, emulator and macOS UI work, use the **debug-app** skill.
