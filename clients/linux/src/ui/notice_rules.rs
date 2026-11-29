@@ -140,6 +140,12 @@ pub(super) fn offers(notice: &Notice) -> bool {
     notice.action.is_some() && notice.action_label.is_some()
 }
 
+/// Whether a notice can be closed now: where the core offers it, and not while its action runs,
+/// since the core refuses the close meanwhile (rule 7).
+pub(super) fn closes(notice: &Notice) -> bool {
+    notice.dismissible && !notice.running
+}
+
 /// Whether a notice is a question (rule 8): beside its action it carries the other answer, drawn as
 /// the lesser button. The core sends the second answer and its label together.
 pub(super) fn asks(notice: &Notice) -> bool {

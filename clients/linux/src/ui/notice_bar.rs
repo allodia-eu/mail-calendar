@@ -296,7 +296,9 @@ fn issue_row(
         text.append(&label);
     }
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    if notice_rules::asks(notice) {
+    // A question, or an action with Close beside it: as the banner draws them, held together.
+    let paired = notice_rules::asks(notice) || closes_beside(notice);
+    if paired {
         for button in answer_buttons(notice, running, Some(issues), sender) {
             buttons.append(&button);
         }
@@ -321,10 +323,10 @@ fn issue_row(
             sender,
         ));
     }
-    if notice.dismissible {
+    if notice.dismissible && !paired {
         let input = NoticeInput::Dismiss(notice.id.clone());
         let control = ControlState {
-            enabled: true,
+            enabled: notice_rules::closes(notice),
             running: false,
         };
         let close = notice_button(

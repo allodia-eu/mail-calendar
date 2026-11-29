@@ -6,8 +6,8 @@ use mailcal_bindings::{
 };
 
 use super::{
-    Announcements, about, answer, asks, belongs, beneath, core_remedy, glyph, in_settings, marks,
-    more, offers, prominent, screen_of, words,
+    Announcements, about, answer, asks, belongs, beneath, closes, core_remedy, glyph, in_settings,
+    marks, more, offers, prominent, screen_of, words,
 };
 use crate::{
     l10n,
@@ -448,4 +448,21 @@ fn settings_carries_the_first_notice_for_every_screen_but_not_one_its_open_page_
         None,
         "Mail's alone is not Settings'"
     );
+}
+
+/// A notice can be closed where the core offers it, and not while its action runs: the core
+/// refuses the close meanwhile (`docs/notices.md` rule 7).
+#[test]
+fn a_notice_closes_only_where_offered_and_nothing_runs() {
+    let mut on = notice(
+        "on",
+        NoticeScreens::Mail,
+        NoticeSeverity::Informational,
+        None,
+    );
+    assert!(!closes(&on), "a state that holds is not closed");
+    on.dismissible = true;
+    assert!(closes(&on));
+    on.running = true;
+    assert!(!closes(&on), "held while its action runs");
 }

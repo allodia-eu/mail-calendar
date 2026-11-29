@@ -74,7 +74,7 @@ impl AppModel {
                     self.run_notice(&notice, action, sender);
                 }
             }
-            NoticeInput::Dismiss(id) if notice.dismissible => {
+            NoticeInput::Dismiss(id) if notice_rules::closes(&notice) => {
                 self.dispatch(Intent::Notices {
                     intent: NoticeIntent::Dismiss { id },
                 });

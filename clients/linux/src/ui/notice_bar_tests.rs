@@ -8,7 +8,7 @@ use mailcal_bindings::{
     InvitationResponse, Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText,
 };
 
-use super::NoticeBar;
+use super::{NoticeBar, notice_rules};
 use crate::{
     l10n,
     ui::{
@@ -322,4 +322,56 @@ pub(crate) fn a_notice_that_offers_an_action_and_closes_draws_both() {
     assert!(!close.is_sensitive() && !turn_off.is_sensitive());
     assert!(spins(turn_off) && !spins(close));
     assert!(!bar.spinner.is_visible(), "the spinner is the button's");
+
+    // The Issues list draws it the same way: Close the lesser, both held while Turn off runs.
+    for running in [false, true] {
+        bar.render(&[skipped(), replies_on(running)], PrimaryView::Mail);
+        let listed = listed_buttons(&bar, "replies");
+        let words: Vec<_> = listed.iter().map(|(_, words)| words.as_str()).collect();
+        assert_eq!(
+            words,
+            [
+                l10n::notices_dismiss(),
+                l10n::notice_action_turn_off_automatic_replies()
+            ],
+            "the list's order is the banner's"
+        );
+        let (close, turn_off) = (&listed[0].0, &listed[1].0);
+        assert_eq!(close.is_sensitive(), !running, "Close held while it runs");
+        assert_eq!(turn_off.is_sensitive(), !running);
+        assert_eq!(spins(turn_off), running);
+    }
+}
+
+/// The buttons of the Issues list's row for the notice `id`, in the order drawn, with their words.
+fn listed_buttons(bar: &NoticeBar, id: &str) -> Vec<(gtk::Button, String)> {
+    let title = notice_rules::words(&replies_on(false).title);
+    assert_eq!(id, "replies", "only the reply notice's row is looked for");
+    let mut row = bar.list.first_child();
+    while let Some(widget) = row {
+        if rendered_labels(&widget).contains(&title) {
+            return buttons_in(&widget)
+                .into_iter()
+                .map(|button| {
+                    let words = rendered_labels(button.upcast_ref()).join(" ");
+                    (button, words)
+                })
+                .collect();
+        }
+        row = widget.next_sibling();
+    }
+    panic!("no row for {id}");
+}
+
+fn buttons_in(root: &gtk::Widget) -> Vec<gtk::Button> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        match widget.downcast_ref::<gtk::Button>() {
+            Some(button) => found.push(button.clone()),
+            None => found.extend(buttons_in(&widget)),
+        }
+        child = widget.next_sibling();
+    }
+    found
 }
