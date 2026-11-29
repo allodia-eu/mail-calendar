@@ -81,15 +81,20 @@ internal fun ControlSwitchTitle(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-        off?.let {
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The title and its "Off" take all the width the switch leaves, so the switch sits at the end
+        // whatever the title's length.
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+            off?.let {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Spacer(modifier = Modifier.weight(1f).width(8.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Switch(
             checked = on,
             onCheckedChange = null,
+            modifier = Modifier.testTag("$tag-switch"),
             enabled = looks,
             thumbContent = if (control.running) {
                 { CircularProgressIndicator(modifier = Modifier.size(14.dp).testTag("$tag-running"), strokeWidth = 2.dp) }

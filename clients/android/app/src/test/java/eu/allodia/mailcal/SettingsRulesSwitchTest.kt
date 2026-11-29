@@ -99,6 +99,24 @@ class SettingsRulesSwitchTest {
     }
 
     @Test
+    fun every_switch_ends_at_the_row_s_end_whatever_its_title() {
+        show(
+            rulesPage(
+                rules = listOf(
+                    ruleRow("r1", key = "long", name = "Bob to the 2026 folder", enabled = true),
+                    ruleRow("r2", key = "short", name = "Bob", enabled = true),
+                ),
+            ),
+        )
+        compose.waitForIdle()
+        val end = { key: String ->
+            compose.onNodeWithTag("${ruleRowTag(key)}-toggle-switch", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot().right.value
+        }
+        assertEquals(end("long"), end("short"), 0.5f)
+    }
+
+    @Test
     fun off_sits_beside_the_title_so_a_switched_rule_keeps_its_height() {
         show(rulesPage(rules = listOf(ruleRow("r1", key = "lists", name = "Lists", enabled = true))))
         compose.waitForIdle()
