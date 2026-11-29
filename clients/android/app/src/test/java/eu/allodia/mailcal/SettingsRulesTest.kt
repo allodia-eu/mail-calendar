@@ -4,16 +4,19 @@
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -363,17 +366,50 @@ class SettingsRulesTest {
     }
 
     @Test
+    fun a_rule_saved_at_the_end_of_a_long_list_is_scrolled_into_view_and_focused() {
+        val many = (1..14).map { ruleRow("r$it", key = "k$it", name = "Rule $it") }
+        page = rulesPage(rules = many)
+        editor = ruleEditor()
+        compose.setContent {
+            Column(modifier = Modifier.height(400.dp).verticalScroll(rememberScrollState())) {
+                RulesCategory(RulesUi(page = page, editor = editor, onIntent = { sent += it }))
+            }
+        }
+        compose.waitForIdle()
+        page = rulesPage(rules = many + ruleRow("r15", key = "k15", name = "Rule 15"), focusAfterEditor = "k15")
+        editor = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("${ruleRowTag("k15")}-edit").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun the_delete_question_names_the_rule_where_it_has_a_name() {
+        show(rulesPage(rules = listOf(ruleRow("r1", name = "Lists"), ruleRow("r2"))))
+        compose.onNodeWithTag("${ruleRowTag("r1")}-delete").performClick()
+        compose.onNodeWithText(L10n.rules_delete_title_named(ctx, "Lists")).assertExists()
+        compose.onNodeWithText(L10n.action_cancel(ctx)).performClick()
+        compose.onNodeWithTag("${ruleRowTag("r2")}-delete").performScrollTo().performClick()
+        compose.onNodeWithText(L10n.rules_delete_title(ctx)).assertExists()
+    }
+
+    @Test
     fun focus_return_keeps_only_the_rows_listed_and_answers_once_the_editor_closes() {
         val focus = RulesFocusReturn()
         val lists = focus.row("lists")
         focus.row("spam")
         focus.retain(listOf("lists"))
         assertEquals(1, focus.held)
+        val listsView = focus.view("lists")
+        assertEquals(1, focus.held)
         assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
         assertEquals(null, focus.follow(editorOpen = true, target = null))
-        assertEquals(lists, focus.follow(editorOpen = false, target = "lists"))
+        val back = focus.follow(editorOpen = false, target = "lists")
+        assertEquals(lists, back?.focus)
+        assertEquals("the row is scrolled into view as well", listsView, back?.view)
         assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
         focus.follow(editorOpen = true, target = null)
-        assertEquals(focus.newRule, focus.follow(editorOpen = false, target = null))
+        val none = focus.follow(editorOpen = false, target = null)
+        assertEquals(focus.newRule, none?.focus)
+        assertEquals(null, none?.view)
     }
 }

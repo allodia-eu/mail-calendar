@@ -6,6 +6,7 @@ package eu.allodia.mailcal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.ui.focus.FocusRequester
 import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
@@ -38,33 +39,43 @@ internal class RulesUi(
 
 /**
  * Where focus goes back to when the editor closes: the row the page names (`focusAfterEditor`, by
- * the row's `key`, which survives the read that follows a save), else New rule. Each such control
- * asks for its requester; keys no longer listed are forgotten as each listing is drawn.
+ * the row's `key`, which survives the read that follows a save), scrolled into view, else New rule.
+ * Each row asks for its requesters; keys no longer listed are forgotten as each listing is drawn.
  */
 internal class RulesFocusReturn {
-    private val rows = mutableMapOf<String, FocusRequester>()
+    /** What focus goes to, and what is scrolled into view first where it is a row. */
+    class Target(val focus: FocusRequester, val view: BringIntoViewRequester?)
+
+    private val edits = mutableMapOf<String, FocusRequester>()
+    private val views = mutableMapOf<String, BringIntoViewRequester>()
     val newRule = FocusRequester()
     private var open = false
 
     /** The Edit button's requester of the row keyed [key]. */
-    fun row(key: String): FocusRequester = rows.getOrPut(key) { FocusRequester() }
+    fun row(key: String): FocusRequester = edits.getOrPut(key) { FocusRequester() }
+
+    /** The requester that scrolls the row keyed [key] into view. */
+    fun view(key: String): BringIntoViewRequester = views.getOrPut(key) { BringIntoViewRequester() }
 
     /** Forgets every row not in [keys], the listing now drawn. */
     fun retain(keys: Collection<String>) {
-        rows.keys.retainAll(keys.toSet())
+        val listed = keys.toSet()
+        edits.keys.retainAll(listed)
+        views.keys.retainAll(listed)
     }
 
     /** How many rows have a requester: what a listing keeps, never more. */
-    val held: Int get() = rows.size
+    val held: Int get() = (edits.keys + views.keys).size
 
     /**
-     * Follows whether the editor is open; when it has just closed, the control [target] names (a
-     * row's key, or null for New rule) is the one to focus, else nothing.
+     * Follows whether the editor is open; when it has just closed, the row [target] names (by its
+     * key) or, for null or a row no longer listed, New rule; else nothing.
      */
-    fun follow(editorOpen: Boolean, target: String?): FocusRequester? {
+    fun follow(editorOpen: Boolean, target: String?): Target? {
         val closed = open && !editorOpen
         open = editorOpen
         if (!closed) return null
-        return target?.let { rows[it] } ?: newRule
+        val view = target?.let { views[it] } ?: return Target(newRule, null)
+        return Target(edits[target] ?: newRule, view)
     }
 }

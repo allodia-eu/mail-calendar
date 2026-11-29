@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -65,12 +66,16 @@ internal fun RulesCategory(ui: RulesUi) {
         opened()
         onDispose { closed() }
     }
-    var deleting by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<RuleRow?>(null) }
     val focus = remember { RulesFocusReturn() }
     val page = ui.page ?: return
     val editorOpen = ui.editor != null
     LaunchedEffect(editorOpen) {
-        focus.follow(editorOpen, page.focusAfterEditor)?.let { runCatching { it.requestFocus() } }
+        val target = focus.follow(editorOpen, page.focusAfterEditor) ?: return@LaunchedEffect
+        // After the frame that lays the listing out, so a rule just added has a place to scroll to.
+        withFrameNanos { }
+        target.view?.bringIntoView()
+        runCatching { target.focus.requestFocus() }
     }
     RulesOutcomeAnnouncer(page.outcome, "$RULES_TAG-announcer")
     if (page.state == RulesListState.NoAccounts) {
@@ -106,13 +111,14 @@ internal fun RulesCategory(ui: RulesUi) {
     ui.editor?.let { RuleEditorDialog(it, ui) }
     deleting?.let { rule ->
         ConfirmDialog(
-            title = L10n.rules_delete_title(ctx),
+            title = rule.name?.takeIf { it.isNotEmpty() }?.let { L10n.rules_delete_title_named(ctx, it) }
+                ?: L10n.rules_delete_title(ctx),
             message = L10n.rules_delete_message(ctx),
             action = L10n.rules_delete_confirm(ctx),
             tag = "$RULES_TAG-delete",
         ) { yes ->
             deleting = null
-            if (yes) ui.onIntent(RulesIntent.Delete(rule))
+            if (yes) ui.onIntent(RulesIntent.Delete(rule.id))
         }
     }
 }
@@ -142,7 +148,7 @@ private fun RulesFailedControls(page: RulesPage, ui: RulesUi) {
 
 /** The selected account's rules, in the server's order, with Refresh and New rule. */
 @Composable
-private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onDelete: (String) -> Unit) {
+private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onDelete: (RuleRow) -> Unit) {
     val ctx = LocalContext.current
     focus.retain(page.rules.map { it.key })
     if (page.inactive) RulesNote(L10n.rules_inactive(ctx), "$RULES_TAG-inactive")
@@ -177,12 +183,18 @@ private fun RulesList(page: RulesPage, ui: RulesUi, focus: RulesFocusReturn, onD
 
 /** One rule: its name, whether it runs, what it does, what the server says of it, its controls. */
 @Composable
-private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onDelete: (String) -> Unit) {
+private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onDelete: (RuleRow) -> Unit) {
     val ctx = LocalContext.current
     val tag = ruleRowTag(rule.key)
     val name = rule.name?.takeIf { it.isNotEmpty() } ?: L10n.rules_unnamed(ctx)
     val off = L10n.rules_off(ctx).takeIf { !rule.enabled }
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(tag)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(focus.view(rule.key))
+            .padding(vertical = 8.dp)
+            .testTag(tag),
+    ) {
         val toggle = rule.toggle
         if (toggle != null) {
             ControlSwitchRow(title = name, note = off, on = rule.enabled, control = toggle, tag = "$tag-toggle") {
@@ -223,7 +235,7 @@ private fun RuleRowView(rule: RuleRow, ui: RulesUi, focus: RulesFocusReturn, onD
 
 /** The row's controls, each only where the record offers it. */
 @Composable
-private fun RuleRowControls(rule: RuleRow, tag: String, ui: RulesUi, focus: RulesFocusReturn, onDelete: (String) -> Unit) {
+private fun RuleRowControls(rule: RuleRow, tag: String, ui: RulesUi, focus: RulesFocusReturn, onDelete: (RuleRow) -> Unit) {
     val ctx = LocalContext.current
     if (listOf(rule.edit, rule.moveUp, rule.moveDown, rule.delete).all { it == null }) return
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -249,7 +261,7 @@ private fun RuleRowControls(rule: RuleRow, tag: String, ui: RulesUi, focus: Rule
         Spacer(modifier = Modifier.weight(1f))
         rule.delete?.let {
             ControlIconButton(R.drawable.ic_delete, L10n.rules_delete(ctx), it, "$tag-delete", destructive = true) {
-                onDelete(rule.id)
+                onDelete(rule)
             }
         }
     }

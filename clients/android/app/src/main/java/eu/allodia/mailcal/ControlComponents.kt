@@ -326,23 +326,26 @@ internal fun ControlTextField(
 }
 
 /**
- * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown, or
- * [placeholder] while no position is selected. [onPick] is told the position the person picked,
- * and only when it differs from [selected].
+ * A dropdown under its title, and [note] when there is one: [labels] listed, [selected] shown
+ * (as [shown] says it while closed, where the list's words are not the closed button's), or
+ * [placeholder] while no position is selected. A null [title] draws none, for a dropdown whose
+ * placeholder already says what it is. [onPick] is told the position the person picked, and only
+ * when it differs from [selected].
  */
 @Composable
 internal fun ControlDropdown(
-    title: String,
+    title: String?,
     labels: List<String>,
     selected: Int,
     control: ControlState,
     tag: String,
     note: String? = null,
     placeholder: String = "",
+    shown: List<String> = labels,
     onPick: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Text(title, style = MaterialTheme.typography.labelLarge)
+    title?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
     note?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -353,10 +356,11 @@ internal fun ControlDropdown(
                 enabled = control.enabled,
                 modifier = Modifier.testTag(tag),
             ) {
-                Text(labels.getOrElse(selected) { placeholder }, maxLines = 1)
+                Text(shown.getOrElse(selected) { placeholder }, maxLines = 1)
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_drop_down),
-                    contentDescription = title,
+                    // Without a title, the placeholder on the button says what it is, and is not said twice.
+                    contentDescription = title ?: placeholder.takeIf { selected in shown.indices },
                 )
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

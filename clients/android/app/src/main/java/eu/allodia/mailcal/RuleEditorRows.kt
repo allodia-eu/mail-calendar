@@ -13,9 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +63,8 @@ internal fun RuleConditionRowView(
         ctx,
         if (list == RuleConditionList.CONDITIONS) RulePart.Condition(at) else RulePart.Exception(at),
     )
+    val newValue = remember { NewFieldFocus() }
+    val lastValue = remember { FocusRequester() }
     RuleRowCard(tag) {
         RuleKindHeader(
             title = part,
@@ -95,6 +102,7 @@ internal fun RuleConditionRowView(
                 ) { send(RuleEditorChange.SetHeader(list, at, it)) }
             }
             val label = if (row.inKb) L10n.rules_kilobytes(ctx) else L10n.rules_value(ctx)
+            FocusNewField(newValue, lastValue, row.values.size)
             row.values.forEachIndexed { value, field ->
                 key(value) {
                     RuleValueLine(
@@ -110,7 +118,7 @@ internal fun RuleConditionRowView(
                             refusal = field.refusal,
                             enabled = enabled,
                             tag = "$tag-value-$value",
-                            modifier = modifier,
+                            modifier = if (value == row.values.lastIndex) modifier.focusRequester(lastValue) else modifier,
                             keyboard = if (row.inKb) KeyboardType.Number else KeyboardType.Text,
                         ) { send(RuleEditorChange.SetValue(list, at, value.toUInt(), it)) }
                     }
@@ -119,6 +127,7 @@ internal fun RuleConditionRowView(
         }
         if (row.canAddValue) {
             ControlTextButton(L10n.rules_add_value(ctx), fields, "$tag-add-value", icon = R.drawable.ic_add) {
+                newValue.added(row.values.size)
                 send(RuleEditorChange.AddValue(list, at))
             }
         }
@@ -141,6 +150,8 @@ internal fun RuleActionRowView(
     val tag = ruleActionTag(index)
     val at = index.toUInt()
     val part = RulesWords.part(ctx, RulePart.Action(at))
+    val newAddress = remember { NewFieldFocus() }
+    val lastAddress = remember { FocusRequester() }
     RuleRowCard(tag) {
         RuleKindHeader(
             title = part,
@@ -157,17 +168,19 @@ internal fun RuleActionRowView(
             // Only the folders are items: "Choose a folder" is what the picker shows while none is
             // chosen, never a pick that would show no folder while the core keeps one.
             ControlDropdown(
-                title = L10n.rules_choose_folder(ctx),
-                labels = folders.map { " ".repeat(it.depth.toInt()) + RulesWords.folder(ctx, it) },
+                title = null,
+                labels = folders.map { "\u2003".repeat(it.depth.toInt()) + RulesWords.folder(ctx, it) },
                 selected = folders.indexOfFirst { it.key == row.folder },
                 control = fields,
                 tag = "$tag-folder",
                 placeholder = folderPlaceholder(ctx, row),
+                shown = folders.map { RulesWords.folderPath(ctx, it) },
             ) { send(RuleEditorChange.SetFolder(at, folders[it].key)) }
             if (row.needsFolder) RuleRowError(L10n.rules_needs_folder(ctx), "$tag-needs-folder")
         }
         HeldFields(fields) { enabled ->
             val label = L10n.rules_address(ctx)
+            FocusNewField(newAddress, lastAddress, row.addresses.size)
             row.addresses.forEachIndexed { address, field ->
                 key(address) {
                     RuleValueLine(
@@ -183,7 +196,7 @@ internal fun RuleActionRowView(
                             refusal = field.refusal,
                             enabled = enabled,
                             tag = "$tag-address-$address",
-                            modifier = modifier,
+                            modifier = if (address == row.addresses.lastIndex) modifier.focusRequester(lastAddress) else modifier,
                             keyboard = KeyboardType.Email,
                         ) { send(RuleEditorChange.SetAddress(at, address.toUInt(), it)) }
                     }
@@ -192,6 +205,7 @@ internal fun RuleActionRowView(
         }
         if (row.canAddAddress) {
             ControlTextButton(L10n.rules_add_address(ctx), fields, "$tag-add-address", icon = R.drawable.ic_add) {
+                newAddress.added(row.addresses.size)
                 send(RuleEditorChange.AddAddress(at))
             }
         }
@@ -201,13 +215,13 @@ internal fun RuleActionRowView(
 
 /**
  * What the folder picker shows while no folder it offers is chosen: for a row read from the server,
- * the folder the account has but the picker does not offer, else the one the rule names by path or
- * role, else "a folder this account no longer has"; otherwise the invitation to choose one.
+ * the role it files into by, else the folder the account has but the picker does not offer, else
+ * the path the rule names; otherwise the invitation to choose one.
  */
 private fun folderPlaceholder(ctx: Context, row: RuleActionRow): String =
-    row.folderName?.takeIf { row.folderRole == null }
-        ?: RulesWords.unlisted(ctx, row.folderPath, row.folderRole)
-        ?: L10n.rules_summary_unknown_folder(ctx).takeIf { row.folder == null && !row.needsFolder }
+    row.folderRole?.let { RulesWords.role(ctx, it) }
+        ?: row.folderName
+        ?: row.folderPath
         ?: L10n.rules_choose_folder(ctx)
 
 /** A row's frame. */
@@ -218,7 +232,7 @@ private fun RuleRowCard(tag: String, content: @Composable () -> Unit) {
     }
 }
 
-/** The row's kind picker under its number, and the button that removes the row. */
+/** The row's kind picker under its number, and level with the picker the button that removes the row. */
 @Composable
 private fun RuleKindHeader(
     title: String,
@@ -231,10 +245,11 @@ private fun RuleKindHeader(
     onPick: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
+    Text(title, style = MaterialTheme.typography.labelLarge)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             ControlDropdown(
-                title = title,
+                title = null,
                 labels = labels,
                 selected = selected,
                 control = fields,
@@ -259,6 +274,17 @@ private fun RuleValueLine(
     Row(verticalAlignment = Alignment.CenterVertically) {
         field(Modifier.weight(1f))
         removeLabel?.let { ControlIconButton(R.drawable.ic_delete, it, fields, tag, onClick = onRemove) }
+    }
+}
+
+/** Gives focus, and so the keyboard, to the field "Add" made once the record holds it. */
+@Composable
+private fun FocusNewField(added: NewFieldFocus, last: FocusRequester, count: Int) {
+    LaunchedEffect(count) {
+        if (!added.arrived(count)) return@LaunchedEffect
+        // After the frame that lays the new field out, so the requester is on it.
+        withFrameNanos { }
+        runCatching { last.requestFocus() }
     }
 }
 

@@ -48,7 +48,7 @@ import uniffi.mailcal_bindings.RuleValueRefusal
 import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesIntent
 
-private fun subjectRow(vararg values: String) = RuleConditionRow(
+internal fun subjectRow(vararg values: String) = RuleConditionRow(
     kind = RuleConditionKind.SUBJECT,
     operator = RuleTextOperator.CONTAINS,
     operators = listOf(RuleTextOperator.CONTAINS, RuleTextOperator.IS),
@@ -60,7 +60,7 @@ private fun subjectRow(vararg values: String) = RuleConditionRow(
     canRemoveValue = values.size > 1,
 )
 
-private fun moveRow(
+internal fun moveRow(
     folder: String?,
     needsFolder: Boolean = folder == null,
     folderPath: String? = null,
@@ -79,7 +79,7 @@ private fun moveRow(
     canRemoveAddress = false,
 )
 
-private fun forwardRow(vararg addresses: String) = RuleActionRow(
+internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
     takesFolder = false,
     folder = null,
@@ -254,7 +254,7 @@ class RuleEditorTest {
     }
 
     @Test
-    fun a_folder_the_account_does_not_list_is_shown_by_path_role_or_as_gone() {
+    fun a_folder_the_picker_does_not_offer_is_shown_by_role_name_or_path() {
         show(
             ruleEditor(
                 actions = listOf(
@@ -269,8 +269,9 @@ class RuleEditorTest {
         compose.onNodeWithTag("${ruleActionTag(4)}-folder").performScrollTo().assert(hasText("All Mail", substring = true))
         compose.onNodeWithTag("${ruleActionTag(0)}-folder").assert(hasText("Old/Lists", substring = true))
         compose.onNodeWithTag("${ruleActionTag(1)}-folder").assert(hasText("Archive", substring = true))
+        // A row naming none of them, a new rule's untouched one among them, is asked for a folder.
         compose.onNodeWithTag("${ruleActionTag(2)}-folder").performScrollTo()
-            .assert(hasText(L10n.rules_summary_unknown_folder(ctx), substring = true))
+            .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
         compose.onNodeWithTag("${ruleActionTag(3)}-folder").performScrollTo()
             .assert(hasText(L10n.rules_choose_folder(ctx), substring = true))
     }
