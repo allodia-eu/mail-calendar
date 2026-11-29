@@ -3,13 +3,13 @@
 
 use engine_api::{AccountId, Provider, TimeZoneId, WindowSupport};
 use mailcal_viewmodel::automatic_replies::{
-    AutomaticRepliesView, ReplyAccountRow, ReplyDates, ReplyDayView, ReplyFormView,
-    ReplyFormatting, ReplyListState, ReplyOffer, ReplyWork,
+    AutomaticRepliesView, ReplyAccountRow, ReplyBound, ReplyFormView, ReplyListState,
+    ReplyMessageView, ReplyOffer, ReplyWindow, ReplyWork,
 };
 
 use super::{
-    Reading, RepliesState, dates,
-    draft::{self, Bound, Draft},
+    Reading, RepliesState,
+    draft::{self, Draft},
 };
 use crate::App;
 
@@ -84,22 +84,6 @@ fn form(state: &RepliesState, draft: &Draft, zone: &TimeZoneId) -> ReplyFormView
         .as_ref()
         .and_then(|reply| draft::refusal(vocabulary, reply));
     let changed = draft.changed(zone);
-    let day = |bound: Bound, read: Option<engine_api::UtcDateTime>, start: bool| match bound {
-        Bound::AsRead => {
-            let (date, time) = read.map_or((None, None), |at| {
-                if start {
-                    dates::start_shown(at, zone)
-                } else {
-                    dates::end_shown(at, zone)
-                }
-            });
-            ReplyDayView { date, time }
-        }
-        Bound::Day(day) => ReplyDayView {
-            date: day.map(dates::day_text),
-            time: None,
-        },
-    };
     let mut audiences: Vec<_> = vocabulary
         .audiences()
         .iter()
@@ -121,27 +105,21 @@ fn form(state: &RepliesState, draft: &Draft, zone: &TimeZoneId) -> ReplyFormView
                 .and_then(Reading::known)
                 .is_some_and(|latest| latest.reply.replies_at(now))
         }),
-        dates: match vocabulary.window() {
-            WindowSupport::EitherEnd => Some(ReplyDates::EitherDay),
-            WindowSupport::BothEnds => Some(ReplyDates::BothDays),
+        window: match vocabulary.window() {
+            WindowSupport::EitherEnd => Some(ReplyWindow::EitherEnd),
+            WindowSupport::BothEnds => Some(ReplyWindow::BothEnds),
             _ => None,
         },
-        first_day: day(draft.first, read.window.start, true),
-        last_day: day(draft.last, read.window.end, false),
+        start: draft.moment_view(ReplyBound::Start, zone),
+        end: draft.moment_view(ReplyBound::End, zone),
         // A subject read from elsewhere is shown even where the account cannot keep one, so it is
         // never written over unseen.
         subject: (vocabulary.has_subject() || read.reply.subject.is_some())
             .then(|| draft.shown_subject()),
-        message: draft.shown_message(),
-        formatting: read
-            .reply
-            .html
-            .is_some()
-            .then_some(if draft.edited_message().is_some() {
-                ReplyFormatting::PlainText
-            } else {
-                ReplyFormatting::KeptUntilEdited
-            }),
+        message: ReplyMessageView {
+            body: draft.body(),
+            seed: draft.seed,
+        },
         audience,
         audiences,
         changed,

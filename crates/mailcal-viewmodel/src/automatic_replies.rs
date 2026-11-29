@@ -79,34 +79,50 @@ pub enum ReplyAudienceView {
     ContactsInOrganization,
 }
 
-/// Which dates an account's reply can hold.
+/// Which window an account's reply can run in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReplyDates {
-    /// A first day, a last day, both or neither.
-    EitherDay,
-    /// Both days or neither.
-    BothDays,
+pub enum ReplyWindow {
+    /// A start, an end, both or neither.
+    EitherEnd,
+    /// Both ends or neither.
+    BothEnds,
+}
+
+/// One end of the reply's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyBound {
+    /// The moment the reply starts being sent.
+    Start,
+    /// The moment it stops.
+    End,
 }
 
 /// One end of the reply's window, as the form shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReplyDayView {
-    /// The day, `YYYY-MM-DD`; `None` for no day at that end.
+pub struct ReplyMomentView {
+    /// The day, `YYYY-MM-DD`; `None` for no moment at that end.
     pub date: Option<String>,
-    /// The time on that day, `HH:MM`, where the reply was set elsewhere to start or end at a time
-    /// other than midnight and the day has not been changed since: it starts at that time on the
-    /// first day, or ends at that time on the last.
+    /// The time on that day, `HH:MM`; present with a day, and `00:00` until one is set.
     pub time: Option<String>,
 }
 
-/// What the form says about a reply held with formatting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReplyFormatting {
-    /// The reply has formatting this app shows as plain text; it is kept until the text is
-    /// changed, and a changed text is sent as plain text.
-    KeptUntilEdited,
-    /// The text was changed, so the reply is sent as plain text, without its formatting.
-    PlainText,
+/// What the reply's editor opens with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplyBody {
+    /// HTML, sanitised: the reply's own, or what was typed.
+    Html(String),
+    /// Text, for a reply read without HTML.
+    Text(String),
+}
+
+/// The reply's message, as the form holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyMessageView {
+    /// What the editor opens with.
+    pub body: ReplyBody,
+    /// Changes when the core puts another message in the form than the editor sent it (another
+    /// account, Discard, the reply read again): an editor showing an older seed loads `body`.
+    pub seed: u64,
 }
 
 /// Why Save is held on the form's reply.
@@ -114,10 +130,10 @@ pub enum ReplyFormatting {
 pub enum ReplyRefusal {
     /// The reply says nothing: every transport keeps one with a body, on or off.
     NoMessage,
-    /// The last day is before the first day, so the reply would never be sent.
-    EndsBeforeStart,
-    /// The account keeps a first day only with a last day, and a last day only with a first.
-    NeedsBothDays,
+    /// The end is not after the start, so the reply would never be sent.
+    EndNotAfterStart,
+    /// The account keeps a start only with an end, and an end only with a start.
+    NeedsBothEnds,
     /// The account cannot keep the reply as it stands: a part read from elsewhere it does not
     /// hold.
     NotHeld,
@@ -134,18 +150,16 @@ pub struct ReplyFormView {
     pub enabled: bool,
     /// Whether the reply as the server holds it is being sent now: on, and inside its window.
     pub sending_now: bool,
-    /// Which dates the account holds; `None` where it holds none, so no date is offered.
-    pub dates: Option<ReplyDates>,
-    /// The first day.
-    pub first_day: ReplyDayView,
-    /// The last day.
-    pub last_day: ReplyDayView,
+    /// Which window the account holds; `None` where it holds none, so no moment is offered.
+    pub window: Option<ReplyWindow>,
+    /// When the reply starts being sent.
+    pub start: ReplyMomentView,
+    /// When it stops.
+    pub end: ReplyMomentView,
     /// The subject, where the account keeps one; empty lets the server choose.
     pub subject: Option<String>,
-    /// The text sent.
-    pub message: String,
-    /// Where the reply has formatting: what becomes of it.
-    pub formatting: Option<ReplyFormatting>,
+    /// The message sent.
+    pub message: ReplyMessageView,
     /// Who gets the reply.
     pub audience: ReplyAudienceView,
     /// The audiences the account offers, in this order; one means there is nothing to choose.

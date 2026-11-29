@@ -1,23 +1,31 @@
 //! The form's reply: what the person changed, over the reply as read. A part not changed is
-//! written back exactly as it was read, so a window set elsewhere to the minute keeps its
-//! instants and a reply held with formatting keeps it, until the person changes that part
+//! written back exactly as it was read, so a window set elsewhere to the second keeps its
+//! instants and a message keeps its HTML, until the person changes that part
 //! (`docs/automatic-replies.md` rules 7 to 10).
 
 use engine_api::{
-    AccountId, AutoReply, CalendarDate, ReplyAudience, TimeZoneId, VacationPart, VacationResponse,
-    VacationVocabulary, WindowSupport,
+    AccountId, AutoReply, CalendarDate, ReplyAudience, ReplyBodies, TimeZoneId, UtcDateTime,
+    VacationPart, VacationResponse, VacationVocabulary, WindowSupport,
 };
-use mailcal_viewmodel::automatic_replies::{ReplyAudienceView, ReplyRefusal};
+use mailcal_viewmodel::automatic_replies::{
+    ReplyAudienceView, ReplyBody, ReplyBound, ReplyMomentView, ReplyRefusal,
+};
 
-use super::{AutomaticReplyChange, Read, dates};
+use super::{
+    AutomaticReplyChange, Read,
+    dates::{self, Clock},
+};
 
 /// One end of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Bound {
     /// As read.
     AsRead,
-    /// A day the person set, or none.
-    Day(Option<CalendarDate>),
+    /// A day and a time the person set, or no day.
+    Set {
+        day: Option<CalendarDate>,
+        time: Clock,
+    },
 }
 
 /// A text field.
@@ -36,72 +44,74 @@ pub(super) struct Draft {
     /// The reply the form works on, which a Save is guarded by.
     pub(super) base: Box<Read>,
     pub(super) enabled: bool,
-    pub(super) first: Bound,
-    pub(super) last: Bound,
+    pub(super) start: Bound,
+    pub(super) end: Bound,
     pub(super) subject: Typed,
+    /// The editor's HTML, sanitised, once the person changed the message.
     pub(super) message: Typed,
     pub(super) audience: ReplyAudience,
+    /// Names the message the editor was last given (`ReplyMessageView::seed`).
+    pub(super) seed: u64,
 }
 
 impl Draft {
-    /// The form on `read`, nothing changed.
-    pub(super) fn of(account: AccountId, read: &Read) -> Self {
+    /// The form on `read`, nothing changed, its editor given `seed`.
+    pub(super) fn of(account: AccountId, read: &Read, seed: u64) -> Self {
         Self {
             account,
             enabled: read.reply.enabled,
-            first: Bound::AsRead,
-            last: Bound::AsRead,
+            start: Bound::AsRead,
+            end: Bound::AsRead,
             subject: Typed::AsRead,
             message: Typed::AsRead,
             audience: read.reply.audience,
             base: Box::new(read.clone()),
+            seed,
         }
     }
 
-    /// The reply Save writes; `None` while a day cannot be placed in `zone`.
+    /// The reply Save writes; `None` while a moment cannot be placed in `zone`.
     pub(super) fn reply(&self, zone: &TimeZoneId) -> Option<VacationResponse> {
         let read = &self.base.reply;
         let mut reply = read.clone();
         reply.enabled = self.enabled;
-        reply.window.start = match self.first {
-            Bound::AsRead => read.window.start,
-            Bound::Day(None) => None,
-            Bound::Day(Some(day)) => Some(dates::start_of(day, zone)?),
-        };
-        reply.window.end = match self.last {
-            Bound::AsRead => read.window.end,
-            Bound::Day(None) => None,
-            Bound::Day(Some(day)) => Some(dates::end_of(day, zone)?),
-        };
+        reply.window.start = instant(self.start, read.window.start, zone).ok()?;
+        reply.window.end = instant(self.end, read.window.end, zone).ok()?;
         if let Typed::Text(subject) = &self.subject {
             let subject = one_line_break(subject);
             reply.reply.subject = (!subject.trim().is_empty()).then_some(subject);
         }
-        if let Some(text) = self.edited_message() {
-            reply.reply.text = (!text.is_empty()).then_some(text);
-            reply.reply.html = None;
+        if let Some(html) = self.edited_message() {
+            reply.reply.text = (self.base.vocabulary.bodies() == ReplyBodies::TextAndHtml)
+                .then(|| engine_api::html_to_text(html));
+            reply.reply.html = Some(html.to_owned());
         }
         reply.audience = self.audience;
         Some(reply)
     }
 
     /// Moves the form onto `read`, keeping what was typed: the switch and the audience follow the
-    /// read where they were left as they were.
-    pub(super) fn rebase(&mut self, read: Box<Read>) {
+    /// read where they were left as they were. `next_seed` names a message the editor must load,
+    /// where the one it follows changed.
+    pub(super) fn rebase(&mut self, read: Box<Read>, next_seed: impl FnOnce() -> u64) {
         if self.enabled == self.base.reply.enabled {
             self.enabled = read.reply.enabled;
         }
         if self.audience == self.base.reply.audience {
             self.audience = read.reply.audience;
         }
+        let shown = self.body();
         self.base = read;
+        if self.body() != shown {
+            self.seed = next_seed();
+        }
     }
 
     /// Whether any field was changed since the reply was read, whatever it now comes to.
     pub(super) fn touched(&self) -> bool {
         self.enabled != self.base.reply.enabled
-            || self.first != Bound::AsRead
-            || self.last != Bound::AsRead
+            || self.start != Bound::AsRead
+            || self.end != Bound::AsRead
             || self.subject != Typed::AsRead
             || self.edited_message().is_some()
             || self.audience != self.base.reply.audience
@@ -118,27 +128,43 @@ impl Draft {
         })
     }
 
-    /// Applies `change`; a day that is not one, or an audience the account does not offer, does
-    /// nothing, and a day set to the one shown keeps the instant it was read with.
+    /// Applies `change`; a day or a time that is not one, or an audience the account does not
+    /// offer, does nothing, and a day or a time set to the one shown keeps the instant it was read
+    /// with.
     pub(super) fn apply(&mut self, change: AutomaticReplyChange, zone: &TimeZoneId) {
-        let read = &self.base.reply;
         match change {
             AutomaticReplyChange::SetEnabled { enabled } => self.enabled = enabled,
-            AutomaticReplyChange::SetFirstDay { date } => {
-                let shown = read.window.start.and_then(|at| dates::start_day(at, zone));
-                set_day(&mut self.first, date, shown.as_deref());
+            AutomaticReplyChange::SetDate { bound, date } => {
+                let day = match date.as_deref().map(dates::parse_day) {
+                    None => None,
+                    Some(None) => return,
+                    Some(Some(day)) => Some(day),
+                };
+                let (shown, time) = self.moment(bound, zone);
+                if shown != day || self.bound(bound) != Bound::AsRead {
+                    *self.bound_mut(bound) = Bound::Set {
+                        day,
+                        time: time.unwrap_or_default(),
+                    };
+                }
             }
-            AutomaticReplyChange::SetLastDay { date } => {
-                let shown = read.window.end.and_then(|at| dates::end_day(at, zone));
-                set_day(&mut self.last, date, shown.as_deref());
+            AutomaticReplyChange::SetTime { bound, time } => {
+                let Some(time) = dates::parse_time(&time) else {
+                    return;
+                };
+                let (day, shown) = self.moment(bound, zone);
+                if shown != Some(time) || self.bound(bound) != Bound::AsRead {
+                    *self.bound_mut(bound) = Bound::Set { day, time };
+                }
             }
             AutomaticReplyChange::SetSubject { subject } => {
                 self.subject = Typed::Text(subject);
             }
-            // Kept as the field sent it, so the field sees its own text back. Whether it changes
-            // the reply is decided from the text as it stands (`edited_message`), so a paste that
-            // empties the field on its way back to the same text changes nothing.
-            AutomaticReplyChange::SetMessage { text } => self.message = Typed::Text(text),
+            // Sanitised as it comes in: it is the editor's, and it is given back to an editor
+            // (`docs/composer-security.md`, Gate 10).
+            AutomaticReplyChange::SetMessage { html } => {
+                self.message = Typed::Text(engine_html::sanitize_inert(&html));
+            }
             AutomaticReplyChange::SetAudience { audience } => {
                 let audience = audience_of(audience);
                 if self.base.vocabulary.audiences().contains(&audience) {
@@ -148,22 +174,71 @@ impl Draft {
         }
     }
 
-    /// The text Save writes in place of the reply as read: the text as it stands, with one kind of
-    /// line break, where it differs from the text shown for the reply as read; `None` where it
-    /// does not, so a reply held as HTML keeps it.
-    pub(super) fn edited_message(&self) -> Option<String> {
-        let Typed::Text(text) = &self.message else {
-            return None;
-        };
-        let text = one_line_break(text);
-        (text != one_line_break(&shown_text(&self.base.reply.reply))).then_some(text)
+    fn bound(&self, bound: ReplyBound) -> Bound {
+        match bound {
+            ReplyBound::Start => self.start,
+            ReplyBound::End => self.end,
+        }
     }
 
-    /// The text the form shows.
-    pub(super) fn shown_message(&self) -> String {
+    fn bound_mut(&mut self, bound: ReplyBound) -> &mut Bound {
+        match bound {
+            ReplyBound::Start => &mut self.start,
+            ReplyBound::End => &mut self.end,
+        }
+    }
+
+    /// The day and time one end shows; the time is kept with no day where the person set one.
+    fn moment(
+        &self,
+        bound: ReplyBound,
+        zone: &TimeZoneId,
+    ) -> (Option<CalendarDate>, Option<Clock>) {
+        match self.bound(bound) {
+            Bound::Set { day, time } => (day, Some(time)),
+            Bound::AsRead => {
+                let read = &self.base.reply.window;
+                let at = match bound {
+                    ReplyBound::Start => read.start,
+                    ReplyBound::End => read.end,
+                };
+                at.and_then(|at| dates::shown(at, zone))
+                    .map_or((None, None), |(day, time)| (Some(day), Some(time)))
+            }
+        }
+    }
+
+    /// One end as the form shows it: a time only beside a day.
+    pub(super) fn moment_view(&self, bound: ReplyBound, zone: &TimeZoneId) -> ReplyMomentView {
+        match self.moment(bound, zone) {
+            (Some(day), time) => ReplyMomentView {
+                date: Some(dates::day_text(day)),
+                time: Some(dates::time_text(time.unwrap_or_default())),
+            },
+            (None, _) => ReplyMomentView {
+                date: None,
+                time: None,
+            },
+        }
+    }
+
+    /// The HTML Save writes in place of the message as read: what the editor sent, where it is
+    /// not the HTML the editor was given for the reply as read.
+    pub(super) fn edited_message(&self) -> Option<&str> {
+        let Typed::Text(html) = &self.message else {
+            return None;
+        };
+        match read_body(&self.base.reply.reply) {
+            ReplyBody::Html(read) if read == *html => None,
+            _ => Some(html),
+        }
+    }
+
+    /// What the editor opens with.
+    pub(super) fn body(&self) -> ReplyBody {
         match &self.message {
-            Typed::AsRead => shown_text(&self.base.reply.reply),
-            Typed::Text(text) => text.clone(),
+            Typed::AsRead => read_body(&self.base.reply.reply),
+            Typed::Text(html) => ReplyBody::Html(html.clone()),
         }
     }
 
@@ -176,34 +251,48 @@ impl Draft {
     }
 }
 
+/// What the editor opens with for a reply as read: its HTML, sanitised, else its text.
+fn read_body(reply: &AutoReply) -> ReplyBody {
+    match (&reply.html, &reply.text) {
+        (Some(html), _) => ReplyBody::Html(engine_html::sanitize_inert(html)),
+        (None, text) => ReplyBody::Text(text.clone().unwrap_or_default()),
+    }
+}
+
+/// A day and a time that cannot be placed in the display zone.
+struct Unplaced;
+
+/// The instant one end writes: as read, none, or the person's day and time in `zone`.
+fn instant(
+    bound: Bound,
+    read: Option<UtcDateTime>,
+    zone: &TimeZoneId,
+) -> Result<Option<UtcDateTime>, Unplaced> {
+    match bound {
+        Bound::AsRead => Ok(read),
+        Bound::Set { day: None, .. } => Ok(None),
+        Bound::Set {
+            day: Some(day),
+            time,
+        } => dates::instant(day, time, zone).map(Some).ok_or(Unplaced),
+    }
+}
+
 /// `text` with every line break as `\n`: a text field on Windows gives `\r`, and a pasted one may
 /// give `\r\n`.
 fn one_line_break(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Sets `bound` to the day `date` names, unless it names the day already shown for it.
-fn set_day(bound: &mut Bound, date: Option<String>, shown: Option<&str>) {
-    if *bound == Bound::AsRead && date.as_deref() == shown {
-        return;
-    }
-    match date {
-        None => *bound = Bound::Day(None),
-        Some(text) => {
-            if let Some(day) = dates::parse_day(&text) {
-                *bound = Bound::Day(Some(day));
-            }
-        }
-    }
-}
-
-/// What a reply says, as the form shows it: its text, else its formatted body as text.
-pub(super) fn shown_text(reply: &AutoReply) -> String {
-    match (&reply.text, &reply.html) {
-        (Some(text), _) => text.clone(),
-        (None, Some(html)) => engine_api::html_to_text(html),
+/// Whether `reply` says something a reader sees: the text of its HTML, else its text, holds more
+/// than white space. An editor's empty paragraph is no message.
+pub(crate) fn says_something(reply: &AutoReply) -> bool {
+    let text = match (&reply.html, &reply.text) {
+        (Some(html), _) => engine_api::html_to_text(html),
+        (None, Some(text)) => text.clone(),
         (None, None) => String::new(),
-    }
+    };
+    !text.trim().is_empty()
 }
 
 /// Why `reply` cannot be written to an account whose reply holds `vocabulary`; `None` when it
@@ -213,23 +302,17 @@ pub(crate) fn refusal(
     reply: &VacationResponse,
 ) -> Option<ReplyRefusal> {
     if reply.window.is_empty() {
-        return Some(ReplyRefusal::EndsBeforeStart);
+        return Some(ReplyRefusal::EndNotAfterStart);
     }
     let lost = vocabulary.lost_parts(reply);
     if lost.contains(&VacationPart::Window) && vocabulary.window() == WindowSupport::BothEnds {
-        return Some(ReplyRefusal::NeedsBothDays);
+        return Some(ReplyRefusal::NeedsBothEnds);
     }
     if !lost.is_empty() {
         return Some(ReplyRefusal::NotHeld);
     }
     // Every transport keeps a reply with a body, on or off: a Sieve server refuses one without.
-    let says_nothing = reply.reply.html.is_none()
-        && reply
-            .reply
-            .text
-            .as_deref()
-            .is_none_or(|text| text.trim().is_empty());
-    says_nothing.then_some(ReplyRefusal::NoMessage)
+    (!says_something(&reply.reply)).then_some(ReplyRefusal::NoMessage)
 }
 
 /// The engine's audience for `view`.

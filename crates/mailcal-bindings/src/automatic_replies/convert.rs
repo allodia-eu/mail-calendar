@@ -8,9 +8,9 @@ use super::records::{
     AutomaticRepliesAccount, AutomaticRepliesChangeKind, AutomaticRepliesFailure,
     AutomaticRepliesOffer, AutomaticRepliesOutcome, AutomaticRepliesPage, AutomaticRepliesRemedy,
     AutomaticRepliesState, AutomaticReplyAudience, AutomaticReplyAudiencePicker,
-    AutomaticReplyDates, AutomaticReplyDay, AutomaticReplyForm, AutomaticReplyFormatting,
-    AutomaticReplyMessage, AutomaticReplyRefusal, AutomaticReplyResult, AutomaticReplyRulesEffect,
-    AutomaticReplyText,
+    AutomaticReplyBody, AutomaticReplyForm, AutomaticReplyMessage, AutomaticReplyMoment,
+    AutomaticReplyRefusal, AutomaticReplyResult, AutomaticReplyRulesEffect, AutomaticReplyText,
+    AutomaticReplyWindow,
 };
 use crate::ControlState;
 
@@ -42,27 +42,30 @@ pub(super) fn page(
         picker: control(!view.picker_held, false),
         state: view.state.into(),
         form: view.form.map(|form| {
-            let dates = form.dates.map(Into::into);
-            let day = |day: vm::ReplyDayView| AutomaticReplyDay {
-                date: day.date,
-                time: day.time,
+            let window = form.window.map(Into::into);
+            let moment = |moment: vm::ReplyMomentView| AutomaticReplyMoment {
+                date: moment.date,
+                time: moment.time,
                 control: field,
             };
             AutomaticReplyForm {
                 enabled: form.enabled,
                 switch: field,
                 sending_now: form.sending_now,
-                dates,
-                first_day: dates.map(|_| day(form.first_day.clone())),
-                last_day: dates.map(|_| day(form.last_day.clone())),
+                window,
+                start: window.map(|_| moment(form.start.clone())),
+                end: window.map(|_| moment(form.end.clone())),
                 subject: form.subject.map(|text| AutomaticReplyText {
                     text,
                     control: field,
                 }),
                 message: AutomaticReplyMessage {
-                    text: form.message,
+                    body: match form.message.body {
+                        vm::ReplyBody::Html(html) => AutomaticReplyBody::Html { html },
+                        vm::ReplyBody::Text(text) => AutomaticReplyBody::Text { text },
+                    },
+                    seed: form.message.seed,
                     control: field,
-                    formatting: form.formatting.map(Into::into),
                 },
                 audience: (form.audiences.len() > 1).then(|| AutomaticReplyAudiencePicker {
                     selected: form.audience.into(),
@@ -149,20 +152,11 @@ impl From<AutomaticReplyAudience> for vm::ReplyAudienceView {
     }
 }
 
-impl From<vm::ReplyDates> for AutomaticReplyDates {
-    fn from(dates: vm::ReplyDates) -> Self {
-        match dates {
-            vm::ReplyDates::EitherDay => Self::EitherDay,
-            vm::ReplyDates::BothDays => Self::BothDays,
-        }
-    }
-}
-
-impl From<vm::ReplyFormatting> for AutomaticReplyFormatting {
-    fn from(formatting: vm::ReplyFormatting) -> Self {
-        match formatting {
-            vm::ReplyFormatting::KeptUntilEdited => Self::KeptUntilEdited,
-            vm::ReplyFormatting::PlainText => Self::PlainText,
+impl From<vm::ReplyWindow> for AutomaticReplyWindow {
+    fn from(window: vm::ReplyWindow) -> Self {
+        match window {
+            vm::ReplyWindow::EitherEnd => Self::EitherEnd,
+            vm::ReplyWindow::BothEnds => Self::BothEnds,
         }
     }
 }
@@ -171,8 +165,8 @@ impl From<vm::ReplyRefusal> for AutomaticReplyRefusal {
     fn from(refusal: vm::ReplyRefusal) -> Self {
         match refusal {
             vm::ReplyRefusal::NoMessage => Self::NoMessage,
-            vm::ReplyRefusal::EndsBeforeStart => Self::EndsBeforeStart,
-            vm::ReplyRefusal::NeedsBothDays => Self::NeedsBothDays,
+            vm::ReplyRefusal::EndNotAfterStart => Self::EndNotAfterStart,
+            vm::ReplyRefusal::NeedsBothEnds => Self::NeedsBothEnds,
             vm::ReplyRefusal::NotHeld => Self::NotHeld,
         }
     }

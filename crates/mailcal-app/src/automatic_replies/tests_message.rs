@@ -1,0 +1,189 @@
+//! The reply's message (`docs/automatic-replies.md` rule 8): written in the composer as HTML,
+//! sanitised on its way in and out of the editor, written with a text beside it where the account
+//! keeps both, opened as text where the reply was read as text, written back as read untouched,
+//! and loaded into the editor again only when the core changed it.
+
+use engine_api::{AutoReply, VacationResponse};
+use mailcal_viewmodel::automatic_replies::{ReplyBody, ReplyRefusal};
+
+use super::{C, I, act, at, change, fixture, form, gmail_vacation, holiday, html, reply};
+use crate::{
+    App,
+    tests_fakes::{FakeProvider, FakeVacation, jmap_vacation},
+};
+
+/// A reply that is on, saying `markup` and nothing else, as Gmail's own editor writes one.
+fn html_only(markup: &str) -> VacationResponse {
+    VacationResponse::default()
+        .turned_on()
+        .with_reply(AutoReply::default().with_subject("Away").with_html(markup))
+}
+
+async fn type_message(app: &App<FakeProvider>, markup: &str) {
+    let html = markup.to_owned();
+    change(app, C::SetMessage { html }).await;
+}
+
+fn seed(app: &App<FakeProvider>) -> u64 {
+    form(&app.automatic_replies_page()).message.seed
+}
+
+#[tokio::test]
+async fn a_reply_read_with_html_opens_with_it_sanitised_and_untouched_is_written_back_as_read() {
+    let markup = "<p onclick=\"steal()\">Away until <b>Monday</b>.</p><script>steal()</script>";
+    let gmail = FakeVacation::new(html_only(markup), gmail_vacation());
+    let (app, _) = fixture(&gmail);
+    act(&app, I::Opened).await;
+
+    let shown = form(&app.automatic_replies_page()).message.body.clone();
+    assert_eq!(shown, html("<p>Away until <b>Monday</b>.</p>"));
+
+    // What the editor was given, sent back, is no change.
+    let ReplyBody::Html(given) = shown else {
+        unreachable!()
+    };
+    type_message(&app, &given).await;
+    assert!(!form(&app.automatic_replies_page()).changed);
+    let subject = "Out".to_owned();
+    change(&app, C::SetSubject { subject }).await;
+    act(&app, I::Save).await;
+
+    let stored = gmail.held().reply.reply.clone();
+    assert_eq!(stored.html.as_deref(), Some(markup), "exactly as read");
+    assert_eq!(stored.text, None);
+}
+
+#[tokio::test]
+async fn a_reply_read_as_text_opens_as_text_and_untouched_stays_text() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    assert_eq!(
+        form(&app.automatic_replies_page()).message.body,
+        ReplyBody::Text("Back on the 11th.".to_owned())
+    );
+
+    let subject = "Out".to_owned();
+    change(&app, C::SetSubject { subject }).await;
+    act(&app, I::Save).await;
+
+    let stored = held.held().reply.reply.clone();
+    assert_eq!(stored.text.as_deref(), Some("Back on the 11th."));
+    assert_eq!(stored.html, None);
+}
+
+#[tokio::test]
+async fn an_edited_message_is_html_with_its_text_beside_it_where_the_account_keeps_both() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+
+    type_message(&app, "<p>Back on the <b>12th</b>.</p><p>Ask Sam.</p>").await;
+    act(&app, I::Save).await;
+
+    let stored = held.held().reply.reply.clone();
+    assert_eq!(
+        stored.html.as_deref(),
+        Some("<p>Back on the <b>12th</b>.</p><p>Ask Sam.</p>")
+    );
+    assert_eq!(
+        stored.text.as_deref().map(str::trim),
+        Some("Back on the 12th.\nAsk Sam."),
+        "the engine's text for it"
+    );
+    assert_eq!(
+        form(&app.automatic_replies_page()).message.body,
+        html("<p>Back on the <b>12th</b>.</p><p>Ask Sam.</p>"),
+        "read again, it opens with its HTML"
+    );
+}
+
+#[tokio::test]
+async fn an_edited_message_is_html_alone_where_the_account_keeps_one_body() {
+    let gmail = FakeVacation::new(
+        reply(
+            "Away",
+            "Back soon.",
+            at(2026, 7, 1, 0, 0),
+            at(2026, 7, 3, 0, 0),
+        ),
+        gmail_vacation(),
+    );
+    let (app, _) = fixture(&gmail);
+    act(&app, I::Opened).await;
+
+    type_message(&app, "<p>Back <i>soon</i>.</p>").await;
+    act(&app, I::Save).await;
+
+    let stored = gmail.held().reply.reply.clone();
+    assert_eq!(stored.html.as_deref(), Some("<p>Back <i>soon</i>.</p>"));
+    assert_eq!(stored.text, None);
+}
+
+#[tokio::test]
+async fn what_the_editor_sends_is_sanitised_before_it_is_kept() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+
+    type_message(
+        &app,
+        "<p>Away<img src=\"x\" onerror=\"steal()\"></p><script>steal()</script>",
+    )
+    .await;
+
+    let shown = form(&app.automatic_replies_page()).message.body.clone();
+    assert_eq!(shown, html("<p>Away<img src=\"x\"></p>"));
+    act(&app, I::Save).await;
+    let stored = held.held().reply.reply.html.clone().unwrap();
+    assert!(!stored.contains("script") && !stored.contains("onerror"));
+}
+
+#[tokio::test]
+async fn an_html_message_of_empty_lines_is_no_message() {
+    let empty = FakeVacation::new(html_only("<p><br></p>"), jmap_vacation());
+    let (app, _) = fixture(&empty);
+    act(&app, I::Opened).await;
+    let subject = "Out".to_owned();
+    change(&app, C::SetSubject { subject }).await;
+
+    assert_eq!(
+        form(&app.automatic_replies_page()).refusal,
+        Some(ReplyRefusal::NoMessage),
+        "judged by its text, as read too"
+    );
+}
+
+#[tokio::test]
+async fn the_editor_is_given_the_message_again_only_when_the_core_changed_it() {
+    let held = holiday();
+    let (app, _) = fixture(&held);
+    act(&app, I::Opened).await;
+    let first = seed(&app);
+
+    // Typing is the editor's own; nor does a read of the same message change the seed.
+    type_message(&app, "<p>Mine.</p>").await;
+    assert_eq!(seed(&app), first);
+    act(&app, I::Discard).await;
+    let discarded = seed(&app);
+    assert_ne!(discarded, first);
+    act(&app, I::Refresh).await;
+    assert_eq!(seed(&app), discarded, "read again unchanged");
+
+    // A message changed elsewhere, read while the form holds another change, is loaded.
+    let subject = "Typed".to_owned();
+    change(&app, C::SetSubject { subject }).await;
+    held.changed_elsewhere(reply(
+        "Away",
+        "Theirs.",
+        at(2026, 7, 1, 0, 0),
+        at(2026, 7, 11, 0, 0),
+    ));
+    act(&app, I::Save).await;
+    let page = app.automatic_replies_page();
+    assert_eq!(
+        form(&page).message.body,
+        ReplyBody::Text("Theirs.".to_owned())
+    );
+    assert_ne!(form(&page).message.seed, discarded);
+}

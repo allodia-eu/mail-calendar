@@ -10,8 +10,8 @@ use std::{
 use mailcal_viewmodel::automatic_replies as vm;
 
 use super::{
-    AutomaticRepliesIntent, AutomaticRepliesState, AutomaticReplyAudience, AutomaticReplyRefusal,
-    convert::page,
+    AutomaticRepliesIntent, AutomaticRepliesState, AutomaticReplyAudience, AutomaticReplyBody,
+    AutomaticReplyRefusal, convert::page,
 };
 use crate::{
     ControlState, Intent, LogLevel, MailcalApp, Surface,
@@ -35,18 +35,20 @@ fn form(changed: bool) -> vm::ReplyFormView {
     vm::ReplyFormView {
         enabled: true,
         sending_now: false,
-        dates: Some(vm::ReplyDates::EitherDay),
-        first_day: vm::ReplyDayView {
+        window: Some(vm::ReplyWindow::EitherEnd),
+        start: vm::ReplyMomentView {
             date: Some("2026-07-01".to_owned()),
             time: Some("09:30".to_owned()),
         },
-        last_day: vm::ReplyDayView {
+        end: vm::ReplyMomentView {
             date: None,
             time: None,
         },
         subject: Some("Away".to_owned()),
-        message: "Back soon.".to_owned(),
-        formatting: None,
+        message: vm::ReplyMessageView {
+            body: vm::ReplyBody::Html("<p>Back soon.</p>".to_owned()),
+            seed: 7,
+        },
         audience: vm::ReplyAudienceView::Everyone,
         audiences: vec![vm::ReplyAudienceView::Everyone],
         changed,
@@ -80,7 +82,14 @@ fn every_control_is_free_while_nothing_runs_and_save_waits_for_a_change() {
     let form = page.form.unwrap();
     assert_eq!(form.switch, FREE);
     assert_eq!(form.message.control, FREE);
-    assert_eq!(form.first_day.unwrap().time.as_deref(), Some("09:30"));
+    assert_eq!(form.start.unwrap().time.as_deref(), Some("09:30"));
+    assert_eq!(
+        form.message.body,
+        AutomaticReplyBody::Html {
+            html: "<p>Back soon.</p>".to_owned()
+        }
+    );
+    assert_eq!(form.message.seed, 7);
     assert_eq!(form.save, HELD, "nothing to save yet");
     assert_eq!(form.discard, None);
     assert_eq!(form.audience, None, "one audience is nothing to choose");
@@ -119,14 +128,11 @@ fn while_the_reply_is_read_refresh_runs_and_the_fields_stay_free() {
 #[test]
 fn a_field_the_account_cannot_hold_is_absent_and_a_refusal_waits_for_a_change() {
     let mut least = form(false);
-    least.dates = None;
+    least.window = None;
     least.subject = None;
     least.refusal = Some(vm::ReplyRefusal::NotHeld);
     let shown = page(view(least.clone(), None), None).form.unwrap();
-    assert_eq!(
-        (shown.first_day, shown.last_day, shown.subject),
-        (None, None, None)
-    );
+    assert_eq!((shown.start, shown.end, shown.subject), (None, None, None));
     assert_eq!(shown.refusal, None, "said once the form was changed");
 
     least.changed = true;

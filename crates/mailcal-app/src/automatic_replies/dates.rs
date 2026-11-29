@@ -1,10 +1,21 @@
-//! Between the whole days the form shows and the instants a reply's window holds
-//! (`docs/automatic-replies.md` rule 7): a first day starts at local midnight in the person's
-//! zone, and a last day ends at the local midnight after it, whatever length the day has.
+//! Between the days and times the form shows and the instants a reply's window holds
+//! (`docs/automatic-replies.md` rule 7): a day and a time on the person's display zone's wall
+//! clock. A time the clock skips that day is the moment after the gap, and a time it shows twice
+//! is the first of the two, as the calendar resolves a wall clock.
 
 use std::time::Duration;
 
-use engine_api::{CalendarDate, LocalDateTime, TimeZoneId, UtcDateTime, day_bounds_utc, to_local};
+use engine_api::{
+    CalendarDate, CalendarDateTime, LocalDateTime, TimeZoneId, UtcDateTime, resolve_instant_in,
+    to_local,
+};
+
+/// A time of day, to the minute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Clock {
+    hour: u8,
+    minute: u8,
+}
 
 /// A `YYYY-MM-DD` day, or `None` when it is not one.
 pub(super) fn parse_day(text: &str) -> Option<CalendarDate> {
@@ -16,69 +27,55 @@ pub(super) fn parse_day(text: &str) -> Option<CalendarDate> {
     CalendarDate::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?).ok()
 }
 
+/// An `HH:MM` time on the 24-hour clock, or `None` when it is not one.
+pub(super) fn parse_time(text: &str) -> Option<Clock> {
+    let (hour, minute) = text.split_once(':')?;
+    if hour.len() != 2 || minute.len() != 2 {
+        return None;
+    }
+    let (hour, minute): (u8, u8) = (hour.parse().ok()?, minute.parse().ok()?);
+    (hour < 24 && minute < 60).then_some(Clock { hour, minute })
+}
+
 /// `day` as `YYYY-MM-DD`.
 pub(super) fn day_text(day: CalendarDate) -> String {
     format!("{:04}-{:02}-{:02}", day.year(), day.month(), day.day())
 }
 
-/// The first instant of `day` in `zone`: its local midnight.
-pub(super) fn start_of(day: CalendarDate, zone: &TimeZoneId) -> Option<UtcDateTime> {
-    Some(day_bounds_utc(day, zone).ok()?.start())
+/// `clock` as `HH:MM`.
+pub(super) fn time_text(clock: Clock) -> String {
+    format!("{:02}:{:02}", clock.hour, clock.minute)
 }
 
-/// The first instant after `day` in `zone`: the local midnight that ends it.
-pub(super) fn end_of(day: CalendarDate, zone: &TimeZoneId) -> Option<UtcDateTime> {
-    Some(day_bounds_utc(day, zone).ok()?.end())
-}
-
-fn date_of(local: LocalDateTime) -> Option<CalendarDate> {
-    CalendarDate::new(local.year(), local.month(), local.day()).ok()
-}
-
-/// Whether `at` is where its day starts in `zone`: midnight, or the first hour of a day whose
-/// clock moves on at midnight (as Chile's and Cuba's do).
-fn starts_day(at: UtcDateTime, local: LocalDateTime, zone: &TimeZoneId) -> bool {
-    date_of(local).and_then(|day| start_of(day, zone)) == Some(at)
-}
-
-fn time_text(local: LocalDateTime) -> String {
-    format!("{:02}:{:02}", local.hour(), local.minute())
-}
-
-/// A start as the form shows it: the day it falls on in `zone`, and its time where it is not
-/// that day's midnight.
-pub(super) fn start_shown(at: UtcDateTime, zone: &TimeZoneId) -> (Option<String>, Option<String>) {
-    let Ok(local) = to_local(at, zone) else {
-        return (None, None);
+/// The instant `clock` on `day` shows in `zone`.
+pub(super) fn instant(day: CalendarDate, clock: Clock, zone: &TimeZoneId) -> Option<UtcDateTime> {
+    let local = LocalDateTime::new(
+        day.year(),
+        day.month(),
+        day.day(),
+        clock.hour,
+        clock.minute,
+        0,
+    )
+    .ok()?;
+    let value = CalendarDateTime::Zoned {
+        local,
+        zone: zone.clone(),
     };
-    let time = (!starts_day(at, local, zone)).then(|| time_text(local));
-    (date_of(local).map(day_text), time)
+    resolve_instant_in(&value, zone).ok()
 }
 
-/// An end as the form shows it: the last day the reply is sent on, the day before an end at
-/// midnight, and the end's time where it is not midnight.
-pub(super) fn end_shown(at: UtcDateTime, zone: &TimeZoneId) -> (Option<String>, Option<String>) {
-    let Ok(local) = to_local(at, zone) else {
-        return (None, None);
-    };
-    let date = date_of(local);
-    if starts_day(at, local, zone) {
-        return (
-            date.and_then(|d| d.checked_add_days(-1)).map(day_text),
-            None,
-        );
-    }
-    (date.map(day_text), Some(time_text(local)))
-}
-
-/// The day an instant falls on in `zone`, as the form shows a start.
-pub(super) fn start_day(at: UtcDateTime, zone: &TimeZoneId) -> Option<String> {
-    start_shown(at, zone).0
-}
-
-/// The last day an end leaves the reply sent on, as the form shows it.
-pub(super) fn end_day(at: UtcDateTime, zone: &TimeZoneId) -> Option<String> {
-    end_shown(at, zone).0
+/// The day and time `at` shows in `zone`, to the minute.
+pub(super) fn shown(at: UtcDateTime, zone: &TimeZoneId) -> Option<(CalendarDate, Clock)> {
+    let local = to_local(at, zone).ok()?;
+    let day = CalendarDate::new(local.year(), local.month(), local.day()).ok()?;
+    Some((
+        day,
+        Clock {
+            hour: local.hour(),
+            minute: local.minute(),
+        },
+    ))
 }
 
 fn as_time(at: UtcDateTime) -> Option<time::PrimitiveDateTime> {

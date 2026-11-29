@@ -154,6 +154,8 @@ pub(crate) struct RepliesState {
     serial: u64,
     /// The selected account's reply as the form holds it.
     draft: Option<draft::Draft>,
+    /// The last seed handed to the form's editor.
+    seeds: u64,
     jobs: VecDeque<Job>,
     running: Option<Job>,
     /// Whether a run is draining the jobs; a job queued meanwhile is run by it.
@@ -184,6 +186,7 @@ impl RepliesState {
             readings: HashMap::new(),
             serial: 0,
             draft: None,
+            seeds: 0,
             jobs: VecDeque::new(),
             running: None,
             draining: false,
@@ -257,6 +260,30 @@ impl RepliesState {
             Reading::Read(read) => Some(read),
             _ => None,
         }
+    }
+
+    /// A seed no editor has been given.
+    fn next_seed(&mut self) -> u64 {
+        self.seeds += 1;
+        self.seeds
+    }
+
+    /// Puts the form on `read` for `account`, nothing changed. Its editor keeps its seed where it
+    /// shows the same message and nothing was typed there, so a reply read again unchanged leaves
+    /// the editor and its caret alone.
+    fn form_on(&mut self, account: AccountId, read: &Read) {
+        let mut next = draft::Draft::of(account, read, 0);
+        next.seed = match self.draft.as_ref() {
+            Some(old)
+                if old.account == next.account
+                    && old.message == draft::Typed::AsRead
+                    && old.body() == next.body() =>
+            {
+                old.seed
+            }
+            _ => self.next_seed(),
+        };
+        self.draft = Some(next);
     }
 
     /// Records what a change to `account`'s reply came to, for its page.

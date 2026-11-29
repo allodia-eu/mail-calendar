@@ -1,7 +1,7 @@
 //! Settings → Automatic replies as the core decides it (`docs/automatic-replies.md`): the accounts,
 //! the selected account's reply with every control on its form, and what the last change came
-//! to. A client draws this, formats the days and words every kind from the catalog; it keeps no
-//! rule of its own about any of it.
+//! to. A client draws this, formats the days and times, and words every kind from the catalog; it
+//! keeps no rule of its own about any of it.
 
 use crate::ControlState;
 
@@ -78,47 +78,57 @@ pub enum AutomaticReplyAudience {
     ContactsInOrganization,
 }
 
-/// Which days the account's reply can hold.
+/// Which window the account's reply can run in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AutomaticReplyDates {
-    /// A first day, a last day, both or neither.
-    EitherDay,
-    /// Both days or neither.
-    BothDays,
+pub enum AutomaticReplyWindow {
+    /// A start, an end, both or neither.
+    EitherEnd,
+    /// Both ends or neither.
+    BothEnds,
 }
 
-/// One end of the reply's window, a day picker that may be left empty.
+/// One end of the reply's window, which `AutomaticReplyChange::SetDate` and `SetTime` name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AutomaticReplyBound {
+    /// "Start": the moment the reply starts being sent.
+    Start,
+    /// "End": the moment it stops.
+    End,
+}
+
+/// One end of the reply's window: a day picker that may be left empty, and a time picker beside
+/// it, drawn while there is a day.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AutomaticReplyDay {
-    /// The day, `YYYY-MM-DD` on the display zone's calendar; `None` for none: no first day runs
-    /// the reply from the moment it is on, no last day runs it on until it is switched off.
+pub struct AutomaticReplyMoment {
+    /// The day, `YYYY-MM-DD` on the display zone's calendar; `None` for none: no start runs the
+    /// reply from the moment it is on, no end runs it on until it is switched off.
     pub date: Option<String>,
-    /// `HH:MM` on the display zone's clock where the reply was set elsewhere to start at that time
-    /// on the first day, or end at it on the last, and the day has not been changed since. A
-    /// client says it beside the day (`automatic_replies_from_time`,
-    /// `automatic_replies_until_time`); a day changed here is a whole day.
+    /// `HH:MM` on the display zone's 24-hour clock, present with `date`; `00:00` until a time is
+    /// set. A client formats it as the person's 12 or 24-hour clock.
     pub time: Option<String>,
     pub control: ControlState,
 }
 
-/// What the form says about a reply held with formatting, under the text field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AutomaticReplyFormatting {
-    /// Before any change: the reply has formatting this app shows as plain text, kept until the
-    /// text is changed (`automatic_replies_formatting_kept`).
-    KeptUntilEdited,
-    /// After a change: the reply is sent as plain text (`automatic_replies_formatting_plain`).
-    PlainText,
+/// What the message's editor opens with.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AutomaticReplyBody {
+    /// Sanitised HTML, for the editor's `setSignatureBody`.
+    Html { html: String },
+    /// Text, for a reply read without HTML: the editor's `setPlainText`, after an empty
+    /// `setSignatureBody`.
+    Text { text: String },
 }
 
-/// The reply's text field, with what becomes of a reply held with formatting.
+/// The message, written in the shared composer bundle hosted as the signature editor hosts it
+/// (`docs/automatic-replies.md` rule 8).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AutomaticReplyMessage {
-    /// The text sent; a reply held as formatting only shows as its text.
-    pub text: String,
+    /// What the editor opens with.
+    pub body: AutomaticReplyBody,
+    /// Changes when the core puts another message in the form than the editor sent (another
+    /// account, Discard, the reply read again): an editor that loaded an older seed loads `body`.
+    pub seed: u64,
     pub control: ControlState,
-    /// Where the reply has formatting, said beside the field before the person types.
-    pub formatting: Option<AutomaticReplyFormatting>,
 }
 
 /// A text field.
@@ -142,10 +152,10 @@ pub struct AutomaticReplyAudiencePicker {
 pub enum AutomaticReplyRefusal {
     /// The reply says nothing: every transport keeps one with a body, on or off.
     NoMessage,
-    /// The last day is before the first day.
-    EndsBeforeStart,
-    /// The account keeps a first day only with a last day, and a last day only with a first.
-    NeedsBothDays,
+    /// The end is not after the start.
+    EndNotAfterStart,
+    /// The account keeps a start only with an end, and an end only with a start.
+    NeedsBothEnds,
     /// The account cannot keep the reply as it stands: a part set elsewhere it does not hold.
     NotHeld,
 }
@@ -159,13 +169,13 @@ pub struct AutomaticReplyForm {
     pub switch: ControlState,
     /// The reply as the server holds it is being sent now: on, and inside its window.
     pub sending_now: bool,
-    /// Which days the account holds; `None` where it holds none, and `first_day` and `last_day`
-    /// are `None` too.
-    pub dates: Option<AutomaticReplyDates>,
-    /// "First day".
-    pub first_day: Option<AutomaticReplyDay>,
-    /// "Last day", optional.
-    pub last_day: Option<AutomaticReplyDay>,
+    /// Which window the account holds; `None` where it holds none, and `start` and `end` are
+    /// `None` too.
+    pub window: Option<AutomaticReplyWindow>,
+    /// "Start".
+    pub start: Option<AutomaticReplyMoment>,
+    /// "End", optional.
+    pub end: Option<AutomaticReplyMoment>,
     /// The subject, where the account keeps one; empty lets the server choose.
     pub subject: Option<AutomaticReplyText>,
     pub message: AutomaticReplyMessage,

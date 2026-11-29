@@ -91,9 +91,10 @@ impl<P: Provider> App<P> {
             }
             AutomaticRepliesIntent::Discard => {
                 if !state.held()
-                    && let Some(draft) = state.draft.as_mut()
+                    && let Some(draft) = state.draft.as_ref()
                 {
-                    *draft = Draft::of(draft.account.clone(), &draft.base);
+                    let (account, read) = (draft.account.clone(), draft.base.clone());
+                    state.form_on(account, &read);
                 }
                 false
             }
@@ -292,7 +293,7 @@ impl RepliesState {
             draft.account == account && (draft.base.serial == read.serial || draft.touched())
         });
         if !keep {
-            self.draft = Some(Draft::of(account, &read));
+            self.form_on(account, &read);
         }
     }
 }

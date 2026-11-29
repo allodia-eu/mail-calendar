@@ -1,7 +1,7 @@
 //! What Settings → Automatic replies, and the notice that a reply is being sent, ask of the core
 //! (`docs/automatic-replies.md`).
 
-use mailcal_viewmodel::automatic_replies::ReplyAudienceView;
+use mailcal_viewmodel::automatic_replies::{ReplyAudienceView, ReplyBound};
 
 /// A change to the form's reply. Applied at once, and written only by Save.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,25 +11,29 @@ pub enum AutomaticReplyChange {
         /// Whether it is sent.
         enabled: bool,
     },
-    /// Sets the first day, `YYYY-MM-DD`, or none.
-    SetFirstDay {
+    /// Sets the day of one end of the window, `YYYY-MM-DD`, or none; its time stays.
+    SetDate {
+        /// Which end.
+        bound: ReplyBound,
         /// The day.
         date: Option<String>,
     },
-    /// Sets the last day, `YYYY-MM-DD`, or none.
-    SetLastDay {
-        /// The day.
-        date: Option<String>,
+    /// Sets the time of one end of the window, `HH:MM` on the 24-hour clock; its day stays.
+    SetTime {
+        /// Which end.
+        bound: ReplyBound,
+        /// The time.
+        time: String,
     },
     /// Sets the subject.
     SetSubject {
         /// As typed.
         subject: String,
     },
-    /// Sets the text.
+    /// Sets the message: the editor's HTML once the person changed it.
     SetMessage {
-        /// As typed.
-        text: String,
+        /// As the editor wrote it.
+        html: String,
     },
     /// Sets who gets the reply.
     SetAudience {

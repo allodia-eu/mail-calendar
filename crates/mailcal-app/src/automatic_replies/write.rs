@@ -133,20 +133,27 @@ impl RepliesState {
                 Reading::Read(read) => Some(read.clone()),
                 _ => None,
             });
-        let Some(form) = self.draft.as_mut().filter(|d| d.account == *account) else {
+        let Some(form) = self.draft.as_ref().filter(|d| d.account == *account) else {
             return;
         };
         let saved = matches!(
             result,
             ReplyResult::Saved { .. } | ReplyResult::MayHaveSaved
         );
+        let touched = form.touched();
         match read {
-            Some(read) if change == Change::Save && saved => {
-                *form = draft::Draft::of(account.clone(), &read);
-            }
+            Some(read) if change == Change::Save && saved => self.form_on(account.clone(), &read),
             None if change == Change::Save && saved => self.draft = None,
-            Some(read) if form.touched() => form.rebase(read),
-            Some(read) => *form = draft::Draft::of(account.clone(), &read),
+            Some(read) if touched => {
+                let seeds = &mut self.seeds;
+                if let Some(form) = self.draft.as_mut() {
+                    form.rebase(read, || {
+                        *seeds += 1;
+                        *seeds
+                    });
+                }
+            }
+            Some(read) => self.form_on(account.clone(), &read),
             None => {}
         }
     }

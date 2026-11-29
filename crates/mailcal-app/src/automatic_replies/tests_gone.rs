@@ -7,7 +7,7 @@ use std::sync::Arc;
 use engine_api::ProviderError;
 use mailcal_viewmodel::automatic_replies::ReplyResult;
 
-use super::{C, I, act, change, fixture, form, holiday};
+use super::{C, I, act, change, fixture, form, holiday, html};
 use crate::tests_fakes::{FakeProvider, account};
 
 async fn stop_using_for_mail(
@@ -27,7 +27,7 @@ async fn a_save_queued_behind_a_read_that_finds_the_account_gone_is_dropped() {
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -60,7 +60,7 @@ async fn a_save_taken_up_after_its_account_stopped_being_used_for_mail_sends_not
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -88,7 +88,7 @@ async fn a_save_that_landed_and_could_not_be_read_again_leaves_no_stale_form() {
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -101,12 +101,12 @@ async fn a_save_that_landed_and_could_not_be_read_again_leaves_no_stale_form() {
 
     let page = app.automatic_replies_page();
     let shown = form(&page);
-    assert_eq!(shown.message, "Mine.");
+    assert_eq!(shown.message.body, html("Mine."));
     assert!(!shown.changed, "the reply as saved, nothing left to save");
     change(
         &app,
         C::SetMessage {
-            text: "Mine, again.".to_owned(),
+            html: "Mine, again.".to_owned(),
         },
     )
     .await;

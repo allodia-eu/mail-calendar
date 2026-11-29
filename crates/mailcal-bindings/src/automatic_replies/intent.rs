@@ -7,7 +7,7 @@ use mailcal_app::automatic_replies::{
     AutomaticRepliesIntent as AppIntent, AutomaticReplyChange as AppChange,
 };
 
-use super::records::AutomaticReplyAudience;
+use super::records::{AutomaticReplyAudience, AutomaticReplyBound};
 
 /// One change to the form, sent as it is made; written only by Save.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -15,22 +15,25 @@ pub enum AutomaticReplyChange {
     SetEnabled {
         enabled: bool,
     },
-    /// `YYYY-MM-DD`, or `None` for no first day. The day already shown changes nothing, so a
-    /// time kept from elsewhere stays.
-    SetFirstDay {
+    /// `YYYY-MM-DD`, or `None` for no moment at that end; the time stays. The day already shown
+    /// changes nothing.
+    SetDate {
+        bound: AutomaticReplyBound,
         date: Option<String>,
     },
-    /// `YYYY-MM-DD`, or `None` for no last day.
-    SetLastDay {
-        date: Option<String>,
+    /// `HH:MM` on the 24-hour clock; the day stays. The time already shown changes nothing.
+    SetTime {
+        bound: AutomaticReplyBound,
+        time: String,
     },
     SetSubject {
         subject: String,
     },
-    /// The text as typed; the text already shown changes nothing, so a reply held with
-    /// formatting keeps it.
+    /// The editor's HTML (`signatureBody()`'s `body_html`), sent once its revision moved past the
+    /// one read after it was seeded; the core sanitises it. The HTML the editor was given changes
+    /// nothing.
     SetMessage {
-        text: String,
+        html: String,
     },
     /// One the form's audience picker offers.
     SetAudience {
@@ -64,10 +67,16 @@ impl From<AutomaticReplyChange> for AppChange {
     fn from(change: AutomaticReplyChange) -> Self {
         match change {
             AutomaticReplyChange::SetEnabled { enabled } => Self::SetEnabled { enabled },
-            AutomaticReplyChange::SetFirstDay { date } => Self::SetFirstDay { date },
-            AutomaticReplyChange::SetLastDay { date } => Self::SetLastDay { date },
+            AutomaticReplyChange::SetDate { bound, date } => Self::SetDate {
+                bound: bound.into(),
+                date,
+            },
+            AutomaticReplyChange::SetTime { bound, time } => Self::SetTime {
+                bound: bound.into(),
+                time,
+            },
             AutomaticReplyChange::SetSubject { subject } => Self::SetSubject { subject },
-            AutomaticReplyChange::SetMessage { text } => Self::SetMessage { text },
+            AutomaticReplyChange::SetMessage { html } => Self::SetMessage { html },
             AutomaticReplyChange::SetAudience { audience } => Self::SetAudience {
                 audience: audience.into(),
             },
@@ -84,6 +93,15 @@ impl From<AutomaticRepliesIntent> for AppIntent {
             AutomaticRepliesIntent::Save => Self::Save,
             AutomaticRepliesIntent::Discard => Self::Discard,
             AutomaticRepliesIntent::TurnOff { account } => Self::TurnOff { account },
+        }
+    }
+}
+
+impl From<AutomaticReplyBound> for mailcal_viewmodel::automatic_replies::ReplyBound {
+    fn from(bound: AutomaticReplyBound) -> Self {
+        match bound {
+            AutomaticReplyBound::Start => Self::Start,
+            AutomaticReplyBound::End => Self::End,
         }
     }
 }

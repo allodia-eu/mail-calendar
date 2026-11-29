@@ -7,7 +7,7 @@ use mailcal_viewmodel::automatic_replies::{
     ReplyChangeKind, ReplyFailure, ReplyResult, ReplyRulesEffect,
 };
 
-use super::{C, I, act, at, change, fixture, form, holiday, reply};
+use super::{C, I, act, at, change, fixture, form, holiday, html, reply};
 
 #[tokio::test]
 async fn a_reply_changed_elsewhere_is_read_again_and_the_next_save_replaces_it() {
@@ -17,7 +17,7 @@ async fn a_reply_changed_elsewhere_is_read_again_and_the_next_save_replaces_it()
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -37,13 +37,13 @@ async fn a_reply_changed_elsewhere_is_read_again_and_the_next_save_replaces_it()
     );
     assert_eq!(held.held().writes.len(), 0, "nothing was written over it");
     let shown = form(&page);
-    assert_eq!(shown.message, "Mine.", "what was typed stays");
+    assert_eq!(shown.message.body, html("Mine."), "what was typed stays");
     assert_eq!(
         shown.subject.as_deref(),
         Some("Theirs"),
         "what was not follows the read"
     );
-    assert_eq!(shown.first_day.date.as_deref(), Some("2026-08-01"));
+    assert_eq!(shown.start.date.as_deref(), Some("2026-08-01"));
 
     act(&app, I::Save).await;
 
@@ -71,7 +71,7 @@ async fn an_answer_lost_says_it_may_have_been_saved_and_reads_again() {
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -89,8 +89,8 @@ async fn an_answer_lost_says_it_may_have_been_saved_and_reads_again() {
         "read again before another write"
     );
     assert_eq!(
-        form(&page).message,
-        "Mine.",
+        form(&page).message.body,
+        html("Mine."),
         "the reply as the server now holds it"
     );
     assert!(!form(&page).changed);
@@ -110,7 +110,7 @@ async fn a_server_that_switched_the_account_rules_off_says_so() {
         change(
             &app,
             C::SetMessage {
-                text: "Mine.".to_owned(),
+                html: "Mine.".to_owned(),
             },
         )
         .await;
@@ -134,7 +134,7 @@ async fn a_refused_write_says_why_and_keeps_the_form() {
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -164,7 +164,7 @@ async fn while_a_save_runs_the_form_is_held_and_the_core_refuses_what_it_would_s
     change(
         &app,
         C::SetMessage {
-            text: "Mine.".to_owned(),
+            html: "Mine.".to_owned(),
         },
     )
     .await;
@@ -179,7 +179,7 @@ async fn while_a_save_runs_the_form_is_held_and_the_core_refuses_what_it_would_s
     change(
         &app,
         C::SetMessage {
-            text: "Changed meanwhile.".to_owned(),
+            html: "Changed meanwhile.".to_owned(),
         },
     )
     .await;

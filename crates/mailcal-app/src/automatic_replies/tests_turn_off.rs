@@ -130,7 +130,7 @@ async fn turn_off_waits_behind_a_save_of_the_same_reply() {
     change(
         &app,
         C::SetMessage {
-            text: "Back on the 11th.".to_owned(),
+            html: "Back on the 11th.".to_owned(),
         },
     )
     .await;

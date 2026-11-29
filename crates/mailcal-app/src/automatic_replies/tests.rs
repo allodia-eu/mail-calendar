@@ -1,6 +1,7 @@
 //! Settings → Automatic replies over a fake account's reply: which accounts offer one, what the
-//! form offers by the account's vocabulary, and Save and Discard. The days are in
-//! `tests_dates.rs`, the writes' outcomes in `tests_writes.rs`, the notice in `tests_notice.rs`.
+//! form offers by the account's vocabulary, and Save and Discard. The window is in
+//! `tests_dates.rs`, the message in `tests_message.rs`, the writes' outcomes in `tests_writes.rs`,
+//! the notice in `tests_notice.rs`.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,8 +10,8 @@ use engine_api::{
     VacationWindow, WindowSupport,
 };
 use mailcal_viewmodel::automatic_replies::{
-    AutomaticRepliesView, ReplyAudienceView, ReplyDates, ReplyFailure, ReplyFormView,
-    ReplyFormatting, ReplyListState, ReplyOffer, ReplyRefusal, ReplyResult,
+    AutomaticRepliesView, ReplyAudienceView, ReplyBody, ReplyBound, ReplyFailure, ReplyFormView,
+    ReplyListState, ReplyOffer, ReplyRefusal, ReplyResult, ReplyWindow,
 };
 
 use super::{AutomaticRepliesIntent as I, AutomaticReplyChange as C};
@@ -27,6 +28,8 @@ mod details;
 mod foreground;
 #[path = "tests_gone.rs"]
 mod gone;
+#[path = "tests_message.rs"]
+mod message;
 #[path = "tests_notice.rs"]
 mod notice;
 #[path = "tests_turn_off.rs"]
@@ -89,6 +92,23 @@ pub(super) async fn change(app: &App<FakeProvider>, change: C) {
     act(app, I::Change(change)).await;
 }
 
+/// What the editor opens with for `markup`.
+pub(super) fn html(markup: &str) -> ReplyBody {
+    ReplyBody::Html(markup.to_owned())
+}
+
+/// Sets the day of one end of the window.
+pub(super) async fn set_date(app: &App<FakeProvider>, bound: ReplyBound, date: Option<&str>) {
+    let date = date.map(str::to_owned);
+    change(app, C::SetDate { bound, date }).await;
+}
+
+/// Sets the time of one end of the window.
+pub(super) async fn set_time(app: &App<FakeProvider>, bound: ReplyBound, time: &str) {
+    let time = time.to_owned();
+    change(app, C::SetTime { bound, time }).await;
+}
+
 pub(super) fn form(page: &AutomaticRepliesView) -> &ReplyFormView {
     page.form.as_ref().expect("the reply is read")
 }
@@ -129,16 +149,19 @@ async fn the_first_account_offering_a_reply_is_shown_with_its_reply() {
     let form = form(&page);
     assert!(form.enabled);
     assert!(!form.sending_now, "the first of June is before the window");
-    assert_eq!(form.dates, Some(ReplyDates::EitherDay));
-    assert_eq!(form.first_day.date.as_deref(), Some("2026-07-01"));
-    assert_eq!(form.last_day.date.as_deref(), Some("2026-07-10"));
+    assert_eq!(form.window, Some(ReplyWindow::EitherEnd));
+    assert_eq!(form.start.date.as_deref(), Some("2026-07-01"));
+    assert_eq!(form.end.date.as_deref(), Some("2026-07-11"));
     assert_eq!(
-        (form.first_day.time.as_ref(), form.last_day.time.as_ref()),
-        (None, None)
+        (form.start.time.as_deref(), form.end.time.as_deref()),
+        (Some("00:00"), Some("00:00"))
     );
     assert_eq!(form.subject.as_deref(), Some("Away"));
-    assert_eq!(form.message, "Back on the 11th.");
-    assert_eq!(form.formatting, None);
+    assert_eq!(
+        form.message.body,
+        ReplyBody::Text("Back on the 11th.".to_owned()),
+        "a reply read as text opens as that text"
+    );
     assert_eq!(form.audiences, [ReplyAudienceView::Everyone]);
     assert!(!form.changed && !form.can_save);
 }
@@ -174,7 +197,7 @@ async fn the_form_offers_only_what_the_account_holds() {
     act(&app, I::Opened).await;
     let page = app.automatic_replies_page();
     let shown = form(&page);
-    assert_eq!(shown.dates, None, "no day is offered");
+    assert_eq!(shown.window, None, "no moment is offered");
     assert_eq!(shown.subject, None, "no subject is offered");
     assert_eq!(shown.audiences, [ReplyAudienceView::Everyone]);
     change(
@@ -211,7 +234,7 @@ async fn the_form_offers_only_what_the_account_holds() {
     change(
         &app,
         C::SetMessage {
-            text: "Away".to_owned(),
+            html: "Away".to_owned(),
         },
     )
     .await;
@@ -221,7 +244,7 @@ async fn the_form_offers_only_what_the_account_holds() {
 }
 
 #[tokio::test]
-async fn an_account_keeping_both_days_or_neither_holds_save_on_one() {
+async fn an_account_keeping_both_ends_or_neither_holds_save_on_one() {
     let graph_like = FakeVacation::new(
         VacationResponse::default().with_reply(AutoReply::default().with_text("Away")),
         VacationVocabulary::everyone().with_window(WindowSupport::BothEnds),
@@ -229,20 +252,14 @@ async fn an_account_keeping_both_days_or_neither_holds_save_on_one() {
     let (app, _) = fixture(&graph_like);
     act(&app, I::Opened).await;
     assert_eq!(
-        form(&app.automatic_replies_page()).dates,
-        Some(ReplyDates::BothDays)
+        form(&app.automatic_replies_page()).window,
+        Some(ReplyWindow::BothEnds)
     );
 
-    change(
-        &app,
-        C::SetFirstDay {
-            date: Some("2026-07-01".to_owned()),
-        },
-    )
-    .await;
+    set_date(&app, ReplyBound::Start, Some("2026-07-01")).await;
 
     let page = app.automatic_replies_page();
-    assert_eq!(form(&page).refusal, Some(ReplyRefusal::NeedsBothDays));
+    assert_eq!(form(&page).refusal, Some(ReplyRefusal::NeedsBothEnds));
     assert!(!form(&page).can_save);
     act(&app, I::Save).await;
     assert_eq!(
@@ -251,13 +268,7 @@ async fn an_account_keeping_both_days_or_neither_holds_save_on_one() {
         "the core refuses what the page holds"
     );
 
-    change(
-        &app,
-        C::SetLastDay {
-            date: Some("2026-07-03".to_owned()),
-        },
-    )
-    .await;
+    set_date(&app, ReplyBound::End, Some("2026-07-03")).await;
     assert!(form(&app.automatic_replies_page()).can_save);
 }
 
@@ -268,13 +279,7 @@ async fn a_reply_with_nothing_to_say_holds_save_on_or_off() {
     act(&app, I::Opened).await;
 
     // Off too: a Sieve server refuses to keep a reply with no body.
-    change(
-        &app,
-        C::SetFirstDay {
-            date: Some("2026-07-01".to_owned()),
-        },
-    )
-    .await;
+    set_date(&app, ReplyBound::Start, Some("2026-07-01")).await;
     assert_eq!(
         form(&app.automatic_replies_page()).refusal,
         Some(ReplyRefusal::NoMessage)
@@ -287,19 +292,20 @@ async fn a_reply_with_nothing_to_say_holds_save_on_or_off() {
     change(
         &app,
         C::SetMessage {
-            text: "  ".to_owned(),
+            html: "<div><br></div><p>  </p>".to_owned(),
         },
     )
     .await;
     assert_eq!(
         form(&app.automatic_replies_page()).refusal,
-        Some(ReplyRefusal::NoMessage)
+        Some(ReplyRefusal::NoMessage),
+        "an editor's empty lines are no message"
     );
 
     change(
         &app,
         C::SetMessage {
-            text: "Away until Monday.".to_owned(),
+            html: "<p>Away until Monday.</p>".to_owned(),
         },
     )
     .await;
@@ -322,7 +328,7 @@ async fn save_writes_the_form_on_the_reply_as_read_and_shows_it_read_again() {
     change(
         &app,
         C::SetMessage {
-            text: "Back later.".to_owned(),
+            html: "<p>Back later.</p>".to_owned(),
         },
     )
     .await;
@@ -345,7 +351,12 @@ async fn save_writes_the_form_on_the_reply_as_read_and_shows_it_read_again() {
 
     let stored = held.held().reply.clone();
     assert_eq!(stored.reply.subject.as_deref(), Some("Out"));
-    assert_eq!(stored.reply.text.as_deref(), Some("Back later."));
+    assert_eq!(stored.reply.html.as_deref(), Some("<p>Back later.</p>"));
+    assert_eq!(
+        stored.reply.text.as_deref().map(str::trim),
+        Some("Back later."),
+        "beside it, its text, where the account keeps both"
+    );
     assert_eq!(
         stored.window.start,
         Some(at(2026, 7, 1, 0, 0)),
@@ -367,89 +378,23 @@ async fn discard_puts_the_form_back_to_the_reply_as_read() {
     change(
         &app,
         C::SetMessage {
-            text: "Something else.".to_owned(),
+            html: "Something else.".to_owned(),
         },
     )
     .await;
+
+    let seed = form(&app.automatic_replies_page()).message.seed;
 
     act(&app, I::Discard).await;
 
     let page = app.automatic_replies_page();
-    assert_eq!(form(&page).message, "Back on the 11th.");
+    assert_eq!(
+        form(&page).message.body,
+        ReplyBody::Text("Back on the 11th.".to_owned())
+    );
+    assert_ne!(form(&page).message.seed, seed, "the editor loads it again");
     assert!(!form(&page).changed);
     assert_eq!(held.held().writes.len(), 0);
-}
-
-#[tokio::test]
-async fn a_reply_held_as_html_only_is_shown_as_text_and_written_back_as_read_untouched() {
-    let html = "<p>Away until Monday.</p><p>Ask <b>Sam</b> meanwhile.</p>";
-    let gmail = FakeVacation::new(
-        VacationResponse::default()
-            .turned_on()
-            .with_reply(AutoReply::default().with_subject("Away").with_html(html)),
-        gmail_vacation(),
-    );
-    let (app, _) = fixture(&gmail);
-    act(&app, I::Opened).await;
-    let page = app.automatic_replies_page();
-    assert_eq!(form(&page).message, engine_api::html_to_text(html));
-    assert!(form(&page).message.contains("Sam"));
-    assert_eq!(
-        form(&page).formatting,
-        Some(ReplyFormatting::KeptUntilEdited)
-    );
-
-    // Sending the text shown back, as a field does when it loses focus, is no change.
-    change(
-        &app,
-        C::SetMessage {
-            text: form(&page).message.clone(),
-        },
-    )
-    .await;
-    change(
-        &app,
-        C::SetSubject {
-            subject: "Out".to_owned(),
-        },
-    )
-    .await;
-    act(&app, I::Save).await;
-
-    let stored = gmail.held().reply.reply.clone();
-    assert_eq!(
-        stored.html.as_deref(),
-        Some(html),
-        "untouched, its HTML is written back"
-    );
-    assert_eq!(stored.text, None);
-}
-
-#[tokio::test]
-async fn an_edited_html_reply_becomes_plain_text_and_the_form_says_so() {
-    let gmail = FakeVacation::new(
-        VacationResponse::default()
-            .turned_on()
-            .with_reply(AutoReply::default().with_html("<p>Away</p>")),
-        gmail_vacation(),
-    );
-    let (app, _) = fixture(&gmail);
-    act(&app, I::Opened).await;
-
-    change(
-        &app,
-        C::SetMessage {
-            text: "Away until Monday.".to_owned(),
-        },
-    )
-    .await;
-
-    let page = app.automatic_replies_page();
-    assert_eq!(form(&page).formatting, Some(ReplyFormatting::PlainText));
-    act(&app, I::Save).await;
-    let stored = gmail.held().reply.reply.clone();
-    assert_eq!(stored.text.as_deref(), Some("Away until Monday."));
-    assert_eq!(stored.html, None);
 }
 
 #[tokio::test]
