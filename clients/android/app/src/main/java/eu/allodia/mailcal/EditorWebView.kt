@@ -1,5 +1,6 @@
 // The hardening every host of the shared editor bundle applies (docs/composer-security.md): the
-// message composer AND the Settings signature editor. It lives here, in one place, because it is a
+// message composer AND the body editor's window (the Settings signature editor and the automatic
+// reply's message, BodyEditorWindow.kt). It lives here, in one place, because it is a
 // security contract rather than a per-screen detail, authoring a signature is authoring mail
 // content, so it gets the composer's gates, not a lighter set. Two hosts with two copies of these
 // settings is two chances for one of them to drift.
