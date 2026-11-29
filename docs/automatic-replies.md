@@ -80,8 +80,9 @@ answered, kept in memory.
    its chrome labelled through `setComposerLabels`, the page's scheme through `setComposerScheme`,
    and `automatic_replies_message_placeholder` as the editor's placeholder. The form's `message`
    says what the editor opens with: `Html` through `setSignatureBody`, or, for a reply read as text
-   only, `Text` through an empty `setSignatureBody` and then `setPlainText`. The editor loads it when
-   it is created and again whenever `seed` differs from the seed it last loaded; the core changes
+   only, `Text` through an empty `setSignatureBody` and then `setPlainText`; a reply with no words
+   comes as an empty `Html`, so the editor opens empty and shows its placeholder. The editor loads
+   it when it is created and again whenever `seed` differs from the seed it last loaded; the core changes
    `seed` only when it puts another message in the form than the editor sent (another account,
    Discard, the reply read again with other words), never as the person types. After loading, the
    client notes `composerRevision()`; once it moves, it sends `signatureBody()`'s `body_html` as

@@ -293,11 +293,14 @@ pub(super) fn preview(body: &ReplyBody) -> String {
     }
 }
 
-/// What the editor opens with for a reply as read: its HTML, sanitised, else its text.
+/// What the editor opens with for a reply as read: its HTML, sanitised, else its text. A reply
+/// with no words opens as empty HTML: text, even empty, is loaded as a line, and the editor shows
+/// its placeholder only while it holds nothing.
 fn read_body(reply: &AutoReply) -> ReplyBody {
     match (&reply.html, &reply.text) {
         (Some(html), _) => ReplyBody::Html(engine_api::sanitize_inert_without_media(html)),
-        (None, text) => ReplyBody::Text(text.clone().unwrap_or_default()),
+        (None, Some(text)) if !text.trim().is_empty() => ReplyBody::Text(text.clone()),
+        (None, _) => ReplyBody::Html(String::new()),
     }
 }
 

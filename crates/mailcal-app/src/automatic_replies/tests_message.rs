@@ -70,6 +70,27 @@ async fn a_reply_read_as_text_opens_as_text_and_untouched_stays_text() {
 }
 
 #[tokio::test]
+async fn a_reply_with_no_message_opens_as_empty_html_so_the_editor_shows_its_placeholder() {
+    for text in [None, Some(""), Some(" \n")] {
+        let mut reply = AutoReply::default();
+        reply.text = text.map(str::to_owned);
+        let empty = VacationResponse::default().with_reply(reply);
+        let held = FakeVacation::new(empty, jmap_vacation());
+        let (app, _) = fixture(&held);
+        act(&app, I::Opened).await;
+        assert_eq!(
+            form(&app.automatic_replies_page()).message.body,
+            html(""),
+            "{text:?}"
+        );
+
+        // The empty editor, sent back, is no change.
+        type_message(&app, "").await;
+        assert!(!form(&app.automatic_replies_page()).changed, "{text:?}");
+    }
+}
+
+#[tokio::test]
 async fn an_edited_message_is_html_with_its_text_beside_it_where_the_account_keeps_both() {
     let held = holiday();
     let (app, _) = fixture(&held);
