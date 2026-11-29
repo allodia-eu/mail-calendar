@@ -106,6 +106,11 @@ impl MailboxNotice {
             return;
         };
         let page = adw::StatusPage::new();
+        // The list is a pane, not a window: libadwaita's page draws its icon at 128px (96px
+        // compact), which towers over a two line message. The compact style tightens the title
+        // and spacing; the stylesheet brings the icon down to a pane's size.
+        page.add_css_class("compact");
+        page.add_css_class("mailcal-list-empty");
         match reason {
             EmptyReason::NoMail => {
                 // Nothing was held back, so there is no setting to offer: a button here would

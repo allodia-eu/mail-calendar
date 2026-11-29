@@ -32,6 +32,7 @@ row .mailcal-badge {
   min-height: 20px;
   padding: 0;
 }
+statuspage.mailcal-list-empty image.icon { -gtk-icon-size: 64px; }
 ";
 
 /// Installs the message list's stylesheet and icons once per display.
