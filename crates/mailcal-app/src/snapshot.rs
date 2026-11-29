@@ -20,9 +20,10 @@ use mailcal_viewmodel::{
     AccountMessage, AccountRow, EmptyReason, MailboxListSnapshot, ViewMode, view,
 };
 
-use crate::{App, CachedRows, Scope};
+use crate::{App, Scope};
 
 mod in_view;
+mod list_rows;
 
 pub(crate) use in_view::InView;
 
@@ -137,7 +138,8 @@ impl<P: Provider> App<P> {
     ///
     /// `selected` names one account's folder view; `None` is the unified "all inboxes", where
     /// every account contributes and each one's INBOX is what counts as in view. Either way the
-    /// rows are one ordered read across the accounts in view, and the flat list shows the in-view
+    /// rows are one ordered read of the mailboxes in view (the whole accounts for an all-mail
+    /// view), and the flat list shows the in-view
     /// ones while the threaded list shows the conversations that touch them; each carrying its
     /// other messages (the owner's Sent replies) from the rest of the mailbox.
     async fn mailbox_snapshot(
@@ -257,7 +259,7 @@ impl<P: Provider> App<P> {
         mode: ViewMode,
         window: usize,
     ) -> Vec<AccountMessage> {
-        let base = self.cached_rows(accounts, window).await;
+        let base = self.cached_rows(accounts, in_view, window).await;
         let mut items: Vec<AccountMessage> = base
             .iter()
             .map(|row| account_message(in_view, account_rows, row))
@@ -285,6 +287,7 @@ impl<P: Provider> App<P> {
             })
             .collect();
         let completion_start = Instant::now();
+        let generation = self.row_cache_generation.load(Ordering::SeqCst);
         let extra = self
             .engine
             .mail_on_threads(accounts, threads.iter().copied())
@@ -296,125 +299,18 @@ impl<P: Provider> App<P> {
             extra.len(),
             completion_start.elapsed().as_millis(),
         );
+        let mut members = Vec::new();
         for member in extra {
             let key = (member.account.as_str(), member.mail.key.as_str());
             if present.contains(&key) || hidden.contains(&(key.0.to_owned(), key.1.to_owned())) {
                 continue;
             }
-            items.push(account_message(in_view, account_rows, &Arc::new(member)));
+            let member = Arc::new(member);
+            items.push(account_message(in_view, account_rows, &member));
+            members.push(member);
         }
+        self.keep_thread_members(accounts, in_view, generation, members);
         items
-    }
-
-    /// The windowed rows for projection: the [`load_rows`](Self::load_rows) set with any
-    /// **optimistically removed** rows filtered out. A hide the store shows has landed is pruned
-    /// here ([`prune_hidden_rows`](Self::prune_hidden_rows)), so the set self-prunes and a
-    /// message that legitimately returns is shown again. The hot path (nothing hidden) returns
-    /// the shared cache untouched.
-    pub(crate) async fn cached_rows(
-        &self,
-        accounts: &[AccountId],
-        window: usize,
-    ) -> Arc<Vec<Arc<MailListRow>>> {
-        let base = self.load_rows(accounts, window).await;
-        if self.pending_hidden_keys().is_empty() {
-            return base;
-        }
-        let hidden = self.prune_hidden_rows(accounts, &base);
-        Arc::new(
-            base.iter()
-                .filter(|row| {
-                    !hidden.contains(&(
-                        row.account.as_str().to_owned(),
-                        row.mail.key.as_str().to_owned(),
-                    ))
-                })
-                .cloned()
-                .collect(),
-        )
-    }
-
-    /// The newest `window` rows across `accounts`, from the in-memory cache; one ordered store
-    /// read on first use, reused for every later navigation of the same view.
-    ///
-    /// A cached load is reused when it spans exactly these accounts at a **deeper or equal**
-    /// window (a wider window is a superset: the extra newest rows are harmless, the view
-    /// truncates); a different set of accounts, or a deeper [`Intent::ShowMore`] than the cache
-    /// holds, reloads. [`invalidate_list_cache`](Self::invalidate_list_cache) drops it after a
-    /// sync so it never serves stale rows.
-    async fn load_rows(&self, accounts: &[AccountId], window: usize) -> Arc<Vec<Arc<MailListRow>>> {
-        if let Some(cached) = self
-            .row_cache
-            .lock()
-            .expect("row-cache mutex poisoned")
-            .as_ref()
-            .filter(|cached| cached.serves(accounts, window))
-        {
-            return Arc::clone(&cached.rows);
-        }
-        // Miss: snapshot the cache generation, then read from the store without holding the lock
-        // across the await. This is one indexed read of exactly `window` projected rows; no
-        // payload is opened to draw a list row. Each row is wrapped in its own `Arc` so a rebuild
-        // pairs it with its view flags by bumping the `Arc` rather than deep-copying it.
-        let generation = self.row_cache_generation.load(Ordering::SeqCst);
-        let load_start = Instant::now();
-        let rows: Arc<Vec<Arc<MailListRow>>> = Arc::new(
-            self.engine
-                .mail_window(accounts, window)
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(Arc::new)
-                .collect(),
-        );
-        log::debug!(
-            "list rows: read {} row(s) at window {window} in {}ms (cache miss)",
-            rows.len(),
-            load_start.elapsed().as_millis(),
-        );
-        // If the store returned fewer rows than the window asked for, this IS everything the
-        // accounts hold; cache it as satisfying an *unbounded* window, so scrolling deeper
-        // reuses it instead of re-reading the same full set every step.
-        let effective_window = if rows.len() < window {
-            usize::MAX
-        } else {
-            window
-        };
-        // Only publish this load if no sync invalidated the cache while it was in flight;
-        // otherwise a slow pre-sync read could land *after* the invalidation and resurrect stale
-        // rows. On a mismatch, return the freshly-read rows for this one snapshot without caching
-        // them; the sync that bumped the generation rebuilds from its own fresh read.
-        if self.row_cache_generation.load(Ordering::SeqCst) == generation {
-            *self.row_cache.lock().expect("row-cache mutex poisoned") = Some(CachedRows {
-                accounts: accounts.to_vec(),
-                window: effective_window,
-                rows: Arc::clone(&rows),
-            });
-            // The store read landed, so the list is held in memory again and the live path may
-            // splice into it once more.
-            self.row_cache_dropped.store(false, Ordering::SeqCst);
-        }
-        rows
-    }
-
-    /// Drops the cached list so the next snapshot re-reads it; called after a sync commits new
-    /// state. The read it forces is one indexed query for the window on screen, which is why this
-    /// no longer needs to be per-account.
-    pub(crate) fn invalidate_list_cache(&self) {
-        self.row_cache_generation.fetch_add(1, Ordering::SeqCst);
-        *self.row_cache.lock().expect("row-cache mutex poisoned") = None;
-        // Mark it, don't just drop it: the live path must be able to tell "we dropped this" from
-        // "we never loaded it"; see `App::row_cache_dropped`.
-        self.row_cache_dropped.store(true, Ordering::SeqCst);
-    }
-
-    /// Whether the shown list's rows are currently held in memory.
-    #[cfg(test)]
-    pub(crate) fn list_cache_is_loaded(&self) -> bool {
-        self.row_cache
-            .lock()
-            .expect("row-cache mutex poisoned")
-            .is_some()
     }
 
     /// The provider key of `account`'s INBOX (resolved by role), or `None`.

@@ -5,24 +5,38 @@
 
 use std::sync::Arc;
 
-use engine_api::{AccountId, MailListRow};
+use engine_api::{AccountId, MailListRow, MailboxId};
 
-/// One cached mailbox-list load: the accounts it spans, the window depth it was read at, and the
-/// shared, individually-`Arc`-ed rows, as `App::row_cache` holds them.
+/// One cached mailbox-list load: the accounts it spans, the mailboxes it was read for, the window
+/// depth it was read at, and the shared, individually-`Arc`-ed rows, as `App::row_cache` holds
+/// them.
 pub(crate) struct CachedRows {
     pub(crate) accounts: Vec<AccountId>,
+    /// The `(account, mailbox)` pairs the rows were read from; `None` when the whole accounts
+    /// were read (an account's all-mail).
+    pub(crate) mailboxes: Option<Vec<(AccountId, MailboxId)>>,
     pub(crate) window: usize,
     pub(crate) rows: Arc<Vec<Arc<MailListRow>>>,
 }
 
 impl CachedRows {
-    /// Whether this load answers a read of `accounts` at `window`.
+    /// Whether this load answers a read of `accounts` and `mailboxes` at `window`.
     ///
-    /// The accounts must match exactly: a load of one account is not the unified list, and the
-    /// unified list is not one account's; while a **deeper or equal** window is a superset the
-    /// view simply truncates.
-    pub(crate) fn serves(&self, accounts: &[AccountId], window: usize) -> bool {
-        self.window >= window && self.accounts == accounts
+    /// The accounts and the mailboxes must match exactly: a load of one folder is not another
+    /// folder's, nor the unified list, nor an account's all-mail; while a **deeper or equal**
+    /// window is a superset the view simply truncates.
+    pub(crate) fn serves(
+        &self,
+        accounts: &[AccountId],
+        mailboxes: Option<&[(AccountId, MailboxId)]>,
+        window: usize,
+    ) -> bool {
+        self.window >= window && self.accounts == accounts && self.reads(mailboxes)
+    }
+
+    /// Whether this load was read for exactly these mailboxes, whatever its accounts and depth.
+    pub(crate) fn reads(&self, mailboxes: Option<&[(AccountId, MailboxId)]>) -> bool {
+        self.mailboxes.as_deref() == mailboxes
     }
 
     /// Whether the shown list draws from `account` at all: a commit for one it does not span
@@ -31,10 +45,16 @@ impl CachedRows {
         self.accounts.contains(account)
     }
 
-    /// An empty load for `accounts` at `window`; what a first sync splices its rows into.
-    pub(crate) fn empty(accounts: Vec<AccountId>, window: usize) -> Self {
+    /// An empty load for `accounts` and `mailboxes` at `window`; what a first sync splices its
+    /// rows into.
+    pub(crate) fn empty(
+        accounts: Vec<AccountId>,
+        mailboxes: Option<Vec<(AccountId, MailboxId)>>,
+        window: usize,
+    ) -> Self {
         Self {
             accounts,
+            mailboxes,
             window,
             rows: Arc::new(Vec::new()),
         }

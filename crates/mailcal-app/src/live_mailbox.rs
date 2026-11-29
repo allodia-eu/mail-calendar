@@ -81,6 +81,8 @@ impl<P: Provider> App<P> {
         let removed: HashSet<&str> = removed.iter().map(ProviderKey::as_str).collect();
         let view_accounts = self.live_view_accounts();
         let window = self.load_window();
+        let in_view = self.live_in_view();
+        let mailboxes = in_view.mailboxes();
         let mut cache = self.row_cache.lock().expect("row-cache mutex poisoned");
         if cache.is_none() {
             if self.row_cache_dropped.load(Ordering::SeqCst) {
@@ -88,12 +90,15 @@ impl<P: Provider> App<P> {
             }
             // Never loaded: this commit is all there is to show, and showing it as it streams is
             // exactly what this path exists for.
-            *cache = Some(CachedRows::empty(view_accounts, window));
+            *cache = Some(CachedRows::empty(view_accounts, mailboxes.clone(), window));
         }
         let Some(cached) = cache.as_mut() else {
             return false;
         };
-        if !cached.spans(account) {
+        // A cache read for another folder is not this view's list: splicing into it would show
+        // that folder's rows under this one's name. The store read that follows the pass
+        // replaces it.
+        if !cached.reads(mailboxes.as_deref()) || !cached.spans(account) {
             return false;
         }
         self.row_cache_generation.fetch_add(1, Ordering::SeqCst);
@@ -166,10 +171,7 @@ impl<P: Provider> App<P> {
         let limit = self.visible_limit();
         let account_rows = self.live_account_rows();
         let current = self.mailbox_list.get();
-        let in_view = match scope.account() {
-            Some(account) => InView::folder(account, scope.folder()),
-            None => InView::inboxes(self.live_inbox_keys()),
-        };
+        let in_view = self.live_in_view();
         let Some(items) = self.live_items(&in_view, &account_rows) else {
             return false;
         };
@@ -221,6 +223,15 @@ impl<P: Provider> App<P> {
             .collect()
     }
 
+    /// Which rows are in view for the shown scope, resolved without an `await`.
+    fn live_in_view(&self) -> InView {
+        let scope = self.scope.lock().expect("scope mutex poisoned").clone();
+        match scope.account() {
+            Some(account) => InView::folder(account, scope.folder()),
+            None => InView::inboxes(self.live_inbox_keys()),
+        }
+    }
+
     fn live_account_rows(&self) -> Vec<AccountRow> {
         self.accounts.try_read().map_or_else(
             |_| self.mailbox_list.get().accounts.clone(),
@@ -258,6 +269,9 @@ impl<P: Provider> App<P> {
     ) -> Option<Vec<AccountMessage>> {
         let cache = self.row_cache.lock().expect("row-cache mutex poisoned");
         let cached = cache.as_ref()?;
+        if !cached.reads(in_view.mailboxes().as_deref()) {
+            return None;
+        }
         let hidden = self.live_hidden_keys();
         Some(
             cached

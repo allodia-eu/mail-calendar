@@ -143,6 +143,15 @@ the `EmptyMailbox` panel (Windows). The two pure mappings that can be reached wi
 tested as such: `EmptyMailboxLineTests.cs` and `an_empty_folder_under_a_bounded_depth_says_the_server_may_hold_more`
 (`mailcal-app`), which is also what holds the depth arithmetic.
 
+**A folder's list is read from the folder.** The core loads the newest rows (at least 500, more
+after Show more) **filed in the folder on screen**, or in each account's Inbox for the unified
+view, through the engine's `mailbox_window`; only an account's all-mail reads the account's newest
+rows. A quiet folder therefore lists its mail however much newer mail the rest of the account
+holds, which is also what keeps the empty state above honest. The loaded rows are cached for the
+view they were read for: the same accounts and the same mailboxes, so another folder reloads and
+going back and forth within one view reuses them. A threaded list still completes each
+conversation from the store's thread index.
+
 Rules 22 and 27 to 29 are core-side, and a client gets them by rendering the snapshot:
 `stamp_folder_actions` and `with_folder_changes`
 ([`folder_changes.rs`](../crates/mailcal-viewmodel/src/folder_changes.rs)) stamp each row's
