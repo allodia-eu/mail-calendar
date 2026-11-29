@@ -227,8 +227,7 @@ pub(crate) fn only_the_account_a_notice_is_about_carries_its_mark() {
         pane_rows[index]
             .downcast_ref::<adw::ActionRow>()
             .and_then(adw::prelude::ActionRowExt::subtitle)
-            .map(|text| text.to_string())
-            .unwrap_or_default()
+            .map_or_default(|text| text.to_string())
     };
 
     assert_eq!(

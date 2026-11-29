@@ -136,8 +136,7 @@ impl Learning {
             .drawn
             .borrow()
             .as_ref()
-            .map(|record| trail(&record.trail))
-            .unwrap_or_default();
+            .map_or_default(|record| trail(&record.trail));
         self.host.show(&trail, shown.step());
     }
 

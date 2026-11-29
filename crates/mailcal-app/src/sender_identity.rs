@@ -46,8 +46,7 @@ impl<P: Provider> App<P> {
         self.provider_sender_identity(account)
             .await
             .and_then(|identity| identity.address.name)
-            .map(|name| mailcal_account::sanitize_sender_name(&name))
-            .unwrap_or_default()
+            .map_or_default(|name| mailcal_account::sanitize_sender_name(&name))
     }
 
     /// Whether the setup flow still has to ask for `account`'s sender name, **adopting** the

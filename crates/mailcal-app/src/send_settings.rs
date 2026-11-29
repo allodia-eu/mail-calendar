@@ -95,8 +95,7 @@ impl<P: Provider> App<P> {
             },
             _ => SendAccountSetting::Choose {
                 selected: default_among(&senders, stored.as_deref())
-                    .map(|(id, _)| id.as_str().to_owned())
-                    .unwrap_or_default(),
+                    .map_or_default(|(id, _)| id.as_str().to_owned()),
                 accounts: senders
                     .iter()
                     .map(|(id, email)| SendAccountOption {

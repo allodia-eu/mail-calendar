@@ -328,8 +328,7 @@ pub(crate) fn a_tile_shows_its_picture_or_the_glyph_under_a_summary() {
         path: path.to_string_lossy().into_owned(),
         file_name: path
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+            .map_or_default(|name| name.to_string_lossy().into_owned()),
         media_type: media_type.to_owned(),
     };
 

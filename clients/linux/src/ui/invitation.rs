@@ -307,7 +307,7 @@ pub(super) fn preview_span(meeting: MinuteSpan, others: &[MinuteSpan]) -> HourSp
         } else {
             last += 1;
         }
-        grow_after = !grow_after;
+        grow_after.toggle();
     }
     HourSpan { first, last }
 }

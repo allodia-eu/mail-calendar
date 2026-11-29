@@ -2,9 +2,12 @@
 //! `tests_fakes.rs` to keep each file under the size limit; a submodule of the shared
 //! `fakes` module.
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+use std::{
+    mem::DropGuard,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use engine_api::{AccountId, CalendarWrites};
@@ -108,15 +111,6 @@ pub(crate) struct FakeProvider {
     /// When set, a scope's first pass fetches only what its windows admit, as a real adapter's
     /// snapshot does, and each pass's windows are recorded here.
     windowed: Option<Arc<Mutex<Vec<MailboxWindows>>>>,
-}
-
-/// Decrements the in-flight count however a source fetch leaves.
-struct InFlightGuard(Arc<Mutex<(usize, usize)>>);
-
-impl Drop for InFlightGuard {
-    fn drop(&mut self) {
-        self.0.lock().unwrap().0 -= 1;
-    }
 }
 
 /// Holds each [`Provider::edit_mail`] until a test releases it, announcing its arrival first.
@@ -349,7 +343,9 @@ impl Provider for FakeProvider {
             let mut seen = self.peak_in_flight.lock().unwrap();
             seen.0 += 1;
             seen.1 = seen.1.max(seen.0);
-            InFlightGuard(Arc::clone(&self.peak_in_flight))
+            DropGuard::new(Arc::clone(&self.peak_in_flight), |peak| {
+                peak.lock().unwrap().0 -= 1;
+            })
         };
         tokio::task::yield_now().await;
         // A downed provider can't fetch a source either; lets a test model an offline open and

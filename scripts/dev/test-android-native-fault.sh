@@ -65,14 +65,15 @@ build_dir="$REPO_ROOT/target"
 
 # Found on disk rather than read from `--message-format=json`, because cargo-ndk swallows cargo's
 # stdout: the JSON never reaches this script, and neither do the human-readable `Executable` lines
-# that flag suppresses. The newest executable of the lib-test target is the one just built; every
-# rebuild links a fresh one beside the last (AGENTS.md, "stale test binaries").
+# that flag suppresses. Cargo builds each unit in `debug/build/<package>/<hash>/out/`, and the
+# newest executable of the lib-test target is the one just built: a rebuild with another hash
+# leaves the last one beside it (docs/debugging.md, "Stale test binaries").
 # `-exec ls -t {} +` rather than `-printf '%T@ %p'`: `-printf` is a GNU findutils extension and
 # macOS ships BSD find, where it is not merely absent but *fatal*; and under `set -o pipefail`
 # that kills the script at this assignment, before the `[[ -n ]]` guard below can say why.
 binary="$(
-  find "$build_dir/$rust_target/debug/deps" -maxdepth 1 -type f -perm -u+x \
-    -name 'mailcal_bindings-*' ! -name '*.*' -exec ls -t {} + 2>/dev/null | head -1
+  find "$build_dir/$rust_target/debug/build/mailcal-bindings" -mindepth 3 -maxdepth 3 -type f \
+    -perm -u+x -name 'mailcal_bindings-*' ! -name '*.*' -exec ls -t {} + 2>/dev/null | head -1
 )"
 [[ -n "$binary" ]] || die "cargo produced no test binary for $rust_target"
 

@@ -247,7 +247,7 @@ fn is_starttls(security: Option<ConnectionSecurity>) -> bool {
 
 /// The account-layer security for a client-supplied one.
 fn account_security(security: Option<ConnectionSecurity>) -> AccountSecurity {
-    security.map(Into::into).unwrap_or_default()
+    security.map_or_default(Into::into)
 }
 
 #[uniffi::export]

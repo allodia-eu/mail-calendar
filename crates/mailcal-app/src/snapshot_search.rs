@@ -167,8 +167,7 @@ impl<P: Provider> App<P> {
                 .engine
                 .search_mail(id, query, SEARCH_FETCH_LIMIT)
                 .await
-                .map(|results| results.hits)
-                .unwrap_or_default();
+                .map_or_default(|results| results.hits);
             // Resolve the hit keys straight from the store, not the message cache: the cache
             // holds only the newest-N window, but a search legitimately matches older messages
             // outside it, so a windowed cache would silently drop those hits.

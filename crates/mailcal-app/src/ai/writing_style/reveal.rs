@@ -120,8 +120,7 @@ fn language(code: &str, style: &LanguageStyle) -> RevealLanguage {
     let first_run = |habits: &[mailcal_ai::Habit]| {
         habits
             .first()
-            .map(|habit| reveal_runs(&habit.text))
-            .unwrap_or_default()
+            .map_or_default(|habit| reveal_runs(&habit.text))
     };
     let has_habits =
         !style.greetings.is_empty() || !style.sign_offs.is_empty() || !style.signs_as.is_empty();

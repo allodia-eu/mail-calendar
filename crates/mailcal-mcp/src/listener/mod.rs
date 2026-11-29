@@ -62,6 +62,10 @@ pub(crate) async fn run(
 
 /// The mobile build's `run`: there is no listener to start.
 #[cfg(not(any(all(unix, not(any(target_os = "ios", target_os = "android"))), windows)))]
+#[expect(
+    clippy::unused_async,
+    reason = "the desktop `run` awaits its listener, and callers await either one"
+)]
 pub(crate) async fn run(
     _backend: Arc<dyn MailBackend>,
     _config: SharedConfig,

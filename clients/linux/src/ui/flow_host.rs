@@ -251,7 +251,7 @@ fn page(tag: &str, title: &str) -> adw::NavigationPage {
 }
 
 fn page_tag(page: &adw::NavigationPage) -> String {
-    page.tag().map(|tag| tag.to_string()).unwrap_or_default()
+    page.tag().map_or_default(|tag| tag.to_string())
 }
 
 /// Lets a button's label wrap between words at a large text size, never inside one.

@@ -96,7 +96,7 @@ impl Raised {
         screens: NoticeScreens,
         action: Option<NoticeAction>,
     ) -> Self {
-        let title = notice_words::title(&kind, &account.map(address).unwrap_or_default());
+        let title = notice_words::title(&kind, &account.map_or_default(address));
         Self {
             id: NoticeId::new(slug, account),
             kind,

@@ -163,8 +163,7 @@ impl Pass<'_> {
                 Decision::RemovedElsewhere { account_id } => {
                     let email = by_id
                         .get(account_id.as_str())
-                        .map(|config| config.email().to_owned())
-                        .unwrap_or_default();
+                        .map_or_default(|config| config.email().to_owned());
                     sync_report.removed_elsewhere.push(AllodiaAccountChange {
                         account_id,
                         email,

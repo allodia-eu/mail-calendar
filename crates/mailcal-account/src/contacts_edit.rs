@@ -90,14 +90,12 @@ impl ContactEdit {
                 .organizations
                 .values()
                 .next()
-                .map(|entry| entry.value.name.clone())
-                .unwrap_or_default(),
+                .map_or_default(|entry| entry.value.name.clone()),
             title: card
                 .titles
                 .values()
                 .next()
-                .map(|entry| entry.value.name.clone())
-                .unwrap_or_default(),
+                .map_or_default(|entry| entry.value.name.clone()),
             emails: card
                 .emails
                 .values()

@@ -89,7 +89,7 @@ impl<P> App<P> {
             .expect("links mutex poisoned")
             .source
             .clone();
-        source.map(|read| read()).unwrap_or_default()
+        source.map_or_default(|read| read())
     }
 }
 

@@ -86,12 +86,11 @@ async fn exposed_accounts(stream: &mut UnixStream) -> Vec<String> {
     .await;
     response["result"]["structuredContent"]["accounts"]
         .as_array()
-        .map(|rows| {
+        .map_or_default(|rows| {
             rows.iter()
                 .filter_map(|row| row["account"].as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn config(path: &str, accounts: &[&str]) -> McpConfig {

@@ -54,7 +54,7 @@ impl Root {
             .min()
             .map_or(path.as_str(), |at| &path[..at]);
         let cut = cut.trim_end_matches('/');
-        let cut = cut.strip_suffix("/remote.php").unwrap_or(cut);
+        let cut = cut.trim_suffix("/remote.php");
         url.set_path(cut);
         url.set_query(None);
         url.set_fragment(None);

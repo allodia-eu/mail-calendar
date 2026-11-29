@@ -190,7 +190,7 @@ pub(crate) fn a_row_menu_draws_the_cores_answer_and_runs_what_is_picked() {
     let drawn: Vec<String> = children(&content)
         .iter()
         .map(|child| match child.downcast_ref::<gtk::Button>() {
-            Some(button) => button.label().map(String::from).unwrap_or_default(),
+            Some(button) => button.label().map_or_default(String::from),
             None => "—".to_owned(),
         })
         .collect();

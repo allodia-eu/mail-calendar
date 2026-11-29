@@ -126,7 +126,7 @@ impl Injected {
             if line.is_empty() || line.starts_with('#') {
                 return None;
             }
-            let line = line.strip_prefix("export ").unwrap_or(line);
+            let line = line.trim_prefix("export ");
             let (name, value) = line.split_once('=')?;
             if name.trim() != key {
                 return None;

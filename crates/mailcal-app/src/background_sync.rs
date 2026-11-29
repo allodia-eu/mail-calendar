@@ -321,8 +321,7 @@ fn preview_of(row: &MailListRow) -> NewMailPreview {
         received: row
             .mail
             .date_utc
-            .map(|received| received.to_string())
-            .unwrap_or_default(),
+            .map_or_default(|received| received.to_string()),
         message_key: row.mail.key.as_str().to_owned(),
     }
 }

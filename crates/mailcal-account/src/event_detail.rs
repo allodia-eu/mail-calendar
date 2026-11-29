@@ -176,8 +176,7 @@ pub fn project_event_detail(
             .calendars
             .iter()
             .next()
-            .map(|id| id.key().as_str().to_owned())
-            .unwrap_or_default(),
+            .map_or_default(|id| id.key().as_str().to_owned()),
         title: event.title.clone(),
         all_day: event.start.is_all_day(),
         timezone,
@@ -213,7 +212,7 @@ pub fn project_event_detail(
         can_write,
         invitee_editability,
         my_answer: None,
-        occurrence_start: occurrence.map(|at| at.token.clone()).unwrap_or_default(),
+        occurrence_start: occurrence.map_or_default(|at| at.token.clone()),
         attendees: event_attendees(event),
     }
 }

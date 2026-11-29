@@ -107,8 +107,7 @@ fn every_tool_in_the_listing_has_a_canonical_example_that_both_validates_and_par
         // Every field the schema marks required is present in the example…
         let required: Vec<&str> = tool.input_schema["required"]
             .as_array()
-            .map(|values| values.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|values| values.iter().filter_map(Value::as_str).collect());
         for field in &required {
             assert!(
                 args.get(field).is_some(),

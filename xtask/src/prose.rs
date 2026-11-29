@@ -107,7 +107,7 @@ impl<'a> Lines<'a> {
         let mut fenced = false;
         for (index, raw) in self.text.lines().enumerate() {
             if self.markdown && is_fence(raw) {
-                fenced = !fenced;
+                fenced.toggle();
                 continue;
             }
             if fenced {

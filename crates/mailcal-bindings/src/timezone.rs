@@ -21,11 +21,7 @@ pub(crate) fn device_zone(id: String) -> TimeZoneId {
 pub fn device_time_zone() -> String {
     iana_time_zone::get_timezone()
         .ok()
-        .filter(|name| {
-            TimeZoneId::iana(name)
-                .map(|zone| is_supported_zone(&zone))
-                .unwrap_or(false)
-        })
+        .filter(|name| TimeZoneId::iana(name).is_ok_and(|zone| is_supported_zone(&zone)))
         .unwrap_or_else(|| TimeZoneId::utc().as_str().to_owned())
 }
 

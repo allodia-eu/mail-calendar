@@ -240,7 +240,7 @@ fn parse_oauth_issuer(reader: &mut Reader<&[u8]>) -> Result<Option<String>, Pars
 /// `http://` is refused outright rather than upgraded, because a document that names a
 /// plaintext issuer is describing something we will not talk to either way.
 fn normalize_issuer(value: &str) -> Option<String> {
-    let host = value.strip_prefix("https://").unwrap_or(value);
+    let host = value.trim_prefix("https://");
     if host.contains("://") {
         return None;
     }

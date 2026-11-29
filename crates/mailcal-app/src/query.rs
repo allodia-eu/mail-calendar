@@ -146,11 +146,7 @@ impl<P: Provider> App<P> {
         let body_text = match snapshot.plain.as_deref() {
             Some(plain) if !plain.trim().is_empty() => plain.to_owned(),
             // No text/plain part: extract text from the already-sanitised HTML. Never the HTML.
-            _ => snapshot
-                .html
-                .as_deref()
-                .map(text::to_plain)
-                .unwrap_or_default(),
+            _ => snapshot.html.as_deref().map_or_default(text::to_plain),
         };
         Some(MessageDetail {
             account: message.account.as_str().to_owned(),

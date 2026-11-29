@@ -282,7 +282,7 @@ impl Rgb {
     }
 
     pub(in crate::ui) fn from_hex(value: &str) -> Self {
-        let value = value.strip_prefix('#').unwrap_or(value);
+        let value = value.trim_prefix('#');
         if value.len() != 6 {
             return Self::new(0.086, 0.349, 0.553);
         }

@@ -230,8 +230,7 @@ pub(super) fn initial(iso: u8) -> String {
     weekday_abbrev(iso)
         .chars()
         .next()
-        .map(|letter| letter.to_uppercase().collect())
-        .unwrap_or_default()
+        .map_or_default(|letter| letter.to_uppercase().collect())
 }
 
 fn day_cell(

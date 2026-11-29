@@ -43,7 +43,7 @@ impl StyleLibrary {
     pub(super) fn new(dir: Option<&Path>, on_failure: impl Fn() + Send + Sync + 'static) -> Self {
         let path = dir.map(writing_styles_path);
         Self {
-            library: path.as_ref().map(load_writing_styles).unwrap_or_default(),
+            library: path.as_ref().map_or_default(load_writing_styles),
             file: StylesFile::at(path, on_failure),
         }
     }

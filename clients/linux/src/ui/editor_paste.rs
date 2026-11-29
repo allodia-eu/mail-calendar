@@ -365,8 +365,7 @@ fn read_files(clipboard: gdk::Clipboard, accept: AcceptFiles) {
         let paths: Vec<_> = value
             .ok()
             .and_then(|value| value.get::<gdk::FileList>().ok())
-            .map(|list| list.files().iter().filter_map(gio::File::path).collect())
-            .unwrap_or_default();
+            .map_or_default(|list| list.files().iter().filter_map(gio::File::path).collect());
         log::debug!("paste: the clipboard names {} file(s)", paths.len());
         accept(paths);
     });

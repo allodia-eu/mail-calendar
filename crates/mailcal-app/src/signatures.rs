@@ -58,10 +58,7 @@ impl SignatureState {
         prefs: PreferencesFile,
         on_failure: impl Fn() + Send + Sync + 'static,
     ) -> Self {
-        let library = signatures_path
-            .as_ref()
-            .map(load_signatures)
-            .unwrap_or_default();
+        let library = signatures_path.as_ref().map_or_default(load_signatures);
         Self {
             library,
             file: SignaturesFile::at(signatures_path, on_failure),

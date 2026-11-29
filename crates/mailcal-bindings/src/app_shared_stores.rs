@@ -259,8 +259,7 @@ impl MailcalApp {
         }
         self.registry
             .dial(account_id)
-            .map(|dial| dial.shared_uses())
-            .unwrap_or_default()
+            .map_or_default(|dial| dial.shared_uses())
     }
 
     /// Whether `account_id`'s sign-in may open any store besides its own.

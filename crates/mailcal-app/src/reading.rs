@@ -301,12 +301,7 @@ impl<P: Provider> App<P> {
             to: format_addresses(&original.envelope.to),
             cc: format_addresses(&original.envelope.cc),
             bcc: format_addresses(&original.envelope.bcc),
-            sender: original
-                .envelope
-                .from
-                .first()
-                .map(person)
-                .unwrap_or_default(),
+            sender: original.envelope.from.first().map_or_default(person),
             to_people: original.envelope.to.iter().map(person).collect(),
             cc_people: original.envelope.cc.iter().map(person).collect(),
             bcc_people: original.envelope.bcc.iter().map(person).collect(),
@@ -366,8 +361,7 @@ impl<P: Provider> App<P> {
         self.engine
             .message_attachments(provider, &message.account, original)
             .await
-            .map(|attachments| attachments.iter().map(attachment_row).collect())
-            .unwrap_or_default()
+            .map_or_default(|attachments| attachments.iter().map(attachment_row).collect())
     }
 
     /// Writes the raw RFC 5322 source of `message` to `destination_path`: the `.eml` export
@@ -468,12 +462,7 @@ pub(crate) fn format_addresses(addresses: &[EmailAddress]) -> String {
 /// One address as a person: the display name trimmed, empty when blank, beside the address.
 fn person(address: &EmailAddress) -> MailPerson {
     MailPerson {
-        name: address
-            .name
-            .as_deref()
-            .map(str::trim)
-            .unwrap_or_default()
-            .to_owned(),
+        name: address.name.as_deref().map_or_default(str::trim).to_owned(),
         address: address.email.clone(),
     }
 }
