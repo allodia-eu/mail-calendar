@@ -133,8 +133,7 @@ pub(super) fn draw(
     let exceptions = record
         .exceptions
         .as_ref()
-        .map(|rows| lists.draw(&form, RuleConditionList::Exceptions, rows))
-        .unwrap_or_default();
+        .map_or_default(|rows| lists.draw(&form, RuleConditionList::Exceptions, rows));
 
     let add = widgets::add_control(
         l10n::rules_add_action(),

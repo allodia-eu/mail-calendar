@@ -202,11 +202,7 @@ pub(super) fn keys(rules: &[RuleRow]) -> Vec<String> {
 fn rule_row(key: &str, rule: &RuleRow, actions: &Actions) -> adw::ActionRow {
     let title = words::title(rule.name.as_deref(), rule.summary.as_ref());
     let row = text_row(&title);
-    let mut lines = rule
-        .summary
-        .as_ref()
-        .map(words::summary)
-        .unwrap_or_default();
+    let mut lines = rule.summary.as_ref().map_or_default(words::summary);
     if rule.made_elsewhere {
         lines.push(l10n::rules_made_elsewhere().to_owned());
     }
