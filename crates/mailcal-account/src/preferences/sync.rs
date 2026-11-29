@@ -52,6 +52,39 @@ impl SyncDepth {
     }
 }
 
+impl SyncDepth {
+    /// Whether this depth leaves older mail on the server: every depth but
+    /// [`AllTime`](SyncDepth::AllTime).
+    #[must_use]
+    pub const fn is_bounded(self) -> bool {
+        matches!(self, Self::Months(_))
+    }
+
+    /// The deeper of the two: the one that reaches further back.
+    #[must_use]
+    pub fn wider(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::AllTime, _) | (_, Self::AllTime) => Self::AllTime,
+            (Self::Months(a), Self::Months(b)) => Self::Months(a.max(b)),
+        }
+    }
+
+    /// The next option of [`SYNC_DEPTHS`] further back than this one, ending at
+    /// [`AllTime`](SyncDepth::AllTime), which is its own next step. What one press of "fetch
+    /// older messages" holds a folder to, so the picker and the folder share one ladder.
+    #[must_use]
+    pub fn next_step(self) -> Self {
+        let Self::Months(months) = self else {
+            return self;
+        };
+        SYNC_DEPTHS
+            .iter()
+            .copied()
+            .find(|&option| option > months)
+            .map_or(Self::AllTime, Self::from)
+    }
+}
+
 impl From<u16> for SyncDepth {
     fn from(months: u16) -> Self {
         if months == 0 {
@@ -288,6 +321,39 @@ pub fn effective(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_depth_steps_to_the_next_option_and_all_mail_ends_the_ladder() {
+        let mut steps = vec![SyncDepth::Months(3)];
+        while let next = steps.last().unwrap().next_step()
+            && Some(&next) != steps.last()
+        {
+            steps.push(next);
+        }
+        let months: Vec<u16> = steps.into_iter().map(u16::from).collect();
+        assert_eq!(months, [3, 6, 9, 12, 24, 0]);
+        // A depth between two options goes to the next one up.
+        assert_eq!(SyncDepth::Months(4).next_step(), SyncDepth::Months(6));
+        assert_eq!(SyncDepth::Months(30).next_step(), SyncDepth::AllTime);
+    }
+
+    #[test]
+    fn the_wider_depth_reaches_further_back_and_only_all_mail_is_unbounded() {
+        assert_eq!(
+            SyncDepth::Months(3).wider(SyncDepth::Months(9)),
+            SyncDepth::Months(9)
+        );
+        assert_eq!(
+            SyncDepth::Months(9).wider(SyncDepth::AllTime),
+            SyncDepth::AllTime
+        );
+        assert_eq!(
+            SyncDepth::AllTime.wider(SyncDepth::Months(3)),
+            SyncDepth::AllTime
+        );
+        assert!(SyncDepth::Months(24).is_bounded());
+        assert!(!SyncDepth::AllTime.is_bounded());
+    }
 
     #[test]
     fn sync_depths_options_map_through_syncdepth_with_zero_as_all_time() {

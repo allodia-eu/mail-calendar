@@ -5,8 +5,8 @@ use engine_core::{
     ids::{MailboxId, MessageId},
     mail::{Mailbox, MailboxRole, Message},
     membership::Memberships,
-    sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate, SyncWindow},
-    time::{CalendarDate, UtcDateTime},
+    sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate},
+    time::UtcDateTime,
 };
 use engine_provider::{
     Capabilities, ConnectionInfo, EmailChunk, EmailStream, Provider, ProviderResult, ScopeSync,
@@ -27,6 +27,8 @@ struct WindowProvider {
     caps: Capabilities,
     /// Whether the mail download fails, as on a server that cannot be reached.
     fails: bool,
+    /// The unread count the server reports for the Inbox, when it reports one.
+    server_unread: Option<u32>,
 }
 
 impl WindowProvider {
@@ -35,6 +37,14 @@ impl WindowProvider {
             messages,
             caps: Capabilities::none().with_mail(),
             fails: false,
+            server_unread: None,
+        }
+    }
+
+    fn reporting_unread(self, unread: u32) -> Self {
+        Self {
+            server_unread: Some(unread),
+            ..self
         }
     }
 
@@ -79,6 +89,7 @@ impl Provider for WindowProvider {
         }
         let mut inbox = Mailbox::new(MailboxId::try_from("inbox").unwrap(), "Inbox");
         inbox.role = Some(MailboxRole::Inbox);
+        inbox.unread_count = self.server_unread;
         let present = [inbox.id.key().clone()].into();
         Ok(ScopeSync::new(
             SyncUpdate::snapshot(vec![inbox], present),
@@ -110,7 +121,7 @@ impl Provider for WindowProvider {
         let messages: Vec<Message> = self
             .messages
             .iter()
-            .filter(|message| in_window(message, window.account()))
+            .filter(|message| window.admits(message.mailboxes.iter(), message.received_at))
             .cloned()
             .collect();
         let present = messages.iter().map(|m| m.id.key().clone()).collect();
@@ -343,16 +354,6 @@ fn dated_message(key: &str, subject: &str, months_ago: u16) -> Message {
     message
 }
 
-fn in_window(message: &Message, window: SyncWindow) -> bool {
-    let Some(floor) = window.floor() else {
-        return true;
-    };
-    message.received_at.is_none_or(|received| {
-        CalendarDate::new(received.year(), received.month(), received.day())
-            .is_ok_and(|date| date >= floor)
-    })
-}
-
 async fn stored_keys(app: &App<WindowProvider>, account: &str) -> Vec<String> {
     let account = AccountId::try_from(account).unwrap();
     let mut keys: Vec<String> = app
@@ -414,3 +415,6 @@ async fn a_list_explains_nothing_after_a_new_accounts_first_download_failed() {
 
     assert_eq!(app.mailbox_list().empty_reason, None);
 }
+
+#[path = "tests_folder_depth.rs"]
+mod folder_depth;

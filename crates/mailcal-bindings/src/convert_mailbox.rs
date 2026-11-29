@@ -6,14 +6,14 @@
 use mailcal_viewmodel::{
     AccountFolderRow as AppAccountFolderRow, AccountRow as AppAccountRow,
     EmptyReason as AppEmptyReason, FlatRow as AppFlatRow, FolderRole as AppFolderRole,
-    FolderRow as AppFolderRow, MailboxListSnapshot as AppSnapshot,
+    FolderRow as AppFolderRow, MailboxListSnapshot as AppSnapshot, MoreOnServer as AppMoreOnServer,
     SearchHorizon as AppSearchHorizon, SnapshotRow as AppSnapshotRow,
     ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
 };
 
 use crate::{
     AccountFolderRow, AccountRow, EmptyReason, FlatRow, FolderRole, FolderRow, MailboxListSnapshot,
-    SearchHorizon, SnapshotRow, ThreadMessage, ThreadRow, records_outbox::QueuedRow,
+    MoreOnServer, SearchHorizon, SnapshotRow, ThreadMessage, ThreadRow, records_outbox::QueuedRow,
 };
 
 impl From<AppFolderRole> for FolderRole {
@@ -167,6 +167,19 @@ impl From<AppSnapshot> for MailboxListSnapshot {
             total: snapshot.total as u64,
             search_horizon: snapshot.search_horizon.map(SearchHorizon::from),
             empty_reason: snapshot.empty_reason.map(EmptyReason::from),
+            more_on_server: snapshot.more_on_server.map(MoreOnServer::from),
+        }
+    }
+}
+
+impl From<AppMoreOnServer> for MoreOnServer {
+    fn from(more: AppMoreOnServer) -> Self {
+        Self {
+            account: more.account,
+            folder: more.folder,
+            months: u32::from(more.months),
+            can_fetch_older: more.can_fetch_older,
+            fetching: more.fetching,
         }
     }
 }

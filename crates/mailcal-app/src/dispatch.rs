@@ -72,6 +72,7 @@ impl<P: Provider> App<P> {
                 // folder: opening a folder to see what is inside it is not opening its mail.
                 self.set_folder_expanded(&folder, expanded).await;
             }
+            Intent::FetchOlderMessages { folder } => self.fetch_older_in_folder(&folder).await,
             Intent::SelectFolder { folder } => {
                 // One write, so the account and the key can never be half-applied: a reader
                 // between two writes is how the same key got resolved against the wrong account.

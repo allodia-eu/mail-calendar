@@ -104,6 +104,15 @@ pub enum Intent {
         /// The folder's key, from that account's `FolderRow::key`.
         key: String,
     },
+    /// Hold one folder one step further back than its account's sync depth and fetch what that
+    /// adds: what "fetch older messages" does in the notice `MailboxListSnapshot::more_on_server`
+    /// carries (`docs/folder-pane.md`, rule 36). Pass the account and key it names.
+    FetchOlderMessages {
+        /// The account the folder belongs to.
+        account: String,
+        /// The folder's key within that account.
+        key: String,
+    },
     /// Grow the visible mailbox-list window by one page; dispatched as the host scrolls
     /// toward the end of the list (`MailboxListSnapshot::total` says when more remain). Any
     /// navigation (select account/folder, search, switch view mode) resets it to the first

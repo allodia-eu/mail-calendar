@@ -14,13 +14,17 @@ use std::collections::BTreeMap;
 use engine_api::{AccountId, Mailbox, MailboxRole, Provider};
 use mailcal_account::{
     AccountSyncSettings, EffectiveSync, MAX_PUSH_FOLDERS, MESSAGE_SIZE_LIMITS_MB, MessageSizeLimit,
-    POLL_INTERVALS, SYNC_DEPTHS, SyncDepth, SyncStrategy, cap_push_folders, effective,
+    POLL_INTERVALS, Preferences, SYNC_DEPTHS, SyncDepth, SyncStrategy, cap_push_folders, effective,
     snap_poll_interval,
 };
 use mailcal_viewmodel::{EmptyReason, SyncSettingsSnapshot, SyncStrategyKind};
 
-use crate::{App, Surface, preferences_file::PreferencesFile, sync::sync_window};
+use crate::{App, Surface, preferences_file::PreferencesFile};
 
+#[path = "sync_settings_folders.rs"]
+mod folders;
+#[cfg(test)]
+pub(crate) use folders::can_fetch_further_back;
 #[path = "sync_settings_row.rs"]
 mod row;
 
@@ -37,14 +41,21 @@ pub struct DepthChange {
 /// push/poll default, resolved against the live `IDLE` capability when a snapshot is built.
 pub(crate) struct SyncSettingsState {
     stored: BTreeMap<String, AccountSyncSettings>,
+    /// The folders held further back than their account (`folders`), as loaded.
+    deeper: Preferences,
+    /// The `(account, folder)` pairs being fetched further back right now (`folders`).
+    fetching: std::collections::BTreeSet<(String, String)>,
     file: PreferencesFile,
 }
 
 impl SyncSettingsState {
     /// Loads the stored per-account settings from the preferences file (if any).
     pub(crate) fn new(file: PreferencesFile) -> Self {
+        let loaded = file.load();
         Self {
-            stored: file.load().accounts,
+            stored: loaded.accounts.clone(),
+            deeper: loaded,
+            fetching: std::collections::BTreeSet::new(),
             file,
         }
     }
@@ -83,13 +94,17 @@ impl SyncSettingsState {
     /// product defaults instead of resurrecting stale per-account choices.
     fn remove_entry(&mut self, id: &str) {
         self.stored.remove(id);
+        self.deeper.remove_account_folder_depths(id);
         self.persist();
     }
 
     fn persist(&self) {
         let stored = self.stored.clone();
-        self.file
-            .edit(move |prefs| prefs.accounts.clone_from(&stored));
+        let deeper = self.deeper.deeper_folders.clone();
+        self.file.edit(move |prefs| {
+            prefs.accounts.clone_from(&stored);
+            prefs.deeper_folders.clone_from(&deeper);
+        });
     }
 }
 
@@ -295,6 +310,11 @@ impl<P: Provider> App<P> {
         let before = self.effective_sync_depth(id);
         self.set_account_sync_depth(id, months).await;
         let after = self.effective_sync_depth(id);
+        // A folder the account's own depth now reaches needs no window of its own.
+        self.sync_settings
+            .lock()
+            .expect("sync-settings mutex poisoned")
+            .drop_reached_overrides(id, after);
         (before != after).then_some(DepthChange {
             account,
             before,
@@ -324,7 +344,7 @@ impl<P: Provider> App<P> {
             // depth to free space on a plane must not have to wait for a network to get it.
             // The re-snapshot below reaches the same state when it can; this is what makes
             // that a reconciliation rather than the only path.
-            self.prune_account_to_depth(&account, after).await;
+            self.prune_account_to_depth(&account).await;
         }
         self.resync_account_after_depth_change(&account).await;
         if narrowed {
@@ -332,12 +352,13 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Drops the account's now-out-of-window mail locally, with no provider round trip.
-    async fn prune_account_to_depth(&self, id: &AccountId, depth: SyncDepth) {
+    /// Drops the account's now-out-of-window mail locally, with no provider round trip. A folder
+    /// the user held further back keeps the mail its own window admits.
+    async fn prune_account_to_depth(&self, id: &AccountId) {
         let acct = self.account_ordinal(id).await;
         match self
             .engine
-            .prune_account_mail_outside_window(id, sync_window(depth))
+            .prune_account_mail_outside_window(id, self.mailbox_windows_for(id))
             .await
         {
             Ok(report) => {

@@ -18,6 +18,7 @@ pub mod contacts;
 mod folder_changes;
 mod folders;
 pub mod invitation;
+mod more_on_server;
 mod outbox;
 pub mod reading;
 mod reading_stop;
@@ -50,6 +51,7 @@ pub use folders::{
     mailbox_role_to_folder_role, sorted_folder_rows,
 };
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
+pub use more_on_server::{MoreOnServer, server_holds_more};
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
 pub use reading_stop::{conversation_opens, stop_after_removing};

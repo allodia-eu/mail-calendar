@@ -75,6 +75,13 @@ pub enum Intent {
         /// The folder to show, bound to its owning account.
         folder: FolderRef,
     },
+    /// Hold one folder one step further back than its account's sync depth, and fetch what that
+    /// adds: the "fetch older messages" action of the notice a folder's list shows when the
+    /// server holds more (`docs/folder-pane.md`, rule 36). The account's depth is untouched.
+    FetchOlderMessages {
+        /// The folder to hold further back, bound to its owning account.
+        folder: FolderRef,
+    },
     /// Grow the visible mailbox-list window by one page: the host dispatches this as it
     /// scrolls toward the end of the list, so only the rows in view are built and crossed
     /// the FFI. Any navigation that changes the list (select account/folder, search, switch

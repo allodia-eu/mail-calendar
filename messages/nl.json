@@ -66,6 +66,9 @@
 	"mailbox_empty_windowed": "Geen berichten uit de afgelopen {count} maanden.",
 	"mailbox_empty_windowed_body": "Oudere berichten staan nog op de server. Verruim de synchronisatiediepte om ze naar dit apparaat te halen.",
 	"mailbox_empty_change": "Synchronisatiediepte wijzigen",
+	"mailbox_more_footer": "Er staan meer berichten in deze map op de server.",
+	"mailbox_more_fetch": "Oudere berichten ophalen",
+	"mailbox_empty_windowed_folder_body": "Oudere berichten staan nog op de server. Haal ze alleen voor deze map op, of verruim de synchronisatiediepte voor het hele account.",
 
 	"selection_count": "{count} geselecteerd",
 	"selection_selected_messages": "{count} berichten geselecteerd",

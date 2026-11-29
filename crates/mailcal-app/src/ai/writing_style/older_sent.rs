@@ -29,7 +29,7 @@ fn window_from(first_day: Option<Date>) -> SyncWindow {
 }
 
 impl<P: Provider> App<P> {
-    pub(super) fn held_deeper(&self) -> std::sync::MutexGuard<'_, HeldDeeper> {
+    pub(crate) fn held_deeper(&self) -> std::sync::MutexGuard<'_, HeldDeeper> {
         self.ai
             .writing_style
             .deeper
@@ -37,16 +37,31 @@ impl<P: Provider> App<P> {
             .expect("held deeper mutex poisoned")
     }
 
-    /// The windows `id`'s mail syncs under: its sync depth, with its Sent mailboxes further back
-    /// while a learning review reads them.
+    /// The windows `id`'s mail syncs under: its sync depth, with the folders the user held
+    /// further back, and its Sent mailboxes while a learning review reads them.
     pub(crate) fn mailbox_windows_for(&self, id: &AccountId) -> MailboxWindows {
-        let windows = MailboxWindows::new(sync_window(self.effective_sync_depth(id.as_str())));
-        match self.held_deeper().get(id) {
-            Some((mailboxes, window)) => mailboxes.iter().fold(windows, |windows, mailbox| {
-                windows.deepen(mailbox.clone(), *window)
-            }),
-            None => windows,
+        let mut deeper: Vec<(MailboxId, SyncWindow)> = self
+            .deeper_folder_windows(id)
+            .into_iter()
+            .map(|(mailbox, depth)| (mailbox, sync_window(depth)))
+            .collect();
+        if let Some((mailboxes, window)) = self.held_deeper().get(id) {
+            deeper.extend(mailboxes.iter().map(|mailbox| (mailbox.clone(), *window)));
         }
+        // `MailboxWindows::deepen` replaces an earlier window of the same mailbox, so a
+        // mailbox held back for two reasons takes the wider of them before it is deepened once.
+        let mut widest: Vec<(MailboxId, SyncWindow)> = Vec::new();
+        for (mailbox, window) in deeper {
+            match widest.iter_mut().find(|(known, _)| *known == mailbox) {
+                Some((_, held)) if !held.covers(window) => *held = window,
+                Some(_) => {}
+                None => widest.push((mailbox, window)),
+            }
+        }
+        widest.into_iter().fold(
+            MailboxWindows::new(sync_window(self.effective_sync_depth(id.as_str()))),
+            |windows, (mailbox, window)| windows.deepen(mailbox, window),
+        )
     }
 
     /// Holds `account`'s Sent mailboxes back to `first_day` (`None`: their whole history) and

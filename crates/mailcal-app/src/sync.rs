@@ -299,7 +299,7 @@ impl<P: Provider> App<P> {
         self.prefetch_account_bodies(id).await;
     }
 
-    async fn refresh_account_with_busy_retry(
+    pub(crate) async fn refresh_account_with_busy_retry(
         &self,
         id: &AccountId,
         label: &'static str,

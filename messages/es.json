@@ -66,6 +66,9 @@
 	"mailbox_empty_windowed": "No hay mensajes de los últimos {count} meses.",
 	"mailbox_empty_windowed_body": "Los mensajes más antiguos siguen en el servidor. Amplía la profundidad de sincronización para descargarlos en este dispositivo.",
 	"mailbox_empty_change": "Cambiar la profundidad de sincronización",
+	"mailbox_more_footer": "Hay más mensajes en esta carpeta en el servidor.",
+	"mailbox_more_fetch": "Descargar mensajes más antiguos",
+	"mailbox_empty_windowed_folder_body": "Los mensajes más antiguos siguen en el servidor. Descárgalos solo para esta carpeta, o amplía la profundidad de sincronización de toda la cuenta.",
 
 	"selection_count": "{count} seleccionados",
 	"selection_selected_messages": "{count} mensajes seleccionados",

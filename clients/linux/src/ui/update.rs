@@ -131,6 +131,9 @@ impl AppModel {
             AppInput::SearchMail(query) => self.search_mail(query),
             AppInput::SetSearchScope(scope) => self.set_search_scope(scope),
             AppInput::OpenSyncDepthSettings => self.open_sync_depth_settings(),
+            AppInput::FetchOlderMessages { account, key } => {
+                self.dispatch(Intent::FetchOlderMessages { account, key });
+            }
             AppInput::OpenListedMessage { message, draft } => {
                 self.open_or_resume(*message, draft, sender.input_sender());
             }
