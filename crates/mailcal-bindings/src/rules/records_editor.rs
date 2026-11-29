@@ -69,13 +69,15 @@ pub struct RuleActionRow {
     pub folder_name: Option<String>,
     /// The row needs a folder and has none: the picker says so, and Save is held.
     pub needs_folder: bool,
-    /// A row read from the server and not changed, whose folder the account does not list: the
-    /// path the rule names it by, shown as it is, where it names one; with `folder`,
-    /// `needs_folder` and this all empty, the picker says "a folder this account no longer has".
-    /// Such a row stays savable.
+    /// A row read from the server and not changed, whose folder the account does not have: the
+    /// path the rule names it by, shown as it is, where it names one. Such a row stays savable.
     pub folder_path: Option<String>,
-    /// As `folder_path`, for a row naming its folder by a role no single folder of the account
-    /// holds: the client names the role as it names that role's folder.
+    /// On a row read from the server and not changed whose `folder` is `None`: the role of the
+    /// folder named, where a client can name it, beside `folder_name`, or alone for a role no
+    /// single folder of the account holds. The client names the role as it names that role's
+    /// folder, in place of `folder_name`. With `folder`, `folder_name`, `folder_path`,
+    /// `folder_role` and `needs_folder` all empty, the picker says "a folder this account no
+    /// longer has".
     pub folder_role: Option<crate::FolderRole>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValue>,

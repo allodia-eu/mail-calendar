@@ -70,6 +70,8 @@ pub(crate) struct Held {
     pub(crate) stored_as: Vec<(usize, MailRule)>,
     /// The handed-in rules the next write does not keep, left out as a Sieve script leaves them.
     pub(crate) not_kept: Vec<usize>,
+    /// Holds each question of what the account offers until the test adds a permit.
+    pub(crate) asking: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 /// A fake account's mail rules.
@@ -95,6 +97,7 @@ impl FakeRules {
                 extra_losses: Vec::new(),
                 stored_as: Vec::new(),
                 not_kept: Vec::new(),
+                asking: None,
             }),
         })
     }
@@ -126,6 +129,10 @@ fn version(held: &Held) -> RuleSetVersion {
 #[async_trait::async_trait]
 impl MailRules for FakeRules {
     async fn rule_vocabulary(&self, _account: &AccountId) -> ProviderResult<RuleVocabulary> {
+        let gate = self.held().asking.clone();
+        if let Some(gate) = gate {
+            drop(gate.acquire().await);
+        }
         Ok(self.held().vocabulary.clone())
     }
 

@@ -44,11 +44,7 @@ impl<P: Provider> App<P> {
         self.queue_rules(|state| {
             state.offers.remove(account);
             state.lists.remove(account);
-            // What waited to be done for it is for nobody now.
-            state.jobs.retain(|job| match job {
-                Job::Read(id) | Job::Recheck(id) | Job::Write { account: id, .. } => id != account,
-                Job::Survey => true,
-            });
+            state.drop_jobs_of(account);
             state.close_editor_of(account);
             if state.selected.as_ref() != Some(account) {
                 return None;
@@ -58,7 +54,8 @@ impl<P: Provider> App<P> {
                 .filter(|(id, _)| id != account)
                 .cloned()
                 .collect();
-            state.selected = state.choose(&others);
+            let chosen = state.choose(&others);
+            state.show(chosen);
             let shown = state.selected.clone()?;
             state.opened.then_some(Job::Read(shown))
         });

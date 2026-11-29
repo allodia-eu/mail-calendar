@@ -53,16 +53,19 @@ opens.
 ## The rules on the page
 
 5. **One row per rule, in the order the server applies them**, with its name where the transport
-   keeps one, whether it runs, and a **summary**: each condition, exception and action as a kind with
-   its values, never a sentence. A part with no kind is summarised as one the app cannot show.
-   Each row has an `id`, which an intent names it by in that listing only, and a `key`, which
-   stays the same across reads for as long as the rule does the same (its conditions,
-   exceptions, mode, actions and stop, and its place among rules doing the same; never the
-   listing, its name or its switch, so a toggle or a rename keeps it): a client keeps list
-   identity and focus by the key. Once the editor closes, focus goes back to the rule it saved or was opened on
-   (`focus_after_editor`): the rule saying what the plan wrote, nearest where it was written, else
-   the row at that place where the server stored it otherwise (reduced, approximated); or to New
-   where it made nothing.
+   keeps one, whether it runs, and a **summary**: each condition, exception and action as a kind
+   with its values, never a sentence. A part with no kind is summarised as one the app cannot show.
+   Each row has an `id`, which an intent names it by in that listing only, and a `key`, which stays
+   the same across reads for as long as the rule does the same (its conditions, exceptions, mode,
+   actions and stop, and its place among rules doing the same; never the listing, its name or its
+   switch, so a toggle or a rename keeps it): a client keeps list identity and focus by the key.
+   Rules that do the same and differ only in name or switch are told apart by their order among
+   themselves, so a move that swaps two of them swaps their keys. Once the editor closes, focus goes
+   back to the rule it saved or was opened on (`focus_after_editor`): the rule saying what the plan
+   wrote, nearest where it was written, else, where the server stored it otherwise (reduced,
+   approximated), the row at that place, on an account that keeps an order of its own (Gmail sorts
+   its filters, and an edit there is a new filter, so there it has none); or to New where it made
+   nothing. Choosing an account, or the page showing another, drops it.
 6. **A rule the editor cannot show whole is made elsewhere, and is never opened in the editor**: a
    rule kept as the server's own text, or one with a part the editor has no kind for (a pattern
    match, a domain test, a size that is not a whole number of KB, a provider's own condition or

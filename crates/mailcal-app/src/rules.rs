@@ -197,8 +197,10 @@ impl RulesState {
     }
 
     /// Whether the rows, New and Refresh are held: a change is written or waits, the shown
-    /// account's rules are read or wait to be, or the editor is open. Asking other accounts holds
-    /// nothing here. What the page draws as held and what the core refuses are this one answer.
+    /// account's rules are read or wait to be, or the editor is open. The survey that opens the
+    /// page asks every account at once and holds the rows until the slowest has answered, since
+    /// it ends by reading the shown account; a recheck of another account holds nothing. What the
+    /// page draws as held and what the core refuses are this one answer.
     fn held(&self) -> bool {
         self.writing() || self.reading_shown() || self.editor.is_some()
     }
@@ -276,6 +278,24 @@ impl RulesState {
                 at: editor.editing,
             });
         }
+    }
+
+    /// Shows `account`; focus kept for another account's rule is dropped, since it names no row of
+    /// this one.
+    fn show(&mut self, account: Option<AccountId>) {
+        if account != self.selected {
+            self.focus = None;
+        }
+        self.selected = account;
+    }
+
+    /// Drops what waited to be done for `account`, which is gone or no longer used for mail: it is
+    /// for nobody now.
+    fn drop_jobs_of(&mut self, account: &AccountId) {
+        self.jobs.retain(|job| match job {
+            Job::Read(id) | Job::Recheck(id) | Job::Write { account: id, .. } => id != account,
+            Job::Survey => true,
+        });
     }
 
     /// Closes an editor open on `account`, which is gone or no longer used for mail; the page says

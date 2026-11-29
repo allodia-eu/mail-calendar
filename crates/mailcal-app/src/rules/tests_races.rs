@@ -33,13 +33,15 @@ async fn a_change_pressed_while_the_page_opens_is_refused_not_dropped() {
         "nothing was said changed elsewhere"
     );
 
-    // The shown account dialling again holds the rows as well.
+    // The shown account dialling again holds the rows as well: a change sent then is refused.
     app.add_account_deferred(account(
         "sieve",
         FakeProvider::new().with_rules(Arc::clone(&rules)),
     ))
     .await;
     assert!(app.rules_page().held);
+    let row = id(&app.rules_page(), 0);
+    assert!(!app.rules_intent(RulesIntent::Toggle { rule: row }));
     app.run_rules().await;
     assert_eq!(rules.held().writes.len(), 0);
 }
@@ -243,6 +245,7 @@ async fn the_shown_account_going_takes_its_queued_work_and_reads_the_next_one() 
 
 #[tokio::test]
 async fn choosing_an_account_not_dialled_when_it_was_asked_reads_it() {
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let waiting = Account {
         id: AccountId::try_from("waiting").unwrap(),
@@ -268,10 +271,21 @@ async fn choosing_an_account_not_dialled_when_it_was_asked_reads_it() {
     )
     .await;
 
+    // It dials while another is shown: asked again, and not read, since it is not shown.
+    app.add_account_deferred(account(
+        "waiting",
+        FakeProvider::new().with_rules(Arc::clone(&rules)),
+    ))
+    .await;
+    app.run_rules().await;
+    assert_eq!(rules.held().reads, 0);
+
     assert!(app.rules_intent(RulesIntent::SelectAccount {
         account: "waiting".to_owned()
     }));
     app.run_rules().await;
+    assert_eq!(rules.held().reads, 1);
+    assert_eq!(app.rules_page().state, RulesListState::Listed);
 }
 
 #[tokio::test]
@@ -316,7 +330,10 @@ async fn a_held_save_shows_every_refusal_a_fresh_field_held_back() {
     );
     assert!(!editor.can_save);
 
-    assert!(app.rules_intent(RulesIntent::Save), "the editor changed");
+    assert!(
+        !app.rules_intent(RulesIntent::Save),
+        "a held Save queues nothing, so nothing is started"
+    );
     let editor = app.rule_editor().unwrap();
     let refused = Some(mailcal_viewmodel::rules::RuleValueRefusal::Empty);
     assert!(

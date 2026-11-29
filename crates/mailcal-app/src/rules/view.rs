@@ -343,7 +343,8 @@ fn work(state: &RulesState) -> Option<RulesWork> {
 
 /// The key of the row focus goes back to: the rule that says what it said, nearest where it was
 /// (the earlier of two as near), else the row at that place: a rule the server stored otherwise
-/// than written, reduced or approximated.
+/// than written, reduced or approximated. An account that keeps no order of its own (Gmail sorts
+/// its filters, and an edit there is a new filter) has no place to fall back to.
 fn focus(listed: &Listed, focus: &super::Focus) -> Option<String> {
     let rules = &listed.set.rules;
     let at = focus.at.unwrap_or(0);
@@ -356,7 +357,7 @@ fn focus(listed: &Listed, focus: &super::Focus) -> Option<String> {
         .or_else(|| {
             focus
                 .at
-                .filter(|_| !rules.is_empty())
+                .filter(|_| listed.offers.order && !rules.is_empty())
                 .map(|at| at.min(rules.len() - 1))
         })?;
     keys::keys(rules).into_iter().nth(found)

@@ -30,12 +30,6 @@ pub(super) fn locate(editor: &Editor, listed: &Listed, saving: Option<&MailRule>
             changed: false,
         });
     }
-    let count = |rules: &[MailRule], rule: &MailRule| {
-        rules
-            .iter()
-            .filter(|read| model::same_rule(read, rule))
-            .count()
-    };
     let original = editor
         .original
         .as_ref()
@@ -82,6 +76,14 @@ pub(super) fn locate(editor: &Editor, listed: &Listed, saving: Option<&MailRule>
         },
         None => Found::Gone,
     }
+}
+
+/// How many of `rules` say what `rule` says.
+pub(super) fn count(rules: &[MailRule], rule: &MailRule) -> usize {
+    rules
+        .iter()
+        .filter(|read| model::same_rule(read, rule))
+        .count()
 }
 
 /// The position nearest `at` of the one rule `matches` answers for there; `None` where none, or

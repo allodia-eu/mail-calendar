@@ -36,9 +36,15 @@ impl<P: Provider> App<P> {
     /// Runs the queued work until none is left. What a host starts when
     /// [`App::rules_intent`] answers `true`, off its own thread.
     pub async fn run_rules(&self) {
+        // One loop drains the jobs: it owns them from its first job until it finds none left,
+        // decided under the lock, so a second start while one runs leaves that one alone.
+        let mut owner = false;
         loop {
             let job = {
                 let mut state = self.rules_state();
+                if !owner && state.running.is_some() {
+                    return;
+                }
                 let Some(job) = state.jobs.pop_front() else {
                     state.running = None;
                     state.draining = false;
@@ -53,6 +59,7 @@ impl<P: Provider> App<P> {
                         editor.outcome = None;
                     }
                 }
+                owner = true;
                 state.running = Some(job.clone());
                 job
             };
@@ -114,11 +121,20 @@ impl<P: Provider> App<P> {
         }
     }
 
+    /// Whether `account` is still one used for mail, which the page holds anything for.
+    pub(super) fn uses_mail(&self, account: &AccountId) -> bool {
+        self.accounts
+            .senders()
+            .iter()
+            .any(|(sender, _)| sender == account)
+    }
+
     /// Reads `account`'s rules, its vocabulary and its folders, and keeps what came of it.
     pub(super) async fn read_rules(&self, account: &AccountId) {
         let listing = self.listing_of(account).await;
-        // An account removed while it was read is forgotten: nothing is kept for it.
-        if !self.accounts.ids().contains(account) {
+        // An account removed, or no longer used for mail, while it was read is forgotten: nothing
+        // is kept for it.
+        if !self.uses_mail(account) {
             return;
         }
         let mut state = self.rules_state();
@@ -205,9 +221,11 @@ impl RulesState {
             .filter(|id| senders.iter().any(|(sender, _)| sender == id));
         let changed = kept.is_none();
         if changed && let Some(gone) = self.selected.clone() {
+            self.drop_jobs_of(&gone);
             self.close_editor_of(&gone);
         }
-        self.selected = kept.or_else(|| self.choose(senders));
+        let shown = kept.or_else(|| self.choose(senders));
+        self.show(shown);
         let Some(shown) = self.selected.clone() else {
             return;
         };

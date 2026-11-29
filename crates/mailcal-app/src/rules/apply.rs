@@ -38,7 +38,9 @@ impl<P: Provider> App<P> {
                 else {
                     return false;
                 };
-                state.selected = Some(account.clone());
+                // Choosing an account, even the one shown, ends the editor's hand-back of focus.
+                state.focus = None;
+                state.show(Some(account.clone()));
                 // Read where nothing was, or the account was not dialled when it was asked.
                 let unread = matches!(
                     state.lists.get(&account),
@@ -139,10 +141,10 @@ impl<P: Provider> App<P> {
                         state.queue(job)
                     }
                     // Save held on a refused rule shows every refusal, typed in or not, so the
-                    // person learns what holds it.
+                    // person learns what holds it. Nothing is queued, so nothing is started.
                     Some(editor) if !writing && !editor.reveal => {
                         editor.reveal = true;
-                        true
+                        false
                     }
                     _ => false,
                 }

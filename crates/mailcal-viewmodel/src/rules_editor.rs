@@ -73,11 +73,14 @@ pub struct RuleActionRowView {
     pub folder_name: Option<String>,
     /// Whether the row needs a folder and has none: Save is held.
     pub needs_folder: bool,
-    /// Where `folder` is `None` on a row read from the server and not changed: the folder's path
-    /// as the rule names it, where it names one; `None` too reads as a folder the account no
-    /// longer has. Such a row stays savable.
+    /// Where `folder` is `None` on a row read from the server and not changed, and the account
+    /// does not have the folder: its path as the rule names it, where it names one. Such a row
+    /// stays savable.
     pub folder_path: Option<String>,
-    /// As `folder_path`, for a row naming its folder by a role no single folder holds.
+    /// Where `folder` is `None` on a row read from the server and not changed: the role of the
+    /// folder named, where a client can name it, beside `folder_name`, or alone for a role no
+    /// single folder holds; drawn in place of `folder_name`. With `folder_name`, `folder_path`
+    /// and this all `None`, the row reads as a folder the account no longer has.
     pub folder_role: Option<crate::FolderRole>,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,

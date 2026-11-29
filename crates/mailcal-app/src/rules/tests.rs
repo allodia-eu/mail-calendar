@@ -22,6 +22,8 @@ use crate::{
     tests_fakes::{FakeProvider, FakeRules, account, app, sieve_vocabulary},
 };
 
+#[path = "tests_drain.rs"]
+mod drain;
 #[path = "tests_editor.rs"]
 mod editor;
 #[path = "tests_filing.rs"]

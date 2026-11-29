@@ -29,6 +29,10 @@ impl<P: Provider> App<P> {
     /// Writes `change`, asked on `listing` of `account`'s rules, and reads the rules again when
     /// the server may hold something else now.
     pub(super) async fn write_rules(&self, account: &AccountId, listing: u64, change: Change) {
+        // A change taken up after its account went is for nobody: the page has said so.
+        if !self.uses_mail(account) {
+            return;
+        }
         let kind = kind_of(change);
         let (base, rules, edited) = match self.planned_write(account, listing, change) {
             Plan::Write(base, rules, edited) => (base, rules, edited),
@@ -56,8 +60,9 @@ impl<P: Provider> App<P> {
         let written = provider.replace_rules(account, &base.set, &rules).await;
         let saved = edited.map(|index| (offer::planned(&rules[index], &base.vocabulary), index));
         drop(handle);
-        // An account removed while it was written is forgotten: its answer is for nobody.
-        if !self.accounts.ids().contains(account) {
+        // An account removed, or no longer used for mail, while it was written is forgotten: its
+        // answer is for nobody.
+        if !self.uses_mail(account) {
             return;
         }
         match written {
@@ -268,7 +273,9 @@ fn not_kept(receipt: &RulesReceipt, rules: &[MailRule], order: bool) -> Vec<Rule
 
 impl RulesState {
     /// Moves an editor left open by this app's own write onto the rules read after it, finding its
-    /// rule there as it was; where the write left it out, the editor makes it anew.
+    /// rule there as it was; where the write left it out, the editor makes it anew. Where the
+    /// rules now hold fewer copies of it than before, the one left out is the editor's, so a twin
+    /// that stayed is never taken for it.
     fn rebase_after_own_write(&mut self) {
         let Some(editor) = self.editor.as_ref() else {
             return;
@@ -279,6 +286,10 @@ impl RulesState {
         let at = editor
             .editing
             .zip(editor.original.as_ref())
+            .filter(|(_, original)| {
+                super::refind::count(&listed.set.rules, original)
+                    >= super::refind::count(&editor.base.set.rules, original)
+            })
             .and_then(|(at, original)| {
                 super::refind::nearest(&listed.set.rules, at, |read| {
                     model::same_rule(read, original)
