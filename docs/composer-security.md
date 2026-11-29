@@ -187,6 +187,11 @@ port:
     never touched differ from the copy it replaces. Because this runs in the shared use-case layer, it holds on every platform regardless of
     what a client's editor emits, so the gate cannot be missed by a new client. See
     [`signatures.md`](signatures.md).
+
+    Settings → Automatic replies hosts the same bundle as the signature editor does, for a reply's
+    message: the core sanitises the reply's HTML before an editor is given it (a server holds it,
+    and anything can write it there) and what the editor sends back before it is kept or written
+    ([`automatic-replies.md`](automatic-replies.md) rule 8).
 11. **The quote seed's `initial_text` is text, never markup.** `setComposerQuote` accepts an optional
     `initial_text` that pre-fills the lead paragraph above the quote (the showcase/screenshot mode is
     its only caller; see `docs/debugging.md`). The editor assigns it via `textContent`, so it is never

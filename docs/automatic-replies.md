@@ -10,7 +10,8 @@ personal accounts too.
 each transport's reply (`engine_core::vacation`, the provider's `Vacation`); the core decides the
 page, the form, every control on them and the notice from what the engine answers
 (`MailcalApp::automatic_replies_page`, `NoticesSnapshot`); a client draws those records, sends the
-intents (`Intent::AutomaticReplies`), formats the days and words every kind from the catalog. A
+intents (`Intent::AutomaticReplies`), hosts the message's editor, formats the days and times and
+words every kind from the catalog. A
 reply is never stored on the device: the page and the notice are drawn from what the server last
 answered, kept in memory.
 
@@ -47,37 +48,54 @@ answered, kept in memory.
 
 5. **The form is held in the core.** A client sends each change as it is made
    (`AutomaticReplyChange`) and draws the record again on `Surface::AutomaticReplies`; it keeps no
-   copy of the reply. Its fields, in this order: the switch (**Send automatic replies**), **First
-   day**, **Last day**, **Subject**, **Message**, **Reply to**. While the reply as the server holds
+   copy of the reply. Its fields, in this order: the switch (**Send automatic replies**), **Start**,
+   **End**, **Subject**, **Message**, **Reply to**. While the reply as the server holds
    it is being sent, the form says so (`sending_now`).
 6. **It offers what the account holds, and nothing else**, from the account's `VacationVocabulary`:
-   the days where the account keeps a window (`dates`: either day, or both or neither), the subject
+   the window where the account keeps one (`window`: either end, or both or neither), the subject
    where it keeps one, and the audiences it holds, **Everyone** first (Gmail adds Contacts; a
    Workspace account the organisation ones). A field the account cannot hold is absent from the
    record, so the client draws nothing for it; the audience picker is absent where it offers one
    choice. A subject read from elsewhere is shown even where the account cannot keep one, so it is
    never written over unseen.
-7. **Whole days in the person's zone.** A first day starts at its local midnight in the display
-   zone, and a last day ends at the local midnight after it, whatever length the day has (23 or 25
-   hours at a clock change). No first day runs the reply from the moment it is on; no last day runs
-   it until it is switched off. Days are `YYYY-MM-DD`; the core converts them, never a client. A
-   window set elsewhere with times shows each end's day and its `time` (`HH:MM`), and keeps those
-   instants until the person changes that day: the day already shown sent back changes nothing, a
-   day changed is a whole day. An end at midnight shows the day before it as the last day.
-8. **The message is plain text.** A reply held as HTML only (Gmail's own editor writes one) is shown
-   as text, rendered by the engine (`engine_api::html_to_text`). Untouched, its HTML is written back
-   as read; changed, the reply is sent as plain text and its HTML dropped. The form says so before
-   the person types (`formatting`: `KeptUntilEdited`) and after (`PlainText`). Whether the text
-   changed is decided from the text as it stands, line breaks of every kind counted as one, so the
-   text shown sent back changes nothing, nor does a paste that empties the field on its way back to
-   it. The form keeps the text exactly as the field sent it.
+7. **A day and a time in the person's zone**, as Outlook has. Each end of the window is a day
+   (`YYYY-MM-DD`) and a time (`HH:MM`, the 24-hour clock; a client formats it as the person's
+   clock) on the display zone's wall clock (`AutomaticReplyMoment`); the core converts them, never
+   a client. The start is the moment the reply starts being sent and the end the moment it stops
+   (the engine's window: on from the start, off at the end). No start runs the reply from the
+   moment it is on; no end runs it until it is switched off. A time not yet set is `00:00`;
+   changing a day keeps its time, and changing a time keeps its day (`SetDate`, `SetTime`). A time
+   the clock skips that day is the moment after the gap (02:30 on a spring-forward night is
+   03:30), and a time it shows twice is the first of the two, as the calendar resolves a wall
+   clock; midnight on a day whose clock moves on at midnight is where that day starts. A time is
+   shown only beside a day. An end read from elsewhere shows its day and time to the minute and
+   keeps its instant, seconds included, until that end is changed: the day or time already shown
+   sent back changes nothing.
+8. **The message is written in the app's composer**, hosted as the Settings signature editor hosts
+   it: the same bundle, under the same WebView gates ([`composer-security.md`](composer-security.md)),
+   its chrome labelled through `setComposerLabels`, the page's scheme through `setComposerScheme`,
+   and `automatic_replies_message_placeholder` as the editor's placeholder. The form's `message`
+   says what the editor opens with: `Html` through `setSignatureBody`, or, for a reply read as text
+   only, `Text` through an empty `setSignatureBody` and then `setPlainText`. The editor loads it when
+   it is created and again whenever `seed` differs from the seed it last loaded; the core changes
+   `seed` only when it puts another message in the form than the editor sent (another account,
+   Discard, the reply read again with other words), never as the person types. After loading, the
+   client notes `composerRevision()`; once it moves, it sends `signatureBody()`'s `body_html` as
+   `SetMessage`. **Sanitised both ways** (Gate 10): the HTML the core gives the editor is the
+   reading view's allowlist over the reply as read (`engine_html::sanitize_inert`), and what the
+   editor sends is sanitised again before the form keeps it. **What is written**: a reply not
+   edited is written back exactly as read, its HTML or text and both where it held both; the HTML
+   the editor was given, sent back, changes nothing. An edited one is HTML: with its text beside it,
+   rendered by the engine (`engine_api::html_to_text`), where the account keeps both
+   (`ReplyBodies::TextAndHtml`), and alone where it keeps one body (`ReplyBodies::One`).
 9. **A part not changed is written back exactly as it was read**: opening the page and saving
    changes nothing, and what the app does not model (a second reply for outside senders) is kept.
-10. **What is refused is decided once**, by the function the write calls too: a last day before the
-    first (`EndsBeforeStart`); one day without the other on an account that keeps both or neither
-    (`NeedsBothDays`); a part the account cannot hold, as the engine's `lost_parts` says
+10. **What is refused is decided once**, by the function the write calls too: an end not after the
+    start (`EndNotAfterStart`); one end without the other on an account that keeps both or neither
+    (`NeedsBothEnds`); a part the account cannot hold, as the engine's `lost_parts` says
     (`NotHeld`); a reply with nothing to say, on or off (`NoMessage`), which a Sieve server refuses
-    to keep. The refusal is said once the form was changed. **Save** is offered once something changed and nothing is refused; **Discard**
+    to keep. Whether a reply says something is judged by the text of its HTML, else its text
+    (`says_something`): an editor's empty paragraph is no message. The refusal is said once the form was changed. **Save** is offered once something changed and nothing is refused; **Discard**
     puts the form back to the reply as read and is offered once something changed.
 11. **One piece of work at a time, and what is held is refused.** The fields are held while a change
     to the shown reply is written or waits; Save, Discard and Refresh also while the shown reply is
@@ -120,8 +138,7 @@ answered, kept in memory.
 15. **It is decided again at the window's edges**, by a timer the core asks for to the next moment
     a reply that is on starts or stops being sent, never by polling; one timer per moment, asked for
     again only where the device slept past what it counted; and at every read and every foreground
-    (rule 4). A first or last day is a whole day in zones whose clocks change at midnight too: the
-    day starts where its clock does.
+    (rule 4).
 16. **It can be closed** ([`notices.md`](notices.md) rule 9 names the exception): the reply is the
     person's own choice, not a fault. Closed, it stays closed until that reply changes (another
     window, other words, another audience) or is seen switched off, across launches: the core keeps,
@@ -138,7 +155,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
-| The form: fields by the vocabulary, whole days, plain text, refusals, Save and Discard (rules 5 to 11) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | Outcomes worded on the page (rule 13) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | The notice with Turn off, closed until the reply changes (rules 14 to 16) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
