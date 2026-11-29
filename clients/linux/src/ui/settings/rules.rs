@@ -297,8 +297,12 @@ impl View {
         self.remember_focus();
         let actions = self.actions();
         let picker_moved = before.is_none_or(|before| {
-            (&before.accounts, &before.selected, before.picker)
-                != (&page.accounts, &page.selected, page.picker)
+            (
+                &before.accounts,
+                &before.selected,
+                before.picker,
+                before.refresh,
+            ) != (&page.accounts, &page.selected, page.picker, page.refresh)
         });
         if picker_moved {
             clear(&self.picker);
@@ -310,19 +314,8 @@ impl View {
         }
         let list_moved = drawn.as_ref().is_none_or(|(before, drawn_browser)| {
             *drawn_browser != browser
-                || (
-                    before.state,
-                    &before.rules,
-                    before.inactive,
-                    before.add,
-                    before.refresh,
-                ) != (
-                    page.state,
-                    &page.rules,
-                    page.inactive,
-                    page.add,
-                    page.refresh,
-                )
+                || (before.state, &before.rules, before.inactive, before.add)
+                    != (page.state, &page.rules, page.inactive, page.add)
                 || (before.remedy, &before.selected) != (page.remedy, &page.selected)
         });
         if list_moved {

@@ -30,7 +30,8 @@ pub(super) struct Actions {
     pub(super) waiting: Rc<dyn Fn() -> Option<adw::ActionRow>>,
 }
 
-/// The picker, when any account is used for mail: every account with what it offers.
+/// The picker, when any account is used for mail: every account with what it offers, and
+/// Refresh beside it.
 pub(super) fn picker(part: &gtk::Box, page: &RulesPage, actions: &Actions) {
     if page.accounts.is_empty() {
         return;
@@ -64,6 +65,14 @@ pub(super) fn picker(part: &gtk::Box, page: &RulesPage, actions: &Actions) {
         },
     );
     row.set_widget_name("rules-account");
+    // Refresh reads the account picked here again, so it sits on its row, drawn as the record
+    // says whatever the account's state.
+    let send = actions.send.clone();
+    let refresh = controls::button(l10n::rules_refresh(), page.refresh, false, move || {
+        send(RulesIntent::Refresh);
+    });
+    refresh.set_widget_name("rules-refresh");
+    row.add_suffix(&refresh);
     group.add(&row);
     part.append(&group);
 }
@@ -137,24 +146,12 @@ fn sign_in_again(account: String, actions: &Actions) -> adw::PreferencesGroup {
     remedy
 }
 
-/// The selected account's rules, in the server's order, with Refresh and New rule.
+/// The selected account's rules, in the server's order, with New rule.
 fn listed(part: &gtk::Box, page: &RulesPage, keys: &[String], actions: &Actions) {
     if page.inactive {
         part.append(&note(l10n::rules_inactive()));
     }
-    // Titled by the account shown, so Refresh shares the heading's row rather than taking one.
-    let shown = page
-        .accounts
-        .iter()
-        .find(|account| Some(&account.account_id) == page.selected.as_ref())
-        .map_or("", |account| account.email.as_str());
-    let list = group_titled(shown);
-    let send = actions.send.clone();
-    let refresh = controls::button(l10n::rules_refresh(), page.refresh, false, move || {
-        send(RulesIntent::Refresh);
-    });
-    refresh.set_widget_name("rules-refresh");
-    list.set_header_suffix(Some(&refresh));
+    let list = adw::PreferencesGroup::new();
     if page.rules.is_empty() {
         list.add(&text_row(l10n::rules_empty()));
     }

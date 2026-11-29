@@ -224,7 +224,10 @@ fn each_state_of_the_selected_account_is_drawn() {
         let (body, _) = drawn(&page(state));
         assert!(shows(&body, said));
         assert!(named::<gtk::Button>(&body, "rules-new").is_none());
-        assert!(named::<gtk::Button>(&body, "rules-refresh").is_none());
+        assert!(
+            named::<gtk::Button>(&body, "rules-refresh").is_some(),
+            "Refresh is the picker's, drawn as the record says"
+        );
     }
 
     let failed = RulesListState::Failed {
@@ -261,14 +264,15 @@ fn each_state_of_the_selected_account_is_drawn() {
         ]
     );
     let refresh = named::<gtk::Button>(&body, "rules-refresh").expect("Refresh");
-    let heading = refresh
-        .ancestor(adw::PreferencesGroup::static_type())
-        .and_downcast::<adw::PreferencesGroup>()
-        .expect("in the list's group");
-    assert_eq!(
-        heading.title(),
-        "ada@test.local",
-        "Refresh shares the heading's row, named by the account shown"
+    assert!(
+        refresh.ancestor(adw::ComboRow::static_type()).is_some(),
+        "Refresh sits on the Account row"
+    );
+    assert!(
+        descendants::<adw::PreferencesGroup>(body.upcast_ref())
+            .iter()
+            .all(|group| group.title().is_empty()),
+        "no group repeats the address the picker shows"
     );
     let mut no_add = page(RulesListState::Listed);
     no_add.add = None;
