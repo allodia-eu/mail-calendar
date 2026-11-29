@@ -31,6 +31,7 @@ extension MailboxModel {
     server_name = "localhost"
     username = "alice@test.local"
     password = "harness-alice-pw"
+    managesieve = "127.0.0.1:12190"
 
     [smtp]
     addr = "127.0.0.1:12587"

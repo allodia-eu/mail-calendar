@@ -415,3 +415,12 @@ fn poll_log_scope(account_id: &str) -> String {
 #[cfg(test)]
 #[path = "background_tests.rs"]
 mod tests;
+
+impl crate::MailcalApp {
+    /// Recomputes and restarts one account's background sync from the current settings;
+    /// called after an account is added or its sync behaviour changes.
+    pub(crate) fn refresh_background(&self, account_id: &str) {
+        self.runtime
+            .block_on(|| self.background.apply_current(account_id));
+    }
+}

@@ -102,6 +102,7 @@ mod recipients;
 mod reference;
 mod reset;
 mod row_cache;
+pub mod rules;
 pub mod save_all;
 mod scope;
 mod send_settings;
@@ -160,6 +161,7 @@ pub use protocol::{
 pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;
 pub use reader::ReaderId;
+pub use reading::QUICK_WORK;
 pub use recipients::RecipientMatch;
 pub use reference::{EventRef, FolderRef, MessageRef, QueuedRef, RowRef, ThreadRef};
 use row_cache::CachedRows;
@@ -277,6 +279,8 @@ pub struct App<P> {
     signatures: Mutex<SignatureState>,
     /// The writing assistant's stores, ports and work ([`ai`]), boxed so futures stay small.
     ai: Box<ai::AiState<P>>,
+    /// Settings → Rules: each account's rules as read, the editor, and the work queued on them.
+    rules: Box<Mutex<rules::RulesState>>,
     /// The persisted local-MCP (AI assistant access) decisions: whether the server is on, which
     /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]; the
     /// binding layer reads it to (re)configure the server. Off with nothing exposed by default;
@@ -403,13 +407,6 @@ pub struct App<P> {
     /// and surfaces via [`Surface::Connectivity`] as a "your sign-in expired; reconnect" prompt.
     signin_expired_accounts: Mutex<BTreeSet<String>>,
     observer: Arc<dyn AppObserver>,
-}
-
-impl<P> core::fmt::Debug for App<P> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        // The engine and providers may hold sensitive handles; show nothing of them.
-        f.debug_struct("App").finish_non_exhaustive()
-    }
 }
 
 #[cfg(test)]

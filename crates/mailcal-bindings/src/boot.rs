@@ -375,6 +375,7 @@ pub(crate) fn build_accounts(
     mailcal.rediscovery.adopt(&mailcal);
     mailcal.read_mail_rows_ahead();
     mailcal.install_ai(ai_key);
+    mailcal.install_rules_runner();
     #[cfg(feature = "allodia-license")]
     mailcal.install_allodia_relay();
     #[cfg(feature = "allodia-license")]

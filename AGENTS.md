@@ -164,6 +164,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`shared-mailboxes.md`](docs/shared-mailboxes.md) | Shared mailboxes and calendars |
 | [`contacts.md`](docs/contacts.md) | Contacts: merging people, editing source cards |
 | [`signatures.md`](docs/signatures.md) | Signature library and per-account slots |
+| [`mail-rules.md`](docs/mail-rules.md) | Settings → Rules: an account's server-side filters, the editor, what each provider can express |
 | [`ai.md`](docs/ai.md) | Writing style and drafted replies |
 | [`boot-sequence.md`](docs/boot-sequence.md) | Opening the core at launch |
 | [`timestamps.md`](docs/timestamps.md) | Date and time labels |

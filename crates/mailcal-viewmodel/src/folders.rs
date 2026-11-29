@@ -174,7 +174,7 @@ pub fn inbox_unread(folders: &[FolderRow]) -> u32 {
 }
 
 /// Maps an engine [`MailboxRole`] to the client-visible [`FolderRole`].
-fn mailbox_role_to_folder_role(role: &MailboxRole) -> FolderRole {
+pub fn mailbox_role_to_folder_role(role: &MailboxRole) -> FolderRole {
     match role {
         MailboxRole::Inbox => FolderRole::Inbox,
         MailboxRole::Drafts => FolderRole::Drafts,

@@ -363,6 +363,11 @@ pub enum Intent {
         /// Which change.
         intent: super::SignatureIntent,
     },
+    /// Something Settings → Rules asks ([`RulesIntent`](crate::RulesIntent)).
+    Rules {
+        /// What it asks.
+        intent: crate::RulesIntent,
+    },
     /// A change to one of the writing assistant's surfaces ([`AiIntent`](super::AiIntent)).
     Ai {
         /// Which change.

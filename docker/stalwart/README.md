@@ -121,6 +121,7 @@ route the harness would try to deliver it from the developer's own IP address.
 | SMTP submission               | 587       | `12587` | STARTTLS (self-signed), entrypoint-provisioned |
 | IMAP                          | 993       | `12993` | implicit TLS (self-signed) |
 | IMAP                          | 143       | `12143` | STARTTLS (self-signed), entrypoint-provisioned |
+| ManageSieve                   | 4190      | `12190` | STARTTLS (self-signed), Stalwart's default listener; the `stalwart-imap` account's mail rules |
 | IMAP and SMTP submission over IPv6 | 993, 465 | `[::1]:12993`, `[::1]:12465` | as above; the certificate names `localhost`, so a server typed as `::1` asks to accept it |
 | HTTP: JMAP + OAuth (`stalwart-oauth`) | 8080 | `28081` | plaintext, reached as `localhost` |
 | IMAP (`stalwart-oauth`)       | 993       | `12995` | implicit TLS (self-signed) |
@@ -208,7 +209,7 @@ is refused when the plan is applied.
 | ------------------ | ------------------ | ----------------------------- |
 | `alice@test.local` | `harness-alice-pw` | primary (mail + calendar)     |
 | `bob@test.local`   | `harness-bob-pw`   | second party / event attendee |
-| `dave@test.local`  | `harness-dave-pw`  | a second invitee, so a meeting can add one person and remove another with both told; shares a folder and a calendar with alice |
+| `dave@test.local`  | `harness-dave-pw`  | a second invitee, so a meeting can add one person and remove another with both told; shares a folder and a calendar with alice; the account whose mail rules `live_mail_rules` adds to and restores, over JMAP and ManageSieve |
 | `admin`            | `harness-admin-pw` | fallback admin (management)   |
 
 **Shared mailboxes.** `support@test.local` is a group with no password of its own, and alice is a

@@ -146,16 +146,19 @@ impl<P: Provider> App<P> {
         let mut accounts = self.accounts.write().await;
         // After the new connection is in, so a question put to the old one is not kept.
         self.forget_calendar_users(&account.id);
-        let at = accounts
-            .iter()
-            .position(|existing| existing.id == account.id);
-        if let Some(at) = at {
+        let id = account.id.clone();
+        let at = accounts.iter().position(|existing| existing.id == id);
+        let replaced = if let Some(at) = at {
             accounts[at] = Arc::new(account);
             true
         } else {
             accounts.push(Arc::new(account));
             false
-        }
+        };
+        drop(accounts);
+        // Settings → Rules, once open, asks an account that connected.
+        self.rules_account_changed(&id);
+        replaced
     }
 
     /// Gives the live account `account.id` the calendar and contact providers `account` carries,
@@ -168,6 +171,7 @@ impl<P: Provider> App<P> {
     /// (`unanswered`) for a use the live account has working installs nothing, because an outage
     /// says nothing about the servers and a working connection is not traded for none.
     pub async fn replace_uses(&self, account: Account<P>, unanswered: Unanswered) -> UsesReplaced {
+        let account_id = account.id.clone();
         let mut accounts = self.accounts.write().await;
         let Some(at) = accounts
             .iter()
@@ -187,6 +191,7 @@ impl<P: Provider> App<P> {
             ..account
         });
         drop(accounts);
+        self.rules_account_changed(&account_id);
         self.refresh_calendar_accounts().await;
         self.observer.surface_changed(Surface::Settings);
         UsesReplaced::Replaced
@@ -252,6 +257,8 @@ impl<P: Provider> App<P> {
         // …and whether its folder tree was shut, so a re-add opens showing its folders rather
         // than inheriting a collapse nobody remembers making (docs/folder-pane.md).
         self.remove_account_expansion(acct);
+        // …and what its server said of its mail rules.
+        self.forget_rules_account(id);
         self.pending_removals
             .lock()
             .expect("pending-removals mutex poisoned")

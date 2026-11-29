@@ -120,6 +120,7 @@ impl<P: Provider> App<P> {
                     move || observer.surface_changed(Surface::Notices)
                 },
             )),
+            rules: Box::default(),
             ai: Box::new(crate::ai::AiState::new(
                 prefs_path.as_ref().and_then(|path| path.parent()),
                 prefs.clone(),
@@ -159,5 +160,12 @@ impl<P: Provider> App<P> {
             signin_expired_accounts: Mutex::new(BTreeSet::new()),
             observer,
         }
+    }
+}
+
+impl<P> core::fmt::Debug for App<P> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // The engine and providers may hold sensitive handles; show nothing of them.
+        f.debug_struct("App").finish_non_exhaustive()
     }
 }

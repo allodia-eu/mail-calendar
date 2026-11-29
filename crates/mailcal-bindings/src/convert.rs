@@ -53,6 +53,7 @@ impl From<AppSurface> for Surface {
             AppSurface::Allodia => Self::Allodia,
             AppSurface::Signatures => Self::Signatures,
             AppSurface::WritingStyle => Self::WritingStyle,
+            AppSurface::Rules => Self::Rules,
             AppSurface::ReplyDraft => Self::ReplyDraft,
             AppSurface::AiEndpoint => Self::AiEndpoint,
             AppSurface::Reading => Self::Reading,
@@ -206,11 +207,12 @@ impl TryFrom<Intent> for AppIntent {
             | Intent::Allodia { .. }
             | Intent::Preferences { .. }
             | Intent::Signature { .. }
+            | Intent::Rules { .. }
             | Intent::Ai { .. }
             | Intent::Mcp { .. } => {
                 return Err(
-                    "an account page, Allodia, preference, signature, writing assistant or \
-                     assistant access change is the binding's own"
+                    "an account page, Allodia, preference, signature, mail rule, writing \
+                     assistant or assistant access change is the binding's own"
                         .to_owned(),
                 );
             }

@@ -5,7 +5,7 @@
 //! mirroring [`crate::graph`]'s identical split.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, ProviderKey};
+use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -233,6 +233,17 @@ impl Provider for ReconnectingGmailProvider {
             provider.report_message(account, report).await
         })
         .await
+    }
+
+    /// This wrapper: Gmail keeps the out-of-office reply on every account (`mail_settings`).
+    fn vacation(&self) -> Option<&dyn Vacation> {
+        Some(self)
+    }
+
+    /// This wrapper: Gmail keeps filters on every account (`mail_settings`). Whether the grant
+    /// may read them is known only by asking.
+    fn mail_rules(&self) -> Option<&dyn MailRules> {
+        Some(self)
     }
 }
 

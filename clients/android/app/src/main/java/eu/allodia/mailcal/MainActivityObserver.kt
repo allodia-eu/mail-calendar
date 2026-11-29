@@ -72,6 +72,8 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
         // Settings → Writing style moved: its page, the learning flow, or a style's reveal or
         // detail (MainActivityWritingStyle.kt).
         CoreSurface.WRITING_STYLE -> pullWritingStyle(app)
+        // Settings → Rules moved; nothing on this client draws it.
+        CoreSurface.RULES -> Unit
         // The own endpoint's form moved: a change started, waited or ended.
         CoreSurface.AI_ENDPOINT -> pullAiEndpoint(app)
         // Draft a reply moved for some composition: every open composer reads its own again.

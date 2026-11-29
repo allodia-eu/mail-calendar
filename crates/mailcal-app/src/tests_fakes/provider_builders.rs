@@ -87,6 +87,7 @@ impl FakeProvider {
             tree: None,
             edit_gate: None,
             windowed: None,
+            rules: None,
         }
     }
 
@@ -275,6 +276,17 @@ impl FakeProvider {
             .find(|mailbox| mailbox.id.as_str() == key)
             .expect("a listed folder");
         folder.selectable = false;
+        self
+    }
+
+    /// Files the listed folder `key` inside the listed folder `parent`.
+    pub(crate) fn filing_under(mut self, key: &str, parent: &str) -> Self {
+        let folder = self
+            .mailboxes
+            .iter_mut()
+            .find(|mailbox| mailbox.id.as_str() == key)
+            .expect("a listed folder");
+        folder.parent = Some(MailboxId::try_from(parent).unwrap());
         self
     }
 

@@ -22,14 +22,18 @@ use crate::{App, ReaderId, reading_trace::OpenTrace, reference::MessageRef};
 const OPEN_DIAL_WAIT: Duration = Duration::from_secs(8);
 const OPEN_DIAL_POLL: Duration = Duration::from_millis(400);
 
-/// How long an open may run before the reading view is told it is still waiting.
+/// How long work may run before anything says it is being waited for: the reading view's loading
+/// indicator, and the look of a control held while other work runs (`docs/waiting.md` rule 8).
 ///
-/// Under this, the open publishes once (the body) and no loading indicator is ever shown.
-/// A cached body resolves in a few milliseconds, so announcing every open put a spinner on
-/// screen and took it away again within the same eyeblink; moving between messages read as
-/// flickering rather than as fast. 500 ms is long enough that anything shorter reads as
-/// instant, and short enough that a real wait is never silent.
-const READING_PENDING_AFTER: Duration = Duration::from_millis(500);
+/// Work that ends sooner reads as instant, and a waiting look raised and removed within it reads
+/// as flicker: a cached body resolves in a few milliseconds, and a rule's switch is written in
+/// tens of them. Long enough that anything shorter reads as instant, short enough that a real
+/// wait is never silent.
+pub const QUICK_WORK: Duration = Duration::from_millis(500);
+
+/// How long an open may run before the reading view is told it is still waiting. Under this, the
+/// open publishes once (the body) and no loading indicator is ever shown.
+const READING_PENDING_AFTER: Duration = QUICK_WORK;
 
 impl<P: Provider> App<P> {
     /// The body for `message`: one fetch, plus the bounded retry a cold open needs.

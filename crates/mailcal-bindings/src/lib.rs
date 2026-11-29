@@ -152,6 +152,7 @@ mod records_signatures;
 mod records_video_meeting;
 mod reply_draft;
 mod retry;
+mod rules;
 pub mod sync_state;
 mod talk_offer;
 // The meeting-invitation card: its own file, since `records.rs` is at the 500-line limit.
@@ -238,7 +239,7 @@ pub use error::MailcalError;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
-pub use launch::{launch_status_after_ms, stored_account_is_readable};
+pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_readable};
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
 pub use mailto::{MailtoPrefill, parse_mailto_uri};
@@ -318,6 +319,7 @@ pub use rendering::{
 pub use repeat_editor::repeat_change_of;
 pub use reply_draft::*;
 pub use row_menu::{MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection};
+pub use rules::*;
 pub use setup::{
     AccountSetup, ConnectionSecurity, JmapSetup, MailServerKind, RejectedCertificate,
     ServerAddressParts, account_config_toml, jmap_account_config_toml, server_address,
@@ -455,15 +457,6 @@ pub struct MailcalApp {
     /// a build that has not opted into the showcase should behave identically for every address,
     /// and a surprising special case in shipped code is worth more than the field it saves.
     showcase: bool,
-}
-
-impl MailcalApp {
-    /// Recomputes and restarts one account's background sync from the current settings;
-    /// called after an account is added or its sync behaviour changes.
-    fn refresh_background(&self, account_id: &str) {
-        self.runtime
-            .block_on(|| self.background.apply_current(account_id));
-    }
 }
 
 #[cfg(test)]

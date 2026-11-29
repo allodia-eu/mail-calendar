@@ -154,10 +154,15 @@ fn accessor_fn(message: &Message, plural: bool) -> String {
     let params = message
         .placeholders
         .iter()
-        .map(|p| format!("{p}: {}", kotlin_type(param_type(p))))
+        .map(|p| format!("{}: {}", kotlin_name(p), kotlin_type(param_type(p))))
         .collect::<Vec<_>>()
         .join(", ");
-    let args = message.placeholders.join(", ");
+    let args = message
+        .placeholders
+        .iter()
+        .map(|p| kotlin_name(p))
+        .collect::<Vec<_>>()
+        .join(", ");
     // Android resolves a string by resource **id**, not by name, so a plural picks between two
     // ids rather than building a key; the two accessors are otherwise identical.
     let resource = if plural {
@@ -189,6 +194,48 @@ const PLURAL_RULE: &str = r#"
     private fun isOne(ctx: Context, count: Int): Boolean =
         if (ctx.resources.configuration.locales[0].language == "fr") count <= 1 else count == 1
 "#;
+
+/// Kotlin's hard keywords, which a parameter may only be named with backticks.
+const KOTLIN_KEYWORDS: &[&str] = &[
+    "as",
+    "break",
+    "class",
+    "continue",
+    "do",
+    "else",
+    "false",
+    "for",
+    "fun",
+    "if",
+    "in",
+    "interface",
+    "is",
+    "null",
+    "object",
+    "package",
+    "return",
+    "super",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typealias",
+    "typeof",
+    "val",
+    "var",
+    "when",
+    "while",
+];
+
+/// A placeholder as a Kotlin parameter name: backticked where it is a hard keyword, so a catalog
+/// placeholder such as `{when}` still compiles.
+fn kotlin_name(placeholder: &str) -> String {
+    if KOTLIN_KEYWORDS.contains(&placeholder) {
+        format!("`{placeholder}`")
+    } else {
+        placeholder.to_owned()
+    }
+}
 
 fn kotlin_type(t: ParamType) -> &'static str {
     match t {

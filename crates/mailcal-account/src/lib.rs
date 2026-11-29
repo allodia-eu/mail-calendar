@@ -46,6 +46,7 @@ mod imap_credentials;
 mod insecure_cause;
 mod jmap;
 mod log_handle;
+mod managesieve;
 mod microsoft;
 mod nextcloud_login;
 mod oauth_grant;
@@ -127,6 +128,7 @@ pub use jmap::{
     jmap_base_url, load_jmap_str,
 };
 pub use log_handle::account_log_handle;
+pub use managesieve::managesieve_addr;
 pub use microsoft::{MicrosoftConfig, fetch_primary_address, load_microsoft_str};
 pub use nextcloud_login::NextcloudLogin;
 pub use oauth_grant::{OAuthGrant, oauth_token_source};
