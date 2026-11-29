@@ -179,3 +179,21 @@ pub(super) fn put_back(found: &Found) -> Option<()> {
         Some(())
     })
 }
+
+/// Sets dave's reply over JMAP to `text` alone, switched off: a reply read as text, for a transport
+/// whose engine writes no HTML.
+pub(super) fn put_text(http: &str, text: &str) -> Option<()> {
+    block_on(async {
+        let jmap = Jmap::connect(http).await?;
+        let account = &jmap.account;
+        let reply = json!({"isEnabled": false, "fromDate": null, "toDate": null,
+            "subject": null, "textBody": text, "htmlBody": null});
+        let answer = jmap
+            .call(json!([["VacationResponse/set",
+                {"accountId": account, "update": {"singleton": reply}}, "0"]]))
+            .await?;
+        answer["methodResponses"][0][1]["updated"]
+            .get("singleton")
+            .map(|_| ())
+    })
+}
