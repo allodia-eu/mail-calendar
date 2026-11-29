@@ -9,8 +9,8 @@ use mailcal_bindings::{
 };
 
 use super::{
-    Asked, FREE, HELD, RUNNING, asked_for, change, descendants, drawn, form, full_form, line,
-    named, page, send_to, shows,
+    Asked, FREE, HELD, RUNNING, TWENTY_FOUR, asked_for, change, descendants, drawn, form,
+    full_form, line, named, page, send_to, shows,
 };
 use crate::{
     l10n,
@@ -24,6 +24,7 @@ pub(super) fn all() {
     only_the_fields_the_form_holds_are_drawn();
     each_control_sends_its_change();
     a_day_is_picked_or_left_empty_and_a_kept_time_is_said();
+    a_kept_time_follows_the_clock();
     a_read_of_the_same_form_changes_it_in_place_and_sends_nothing();
     the_refusal_and_the_formatting_are_said_where_the_form_says_them();
 }
@@ -201,14 +202,14 @@ fn a_read_of_the_same_form_changes_it_in_place_and_sends_nothing() {
     let asked = Asked::default();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let record = full_form();
-    let mut drawn = form::draw(&body, &record, &send_to(&asked));
+    let mut drawn = form::draw(&body, &record, &send_to(&asked), TWENTY_FOUR);
     let view = drawn.message().view().clone();
 
     let mut typed = record.clone();
     typed.message.text = "Back on the 5th.".to_owned();
     typed.save = FREE;
     typed.discard = Some(FREE);
-    assert!(drawn.follow(&typed), "only what was typed moved");
+    assert!(drawn.follow(&typed, true), "only what was typed moved");
     assert_eq!(drawn.message().text(), "Back on the 5th.");
     assert!(
         named::<gtk::TextView>(&body, "automatic-replies-message").as_ref() == Some(&view),
@@ -219,12 +220,55 @@ fn a_read_of_the_same_form_changes_it_in_place_and_sends_nothing() {
     assert!(save.is_sensitive(), "Save follows in place");
     assert!(named::<gtk::Button>(&body, "automatic-replies-discard").is_some());
 
-    let mut switched = typed.clone();
+    // A window's edge passing while the person types changes one line, in place.
+    let mut sending = typed.clone();
+    sending.sending_now = true;
+    assert!(
+        drawn.follow(&sending, true),
+        "being sent now moves no field"
+    );
+    let switch = named::<adw::SwitchRow>(&body, "automatic-replies-switch").expect("switch");
+    assert_eq!(
+        switch.subtitle().as_deref(),
+        Some(l10n::automatic_replies_sending_now())
+    );
+    assert_eq!(
+        named::<gtk::TextView>(&body, "automatic-replies-message").as_ref(),
+        Some(&view)
+    );
+
+    assert!(
+        !drawn.follow(&sending, false),
+        "another clock draws the days again"
+    );
+    let mut switched = sending.clone();
     switched.enabled = true;
     assert!(
-        !drawn.follow(&switched),
+        !drawn.follow(&switched, true),
         "anything else draws the fields again"
     );
+}
+
+/// The time kept from a reply set elsewhere is said on the person's clock.
+fn a_kept_time_follows_the_clock() {
+    let mut record = full_form();
+    if let Some(last) = record.last_day.as_mut() {
+        last.date = Some("2027-01-04".to_owned());
+        last.time = Some("17:30".to_owned());
+    }
+    for (use_24_hour, said) in [(true, "17:30"), (false, "5:30 PM")] {
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let clock = form::Drawing {
+            use_24_hour,
+            refusal_before: None,
+        };
+        form::draw(&body, &record, &send_to(&Asked::default()), clock);
+        let last = named::<adw::ActionRow>(&body, "automatic-replies-last-day").expect("last");
+        assert_eq!(
+            last.subtitle().as_deref(),
+            Some(l10n::automatic_replies_until_time(said).as_str())
+        );
+    }
 }
 
 fn the_refusal_and_the_formatting_are_said_where_the_form_says_them() {
@@ -250,4 +294,17 @@ fn the_refusal_and_the_formatting_are_said_where_the_form_says_them() {
         line(&body, "automatic-replies-refusal").as_deref(),
         Some(l10n::automatic_replies_refusal_ends_before_start())
     );
+
+    // Said once: a form drawn again over the same refusal does not say it again.
+    let refused = record.form.clone().expect("form");
+    let said = |before| {
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let drawing = form::Drawing {
+            use_24_hour: true,
+            refusal_before: before,
+        };
+        form::draw(&body, &refused, &send_to(&Asked::default()), drawing).said()
+    };
+    assert_eq!(said(None), 1, "a new refusal is announced");
+    assert_eq!(said(refused.refusal), 0, "a standing one is not");
 }

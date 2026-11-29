@@ -4,13 +4,16 @@
 //! cannot hold, and is not drawn. Every control sends one `AutomaticReplyChange` as it is made.
 //!
 //! [`Form`] keeps what a read changes in place: the text in each field, put there only where it
-//! differs from what the field holds, the formatting and refusal lines, and Save and Discard. The
-//! fields are drawn again whole only when anything else moved.
+//! differs from what the field holds, whether the reply is being sent now, the formatting and
+//! refusal lines, and Save and Discard. The fields are drawn again whole only when anything else
+//! moved, and the caret of the field being typed in is kept across it ([`Caret`]).
+
+use std::cell::Cell;
 
 use adw::prelude::*;
 use mailcal_bindings::{
     AutomaticRepliesIntent, AutomaticReplyChange, AutomaticReplyDay, AutomaticReplyForm,
-    ControlState,
+    AutomaticReplyRefusal, ControlState,
 };
 
 use super::{
@@ -25,8 +28,26 @@ use crate::{
     },
 };
 
+/// What the form is drawn with beside its record.
+#[derive(Clone, Copy)]
+pub(super) struct Drawing {
+    /// The clock a time kept from elsewhere is said on.
+    pub(super) use_24_hour: bool,
+    /// The refusal the same account's form said before it was drawn again, so a standing one is
+    /// not announced again.
+    pub(super) refusal_before: Option<AutomaticReplyRefusal>,
+}
+
+/// Where the caret and the selection were in the field being typed in, by character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Caret {
+    Subject { cursor: i32, bound: i32 },
+    Message { cursor: i32, bound: i32 },
+}
+
 /// The form as drawn, and what a read of the same shape changes in place.
 pub(super) struct Form {
+    switch: adw::SwitchRow,
     subject: Option<LiveEntry>,
     message: LiveText,
     formatting: gtk::Label,
@@ -34,10 +55,18 @@ pub(super) struct Form {
     buttons: gtk::Box,
     send: Send,
     drawn: AutomaticReplyForm,
+    use_24_hour: bool,
+    /// How many refusals it has announced.
+    said: Cell<u32>,
 }
 
 /// Draws `form` into `part`.
-pub(super) fn draw(part: &gtk::Box, form: &AutomaticReplyForm, send: &Send) -> Form {
+pub(super) fn draw(
+    part: &gtk::Box,
+    form: &AutomaticReplyForm,
+    send: &Send,
+    drawing: Drawing,
+) -> Form {
     let change = |make: fn(String) -> AutomaticReplyChange| {
         let send = send.clone();
         move |value: String| {
@@ -64,7 +93,7 @@ pub(super) fn draw(part: &gtk::Box, form: &AutomaticReplyForm, send: &Send) -> F
     when.add(&switch);
     for (end, day) in [(End::First, &form.first_day), (End::Last, &form.last_day)] {
         if let Some(day) = day {
-            when.add(&day_row(end, day, send));
+            when.add(&day_row(end, day, send, drawing.use_24_hour));
         }
     }
     part.append(&when);
@@ -141,6 +170,7 @@ pub(super) fn draw(part: &gtk::Box, form: &AutomaticReplyForm, send: &Send) -> F
     buttons.set_halign(gtk::Align::End);
     part.append(&buttons);
     let drawn = Form {
+        switch,
         subject,
         message,
         formatting,
@@ -148,15 +178,17 @@ pub(super) fn draw(part: &gtk::Box, form: &AutomaticReplyForm, send: &Send) -> F
         buttons,
         send: send.clone(),
         drawn: form.clone(),
+        use_24_hour: drawing.use_24_hour,
+        said: Cell::new(0),
     };
-    drawn.lines(form, None);
+    drawn.lines(form, drawing.refusal_before);
     drawn.draw_buttons(form);
     drawn
 }
 
 /// A day of the window: the day, or what no day means at its end, and the time kept from a reply
 /// set elsewhere beside it.
-fn day_row(end: End, day: &AutomaticReplyDay, send: &Send) -> adw::ActionRow {
+fn day_row(end: End, day: &AutomaticReplyDay, send: &Send, use_24_hour: bool) -> adw::ActionRow {
     let (title, none, name) = match end {
         End::First => (
             l10n::automatic_replies_first_day(),
@@ -185,7 +217,7 @@ fn day_row(end: End, day: &AutomaticReplyDay, send: &Send) -> adw::ActionRow {
         },
     );
     if let Some(time) = &day.time {
-        row.set_subtitle(&words::time(end, time));
+        row.set_subtitle(&words::time(end, time, use_24_hour));
     }
     row.set_widget_name(name);
     row
@@ -194,9 +226,13 @@ fn day_row(end: End, day: &AutomaticReplyDay, send: &Send) -> adw::ActionRow {
 impl Form {
     /// Follows a read of the form in place, where only what [`Form`] keeps moved; `false` where
     /// its shape moved and it is to be drawn again whole.
-    pub(super) fn follow(&mut self, form: &AutomaticReplyForm) -> bool {
-        if shape(form) != shape(&self.drawn) {
+    pub(super) fn follow(&mut self, form: &AutomaticReplyForm, use_24_hour: bool) -> bool {
+        if shape(form) != shape(&self.drawn) || use_24_hour != self.use_24_hour {
             return false;
+        }
+        if form.sending_now != self.drawn.sending_now {
+            let sending = form.sending_now.then(l10n::automatic_replies_sending_now);
+            self.switch.set_subtitle(sending.unwrap_or_default());
         }
         if let (Some(field), Some(subject)) = (&self.subject, &form.subject) {
             field.show(&subject.text);
@@ -212,11 +248,7 @@ impl Form {
     }
 
     /// The formatting and refusal lines; a refusal newly said is announced.
-    fn lines(
-        &self,
-        form: &AutomaticReplyForm,
-        before: Option<mailcal_bindings::AutomaticReplyRefusal>,
-    ) {
+    fn lines(&self, form: &AutomaticReplyForm, before: Option<AutomaticReplyRefusal>) {
         let formatting = form.message.formatting.map(words::formatting);
         self.formatting.set_text(formatting.unwrap_or_default());
         self.formatting.set_visible(formatting.is_some());
@@ -224,6 +256,7 @@ impl Form {
         self.refusal.set_text(refusal.unwrap_or_default());
         self.refusal.set_visible(refusal.is_some());
         if let Some(said) = refusal.filter(|_| form.refusal != before) {
+            self.said.set(self.said.get() + 1);
             self.refusal
                 .announce(said, gtk::AccessibleAnnouncementPriority::Medium);
         }
@@ -261,9 +294,66 @@ impl Form {
         self.buttons.append(&save);
     }
 
+    /// The refusal the form says.
+    pub(super) fn refusal(&self) -> Option<AutomaticReplyRefusal> {
+        self.drawn.refusal
+    }
+
+    /// Where the caret is in the field being typed in, if one is.
+    pub(super) fn caret(&self) -> Option<Caret> {
+        let focused = |widget: &gtk::Widget| {
+            widget
+                .root()
+                .and_then(|root| root.focus())
+                .is_some_and(|focus| focus == *widget || focus.is_ancestor(widget))
+        };
+        if let Some(subject) = &self.subject
+            && focused(subject.row().upcast_ref())
+        {
+            let row = subject.row();
+            let cursor = row.position();
+            let bound =
+                row.selection_bounds().map_or(
+                    cursor,
+                    |(start, end)| if start == cursor { end } else { start },
+                );
+            return Some(Caret::Subject { cursor, bound });
+        }
+        let view = self.message.view();
+        if focused(view.upcast_ref()) {
+            let buffer = view.buffer();
+            let cursor = buffer.iter_at_mark(&buffer.get_insert()).offset();
+            let bound = buffer.iter_at_mark(&buffer.selection_bound()).offset();
+            return Some(Caret::Message { cursor, bound });
+        }
+        None
+    }
+
+    /// Puts the caret and the selection back where `caret` says, in the field it names.
+    pub(super) fn restore(&self, caret: Caret) {
+        match caret {
+            Caret::Subject { cursor, bound } => {
+                if let Some(subject) = &self.subject {
+                    subject.row().select_region(bound, cursor);
+                }
+            }
+            Caret::Message { cursor, bound } => {
+                let buffer = self.message.view().buffer();
+                let (insert, selection) =
+                    (buffer.iter_at_offset(cursor), buffer.iter_at_offset(bound));
+                buffer.select_range(&insert, &selection);
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn message(&self) -> &LiveText {
         &self.message
+    }
+
+    #[cfg(test)]
+    pub(super) fn said(&self) -> u32 {
+        self.said.get()
     }
 }
 
@@ -276,6 +366,7 @@ fn shape(form: &AutomaticReplyForm) -> AutomaticReplyForm {
     }
     shape.message.text.clear();
     shape.message.formatting = None;
+    shape.sending_now = false;
     shape.refusal = None;
     shape.save = ControlState {
         enabled: false,

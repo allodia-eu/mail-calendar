@@ -15,18 +15,17 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use mailcal_bindings::{AutomaticRepliesPage, BrowserSignIn, Intent};
+use mailcal_bindings::{AutomaticRepliesPage, BrowserSignIn};
 
 use super::{
     PageContext, SettingsWindow, calendar_follow::Followers, page_box, per_account, redraw,
 };
-use crate::{
-    l10n,
-    ui::{AppInput, account_settings::AccountsInput, controls},
-};
+use crate::{l10n, ui::controls};
 
 #[path = "automatic_replies_form.rs"]
 mod form;
+#[path = "automatic_replies_host.rs"]
+mod host;
 #[path = "automatic_replies_page.rs"]
 mod page;
 #[path = "automatic_replies_words.rs"]
@@ -68,6 +67,22 @@ impl SettingsWindow {
 }
 
 pub(super) fn page(ctx: &PageContext) -> gtk::Box {
+    let host = Rc::new(host::App {
+        app: ctx.app.clone(),
+        sender: ctx.sender.clone(),
+    });
+    let (content, view) = build(host, &ctx.window, ctx.automatic_replies.opened.clone());
+    ctx.automatic_replies.followers.add(move || view.follow());
+    content
+}
+
+/// The page over `host` in `window`; `opened` says whether it was opened since the category was
+/// last shown.
+fn build(
+    host: Rc<dyn host::Host>,
+    window: &gtk::Window,
+    opened: Rc<Cell<bool>>,
+) -> (gtk::Box, Rc<View>) {
     let content = page_box(l10n::settings_category_automatic_replies());
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     let parts = [(); 4].map(|()| gtk::Box::new(gtk::Orientation::Vertical, 18));
@@ -76,9 +91,11 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
     }
     content.append(&body);
     let [picker, outcome, state, form] = parts;
-    let record = ctx.app.automatic_replies_page();
+    let record = host.page();
     let view = Rc::new(View {
-        ctx: ctx.clone(),
+        host,
+        window: window.clone(),
+        opened: opened.clone(),
         body,
         picker,
         outcome,
@@ -86,6 +103,7 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
         form,
         drawn: RefCell::new(None),
         shown_form: RefCell::new(None),
+        caret: Cell::new(None),
         waiting_on: RefCell::new(None),
         said: Cell::new(record.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         owed: RefCell::new(None),
@@ -93,15 +111,14 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
         handlers: RefCell::new(Vec::new()),
     });
     view.draw(record);
-    let shown = ctx.automatic_replies.opened.clone();
-    let closing = ctx.window.connect_close_request(move |_| {
+    let closing = window.connect_close_request(move |_| {
         // Opened afresh next time the window shows it.
-        shown.set(false);
+        opened.set(false);
         glib::Propagation::Proceed
     });
     view.handlers
         .borrow_mut()
-        .push((ctx.window.clone().upcast(), closing));
+        .push((window.clone().upcast(), closing));
     // Once the window holds its pages: the category stack is what says the page is shown.
     let weak = Rc::downgrade(&view);
     glib::idle_add_local_once(move || {
@@ -109,23 +126,26 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
             view.watch_category();
         }
     });
-    let following = Rc::clone(&view);
-    ctx.automatic_replies
-        .followers
-        .add(move || following.follow());
-    content
+    (content, view)
 }
 
+/// What the page and its drawn parts were drawn from: the page, the browser sign-in and the clock.
+type Drawn = (AutomaticRepliesPage, Option<BrowserSignIn>, bool);
+
 struct View {
-    ctx: PageContext,
+    host: Rc<dyn host::Host>,
+    window: gtk::Window,
+    /// The page was opened since the category was last shown.
+    opened: Rc<Cell<bool>>,
     body: gtk::Box,
     picker: gtk::Box,
     outcome: gtk::Box,
     state: gtk::Box,
     form: gtk::Box,
-    /// The page and the browser sign-in each part was drawn from.
-    drawn: RefCell<Option<(AutomaticRepliesPage, Option<BrowserSignIn>)>>,
+    drawn: RefCell<Option<Drawn>>,
     shown_form: RefCell<Option<form::Form>>,
+    /// The caret of the field typed in, while the form is drawn again whole.
+    caret: Cell<Option<form::Caret>>,
     waiting_on: RefCell<Option<glib::WeakRef<gtk::Popover>>>,
     /// The newest outcome said.
     said: Cell<u64>,
@@ -158,22 +178,21 @@ impl View {
     }
 
     fn category_shown(self: &Rc<Self>, shown: bool) {
-        let opened = &self.ctx.automatic_replies.opened;
         if !shown {
-            opened.set(false);
+            self.opened.set(false);
             return;
         }
-        if !opened.replace(true) {
-            self.ctx.app.automatic_replies_page_opened();
+        if !self.opened.replace(true) {
+            self.host.opened();
         }
         self.follow();
     }
 
     fn follow(self: &Rc<Self>) {
-        if !self.ctx.window.is_visible() {
+        if !self.window.is_visible() {
             return;
         }
-        let page = self.ctx.app.automatic_replies_page();
+        let page = self.host.page();
         if let Some(outcome) = page
             .outcome
             .as_ref()
@@ -181,10 +200,11 @@ impl View {
         {
             self.said.set(outcome.serial);
             let said = words::outcome(outcome).join("\n");
-            per_account::say_outcome(self.body.upcast_ref(), &said, outcome.transient);
+            self.host
+                .say(self.body.upcast_ref(), &said, outcome.transient);
         }
-        let browser = self.browser(&page);
-        if self.drawn.borrow().as_ref() == Some(&(page.clone(), browser.clone())) {
+        let drawn = (page.clone(), self.browser(&page), self.host.use_24_hour());
+        if self.drawn.borrow().as_ref() == Some(&drawn) {
             return;
         }
         match redraw::open_popover(self.body.upcast_ref()) {
@@ -196,9 +216,8 @@ impl View {
     /// The browser sign-in the page's remedy started, while it is for the account shown.
     fn browser(&self, page: &AutomaticRepliesPage) -> Option<BrowserSignIn> {
         page.remedy?;
-        self.ctx
-            .app
-            .browser_sign_in()
+        self.host
+            .browser()
             .filter(|browser| Some(&browser.account) == page.selected.as_ref())
     }
 
@@ -223,8 +242,9 @@ impl View {
     /// Draws again each part whose record moved.
     fn draw(self: &Rc<Self>, page: AutomaticRepliesPage) {
         let browser = self.browser(&page);
+        let use_24_hour = self.host.use_24_hour();
         let drawn = self.drawn.borrow().clone();
-        let before = drawn.as_ref().map(|(page, _)| page);
+        let before = drawn.as_ref().map(|(page, ..)| page);
         let runs = page::runs(&page);
         self.remember_focus();
         let actions = self.actions();
@@ -236,7 +256,7 @@ impl View {
             clear(&self.outcome);
             page::outcome(&self.outcome, page.outcome.as_ref());
         }
-        let state_moved = drawn.as_ref().is_none_or(|(before, drawn_browser)| {
+        let state_moved = drawn.as_ref().is_none_or(|(before, drawn_browser, _)| {
             *drawn_browser != browser
                 || (
                     before.state,
@@ -249,65 +269,73 @@ impl View {
             clear(&self.state);
             page::state(&self.state, &page, &actions);
         }
-        self.draw_form(&page, before.and_then(|before| before.selected.as_ref()));
+        let selected_before = before.and_then(|before| before.selected.as_ref());
+        self.draw_form(&page, selected_before, use_24_hour);
         self.put_focus_back(runs);
+        if let Some(caret) = self.caret.take()
+            && let Some(form) = self.shown_form.borrow().as_ref()
+        {
+            form.restore(caret);
+        }
         // Before the frame is drawn, so quick work greys nothing for a frame.
         self.quiet.follow(self.body.upcast_ref(), runs);
-        self.drawn.replace(Some((page, browser)));
+        self.drawn.replace(Some((page, browser, use_24_hour)));
     }
 
-    /// The form, in place where the same account's form only moved in what was typed.
-    fn draw_form(&self, page: &AutomaticRepliesPage, selected_before: Option<&String>) {
+    /// The form, in place where the same account's form only moved in what was typed; drawn
+    /// again whole, it keeps the caret of the field typed in and does not say a standing refusal
+    /// again.
+    fn draw_form(
+        &self,
+        page: &AutomaticRepliesPage,
+        selected_before: Option<&String>,
+        use_24_hour: bool,
+    ) {
         let mut shown = self.shown_form.borrow_mut();
         let Some(record) = &page.form else {
             clear(&self.form);
             *shown = None;
             return;
         };
-        let same_account = selected_before == page.selected.as_ref();
-        if same_account && shown.as_mut().is_some_and(|form| form.follow(record)) {
+        let same = shown
+            .as_ref()
+            .filter(|_| selected_before == page.selected.as_ref());
+        let refusal_before = same.and_then(form::Form::refusal);
+        self.caret.set(same.and_then(form::Form::caret));
+        if same.is_some()
+            && shown
+                .as_mut()
+                .is_some_and(|form| form.follow(record, use_24_hour))
+        {
+            self.caret.set(None);
             return;
         }
         clear(&self.form);
-        let send = self.send();
-        *shown = Some(form::draw(&self.form, record, &send));
+        let drawing = form::Drawing {
+            use_24_hour,
+            refusal_before,
+        };
+        *shown = Some(form::draw(&self.form, record, &self.send(), drawing));
     }
 
     fn send(&self) -> page::Send {
-        let app = self.ctx.app.clone();
-        Rc::new(move |intent| app.dispatch(Intent::AutomaticReplies { intent }))
+        let host = Rc::clone(&self.host);
+        Rc::new(move |intent| host.send(intent))
     }
 
     fn actions(&self) -> page::Actions {
-        let sender = self.ctx.sender.clone();
-        let (app, input) = (self.ctx.app.clone(), self.ctx.sender.clone());
+        let (signing, waiting) = (Rc::clone(&self.host), Rc::clone(&self.host));
         page::Actions {
             send: self.send(),
-            sign_in: Rc::new(move |account| {
-                sender.emit(AppInput::Accounts(AccountsInput::SignIn {
-                    account,
-                    adding: Vec::new(),
-                }));
-            }),
-            waiting: Rc::new(move || {
-                let page = app.automatic_replies_page();
-                let browser = app
-                    .browser_sign_in()
-                    .filter(|browser| Some(&browser.account) == page.selected.as_ref())?;
-                let name = page
-                    .accounts
-                    .iter()
-                    .find(|account| account.account_id == browser.account)
-                    .map_or_else(String::new, |account| account.email.clone());
-                super::sign_in_section::waiting_row(&browser, &name, &input)
-            }),
+            sign_in: Rc::new(move |account| signing.sign_in(account)),
+            waiting: Rc::new(move || waiting.waiting()),
         }
     }
 
     /// Notes the named control holding the focus before a part is drawn again. While the focus is
     /// owed, the focus nowhere or outside the page is not the person's choice and changes nothing.
     fn remember_focus(&self) {
-        let now = GtkWindowExt::focus(&self.ctx.window);
+        let now = GtkWindowExt::focus(&self.window);
         let under = now.filter(|focus| focus.is_ancestor(&self.body));
         if under.is_none() && self.owed.borrow().is_some() {
             return;
@@ -325,7 +353,7 @@ impl View {
         };
         let root = self.body.upcast_ref::<gtk::Widget>();
         let target = named(root, &name).filter(gtk::Widget::is_sensitive);
-        let now = GtkWindowExt::focus(&self.ctx.window);
+        let now = GtkWindowExt::focus(&self.window);
         let target = match target {
             Some(found) => found,
             None if runs => return,

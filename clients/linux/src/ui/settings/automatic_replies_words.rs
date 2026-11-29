@@ -90,11 +90,23 @@ pub(super) fn day(end: End, date: Option<&str>) -> String {
     }
 }
 
-/// The time an end kept from a reply set elsewhere: "from 09:00", "until 17:30".
-pub(super) fn time(end: End, time: &str) -> String {
+/// The time an end kept from a reply set elsewhere, on the person's clock: "from 09:00", "until
+/// 5:30 PM". The core sends it as `HH:MM`; one it does not is said as it came.
+pub(super) fn time(end: End, time: &str, use_24_hour: bool) -> String {
+    let minutes = time
+        .split_once(':')
+        .and_then(|(hours, minutes)| {
+            Some((hours.parse::<u32>().ok()?, minutes.parse::<u32>().ok()?))
+        })
+        .filter(|(hours, minutes)| *hours < 24 && *minutes < 60)
+        .map(|(hours, minutes)| hours * 60 + minutes);
+    let said = minutes.map_or_else(
+        || time.to_owned(),
+        |minutes| crate::ui::calendar::date::full_clock(minutes, use_24_hour),
+    );
     match end {
-        End::First => l10n::automatic_replies_from_time(time),
-        End::Last => l10n::automatic_replies_until_time(time),
+        End::First => l10n::automatic_replies_from_time(&said),
+        End::Last => l10n::automatic_replies_until_time(&said),
     }
 }
 

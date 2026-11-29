@@ -34,10 +34,13 @@ pub(crate) fn all() {
     a_permission_only_a_sign_in_gives_offers_sign_in_again();
     the_last_outcome_is_said_on_the_page();
     form_tests::all();
+    view_tests::all();
 }
 
 #[path = "automatic_replies_form_tests.rs"]
 mod form_tests;
+#[path = "automatic_replies_view_tests.rs"]
+mod view_tests;
 
 const FREE: ControlState = ControlState {
     enabled: true,
@@ -50,6 +53,11 @@ const HELD: ControlState = ControlState {
 const RUNNING: ControlState = ControlState {
     enabled: false,
     running: true,
+};
+/// A form drawn on a 24-hour clock, with no refusal said before it.
+const TWENTY_FOUR: form::Drawing = form::Drawing {
+    use_24_hour: true,
+    refusal_before: None,
 };
 
 /// What the page's controls asked for, in order.
@@ -155,7 +163,7 @@ fn drawn_with(record: &AutomaticRepliesPage, waiting: Option<&'static str>) -> (
     page::outcome(&body, record.outcome.as_ref());
     page::state(&body, record, &actions);
     if let Some(record) = &record.form {
-        form::draw(&body, record, &actions.send);
+        form::draw(&body, record, &actions.send, TWENTY_FOUR);
     }
     every_row_belongs_to_a_list(body.upcast_ref());
     (body, asked)
@@ -257,7 +265,7 @@ fn each_state_of_the_selected_account_is_drawn() {
         let (body, _) = drawn(&page(state));
         assert!(shows(&body, said));
         assert!(
-            named::<gtk::Button>(&body, "automatic-replies-switch").is_none(),
+            named::<gtk::Widget>(&body, "automatic-replies-switch").is_none(),
             "nothing is offered"
         );
     }
@@ -334,6 +342,21 @@ fn the_last_outcome_is_said_on_the_page() {
         None,
         "a confirmation is a toast, never a line on the page"
     );
+    // The toast, in the window's overlay; an outcome that stays is said to assistive technology
+    // beside its line instead.
+    for transient in [true, false] {
+        let (overlay, body) = (
+            adw::ToastOverlay::new(),
+            gtk::Box::new(gtk::Orientation::Vertical, 0),
+        );
+        overlay.set_child(Some(&body));
+        let words = l10n::automatic_replies_outcome_saved();
+        crate::ui::settings::per_account::say_outcome(body.upcast_ref(), words, transient);
+        let toasted = rendered_labels(overlay.upcast_ref())
+            .iter()
+            .any(|label| label == words);
+        assert_eq!(toasted, transient, "a toast only for a confirmation");
+    }
 
     let rules = outcome(
         TurnOff,
