@@ -13,7 +13,7 @@ pub(super) use unsent::{form_unsent, holds_unsent, unsent};
 pub(super) use super::confirm::confirm;
 
 #[path = "controls_form.rs"]
-mod form;
+pub(super) mod form;
 #[path = "controls_quiet.rs"]
 mod quiet;
 #[path = "controls_unsent.rs"]

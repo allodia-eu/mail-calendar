@@ -41,12 +41,12 @@ pub(in crate::ui) fn day_row(
     row.set_sensitive(control.enabled);
     let picked = std::rc::Rc::new(picked);
     let (drawn, shut, pick) = (day.map(str::to_owned), popover.clone(), picked.clone());
-    calendar.connect_day_selected(move |calendar| {
+    picks_on_act(&calendar, move |calendar| {
+        shut.popdown();
         let chosen = calendar.date().format("%Y-%m-%d").map(String::from);
         if let Ok(chosen) = chosen
             && drawn.as_deref() != Some(chosen.as_str())
         {
-            shut.popdown();
             pick(Some(chosen));
         }
     });
@@ -63,6 +63,60 @@ pub(in crate::ui) fn day_row(
     row.add_suffix(&button);
     row.set_activatable_widget(Some(&button));
     row
+}
+
+/// Tells `chosen` the day `calendar` holds each time the person picks one: a press on a day, or
+/// Return or Space on it. Not on the calendar's `day-selected`, which it emits only when the date
+/// moves: the day it already holds (today, where no day is set) picks nothing by it, and a month's
+/// arrow moves the date without a day being picked. Read in an idle, once the calendar has taken
+/// the press itself.
+fn picks_on_act(calendar: &gtk::Calendar, chosen: impl Fn(&gtk::Calendar) + 'static) {
+    let chosen = std::rc::Rc::new(chosen);
+    let soon = move |calendar: &gtk::Calendar| {
+        let (weak, chosen) = (calendar.downgrade(), chosen.clone());
+        glib::idle_add_local_once(move || {
+            if let Some(calendar) = weak.upgrade() {
+                chosen(&calendar);
+            }
+        });
+    };
+    let soon = std::rc::Rc::new(soon);
+    let click = gtk::GestureClick::new();
+    click.set_name(Some(PICKED));
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let pressed = soon.clone();
+    click.connect_pressed(move |gesture, _, x, y| {
+        let Some(calendar) = gesture.widget().and_downcast::<gtk::Calendar>() else {
+            return;
+        };
+        let on_day = calendar
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .into_iter()
+            .flat_map(|widget| std::iter::successors(Some(widget), gtk::Widget::parent))
+            .take_while(|widget| widget != calendar.upcast_ref::<gtk::Widget>())
+            .any(|widget| widget.has_css_class("day-number"));
+        if on_day {
+            pressed(&calendar);
+        }
+    });
+    calendar.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_name(Some(PICKED));
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(move |controller, key, _, _| {
+        let picks = matches!(
+            key,
+            gtk::gdk::Key::Return
+                | gtk::gdk::Key::KP_Enter
+                | gtk::gdk::Key::space
+                | gtk::gdk::Key::KP_Space
+        );
+        if picks && let Some(calendar) = controller.widget().and_downcast::<gtk::Calendar>() {
+            soon(&calendar);
+        }
+        glib::Propagation::Proceed
+    });
+    calendar.add_controller(keys);
 }
 
 /// A `YYYY-MM-DD` day as the calendar takes it.
@@ -193,3 +247,10 @@ impl LiveText {
         }
     }
 }
+
+/// What names the picker's own controllers on a calendar.
+const PICKED: &str = "day-picked";
+
+#[cfg(test)]
+#[path = "controls_form_tests.rs"]
+pub(crate) mod tests;

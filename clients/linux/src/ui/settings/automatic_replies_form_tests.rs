@@ -14,7 +14,10 @@ use super::{
 };
 use crate::{
     l10n,
-    ui::{controls::tests::spins, mailbox::tests::rendered_labels},
+    ui::{
+        controls::{form::tests as day_picker, tests::spins},
+        mailbox::tests::rendered_labels,
+    },
 };
 
 pub(super) fn all() {
@@ -170,20 +173,13 @@ fn a_day_is_picked_or_left_empty_and_a_kept_time_is_said() {
         "nothing to clear where no day is set"
     );
 
-    let calendar = descendants::<gtk::Calendar>(first.upcast_ref())
-        .pop()
-        .expect("the calendar");
-    let same = gtk::glib::DateTime::from_utc(2026, 12, 21, 0, 0, 0.0).expect("a day");
-    calendar.set_date(&same);
+    let (window, calendar) = day_picker::open_in(body.upcast_ref(), &first);
+    day_picker::press_day(&calendar, 21);
     assert!(
         asked.borrow().is_empty(),
         "the day shown sent back changes nothing"
     );
-    let other = gtk::glib::DateTime::from_utc(2026, 12, 23, 0, 0, 0.0).expect("a day");
-    calendar.set_date(&other);
-    if asked.borrow().is_empty() {
-        calendar.emit_by_name::<()>("day-selected", &[]);
-    }
+    day_picker::press_day(&calendar, 23);
     let clear = descendants::<gtk::Button>(first.upcast_ref())
         .into_iter()
         .find(|button| button.label().as_deref() == Some(l10n::automatic_replies_no_first_day()))
@@ -198,6 +194,7 @@ fn a_day_is_picked_or_left_empty_and_a_kept_time_is_said() {
             change(AutomaticReplyChange::SetFirstDay { date: None }),
         ]
     );
+    window.close();
 }
 
 fn a_read_of_the_same_form_changes_it_in_place_and_sends_nothing() {
