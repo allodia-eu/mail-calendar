@@ -13,6 +13,9 @@ use mailcal_viewmodel::AccountRow;
 
 use crate::{App, Surface, form_factor::FormFactor, scope::Scope};
 
+#[path = "account_gc.rs"]
+mod gc;
+
 /// How much history a newly added account syncs.
 ///
 /// Deeper on a desktop than on a phone: a first sync is the longest wait the app asks for and
