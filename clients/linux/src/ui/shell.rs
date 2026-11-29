@@ -411,7 +411,7 @@ impl AppWidgets {
         if let Some(bar) = &model.sync_bar {
             self.sync_caption.set_text(&bar.caption);
             self.sync_indeterminate.set(bar.fraction.is_none());
-            self.sync_progress.set_fraction(bar.fraction.unwrap_or(0.0));
+            sync_line::show_fraction(&self.sync_progress, bar.fraction);
             self.sync_bar_row.set_visible(true);
             self.sync_status.set_visible(false);
         } else {

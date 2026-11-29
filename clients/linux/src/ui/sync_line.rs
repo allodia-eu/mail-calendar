@@ -155,6 +155,17 @@ fn sync_count(value: u64) -> String {
     grouped
 }
 
+/// Sets the bar's fraction when the download has a total, and leaves a pulsing bar alone.
+///
+/// GTK's `set_fraction` takes a bar out of its pulse, and the next `pulse` starts the block again
+/// from the left. The strip is drawn again whenever the count in its caption moves, so a
+/// placeholder fraction written on every draw restarted the pulse each time a batch landed.
+pub(crate) fn show_fraction(bar: &gtk::ProgressBar, fraction: Option<f64>) {
+    if let Some(fraction) = fraction {
+        bar.set_fraction(fraction);
+    }
+}
+
 /// Puts `status` on the strip's caption label, or hides the label when there is nothing to say.
 ///
 /// The paused notice's caption is a short label standing in for a sentence, so the sentence goes
@@ -168,6 +179,36 @@ pub(crate) fn render_status(label: &gtk::Label, status: Option<&SyncStatus>) {
     label.set_tooltip_text(detail);
     label.update_property(&[AccessibleProperty::Label(detail.unwrap_or(text))]);
     label.set_visible(status.is_some());
+}
+
+/// Widget tests, run from the crate's one GTK test (`mailbox_tests`).
+#[cfg(test)]
+pub(crate) mod widget_tests {
+    use gtk::prelude::*;
+
+    /// Whether the bar is pulsing: GTK marks its moving block with the `pulse` class.
+    fn pulsing(bar: &gtk::ProgressBar) -> bool {
+        fn any(widget: &gtk::Widget) -> bool {
+            widget.has_css_class("pulse")
+                || std::iter::successors(widget.first_child(), gtk::Widget::next_sibling)
+                    .any(|child| any(&child))
+        }
+        any(bar.upcast_ref())
+    }
+
+    pub(crate) fn a_pulsing_bar_keeps_its_pulse_while_its_count_moves() {
+        let bar = gtk::ProgressBar::new();
+        bar.pulse();
+        assert!(pulsing(&bar), "a pulse puts the bar in its pulse");
+        super::show_fraction(&bar, None);
+        assert!(
+            pulsing(&bar),
+            "drawing the strip again without a total must not stop the pulse"
+        );
+        super::show_fraction(&bar, Some(0.25));
+        assert!(!pulsing(&bar), "a total ends the pulse");
+        assert!((bar.fraction() - 0.25).abs() < f64::EPSILON);
+    }
 }
 
 #[cfg(test)]

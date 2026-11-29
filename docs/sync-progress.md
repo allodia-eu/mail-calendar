@@ -139,6 +139,12 @@ Copy for all three comes from the shared catalog (`sync_downloading*`, `sync_hin
 element's accessibility name, including the three that show it inline, so a screen reader never
 hears the short label alone.
 
+**An indeterminate bar keeps moving while its count does.** Linux is the one client that drives
+its pulse by hand, from a timer. GTK's `set_fraction` takes a bar out of its pulse, and the next
+pulse starts the block again from the left, so the strip writes a fraction only once there is a
+total (`sync_line::show_fraction`). Written on every draw, it restarted the pulse each time the
+caption's count moved.
+
 ## Proving it
 
 Both surfaces are up for a fraction of a second against any local fixture, too short for a UI
