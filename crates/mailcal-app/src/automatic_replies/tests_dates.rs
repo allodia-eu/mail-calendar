@@ -203,3 +203,42 @@ async fn a_day_that_is_not_one_changes_nothing() {
 
     assert!(!form(&app.automatic_replies_page()).changed);
 }
+
+#[tokio::test]
+async fn a_day_that_starts_at_one_where_the_clock_changes_at_midnight_shows_no_time() {
+    // Chile's summer time starts at midnight on Sunday the 6th of September 2026: that day starts
+    // at one o'clock.
+    let held = FakeVacation::new(VacationResponse::default(), jmap_vacation());
+    let (app, _) = fixture(&held);
+    app.set_timezone("America/Santiago".to_owned()).await;
+    act(&app, I::Opened).await;
+
+    change(&app, C::SetEnabled { enabled: true }).await;
+    change(
+        &app,
+        C::SetMessage {
+            text: "Away.".to_owned(),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetFirstDay {
+            date: Some("2026-09-06".to_owned()),
+        },
+    )
+    .await;
+    change(
+        &app,
+        C::SetLastDay {
+            date: Some("2026-09-06".to_owned()),
+        },
+    )
+    .await;
+    act(&app, I::Save).await;
+
+    assert_eq!(held.held().reply.window.start, Some(at(2026, 9, 6, 4, 0)));
+    let page = app.automatic_replies_page();
+    assert_eq!(form(&page).first_day.date.as_deref(), Some("2026-09-06"));
+    assert_eq!(form(&page).first_day.time, None, "a whole day");
+}

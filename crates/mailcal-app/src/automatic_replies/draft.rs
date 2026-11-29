@@ -74,14 +74,27 @@ impl Draft {
             Bound::Day(Some(day)) => Some(dates::end_of(day, zone)?),
         };
         if let Typed::Text(subject) = &self.subject {
-            reply.reply.subject = (!subject.trim().is_empty()).then(|| subject.clone());
+            let subject = one_line_break(subject);
+            reply.reply.subject = (!subject.trim().is_empty()).then_some(subject);
         }
-        if let Typed::Text(text) = &self.message {
-            reply.reply.text = (!text.is_empty()).then(|| text.clone());
+        if let Some(text) = self.edited_message() {
+            reply.reply.text = (!text.is_empty()).then_some(text);
             reply.reply.html = None;
         }
         reply.audience = self.audience;
         Some(reply)
+    }
+
+    /// Moves the form onto `read`, keeping what was typed: the switch and the audience follow the
+    /// read where they were left as they were.
+    pub(super) fn rebase(&mut self, read: Box<Read>) {
+        if self.enabled == self.base.reply.enabled {
+            self.enabled = read.reply.enabled;
+        }
+        if self.audience == self.base.reply.audience {
+            self.audience = read.reply.audience;
+        }
+        self.base = read;
     }
 
     /// Whether any field was changed since the reply was read, whatever it now comes to.
@@ -90,7 +103,7 @@ impl Draft {
             || self.first != Bound::AsRead
             || self.last != Bound::AsRead
             || self.subject != Typed::AsRead
-            || self.message != Typed::AsRead
+            || self.edited_message().is_some()
             || self.audience != self.base.reply.audience
     }
 
@@ -122,11 +135,10 @@ impl Draft {
             AutomaticReplyChange::SetSubject { subject } => {
                 self.subject = Typed::Text(subject);
             }
-            AutomaticReplyChange::SetMessage { text } => {
-                if text != self.shown_message() {
-                    self.message = Typed::Text(text);
-                }
-            }
+            // Kept as the field sent it, so the field sees its own text back. Whether it changes
+            // the reply is decided from the text as it stands (`edited_message`), so a paste that
+            // empties the field on its way back to the same text changes nothing.
+            AutomaticReplyChange::SetMessage { text } => self.message = Typed::Text(text),
             AutomaticReplyChange::SetAudience { audience } => {
                 let audience = audience_of(audience);
                 if self.base.vocabulary.audiences().contains(&audience) {
@@ -134,6 +146,17 @@ impl Draft {
                 }
             }
         }
+    }
+
+    /// The text Save writes in place of the reply as read: the text as it stands, with one kind of
+    /// line break, where it differs from the text shown for the reply as read; `None` where it
+    /// does not, so a reply held as HTML keeps it.
+    pub(super) fn edited_message(&self) -> Option<String> {
+        let Typed::Text(text) = &self.message else {
+            return None;
+        };
+        let text = one_line_break(text);
+        (text != one_line_break(&shown_text(&self.base.reply.reply))).then_some(text)
     }
 
     /// The text the form shows.
@@ -151,6 +174,12 @@ impl Draft {
             Typed::Text(text) => text.clone(),
         }
     }
+}
+
+/// `text` with every line break as `\n`: a text field on Windows gives `\r`, and a pasted one may
+/// give `\r\n`.
+fn one_line_break(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// Sets `bound` to the day `date` names, unless it names the day already shown for it.

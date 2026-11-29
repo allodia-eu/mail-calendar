@@ -1647,7 +1647,7 @@
 	"automatic_replies_from_time": "ab {time}",
 	"automatic_replies_until_time": "bis {time}",
 	"automatic_replies_subject": "Betreff",
-	"automatic_replies_subject_hint": "Leer gelassen wählt der Server einen.",
+	"automatic_replies_subject_hint": "Leer gelassen, wählt der Server einen.",
 	"automatic_replies_message": "Nachricht",
 	"automatic_replies_formatting_kept": "Diese Antwort hat eine Formatierung, hier als reiner Text angezeigt. Sie bleibt erhalten, solange Sie den Text nicht ändern; ein geänderter Text wird als reiner Text gesendet.",
 	"automatic_replies_formatting_plain": "Diese Antwort wird als reiner Text gesendet, ohne ihre Formatierung.",

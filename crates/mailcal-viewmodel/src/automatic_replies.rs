@@ -206,6 +206,9 @@ pub enum ReplyResult {
 pub struct ReplyOutcome {
     /// Grows with each change, so a client acts on each outcome once.
     pub serial: u64,
+    /// The account whose reply it was: the page says it only while that account is shown, or
+    /// once it is gone.
+    pub account_id: String,
     /// Which change.
     pub change: ReplyChangeKind,
     /// What it came to.
@@ -266,4 +269,7 @@ pub struct ReplySending {
     pub fingerprint: String,
     /// Whether its Turn off is being written or waits to be.
     pub turning_off: bool,
+    /// Whether the last Turn off on this reply left it being sent: the notice says the remedy
+    /// failed until the reply changes or Turn off is asked again.
+    pub turn_off_failed: bool,
 }

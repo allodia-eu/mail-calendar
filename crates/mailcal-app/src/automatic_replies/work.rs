@@ -18,26 +18,44 @@ impl<P: Provider> App<P> {
         // One loop drains the jobs: it owns them from its first job until it finds none left,
         // decided under the lock, so a second start while one runs leaves that one alone.
         let mut owner = false;
+        // The Turn off that just ended, whose notice stops running once the next job is taken up.
+        let mut turned_off = None;
         loop {
+            let ended = turned_off.take();
             let job = {
                 let mut state = self.replies_state();
                 if !owner && state.running.is_some() {
                     return;
                 }
-                let Some(job) = state.jobs.pop_front() else {
-                    state.running = None;
+                if let Some(account) = &ended {
+                    state.settle_turn_off(account);
+                }
+                let next = state.jobs.pop_front();
+                state.running.clone_from(&next);
+                if next.is_none() {
                     state.draining = false;
-                    break;
-                };
-                owner = true;
-                state.running = Some(job.clone());
-                job
+                }
+                if next == Some(Job::ReadAll) {
+                    state.read_all_started = (state.clock.0)();
+                }
+                next
             };
+            if ended.is_some() {
+                // Whatever the Turn off came to, its notice runs no longer.
+                self.observer.surface_changed(Surface::Notices);
+            }
+            let Some(job) = job else {
+                break;
+            };
+            owner = true;
             self.observer.surface_changed(Surface::AutomaticReplies);
             match job {
                 Job::ReadAll => self.read_every_reply().await,
                 Job::Read(account) => self.read_reply(&account).await,
-                Job::Write { account, change } => self.write_reply(&account, change).await,
+                Job::Write { account, change } => {
+                    self.write_reply(&account, change).await;
+                    turned_off = (change == super::Change::TurnOff).then_some(account);
+                }
             }
         }
         self.observer.surface_changed(Surface::AutomaticReplies);
@@ -68,6 +86,7 @@ impl<P: Provider> App<P> {
         let reading = self.reading_of(account).await;
         // An account removed, or no longer used for mail, while it was read is forgotten.
         if !self.uses_mail(account) {
+            self.leave_automatic_replies_account(account);
             return;
         }
         let senders = self.accounts.senders();
@@ -137,6 +156,20 @@ pub(super) fn failure(err: &ProviderError) -> ReplyFailure {
 }
 
 impl super::RepliesState {
+    /// After a Turn off of `account`'s reply ended: a reply still on is marked, by its
+    /// fingerprint, as one Turn off did not switch off.
+    fn settle_turn_off(&mut self, account: &AccountId) {
+        match self.readings.get(account).and_then(Reading::known) {
+            Some(read) if read.reply.enabled => {
+                let fingerprint = super::notice::fingerprint(&read.reply);
+                self.turn_off_failed.insert(account.clone(), fingerprint);
+            }
+            _ => {
+                self.turn_off_failed.remove(account);
+            }
+        }
+    }
+
     /// Keeps what reading `account` came to: a read numbered, a failure keeping the reply last
     /// read for the notice, and a reply seen switched off forgetting its notice's dismissal.
     fn keep(&mut self, account: AccountId, reading: Reading) {

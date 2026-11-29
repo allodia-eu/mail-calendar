@@ -78,6 +78,7 @@ pub(super) fn page(
         remedy,
         outcome: view.outcome.map(|outcome| AutomaticRepliesOutcome {
             serial: outcome.serial,
+            account_id: outcome.account_id,
             change: outcome.change.into(),
             result: outcome.result.into(),
             transient: outcome.transient,

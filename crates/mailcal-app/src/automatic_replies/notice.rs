@@ -3,7 +3,9 @@
 //! sending now, which the person dismissed, and the timer that decides again at the next moment
 //! a reply starts or stops being sent, so nothing polls.
 
-use engine_api::{AccountId, AutoReply, Provider, UtcDateTime, VacationResponse};
+use std::time::Duration;
+
+use engine_api::{AccountId, AutoReply, Provider, ReplyAudience, UtcDateTime, VacationResponse};
 use mailcal_viewmodel::automatic_replies::ReplySending;
 
 use super::{RepliesState, Timer, dates};
@@ -25,8 +27,7 @@ pub(super) fn fingerprint(reply: &VacationResponse) -> String {
     let at = |at: Option<UtcDateTime>| at.map(UtcDateTime::to_sortable_string);
     feed(at(reply.window.start).as_deref());
     feed(at(reply.window.end).as_deref());
-    let audience = format!("{:?}", reply.audience);
-    feed(Some(&audience));
+    feed(Some(audience_word(reply.audience)));
     let words = |feed: &mut dyn FnMut(Option<&str>), part: &AutoReply| {
         feed(part.subject.as_deref());
         feed(part.text.as_deref());
@@ -39,6 +40,22 @@ pub(super) fn fingerprint(reply: &VacationResponse) -> String {
     drop(feed);
     format!("{hash:016x}")
 }
+
+/// A word of this app's own for `audience`, so a fingerprint stays the same whatever the engine
+/// calls it.
+fn audience_word(audience: ReplyAudience) -> &'static str {
+    match audience {
+        ReplyAudience::Contacts => "contacts",
+        ReplyAudience::Organization => "organisation",
+        ReplyAudience::OrganizationAndContacts => "organisation and contacts",
+        ReplyAudience::ContactsInOrganization => "contacts in organisation",
+        _ => "everyone",
+    }
+}
+
+/// How far the wall clock may run ahead of what a timer counted before the device is taken to
+/// have slept, and the timer asked for again.
+const SLEPT: Duration = Duration::from_mins(1);
 
 impl RepliesState {
     /// The next moment after `now` a reply that is on starts or stops being sent.
@@ -92,8 +109,9 @@ impl<P: Provider> App<P> {
                 }
                 Some(ReplySending {
                     account_id: account.as_str().to_owned(),
-                    fingerprint,
                     turning_off: state.writing(account) == Some(super::Change::TurnOff),
+                    turn_off_failed: state.turn_off_failed.get(account) == Some(&fingerprint),
+                    fingerprint,
                 })
             })
             .collect()
@@ -122,28 +140,51 @@ impl<P: Provider> App<P> {
     /// The timer asked for under `generation` has run out: the notice and the page are decided
     /// again, and the next timer asked for. A timer asked for before the last one does nothing.
     pub fn automatic_replies_timer_fired(&self, generation: u64) {
-        if self.replies_state().timer_generation != generation {
-            return;
+        {
+            let mut state = self.replies_state();
+            if state.timer_generation != generation {
+                return;
+            }
+            state.scheduled = None;
         }
         self.observer.surface_changed(Surface::Notices);
         self.observer.surface_changed(Surface::AutomaticReplies);
         self.schedule_reply_edge();
     }
 
-    /// Asks for a timer to the next moment a reply starts or stops being sent; a timer asked for
-    /// before it does nothing when it runs out.
+    /// Asks for a timer to the next moment a reply starts or stops being sent, unless one waits
+    /// for that moment already and the device has not slept since it was asked for, which a timer
+    /// does not count. A timer asked for before the last one does nothing when it runs out.
     pub(super) fn schedule_reply_edge(&self) {
         let asked = {
             let mut state = self.replies_state();
+            let Some(now) = (state.clock.0)() else {
+                return;
+            };
+            let edge = state.next_edge(now);
+            let waits = state.scheduled.zip(edge).is_some_and(|(scheduled, edge)| {
+                let slept = dates::until(scheduled.asked, now)
+                    .is_some_and(|wall| wall > scheduled.counted.elapsed() + SLEPT);
+                scheduled.edge == edge && !slept
+            });
+            if waits {
+                return;
+            }
             state.timer_generation += 1;
-            let generation = state.timer_generation;
-            let now = (state.clock.0)();
-            let after = now.and_then(|now| dates::until(now, state.next_edge(now)?));
+            state.scheduled = None;
+            let Some((edge, after)) = edge.and_then(|edge| Some((edge, dates::until(now, edge)?)))
+            else {
+                return;
+            };
+            state.scheduled = Some(super::Scheduled {
+                edge,
+                asked: now,
+                counted: std::time::Instant::now(),
+            });
             state
                 .timer
                 .clone()
-                .zip(after)
-                .map(|(timer, after)| (timer, after, generation))
+                .map(|timer| (timer, after, state.timer_generation))
         };
         if let Some((Timer(timer), after, generation)) = asked {
             timer(after, generation);

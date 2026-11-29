@@ -1,7 +1,7 @@
 //! Settings → Automatic replies as the page draws it, read from memory, so a UI thread may ask
 //! (`docs/waiting.md` rule 4).
 
-use engine_api::{Provider, TimeZoneId, WindowSupport};
+use engine_api::{AccountId, Provider, TimeZoneId, WindowSupport};
 use mailcal_viewmodel::automatic_replies::{
     AutomaticRepliesView, ReplyAccountRow, ReplyDates, ReplyDayView, ReplyFormView,
     ReplyFormatting, ReplyListState, ReplyOffer, ReplyWork,
@@ -9,7 +9,7 @@ use mailcal_viewmodel::automatic_replies::{
 
 use super::{
     Reading, RepliesState, dates,
-    draft::{self, Bound, Draft, Typed},
+    draft::{self, Bound, Draft},
 };
 use crate::App;
 
@@ -64,7 +64,13 @@ impl<P: Provider> App<P> {
             fields_held: state.fields_held(),
             held: state.held(),
             picker_held: state.picker_held(&zone),
-            outcome: state.outcome.clone(),
+            // Said on its own account's page, or on any once that account is gone.
+            outcome: state.outcome.clone().filter(|outcome| {
+                Some(outcome.account_id.as_str()) == selected.as_ref().map(AccountId::as_str)
+                    || !senders
+                        .iter()
+                        .any(|(id, _)| id.as_str() == outcome.account_id)
+            }),
         }
     }
 }
@@ -107,7 +113,14 @@ fn form(state: &RepliesState, draft: &Draft, zone: &TimeZoneId) -> ReplyFormView
     let now = (state.clock.0)();
     ReplyFormView {
         enabled: draft.enabled,
-        sending_now: now.is_some_and(|now| read.replies_at(now)),
+        // As the notice says it: by the latest read, which a form holding a change may be behind.
+        sending_now: now.is_some_and(|now| {
+            state
+                .readings
+                .get(&draft.account)
+                .and_then(Reading::known)
+                .is_some_and(|latest| latest.reply.replies_at(now))
+        }),
         dates: match vocabulary.window() {
             WindowSupport::EitherEnd => Some(ReplyDates::EitherDay),
             WindowSupport::BothEnds => Some(ReplyDates::BothDays),
@@ -120,10 +133,15 @@ fn form(state: &RepliesState, draft: &Draft, zone: &TimeZoneId) -> ReplyFormView
         subject: (vocabulary.has_subject() || read.reply.subject.is_some())
             .then(|| draft.shown_subject()),
         message: draft.shown_message(),
-        formatting: read.reply.html.is_some().then_some(match draft.message {
-            Typed::AsRead => ReplyFormatting::KeptUntilEdited,
-            Typed::Text(_) => ReplyFormatting::PlainText,
-        }),
+        formatting: read
+            .reply
+            .html
+            .is_some()
+            .then_some(if draft.edited_message().is_some() {
+                ReplyFormatting::PlainText
+            } else {
+                ReplyFormatting::KeptUntilEdited
+            }),
         audience,
         audiences,
         changed,

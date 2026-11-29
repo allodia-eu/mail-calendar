@@ -35,8 +35,10 @@ fn date_of(local: LocalDateTime) -> Option<CalendarDate> {
     CalendarDate::new(local.year(), local.month(), local.day()).ok()
 }
 
-fn is_midnight(local: LocalDateTime) -> bool {
-    local.hour() == 0 && local.minute() == 0 && local.second() == 0 && local.nanosecond() == 0
+/// Whether `at` is where its day starts in `zone`: midnight, or the first hour of a day whose
+/// clock moves on at midnight (as Chile's and Cuba's do).
+fn starts_day(at: UtcDateTime, local: LocalDateTime, zone: &TimeZoneId) -> bool {
+    date_of(local).and_then(|day| start_of(day, zone)) == Some(at)
 }
 
 fn time_text(local: LocalDateTime) -> String {
@@ -49,7 +51,7 @@ pub(super) fn start_shown(at: UtcDateTime, zone: &TimeZoneId) -> (Option<String>
     let Ok(local) = to_local(at, zone) else {
         return (None, None);
     };
-    let time = (!is_midnight(local)).then(|| time_text(local));
+    let time = (!starts_day(at, local, zone)).then(|| time_text(local));
     (date_of(local).map(day_text), time)
 }
 
@@ -60,7 +62,7 @@ pub(super) fn end_shown(at: UtcDateTime, zone: &TimeZoneId) -> (Option<String>, 
         return (None, None);
     };
     let date = date_of(local);
-    if is_midnight(local) {
+    if starts_day(at, local, zone) {
         return (
             date.and_then(|d| d.checked_add_days(-1)).map(day_text),
             None,

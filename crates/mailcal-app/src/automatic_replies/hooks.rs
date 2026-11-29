@@ -12,13 +12,21 @@ use super::{
 };
 use crate::{App, Surface};
 
+/// How long after the last read of every reply the foreground reads them all again.
+pub(super) const FOREGROUND_READ_AFTER: Duration = Duration::from_mins(5);
+
 impl<P: Provider> App<P> {
     /// Applies `intent`, and signals [`Surface::AutomaticReplies`]. Returns at once: what
     /// reaches the network is queued, and `true` says nothing runs the queue, so the caller
     /// starts [`App::run_automatic_replies`] off its own thread.
     pub fn automatic_replies_intent(&self, intent: AutomaticRepliesIntent) -> bool {
+        let turning_off = matches!(intent, AutomaticRepliesIntent::TurnOff { .. });
         let start = self.apply_replies_intent(intent);
         self.observer.surface_changed(Surface::AutomaticReplies);
+        if turning_off {
+            // Its notice runs from now.
+            self.observer.surface_changed(Surface::Notices);
+        }
         start
     }
 
@@ -99,9 +107,12 @@ impl<P: Provider> App<P> {
                     .get(&account)
                     .and_then(Reading::known)
                     .is_some_and(|read| read.reply.enabled);
-                if !on || state.writing(&account).is_some() {
+                if !on {
                     return false;
                 }
+                // Asked again, it has not failed yet. A Save of the same reply waiting or being
+                // written goes first, and this switches off what it leaves.
+                state.turn_off_failed.remove(&account);
                 state.queue(Job::Write {
                     account,
                     change: Change::TurnOff,
@@ -135,9 +146,22 @@ impl<P: Provider> App<P> {
         self.schedule_reply_edge();
     }
 
-    /// The app returned to the foreground: every account's reply is read again.
+    /// The app returned to the foreground: every account's reply is read again, unless the last
+    /// read of every reply started less than five minutes ago. Either way the notice
+    /// is decided again, and the timer asked for again where the device slept past what it
+    /// counted.
     pub fn automatic_replies_foregrounded(&self) {
-        self.queue_replies(|_| Some(Job::ReadAll));
+        self.queue_replies(|state| {
+            let now = (state.clock.0)();
+            let recent = state
+                .read_all_started
+                .zip(now)
+                .and_then(|(started, now)| super::dates::until(started, now))
+                .is_some_and(|since| since < FOREGROUND_READ_AFTER);
+            (!recent).then_some(Job::ReadAll)
+        });
+        self.schedule_reply_edge();
+        self.observer.surface_changed(Surface::Notices);
     }
 
     /// `account` connected, or what it is used for changed: its reply is read again.
@@ -171,6 +195,29 @@ impl<P: Provider> App<P> {
         });
         self.schedule_reply_edge();
         self.observer.surface_changed(Surface::Notices);
+    }
+
+    /// Lets go of `account`, which is no longer used for mail: what was read and waits for it, and
+    /// the form on it, which, holding a change, the page says was not saved. The page shows
+    /// another account by rule 3.
+    pub(super) fn leave_automatic_replies_account(&self, account: &AccountId) {
+        let senders = self.accounts.senders();
+        let zone = self.active_zone();
+        {
+            let mut state = self.replies_state();
+            state.readings.remove(account);
+            state.turn_off_failed.remove(account);
+            state.drop_jobs_of(account);
+            if let Some(draft) = state.draft.take_if(|draft| draft.account == *account)
+                && draft.changed(&zone)
+            {
+                state.record(account, Change::Save, super::ReplyResult::AccountGone);
+            }
+            state.show_by_rule_3(&senders);
+        }
+        self.schedule_reply_edge();
+        self.observer.surface_changed(Surface::Notices);
+        self.observer.surface_changed(Surface::AutomaticReplies);
     }
 
     /// Queues the job `decide` answers, if any, signals the page, and starts the work through

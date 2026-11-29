@@ -226,6 +226,9 @@ pub enum AutomaticReplyResult {
 pub struct AutomaticRepliesOutcome {
     /// Grows with each change: a client says each outcome once.
     pub serial: u64,
+    /// The account whose reply it was. The page carries an outcome only while that account is
+    /// shown, or once it is gone.
+    pub account_id: String,
     pub change: AutomaticRepliesChangeKind,
     pub result: AutomaticReplyResult,
     /// A confirmation that needs no reading (written, the account's rules untouched): a toast or

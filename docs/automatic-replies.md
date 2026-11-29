@@ -33,8 +33,12 @@ answered, kept in memory.
    account chosen is kept while it is used for mail. An account removed or no longer used for mail
    gives way to another by the same rule, and what was typed for it goes with it.
 4. **Every reply is read again** when its account connects (so at launch), when the app returns to
-   the foreground (`app_returned_to_foreground`, which a client calls then), when the page opens
-   (`automatic_replies_page_opened`), on Refresh, and after every write. What was read before is
+   the foreground (`app_returned_to_foreground`, which a client calls then) and the last read of
+   every reply started five minutes ago or more, when the page opens
+   (`automatic_replies_page_opened`), on Refresh, and after every write. The foreground decides
+   the notice again even where it reads nothing, since a timer does not count the time a device
+   sleeps. An account that stops being used for mail takes what waits for it with it, and a form
+   holding a change on it says it was not saved (`AccountGone`). What was read before is
    drawn meanwhile; a read that fails keeps the reply last read for the notice. **A permission only
    a sign-in can give**: a read refused for want of one (`NotPermitted`) on an account that signs in
    through its provider offers **Sign in again** (`remedy`), the account page's own sign-in.
@@ -63,8 +67,10 @@ answered, kept in memory.
 8. **The message is plain text.** A reply held as HTML only (Gmail's own editor writes one) is shown
    as text, rendered by the engine (`engine_api::html_to_text`). Untouched, its HTML is written back
    as read; changed, the reply is sent as plain text and its HTML dropped. The form says so before
-   the person types (`formatting`: `KeptUntilEdited`) and after (`PlainText`); the text already
-   shown sent back changes nothing.
+   the person types (`formatting`: `KeptUntilEdited`) and after (`PlainText`). Whether the text
+   changed is decided from the text as it stands, line breaks of every kind counted as one, so the
+   text shown sent back changes nothing, nor does a paste that empties the field on its way back to
+   it. The form keeps the text exactly as the field sent it.
 9. **A part not changed is written back exactly as it was read**: opening the page and saving
    changes nothing, and what the app does not model (a second reply for outside senders) is kept.
 10. **What is refused is decided once**, by the function the write calls too: a last day before the
@@ -86,8 +92,8 @@ answered, kept in memory.
     the form's reply on the reply the form works on, even where the page has read it again since,
     so a change made elsewhere meanwhile is answered as one rather than written over; Turn off
     writes the reply as last read, switched off. Nothing goes through the outbox.
-13. **What a change comes to** is said once, on the page, until the next one is known. An outcome
-    that confirms (written, the account's rules untouched) is `transient`, a toast or snackbar that
+13. **What a change comes to** is said once, on its own account's page (`account_id`), or on any
+    once that account is gone, until the next one is known. An outcome that confirms (written, the account's rules untouched) is `transient`, a toast or snackbar that
     takes no room; every other stays in its place:
     - **Saved**: written and read again; the form shows the reply as read.
     - **Saved, and the account's rules switched off**: where the server runs the reply as a Sieve
@@ -107,9 +113,15 @@ answered, kept in memory.
     engine's `replies_at` answers it. One per account (`AutomaticRepliesOn`), Informational, on
     Mail, with its account (so its sidebar row carries the mark), and **Turn off**
     (`TurnOffAutomaticReplies`), which a client sends as `AutomaticRepliesIntent::TurnOff` naming the
-    notice's account. The notice runs while the Turn off is written.
+    notice's account. The notice runs from the moment Turn off is asked until it ends, behind a Save
+    of the same reply where one waits. A Turn off that leaves the reply being sent is said on the
+    notice (`remedy_failed`, [`notices.md`](notices.md) rule 10) until the reply changes or Turn off
+    is asked again.
 15. **It is decided again at the window's edges**, by a timer the core asks for to the next moment
-    a reply that is on starts or stops being sent, never by polling; and at every read (rule 4).
+    a reply that is on starts or stops being sent, never by polling; one timer per moment, asked for
+    again only where the device slept past what it counted; and at every read and every foreground
+    (rule 4). A first or last day is a whole day in zones whose clocks change at midnight too: the
+    day starts where its clock does.
 16. **It can be closed** ([`notices.md`](notices.md) rule 9 names the exception): the reply is the
     person's own choice, not a fault. Closed, it stays closed until that reply changes (another
     window, other words, another audience) or is seen switched off, across launches: the core keeps,

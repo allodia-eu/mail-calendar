@@ -14,6 +14,7 @@ impl<P: Provider> App<P> {
     pub(super) async fn write_reply(&self, account: &AccountId, change: Change) {
         // A change taken up after its account went is for nobody.
         if !self.uses_mail(account) {
+            self.leave_automatic_replies_account(account);
             return;
         }
         let zone = self.active_zone();
@@ -23,7 +24,7 @@ impl<P: Provider> App<P> {
             // switched off meanwhile, which is what Turn off asked for.
             if change == Change::Save {
                 self.replies_state()
-                    .record(change, ReplyResult::AccountGone);
+                    .record(account, change, ReplyResult::AccountGone);
             }
             return;
         };
@@ -32,7 +33,7 @@ impl<P: Provider> App<P> {
         if change == Change::Save && draft::refusal(&base.vocabulary, &reply).is_some() {
             let failure = ReplyFailure::NotAccepted;
             self.replies_state()
-                .record(change, ReplyResult::Refused { failure });
+                .record(account, change, ReplyResult::Refused { failure });
             return;
         }
         let handle = self.account_handle(account).await;
@@ -43,7 +44,7 @@ impl<P: Provider> App<P> {
         else {
             let failure = ReplyFailure::Unreachable;
             self.replies_state()
-                .record(change, ReplyResult::Refused { failure });
+                .record(account, change, ReplyResult::Refused { failure });
             return;
         };
         let written = vacation
@@ -55,6 +56,7 @@ impl<P: Provider> App<P> {
             .await;
         drop(handle);
         if !self.uses_mail(account) {
+            self.leave_automatic_replies_account(account);
             return;
         }
         let result = match written {
@@ -73,14 +75,14 @@ impl<P: Provider> App<P> {
                 );
                 let failure = failure(&err);
                 self.replies_state()
-                    .record(change, ReplyResult::Refused { failure });
+                    .record(account, change, ReplyResult::Refused { failure });
                 return;
             }
         };
         self.read_reply(account).await;
         let mut state = self.replies_state();
         state.settle_form(account, change, &result);
-        state.record(change, result);
+        state.record(account, change, result);
     }
 }
 
@@ -119,33 +121,33 @@ impl RepliesState {
     }
 
     /// Puts the form where a write that came to `result` leaves it, the reply read again since.
-    /// Saved, or perhaps saved, the form shows the reply as read; changed elsewhere, it keeps what
-    /// was typed on the reply read since, so the next Save replaces that. A Turn off that landed
-    /// switches the form off too, keeping what else was typed.
+    /// Saved, or perhaps saved, the form shows the reply as read, and is let go where it could not
+    /// be read again, so it never offers what was saved as a change still to make. Otherwise it
+    /// keeps what was typed on the reply read since: changed elsewhere, the next Save replaces
+    /// that; after a Turn off, the form follows the switch as read unless it was changed there.
     fn settle_form(&mut self, account: &AccountId, change: Change, result: &ReplyResult) {
-        let Some(read) = self
+        let read = self
             .readings
             .get(account)
             .and_then(|reading| match reading {
                 Reading::Read(read) => Some(read.clone()),
                 _ => None,
-            })
-        else {
-            return;
-        };
+            });
         let Some(form) = self.draft.as_mut().filter(|d| d.account == *account) else {
             return;
         };
-        match (change, result) {
-            (Change::Save, ReplyResult::Saved { .. } | ReplyResult::MayHaveSaved) => {
+        let saved = matches!(
+            result,
+            ReplyResult::Saved { .. } | ReplyResult::MayHaveSaved
+        );
+        match read {
+            Some(read) if change == Change::Save && saved => {
                 *form = draft::Draft::of(account.clone(), &read);
             }
-            (Change::TurnOff, ReplyResult::Saved { .. }) if form.touched() => {
-                form.base = read;
-                form.enabled = false;
-            }
-            (_, ReplyResult::ChangedElsewhere) if form.touched() => form.base = read,
-            _ => *form = draft::Draft::of(account.clone(), &read),
+            None if change == Change::Save && saved => self.draft = None,
+            Some(read) if form.touched() => form.rebase(read),
+            Some(read) => *form = draft::Draft::of(account.clone(), &read),
+            None => {}
         }
     }
 }

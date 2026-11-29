@@ -17,10 +17,10 @@ use crate::{
     tests_fakes::{FakeProvider, FakeVacation, account, app_with_prefs, jmap_vacation},
 };
 
-type Asked = Arc<Mutex<Vec<(Duration, u64)>>>;
+pub(super) type Asked = Arc<Mutex<Vec<(Duration, u64)>>>;
 
 /// An app over `held` whose clock reads `clock` and whose timers are recorded in `asked`.
-fn clocked(
+pub(super) fn clocked(
     held: &Arc<FakeVacation>,
     clock: &Arc<Mutex<UtcDateTime>>,
     prefs: &ScratchPreferences,
@@ -44,7 +44,7 @@ fn clocked(
     (app, asked, surfaces)
 }
 
-fn sending(app: &App<FakeProvider>) -> Vec<String> {
+pub(super) fn sending(app: &App<FakeProvider>) -> Vec<String> {
     app.automatic_replies_sending()
         .into_iter()
         .map(|sending| sending.account_id)

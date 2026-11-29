@@ -21,8 +21,16 @@ use crate::{
 
 #[path = "tests_dates.rs"]
 mod dates;
+#[path = "tests_details.rs"]
+mod details;
+#[path = "tests_foreground.rs"]
+mod foreground;
+#[path = "tests_gone.rs"]
+mod gone;
 #[path = "tests_notice.rs"]
 mod notice;
+#[path = "tests_turn_off.rs"]
+mod turn_off;
 #[path = "tests_writes.rs"]
 mod writes;
 

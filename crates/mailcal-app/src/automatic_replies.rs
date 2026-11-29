@@ -115,6 +115,15 @@ struct Runner(Arc<dyn Fn() + Send + Sync>);
 #[derive(Clone)]
 struct Timer(Arc<dyn Fn(Duration, u64) + Send + Sync>);
 
+/// The edge a timer waits for, and when it was asked for by the wall clock and by the clock the
+/// timer counts, which stops while the device sleeps.
+#[derive(Debug, Clone, Copy)]
+struct Scheduled {
+    edge: UtcDateTime,
+    asked: UtcDateTime,
+    counted: std::time::Instant,
+}
+
 /// The wall clock; `None` when it cannot be read.
 #[derive(Clone)]
 struct Clock(Arc<dyn Fn() -> Option<UtcDateTime> + Send + Sync>);
@@ -153,7 +162,13 @@ pub(crate) struct RepliesState {
     timer: Option<Timer>,
     /// Grows with every timer asked for, so only the last one asked acts.
     timer_generation: u64,
+    /// The edge the last timer was asked for, while it waits.
+    scheduled: Option<Scheduled>,
     clock: Clock,
+    /// When the last read of every reply started, which the foreground waits five minutes after.
+    read_all_started: Option<UtcDateTime>,
+    /// The reply each account's last Turn off left being sent, by its fingerprint.
+    turn_off_failed: HashMap<AccountId, String>,
     outcome: Option<ReplyOutcome>,
     outcome_serial: u64,
     /// The reply each account's notice was dismissed on, by its fingerprint; persisted.
@@ -175,7 +190,10 @@ impl RepliesState {
             runner: None,
             timer: None,
             timer_generation: 0,
+            scheduled: None,
             clock: Clock::default(),
+            read_all_started: None,
+            turn_off_failed: HashMap::new(),
             outcome: None,
             outcome_serial: 0,
             dismissed: file.load().dismissed_automatic_replies,
@@ -183,10 +201,11 @@ impl RepliesState {
         }
     }
 
-    /// Queues `job` unless it is queued or running already; `true` when nothing drains the jobs,
-    /// so the caller must start [`App::run_automatic_replies`].
+    /// Queues `job` unless it waits already; `true` when nothing drains the jobs, so the caller
+    /// must start [`App::run_automatic_replies`]. A job like the one running is queued behind it:
+    /// a read asked after a reconnect may find what the running one could not.
     fn queue(&mut self, job: Job) -> bool {
-        if self.running.as_ref() != Some(&job) && !self.jobs.contains(&job) {
+        if !self.jobs.contains(&job) {
             self.jobs.push_back(job);
         }
         !std::mem::replace(&mut self.draining, true)
@@ -240,11 +259,12 @@ impl RepliesState {
         }
     }
 
-    /// Records what a change came to, on the page.
-    fn record(&mut self, change: Change, result: ReplyResult) {
+    /// Records what a change to `account`'s reply came to, for its page.
+    fn record(&mut self, account: &AccountId, change: Change, result: ReplyResult) {
         self.outcome_serial += 1;
         self.outcome = Some(ReplyOutcome {
             serial: self.outcome_serial,
+            account_id: account.as_str().to_owned(),
             change: change.kind(),
             transient: ReplyOutcome::is_transient(&result),
             result,

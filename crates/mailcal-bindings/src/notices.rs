@@ -100,6 +100,8 @@ pub(crate) struct Raised {
     second_action: Option<NoticeAction>,
     running: bool,
     dismissal: Option<Dismissal>,
+    /// The core knows its remedy did not take, as it knows of a Turn off.
+    failed: bool,
 }
 
 impl Raised {
@@ -125,6 +127,7 @@ impl Raised {
             second_action: None,
             running: false,
             dismissal: None,
+            failed: false,
         }
     }
 
@@ -135,6 +138,12 @@ impl Raised {
     }
 
     /// Whether an answer is being carried out.
+    /// Whether the core knows its remedy did not take (rule 10).
+    fn failed(mut self, failed: bool) -> Self {
+        self.failed = failed;
+        self
+    }
+
     fn running(mut self, running: bool) -> Self {
         self.running = running;
         self
@@ -357,6 +366,8 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
 struct InForce {
     dismissal: Option<Dismissal>,
     action: Option<NoticeAction>,
+    /// An action is being carried out: Close is held with the actions (rule 7).
+    running: bool,
 }
 
 /// The notices' state across snapshots: age, dismissal and failed remedies.
@@ -398,6 +409,7 @@ impl NoticeBook {
                 InForce {
                     dismissal: notice.dismissal.clone(),
                     action: notice.action,
+                    running: notice.running,
                 },
             );
             if self.remedy_failed.get(&notice.id).copied() != notice.action {
@@ -406,7 +418,7 @@ impl NoticeBook {
             if self.dismissed.contains(&notice.id) {
                 continue;
             }
-            let remedy_failed = self.remedy_failed.contains_key(&notice.id);
+            let remedy_failed = notice.failed || self.remedy_failed.contains_key(&notice.id);
             let key = (notice.severity, notice.account.is_some(), age);
             ranked.push((key, notice, remedy_failed));
         }
@@ -435,12 +447,13 @@ impl NoticeBook {
         NoticesSnapshot { notices }
     }
 
-    /// Closes `id` if it is in force, dismissible and not already closed, answering how. A notice
-    /// the book remembers is hidden from the next snapshot on; one whose fact lives elsewhere is
-    /// left for the caller to clear there.
+    /// Closes `id` if it is in force, dismissible, not running and not already closed, answering
+    /// how. A notice the book remembers is hidden from the next snapshot on; one whose fact lives
+    /// elsewhere is left for the caller to clear there.
     pub(crate) fn dismiss(&mut self, id: &str) -> Option<Dismissal> {
         let id = NoticeId(id.to_owned());
-        let dismissal = self.in_force.get(&id)?.dismissal.clone()?;
+        let in_force = self.in_force.get(&id).filter(|notice| !notice.running)?;
+        let dismissal = in_force.dismissal.clone()?;
         if dismissal == Dismissal::Remembered && !self.dismissed.insert(id) {
             return None;
         }

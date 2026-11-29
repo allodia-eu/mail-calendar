@@ -19,6 +19,7 @@ pub(super) fn raise(facts: &NoticeFacts<'_>, raised: &mut Vec<Raised>) {
             Some(NoticeAction::TurnOffAutomaticReplies),
         )
         .running(sending.turning_off)
+        .failed(sending.turn_off_failed)
         .dismissed_by(Dismissal::AutomaticReply {
             account: account.to_owned(),
             fingerprint: sending.fingerprint.clone(),
