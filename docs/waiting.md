@@ -48,7 +48,7 @@ before the work does.
    ends sooner, a switch written or a list read, leaves every control looking as it did, so
    nothing flickers grey and back. The control that was pressed shows that it runs at once (rule
    1). Every client applies this on every page that holds controls while work runs; the Rules
-   page on Android and Linux applies it first, beside the change that brought the rule.
+   page on Android, Linux and Windows applies it first, beside the change that brought the rule.
 
 ## How the core says it
 
@@ -190,7 +190,7 @@ record, not a state the client keeps.
 | Settings → Advanced's reset: drawn from `advanced_page`, `Intent::ResetDatabase` running from the confirmation until mail is downloaded again, once at a time, what it came to said under it with Settings left open | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Settings → Advanced's AI assistant access: drawn from `advanced_page`, each grant an `McpIntent`, the status the listener's own and followed while the page is open | ✅ | — | ✅ | — | ✅ |
 | A composer's Attach: drawn from `ComposerFiles::attach`, running while files the person chose are copied or read | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Quick work draws nothing disabled: a held control drawn held only after `held_look_after_ms()` (rule 8), on Settings → Rules | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Quick work draws nothing disabled: a held control drawn held only after `held_look_after_ms()` (rule 8), on Settings → Rules | ⬜ | ⬜ | ✅ | ✅ | ✅ |
 
 ## Enforcement
 

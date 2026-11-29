@@ -1,0 +1,51 @@
+// Settings → Rules as the core draws it (docs/mail-rules.md): the page, the editor while one is
+// open, and the intents they send. Nothing is cached here: each is read from the core's memory when
+// it is drawn, and every intent returns at once.
+
+using uniffi.mailcal_bindings;
+
+namespace Allodia.Mailcal.Services;
+
+public sealed partial class MailboxModel
+{
+    /// <summary>Raised when Settings → Rules may have changed (<c>Surface.Rules</c>, and
+    /// <c>Surface.Settings</c>): the page and an open editor read again.</summary>
+    internal event Action? RulesChanged;
+
+    /// <summary>The page, or <c>null</c> before the app has connected.</summary>
+    internal RulesPage? RulesPage() => _app?.RulesPage();
+
+    /// <summary>The editor while the core holds one open, else <c>null</c>.</summary>
+    internal RuleEditor? RuleEditor() => _app?.RuleEditor();
+
+    /// <summary>A change on the page or in the editor. Returns at once.</summary>
+    internal void ChangeRules(RulesIntent intent) => _app?.Dispatch(new Intent.Rules(intent));
+
+    /// <summary>The page came on screen: every account is asked again and the selected one's rules
+    /// read again, in the background.</summary>
+    internal void RulesPageOpened() => _app?.RulesPageOpened();
+
+    /// <summary>The page was left or Settings closed: nothing is asked until it opens again.</summary>
+    internal void RulesPageClosed() => _app?.RulesPageClosed();
+
+    /// <summary>Raised on <c>Surface.Rules</c> and on <c>Surface.Settings</c>: an account added,
+    /// removed or no longer used for mail moves the page's picker.</summary>
+    private void RaiseRulesChanged() => RulesChanged?.Invoke();
+
+    /// <summary>Follows a signal only one Settings page reads: Writing style's (its page, the
+    /// learning flow, a reveal or a detail) or Rules'. True when it was one of those.</summary>
+    private bool FollowPageSignal(Surface? changed)
+    {
+        switch (changed)
+        {
+            case Surface.WritingStyle:
+                RaiseWritingStyleChanged();
+                return true;
+            case Surface.Rules:
+                RaiseRulesChanged();
+                return true;
+            default:
+                return false;
+        }
+    }
+}

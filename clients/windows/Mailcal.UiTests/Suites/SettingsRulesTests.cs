@@ -1,0 +1,168 @@
+// Settings → Rules on the harness (docs/mail-rules.md), over JMAP Sieve and over ManageSieve: each change a person makes
+// is written to alice's server and read back. What the page offers and what a change comes to are
+// the core's, pinned in mailcal-app; what is pinned here is that the Windows client draws the
+// records, sends each press as its intent, words the rows as the other clients do, and keeps the
+// focus and the row's height where a person expects them. The cases make rules whose sender is
+// their own marker, and delete them again, so alice's rules are as an earlier run found them.
+
+using Allodia.Mailcal.UiTests.Driver;
+using Xunit;
+
+namespace Allodia.Mailcal.UiTests.Suites;
+
+[Collection(HarnessCollection.Name)]
+[Trait("Dataset", "harness")]
+public sealed class SettingsRulesTests(HarnessApp harness) : RulesCases(harness);
+
+/// <summary>The same cases over ManageSieve, the IMAP account's rules (docs/mail-rules.md rule 2).</summary>
+[Collection(ImapHarnessCollection.Name)]
+[Trait("Dataset", "harness")]
+public sealed class SettingsRulesImapTests(ImapHarnessApp harness) : RulesCases(harness);
+
+/// <summary>The cases, on whichever launch the suite above them gives.</summary>
+public abstract class RulesCases(HarnessApp harness)
+{
+    private const string Marker = "rules-ui-";
+
+    private void Case(string name, Action<App, RulesFlow, Element> body) =>
+        harness.Case(name, app =>
+        {
+            var rules = new RulesFlow(app);
+            var dialog = rules.Page();
+            rules.Forget(dialog, Marker);
+            body(app, rules, dialog);
+        }, app =>
+        {
+            var rules = new RulesFlow(app);
+            var dialog = new SetupFlow(app).OpenCategory("rules");
+            if (rules.Find(dialog, "RuleCancel") is { } cancel)
+            {
+                app.Agent.Invoke(cancel);
+            }
+            rules.Forget(rules.Page(), Marker);
+            app.CloseDialogs();
+        });
+
+    [HarnessFact]
+    public void RulesSitsAfterWritingStyleAndBeforeNotifications() => harness.Case(nameof(RulesSitsAfterWritingStyleAndBeforeNotifications), app =>
+    {
+        var categories = new SetupFlow(app).Categories();
+        var at = categories.IndexOf("rules");
+        Assert.True(at > 0 && categories[at + 1] == "notifications" && categories[at - 1] is "writing_style" or "signatures",
+            $"Rules follows Writing style (or Signatures where the assistant is not offered) and precedes Notifications (docs/settings.md); the order is {string.Join(" | ", categories)}");
+    }, app => app.CloseDialogs());
+
+    [HarnessFact]
+    public void ARuleMadeInTheEditorIsListedTitledByWhatItDoes() => Case(nameof(ARuleMadeInTheEditorIsListedTitledByWhatItDoes), (app, rules, dialog) =>
+    {
+        var sender = Marker + "made@test.local";
+        rules.Draft(dialog, sender);
+        // The sentence above the fields follows what is typed, worded as a row's summary.
+        Assert.True(App.Eventually(() => rules.Said(dialog, "RulePreview").Any(line => line.Contains(sender, StringComparison.Ordinal)), TimeSpan.FromSeconds(5)),
+            $"the preview says the rule as it stands; it reads {string.Join(" | ", rules.Said(dialog, "RulePreview"))}");
+        rules.Save(dialog);
+        var key = rules.Row(dialog, sender);
+        // Unnamed, it is titled by its first condition and its first action, as on Linux and Android.
+        var title = rules.Rows(dialog).Single(row => row.Key == key).Title;
+        Assert.Contains(Catalog.English("rules_action_mark_read"), title, StringComparison.Ordinal);
+        // Focus goes back to the rule the editor saved.
+        Assert.True(App.Eventually(() => app.Agent.Focused()?.Id == $"Rule_{key}_Edit", TimeSpan.FromSeconds(5)),
+            $"the saved rule's Edit takes the focus; it is on #{app.Agent.Focused()?.Id}");
+    });
+
+    [HarnessFact]
+    public void ASwitchedOffRuleSaysOffBesideItsTitleAndKeepsItsHeight() => Case(nameof(ASwitchedOffRuleSaysOffBesideItsTitleAndKeepsItsHeight), (app, rules, dialog) =>
+    {
+        var key = rules.Add(dialog, Marker + "off@test.local");
+        var toggle = $"Rule_{key}_Toggle";
+        double Below()
+        {
+            app.Agent.ScrollIntoView(rules.Find(dialog, $"Rule_{key}_Summary_0")!);
+            app.Agent.Settle();
+            var (summary, title) = (rules.Find(dialog, $"Rule_{key}_Summary_0")!, rules.Find(dialog, $"Rule_{key}_Title")!);
+            Assert.True(summary.Rendered && title.Rendered, "the row is on screen to be measured");
+            return summary.Y - title.Y;
+        }
+        var before = Below();
+        Assert.True(app.Agent.Read(rules.Find(dialog, toggle)!).Active, "a new rule runs");
+        app.Agent.SetToggle(rules.Find(dialog, toggle)!, false);
+        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_Off") is not null, TimeSpan.FromSeconds(30)),
+            "the switched rule says Off beside its title");
+        rules.Idle(dialog);
+        Assert.False(app.Agent.Read(rules.Find(dialog, toggle)!).Active);
+        var after = Below();
+        Assert.True(Math.Abs(after - before) < 1, $"the row keeps its height: its summary sat {before} below its title, and {after} once off");
+        app.Agent.SetToggle(rules.Find(dialog, toggle)!, true);
+        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_Off") is null, TimeSpan.FromSeconds(30)), "switched back on, Off goes");
+    });
+
+    [HarnessFact]
+    public void MovingARuleDownSwapsItWithTheNext() => Case(nameof(MovingARuleDownSwapsItWithTheNext), (app, rules, dialog) =>
+    {
+        var first = rules.Add(dialog, Marker + "first@test.local");
+        var second = rules.Add(dialog, Marker + "second@test.local");
+        List<string> Order() => rules.Rows(dialog).Select(row => row.Key).Where(key => key == first || key == second).ToList();
+        Assert.Equal([first, second], Order());
+        // Pressed from the keyboard's focus, as a person does, so it is the focus that is followed.
+        app.Agent.Focus(rules.Find(dialog, $"Rule_{first}_Down")!);
+        Assert.Equal($"Rule_{first}_Down", app.Agent.Focused()?.Id);
+        rules.Press(dialog, $"Rule_{first}_Down");
+        Assert.True(App.Eventually(() => Order().SequenceEqual([second, first]), TimeSpan.FromSeconds(30)),
+            $"the rule moved below the next; the order is {string.Join(" | ", rules.Rows(dialog).Select(row => row.Title))}");
+        // The focus stays on the moved rule's control, found by its key, not its place.
+        Assert.True(App.Eventually(() => app.Agent.Focused()?.Id?.StartsWith($"Rule_{first}_", StringComparison.Ordinal) == true, TimeSpan.FromSeconds(5)),
+            $"the focus stays on the moved rule ({first}, below {second}); it is on #{app.Agent.Focused()?.Id}");
+    });
+
+    [HarnessFact]
+    public void AnEditIsWrittenAndTheRowSaysWhatTheRuleNowDoes() => Case(nameof(AnEditIsWrittenAndTheRowSaysWhatTheRuleNowDoes), (app, rules, dialog) =>
+    {
+        var key = rules.Add(dialog, Marker + "before@test.local");
+        rules.Press(dialog, $"Rule_{key}_Edit");
+        Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(10)));
+        Assert.Equal(Catalog.English("rules_editor_edit_title"), rules.Find(dialog, "RuleEditorTitle")!.Name);
+        rules.Type(dialog, "RuleCondition_0_Value_0", Marker + "after@test.local");
+        // Saved at once: the edit is sent as it is made, before a Save pressed straight after it.
+        rules.Save(dialog);
+        rules.Row(dialog, Marker + "after@test.local");
+        Assert.DoesNotContain(rules.Rows(dialog), row => row.Title.Contains(Marker + "before@", StringComparison.Ordinal));
+    });
+
+    [HarnessFact]
+    public void ARuleThatDeletesMailAsksBeforeItIsSaved() => Case(nameof(ARuleThatDeletesMailAsksBeforeItIsSaved), (app, rules, dialog) =>
+    {
+        var sender = Marker + "gone@test.local";
+        rules.Draft(dialog, sender);
+        rules.Pick(dialog, "RuleAction_0_Kind", Catalog.English("rules_action_delete"));
+        Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleAction_0_DeleteWarning", Under = dialog }, TimeSpan.FromSeconds(5)));
+        rules.Press(dialog, "RuleSave");
+        // Asked, and nothing written until the person says so.
+        Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleSaveAsksConfirm", Under = dialog }, TimeSpan.FromSeconds(5)));
+        Assert.NotNull(rules.Find(dialog, "RuleEditorTitle"));
+        rules.Press(dialog, "RuleSaveAsksConfirm");
+        Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(30)), "confirmed, the rule is written");
+        rules.Row(dialog, sender);
+    });
+
+    [HarnessFact]
+    public void DeletingARuleAsksFirstAndTakesItsRowAway() => Case(nameof(DeletingARuleAsksFirstAndTakesItsRowAway), (app, rules, dialog) =>
+    {
+        var key = rules.Add(dialog, Marker + "delete@test.local");
+        rules.Press(dialog, $"Rule_{key}_Delete");
+        rules.Press(dialog, $"Rule_{key}_DeleteAskCancel");
+        Assert.NotNull(rules.Find(dialog, $"Rule_{key}_Title"));
+        rules.Delete(dialog, key);
+    });
+
+    [HarnessFact]
+    public void CancellingANewRuleWritesNothingAndGivesFocusToNewRule() => Case(nameof(CancellingANewRuleWritesNothingAndGivesFocusToNewRule), (app, rules, dialog) =>
+    {
+        var before = rules.Rows(dialog).Count;
+        rules.Draft(dialog, Marker + "cancelled@test.local");
+        rules.Press(dialog, "RuleCancel");
+        Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(10)), "Cancel closes the editor");
+        Assert.Equal(before, rules.Rows(dialog).Count);
+        Assert.True(App.Eventually(() => app.Agent.Focused()?.Id == "RulesNew", TimeSpan.FromSeconds(5)),
+            $"New rule takes the focus; it is on #{app.Agent.Focused()?.Id}");
+    });
+}

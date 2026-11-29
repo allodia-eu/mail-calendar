@@ -238,11 +238,11 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Settings → Rules, after Writing style: the accounts, the selected account's rules, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| Outcomes worded where the person is (rule 21) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Settings → Rules, after Writing style: the accounts, the selected account's rules, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Outcomes worded where the person is (rule 21) | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
 
 ## Enforcement
 

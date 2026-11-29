@@ -112,14 +112,14 @@ public sealed partial class SettingsDialog : ContentDialog
         // Named for the UI suite: the category list scrolls too once it outgrows the dialog, and a
         // scroll aimed at the dialog reaches whichever scroller comes first.
         AutomationProperties.SetAutomationId(scroller, "SettingsDetail");
-        Grid.SetColumn(scroller, 1);
         root.Children.Add(_categories);
-        root.Children.Add(scroller);
+        root.Children.Add(DetailColumn(scroller));
         Content = WithSettingsNotice(root);
 
         // Dismissing the dialog leaves the detail panel built, so a signature editor open at that
         // moment would keep its WebView2 alive past the dialog.
         Closed += (_, _) => CloseSignatureEditor();
+        WatchRules();
 
         var index = Array.FindIndex(Categories(), entry => entry.Tag == category);
         _rebuilding = true;
@@ -144,6 +144,13 @@ public sealed partial class SettingsDialog : ContentDialog
             _deletingSignature = null;
         }
         ShowingAllodiaSubscription(tag);
+        // The editor's bar is the rules editor's alone, and a passing notice belongs to the page
+        // it was raised on.
+        ClearDetailBar();
+        if (tag != RulesTag)
+        {
+            LeaveRules();
+        }
         if (tag != WritingStyleTag)
         {
             LeaveWritingStyle();
@@ -165,6 +172,7 @@ public sealed partial class SettingsDialog : ContentDialog
             "composing" => BuildComposing(),
             "signatures" => BuildSignatures(),
             WritingStyleTag => BuildWritingStyle(),
+            RulesTag => BuildRules(),
             "notifications" => BuildNotifications(),
             "privacy" => BuildPrivacy(),
             "accounts" => BuildAccounts(),
