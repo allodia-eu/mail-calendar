@@ -72,10 +72,13 @@ impl<P: Provider> App<P> {
     pub fn rules_page(&self) -> RulesView {
         let senders = self.accounts.senders();
         let state = self.rules_state();
+        // The picker always names an account while one is used for mail: before the page has
+        // first opened, that is the first.
         let selected = state
             .selected
             .clone()
-            .filter(|id| senders.iter().any(|(sender, _)| sender == id));
+            .filter(|id| senders.iter().any(|(sender, _)| sender == id))
+            .or_else(|| senders.first().map(|(id, _)| id.clone()));
         let listing = selected.as_ref().and_then(|id| state.lists.get(id));
         let listed = match listing {
             Some(Listing::Listed(listed)) => Some(listed.as_ref()),
@@ -141,6 +144,8 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             .map(|row| condition_row(row, list, editor.reveal))
             .collect::<Vec<_>>()
     };
+    // A row that needs a folder holds Save; a row just added and not touched yet does not say so.
+    let mut needs_folder = false;
     let actions: Vec<RuleActionRowView> = draft
         .actions
         .iter()
@@ -150,10 +155,15 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                 folders::row_folder(row, &listed.folders, &listed.vocabulary),
             )
         })
-        .map(|(row, shown)| RuleActionRowView {
+        .map(|(row, shown)| {
+            let needs = row.kind.names_folder() && row.original.is_none() && shown.key.is_none();
+            needs_folder |= needs;
+            (row, shown, needs && (editor.reveal || !row.pristine))
+        })
+        .map(|(row, shown, needs_folder)| RuleActionRowView {
             kind: row.kind,
             takes_folder: row.kind.names_folder(),
-            needs_folder: row.kind.names_folder() && row.original.is_none() && shown.key.is_none(),
+            needs_folder,
             folder: shown.key,
             folder_name: shown.name,
             folder_path: shown.path,
@@ -176,9 +186,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let exceptions_view = conditions(&draft.exceptions, &offers.exceptions);
     let name_refusal = draft::name_refusal(&draft.name);
     // A field not typed in yet holds back its refusal, not the refusal of Save.
-    let refused = name_refusal.is_some()
-        || draft::refused(draft)
-        || actions.iter().any(|row| row.needs_folder);
+    let refused = name_refusal.is_some() || draft::refused(draft) || needs_folder;
     let rule = model::rule_of(draft, &listed.folders, &listed.vocabulary);
     let (problems, whole) = rule.as_ref().map_or((Vec::new(), false), |rule| {
         offer::problems(rule, &listed.vocabulary)
@@ -192,7 +200,10 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             }
         )
     });
+    // Said once the person removed the last action (a new rule starts with one where any is
+    // offered), or a held Save asked for every refusal.
     let no_action = draft.actions.is_empty();
+    let no_action_shown = no_action && (editor.reveal || !offers.actions.is_empty());
     let first_kind = |list: &[(RuleConditionKind, Vec<_>)]| list.iter().map(|(k, _)| *k).collect();
     Some(RuleEditorView {
         account_id: editor.account.as_str().to_owned(),
@@ -212,7 +223,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         action_kinds: offers.actions.clone(),
         folders: folders::offered(&listed.folders, &listed.vocabulary),
         problems,
-        no_action,
+        no_action: no_action_shown,
         can_add_condition: !offers.conditions.is_empty(),
         can_add_exception: !offers.exceptions.is_empty(),
         can_add_action: !offers.actions.is_empty(),

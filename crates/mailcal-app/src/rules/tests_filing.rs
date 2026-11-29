@@ -237,3 +237,42 @@ async fn a_summary_names_a_nested_folder_with_the_folders_it_sits_inside() {
         (1, "Archive / 2025")
     );
 }
+
+#[tokio::test]
+async fn a_new_rule_does_not_say_what_it_lacks_until_touched_or_a_held_save() {
+    let (app, held) = filing(Vec::new()).await;
+    act(&app, RulesIntent::New).await;
+    let editor = app.rule_editor().unwrap();
+    assert_eq!(editor.actions[0].kind, RuleActionKind::MoveToFolder);
+    assert!(!editor.actions[0].needs_folder && !editor.can_save);
+
+    act(&app, RulesIntent::Save).await;
+    assert!(
+        app.rule_editor().unwrap().actions[0].needs_folder,
+        "a held Save says it"
+    );
+    act(&app, RulesIntent::Cancel).await;
+
+    act(&app, RulesIntent::New).await;
+    act(&app, change(RuleEditorChange::RemoveAction { row: 0 })).await;
+    assert!(
+        app.rule_editor().unwrap().no_action,
+        "the last action removed"
+    );
+    act(&app, change(RuleEditorChange::AddAction)).await;
+    let editor = app.rule_editor().unwrap();
+    assert!(!editor.no_action && !editor.actions[0].needs_folder);
+    act(
+        &app,
+        change(RuleEditorChange::SetActionKind {
+            row: 0,
+            kind: RuleActionKind::MoveToFolder,
+        }),
+    )
+    .await;
+    assert!(
+        app.rule_editor().unwrap().actions[0].needs_folder,
+        "a kind chosen"
+    );
+    assert_eq!(held.held().writes.len(), 0);
+}

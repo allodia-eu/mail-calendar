@@ -172,3 +172,31 @@ async fn focus_handed_back_is_dropped_once_an_account_is_chosen() {
     act(&app, choose("sieve")).await;
     assert_eq!(app.rules_page().focus_after_editor, None);
 }
+
+#[tokio::test]
+async fn the_picker_names_an_account_from_the_start_and_keeps_the_one_chosen() {
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
+    let (app, _) = fixture(&rules);
+    let shown = || app.rules_page().selected;
+    assert_eq!(shown().as_deref(), Some("plain"), "before the page opens");
+    assert!(app.rules_intent(RulesIntent::Opened));
+    assert_eq!(
+        shown().as_deref(),
+        Some("plain"),
+        "while the accounts are asked"
+    );
+    app.run_rules().await;
+    assert_eq!(
+        shown().as_deref(),
+        Some("sieve"),
+        "the first that offers rules"
+    );
+
+    // Chosen while the accounts are asked again, the choice stands.
+    app.rules_intent(RulesIntent::Opened);
+    app.rules_intent(RulesIntent::SelectAccount {
+        account: "plain".to_owned(),
+    });
+    app.run_rules().await;
+    assert_eq!(shown().as_deref(), Some("plain"));
+}

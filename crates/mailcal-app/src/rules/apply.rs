@@ -27,6 +27,11 @@ impl<P: Provider> App<P> {
         match intent {
             RulesIntent::Opened => {
                 state.opened = true;
+                // The picker names an account from the start: the first used for mail, until
+                // the survey finds one that offers rules (rule 3).
+                if state.selected.is_none() {
+                    state.show(senders.first().map(|(id, _)| id.clone()));
+                }
                 state.queue(Job::Survey)
             }
             RulesIntent::SelectAccount { account } => {
@@ -40,6 +45,7 @@ impl<P: Provider> App<P> {
                 };
                 // Choosing an account, even the one shown, ends the editor's hand-back of focus.
                 state.focus = None;
+                state.chosen = true;
                 state.show(Some(account.clone()));
                 // Read where nothing was, or the account was not dialled when it was asked.
                 let unread = matches!(

@@ -155,6 +155,8 @@ pub(crate) struct RulesState {
     draining: bool,
     /// Whether the page has opened, so an account that connects later is asked too.
     opened: bool,
+    /// Whether the person chose the account shown; until then rule 3 may move the selection.
+    chosen: bool,
     runner: Option<Runner>,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,

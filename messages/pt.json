@@ -1494,6 +1494,7 @@
 	"rules_move_down": "Mover para baixo",
 	"rules_delete": "Eliminar",
 	"rules_delete_title": "Eliminar esta regra?",
+	"rules_delete_title_named": "Eliminar a regra «{name}»?",
 	"rules_delete_message": "A regra é removida do servidor e deixa de se aplicar ao correio novo.",
 	"rules_delete_confirm": "Eliminar",
 	"rules_summary_every_message": "Todas as mensagens",

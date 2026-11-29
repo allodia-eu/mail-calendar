@@ -67,7 +67,9 @@ pub struct RuleActionRow {
     /// inside, which the client shows in place of the picker's choice; a client names
     /// `folder_role` instead where it is set. Such a row stays savable.
     pub folder_name: Option<String>,
-    /// The row needs a folder and has none: the picker says so, and Save is held.
+    /// The row needs a folder and has none: the picker says so. `false` on a row just added and
+    /// not touched yet (no kind chosen, no folder set) until a held Save is pressed, so a fresh
+    /// row is not drawn as an error; Save is held either way.
     pub needs_folder: bool,
     /// A row read from the server and not changed, whose folder the account does not have: the
     /// path the rule names it by, shown as it is, where it names one. Such a row stays savable.
@@ -122,7 +124,8 @@ pub struct RuleEditor {
     /// What the account would not keep of the rule as it stands, each by the part it names: a
     /// client words each beside its row, or above the rows for a part of the whole rule.
     pub problems: Vec<RuleLoss>,
-    /// The rule has no action: the editor says so, and Save is held.
+    /// The rule has no action: the editor says so. Said once the last action was removed, or a
+    /// held Save is pressed; Save is held by a rule with no action either way.
     pub no_action: bool,
     /// "Add a condition": `None` where the account offers no kind for one; held while a save runs.
     pub add_condition: Option<ControlState>,

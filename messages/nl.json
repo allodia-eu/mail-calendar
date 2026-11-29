@@ -1494,6 +1494,7 @@
 	"rules_move_down": "Omlaag",
 	"rules_delete": "Verwijderen",
 	"rules_delete_title": "Deze regel verwijderen?",
+	"rules_delete_title_named": "De regel “{name}” verwijderen?",
 	"rules_delete_message": "De regel wordt van de server verwijderd en geldt niet meer voor nieuwe e-mail.",
 	"rules_delete_confirm": "Verwijderen",
 	"rules_summary_every_message": "Elk bericht",

@@ -50,6 +50,9 @@ pub(super) struct ActionRow {
     pub(super) addresses: Vec<String>,
     /// Which addresses are not typed in yet.
     pub(super) fresh: Fresh,
+    /// A row just added and not touched since (no kind chosen, no folder set): it does not say
+    /// it needs a folder yet.
+    pub(super) pristine: bool,
     /// The action the row was read as, until it is changed.
     pub(super) original: Option<Action>,
 }
@@ -62,6 +65,7 @@ impl ActionRow {
             folder: None,
             addresses: kind.sends_on().then(String::new).into_iter().collect(),
             fresh: Fresh::new(usize::from(kind.sends_on())),
+            pristine: true,
             original: None,
         }
     }
@@ -227,6 +231,7 @@ impl Draft {
                     let fresh = std::mem::take(&mut row.fresh);
                     let (folders, sends) = (row.kind.names_folder(), row.kind.sends_on());
                     *row = ActionRow::new(kind);
+                    row.pristine = false;
                     if folders && kind.names_folder() {
                         row.folder = folder;
                     }
@@ -279,6 +284,7 @@ fn edit_condition(rows: &mut [ConditionRow], row: usize, edit: impl FnOnce(&mut 
 fn edit_action(rows: &mut [ActionRow], row: usize, edit: impl FnOnce(&mut ActionRow)) {
     if let Some(row) = rows.get_mut(row) {
         edit(row);
+        row.pristine = false;
         row.original = None;
     }
 }

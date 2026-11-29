@@ -201,7 +201,8 @@ pub struct RuleRow {
     /// The same across reads for as long as the rule says the same: what a client keeps list
     /// identity and focus by. Never sent in an intent; `id` is.
     pub key: String,
-    /// Its name, where the server keeps one and it has one.
+    /// Its name, where the server keeps one and it has one. The delete question names it
+    /// (`rules_delete_title_named`) where it is set, and is `rules_delete_title` where not.
     pub name: Option<String>,
     /// What it does; `None` for a rule kept only as the server's own text, which the client
     /// says was made elsewhere.
@@ -374,8 +375,9 @@ pub struct RulesOutcome {
 pub struct RulesPage {
     /// Every account used for mail, in the account order: the picker.
     pub accounts: Vec<RulesAccount>,
-    /// The account shown: `None` while no account is used for mail, and until the page has asked
-    /// the accounts once after it opened.
+    /// The account shown, which the picker names: `None` only while no account is used for mail.
+    /// Until the person chooses one it is the first that offers rules, and the first used for mail
+    /// while the accounts are being asked.
     pub selected: Option<String>,
     /// The picker: held while a change is written or waits, or the editor is open.
     pub picker: ControlState,

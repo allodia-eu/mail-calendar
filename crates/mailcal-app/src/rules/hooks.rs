@@ -54,8 +54,9 @@ impl<P: Provider> App<P> {
                 .filter(|(id, _)| id != account)
                 .cloned()
                 .collect();
-            let chosen = state.choose(&others);
-            state.show(chosen);
+            state.chosen = false;
+            let shown = state.choose(&others);
+            state.show(shown);
             let shown = state.selected.clone()?;
             state.opened.then_some(Job::Read(shown))
         });

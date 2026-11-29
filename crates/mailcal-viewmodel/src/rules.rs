@@ -277,7 +277,8 @@ pub struct RuleRowView {
     /// The same across reads for as long as the rule says the same: for list identity and focus
     /// only, never for an intent.
     pub key: String,
-    /// Its name, where the server keeps one and it has one.
+    /// Its name, where the server keeps one and it has one. The delete question names it where
+    /// it is set (`rules_delete_title_named`), and is `rules_delete_title` where not.
     pub name: Option<String>,
     /// What it does; `None` for a rule kept only as the server's own text.
     pub summary: Option<RuleSummary>,
@@ -312,7 +313,7 @@ pub struct RuleRowView {
 pub struct RulesView {
     /// Every account used for mail, in the account order.
     pub accounts: Vec<RulesAccountRow>,
-    /// The account shown.
+    /// The account shown, which the picker names: `None` only while no account is used for mail.
     pub selected: Option<String>,
     /// What is shown for it.
     pub state: RulesListState,

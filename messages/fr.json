@@ -1494,6 +1494,7 @@
 	"rules_move_down": "Descendre",
 	"rules_delete": "Supprimer",
 	"rules_delete_title": "Supprimer cette règle ?",
+	"rules_delete_title_named": "Supprimer la règle « {name} » ?",
 	"rules_delete_message": "La règle est retirée du serveur et ne s’applique plus au nouveau courrier.",
 	"rules_delete_confirm": "Supprimer",
 	"rules_summary_every_message": "Chaque message",

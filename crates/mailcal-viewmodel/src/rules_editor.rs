@@ -71,7 +71,8 @@ pub struct RuleActionRowView {
     /// rule names, by its name with the folders it sits inside, where the account has it but the
     /// editor does not offer it (a JMAP all-mail mailbox). Such a row stays savable.
     pub folder_name: Option<String>,
-    /// Whether the row needs a folder and has none: Save is held.
+    /// Whether the row needs a folder and has none, said once the row was touched (a kind chosen,
+    /// a folder set) or a held Save asked for every refusal; Save is held either way.
     pub needs_folder: bool,
     /// Where `folder` is `None` on a row read from the server and not changed, and the account
     /// does not have the folder: its path as the rule names it, where it names one. Such a row
@@ -128,7 +129,8 @@ pub struct RuleEditorView {
     pub folders: Vec<RuleFolder>,
     /// What the account would not keep of the rule as it stands, by part.
     pub problems: Vec<RuleLoss>,
-    /// Whether the rule has no action, which holds Save.
+    /// Whether the rule has no action, said once its last action was removed or a held Save asked
+    /// for every refusal; Save is held by no action either way.
     pub no_action: bool,
     /// Whether a condition may be added: the account offers a kind for one.
     pub can_add_condition: bool,

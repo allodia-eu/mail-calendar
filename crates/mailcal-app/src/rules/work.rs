@@ -212,19 +212,26 @@ pub(super) fn failure(err: &ProviderError) -> RulesFailure {
 }
 
 impl RulesState {
-    /// Keeps the account shown while it is used for mail, else shows one by rule 3, and queues
-    /// the read of its rules next: always where `again`, else when they have not been read.
+    /// Keeps the account the person chose while it is used for mail, else shows one by rule 3,
+    /// and queues the read of its rules next: always where `again`, else when the shown account
+    /// changed or its rules have not been read.
     fn show_by_rule_3(&mut self, senders: &[(AccountId, String)], again: bool) {
-        let kept = self
+        let present = self
             .selected
             .clone()
             .filter(|id| senders.iter().any(|(sender, _)| sender == id));
-        let changed = kept.is_none();
-        if changed && let Some(gone) = self.selected.clone() {
+        if present.is_none()
+            && let Some(gone) = self.selected.clone()
+        {
             self.drop_jobs_of(&gone);
             self.close_editor_of(&gone);
+            self.chosen = false;
         }
+        // Until the person chooses, rule 3 moves the selection, but never from under an editor or
+        // a change being written.
+        let kept = present.filter(|_| self.chosen || self.editor.is_some() || self.writing());
         let shown = kept.or_else(|| self.choose(senders));
+        let changed = shown != self.selected;
         self.show(shown);
         let Some(shown) = self.selected.clone() else {
             return;

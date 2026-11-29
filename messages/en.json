@@ -1494,6 +1494,7 @@
 	"rules_move_down": "Move down",
 	"rules_delete": "Delete",
 	"rules_delete_title": "Delete this rule?",
+	"rules_delete_title_named": "Delete the rule “{name}”?",
 	"rules_delete_message": "The rule is removed from the server and no longer applies to new mail.",
 	"rules_delete_confirm": "Delete",
 	"rules_summary_every_message": "Every message",

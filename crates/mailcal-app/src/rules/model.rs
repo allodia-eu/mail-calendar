@@ -101,6 +101,7 @@ fn action_row(
         folder,
         addresses: addresses.iter().map(|a| a.as_str().to_owned()).collect(),
         fresh: Fresh::default(),
+        pristine: false,
         original: Some(action.clone()),
     };
     Some(match action {

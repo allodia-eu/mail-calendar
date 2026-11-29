@@ -31,11 +31,14 @@ opens.
    its IMAP server; and every Gmail account, whose filters are kept over the API. A **shared IMAP
    mailbox offers none**: it opens with its owner's sign-in, and ManageSieve would show the owner's
    script. A Microsoft account offers none: its rules need a permission existing grants lack.
-3. **The core keeps the selection.** The page shows the first account that offers rules, else the
-   first account, and keeps the one the person chose for as long as it is used for mail. When the
-   shown account is removed or stops being used for mail, the page shows another by the same rule
-   at once and reads it, and what waited to be done for the account goes with it; an editor open
-   on it closes, and the page says its rule was not saved (`AccountGone`).
+3. **The core keeps the selection.** The picker names an account whenever one is used for mail: the
+   first such account at once, then, once the accounts have answered, the first that offers rules,
+   else the first. Until the person chooses one, the page follows that rule as the answers change,
+   though never away from an open editor or a change being written; the account the person chose is
+   kept for as long as it is used for mail. When the shown account is removed or stops being used
+   for mail, the page shows another by the same rule at once and reads it, and what waited to be
+   done for the account goes with it; an editor open on it closes, and the page says its rule was
+   not saved (`AccountGone`).
 4. **Opening the page asks again** (`rules_page_opened`): every account is asked whether it offers
    rules and the selected account's rules are read again, in the background. What was read before
    is drawn meanwhile; an account not read yet shows **Loading**. A read that failed says why
@@ -77,7 +80,8 @@ opens.
    one whole switched the other way; never on a rule kept as the server's text, whose text runs it.
 9. **Moving** is offered where the account keeps rules in an order: the first rule cannot move up and
    the last cannot move down. **Delete** is offered on every rule the server lets change, and the
-   client asks the person before it sends the intent.
+   client asks the person before it sends the intent, naming the rule where it has a name
+   (`rules_delete_title_named`) and asking of "this rule" where not (`rules_delete_title`).
 10. **Rules that are stored and do not run say so** (`inactive`): a Sieve script that is not the
     active one. The app never switches a script on or off.
 11. **One piece of work at a time, and what is held is refused.** The rows, New and Refresh are
@@ -115,7 +119,8 @@ opens.
     account: the engine writes what marks the message (mark read, flag, importance) before what
     delivers it, since a flag set after a filing does not reach the copy already filed, so "Move to
     Archive, Mark as read" reads back as "Mark as read, Move to Archive". A summary shows the order
-    the rule was read in.
+    the rule was read in. A Sieve account stores a rule matching any of a single condition as that
+    test alone, so it reads back as matching all of its conditions, which means the same.
 15. **Folders are the engine's to name.** Whether an action files into a folder is the core's
     (`takes_folder`), on a summary and on an editor row alike. The editor offers the folders the
     engine says a rule on that account can file into (`RuleMailbox::for_folder`), in the folder
@@ -139,8 +144,10 @@ opens.
     printable ASCII. A name may be empty, which is no name, and is refused only for a line break.
     Each refusal is said beside its field, once the person has typed in that field or pressed a Save
     that is held: a field just added is not drawn as an error, though its refusal still holds Save.
-    A value read from the server and not changed is never refused. Values are written without the
-    spaces around them.
+    The same holds for an action row's missing folder (`needs_folder`), said once a kind was chosen
+    or a folder set on the row, and for a rule without an action (`no_action`), said once its last
+    action was removed. A value read from the server and not changed is never refused. Values are
+    written without the spaces around them.
 18. **Save is held** while a field is refused, while the rule has no action or a folder action has
     no folder, and while the account would not keep the rule whole, as the engine's plan says in its
     edit mode; each part the account would not keep is listed by the part it names (`problems`). A

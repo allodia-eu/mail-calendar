@@ -1494,6 +1494,7 @@
 	"rules_move_down": "Sposta giù",
 	"rules_delete": "Elimina",
 	"rules_delete_title": "Eliminare questa regola?",
+	"rules_delete_title_named": "Eliminare la regola «{name}»?",
 	"rules_delete_message": "La regola viene rimossa dal server e non si applica più alla nuova posta.",
 	"rules_delete_confirm": "Elimina",
 	"rules_summary_every_message": "Ogni messaggio",
