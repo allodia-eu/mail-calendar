@@ -96,8 +96,7 @@ impl Offers {
     pub(super) fn operators(list: &[(Kind, Vec<Operator>)], kind: Kind) -> Vec<Operator> {
         list.iter()
             .find(|(offered, _)| *offered == kind)
-            .map(|(_, ops)| ops.clone())
-            .unwrap_or_default()
+            .map_or_default(|(_, ops)| ops.clone())
     }
 }
 

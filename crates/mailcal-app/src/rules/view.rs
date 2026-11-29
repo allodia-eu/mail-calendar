@@ -106,9 +106,7 @@ impl<P: Provider> App<P> {
                 Some(Listing::Failed(failure)) => RulesListState::Failed(*failure),
                 Some(Listing::Listed(_)) => RulesListState::Listed,
             },
-            rules: listed
-                .map(|listed| switched(&state, listed, rows(listed)))
-                .unwrap_or_default(),
+            rules: listed.map_or_default(|listed| switched(&state, listed, rows(listed))),
             inactive: listed
                 .is_some_and(|listed| listed.set.activation == RulesActivation::Inactive),
             can_add: listed.is_some_and(|listed| !listed.offers.actions.is_empty()),

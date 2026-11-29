@@ -189,8 +189,7 @@ pub(super) fn draft_of(
         name: rule
             .name
             .as_ref()
-            .map(|name| name.as_str().to_owned())
-            .unwrap_or_default(),
+            .map_or_default(|name| name.as_str().to_owned()),
         read_name: ReadName::AsRead(rule.name.clone()),
         enabled: rule.enabled,
         stop: typed.stop,
