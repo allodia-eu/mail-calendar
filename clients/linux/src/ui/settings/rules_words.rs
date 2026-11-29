@@ -137,9 +137,16 @@ pub(super) fn kept(kept: RuleKept) -> Option<&'static str> {
     }
 }
 
-/// A folder as a picker or a summary names it: the app's own word for a role, else its name.
+/// A folder as the picker names it, beside its indent: the app's own word for a role, else its
+/// name.
 pub(super) fn folder(folder: &RuleFolder) -> String {
     folder_label(folder.role.as_ref(), &folder.name)
+}
+
+/// A folder as a summary names it: the app's own word for a role, else its name with the folders
+/// it sits inside, so two folders of one name are told apart.
+fn folder_in_summary(folder: &RuleFolder) -> String {
+    folder_label(folder.role.as_ref(), &folder.path)
 }
 
 /// A folder a rule files into: the one the account lists, else the path the rule names it by,
@@ -157,7 +164,7 @@ pub(super) fn unlisted_or(
 }
 
 /// The app's own word for a role's folder; none for a role it has no word for.
-fn role_name(role: FolderRole) -> Option<String> {
+pub(super) fn role_name(role: FolderRole) -> Option<String> {
     let named = folder_label(Some(&role), "");
     (!named.is_empty()).then_some(named)
 }
@@ -198,7 +205,7 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
     };
     let named = if action.takes_folder {
         Some(unlisted_or(
-            action.folder.as_ref().map(folder),
+            action.folder.as_ref().map(folder_in_summary),
             action.folder_path.as_deref(),
             action.folder_role,
         ))
@@ -211,39 +218,31 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
     }
 }
 
-/// What a rule does, a line per list: its conditions, its exceptions, its actions, and whether it
-/// stops later rules.
+/// What a rule does, a line per list: its conditions, its exceptions, and its actions with whether
+/// it stops later rules.
 pub(super) fn summary(summary: &RuleSummary) -> Vec<String> {
     let conditions = summary.conditions.iter().map(condition).collect::<Vec<_>>();
     let mut lines = vec![match conditions.len() {
         0 => l10n::rules_summary_every_message().to_owned(),
-        1 => format!("{}: {}", l10n::rules_conditions_heading(), conditions[0]),
-        _ => {
-            let mode = if summary.match_any {
-                l10n::rules_summary_any_of()
-            } else {
-                l10n::rules_summary_all_of()
-            };
-            format!("{mode}: {}", conditions.join(BETWEEN))
-        }
+        1 => l10n::rules_summary_when(&conditions[0]),
+        _ if summary.match_any => l10n::rules_summary_when_any(&conditions.join(BETWEEN)),
+        _ => l10n::rules_summary_when_all(&conditions.join(BETWEEN)),
     }];
     if !summary.exceptions.is_empty() {
-        let exceptions = summary.exceptions.iter().map(condition);
-        lines.push(format!(
-            "{}: {}",
-            l10n::rules_exceptions_heading(),
-            exceptions.collect::<Vec<_>>().join(BETWEEN)
-        ));
+        let exceptions = summary.exceptions.iter().map(condition).collect::<Vec<_>>();
+        lines.push(l10n::rules_summary_except(&exceptions.join(BETWEEN)));
     }
-    let actions = summary.actions.iter().map(action).collect::<Vec<_>>();
-    lines.push(format!(
-        "{}: {}",
-        l10n::rules_actions_heading(),
-        actions.join(BETWEEN)
-    ));
-    if summary.stop {
-        lines.push(l10n::rules_summary_stop().to_owned());
-    }
+    let actions = summary
+        .actions
+        .iter()
+        .map(action)
+        .collect::<Vec<_>>()
+        .join(BETWEEN);
+    lines.push(if summary.stop {
+        l10n::rules_summary_then_stop(&actions)
+    } else {
+        l10n::rules_summary_then(&actions)
+    });
     lines
 }
 
@@ -256,7 +255,7 @@ fn receipt(row: &RuleReceiptRow) -> Vec<String> {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| l10n::rules_receipt_rule(&(u64::from(row.position) + 1).to_string()));
     let head = match kept(row.kept) {
-        Some(kept) => format!("{rule}: {kept}"),
+        Some(kept) => l10n::rules_receipt_line(&rule, kept),
         None => rule,
     };
     std::iter::once(head)
@@ -286,6 +285,7 @@ pub(super) fn outcome(outcome: &RulesOutcome) -> Vec<String> {
             lines
         }
         RulesResult::MayHaveSaved => vec![l10n::rules_outcome_may_have_saved().to_owned()],
+        RulesResult::AccountGone => vec![l10n::rules_outcome_account_gone().to_owned()],
         RulesResult::Refused { failure: why } => vec![
             l10n::rules_outcome_not_saved().to_owned(),
             failure(*why).to_owned(),
@@ -322,6 +322,7 @@ pub(super) fn is_failure(outcome: &RulesOutcome) -> bool {
         RulesResult::Saved { not_kept } => !not_kept.is_empty(),
         RulesResult::ChangedElsewhere { .. }
         | RulesResult::MayHaveSaved
+        | RulesResult::AccountGone
         | RulesResult::Refused { .. } => true,
     }
 }

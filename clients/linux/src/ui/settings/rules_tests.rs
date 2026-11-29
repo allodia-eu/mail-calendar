@@ -371,4 +371,16 @@ fn the_last_outcome_is_said_on_the_page() {
     let (body, _) = drawn(&saved);
     assert!(shows(&body, l10n::rules_outcome_not_saved()));
     assert!(shows(&body, l10n::rules_failure_unreachable()));
+
+    saved.outcome = Some(RulesOutcome {
+        serial: 4,
+        change: RulesChangeKind::Save,
+        result: RulesResult::AccountGone,
+    });
+    let (body, _) = drawn(&saved);
+    let gone = crate::ui::mailbox::tests::labels(body.upcast_ref())
+        .into_iter()
+        .find(|label| label.text() == l10n::rules_outcome_account_gone())
+        .expect("said on the page");
+    assert!(gone.has_css_class("error"), "drawn as a failure");
 }

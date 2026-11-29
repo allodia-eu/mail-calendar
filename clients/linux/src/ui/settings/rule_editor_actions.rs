@@ -155,7 +155,13 @@ fn folder_picker(
         if row.needs_folder {
             l10n::rules_choose_folder().to_owned()
         } else {
-            words::unlisted_or(None, row.folder_path.as_deref(), row.folder_role)
+            // The folder the editor does not offer, by its role where it has one.
+            let named = row.folder_name.as_ref().map(|name| {
+                row.folder_role
+                    .and_then(words::role_name)
+                    .unwrap_or_else(|| name.clone())
+            });
+            words::unlisted_or(named, row.folder_path.as_deref(), row.folder_role)
         }
     });
     let first = usize::from(holds.is_some());

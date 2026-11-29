@@ -99,11 +99,27 @@ fn a_folder_action_names_its_folder_its_path_or_says_it_is_gone() {
         folder: Some(RuleFolder {
             key: "f1".to_owned(),
             name: "INBOX".to_owned(),
+            path: "INBOX".to_owned(),
             role: Some(mailcal_bindings::FolderRole::Inbox),
             depth: 0,
         }),
         ..act(Some(RuleActionKind::MoveToFolder))
     };
+    let nested = RuleActionSummary {
+        folder: Some(RuleFolder {
+            key: "f2".to_owned(),
+            name: "2025".to_owned(),
+            path: "Archive / 2025".to_owned(),
+            role: None,
+            depth: 1,
+        }),
+        ..act(Some(RuleActionKind::MoveToFolder))
+    };
+    assert_eq!(
+        action(&nested),
+        format!("{} Archive / 2025", l10n::rules_action_move_to_folder()),
+        "a summary names a folder with the folders it sits inside"
+    );
     assert_eq!(
         action(&listed),
         format!(
@@ -173,11 +189,7 @@ fn a_summary_says_each_list_on_a_line_and_the_mode_only_for_several_conditions()
         summary(&every),
         [
             l10n::rules_summary_every_message().to_owned(),
-            format!(
-                "{}: {}",
-                l10n::rules_actions_heading(),
-                l10n::rules_action_flag()
-            ),
+            l10n::rules_summary_then(l10n::rules_action_flag()),
         ]
     );
     let from = text(RuleConditionKind::From, &["ada@test.local"]);
@@ -190,18 +202,26 @@ fn a_summary_says_each_list_on_a_line_and_the_mode_only_for_several_conditions()
         ..every.clone()
     };
     let lines = summary(&several);
-    assert_eq!(lines.len(), 4);
-    assert!(lines[0].starts_with(l10n::rules_summary_any_of()));
-    assert!(lines[0].contains(&condition(&from)) && lines[0].contains(&condition(&subject)));
-    assert!(lines[1].starts_with(l10n::rules_exceptions_heading()));
-    assert_eq!(lines[3], l10n::rules_summary_stop());
+    assert_eq!(
+        lines,
+        [
+            l10n::rules_summary_when_any(&format!(
+                "{} · {}",
+                condition(&from),
+                condition(&subject)
+            )),
+            l10n::rules_summary_except(&condition(&subject)),
+            l10n::rules_summary_then_stop(l10n::rules_action_flag()),
+        ],
+        "stop is said on the Then line"
+    );
     let one = RuleSummary {
         conditions: vec![from.clone()],
         ..every
     };
     assert_eq!(
         summary(&one)[0],
-        format!("{}: {}", l10n::rules_conditions_heading(), condition(&from))
+        l10n::rules_summary_when(&condition(&from))
     );
 }
 
@@ -265,11 +285,7 @@ fn each_outcome_is_said_with_what_the_account_did_not_keep() {
         losses,
         [
             l10n::rules_outcome_saved_with_losses().to_owned(),
-            format!(
-                "{}: {}",
-                l10n::rules_receipt_rule("3"),
-                l10n::rules_kept_reduced()
-            ),
+            l10n::rules_receipt_line(&l10n::rules_receipt_rule("3"), l10n::rules_kept_reduced()),
             l10n::rules_loss_line(
                 &l10n::rules_part_action("1"),
                 l10n::rules_loss_forward_not_allowed()
@@ -299,6 +315,10 @@ fn each_outcome_is_said_with_what_the_account_did_not_keep() {
             edited: RuleElsewhere::Untouched
         }),
         [l10n::rules_outcome_changed_elsewhere()]
+    );
+    assert_eq!(
+        said(RulesResult::AccountGone),
+        [l10n::rules_outcome_account_gone()]
     );
     assert_eq!(
         said(RulesResult::MayHaveSaved),

@@ -121,7 +121,9 @@ fn a_toggle_keeps_the_focus_on_its_rule() {
     );
     assert!(screen.owed.owed().is_some());
     let mut done = rules;
+    // The core's key names the rule through a switch and a rename.
     done[1].enabled = false;
+    done[1].name = Some("Bills, renamed".to_owned());
     screen.draw(&done);
     assert_eq!(screen.focused(), "rule-b-toggle");
     assert_eq!(screen.owed.owed(), None, "settled");

@@ -85,7 +85,23 @@ fn the_folder_picker_shows_what_the_row_files_into_and_never_no_folder_for_one()
 
     let mut read = editor();
     read.actions[0].needs_folder = false;
+    read.actions[0].folder_name = Some("Mail / All".to_owned());
     read.actions[0].folder_path = Some("Old/Lists".to_owned());
+    let (body, ..) = drawn(&read);
+    assert_eq!(
+        folders(&body, 0).0[0],
+        "Mail / All",
+        "a folder the editor does not offer, by its name"
+    );
+    read.actions[0].folder_role = Some(mailcal_bindings::FolderRole::Archive);
+    let (body, ..) = drawn(&read);
+    assert_eq!(
+        folders(&body, 0).0[0],
+        l10n::folder_archive(),
+        "and by its role where it has one"
+    );
+    read.actions[0].folder_name = None;
+    read.actions[0].folder_role = None;
     let (body, ..) = drawn(&read);
     assert_eq!(
         folders(&body, 0).0[0],
