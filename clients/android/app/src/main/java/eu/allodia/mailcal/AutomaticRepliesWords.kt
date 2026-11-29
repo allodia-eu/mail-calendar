@@ -11,8 +11,8 @@ import uniffi.mailcal_bindings.AutomaticRepliesFailure
 import uniffi.mailcal_bindings.AutomaticRepliesOffer
 import uniffi.mailcal_bindings.AutomaticRepliesOutcome
 import uniffi.mailcal_bindings.AutomaticReplyAudience
-import uniffi.mailcal_bindings.AutomaticReplyDay
-import uniffi.mailcal_bindings.AutomaticReplyFormatting
+import uniffi.mailcal_bindings.AutomaticReplyBound
+import uniffi.mailcal_bindings.AutomaticReplyMoment
 import uniffi.mailcal_bindings.AutomaticReplyRefusal
 import uniffi.mailcal_bindings.AutomaticReplyResult
 import uniffi.mailcal_bindings.AutomaticReplyRulesEffect
@@ -52,42 +52,46 @@ internal object AutomaticRepliesWords {
 
     fun refusal(ctx: Context, refusal: AutomaticReplyRefusal): String = when (refusal) {
         AutomaticReplyRefusal.NO_MESSAGE -> L10n.automatic_replies_refusal_no_message(ctx)
-        AutomaticReplyRefusal.ENDS_BEFORE_START -> L10n.automatic_replies_refusal_ends_before_start(ctx)
-        AutomaticReplyRefusal.NEEDS_BOTH_DAYS -> L10n.automatic_replies_refusal_needs_both_days(ctx)
+        AutomaticReplyRefusal.END_NOT_AFTER_START -> L10n.automatic_replies_refusal_end_not_after_start(ctx)
+        AutomaticReplyRefusal.NEEDS_BOTH_ENDS -> L10n.automatic_replies_refusal_needs_both_ends(ctx)
         AutomaticReplyRefusal.NOT_HELD -> L10n.automatic_replies_refusal_not_held(ctx)
     }
 
-    fun formatting(ctx: Context, formatting: AutomaticReplyFormatting): String = when (formatting) {
-        AutomaticReplyFormatting.KEPT_UNTIL_EDITED -> L10n.automatic_replies_formatting_kept(ctx)
-        AutomaticReplyFormatting.PLAIN_TEXT -> L10n.automatic_replies_formatting_plain(ctx)
+    /** The window's title for one end: Start or End. */
+    fun bound(ctx: Context, bound: AutomaticReplyBound): String = when (bound) {
+        AutomaticReplyBound.START -> L10n.automatic_replies_start(ctx)
+        AutomaticReplyBound.END -> L10n.automatic_replies_end(ctx)
     }
 
-    /**
-     * The first day as its button says it: the day, with the time it starts at where the reply was
-     * set elsewhere with one, on the person's clock ([use24Hour], docs/timestamps.md), else what no
-     * first day means.
-     */
-    fun firstDay(ctx: Context, day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean): String =
-        dayWithTime(day, locale, use24Hour) { L10n.automatic_replies_from_time(ctx, it) }
-            ?: L10n.automatic_replies_no_first_day(ctx)
-
-    /** The last day as its button says it, as [firstDay] does. */
-    fun lastDay(ctx: Context, day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean): String =
-        dayWithTime(day, locale, use24Hour) { L10n.automatic_replies_until_time(ctx, it) }
-            ?: L10n.automatic_replies_no_last_day(ctx)
-
-    private fun dayWithTime(day: AutomaticReplyDay, locale: Locale, use24Hour: Boolean, time: (String) -> String): String? {
-        val date = day.date ?: return null
-        val shown = dayText(date, locale)
-        return day.time?.let { "$shown ${time(clock(it, use24Hour))}" } ?: shown
+    /** What assistive technology calls an end's day picker. */
+    fun dayLabel(ctx: Context, bound: AutomaticReplyBound): String = when (bound) {
+        AutomaticReplyBound.START -> L10n.automatic_replies_start_date(ctx)
+        AutomaticReplyBound.END -> L10n.automatic_replies_end_date(ctx)
     }
+
+    /** What assistive technology calls an end's time picker. */
+    fun timeLabel(ctx: Context, bound: AutomaticReplyBound): String = when (bound) {
+        AutomaticReplyBound.START -> L10n.automatic_replies_start_time(ctx)
+        AutomaticReplyBound.END -> L10n.automatic_replies_end_time(ctx)
+    }
+
+    /** What an end left empty means: the reply runs from the moment it is on, or until it is off. */
+    fun none(ctx: Context, bound: AutomaticReplyBound): String = when (bound) {
+        AutomaticReplyBound.START -> L10n.automatic_replies_no_start(ctx)
+        AutomaticReplyBound.END -> L10n.automatic_replies_no_end(ctx)
+    }
+
+    /** An end's day as its button says it, or what no day there means. */
+    fun day(ctx: Context, bound: AutomaticReplyBound, moment: AutomaticReplyMoment, locale: Locale): String =
+        moment.date?.let { dayText(it, locale) } ?: none(ctx, bound)
+
+    /** An end's time on the person's clock ([use24Hour], docs/timestamps.md); none without a day. */
+    fun time(moment: AutomaticReplyMoment, use24Hour: Boolean): String? =
+        moment.time?.takeIf { moment.date != null }?.let { clock(it, use24Hour) }
 
     /** The core's `HH:MM` on the person's clock; as given where it is not one. */
-    private fun clock(time: String, use24Hour: Boolean): String {
-        val parts = time.split(':').mapNotNull { it.toIntOrNull() }
-        if (parts.size != 2) return time
-        return clockTime(parts[0] * 60 + parts[1], use24Hour)
-    }
+    fun clock(time: String, use24Hour: Boolean): String =
+        clockParts(time)?.let { (hour, minute) -> clockTime(hour * 60 + minute, use24Hour) } ?: time
 
     /** What the account's rules came to, where the write did something to them. */
     private fun rules(ctx: Context, effect: AutomaticReplyRulesEffect): String = when (effect) {

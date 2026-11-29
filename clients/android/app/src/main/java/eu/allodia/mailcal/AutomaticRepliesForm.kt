@@ -1,7 +1,8 @@
 // The selected account's reply as the core's form holds it (docs/automatic-replies.md rules 5 to
-// 11): the switch, the days, the subject, the message, who it goes to, why Save is held, Save and
-// Discard. A field the record leaves out is not drawn; each edit is one `AutomaticReplyChange`, sent
-// as it is made, and only Save writes.
+// 11): the switch, the start and the end (each a day and a time), the subject, the message (a
+// preview that opens the composer, AutomaticReplyEditor.kt), who it goes to, why Save is held, Save
+// and Discard. A field the record leaves out is not drawn; each edit is one `AutomaticReplyChange`,
+// sent as it is made, and only Save writes.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Arrangement
@@ -15,20 +16,29 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.AutomaticRepliesIntent
+import uniffi.mailcal_bindings.AutomaticReplyBound
 import uniffi.mailcal_bindings.AutomaticReplyChange
 import uniffi.mailcal_bindings.AutomaticReplyForm
+import uniffi.mailcal_bindings.AutomaticReplyMoment
 
 @Composable
 internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticRepliesUi) {
     val ctx = LocalContext.current
-    val locale = catalogLocale(ctx)
-    val use24Hour = LocalUse24Hour.current
     val tag = AUTOMATIC_REPLIES_TAG
+    // The message's editor is open; it closes itself on Done or Close.
+    var writing by rememberSaveable { mutableStateOf(false) }
+    if (writing) AutomaticReplyMessageEditor(form.message, ui) { writing = false }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             ControlSwitchRow(
@@ -38,26 +48,8 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
                 control = form.switch,
                 tag = "$tag-switch",
             ) { ui.change(AutomaticReplyChange.SetEnabled(it)) }
-            form.firstDay?.let { day ->
-                ControlDayPicker(
-                    title = L10n.automatic_replies_first_day(ctx),
-                    day = day.date,
-                    shown = AutomaticRepliesWords.firstDay(ctx, day, locale, use24Hour),
-                    clear = L10n.automatic_replies_no_first_day(ctx),
-                    control = day.control,
-                    tag = "$tag-first-day",
-                ) { ui.change(AutomaticReplyChange.SetFirstDay(it)) }
-            }
-            form.lastDay?.let { day ->
-                ControlDayPicker(
-                    title = L10n.automatic_replies_last_day(ctx),
-                    day = day.date,
-                    shown = AutomaticRepliesWords.lastDay(ctx, day, locale, use24Hour),
-                    clear = L10n.automatic_replies_no_last_day(ctx),
-                    control = day.control,
-                    tag = "$tag-last-day",
-                ) { ui.change(AutomaticReplyChange.SetLastDay(it)) }
-            }
+            form.start?.let { AutomaticReplyMomentRow(AutomaticReplyBound.START, it, ui) }
+            form.end?.let { AutomaticReplyMomentRow(AutomaticReplyBound.END, it, ui) }
             form.subject?.let { subject ->
                 ControlLiveTextField(
                     text = subject.text,
@@ -67,14 +59,13 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
                     supporting = L10n.automatic_replies_subject_hint(ctx),
                 ) { ui.change(AutomaticReplyChange.SetSubject(it)) }
             }
-            ControlLiveTextField(
-                text = form.message.text,
+            ControlPreviewField(
                 label = L10n.automatic_replies_message(ctx),
+                preview = remember(form.message.body) { replyMessagePreview(form.message.body) },
+                placeholder = L10n.automatic_replies_message_placeholder(ctx),
                 control = form.message.control,
                 tag = "$tag-message",
-                minLines = 4,
-                supporting = form.message.formatting?.let { AutomaticRepliesWords.formatting(ctx, it) },
-            ) { ui.change(AutomaticReplyChange.SetMessage(it)) }
+            ) { writing = true }
             form.audience?.let { picker ->
                 Spacer(modifier = Modifier.height(8.dp))
                 ControlDropdown(
@@ -104,6 +95,41 @@ internal fun AutomaticRepliesForm(form: AutomaticReplyForm, ui: AutomaticReplies
         }
         ControlButton(label = L10n.automatic_replies_save(ctx), control = form.save, tag = "$tag-save") {
             ui.onIntent(AutomaticRepliesIntent.Save)
+        }
+    }
+}
+
+/**
+ * One end of the window under its title: its day, and beside a day its time, each opening its
+ * picker. A day sends `SetDate` and a time `SetTime` for [bound], each keeping the other.
+ */
+@Composable
+private fun AutomaticReplyMomentRow(bound: AutomaticReplyBound, moment: AutomaticReplyMoment, ui: AutomaticRepliesUi) {
+    val ctx = LocalContext.current
+    val use24Hour = LocalUse24Hour.current
+    val tag = "$AUTOMATIC_REPLIES_TAG-${bound.name.lowercase()}"
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(AutomaticRepliesWords.bound(ctx, bound), style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ControlDayButton(
+                day = moment.date,
+                shown = AutomaticRepliesWords.day(ctx, bound, moment, catalogLocale(ctx)),
+                label = AutomaticRepliesWords.dayLabel(ctx, bound),
+                clear = AutomaticRepliesWords.none(ctx, bound),
+                control = moment.control,
+                tag = "$tag-date",
+            ) { ui.change(AutomaticReplyChange.SetDate(bound, it)) }
+            val time = moment.time?.takeIf { moment.date != null }
+            if (time != null) {
+                ControlTimeButton(
+                    time = time,
+                    shown = AutomaticRepliesWords.clock(time, use24Hour),
+                    label = AutomaticRepliesWords.timeLabel(ctx, bound),
+                    use24Hour = use24Hour,
+                    control = moment.control,
+                    tag = "$tag-time",
+                ) { ui.change(AutomaticReplyChange.SetTime(bound, it)) }
+            }
         }
     }
 }

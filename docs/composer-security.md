@@ -573,8 +573,9 @@ hook. Add a toolbar control and the label goes in all four clients in the same c
   `.allodia-signature` region, the one that is a direct child of the editor, never a quoted
   original's (see `signatures.md`). Both gates are shared-core, so they hold on every platform; the
   authoring surface ships on Apple (macOS + iOS/iPadOS), Android and Windows today (see that doc's
-  Known gaps). Android hosts it through the same `applyEditorSecuritySettings` +
-  `EditorWebViewClient` the composer uses, and Windows through the same `EditorWebViewHost`
+  Known gaps). Android hosts it, and the automatic reply's message, in one window
+  (`BodyEditorWindow.kt`) through the same `applyEditorSecuritySettings` + `EditorWebViewClient`
+  the composer uses, and Windows through the same `EditorWebViewHost`
   (`Services/EditorWebView.cs`), one definition per client, so the two hosts cannot drift. On
   Windows that was a deliberate refactor: the gates had been inlined in `ComposerView.xaml.cs`, and
   a second host would have meant a second copy of them.

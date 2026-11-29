@@ -38,30 +38,32 @@ import uniffi.mailcal_bindings.AutomaticRepliesOutcome
 import uniffi.mailcal_bindings.AutomaticRepliesPage
 import uniffi.mailcal_bindings.AutomaticRepliesRemedy
 import uniffi.mailcal_bindings.AutomaticRepliesState
-import uniffi.mailcal_bindings.AutomaticReplyDay
-import uniffi.mailcal_bindings.AutomaticReplyDates
+import uniffi.mailcal_bindings.AutomaticReplyBody
 import uniffi.mailcal_bindings.AutomaticReplyForm
 import uniffi.mailcal_bindings.AutomaticReplyMessage
+import uniffi.mailcal_bindings.AutomaticReplyMoment
 import uniffi.mailcal_bindings.AutomaticReplyResult
 import uniffi.mailcal_bindings.AutomaticReplyRulesEffect
+import uniffi.mailcal_bindings.AutomaticReplyWindow
 
 internal val REPLY_ADA = AutomaticRepliesAccount("acc-ada", "ada@test.local", AutomaticRepliesOffer.OFFERED)
 internal val REPLY_GRACE = AutomaticRepliesAccount("acc-grace", "grace@test.local", AutomaticRepliesOffer.NOT_OFFERED)
 
-/** A form as an account that keeps either day and nothing else would answer it, before any change. */
+/** A form as an account that keeps either end and nothing else would answer it, before any change. */
 internal fun replyForm(
     enabled: Boolean = false,
-    message: String = "Away until Monday.",
-    dates: AutomaticReplyDates? = AutomaticReplyDates.EITHER_DAY,
+    message: String = "<p>Away until Monday.</p>",
+    window: AutomaticReplyWindow? = AutomaticReplyWindow.EITHER_END,
+    seed: ULong = 1u,
 ) = AutomaticReplyForm(
     enabled = enabled,
     switch = FREE,
     sendingNow = false,
-    dates = dates,
-    firstDay = dates?.let { AutomaticReplyDay(date = null, time = null, control = FREE) },
-    lastDay = dates?.let { AutomaticReplyDay(date = null, time = null, control = FREE) },
+    window = window,
+    start = window?.let { AutomaticReplyMoment(date = null, time = null, control = FREE) },
+    end = window?.let { AutomaticReplyMoment(date = null, time = null, control = FREE) },
     subject = null,
-    message = AutomaticReplyMessage(text = message, control = FREE, formatting = null),
+    message = AutomaticReplyMessage(body = AutomaticReplyBody.Html(message), seed = seed, control = FREE),
     audience = null,
     refusal = null,
     save = HELD,
