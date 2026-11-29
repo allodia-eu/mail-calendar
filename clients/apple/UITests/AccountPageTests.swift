@@ -9,7 +9,6 @@
 // `stalwart-linked` connects its three canned accounts afresh on every launch, so the switch-off
 // and the removal below are gone by the next run.
 
-import Darwin
 import XCTest
 
 @MainActor
@@ -96,61 +95,12 @@ final class AccountPageTests: XCTestCase {
     // MARK: Getting there
 
     private func launchOnTheLinkedHarness() throws -> App {
-        guard let ca = ProcessInfo.processInfo.environment["MAILCAL_EXTRA_CA"] else {
-            throw XCTSkip(
-                "no harness certificate: run this through clients/apple/Scripts/test-ui.sh")
-        }
-        for port: UInt16 in [12993, 28080] where !Self.listening(on: port) {
-            throw XCTSkip("the harness is not up on port \(port): scripts/dev/harness.sh up")
-        }
-        let app = try ShowcaseApp.launch(
-            ["MAILCAL_DEV_ACCOUNT": "stalwart-linked", "MAILCAL_EXTRA_CA": ca], args: [])
-        // A simulator that has never opened this store starts on the welcome screen, which is not
-        // what this tests.
-        try app.settle()
-        if try app.exists(.button("Get started")) {
-            try app.press(.button("Get started"))
-        }
-        return app
+        try HarnessApp.launch("stalwart-linked", ports: [12993, 28080])
     }
 
     /// Settings → Accounts, from the mailbox, whichever Settings screen the app restores.
     private func openAccounts(_ app: App) throws {
-        try ShowcaseApp.showMailbox(app)
-        if !ShowcaseApp.pad {
-            try app.press(.button(ShowcaseApp.folders))
-        } else if try !app.appears(.button("Settings"), timeout: 3) {
-            // In portrait the split view starts with its sidebar, and Settings in it, hidden.
-            let toggles = try app.query(.id("ToggleSidebar")) + app.query(.button("Show Sidebar"))
-            try app.activate(try XCTUnwrap(toggles.first, "no way to show the sidebar"))
-        }
-        // The Settings stack's back button is in the tree under the same name.
-        let settings = try app.waitAll(.button("Settings"), "the folder list has no Settings")
-            .first { $0.id != "BackButton" }
-        try app.activate(try XCTUnwrap(settings, "the folder list has no Settings"))
-        try app.wait(.button("Done"), "Settings did not open")
-
-        // Settings opens on the screen it was last left on, which may be deeper than Accounts, and
-        // the hub draws its rows lazily, so Accounts is there only once scrolled to.
-        let deadline = Date().addingTimeInterval(ShowcaseApp.timeout)
-        while try !app.appears(addAccount, timeout: 1), Date() < deadline {
-            if let back = try app.query(.id("BackButton")).first, back.label != "Settings" {
-                try app.tap(back)
-            } else if let row = try accountsCategory(app) {
-                try app.tap(row)
-            } else {
-                app.input.swipeUp()
-            }
-        }
-        try app.wait(addAccount, timeout: 1, "Settings → Accounts did not open")
-    }
-
-    /// The Accounts category: the iPhone hub's row reads its summary after the name, the iPad
-    /// sidebar's is the name alone.
-    private func accountsCategory(_ app: App) throws -> Element? {
-        try app.query(.textLike("Accounts")).first {
-            $0.label == "Accounts" || ($0.role == "AXButton" && $0.label.hasPrefix("Accounts"))
-        }
+        try HarnessApp.openSettings("Accounts", landed: addAccount, in: app)
     }
 
     /// Alice's account of `kind` on the Accounts list: her two share an address.
@@ -219,28 +169,6 @@ final class AccountPageTests: XCTestCase {
     private func wait(
         until condition: () throws -> Bool, for seconds: TimeInterval = ShowcaseApp.timeout
     ) throws -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if try condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        return try condition()
-    }
-
-    /// Whether something on this Mac accepts a connection on `port`: a simulator shares its
-    /// loopback.
-    private static func listening(on port: UInt16) -> Bool {
-        let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard socket >= 0 else { return false }
-        defer { close(socket) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = port.bigEndian
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        return withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
-            }
-        }
+        try HarnessApp.wait(until: condition, for: seconds)
     }
 }

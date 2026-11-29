@@ -42,9 +42,9 @@ struct ControlToggle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Toggle(title, isOn: Binding(get: { on }, set: { change($0) }))
+                Toggle(title, isOn: Binding(get: { on }, set: { if control.enabled { change($0) } }))
                     .toggleStyle(.switch)
-                    .disabled(!control.enabled)
+                    .heldLook(control)
                 Running(control: control)
             }
             if let note {
@@ -73,7 +73,7 @@ struct ControlButton: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button(role: role, action: action) {
+            Button(role: role) { if control.enabled && ready { action() } } label: {
                 if wide {
                     label.frame(maxWidth: .infinity)
                 } else {
@@ -81,7 +81,8 @@ struct ControlButton: View {
                 }
             }
             .keyboardShortcut(shortcut)
-            .disabled(!control.enabled || !ready)
+            .heldLook(control)
+            .disabled(!ready)
             Running(control: control)
         }
     }
@@ -150,7 +151,7 @@ struct ControlMenu<Items: View, MenuLabel: View>: View {
     var body: some View {
         HStack(spacing: 4) {
             Menu(content: items, label: label)
-                .disabled(!control.enabled)
+                .heldLook(control)
             Running(control: control)
         }
     }
@@ -197,7 +198,7 @@ struct HeldFields<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        content.disabled(!control.enabled)
+        content.heldLook(control)
     }
 }
 
@@ -229,13 +230,13 @@ struct ControlPicker: View {
                     picker
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .disabled(!control.enabled)
+                        .heldLook(control)
                 } else {
                     picker
                         .pickerStyle(.menu)
                         .labelsHidden()
                         .fixedSize()
-                        .disabled(!control.enabled)
+                        .heldLook(control)
                 }
                 Running(control: control)
             }
@@ -247,7 +248,7 @@ struct ControlPicker: View {
             title,
             selection: Binding(
                 get: { selected },
-                set: { if $0 != selected { pick($0) } }
+                set: { if $0 != selected, control.enabled { pick($0) } }
             )
         ) {
             ForEach(labels.indices, id: \.self) { index in
@@ -282,7 +283,7 @@ struct ControlTextField: View {
                 .lineLimit(axis == .vertical ? 3...8 : 1...1)
                 .focused($focused)
                 .frame(maxWidth: maxWidth, alignment: .leading)
-                .disabled(!control.enabled)
+                .heldLook(control)
                 .onSubmit(send)
                 // Also when another change holds the field and takes its focus: the core runs
                 // what was typed once that change ends.

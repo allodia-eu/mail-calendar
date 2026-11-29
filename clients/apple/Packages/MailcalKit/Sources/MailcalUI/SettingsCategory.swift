@@ -12,7 +12,7 @@ import SwiftUI
 /// gains per-account identity, etc. Declaration order is the display order everywhere.
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case allodia, general, calendar, videoconferencing, reading, composing, signatures,
-         writingStyle, notifications, privacy, accounts, advanced, diagnostics, about
+         writingStyle, rules, notifications, privacy, accounts, advanced, diagnostics, about
 
     var id: String { rawValue }
 
@@ -53,6 +53,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return L10n.settings_category_composing()
         case .signatures: return L10n.settings_category_signatures()
         case .writingStyle: return L10n.settings_category_writing_style()
+        case .rules: return L10n.settings_category_rules()
         case .notifications: return L10n.settings_category_notifications()
         case .privacy: return L10n.settings_category_privacy()
         case .accounts: return L10n.settings_category_accounts()
@@ -75,6 +76,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return L10n.settings_category_composing_summary()
         case .signatures: return L10n.settings_category_signatures_summary()
         case .writingStyle: return L10n.settings_category_writing_style_summary()
+        case .rules: return L10n.settings_category_rules_summary()
         case .notifications: return L10n.settings_category_notifications_summary()
         case .privacy: return L10n.settings_category_privacy_summary()
         case .accounts: return L10n.settings_category_accounts_summary()
@@ -99,6 +101,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return "square.and.pencil"
         case .signatures: return "signature"
         case .writingStyle: return "text.quote"
+        case .rules: return "line.3.horizontal.decrease.circle"
         case .notifications: return "bell"
         case .privacy: return "hand.raised"
         case .accounts: return "tray.2"

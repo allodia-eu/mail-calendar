@@ -53,7 +53,7 @@ struct SettingsView: View {
                 }
                 .navigationSplitViewColumnWidth(200)
             } detail: {
-                ScrollView {
+                SettingsDetailScroll {
                     SettingsCategoryDetail(model: model, category: selection, close: close, removeAccount: removeAccount)
                         .padding(20)
                         .frame(maxWidth: .infinity, alignment: .leading)

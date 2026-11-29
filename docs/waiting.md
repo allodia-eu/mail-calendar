@@ -190,7 +190,7 @@ record, not a state the client keeps.
 | Settings → Advanced's reset: drawn from `advanced_page`, `Intent::ResetDatabase` running from the confirmation until mail is downloaded again, once at a time, what it came to said under it with Settings left open | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Settings → Advanced's AI assistant access: drawn from `advanced_page`, each grant an `McpIntent`, the status the listener's own and followed while the page is open | ✅ | — | ✅ | — | ✅ |
 | A composer's Attach: drawn from `ComposerFiles::attach`, running while files the person chose are copied or read | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Quick work draws nothing disabled: a held control drawn held only after `held_look_after_ms()` (rule 8), on Settings → Rules | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Quick work draws nothing disabled: a held control drawn held only after `held_look_after_ms()` (rule 8), on Settings → Rules | ✅ | ✅ | ⬜ | ✅ | ✅ |
 
 ## Enforcement
 
