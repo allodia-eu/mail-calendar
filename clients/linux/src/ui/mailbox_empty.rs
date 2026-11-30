@@ -6,16 +6,17 @@
 //! mail then badges its unread above nothing at all, and without this nothing on screen
 //! reconciles the two numbers.
 //!
-//! An empty list shows the notice in its `GtkListBox` placeholder, which GTK shows exactly when
-//! the box holds no rows, so the rendering path beside this one never has to ask whether it is
-//! drawing an empty list. A list with rows shows it as a footer under the rows, inside the same
-//! scrolled window, so it is at the end of the list. The same scroller asks the core for the next
+//! An empty list shows the notice in place of the list, a page of the pane's stack. A list with
+//! rows shows it as the list's last entry ([`footer_data`], drawn by [`footer_widget`]), so it is
+//! at the end of the rows and scrolls with them. The same scroller asks the core for the next
 //! page of local rows (`mailbox_more`), which is what lets the list reach that end.
 
-use adw::prelude::*;
-use mailcal_bindings::{EmptyReason, MailboxListSnapshot, MoreOnServer};
+use std::{cell::Cell, rc::Rc};
 
-use super::{AppInput, mailbox_more::MoreRows};
+use adw::prelude::*;
+use mailcal_bindings::{EmptyReason, MailboxListSnapshot};
+
+use super::{AppInput, mailbox_entries::FooterData, mailbox_more::MoreRows};
 use crate::{l10n, ui::icons};
 
 /// What the notice drew last, so a render that changes neither the reason nor the folder leaves
@@ -24,8 +25,7 @@ use crate::{l10n, ui::icons};
 struct Drawn {
     /// `None`: no reason; `Some(0)`: the folder is empty; `Some(m)`: outside `m` months.
     reason: Option<u32>,
-    more: Option<(String, String, u32, bool, bool)>,
-    footer: bool,
+    more: Option<FooterData>,
 }
 
 impl Drawn {
@@ -35,16 +35,7 @@ impl Drawn {
                 EmptyReason::NoMail => 0,
                 EmptyReason::OutsideSyncDepth { months } => *months,
             }),
-            more: snapshot.more_on_server.as_ref().map(|more| {
-                (
-                    more.account.clone(),
-                    more.folder.clone(),
-                    more.months,
-                    more.can_fetch_older,
-                    more.fetching,
-                )
-            }),
-            footer: footer_shown(snapshot),
+            more: snapshot.more_on_server.as_ref().map(FooterData::of),
         }
     }
 }
@@ -57,38 +48,42 @@ fn footer_shown(snapshot: &MailboxListSnapshot) -> bool {
         && snapshot.rows.len() as u64 >= snapshot.total
 }
 
-/// The list, with the footer that ends it.
+/// The footer the list ends with, if it ends with one.
+pub(super) fn footer_data(snapshot: &MailboxListSnapshot) -> Option<FooterData> {
+    snapshot
+        .more_on_server
+        .as_ref()
+        .filter(|_| footer_shown(snapshot))
+        .map(FooterData::of)
+}
+
+/// Whether the list has nothing to show and says why, in place of the rows.
+pub(super) fn shows_placeholder(snapshot: &MailboxListSnapshot) -> bool {
+    snapshot.rows.is_empty() && snapshot.empty_reason.is_some()
+}
+
+/// The page that stands in for an empty list, and the scroller's watch on its end.
 pub(super) struct MailboxNotice {
-    list: gtk::ListBox,
-    footer: gtk::Box,
+    page: adw::Bin,
     drawn: Option<Drawn>,
     sender: relm4::Sender<AppInput>,
     more_rows: MoreRows,
 }
 
 impl MailboxNotice {
-    /// Puts `list` and the footer beneath it into `scroll`.
+    /// Draws into `page` the notice an empty list calls for, and watches `scroll`, whose list
+    /// holds `loaded` of the snapshot's rows.
     pub(super) fn new(
-        list: &gtk::ListBox,
+        page: &adw::Bin,
         scroll: &gtk::ScrolledWindow,
+        loaded: &Rc<Cell<usize>>,
         sender: &relm4::Sender<AppInput>,
     ) -> Self {
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        column.append(list);
-        let footer = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        footer.set_margin_top(12);
-        footer.set_margin_bottom(12);
-        footer.set_margin_start(12);
-        footer.set_margin_end(12);
-        footer.set_visible(false);
-        column.append(&footer);
-        scroll.set_child(Some(&column));
         Self {
-            list: list.clone(),
-            footer,
+            page: page.clone(),
             drawn: None,
             sender: sender.clone(),
-            more_rows: MoreRows::new(scroll, list, sender),
+            more_rows: MoreRows::new(scroll, loaded, sender),
         }
     }
 
@@ -100,13 +95,12 @@ impl MailboxNotice {
             return;
         }
         self.draw_placeholder(snapshot);
-        self.draw_footer(snapshot);
         self.drawn = Some(now);
     }
 
     fn draw_placeholder(&self, snapshot: &MailboxListSnapshot) {
         let Some(reason) = snapshot.empty_reason.as_ref() else {
-            self.list.set_placeholder(None::<&gtk::Widget>);
+            self.page.set_child(None::<&gtk::Widget>);
             return;
         };
         let page = adw::StatusPage::new();
@@ -128,7 +122,8 @@ impl MailboxNotice {
                 let more = snapshot
                     .more_on_server
                     .as_ref()
-                    .filter(|more| more.can_fetch_older);
+                    .filter(|more| more.can_fetch_older)
+                    .map(FooterData::of);
                 page.set_description(Some(if more.is_some() {
                     l10n::mailbox_empty_windowed_folder_body()
                 } else {
@@ -139,87 +134,83 @@ impl MailboxNotice {
                 // folder, the way to fetch just that folder's older mail.
                 let actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
                 actions.set_halign(gtk::Align::Center);
-                if let Some(more) = more {
-                    actions.append(&self.fetch_button(more, true));
+                if let Some(more) = &more {
+                    actions.append(&fetch_button(more, true, &self.sender));
                 }
-                actions.append(&self.change_button(more.is_none()));
+                actions.append(&change_button(more.is_none(), &self.sender));
                 page.set_child(Some(&actions));
             }
         }
-        self.list.set_placeholder(Some(&page));
+        self.page.set_child(Some(&page));
     }
+}
 
-    fn draw_footer(&self, snapshot: &MailboxListSnapshot) {
-        while let Some(child) = self.footer.first_child() {
-            self.footer.remove(&child);
-        }
-        let more = snapshot
-            .more_on_server
-            .as_ref()
-            .filter(|_| footer_shown(snapshot));
-        self.footer.set_visible(more.is_some());
-        let Some(more) = more else {
-            return;
-        };
-        let label = gtk::Label::new(Some(l10n::mailbox_more_footer()));
-        label.add_css_class("dim-label");
-        label.set_wrap(true);
-        label.set_justify(gtk::Justification::Center);
-        self.footer.append(&label);
-        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        actions.set_halign(gtk::Align::Center);
-        if more.can_fetch_older {
-            actions.append(&self.fetch_button(more, false));
-        }
-        actions.append(&self.change_button(false));
-        self.footer.append(&actions);
+/// The footer entry's widget: what older mail the server holds, and the ways to get it.
+pub(super) fn footer_widget(data: &FooterData, sender: &relm4::Sender<AppInput>) -> gtk::Box {
+    let footer = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    footer.set_margin_top(12);
+    footer.set_margin_bottom(12);
+    footer.set_margin_start(12);
+    footer.set_margin_end(12);
+    let label = gtk::Label::new(Some(l10n::mailbox_more_footer()));
+    label.add_css_class("dim-label");
+    label.set_wrap(true);
+    label.set_justify(gtk::Justification::Center);
+    footer.append(&label);
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    actions.set_halign(gtk::Align::Center);
+    if data.can_fetch_older {
+        actions.append(&fetch_button(data, false, sender));
     }
+    actions.append(&change_button(false, sender));
+    footer.append(&actions);
+    footer
+}
 
-    /// Holds this one folder further back. While the core says a fetch runs it is insensitive,
-    /// so a second press cannot skip a step, and it spins, so the user can see it was heard.
-    fn fetch_button(&self, more: &MoreOnServer, primary: bool) -> gtk::Button {
-        let button = gtk::Button::new();
-        let label = gtk::Label::new(Some(l10n::mailbox_more_fetch()));
-        if more.fetching {
-            let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            content.set_halign(gtk::Align::Center);
-            let spinner = gtk::Spinner::new();
-            spinner.set_spinning(true);
-            content.append(&spinner);
-            content.append(&label);
-            button.set_child(Some(&content));
-        } else {
-            button.set_child(Some(&label));
-        }
-        if primary {
-            button.add_css_class("pill");
-            button.add_css_class("suggested-action");
-        }
-        button.set_sensitive(!more.fetching);
-        let input = self.sender.clone();
-        let (account, key) = (more.account.clone(), more.folder.clone());
-        button.connect_clicked(move |_| {
-            input.emit(AppInput::FetchOlderMessages {
-                account: account.clone(),
-                key: key.clone(),
-            });
+/// Holds this one folder further back. While the core says a fetch runs it is insensitive,
+/// so a second press cannot skip a step, and it spins, so the user can see it was heard.
+fn fetch_button(more: &FooterData, primary: bool, sender: &relm4::Sender<AppInput>) -> gtk::Button {
+    let button = gtk::Button::new();
+    let label = gtk::Label::new(Some(l10n::mailbox_more_fetch()));
+    if more.fetching {
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        content.set_halign(gtk::Align::Center);
+        let spinner = gtk::Spinner::new();
+        spinner.set_spinning(true);
+        content.append(&spinner);
+        content.append(&label);
+        button.set_child(Some(&content));
+    } else {
+        button.set_child(Some(&label));
+    }
+    if primary {
+        button.add_css_class("pill");
+        button.add_css_class("suggested-action");
+    }
+    button.set_sensitive(!more.fetching);
+    let input = sender.clone();
+    let (account, key) = (more.account.clone(), more.folder.clone());
+    button.connect_clicked(move |_| {
+        input.emit(AppInput::FetchOlderMessages {
+            account: account.clone(),
+            key: key.clone(),
         });
-        button
-    }
+    });
+    button
+}
 
-    /// The route to the account's sync depth.
-    fn change_button(&self, primary: bool) -> gtk::Button {
-        let button = gtk::Button::with_label(l10n::mailbox_empty_change());
-        if primary {
-            button.add_css_class("pill");
-            button.add_css_class("suggested-action");
-        } else {
-            button.add_css_class("flat");
-        }
-        let input = self.sender.clone();
-        button.connect_clicked(move |_| input.emit(AppInput::OpenSyncDepthSettings));
-        button
+/// The route to the account's sync depth.
+fn change_button(primary: bool, sender: &relm4::Sender<AppInput>) -> gtk::Button {
+    let button = gtk::Button::with_label(l10n::mailbox_empty_change());
+    if primary {
+        button.add_css_class("pill");
+        button.add_css_class("suggested-action");
+    } else {
+        button.add_css_class("flat");
     }
+    let input = sender.clone();
+    button.connect_clicked(move |_| input.emit(AppInput::OpenSyncDepthSettings));
+    button
 }
 
 #[cfg(test)]
@@ -310,15 +301,12 @@ pub(super) mod widget_tests {
     use adw::prelude::*;
     use mailcal_bindings::{MailboxListSnapshot, MoreOnServer};
 
-    use super::MailboxNotice;
+    use super::{footer_data, footer_widget};
     use crate::ui::AppInput;
 
     /// The footer's fetch button: the first button of the footer's row of actions.
-    fn footer_fetch_button(notice: &MailboxNotice) -> gtk::Button {
-        let actions = notice
-            .footer
-            .last_child()
-            .expect("the footer has its actions");
+    fn footer_fetch_button(footer: &gtk::Box) -> gtk::Button {
+        let actions = footer.last_child().expect("the footer has its actions");
         actions
             .first_child()
             .and_then(|child| child.downcast::<gtk::Button>().ok())
@@ -344,25 +332,43 @@ pub(super) mod widget_tests {
     }
 
     pub(in crate::ui) fn a_fetching_folders_button_is_busy_and_cannot_be_pressed_again() {
-        let list = gtk::ListBox::new();
-        let scroll = gtk::ScrolledWindow::new();
         let (sender, _receiver) = relm4::channel::<AppInput>();
-        let mut notice = MailboxNotice::new(&list, &scroll, &sender);
+        let draw = |fetching: bool| {
+            let data = footer_data(&snapshot(fetching)).expect("the list ends with the footer");
+            footer_fetch_button(&footer_widget(&data, &sender))
+        };
 
-        notice.render(&snapshot(false));
-        let idle = footer_fetch_button(&notice);
+        let idle = draw(false);
         assert!(idle.is_sensitive());
         assert!(!has_spinner(idle.upcast_ref()));
 
-        notice.render(&snapshot(true));
-        let busy = footer_fetch_button(&notice);
+        let busy = draw(true);
         assert!(!busy.is_sensitive(), "a second press would skip a step");
         assert!(
             has_spinner(busy.upcast_ref()),
             "the press shows it is heard"
         );
 
-        notice.render(&snapshot(false));
-        assert!(footer_fetch_button(&notice).is_sensitive());
+        assert!(draw(false).is_sensitive());
+    }
+
+    /// The footer is the list's last row, so it scrolls with the rows rather than standing
+    /// under the scroller, and the same list without older mail has none.
+    pub(in crate::ui) fn the_footer_is_the_last_row_of_the_list() {
+        let (sender, _receiver) = relm4::channel::<AppInput>();
+        let list = crate::ui::mailbox_list::MessageList::new(&sender);
+        let clock = crate::ui::timestamps::MailClock::new("UTC", true);
+        let none = std::collections::HashSet::new();
+        list.render(&snapshot(false), &none, &clock);
+        let entries = list.entries();
+        assert_eq!(entries.len(), 3, "two rows and the footer");
+        assert!(matches!(
+            entries[2].kind,
+            crate::ui::mailbox_entries::Kind::Footer(_)
+        ));
+        let mut held_in_full = snapshot(false);
+        held_in_full.more_on_server = None;
+        list.render(&held_in_full, &none, &clock);
+        assert_eq!(list.entries().len(), 2, "nothing older is on the server");
     }
 }

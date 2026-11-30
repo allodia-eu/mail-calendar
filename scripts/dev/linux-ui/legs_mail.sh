@@ -8,12 +8,14 @@ open_mail_message() { # <subject>
   ui_press text=Mail role=toggle-button
   search_for "$1"
   ui_press role=list-item text="$1" enabled=true timeoutMs=45000
-  [[ "$UI_REPLY" != *'"type": "AdwExpanderRow"'* ]] || die "'$1' is listed as a conversation"
+  # A conversation's header row is named "conversation-row"; a message's is "message-row".
+  ui_gone role=list-item text="$1" has='{"id":"conversation-row"}' timeoutMs=1000 ||
+    die "'$1' is listed as a conversation"
 }
 
-# A conversation row's own Open button: the row is an expander, which a press only opens up.
+# A conversation row's own Open button: pressing the row only opens the conversation up.
 open_conversation() { # <subject>
-  ui_within press role=list-item text="$1" type=AdwExpanderRow -- id=row-open index=0
+  ui_within press role=list-item text="$1" has='{"id":"conversation-row"}' -- id=row-open index=0
 }
 
 # The reading pane's header, which holds the open message's own actions.
@@ -32,19 +34,18 @@ leg_reply() {
   ui_press text=Mail role=toggle-button
   search_for "$REMOTE_SUBJECT"
   ui_press text=Inboxes role=toggle-button
-  # The row, whichever it is: an expander's own header row says the same words and is left out as
-  # its echo, so a conversation is found as the expander.
+  # The row, whichever it is: a conversation's header row says the subject, and so does the
+  # message row of a single message; the header is told apart by its id.
   ui_one role=list-item text="$REMOTE_SUBJECT" enabled=true timeoutMs=45000
   local row="$UI_H"
-  if [[ "$UI_REPLY" == *'"type": "AdwExpanderRow"'* ]]; then
+  if UI_QUIET=1 ui_wait role=list-item text="$REMOTE_SUBJECT" has='{"id":"conversation-row"}' timeoutMs=1000; then
     # Unfolded rather than opened: Open would open the newest reply first, which quotes the
     # remote image and raises the same banner, and the fixture's open after it would undo an
-    # opt-in pressed in between. Unfolded, the thread shows its messages, each with an Open.
+    # opt-in pressed in between. Unfolded, the thread lists its messages as rows of their own,
+    # each with an Open, right under the header.
     ui activate h="$row"
-    ui_wait under="$row" id=row-open index=1
-    # The fixture's own row inside the thread is the last row naming its sender: the
-    # conversation, and the header row it draws itself with, come first and name it too.
-    ui_wait under="$row" type=AdwActionRow text="$REMOTE_SENDER_NAME"
+    # The fixture's own row inside the thread is the message row naming its sender.
+    ui_wait role=list-item text="$REMOTE_SENDER_NAME" has='{"id":"thread-message-row"}'
     [[ "$UI_REPLY" =~ .*\"h\":\ ([0-9]+) ]] || die "no row in the conversation names $REMOTE_SENDER_NAME"
     ui activate h="${BASH_REMATCH[1]}"
   else

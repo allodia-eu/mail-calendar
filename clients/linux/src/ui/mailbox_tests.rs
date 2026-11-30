@@ -8,12 +8,13 @@ use mailcal_bindings::{FlatRow, SnapshotRow};
 pub(crate) use super::test_tree::{
     every_row_belongs_to_a_list, glib_records, labels, rendered_labels,
 };
-use super::{MailboxRendering, display_row, flat_row};
+use super::thread_tests::{rendered, reported, row_at};
 use crate::ui::{
-    AppInput, composer_header::tests as composer_header, contacts::pane::tests as contacts,
+    composer_header::tests as composer_header, contacts::pane::tests as contacts,
     destinations::tests as destinations, folder_pane::tests as folder_pane,
-    invitation::widget_tests as invitation, recipients::field::tests as recipients,
-    search::bar::tests as search, settings::signatures::tests as signatures, timestamps::MailClock,
+    invitation::widget_tests as invitation, mailbox_display::display_row, mailbox_entries::flatten,
+    recipients::field::tests as recipients, search::bar::tests as search,
+    settings::signatures::tests as signatures, timestamps::MailClock,
 };
 
 fn fixture(subject: &str) -> FlatRow {
@@ -64,6 +65,15 @@ fn a_flag_change_is_part_of_the_row_rendering_key() {
     assert!(display.flagged);
 }
 
+/// What the list would draw for `snapshot` on `clock`, which is what decides whether a row is
+/// drawn again.
+fn drawn(
+    snapshot: &mailcal_bindings::MailboxListSnapshot,
+    clock: &MailClock,
+) -> Vec<crate::ui::mailbox_entries::Entry> {
+    flatten(snapshot, &std::collections::HashSet::new(), clock, None).entries
+}
+
 #[test]
 fn a_time_zone_change_is_part_of_the_row_rendering_key() {
     let mut snapshot = crate::ui::model::empty_mailbox();
@@ -72,8 +82,8 @@ fn a_time_zone_change_is_part_of_the_row_rendering_key() {
     }];
 
     assert_ne!(
-        MailboxRendering::new(&snapshot, &MailClock::new("UTC", true)),
-        MailboxRendering::new(&snapshot, &MailClock::new("Europe/Amsterdam", true))
+        drawn(&snapshot, &MailClock::new("UTC", true)),
+        drawn(&snapshot, &MailClock::new("Europe/Amsterdam", true))
     );
 }
 
@@ -85,8 +95,8 @@ fn a_clock_setting_change_is_part_of_the_row_rendering_key() {
     }];
 
     assert_ne!(
-        MailboxRendering::new(&snapshot, &MailClock::new("UTC", true)),
-        MailboxRendering::new(&snapshot, &MailClock::new("UTC", false))
+        drawn(&snapshot, &MailClock::new("UTC", true)),
+        drawn(&snapshot, &MailClock::new("UTC", false))
     );
 }
 
@@ -96,23 +106,19 @@ fn a_photo_arriving_is_part_of_the_row_rendering_key() {
     snapshot.rows = vec![SnapshotRow::Flat {
         row: fixture("Photo"),
     }];
-    let before = MailboxRendering::new(&snapshot, &MailClock::new("UTC", true));
+    let before = drawn(&snapshot, &MailClock::new("UTC", true));
     let SnapshotRow::Flat { row } = &mut snapshot.rows[0] else {
         unreachable!("the fixture is flat")
     };
     row.avatar.image_path = Some("/tmp/content-addressed-photo.png".to_owned());
 
-    assert_ne!(
-        before,
-        MailboxRendering::new(&snapshot, &MailClock::new("UTC", true))
-    );
+    assert_ne!(before, drawn(&snapshot, &MailClock::new("UTC", true)));
 }
 
 /// The crate's one GTK test: see [`super::thread_tests`] for why there is exactly one.
 #[test]
 fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::gtk_test_display::init();
-    let (row_sender, _row_receiver) = relm4::channel::<AppInput>();
     crate::agent::tests::run();
     super::thread_tests::conversation_rows_expand_and_unread_mail_is_bold();
     super::thread_tests::every_mail_row_formats_its_timestamp();
@@ -120,15 +126,16 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     super::conversation_tests::run();
     crate::ui::icons::tests::every_icon_resolves_to_a_real_glyph();
     crate::ui::settings::dark_messages::tests::the_switch_follows_a_press_made_elsewhere();
-    super::thread_tests::a_rerender_rebuilds_only_the_row_that_changed();
+    super::update_tests::a_rerender_changes_only_the_row_that_changed();
     crate::ui::sync_line::widget_tests::a_pulsing_bar_keeps_its_pulse_while_its_count_moves();
-    super::thread_tests::a_removed_row_leaves_its_neighbours_widgets_alone();
-    super::thread_tests::mail_arriving_at_the_top_does_not_rebuild_the_list_below_it();
-    super::thread_tests::a_row_that_moved_and_changed_is_drawn_as_it_now_is();
-    crate::ui::mailbox_progressive::tests::a_new_folder_builds_only_the_visible_rows_synchronously(
-    );
+    super::update_tests::a_removed_row_leaves_its_neighbours_alone();
+    super::update_tests::mail_arriving_at_the_top_does_not_rebuild_the_list_below_it();
+    super::update_tests::a_row_that_moved_and_changed_is_drawn_as_it_now_is();
+    super::update_tests::a_page_appended_leaves_the_rows_above_it_alone();
+    super::update_tests::a_long_list_builds_widgets_only_for_the_rows_in_view();
     crate::ui::mailbox_empty::widget_tests::
         a_fetching_folders_button_is_busy_and_cannot_be_pressed_again();
+    crate::ui::mailbox_empty::widget_tests::the_footer_is_the_last_row_of_the_list();
     crate::ui::mailbox_more::widget_tests::nearing_the_end_asks_once_until_the_rows_change();
     crate::ui::mailbox_more::widget_tests::a_list_asks_again_after_the_user_has_been_elsewhere();
     crate::ui::mailbox_more::widget_tests::a_list_not_yet_drawn_in_full_asks_nothing();
@@ -333,23 +340,23 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     // GObject's order, not the written one: it landed after `title` but before `subtitle`,
     // so a fixture with an ampersand only in the subject stays silent while every real
     // "Allodia Mail & Calendar" sender warns. Covering both makes the check order-proof.
-    let (widget, records) = glib_records(|| {
-        flat_row(
-            &fixture_from("Research & Development", "Allodia Mail & Calendar"),
-            &super::RowMenus::default(),
-            &MailClock::new("UTC", true),
-            &row_sender,
-        )
-    });
+    let ampersand = crate::ui::mailbox::thread_tests::snapshot(vec![SnapshotRow::Flat {
+        row: fixture_from("Research & Development", "Allodia Mail & Calendar"),
+    }]);
+    let ((list, _sender, _receiver), records) = glib_records(|| rendered(&ampersand, &[]));
+    let widget = row_at(&list, 0);
     assert!(
         !records.iter().any(|line| line.contains("from markup")),
         "building a row must not parse the server's text as markup: {records:?}"
     );
-    assert!(!widget.uses_markup());
-    assert_eq!(widget.title(), "Research & Development");
+    assert!(
+        labels(widget.widget().upcast_ref())
+            .iter()
+            .all(|label| !label.uses_markup())
+    );
     // The server's text has to reach the screen intact: an ampersand is not an entity, and a
     // markup-shaped subject is shown, not applied.
-    let shown = rendered_labels(widget.upcast_ref::<gtk::Widget>());
+    let shown = rendered_labels(widget.widget().upcast_ref::<gtk::Widget>());
     assert!(
         shown.iter().any(|text| text == "Research & Development"),
         "the subject must render as itself, not blank: {shown:?}"
@@ -363,13 +370,11 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         "the row's date must render beside it: {shown:?}"
     );
 
-    let hostile = flat_row(
-        &fixture("<b>Wire transfer</b>"),
-        &super::RowMenus::default(),
-        &MailClock::new("UTC", true),
-        &row_sender,
-    );
-    let hostile_shown = rendered_labels(hostile.upcast_ref::<gtk::Widget>());
+    let hostile = crate::ui::mailbox::thread_tests::snapshot(vec![SnapshotRow::Flat {
+        row: fixture("<b>Wire transfer</b>"),
+    }]);
+    let (hostile, _sender, _receiver) = rendered(&hostile, &[]);
+    let hostile_shown = rendered_labels(row_at(&hostile, 0).widget().upcast_ref::<gtk::Widget>());
     assert!(
         hostile_shown
             .iter()
@@ -377,22 +382,12 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         "a markup-shaped subject must be shown verbatim, never styled: {hostile_shown:?}"
     );
 
-    let (action_sender, action_receiver) = relm4::channel::<AppInput>();
-    let actionable = flat_row(
-        &fixture("Quarterly planning"),
-        &super::RowMenus::default(),
-        &MailClock::new("UTC", true),
-        &action_sender,
-    );
-    actionable
-        .activatable_widget()
-        .and_downcast::<gtk::Button>()
-        .expect("assistive technology needs a native row action")
-        .emit_clicked();
-    assert!(matches!(
-        action_receiver.recv_sync(),
-        Some(AppInput::OpenListedMessage { message, draft: false }) if message.key == "1"
-    ));
+    let actionable = crate::ui::mailbox::thread_tests::snapshot(vec![SnapshotRow::Flat {
+        row: fixture("Quarterly planning"),
+    }]);
+    let (list, sender, receiver) = rendered(&actionable, &[]);
+    row_at(&list, 0).activate();
+    assert_eq!(reported(&sender, &receiver), vec!["open 1"]);
 
     folder_pane::the_pane_draws_every_account_its_folders_and_its_counts();
     folder_pane::a_server_named_row_is_never_parsed_as_markup();

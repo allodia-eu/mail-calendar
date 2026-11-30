@@ -1,44 +1,11 @@
 //! Pure rendering keys for mailbox rows.
 
-use mailcal_bindings::{
-    FlatRow, MailboxListSnapshot, MessageImportance, QueuedRow, SnapshotRow, ThreadMessage,
-    ThreadRow,
-};
+#[cfg(test)]
+use mailcal_bindings::SnapshotRow;
+use mailcal_bindings::{FlatRow, MessageImportance, ThreadMessage, ThreadRow};
 
-use super::{
-    avatar::AvatarData, mailbox::ThreadKey, mailbox_reconcile::Row, timestamps::MailClock,
-};
+use super::{avatar::AvatarData, mailbox::ThreadKey, timestamps::MailClock};
 use crate::l10n;
-
-/// Only the snapshot fields the message rows draw.
-///
-/// Conversation expansion is absent because the widget animates its own disclosure. The display
-/// zone and the clock setting are present so changing either rebuilds otherwise unchanged
-/// timestamp labels.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct MailboxRendering {
-    rows: Vec<DisplayRow>,
-    /// The Outbox's rows, and the fact that they are what the list is showing.
-    ///
-    /// Part of the key rather than a separate one: the two lists share the widget, so a switch
-    /// between them, and a queued send changing state underneath, are both "the list changed".
-    outbox: Vec<QueuedRow>,
-    showing_outbox: bool,
-}
-
-impl MailboxRendering {
-    pub(super) fn new(snapshot: &MailboxListSnapshot, clock: &MailClock) -> Self {
-        Self {
-            rows: snapshot
-                .rows
-                .iter()
-                .map(|row| display_row(row, clock))
-                .collect(),
-            outbox: snapshot.outbox.clone(),
-            showing_outbox: snapshot.showing_outbox,
-        }
-    }
-}
 
 /// Everything a message row draws and the clock its timestamp uses.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +22,6 @@ pub(super) struct DisplayRow {
     pub(super) has_attachment: bool,
     pub(super) importance: MessageImportance,
     pub(super) count: u32,
-    pub(super) messages: Vec<DisplayMessage>,
     pub(super) clock: MailClock,
 }
 
@@ -78,12 +44,7 @@ pub(super) struct DisplayMessage {
     pub(super) importance: MessageImportance,
 }
 
-impl Row for DisplayRow {
-    fn key(&self) -> &str {
-        &self.key
-    }
-}
-
+#[cfg(test)]
 pub(super) fn display_row(snapshot: &SnapshotRow, clock: &MailClock) -> DisplayRow {
     match snapshot {
         SnapshotRow::Flat { row } => flat_display(row, clock),
@@ -104,7 +65,6 @@ pub(super) fn flat_display(row: &FlatRow, clock: &MailClock) -> DisplayRow {
         has_attachment: row.has_attachment,
         importance: row.importance,
         count: 1,
-        messages: Vec::new(),
         clock: clock.clone(),
     }
 }
@@ -122,7 +82,6 @@ pub(super) fn thread_display(row: &ThreadRow, clock: &MailClock) -> DisplayRow {
         has_attachment: row.has_attachment,
         importance: row.importance,
         count: row.message_count,
-        messages: row.messages.iter().map(message_display).collect(),
         clock: clock.clone(),
     }
 }

@@ -6,6 +6,8 @@
 //! register 'IBusIMContext'"). So the crate keeps exactly one GTK test, and what it covers lives
 //! in files beside it.
 
+use std::rc::Rc;
+
 use adw::prelude::*;
 use gtk::pango::Weight;
 use mailcal_bindings::{
@@ -13,12 +15,15 @@ use mailcal_bindings::{
 };
 
 use super::{
-    ThreadKey, render_messages,
+    ThreadKey,
     tests::{glib_records, labels},
 };
-use crate::ui::{AppInput, model::empty_mailbox, timestamps::MailClock};
+use crate::ui::{
+    AppInput, mailbox_entries::Kind, mailbox_list::MessageList, mailbox_row::Row,
+    model::empty_mailbox, timestamps::MailClock,
+};
 
-pub(super) fn message(
+pub(crate) fn message(
     key: &str,
     from: &str,
     preview: &str,
@@ -41,7 +46,7 @@ pub(super) fn message(
     }
 }
 
-pub(super) fn thread(subject: &str, messages: Vec<ThreadMessage>) -> ThreadRow {
+pub(crate) fn thread(subject: &str, messages: Vec<ThreadMessage>) -> ThreadRow {
     let unread_count = u32::try_from(messages.iter().filter(|message| message.unread).count())
         .expect("a fixture thread is small");
     ThreadRow {
@@ -62,7 +67,7 @@ pub(super) fn thread(subject: &str, messages: Vec<ThreadMessage>) -> ThreadRow {
     }
 }
 
-pub(super) fn snapshot(rows: Vec<SnapshotRow>) -> MailboxListSnapshot {
+pub(crate) fn snapshot(rows: Vec<SnapshotRow>) -> MailboxListSnapshot {
     MailboxListSnapshot {
         accounts: vec![AccountRow {
             id: "fixture".to_owned(),
@@ -77,7 +82,7 @@ pub(super) fn snapshot(rows: Vec<SnapshotRow>) -> MailboxListSnapshot {
     }
 }
 
-fn flat(subject: &str, from: &str, unread: bool) -> SnapshotRow {
+pub(crate) fn flat(subject: &str, from: &str, unread: bool) -> SnapshotRow {
     SnapshotRow::Flat {
         row: FlatRow {
             importance: mailcal_bindings::MessageImportance::Normal,
@@ -109,29 +114,65 @@ fn weight_of(root: &gtk::Widget, text: &str) -> Weight {
         .weight()
 }
 
-/// A list in a presented window, so GTK resolves each row's style against the real display.
-pub(super) fn rendered(
+/// Runs GTK's main loop until `done`, or five seconds have passed.
+///
+/// A `GtkListView` builds the widgets of the rows in view while its frame is laid out, which is
+/// a frame of the clock and not a pass of the loop that is already pending.
+pub(crate) fn pump_until(mut done: impl FnMut() -> bool) {
+    let context = gtk::glib::MainContext::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done() && std::time::Instant::now() < deadline {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Runs GTK's main loop for `millis`, for a change that has no end to wait for.
+pub(crate) fn spin(millis: u64) {
+    let started = std::time::Instant::now();
+    pump_until(|| started.elapsed() >= std::time::Duration::from_millis(millis));
+}
+
+/// Puts `list` in a presented window, as the shell does: in a scroller of its own.
+pub(crate) fn present(list: &MessageList, height: i32) -> (gtk::Window, gtk::ScrolledWindow) {
+    let scroll = gtk::ScrolledWindow::new();
+    scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+    scroll.set_min_content_height(height);
+    scroll.set_min_content_width(420);
+    scroll.set_child(Some(list.widget()));
+    let window = gtk::Window::new();
+    window.set_default_size(420, height);
+    window.set_child(Some(&scroll));
+    window.present();
+    (window, scroll)
+}
+
+/// A list holding `snapshot`, with every row in `expanded` open, drawn in a presented window so
+/// GTK resolves each row's style against the real display. Returns once the rows the fixture
+/// holds have widgets, laid out: the fixtures here are shorter than the window.
+pub(crate) fn rendered(
     snapshot: &MailboxListSnapshot,
     expanded: &[ThreadKey],
 ) -> (
-    gtk::ListBox,
+    MessageList,
     relm4::Sender<AppInput>,
     relm4::Receiver<AppInput>,
 ) {
-    let list = gtk::ListBox::new();
     let (sender, receiver) = relm4::channel::<AppInput>();
-    render_messages(
-        &list,
-        &[],
+    let list = MessageList::new(&sender);
+    list.render(
         snapshot,
         &expanded.iter().cloned().collect(),
         &MailClock::new("UTC", true),
-        &sender,
     );
-    let window = gtk::Window::new();
-    window.set_child(Some(&list));
-    window.present();
-    while gtk::glib::MainContext::default().iteration(false) {}
+    let window = present(&list, 800);
+    let wanted = list.entries().len();
+    pump_until(|| {
+        let rows = list.realised();
+        rows.len() >= wanted && rows.iter().all(|row| row.widget().width() > 0)
+    });
+    // The window lives as long as GTK's list of toplevels says; the test needs no handle.
+    std::mem::forget(window);
     (list, sender, receiver)
 }
 
@@ -160,11 +201,43 @@ pub(super) fn reported(
     reports
 }
 
-pub(super) fn expander_at(list: &gtk::ListBox, index: i32) -> adw::ExpanderRow {
-    list.row_at_index(index)
-        .expect("the list has a row there")
-        .downcast::<adw::ExpanderRow>()
-        .expect("a conversation renders as an expander")
+/// The rows GTK has built, in order.
+pub(crate) fn rows(list: &MessageList) -> Vec<Rc<Row>> {
+    list.realised()
+}
+
+/// The row at `position`, which must have a widget.
+pub(crate) fn row_at(list: &MessageList, position: usize) -> Rc<Row> {
+    list.realised()
+        .into_iter()
+        .find(|row| row.position() == Some(position))
+        .unwrap_or_else(|| panic!("no row at {position} has a widget"))
+}
+
+/// What a row shows, as the labels it holds read.
+pub(crate) fn shown(row: &Row) -> Vec<String> {
+    super::tests::rendered_labels(row.widget().upcast_ref())
+}
+
+/// The row at `position` that is a conversation's header.
+pub(crate) fn header_at(list: &MessageList, position: usize) -> Rc<Row> {
+    let row = row_at(list, position);
+    assert!(
+        matches!(
+            row.entry().map(|entry| entry.kind),
+            Some(Kind::Conversation { .. })
+        ),
+        "a conversation renders as a header"
+    );
+    row
+}
+
+/// The row whose label reads `text`.
+pub(crate) fn row_showing(list: &MessageList, text: &str) -> Rc<Row> {
+    list.realised()
+        .into_iter()
+        .find(|row| shown(row).iter().any(|label| label == text))
+        .unwrap_or_else(|| panic!("no row shows {text:?}"))
 }
 
 /// A conversation draws its summary and, opened, every message on it; and unread mail is bold
@@ -197,57 +270,87 @@ pub(super) fn conversation_rows_expand_and_unread_mail_is_bold() {
         flat("Quarterly planning", "Bram de Vries", true),
         flat("Receipt", "shop@example.test", false),
     ]);
+    let SnapshotRow::Thread { row: conversation } = &list.rows[0] else {
+        unreachable!("the fixture opens with a conversation")
+    };
+    let open = ThreadKey::of(conversation);
 
-    let ((widgets, _sender, _receiver), records) = glib_records(|| rendered(&list, &[]));
+    let ((widgets, _sender, _receiver), records) =
+        glib_records(|| rendered(&list, std::slice::from_ref(&open)));
     assert!(
         !records.iter().any(|line| line.contains("from markup")),
         "a conversation must not parse the server's text as markup: {records:?}"
     );
-    let expander = expander_at(&widgets, 0);
-    let shown = expander.upcast_ref::<gtk::Widget>();
-
-    // The summary, then the whole conversation; one sub-row per message, the owner's own reply
-    // included, each showing who sent it and what it says.
-    assert_eq!(weight_of(shown, "Research & Development"), Weight::Bold);
     assert_eq!(
-        weight_of(shown, "Allodia Mail & Calendar"),
+        widgets.entries().len(),
+        6,
+        "the header, its three messages, two more"
+    );
+
+    // The summary, then the whole conversation; one row per message, the owner's own reply
+    // included, each showing who sent it and what it says.
+    let header = header_at(&widgets, 0);
+    let header = header.widget().upcast_ref::<gtk::Widget>();
+    assert_eq!(weight_of(header, "Research & Development"), Weight::Bold);
+    assert_eq!(
+        weight_of(header, "Allodia Mail & Calendar"),
         Weight::Bold,
         "an unread conversation carries its weight on the subject and the sender"
     );
-    assert_eq!(weight_of(shown, "3"), Weight::Normal);
-    for (sender, preview) in [
+    assert_eq!(weight_of(header, "3"), Weight::Normal);
+    for (position, (sender, preview)) in [
         ("Allodia Mail & Calendar", "Latest reply"),
         ("<b>Wire transfer</b>", "My answer"),
         // One line, its newline collapsed; a row may not stand a line taller than its neighbours.
         ("Anna Bakker", "Where it started and where it went"),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let member = row_at(&widgets, position + 1);
+        let member = member.widget().upcast_ref::<gtk::Widget>();
         assert_eq!(
-            weight_of(shown, preview),
+            weight_of(member, preview),
             Weight::Normal,
             "the preview line stays regular so an unread mailbox is not one solid block"
         );
         // A markup-shaped sender is shown, never applied; an ampersand is not an entity.
         assert!(
-            labels(shown).iter().any(|label| label.text() == sender),
+            labels(member).iter().any(|label| label.text() == sender),
             "the conversation must render {sender:?} verbatim"
         );
     }
-    // The trap the nesting creates: a read reply sits *inside* the row carrying the unread
-    // conversation's weight, and would inherit it.
-    assert_eq!(weight_of(shown, "Anna Bakker"), Weight::Normal);
-    assert_eq!(weight_of(shown, crate::l10n::thread_sent()), Weight::Normal);
-
-    let flat_unread = widgets.row_at_index(1).expect("the flat row").upcast();
-    assert_eq!(weight_of(&flat_unread, "Quarterly planning"), Weight::Bold);
-    assert_eq!(weight_of(&flat_unread, "Bram de Vries"), Weight::Bold);
+    // A read reply listed under an unread conversation is drawn at its own weight.
+    let oldest = row_at(&widgets, 3);
     assert_eq!(
-        weight_of(&flat_unread, "2026-07-19"),
+        weight_of(oldest.widget().upcast_ref(), "Anna Bakker"),
+        Weight::Normal
+    );
+    let mine = row_at(&widgets, 2);
+    assert_eq!(
+        weight_of(mine.widget().upcast_ref(), crate::l10n::thread_sent()),
+        Weight::Normal
+    );
+    let newest = row_at(&widgets, 1);
+    assert_eq!(
+        weight_of(newest.widget().upcast_ref(), "Allodia Mail & Calendar"),
+        Weight::Bold,
+        "an unread message is bold, wherever it is listed"
+    );
+
+    let flat_unread = row_at(&widgets, 4);
+    let flat_unread = flat_unread.widget().upcast_ref::<gtk::Widget>();
+    assert_eq!(weight_of(flat_unread, "Quarterly planning"), Weight::Bold);
+    assert_eq!(weight_of(flat_unread, "Bram de Vries"), Weight::Bold);
+    assert_eq!(
+        weight_of(flat_unread, "2026-07-19"),
         Weight::Normal,
         "the date is chrome, not the message"
     );
-    let flat_read = widgets.row_at_index(2).expect("the read row").upcast();
-    assert_eq!(weight_of(&flat_read, "Receipt"), Weight::Normal);
-    assert_eq!(weight_of(&flat_read, "shop@example.test"), Weight::Normal);
+    let flat_read = row_at(&widgets, 5);
+    let flat_read = flat_read.widget().upcast_ref::<gtk::Widget>();
+    assert_eq!(weight_of(flat_read, "Receipt"), Weight::Normal);
+    assert_eq!(weight_of(flat_read, "shop@example.test"), Weight::Normal);
 }
 
 /// Flat rows, conversation summaries and conversation messages all use the relative formatter.
@@ -277,18 +380,22 @@ pub(super) fn every_mail_row_formats_its_timestamp() {
     );
     conversation.latest_date = thread_raw.to_owned();
     conversation.messages[0].date = message_raw.to_owned();
+    let open = ThreadKey::of(&conversation);
     let snapshot = snapshot(vec![single, SnapshotRow::Thread { row: conversation }]);
-    let (widgets, _sender, _receiver) = rendered(&snapshot, &[]);
-    let shown = labels(widgets.upcast_ref::<gtk::Widget>());
+    let (widgets, _sender, _receiver) = rendered(&snapshot, &[open]);
+    let shown: Vec<String> = rows(&widgets)
+        .iter()
+        .flat_map(|row| self::shown(row))
+        .collect();
 
     for raw in [flat_raw, thread_raw, message_raw] {
         let expected = crate::ui::timestamps::relative_date(raw, "UTC", true);
         assert!(
-            shown.iter().any(|label| label.text() == expected),
+            shown.contains(&expected),
             "the formatted label {expected:?} must be visible: {shown:?}"
         );
         assert!(
-            shown.iter().all(|label| label.text() != raw),
+            shown.iter().all(|label| label != raw),
             "the engine timestamp must not reach the row unchanged: {shown:?}"
         );
     }
@@ -306,193 +413,64 @@ pub(super) fn a_conversation_reports_what_the_reader_asked_for() {
     let key = ThreadKey::of(&conversation);
     let rows = snapshot(vec![SnapshotRow::Thread { row: conversation }]);
 
-    // Rebuilt with the conversation recorded open, it comes back open; and reports nothing, so a
-    // sync cannot re-open its representative over whichever sub-row the reader is on.
+    // Drawn with the conversation recorded open, it comes back open; and reports nothing, so a
+    // sync cannot re-open its representative over whichever message the reader is on.
     let (widgets, sender, receiver) = rendered(&rows, std::slice::from_ref(&key));
-    let expander = expander_at(&widgets, 0);
-    assert!(expander.is_expanded());
+    let header = header_at(&widgets, 0);
+    assert_eq!(header.expanded(), Some(true));
+    assert_eq!(
+        widgets.entries().len(),
+        3,
+        "the header and its two messages"
+    );
     assert_eq!(reported(&sender, &receiver), Vec::<String>::new());
-    expander.set_expanded(false);
+    // Folding it is asked of the host, which owns whether it is open.
+    header.activate();
     assert_eq!(reported(&sender, &receiver), vec!["expanded false"]);
 
-    // A sub-row opens the message it stands for, not the conversation's representative.
+    // The test agent finds a row by its list item and presses it as a click does; it reads a
+    // conversation's disclosure and a row's selection off the same widget.
+    let item = header
+        .widget()
+        .parent()
+        .expect("the list item holds the row");
+    let state = crate::ui::row_state(&item).expect("the agent sees the list item as a row");
+    assert_eq!(state.expanded, Some(true));
+    assert!(!state.selected);
+    assert_eq!(
+        crate::ui::row_texts(&item),
+        Some(vec![
+            "Quarterly planning".to_owned(),
+            "Anna Bakker".to_owned()
+        ]),
+        "the agent finds a row by the two lines it shows"
+    );
+    assert!(
+        crate::ui::row_texts(header.widget().upcast_ref()).is_none(),
+        "and by the list item alone, not by its content as well"
+    );
+    assert!(crate::ui::press_row(&item));
+    assert_eq!(reported(&sender, &receiver), vec!["expanded false"]);
+    widgets.selection().select_item(0, true);
+    assert!(crate::ui::row_state(&item).is_some_and(|state| state.selected));
+    assert!(
+        crate::ui::row_state(&gtk::Label::new(None).upcast()).is_none(),
+        "anything else is not a row"
+    );
+
+    // A message opens itself, not the conversation's representative; and opening the header
+    // is what shows the messages to open.
     let (widgets, sender, receiver) = rendered(&rows, &[]);
-    let expander = expander_at(&widgets, 0);
-    assert!(!expander.is_expanded());
-    expander.emit_activate();
-    let opened = labels(expander.upcast_ref::<gtk::Widget>())
-        .into_iter()
-        .find(|label| label.text() == "Where it started")
-        .expect("the oldest message is on screen")
-        .ancestor(adw::ActionRow::static_type())
-        .expect("its sub-row")
-        .downcast::<adw::ActionRow>()
-        .expect("a message renders as a row");
-    opened
-        .activatable_widget()
-        .and_downcast::<gtk::Button>()
-        .expect("a message row has a native primary action")
-        .emit_clicked();
+    let header = header_at(&widgets, 0);
+    assert_eq!(header.expanded(), Some(false));
     assert_eq!(
-        reported(&sender, &receiver),
-        vec!["expanded true", "open oldest"]
+        widgets.entries().len(),
+        1,
+        "a folded conversation is its header"
     );
-}
-
-/// Every `ListBoxRow` in `list`, in order.
-fn children(list: &gtk::ListBox) -> Vec<gtk::ListBoxRow> {
-    let mut rows = Vec::new();
-    let mut index = 0;
-    while let Some(row) = list.row_at_index(index) {
-        rows.push(row);
-        index += 1;
-    }
-    rows
-}
-
-/// Re-renders `list` from `before` to `after`, as a sync commit does.
-fn rerender(
-    list: &gtk::ListBox,
-    before: &MailboxListSnapshot,
-    after: &MailboxListSnapshot,
-    sender: &relm4::Sender<AppInput>,
-) -> Vec<gtk::ListBoxRow> {
-    render_messages(
-        list,
-        &before
-            .rows
-            .iter()
-            .map(|row| super::display_row(row, &MailClock::new("UTC", true)))
-            .collect::<Vec<_>>(),
-        after,
-        &std::collections::HashSet::new(),
-        &MailClock::new("UTC", true),
-        sender,
-    );
-    children(list)
-}
-
-/// A re-render rebuilds the row whose rendering changed and **nothing else**.
-///
-/// Nothing else in this suite can see it: every assertion about a rendered row passes just as
-/// well over a list that was torn down and rebuilt, which is what a sync commit used to do to it
-/// several times a second. So this asserts on widget *identity*; the same GObject, not an equal
-/// one.
-pub(super) fn a_rerender_rebuilds_only_the_row_that_changed() {
-    let before = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", true),
-        flat("Three", "c@example.test", true),
-    ]);
-    let (list, sender, _receiver) = rendered(&before, &[]);
-    let widgets = children(&list);
-    assert_eq!(widgets.len(), 3, "the fixture renders three rows");
-    list.select_row(Some(&widgets[1]));
-
-    // The middle message has been read; its neighbours are untouched.
-    let after = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", false),
-        flat("Three", "c@example.test", true),
-    ]);
-    let rebuilt = rerender(&list, &before, &after, &sender);
-
-    assert_eq!(rebuilt.len(), 3, "the list still holds three rows");
-    assert_eq!(widgets[0], rebuilt[0], "an untouched row keeps its widget");
-    assert_ne!(
-        widgets[1], rebuilt[1],
-        "the row that was read is rebuilt, or it keeps its unread weight"
-    );
-    assert_eq!(widgets[2], rebuilt[2], "and its neighbour is left alone");
-    assert_eq!(
-        list.selected_row(),
-        Some(rebuilt[1].clone()),
-        "the message remains selected when its read state rebuilds its row"
-    );
-}
-
-/// A row that leaves takes its widget with it, and the survivors keep theirs; the archive case.
-pub(super) fn a_removed_row_leaves_its_neighbours_widgets_alone() {
-    let before = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", true),
-        flat("Three", "c@example.test", true),
-    ]);
-    let (list, sender, _receiver) = rendered(&before, &[]);
-    let widgets = children(&list);
-
-    let after = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Three", "c@example.test", true),
-    ]);
-    let rebuilt = rerender(&list, &before, &after, &sender);
-
-    assert_eq!(rebuilt.len(), 2, "the archived row left the list");
-    assert_eq!(widgets[0], rebuilt[0], "the row above it is untouched");
-    assert_eq!(
-        widgets[2], rebuilt[1],
-        "the row below it moved up without being rebuilt"
-    );
-}
-
-/// New mail arrives at the top, and the rows it pushes down keep their widgets; the case a
-/// sync produces most, and the one a positional rebuild gets wrong for every row at once.
-pub(super) fn mail_arriving_at_the_top_does_not_rebuild_the_list_below_it() {
-    let before = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", true),
-    ]);
-    let (list, sender, _receiver) = rendered(&before, &[]);
-    let widgets = children(&list);
-
-    let after = snapshot(vec![
-        flat("Newest", "d@example.test", true),
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", true),
-    ]);
-    let rebuilt = rerender(&list, &before, &after, &sender);
-
-    assert_eq!(rebuilt.len(), 3, "the new message joined the list");
-    assert_eq!(
-        widgets[0], rebuilt[1],
-        "the rows below it shifted, not rebuilt"
-    );
-    assert_eq!(widgets[1], rebuilt[2], "every one of them");
-}
-
-/// A row that moves and changes in the same render is drawn as it now is. Leaving one folder for
-/// another does this: a conversation listed in the Inbox by the message it received is listed in
-/// Drafts by its draft, at another position, and a move that only reparented its widget kept the
-/// Inbox's subject and sender on it.
-pub(super) fn a_row_that_moved_and_changed_is_drawn_as_it_now_is() {
-    let before = snapshot(vec![
-        flat("One", "a@example.test", true),
-        flat("Two", "b@example.test", true),
-    ]);
-    let (list, sender, _receiver) = rendered(&before, &[]);
-    let widgets = children(&list);
-
-    let after = snapshot(vec![
-        flat("Two", "z@example.test", true),
-        flat("One", "a@example.test", true),
-    ]);
-    let rebuilt = rerender(&list, &before, &after, &sender);
-
-    let shows = |row: &gtk::ListBoxRow, text: &str| {
-        labels(row.upcast_ref::<gtk::Widget>())
-            .iter()
-            .any(|label| label.text() == text)
-    };
-    assert!(
-        shows(&rebuilt[0], "z@example.test"),
-        "the moved row shows its new sender"
-    );
-    assert!(
-        !shows(&rebuilt[0], "b@example.test"),
-        "and not the one it had"
-    );
-    assert_eq!(
-        widgets[0], rebuilt[1],
-        "a row that only moved keeps its widget"
-    );
+    header.activate();
+    assert_eq!(reported(&sender, &receiver), vec!["expanded true"]);
+    let (widgets, sender, receiver) = rendered(&rows, std::slice::from_ref(&key));
+    row_showing(&widgets, "Where it started").activate();
+    assert_eq!(reported(&sender, &receiver), vec!["open oldest"]);
 }

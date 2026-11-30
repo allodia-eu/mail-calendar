@@ -95,7 +95,7 @@ selection itself is the client's, and rule 1 says why.
    keys, which is the whole reason for the scope. On macOS Delete is also the Edit menu's
    **Delete**, which acts on the list while the list has focus.
 
-   **Ctrl/⌘+A is the toolkit's** (`GtkListBox` in multiple-selection mode, a WinUI `ListView` in
+   **Ctrl/⌘+A is the toolkit's** (`GtkListView` over a `GtkMultiSelection`, a WinUI `ListView` in
    `Extended`, SwiftUI's `List` on macOS, where it is the Edit menu's **Select All**), and is never
    bound app-wide: taking that key from a focused search field to select mail would be worse than
    not having it. The desktop bars carry no Select all, as Outlook's does not; the phones' and the

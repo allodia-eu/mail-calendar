@@ -139,7 +139,7 @@ failed or found its folders busy has not), has no rows for another reason, so it
 until it is read. Each client maps the enum to its own
 catalog copy and draws it over the rows rather than in place of the list, so the surfaces around it
 do not move as a folder fills: `EmptyMailboxView` (Apple), `MailboxEmpty` (Android),
-`mailbox_empty::render` into the `GtkListBox` placeholder (Linux), and `EmptyMailboxLine` behind
+`MailboxNotice` into a page of the list's stack (Linux), and `EmptyMailboxLine` behind
 the `EmptyMailbox` panel (Windows). The two pure mappings that can be reached without a window are
 tested as such: `EmptyMailboxLineTests.cs` and `an_empty_folder_under_a_bounded_depth_says_the_server_may_hold_more`
 (`mailcal-app`), which is also what holds the depth arithmetic.

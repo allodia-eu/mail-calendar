@@ -17,8 +17,11 @@ pub(super) fn run() {
 use super::{
     ThreadKey,
     tests::labels,
-    thread_tests::{expander_at, message, rendered, reported, snapshot, thread},
+    thread_tests::{
+        header_at, message, pump_until, rendered, reported, row_showing, rows, snapshot, thread,
+    },
 };
+use crate::ui::timestamps::MailClock;
 
 /// A conversation draws the flag while any message on it is flagged, which is when its menu
 /// offers Unflag, and each message inside it draws its own (`docs/row-actions.md`, rule 3). A
@@ -43,28 +46,22 @@ fn a_conversation_draws_its_flag_and_a_draft_resumes_from_inside_it() {
         row: conversation.clone(),
     }]);
     let (widgets, sender, receiver) = rendered(&rows, std::slice::from_ref(&key));
-    let expander = expander_at(&widgets, 0);
-    let sub_row = |preview: &str| {
-        labels(expander.upcast_ref::<gtk::Widget>())
-            .into_iter()
-            .find(|label| label.text() == preview)
-            .and_then(|label| label.ancestor(adw::ActionRow::static_type()))
-            .and_downcast::<adw::ActionRow>()
-            .unwrap_or_else(|| panic!("no sub-row shows {preview:?}"))
-    };
+    let header = header_at(&widgets, 0);
     assert_eq!(
-        flags(expander.upcast_ref::<gtk::Widget>()),
-        2,
-        "the conversation's own flag and its flagged message's"
+        flags(header.widget().upcast_ref()),
+        1,
+        "the conversation's own flag; its flagged message draws its own, on its own row"
     );
-    assert_eq!(flags(sub_row("Flagged reply").upcast_ref()), 1);
-    assert_eq!(flags(sub_row("Opening").upcast_ref()), 0);
+    assert_eq!(
+        flags(row_showing(&widgets, "Flagged reply").widget().upcast_ref()),
+        1
+    );
+    assert_eq!(
+        flags(row_showing(&widgets, "Opening").widget().upcast_ref()),
+        0
+    );
 
-    sub_row("Unfinished answer")
-        .activatable_widget()
-        .and_downcast::<gtk::Button>()
-        .expect("a message row has a native primary action")
-        .emit_clicked();
+    row_showing(&widgets, "Unfinished answer").activate();
     assert_eq!(reported(&sender, &receiver), vec!["open draft as a draft"]);
 
     // Nothing flagged on it: no flag on the conversation either.
@@ -74,12 +71,15 @@ fn a_conversation_draws_its_flag_and_a_draft_resumes_from_inside_it() {
     }
     let rows = snapshot(vec![SnapshotRow::Thread { row: conversation }]);
     let (widgets, _sender, _receiver) = rendered(&rows, std::slice::from_ref(&key));
-    assert_eq!(flags(expander_at(&widgets, 0).upcast_ref()), 0);
+    let drawn: usize = self::rows(&widgets)
+        .iter()
+        .map(|row| flags(row.widget().upcast_ref()))
+        .sum();
+    assert_eq!(drawn, 0);
 }
 
-/// The list draws the model's expansion back onto its rows, so leaving a conversation folds it
-/// away (`docs/row-actions.md`, rule 8); and a row reports the change, which the model ignores
-/// because it already holds it.
+/// The list is drawn from the model's expansion, so leaving a conversation folds it away
+/// (`docs/row-actions.md`, rule 8): its messages leave the list, and nothing is reported back.
 fn the_list_folds_a_conversation_the_selection_has_left() {
     let mut second = thread(
         "Second",
@@ -95,20 +95,20 @@ fn the_list_folds_a_conversation_the_selection_has_left() {
         SnapshotRow::Thread { row: first },
         SnapshotRow::Thread { row: second },
     ]);
-    let (widgets, sender, receiver) = rendered(&rows, &[one.clone(), two.clone()]);
-    let drawn: Vec<_> = (rows.rows.iter())
-        .map(|row| {
-            crate::ui::mailbox_display::display_row(
-                row,
-                &crate::ui::timestamps::MailClock::new("UTC", true),
-            )
-        })
-        .collect();
+    let (widgets, sender, receiver) = rendered(&rows, &[one, two.clone()]);
+    assert_eq!(widgets.entries().len(), 4, "two headers and their messages");
+
     let expanded = std::collections::HashSet::from([two]);
-    crate::ui::selection_input::sync_expansion(&widgets, &drawn, &expanded);
-    assert!(!expander_at(&widgets, 0).is_expanded());
-    assert!(expander_at(&widgets, 1).is_expanded());
-    assert_eq!(reported(&sender, &receiver), vec!["expanded false"]);
+    widgets.render(&rows, &expanded, &MailClock::new("UTC", true));
+    pump_until(|| header_at(&widgets, 0).expanded() == Some(false));
+    assert_eq!(
+        widgets.entries().len(),
+        3,
+        "the first conversation's message left"
+    );
+    assert_eq!(header_at(&widgets, 0).expanded(), Some(false));
+    assert_eq!(header_at(&widgets, 1).expanded(), Some(true));
+    assert_eq!(reported(&sender, &receiver), Vec::<String>::new());
 }
 
 /// The ⋯ on a row, a conversation's or a message's inside it, takes its own press: the list does
@@ -126,19 +126,32 @@ fn a_press_on_a_rows_menu_is_the_menus_and_not_a_click_on_the_row() {
         SnapshotRow::Flat { .. } => unreachable!(),
     });
     let (list, _sender, _receiver) = rendered(&rows, &[key]);
-    let menus = more_buttons(list.upcast_ref());
+    let view = list.widget();
+    let menus = more_buttons(view.upcast_ref());
     assert_eq!(menus.len(), 2, "the conversation's ⋯ and its message's");
     for menu in &menus {
-        let (x, y) = centre_in(menu, &list);
+        let (x, y) = centre_in(menu, view);
+        let picked = view
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .expect("something is drawn under the button");
         assert!(
-            crate::ui::selection_input::pressed_on_control(&list, x, y),
+            crate::ui::selection_input::pressed_on_control(view, &picked),
             "a press on ⋯ is the button's"
         );
     }
-    // The conversation is the list's first row: its leading edge holds no control.
+    // The conversation's own text is the row's.
+    let first = super::thread_tests::row_at(&list, 0);
+    let subject = labels(first.widget().upcast_ref())
+        .into_iter()
+        .next()
+        .expect("the row has text");
+    let (x, y) = centre_in(&subject, view);
+    let picked = view
+        .pick(x, y, gtk::PickFlags::DEFAULT)
+        .expect("the text is drawn there");
     assert!(
-        !crate::ui::selection_input::pressed_on_control(&list, 4.0, 12.0),
-        "a press at the row's leading edge is the row's"
+        !crate::ui::selection_input::pressed_on_control(view, &picked),
+        "a press on the row's text is the row's"
     );
 }
 
@@ -159,7 +172,7 @@ fn more_buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
 }
 
 /// The centre of `widget`, in `list`'s coordinates.
-fn centre_in(widget: &impl IsA<gtk::Widget>, list: &gtk::ListBox) -> (f64, f64) {
+fn centre_in(widget: &impl IsA<gtk::Widget>, list: &gtk::ListView) -> (f64, f64) {
     let bounds = widget
         .as_ref()
         .compute_bounds(list)

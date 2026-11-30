@@ -134,7 +134,7 @@ pub(crate) enum AppInput {
     },
     /// A click on the row at `index` of the snapshot, with what the modifiers made it mean.
     ///
-    /// The index, not the row: the gesture reads a position out of the `GtkListBox` and the model
+    /// The index, not the row: the gesture reads a position out of the `GtkListView` and the model
     /// resolves it against the snapshot it is holding, so no widget has to carry a message key.
     SelectRow {
         index: usize,

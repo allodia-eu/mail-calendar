@@ -3,8 +3,8 @@
 use std::sync::Once;
 
 /// Unread is carried by **weight**, and every mail row states its own; never leaving it to
-/// inherit. A conversation's messages are rendered *inside* the row holding the conversation's
-/// weight, so a reply already read would otherwise be drawn bold under an unread thread.
+/// inherit. A conversation's messages are rows of their own, but a recycled row widget is bound to
+/// a different message each time, so the weight is set for each bind.
 ///
 /// What the weight reaches is the subject and the sender; a message's preview and the trailing
 /// date, count and badges stay regular, because bolding every line of an unread mailbox turns it
@@ -14,7 +14,12 @@ use std::sync::Once;
 /// same sheet; the badge pill and recipient pill; so that a shell-wide shape is defined once.
 const MAIL_LIST_CSS: &str = "row.mailcal-unread { font-weight: bold; }
 row.mailcal-read { font-weight: normal; }
-row.mailcal-thread-message .subtitle { font-weight: normal; }
+.mailcal-mail-row { padding: 8px 12px; }
+.mailcal-mail-row .mailcal-title, .mailcal-mail-row .mailcal-sender,
+.mailcal-mail-row .mailcal-preview { font-weight: normal; }
+.mailcal-mail-row.mailcal-unread .mailcal-title,
+.mailcal-mail-row.mailcal-unread .mailcal-sender { font-weight: bold; }
+.mailcal-mail-row.mailcal-thread-message { background-color: alpha(currentColor, 0.04); }
 row .mailcal-meta { font-weight: normal; }
 row .mailcal-badge {
   font-weight: normal;
