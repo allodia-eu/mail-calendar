@@ -19,11 +19,8 @@ public sealed class AddAccountTests(ShowcaseApp showcase)
 
     private static Element OpenForm(App app)
     {
-        // Add account is a row of the folder tree, which the calendar's pane stands in for.
-        app.ShowMail();
-        app.Agent.Invoke(app.Agent.Find(Filter.ById("NavAddAccount", "ListItem")) ?? throw new InvalidOperationException("the sidebar has no Add account row"));
-        return app.Agent.Wait(Filter.ById("DetectEmail", "Edit") with { OnScreen = true }, TimeSpan.FromSeconds(10))
-            ?? throw new InvalidOperationException("Add account opened no setup form (#DetectEmail)");
+        // A later account is added from Settings, Accounts alone (docs/settings.md).
+        return new SetupFlow(app).OpenAddAccount();
     }
 
     private static void Close(App app)
@@ -51,6 +48,15 @@ public sealed class AddAccountTests(ShowcaseApp showcase)
     private static Element? Shown(App app, string id) => app.Agent.Find(Filter.ById(id));
 
     private static bool On(App app, string id) => Shown(app, id) is { } box && app.Agent.Read(box).Active == true;
+
+    [OfflineFact]
+    public void TheSidebarOffersNoAddAndSettingsAccountsOpensTheDialog() => Case(nameof(TheSidebarOffersNoAddAndSettingsAccountsOpensTheDialog), app =>
+    {
+        app.ShowMail();
+        Assert.True(Shown(app, "NavAddAccount") is null, "the navigation sidebar carries no add-account item");
+        OpenForm(app);
+        Assert.True(Shown(app, "AddAccountDialog") is not null, "Settings, Accounts, Add account opens the add-account dialog");
+    });
 
     [OfflineFact]
     public void TheFormOpensOverTheShellWhichStaysWhereItWas() => Case(nameof(TheFormOpensOverTheShellWhichStaysWhereItWas), app =>

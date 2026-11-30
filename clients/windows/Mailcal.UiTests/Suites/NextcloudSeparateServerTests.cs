@@ -345,9 +345,7 @@ public sealed class NextcloudSeparateServerTests(SetupHarnessApp harness) : ICla
                 "Skip leaves the separate-server step");
             flow.CompleteSetupPrompts();
 
-            app.ShowMail();
-            app.Agent.Invoke(app.Agent.Find(Filter.ById("NavAddAccount", "ListItem"))
-                ?? throw new InvalidOperationException("the sidebar has no Add account row (#NavAddAccount)"));
+            flow.OpenAddAccount();
             ConnectToTheSeparateServerStep(app, flow, Bob, "harness-bob-pw");
             Assert.True(app.Agent.Find(Filter.ById("AddAccountDialog")) is not null, "the step is in the add-account dialog");
             bool OnTheStep() => app.Agent.Find(Filter.ById("SeparateServerConnect", "Button")) is not null;

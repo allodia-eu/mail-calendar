@@ -19,18 +19,27 @@ namespace Allodia.Mailcal.Tests;
 public class SidebarTreeTests
 {
     [Fact]
-    public void Builds_the_all_accounts_group_then_accounts_then_add_account()
+    public void Draws_no_add_account_row_because_settings_alone_adds_a_later_account()
+    {
+        // docs/settings.md, Accounts: the main window carries no add of its own.
+        var target = new ObservableCollection<SidebarItem>();
+        Sync(target, Accounts("a", "b"));
+        Sync(target, Accounts("a", "b"), queued: 1);
+
+        Assert.DoesNotContain(target, i => i.Tag == "@add-account" || i.AutomationId == "NavAddAccount");
+    }
+
+    [Fact]
+    public void Builds_the_all_accounts_group_then_the_accounts()
     {
         var target = new ObservableCollection<SidebarItem>();
         Sync(target, Accounts("a", "b"));
 
         Assert.Equal(
-            [SidebarTree.AllAccountsTag, "acct:a", "acct:b", SidebarTree.AddAccountTag],
+            [SidebarTree.AllAccountsTag, "acct:a", "acct:b"],
             target.Select(i => i.Tag));
         Assert.Equal("All Accounts", target[0].Content);
         Assert.Equal("a@example.com", target[1].Content);
-        // Add account is an action, not a destination, so it must never hold the selection.
-        Assert.False(target[^1].SelectsOnInvoked);
         Assert.True(target[1].SelectsOnInvoked);
     }
 
@@ -49,7 +58,6 @@ public class SidebarTreeTests
                 SidebarTree.AllAccountsTag,
                 "acct:a",
                 "acct:b",
-                SidebarTree.AddAccountTag,
             ],
             target.Select(i => i.Tag));
         var outbox = target[0];

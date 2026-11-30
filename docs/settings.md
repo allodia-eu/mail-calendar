@@ -68,9 +68,6 @@ if another platform grows summaries it uses the same keys.
 - **Android's Diagnostics row changed icon.** It borrowed the "info" symbol, which About now
   carries; Diagnostics uses Material's "troubleshoot". Apple already distinguished the two
   (stethoscope / info circle), and Windows draws `E9D9` Diagnostic and `E946` Info.
-- **Windows still offers a later add in the main window**, its navigation item, beside the
-  **Add account** that opens its Accounts category. Apple, Linux and Android add a later account
-  from Settings alone: Apple's folder pane, Linux's folder pane and Android's switcher have no add.
 
 - **A shortcut into a category ships on Android only.** The calendar's overflow menu offers
   **Calendar settings**, which opens Settings on the Calendar category rather than the hub: the

@@ -100,10 +100,9 @@ public class FolderActionsTests
     }
 
     [Fact]
-    public void TheGroupAndTheSyntheticRowsCarryNoMenu()
+    public void TheGroupCarriesNoMenu()
     {
         Assert.Empty(FolderActions.Menu(new SidebarItem { Tag = SidebarTree.AllAccountsTag, IsGroup = true }));
-        Assert.Empty(FolderActions.Menu(new SidebarItem { Tag = SidebarTree.AddAccountTag }));
     }
 
     [Fact]

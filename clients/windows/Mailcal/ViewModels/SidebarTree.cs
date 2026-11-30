@@ -23,7 +23,6 @@ namespace Allodia.Mailcal.ViewModels;
 /// <param name="UnifiedInbox">The group's one child, the unified Inbox. The Inbox role's own name
 /// from the app's catalog, the same word the message-list header uses for that scope
 /// (docs/folder-pane.md, rule 13).</param>
-/// <param name="AddAccount">The "add another account" action.</param>
 /// <param name="Outbox">The Outbox row's own label.</param>
 /// <param name="UnreadLabel">What a screen reader says for an unread badge, given its count,
 /// "545 unread". A delegate rather than a string because it is a formatted message, and this
@@ -36,7 +35,6 @@ namespace Allodia.Mailcal.ViewModels;
 public readonly record struct SidebarLabels(
     string AllAccounts,
     string UnifiedInbox,
-    string AddAccount,
     string Outbox,
     Func<uint, string> UnreadLabel,
     Func<uint, string> QueuedLabel,
@@ -45,14 +43,12 @@ public readonly record struct SidebarLabels(
 /// <summary>The Segoe Fluent glyphs the sidebar entries carry.</summary>
 /// <param name="Account">A contact, for an account.</param>
 /// <param name="Folder">A folder, for a mailbox with no special role.</param>
-/// <param name="AddAccount">A plus, for add-account.</param>
 /// <param name="Outbox">An outbound tray, for the Outbox row.</param>
 /// <param name="ForRole">The glyph for a folder's special role, supplied by the shell, which is
 /// where the codepoints live.</param>
 public readonly record struct SidebarGlyphs(
     string Account,
     string Folder,
-    string AddAccount,
     string Outbox,
     Func<SidebarFolderRole, string> ForRole);
 
@@ -64,9 +60,6 @@ public static class SidebarTree
 
     /// <summary>The tag of the unified Inbox, the All Accounts group's one child.</summary>
     public const string AllInboxesTag = "@all-inboxes";
-
-    /// <summary>The tag of the "add another account" action.</summary>
-    public const string AddAccountTag = "@add-account";
 
     /// <summary>The tag of the Outbox row: every account's unsent messages, in one list.</summary>
     public const string OutboxTag = "@outbox";
@@ -186,19 +179,6 @@ public static class SidebarTree
             expansion.Add((item, account.Expanded));
             wanted.Add(item);
         }
-
-        var add = Existing(target, AddAccountTag) ?? new SidebarItem
-        {
-            Tag = AddAccountTag,
-            Glyph = glyphs.AddAccount,
-            // An action, not a destination, so it never holds the selection.
-            SelectsOnInvoked = false,
-            // Its label is in whatever language the app runs in; a harness run is in the
-            // developer's, so the UI suite finds the row by this.
-            AutomationId = "NavAddAccount",
-        };
-        add.Content = labels.AddAccount;
-        wanted.Add(add);
 
         Apply(target, wanted);
         ApplyExpansion(expansion, defer);

@@ -110,6 +110,19 @@ internal sealed class SetupFlow(App app)
         return dialog;
     }
 
+    /// <summary>Opens the add-account form the way a later add is made: Settings, Accounts, Add account.
+    /// Returns the address field.</summary>
+    internal Element OpenAddAccount()
+    {
+        var dialog = Settings();
+        Agent.Select(Agent.Find(new Filter { Id = "SettingsCategory_general", Under = dialog })!);
+        Agent.Select(Agent.Find(new Filter { Id = "SettingsCategory_accounts", Under = dialog })!);
+        Agent.Invoke(Agent.Wait(new Filter { Id = "SettingsAddAccount", Under = dialog }, TimeSpan.FromSeconds(10))
+            ?? throw new InvalidOperationException("Settings, Accounts has no Add account button (#SettingsAddAccount)"));
+        return Agent.Wait(Filter.ById("DetectEmail", "Edit") with { OnScreen = true }, TimeSpan.FromSeconds(10))
+            ?? throw new InvalidOperationException("Add account in Settings opened no setup form (#DetectEmail)");
+    }
+
     /// <summary>Opens the expander card of the Settings page under <paramref name="dialog"/> whose
     /// header is the catalog message <paramref name="headingKey"/>, so the choices inside it are in
     /// the tree; a card already open stays open.</summary>

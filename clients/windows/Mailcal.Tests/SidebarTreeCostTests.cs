@@ -199,7 +199,7 @@ public class SidebarTreeCostTests
         Sync(target, [Account("a"), Account("c")]);
 
         Assert.Equal(
-            [SidebarTree.AllAccountsTag, "acct:a", "acct:c", SidebarTree.AddAccountTag],
+            [SidebarTree.AllAccountsTag, "acct:a", "acct:c"],
             target.Select(i => i.Tag));
     }
 
@@ -215,7 +215,7 @@ public class SidebarTreeCostTests
         Sync(target, Accounts("c", "a", "b"));
 
         Assert.Equal(
-            [SidebarTree.AllAccountsTag, "acct:c", "acct:a", "acct:b", SidebarTree.AddAccountTag],
+            [SidebarTree.AllAccountsTag, "acct:c", "acct:a", "acct:b"],
             target.Select(i => i.Tag));
         Assert.Same(c, target[1]);
         Assert.Same(a, target[2]);

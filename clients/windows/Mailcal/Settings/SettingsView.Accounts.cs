@@ -80,6 +80,7 @@ public sealed partial class SettingsView
         _accountPage = null;
         panel.Children.Add(_accountNoticeBar);
         var add = new Button { Content = L10n.ActionAddAccount(), Style = AccentButton() };
+        AutomationProperties.SetAutomationId(add, "SettingsAddAccount");
         add.Click += (_, _) =>
         {
             Hide();
