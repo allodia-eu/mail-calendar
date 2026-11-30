@@ -5,7 +5,10 @@
 //! this a folder of 430 conversations stops at its newest hundred, and the footer that offers
 //! older mail from the server, which waits for the last local row, never appears.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use mailcal_bindings::MailboxListSnapshot;
@@ -65,19 +68,13 @@ fn should_ask_for_more(
     upper - (value + page) <= page * PAGES_AHEAD
 }
 
-/// How many rows the list has on screen: the progressive renderer puts a first page there and
-/// the rest at idle, and the scroller's bounds only describe what is there.
-fn rows_on_screen(list: &gtk::ListBox) -> usize {
-    std::iter::successors(list.first_child(), gtk::Widget::next_sibling).count()
-}
-
 /// Watches one scroller and dispatches [`AppInput::ShowMore`] for it.
 ///
 /// The decision is taken from the adjustment's signals, after the rows of a snapshot have been
 /// laid out, never from the snapshot itself: when it lands the bounds are still the old rows'.
 pub(super) struct MoreRows {
     state: Rc<RefCell<State>>,
-    list: gtk::ListBox,
+    loaded: Rc<Cell<usize>>,
     scroll: gtk::ScrolledWindow,
     check: Rc<dyn Fn()>,
 }
@@ -85,16 +82,16 @@ pub(super) struct MoreRows {
 impl MoreRows {
     pub(super) fn new(
         scroll: &gtk::ScrolledWindow,
-        list: &gtk::ListBox,
+        loaded: &Rc<Cell<usize>>,
         sender: &relm4::Sender<AppInput>,
     ) -> Self {
         let state = Rc::new(RefCell::new(State::default()));
         let adjustment = scroll.vadjustment();
         let check: Rc<dyn Fn()> = {
-            let (state, adjustment, list, sender) = (
+            let (state, adjustment, loaded, sender) = (
                 state.clone(),
                 adjustment.clone(),
-                list.clone(),
+                Rc::clone(loaded),
                 sender.clone(),
             );
             Rc::new(move || {
@@ -102,7 +99,7 @@ impl MoreRows {
                 let Some(held) = state.held.clone() else {
                     return;
                 };
-                if rows_on_screen(&list) < held.rows {
+                if loaded.get() < held.rows {
                     return;
                 }
                 let (value, page, upper) = (
@@ -124,14 +121,14 @@ impl MoreRows {
         adjustment.connect_changed(move |_| on_bounds());
         Self {
             state,
-            list: list.clone(),
+            loaded: Rc::clone(loaded),
             scroll: scroll.clone(),
             check,
         }
     }
 
     /// Takes the snapshot's counts and clears the step it answers. It decides nothing: the rows
-    /// are not drawn yet. Once the renderer has put them all in the list and the frame has laid
+    /// are not drawn yet. Once the list holds them all and the frame has laid
     /// them out, the check runs, so a list too short to scroll still fills.
     pub(super) fn render(&self, snapshot: &MailboxListSnapshot) {
         let generation = {
@@ -143,7 +140,11 @@ impl MoreRows {
             });
             state.generation
         };
-        let (state, list, check) = (self.state.clone(), self.list.clone(), self.check.clone());
+        let (state, loaded, check) = (
+            self.state.clone(),
+            Rc::clone(&self.loaded),
+            self.check.clone(),
+        );
         let laid_out = std::cell::Cell::new(false);
         self.scroll.add_tick_callback(move |_, _| {
             let held = {
@@ -153,7 +154,7 @@ impl MoreRows {
                 }
                 state.held.as_ref().map_or(0, |held| held.rows)
             };
-            if rows_on_screen(&list) < held {
+            if loaded.get() < held {
                 return gtk::glib::ControlFlow::Continue;
             }
             // One more frame, so the rows just added have been given their size.
@@ -240,6 +241,8 @@ mod tests {
 /// The scroller's wiring, which needs a display: run from the crate's one GTK test.
 #[cfg(test)]
 pub(super) mod widget_tests {
+    use std::{cell::Cell, rc::Rc};
+
     use adw::prelude::*;
 
     use super::MoreRows;
@@ -261,26 +264,21 @@ pub(super) mod widget_tests {
 
     fn setup() -> (
         gtk::ScrolledWindow,
-        gtk::ListBox,
+        Rc<Cell<usize>>,
         MoreRows,
         relm4::Sender<AppInput>,
         relm4::Receiver<AppInput>,
     ) {
         let scroll = gtk::ScrolledWindow::new();
-        let list = gtk::ListBox::new();
+        let loaded = Rc::new(Cell::new(0));
         let (sender, receiver) = relm4::channel::<AppInput>();
-        let more = MoreRows::new(&scroll, &list, &sender);
-        (scroll, list, more, sender, receiver)
+        let more = MoreRows::new(&scroll, &loaded, &sender);
+        (scroll, loaded, more, sender, receiver)
     }
 
-    /// Makes the list hold `count` rows, as the progressive renderer does.
-    fn fill(list: &gtk::ListBox, count: usize) {
-        while list.first_child().is_some() {
-            list.remove(&list.first_child().expect("a row"));
-        }
-        for _ in 0..count {
-            list.append(&gtk::ListBoxRow::new());
-        }
+    /// Makes the list hold `count` rows, as a render of the list does.
+    fn fill(loaded: &Rc<Cell<usize>>, count: usize) {
+        loaded.set(count);
     }
 
     fn place(scroll: &gtk::ScrolledWindow, value: f64, upper: f64) {
@@ -290,8 +288,8 @@ pub(super) mod widget_tests {
     }
 
     pub(in crate::ui) fn nearing_the_end_asks_once_until_the_rows_change() {
-        let (scroll, list, more, sender, receiver) = setup();
-        fill(&list, 100);
+        let (scroll, loaded, more, sender, receiver) = setup();
+        fill(&loaded, 100);
         place(&scroll, 0.0, 3000.0);
         more.render(&listing(100, 430));
         assert_eq!(steps(&receiver, &sender), 0, "the end is far off");
@@ -304,7 +302,7 @@ pub(super) mod widget_tests {
 
         // The grown snapshot lands with the new rows in the list but the old bounds, and asks
         // nothing: the decision waits for the layout.
-        fill(&list, 200);
+        fill(&loaded, 200);
         more.render(&listing(200, 430));
         assert_eq!(steps(&receiver, &sender), 0, "stale bounds decide nothing");
         place(&scroll, 2550.0, 6000.0);
@@ -320,15 +318,15 @@ pub(super) mod widget_tests {
             "the end of the grown list asks"
         );
 
-        fill(&list, 430);
+        fill(&loaded, 430);
         more.render(&listing(430, 430));
         place(&scroll, 9000.0, 12000.0);
         assert_eq!(steps(&receiver, &sender), 0, "everything is shown");
     }
 
     pub(in crate::ui) fn a_list_asks_again_after_the_user_has_been_elsewhere() {
-        let (scroll, list, more, sender, receiver) = setup();
-        fill(&list, 100);
+        let (scroll, loaded, more, sender, receiver) = setup();
+        fill(&loaded, 100);
         place(&scroll, 0.0, 3000.0);
         more.render(&listing(100, 430));
         place(&scroll, 2500.0, 3000.0);
@@ -336,12 +334,12 @@ pub(super) mod widget_tests {
 
         // The answer lands but the user does not scroll on; then they leave, and come back to
         // a list the core has reset to one page.
-        fill(&list, 200);
+        fill(&loaded, 200);
         more.render(&listing(200, 430));
         place(&scroll, 2500.0, 6000.0);
         let mut sent = listing(100, 430);
         sent.selected = Some("sent".to_owned());
-        fill(&list, 100);
+        fill(&loaded, 100);
         more.render(&sent);
         more.render(&listing(100, 430));
         place(&scroll, 0.0, 3000.0);
@@ -354,16 +352,16 @@ pub(super) mod widget_tests {
     }
 
     pub(in crate::ui) fn a_list_not_yet_drawn_in_full_asks_nothing() {
-        let (scroll, list, more, sender, receiver) = setup();
+        let (scroll, loaded, more, sender, receiver) = setup();
         // The first page of rows is all the list has so far, and it does not fill the viewport.
-        fill(&list, 16);
+        fill(&loaded, 16);
         more.render(&listing(100, 430));
         place(&scroll, 0.0, 400.0);
         place(&scroll, 0.0, 450.0);
         assert_eq!(steps(&receiver, &sender), 0, "most rows are not drawn yet");
 
         // The rest arrive, and still fit the viewport: nothing to scroll, so it asks.
-        fill(&list, 100);
+        fill(&loaded, 100);
         place(&scroll, 0.0, 400.0);
         place(&scroll, 0.0, 420.0);
         assert_eq!(steps(&receiver, &sender), 1, "a short list fills");

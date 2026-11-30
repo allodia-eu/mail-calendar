@@ -5,7 +5,7 @@
 //! picking an item does. A row's menu opens from its ⋯ button, and from the row itself by right
 //! click, a long press, or the Menu key and Shift+F10, as a folder row's does.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
@@ -27,17 +27,31 @@ pub(crate) struct RowMenus {
     pub(crate) source: RowMenuSource,
 }
 
-/// The ⋯ button and row menu for `row`: the menu over the selection when `row` is one of the
-/// selected rows (`docs/list-selection.md`, rule 12), and over `row` alone otherwise.
+/// The row a menu is about, which a list that recycles its rows changes under the menu: read
+/// each time the menu opens.
+pub(super) type MenuRow = Rc<RefCell<Option<SelectedRow>>>;
+
+/// The ⋯ button and row menu for the row `current` names: the menu over the selection when it
+/// is one of the selected rows (`docs/list-selection.md`, rule 12), and over it alone otherwise.
+/// No menu opens while `current` is empty.
 pub(super) fn row_menu_button(
     widget: &impl IsA<gtk::Widget>,
-    row: SelectedRow,
+    current: &MenuRow,
     menus: &RowMenus,
     sender: &relm4::Sender<AppInput>,
 ) -> gtk::Box {
     let menu = menu_box();
-    let (filled, menus, sender) = (menu.clone(), menus.clone(), sender.clone());
-    menu_button(widget, &menu, move || fill(&filled, &row, &menus, &sender))
+    let (filled, menus, sender, current) = (
+        menu.clone(),
+        menus.clone(),
+        sender.clone(),
+        Rc::clone(current),
+    );
+    menu_button(widget, &menu, move || {
+        if let Some(row) = current.borrow().as_ref() {
+            fill(&filled, row, &menus, &sender);
+        }
+    })
 }
 
 /// Draws into `menu` what the core answers for `row` now: its sections in order with a separator

@@ -18,20 +18,17 @@ use super::{
     folder_pane::{self, FolderPaneRendering, FolderPaneSelection},
     mail_actions::PermanentDeleteDialog,
     mail_toolbar::{self, MailToolbar},
-    mailbox::MailboxRendering,
-    mailbox_empty::MailboxNotice,
-    mailbox_progressive::ProgressiveRenderer,
+    message_pane::MessagePane,
     notice_bar::NoticeBar,
-    outbox,
     reader::{ComposerHost, ReadingSource},
     reading::{InvitationClock, ReadingPane},
     search::SearchBar,
-    selection_input::{selection_gesture, selection_keys, sync_list},
     selection_pane::SelectionCountPane,
     settings::{PaneComposer, SettingsWindow},
     setup::SetupWindow,
     setup_widgets::SenderNamePrompt,
     shell_sidebar::{Sidebar, restore_pane_width, sidebar_pane},
+    switch_trace::{self, Laps, Pane},
     sync_line,
     timestamps::MailClock,
     welcome::WelcomeWindow,
@@ -42,8 +39,7 @@ pub(crate) struct AppWidgets {
     root: adw::ApplicationWindow,
     subtitle: adw::WindowTitle,
     sidebar: gtk::ListBox,
-    messages: gtk::ListBox,
-    list_notice: MailboxNotice,
+    message_pane: MessagePane,
     search: SearchBar,
     mail_band: gtk::Box,
     sidebar_column: Sidebar,
@@ -74,8 +70,6 @@ pub(crate) struct AppWidgets {
     mail_delete: PermanentDeleteDialog,
     discard_draft: DiscardDraftDialog,
     sender: relm4::Sender<AppInput>,
-    rendered_snapshot: Option<MailboxRendering>,
-    mailbox_renderer: ProgressiveRenderer,
     rendered_pane: Option<FolderPaneRendering>,
     rendered_sidebar_selection: FolderPaneSelection,
     rendered_primary: Option<PrimaryView>,
@@ -105,21 +99,8 @@ impl AppWidgets {
         let calendar = CalendarPane::new(&root, sender.clone());
         let sidebar_column = sidebar_pane(&sidebar_scroll, calendar.side(), &destinations);
 
-        let messages = gtk::ListBox::new();
-        // Multiple, so a selection is the platform's own selected state rather than a colour we
-        // paint: a screen reader reads it, and Shift+arrow extends it (`docs/list-selection.md`,
-        // rule 11). The widget still holds no selection of its own; `sync_selection` draws the
-        // model's onto it after every render.
-        messages.set_selection_mode(gtk::SelectionMode::Multiple);
-        messages.add_css_class("boxed-list");
-        messages.update_property(&[AccessibleProperty::Label(l10n::a11y_message_list())]);
-        messages.set_widget_name("message-list");
-        selection_gesture(&messages, &sender);
-        selection_keys(&messages, &sender);
         let command_bar = CommandBarRow::new(&sender);
-        let message_scroll = gtk::ScrolledWindow::new();
-        message_scroll.set_min_content_width(340);
-        let list_notice = MailboxNotice::new(&messages, &message_scroll, &sender);
+        let message_pane = MessagePane::new(&sender);
         let list_toolbar = adw::ToolbarView::new();
         let list_header = adw::HeaderBar::new();
         list_header.set_show_start_title_buttons(false);
@@ -129,7 +110,7 @@ impl AppWidgets {
         list_toolbar.add_top_bar(&list_header);
         let search = SearchBar::new(&sender);
         list_toolbar.add_top_bar(search.details());
-        list_toolbar.set_content(Some(&message_scroll));
+        list_toolbar.set_content(Some(message_pane.widget()));
         // One strip under the list: the foreground bar may take a row because the user awaits it;
         // the background hint borrows that same location and never moves the list's top edge.
         let sync_strip = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -235,8 +216,7 @@ impl AppWidgets {
             root,
             subtitle,
             sidebar,
-            messages,
-            list_notice,
+            message_pane,
             search,
             mail_band,
             sidebar_column,
@@ -265,8 +245,6 @@ impl AppWidgets {
             mail_delete: PermanentDeleteDialog::default(),
             discard_draft: DiscardDraftDialog::default(),
             sender,
-            rendered_snapshot: None,
-            mailbox_renderer: ProgressiveRenderer::default(),
             rendered_pane: None,
             rendered_sidebar_selection: FolderPaneSelection::default(),
             rendered_primary: None,
@@ -274,6 +252,7 @@ impl AppWidgets {
     }
 
     pub(super) fn render(&mut self, model: &AppModel) {
+        let mut laps = Laps::start();
         let calendar_opened = entered_calendar(self.rendered_primary, model.primary);
         self.destinations.sync(model.primary);
         self.sidebar_column.show(model.primary);
@@ -305,6 +284,7 @@ impl AppWidgets {
         self.subtitle.set_title(&model.list_title());
         self.subtitle.set_subtitle(&model.subtitle());
         self.search.render(&model.search, &model.snapshot);
+        laps.end(Pane::Header);
         // Two keys, not one: opening an account's tree must not rebuild the message list, which
         // would replace an open conversation's row mid-disclosure.
         let pane = FolderPaneRendering::new(&model.snapshot, &model.notices.marks);
@@ -321,39 +301,15 @@ impl AppWidgets {
         self.rendered_sidebar_selection
             .sync(&self.sidebar, &model.snapshot);
         self.command_bar.align_with(&self.sidebar);
-        // Whatever the rows did: the notice follows the reason and the folder, which a list that
-        // stays empty can change under unchanged rows.
-        self.list_notice.render(&model.snapshot);
-        let mail_clock = MailClock::of(&model.calendar);
-        let rendering = MailboxRendering::new(&model.snapshot, &mail_clock);
-        if self.rendered_snapshot.as_ref() != Some(&rendering) {
-            // One widget, two lists. The Outbox holds no stored mail, so the progressive
-            // renderer has nothing to reconcile against and is left out of the path entirely;
-            // its own rendered state is cleared so returning to mail rebuilds from scratch
-            // rather than reconciling against rows that are no longer on screen.
-            if model.snapshot.showing_outbox {
-                self.mailbox_renderer = ProgressiveRenderer::default();
-                outbox::render(&self.messages, &model.snapshot, &self.sender);
-            } else {
-                self.mailbox_renderer.render(
-                    &self.messages,
-                    &model.snapshot,
-                    &model.expanded_threads,
-                    &mail_clock,
-                    &self.sender,
-                );
-            }
-            self.rendered_snapshot = Some(rendering);
-        }
-        // After the rows, always: a plain click has already moved the widget's own selection, and
-        // this is what brings it back to what the model says (`selection_gesture`).
-        sync_list(&self.messages, model, &self.mailbox_renderer);
+        laps.end(Pane::Folders);
         let moves = model.move_context();
-        self.mailbox_renderer.set_moves(moves.clone());
-        self.mailbox_renderer.answer_menus_from(model.app.as_ref());
+        self.message_pane
+            .render(model, &MailClock::of(&model.calendar), &self.sender);
+        laps.end(Pane::List);
         let selection = model.selection.summary();
         self.command_bar.render(&model.command_bar(), moves);
         self.selection_pane.render(selection, &model.snapshot.mode);
+        laps.end(Pane::Toolbar);
         let pane = PaneComposer::of(
             model.composer.is_some(),
             self.composer.is_active(model.composer_generation),
@@ -402,6 +358,7 @@ impl AppWidgets {
             );
             self.detail.set_visible_child_name("reading");
         }
+        laps.end(Pane::Reading);
         self.notice
             .set_title(model.notice.as_deref().unwrap_or_default());
         self.notice.set_revealed(model.notice.is_some());
@@ -463,6 +420,8 @@ impl AppWidgets {
         // Last: a detached window draws the same views as the panes above, and building one takes
         // the toolkit's focus, so the mailbox is brought to the model first.
         self.detached.render(model, &self.sender);
+        laps.end(Pane::Rest);
+        switch_trace::rendered(&self.root);
     }
 }
 

@@ -62,33 +62,22 @@ pub(super) fn slot() -> gtk::Box {
     slot
 }
 
-/// A conversation's chevron, leading its row in place of libadwaita's own arrow at the end, and
-/// pointing the way the folder pane's do: along the row while shut, down while open.
+/// A conversation's chevron, leading its row and pointing the way the folder pane's do: along the
+/// row while shut, down while open.
 ///
 /// A button of its own, so folding a conversation away is not also selecting it: a `GtkButton`
-/// consumes its own click, and the row's header beside it still opens the conversation.
-pub(super) fn chevron(row: &adw::ExpanderRow) -> gtk::Button {
+/// consumes its own click, and the row's header beside it still opens the conversation. The
+/// button only says what it was asked; whether the conversation is open is the model's, which
+/// draws the row again with the chevron the other way.
+pub(super) fn chevron(expanded: bool, toggle: impl Fn() + 'static) -> gtk::Button {
     install_styles();
-    hide_stock_arrow(row);
     let button = gtk::Button::new();
     button.add_css_class("flat");
     button.add_css_class(DISCLOSURE);
     button.set_valign(gtk::Align::Center);
     COLUMN.with(|column| column.add_widget(&button));
-    show_state(&button, row.is_expanded());
-    let toggled = row.downgrade();
-    button.connect_clicked(move |_| {
-        if let Some(row) = toggled.upgrade() {
-            row.set_expanded(!row.is_expanded());
-        }
-    });
-    // Weak, for the reason the row's own handlers are: the button lives inside the row.
-    let drawn = button.downgrade();
-    row.connect_expanded_notify(move |row| {
-        if let Some(button) = drawn.upgrade() {
-            show_state(&button, row.is_expanded());
-        }
-    });
+    show_state(&button, expanded);
+    button.connect_clicked(move |_| toggle());
     button
 }
 
@@ -105,22 +94,4 @@ fn show_state(button: &gtk::Button, expanded: bool) {
     };
     button.set_tooltip_text(Some(spoken));
     button.update_property(&[AccessibleProperty::Label(spoken)]);
-}
-
-/// Takes libadwaita's arrow off the row's end: the chevron leading the row says the same thing,
-/// and two arrows on one row, pointing different ways, said it twice. The arrow is presentation
-/// only, so nothing an assistive technology reads goes with it.
-fn hide_stock_arrow(row: &adw::ExpanderRow) {
-    let mut stack = vec![row.clone().upcast::<gtk::Widget>()];
-    while let Some(widget) = stack.pop() {
-        if widget.has_css_class("expander-row-arrow") {
-            widget.set_visible(false);
-            return;
-        }
-        let mut child = widget.first_child();
-        while let Some(next) = child {
-            child = next.next_sibling();
-            stack.push(next);
-        }
-    }
 }

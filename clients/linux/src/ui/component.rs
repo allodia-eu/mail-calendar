@@ -207,6 +207,7 @@ impl AppModel {
             reading_windows: HashMap::new(),
             reading_window_focus: None,
             reading_window_seq: 0,
+            press_memory: super::press_memory::PressMemory::default(),
             reading_generation: 0,
             signatures_read: 0,
             calendar_settings_read: 0,

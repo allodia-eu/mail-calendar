@@ -24,6 +24,11 @@ fn usable(target: &Target) -> Result<gtk::Widget, Failure> {
 
 pub(super) async fn activate(target: &Target) -> Answer {
     let widget = usable(target)?;
+    // A row of the message list is a recycled widget bound to a message, and presses as a click
+    // on it does: it opens a message, or opens and folds a conversation.
+    if crate::ui::press_row(&widget) {
+        return Ok(json!({ "how": "row-activated" }));
+    }
     if let Some(row) = widget.downcast_ref::<adw::ExpanderRow>() {
         row.set_expanded(!row.is_expanded());
         return Ok(json!({ "how": "expanded", "expanded": row.is_expanded() }));

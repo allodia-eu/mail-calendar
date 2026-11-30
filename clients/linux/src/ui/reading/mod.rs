@@ -6,12 +6,13 @@
 //! knows which host it is in, which is what keeps a window from drifting away from the pane it was
 //! opened out of.
 
-use std::{cell::Cell, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+};
 
 use adw::prelude::*;
-use mailcal_bindings::{
-    AttachmentRow, CalendarWriteStatus, MailcalApp, MessageScheme, ReadingSnapshot,
-};
+use mailcal_bindings::{CalendarWriteStatus, MailcalApp, MessageScheme, ReadingSnapshot};
 
 pub(crate) mod attachments;
 pub(crate) mod canvas;
@@ -23,7 +24,6 @@ mod print;
 pub(super) mod scheme;
 
 use self::{
-    attachments::{attachment_row, save_all_button},
     canvas as reading_canvas,
     header::ActionRow,
     overflow::{ExportName, export_name_for},
@@ -94,8 +94,13 @@ pub(crate) struct ReadingPane {
     body_stack: gtk::Stack,
     spinner: gtk::Spinner,
     plain: gtk::Label,
+    /// The text `plain` was last set to, so a redraw of the same message does not lay it out
+    /// again.
+    plain_shown: RefCell<String>,
     empty: gtk::Label,
     attachments: gtk::Box,
+    /// The attachments the box above holds, so a redraw of the same message keeps its rows.
+    attachments_shown: RefCell<Vec<attachments::AttachmentFacts>>,
     web: SecureWebView,
     /// Which reader this is, so the action row, the attachment buttons and the invitation card
     /// name the message *this* view has open rather than whichever the pane last showed.
@@ -232,8 +237,10 @@ impl ReadingPane {
             body_stack,
             spinner,
             plain,
+            plain_shown: RefCell::default(),
             empty,
             attachments,
+            attachments_shown: RefCell::default(),
             web,
             source,
             window,
@@ -358,7 +365,7 @@ impl ReadingPane {
             }
         } else if let Some(plain) = reading.plain.as_deref() {
             self.remote_banner.set_revealed(false);
-            crate::ui::linked_text::set(&self.plain, plain);
+            self.set_plain(plain);
             self.show("plain");
         } else {
             self.remote_banner.set_revealed(false);
@@ -370,11 +377,20 @@ impl ReadingPane {
     fn show_fallback(&self, reading: &ReadingSnapshot) {
         self.remote_banner.set_revealed(false);
         if let Some(plain) = reading.plain.as_deref() {
-            crate::ui::linked_text::set(&self.plain, plain);
+            self.set_plain(plain);
             self.show("plain");
         } else {
             self.empty.set_text(l10n::reading_webview_unavailable());
             self.show("empty");
+        }
+    }
+
+    /// Sets the plain-text body, unless it already shows exactly this: finding the links and
+    /// laying the label out is paid for in proportion to the message.
+    fn set_plain(&self, text: &str) {
+        if *self.plain_shown.borrow() != text {
+            crate::ui::linked_text::set(&self.plain, text);
+            text.clone_into(&mut self.plain_shown.borrow_mut());
         }
     }
 
@@ -397,35 +413,10 @@ impl ReadingPane {
         self.from.set_text("");
         self.recipients.set_text("");
         self.date.set_text("");
+        self.attachments_shown.borrow_mut().clear();
         while let Some(child) = self.attachments.first_child() {
             self.attachments.remove(&child);
         }
-    }
-
-    fn render_attachments(&self, rows: &[AttachmentRow], sender: &relm4::Sender<AppInput>) {
-        while let Some(child) = self.attachments.first_child() {
-            self.attachments.remove(&child);
-        }
-        if rows.is_empty() {
-            return;
-        }
-        let group = adw::PreferencesGroup::builder()
-            .title(l10n::attachments_title())
-            .build();
-        if mailcal_bindings::save::attachments_offer_save_all(
-            u32::try_from(rows.len()).unwrap_or(u32::MAX),
-        ) {
-            group.set_header_suffix(Some(&save_all_button(&self.window, &self.source, sender)));
-        }
-        for attachment in rows {
-            group.add(&attachment_row(
-                attachment,
-                &self.window,
-                &self.source,
-                sender,
-            ));
-        }
-        self.attachments.append(&group);
     }
 }
 

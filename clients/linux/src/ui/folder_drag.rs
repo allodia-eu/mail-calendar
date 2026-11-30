@@ -21,10 +21,20 @@ pub(crate) struct PaneDrag {
 
 /// Makes `widget` a drag source for `drag`.
 pub(crate) fn source(widget: &impl IsA<gtk::Widget>, drag: PaneDrag) {
+    source_of(widget, move || Some(drag.clone()));
+}
+
+/// Makes `widget` a drag source for whatever `drag` answers when the drag starts, and no drag
+/// where it answers `None`: a recycled list row stands for a different message each time it is
+/// bound, so what it carries is read at the moment it is picked up.
+pub(crate) fn source_of(
+    widget: &impl IsA<gtk::Widget>,
+    drag: impl Fn() -> Option<PaneDrag> + 'static,
+) {
     let source = gtk::DragSource::new();
     source.set_actions(gtk::gdk::DragAction::MOVE);
     source.connect_prepare(move |_, _, _| {
-        Some(gtk::gdk::ContentProvider::for_value(&drag.to_value()))
+        drag().map(|drag| gtk::gdk::ContentProvider::for_value(&drag.to_value()))
     });
     widget.add_controller(source);
 }

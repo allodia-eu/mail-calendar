@@ -3,7 +3,7 @@
 //! end of the action row, and what the pane's own header leaves to the row above it.
 
 use adw::prelude::PreferencesRowExt;
-use gtk::prelude::{ButtonExt, Cast, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, ObjectExt, WidgetExt};
 use mailcal_bindings::{AttachmentRow, CalendarWriteStatus};
 
 use super::{InvitationClock, ReadingPane};
@@ -129,6 +129,66 @@ pub(crate) fn the_attachment_rows_sit_in_a_list() {
         "{rendered:?}"
     );
     crate::ui::mailbox::tests::every_row_belongs_to_a_list(pane.widget().upcast_ref());
+}
+
+/// Every message the shell draws redraws the reading pane too, with whatever it holds, so an open
+/// message that nothing changed under must cost the pane nothing: the same attachment rows, and
+/// a body label that is not set again. A folder switch redraws the shell several times, and a
+/// rebuilt attachment group or a re-laid-out body is paid for on each.
+pub(crate) fn a_redraw_of_an_unchanged_message_rebuilds_nothing() {
+    let window = adw::ApplicationWindow::builder().build();
+    let (sender, _receiver) = relm4::channel::<super::super::AppInput>();
+    let pane = ReadingPane::new(&window, sender.clone(), ReadingSource::Pane);
+    let mut state = crate::ui::model::ReadingState::new(crate::ui::model::empty_reading());
+    state.snapshot.key = "message".to_owned();
+    state.snapshot.plain = Some("Body https://example.com/".to_owned());
+    let attachment = |id, name: &str| AttachmentRow {
+        id,
+        file_name: name.to_owned(),
+        media_type: "application/pdf".to_owned(),
+        size: 2048,
+    };
+    state.snapshot.attachments = vec![attachment(1, "Q3 report.pdf")];
+    state.open(opened("message"));
+    let draw = |state: &crate::ui::model::ReadingState| {
+        pane.render(
+            state,
+            None,
+            false,
+            InvitationClock {
+                zone: "UTC",
+                use_24_hour: true,
+                write_status: CalendarWriteStatus::Idle,
+                generation: 1,
+            },
+            &sender,
+        );
+    };
+    draw(&state);
+    let group = pane.attachments.first_child();
+    assert!(group.is_some(), "the attachment is drawn");
+    let body_sets = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let counted = std::rc::Rc::clone(&body_sets);
+    pane.plain
+        .connect_notify_local(Some("label"), move |_, _| counted.set(counted.get() + 1));
+
+    draw(&state);
+
+    assert_eq!(
+        pane.attachments.first_child(),
+        group,
+        "same rows, same widgets"
+    );
+    assert_eq!(body_sets.get(), 0, "the body is not laid out again");
+
+    state.snapshot.attachments = vec![attachment(1, "Q3 report.pdf"), attachment(2, "Q4.pdf")];
+    state.snapshot.plain = Some("Another body".to_owned());
+    draw(&state);
+
+    assert_ne!(pane.attachments.first_child(), group, "new rows are drawn");
+    let rendered = labels(pane.widget().upcast_ref());
+    assert!(rendered.iter().any(|text| text == "Q4.pdf"), "{rendered:?}");
+    assert_eq!(body_sets.get(), 1, "a changed body is set once");
 }
 
 /// The body area is one page for the whole of an open, so a body arriving changes the text on

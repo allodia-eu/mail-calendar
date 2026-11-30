@@ -13,17 +13,19 @@ use std::rc::Rc;
 use adw::prelude::*;
 use mailcal_bindings::{
     FlatRow, MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection,
-    SelectedRow, ThreadMessage, ThreadRow,
+    SelectedRow, SnapshotRow, ThreadMessage, ThreadRow,
 };
 
-use super::{RowMenus, flat_row, thread_message_row, thread_row};
+use super::{
+    ThreadKey,
+    thread_tests::{pump_until, rendered, reported, row_at, snapshot},
+};
 use crate::{
     l10n,
     ui::{
         AppInput,
         mail_actions::tests::{button, popover_content},
         row_menu::RowPick,
-        timestamps::MailClock,
     },
 };
 
@@ -59,7 +61,7 @@ fn conversation() -> ThreadRow {
         flagged: false,
         has_attachment: false,
         preview: String::new(),
-        messages: Vec::new(),
+        messages: vec![thread_message()],
     }
 }
 
@@ -115,16 +117,11 @@ fn pressed(
 }
 
 /// A double-click opens the row's message in a window; one click asks for no window at all, and
-/// the click `GtkListBox` reads is what still opens the message in the pane.
+/// the click the list reads is what still opens the message in the pane.
 pub(crate) fn a_second_click_asks_for_a_window_and_a_first_click_asks_for_nothing() {
-    let (sender, receiver) = relm4::channel::<AppInput>();
-    let row = flat_row(
-        &message_row(),
-        &RowMenus::default(),
-        &MailClock::new("UTC", true),
-        &sender,
-    );
-    let widget = row.upcast_ref::<gtk::Widget>().clone();
+    let rows = snapshot(vec![SnapshotRow::Flat { row: message_row() }]);
+    let (list, sender, receiver) = rendered(&rows, &[]);
+    let widget = row_at(&list, 0).widget().clone().upcast::<gtk::Widget>();
 
     assert!(
         pressed(&widget, 1, &sender, &receiver).is_empty(),
@@ -139,29 +136,19 @@ pub(crate) fn a_second_click_asks_for_a_window_and_a_first_click_asks_for_nothin
 /// A message inside an expanded conversation is a message row, so it opens in a window too. The
 /// conversation's own header is not one: a double-click there belongs to its disclosure.
 pub(crate) fn a_conversations_messages_open_in_windows_and_its_header_does_not() {
-    let (sender, receiver) = relm4::channel::<AppInput>();
     let thread = conversation();
-    let sub_row = thread_message_row(
-        &thread,
-        &thread_message(),
-        &RowMenus::default(),
-        &MailClock::new("UTC", true),
-        &sender,
-    );
+    let key = ThreadKey::of(&thread);
+    let rows = snapshot(vec![SnapshotRow::Thread { row: thread }]);
+    let (list, sender, receiver) = rendered(&rows, &[key]);
+    let member = row_at(&list, 1).widget().clone().upcast::<gtk::Widget>();
     assert_eq!(
-        pressed(sub_row.upcast_ref::<gtk::Widget>(), 2, &sender, &receiver),
+        pressed(&member, 2, &sender, &receiver),
         ["window message-b"]
     );
 
-    let header = thread_row(
-        &thread,
-        false,
-        &RowMenus::default(),
-        &MailClock::new("UTC", true),
-        &sender,
-    );
+    let header = row_at(&list, 0).widget().clone().upcast::<gtk::Widget>();
     assert!(
-        double_click(header.upcast_ref::<gtk::Widget>()).is_none(),
+        pressed(&header, 2, &sender, &receiver).is_empty(),
         "a conversation header keeps whatever a double-click already did there"
     );
 }
@@ -171,8 +158,14 @@ pub(crate) fn a_conversations_messages_open_in_windows_and_its_header_does_not()
 /// capability matrix claims. The core puts it on a desktop's menu; each message row, a flat one
 /// and one inside a conversation, draws that menu and opens the window it names.
 pub(crate) fn every_message_row_offers_the_window_by_name() {
-    let (sender, receiver) = relm4::channel::<AppInput>();
-    let menus = RowMenus::default();
+    let thread = conversation();
+    let key = ThreadKey::of(&thread);
+    let rows = snapshot(vec![
+        SnapshotRow::Flat { row: message_row() },
+        SnapshotRow::Thread { row: thread },
+    ]);
+    let (list, sender, receiver) = rendered(&rows, &[key]);
+    let menus = list.menus().clone();
     menus.source.answer_with(Rc::new(|rows| {
         let Some(SelectedRow::Message { account, key }) = rows.into_iter().next() else {
             return RowMenu::default();
@@ -193,23 +186,10 @@ pub(crate) fn every_message_row_offers_the_window_by_name() {
             }],
         }
     }));
-    let thread = conversation();
+    // A message row of the flat list, and one inside the open conversation.
     let rows: [gtk::Widget; 2] = [
-        flat_row(
-            &message_row(),
-            &menus,
-            &MailClock::new("UTC", true),
-            &sender,
-        )
-        .upcast(),
-        thread_message_row(
-            &thread,
-            &thread_message(),
-            &menus,
-            &MailClock::new("UTC", true),
-            &sender,
-        )
-        .upcast(),
+        row_at(&list, 0).widget().clone().upcast(),
+        row_at(&list, 2).widget().clone().upcast(),
     ];
     for (row, key) in rows.iter().zip(["message-a", "message-b"]) {
         let content = popover_content(row)
@@ -235,11 +215,15 @@ pub(crate) fn every_message_row_offers_the_window_by_name() {
 /// so every avatar in the list stands in one column; and neither draws an arrow, because the
 /// avatar carries the row's own action (`row_action`).
 pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avatar() {
-    let (sender, _receiver) = relm4::channel::<AppInput>();
-    let clock = MailClock::new("UTC", true);
-    let menus = RowMenus::default();
-    let flat = flat_row(&message_row(), &menus, &clock, &sender);
-    let header = thread_row(&conversation(), false, &menus, &clock, &sender);
+    let thread = conversation();
+    let key = ThreadKey::of(&thread);
+    let rows = snapshot(vec![
+        SnapshotRow::Flat { row: message_row() },
+        SnapshotRow::Thread { row: thread },
+    ]);
+    let (list, sender, receiver) = rendered(&rows, &[]);
+    let flat = row_at(&list, 0).widget().clone();
+    let header = row_at(&list, 1).widget().clone();
     for (kind, row) in [
         ("message", flat.upcast_ref::<gtk::Widget>()),
         ("conversation", header.upcast_ref::<gtk::Widget>()),
@@ -254,7 +238,7 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
     }
 
     // The conversation's chevron leads its row, ahead of the dot, pointing the way the folder
-    // pane's do; libadwaita's own arrow at the row's end is gone, so the row says it once.
+    // pane's do; and the row says it once.
     let lead_of = |row: &gtk::Widget| {
         let open = buttons(row)
             .into_iter()
@@ -270,22 +254,34 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
         chevron.icon_name().as_deref(),
         Some(crate::ui::icons::COLLAPSED)
     );
-    assert!(
-        !visible_with_class(header.upcast_ref(), "expander-row-arrow"),
-        "one arrow per row"
-    );
+    // Folding is the host's to decide, so the chevron asks it; and the list, drawn again with
+    // the conversation open, points it down.
     chevron.emit_clicked();
-    assert!(header.is_expanded(), "the chevron opens the conversation");
-    assert_eq!(
-        chevron.icon_name().as_deref(),
-        Some(crate::ui::icons::EXPANDED)
+    assert_eq!(reported(&sender, &receiver), vec!["expanded true"]);
+    list.render(
+        &rows,
+        &std::collections::HashSet::from([key]),
+        &crate::ui::timestamps::MailClock::new("UTC", true),
     );
+    pump_until(|| {
+        lead_of(row_at(&list, 1).widget().upcast_ref())
+            .first_child()
+            .and_downcast::<gtk::Button>()
+            .and_then(|button| button.icon_name())
+            .as_deref()
+            == Some(crate::ui::icons::EXPANDED)
+    });
+    let open = row_at(&list, 1);
+    let chevron = lead_of(open.widget().upcast_ref())
+        .first_child()
+        .and_downcast::<gtk::Button>()
+        .expect("the open conversation leads with its chevron");
     chevron.emit_clicked();
-    assert!(!header.is_expanded(), "and folds it away again");
+    assert_eq!(reported(&sender, &receiver), vec!["expanded false"]);
 
     // A message has nothing to open, and keeps the column empty at the chevron's width, so the
     // dots and avatars below a conversation line up with its own.
-    let slot = lead_of(flat.upcast_ref())
+    let slot = lead_of(row_at(&list, 0).widget().upcast_ref())
         .first_child()
         .expect("a message keeps the disclosure column");
     assert!(
@@ -294,22 +290,6 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
     );
     let width = |widget: &gtk::Widget| widget.measure(gtk::Orientation::Horizontal, -1).1;
     assert_eq!(width(&slot), width(chevron.upcast_ref()));
-}
-
-/// Whether a widget carrying `class` is drawn anywhere under `root`.
-fn visible_with_class(root: &gtk::Widget, class: &str) -> bool {
-    let mut stack = vec![root.clone()];
-    while let Some(widget) = stack.pop() {
-        if widget.has_css_class(class) && widget.is_visible() {
-            return true;
-        }
-        let mut child = widget.first_child();
-        while let Some(next) = child {
-            child = next.next_sibling();
-            stack.push(next);
-        }
-    }
-    false
 }
 
 /// The unread dot and the avatar's action button under `root`, in the order they are drawn.

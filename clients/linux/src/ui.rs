@@ -96,14 +96,18 @@ mod mail_toolbar;
 mod mailbox;
 mod mailbox_display;
 mod mailbox_empty;
+mod mailbox_entries;
 mod mailbox_lead;
+mod mailbox_list;
 mod mailbox_more;
-mod mailbox_progressive;
-mod mailbox_reconcile;
+mod mailbox_row;
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
+pub(crate) use mailbox_row::{press_row, row_state, row_texts};
 mod mailbox_snapshot;
 mod mailbox_styles;
 mod mcp;
 mod message_move;
+mod message_pane;
 mod microsoft;
 mod modal;
 mod model;
@@ -119,6 +123,7 @@ mod oauth_loopback;
 mod operations;
 mod outbox;
 mod preference;
+mod press_memory;
 mod reader;
 mod reading;
 mod reading_windows;
@@ -176,6 +181,7 @@ mod shell_sidebar;
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 mod showcase_hooks;
 mod signature_image;
+mod switch_trace;
 mod sync_line;
 mod time_zone;
 mod timestamps;
@@ -255,6 +261,8 @@ pub(crate) struct AppModel {
     /// in front of whatever the person moved to since.
     reading_window_focus: Option<String>,
     reading_window_seq: u64,
+    /// The list as the last plain click found it, for a double-click to put back.
+    press_memory: press_memory::PressMemory,
     /// Which reading snapshot the pane has drawn. Bumped on every `Surface::Reading` pull, so the
     /// invitation card is rebuilt when the core publishes a new one and left alone on every other
     /// render; a rebuild mid-render would take a half-typed note to the organiser away.

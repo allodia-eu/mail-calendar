@@ -92,7 +92,7 @@ impl SelectionSummary {
 }
 
 /// The rows the user has picked, in list order, plus the anchor a range extends from.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Selection {
     rows: Vec<RowKey>,
     anchor: Option<RowKey>,

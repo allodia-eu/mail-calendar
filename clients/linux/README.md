@@ -2,9 +2,12 @@
 
 This is the GTK4/libadwaita three-pane mail client for Allodia Mail & Calendar. It links
 `mailcal-bindings` directly, keeps mailbox and reading state in the shared Rust core, and uses
-Relm4 to marshal observer notifications onto the GLib main loop and render snapshots. A conversation
-in the message list is an `AdwExpanderRow` that opens in place into every message on the thread and
-reads its latest in the pane; unread mail is bold, per row, in the list's own stylesheet. The three
+Relm4 to marshal observer notifications onto the GLib main loop and render snapshots. The message list is a
+virtualised `GtkListView` over one flat model of rows, so a folder of thousands of conversations
+costs what a window of them costs: GTK builds widgets for the rows in view and recycles them as the
+list scrolls, and a sync or a page of older rows is a splice into the model, never a rebuild. A
+conversation is a header row that opens in place into one row per message on the thread and reads
+its latest in the pane; unread mail is bold, per row, in the list's own stylesheet. The three
 app-specific glyphs there; a conversation, read and unread mail; are **ours**, drawn by
 [`icons/generate-symbolics.py`](icons/generate-symbolics.py) and compiled from [`icons/`](icons)
 into a GResource by [`build.rs`](build.rs), then registered on the icon theme, so they say the same
@@ -211,10 +214,10 @@ one. On the headless route a missing popover is now a real finding about the app
 **Controls use exact accessible names and GTK's semantic actions, never stored coordinates.** List
 rows do not expose such an action consistently, so use a debug launch hook such as
 `MAILCAL_OPEN_SUBJECT="HTML message with a remote image" scripts/dev/boot.sh linux` to establish
-that state rather than claiming a synthetic row click worked. A **conversation** row exposes none
-at all: `AdwExpanderRow` publishes `expandable` + `focusable` and leaves opening it to Enter, so
-`activate` cannot reach it: and GTK4 offers no way round it either, reporting zero-sized extents
-for desktop coordinates and refusing `grabFocus`. The count badge does speak: it carries "N
+that state rather than claiming a synthetic row click worked. A row of the message list is a
+recycled widget of a `GtkListView`, so only the rows in view exist to be found; `activate` on one
+presses it as a click does, opening a message or folding a conversation open and shut, and the
+dump reports its `selected` and, for a conversation, `expanded` state. The count badge does speak: it carries "N
 messages" as its accessible label, so what a screen reader hears is not the bare digit on screen.
 
 `key` and `text` are the other half, and the one AT-SPI cannot do: a real keystroke, for a

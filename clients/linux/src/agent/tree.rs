@@ -156,6 +156,11 @@ pub(super) fn texts(widget: &gtk::Widget) -> Vec<String> {
     } else if let Some(window) = widget.downcast_ref::<gtk::Window>() {
         push(window.title());
     }
+    if let Some(lines) = crate::ui::row_texts(widget) {
+        for line in lines {
+            push(Some(line.into()));
+        }
+    }
     if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
         push(Some(row.title()));
         if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
@@ -210,6 +215,14 @@ fn state(widget: &gtk::Widget, node: &mut Map<String, Value>) {
         && row.is_selected()
     {
         node.insert("selected".to_owned(), Value::Bool(true));
+    }
+    if let Some(row) = crate::ui::row_state(widget) {
+        if row.selected {
+            node.insert("selected".to_owned(), Value::Bool(true));
+        }
+        if let Some(expanded) = row.expanded {
+            node.insert("expanded".to_owned(), Value::Bool(expanded));
+        }
     }
     if let Some(combo) = widget.downcast_ref::<adw::ComboRow>() {
         node.insert("chosen".to_owned(), json!(combo.selected()));

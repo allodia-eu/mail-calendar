@@ -84,12 +84,77 @@ impl Slot {
     }
 }
 
+/// The most pictures kept decoded at once.
+const PICTURES_KEPT: usize = 256;
+
+thread_local! {
+    /// Decoded photos by path. A path names its picture's content, so an entry never goes stale,
+    /// and a recycled list row that shows a sender again does not read the disk again.
+    static PICTURES: RefCell<std::collections::HashMap<String, Option<gtk::gdk_pixbuf::Pixbuf>>> =
+        RefCell::new(std::collections::HashMap::new());
+    /// Every avatar that follows the colour scheme, weakly, behind the one handler.
+    static FOLLOWING: RefCell<Vec<gtk::glib::WeakRef<gtk::DrawingArea>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn picture(path: &str) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    PICTURES.with(|pictures| {
+        let mut pictures = pictures.borrow_mut();
+        if pictures.len() >= PICTURES_KEPT && !pictures.contains_key(path) {
+            pictures.clear();
+        }
+        pictures
+            .entry(path.to_owned())
+            .or_insert_with(|| gtk::gdk_pixbuf::Pixbuf::from_file(path).ok())
+            .clone()
+    })
+}
+
+/// Redraws `area` when the colour scheme flips. One handler serves every avatar, since a list
+/// builds avatars as it scrolls and a handler per avatar would outlive each of them.
+fn redraw_with_scheme(area: &gtk::DrawingArea) {
+    static CONNECTED: std::sync::Once = std::sync::Once::new();
+    CONNECTED.call_once(|| {
+        adw::StyleManager::default().connect_dark_notify(|_| {
+            FOLLOWING.with(|following| {
+                following.borrow_mut().retain(|area| {
+                    area.upgrade()
+                        .inspect(gtk::prelude::WidgetExt::queue_draw)
+                        .is_some()
+                });
+            });
+        });
+    });
+    FOLLOWING.with(|following| {
+        let mut following = following.borrow_mut();
+        // Dropped avatars leave once the list has doubled, so this stays linear overall.
+        if following.len() >= 64 && following.len().is_power_of_two() {
+            following.retain(|area| area.upgrade().is_some());
+        }
+        following.push(area.downgrade());
+    });
+}
+
+/// How many avatars still follow the colour scheme.
+#[cfg(test)]
+pub(crate) fn following() -> usize {
+    FOLLOWING.with(|following| {
+        following
+            .borrow_mut()
+            .retain(|area| area.upgrade().is_some());
+        following.borrow().len()
+    })
+}
+
+/// Whether `path`'s picture is held decoded.
+#[cfg(test)]
+pub(crate) fn picture_cached(path: &str) -> bool {
+    PICTURES.with(|pictures| pictures.borrow().contains_key(path))
+}
+
 /// Draws a circular photo or the core's monogram, hidden from assistive technology.
 pub(crate) fn view(avatar: &AvatarData, size: i32) -> gtk::Widget {
-    let pixbuf = avatar
-        .image_path
-        .as_deref()
-        .and_then(|path| gtk::gdk_pixbuf::Pixbuf::from_file(path).ok());
+    let pixbuf = avatar.image_path.as_deref().and_then(picture);
     let glyph_fallback = avatar.initials.is_empty() && pixbuf.is_none();
     let area = gtk::DrawingArea::builder()
         .accessible_role(gtk::AccessibleRole::Presentation)
@@ -100,12 +165,7 @@ pub(crate) fn view(avatar: &AvatarData, size: i32) -> gtk::Widget {
     area.set_draw_func(move |_, context, width, height| {
         draw(context, width, height, &drawn, pixbuf.as_ref());
     });
-    let redraw = area.downgrade();
-    adw::StyleManager::default().connect_dark_notify(move |_| {
-        if let Some(redraw) = redraw.upgrade() {
-            redraw.queue_draw();
-        }
-    });
+    redraw_with_scheme(&area);
 
     if glyph_fallback {
         let overlay = gtk::Overlay::builder()
@@ -223,6 +283,38 @@ fn rgb(hex: &str) -> Option<(f64, f64, f64)> {
 pub(crate) mod tests {
     use adw::prelude::*;
     use gtk::cairo::{Context, Format, ImageSurface, PathSegment};
+
+    /// A list builds an avatar for every row it scrolls past, so one that is no longer shown must
+    /// leave nothing behind on the global style manager, and a photo is read from disk once.
+    pub(crate) fn a_scrolled_past_avatar_leaves_nothing_behind() {
+        let blank = super::AvatarData::from(&crate::ui::model::blank_avatar());
+        let before = super::following();
+        for _ in 0..500 {
+            drop(super::view(&blank, 36));
+        }
+        assert!(
+            super::following() <= before + 128,
+            "{} entries, from {before}, for avatars nobody shows",
+            super::following()
+        );
+
+        let directory = tempfile::TempDir::new().expect("a directory for the picture");
+        let path = directory.path().join("photo.png");
+        gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 4, 4)
+            .expect("a pixbuf")
+            .savev(&path, "png", &[])
+            .expect("a picture on disk");
+        let path = path.to_string_lossy().into_owned();
+        let mut photo = blank.clone();
+        photo.image_path = Some(path.clone());
+        drop(super::view(&photo, 36));
+        std::fs::remove_file(&path).expect("remove the picture");
+        assert!(super::picture_cached(&path));
+        assert!(
+            super::picture(&path).is_some(),
+            "a rebind shows the picture without reading the disk"
+        );
+    }
 
     pub(crate) fn avatars_and_unread_dots_are_presentational() {
         let avatar = super::AvatarData::from(&crate::ui::model::blank_avatar());
