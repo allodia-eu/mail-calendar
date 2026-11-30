@@ -99,6 +99,8 @@ fn main() {
     // and binding there would replace the running app's socket with one that exits a moment later.
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     application.connect_startup(|_| agent::start());
+    // Before any composer can open: what an earlier run staged is unreachable now.
+    application.connect_startup(|_| ui::staging::sweep());
     application.connect_command_line(|application, command_line| {
         let arguments = command_line.arguments();
         // A mail link first: it is the narrower question, and a `mailto:` argument is not a file,

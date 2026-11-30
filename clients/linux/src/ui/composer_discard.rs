@@ -58,6 +58,8 @@ impl AppModel {
                 .take_if(|moving| moving.request.composition == composition);
             self.draft_status.remove(&composition);
             self.discard_stored_draft(&composition);
+            // Nothing can read the staged files again: the one close that deletes them at once.
+            super::staging::discard(&composition);
         }
     }
 

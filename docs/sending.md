@@ -347,9 +347,9 @@ opens there and nothing of the user's is displaced.
 | Platform | A forward opens holding the original's files | Removable | Failure said out loud | Not a draft on its own | Staged files deleted |
 |---|---|---|---|---|---|
 | macOS / iOS / iPadOS | ✅ | ✅ | ✅ composer error line | ✅ the guard watches for a *change* | ❌ left to the OS's temporary directory |
-| Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ left to the cache |
+| Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 | Windows | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
-| Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ |
+| Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 
 | Platform | Send shortcut | Caught by | Send button names it |
 |---|---|---|---|

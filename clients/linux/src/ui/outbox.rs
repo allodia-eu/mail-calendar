@@ -427,9 +427,7 @@ impl AppModel {
 /// only, as for a resumed draft's (`docs/drafts.md`).
 fn edit_staging_dir(op: u64) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let directory = gtk::glib::user_cache_dir()
-        .join("mailcal")
-        .join(format!("outbox-edit-{}-{op}", std::process::id()));
+    let directory = super::staging::outbox_edit_dir(op);
     if std::fs::create_dir_all(&directory).is_ok() {
         let _ = std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700));
     }

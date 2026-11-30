@@ -257,9 +257,7 @@ fn showcase_prefill(_origin: &ComposeOrigin) -> Option<ComposePrefill> {
 /// staged file. Under the **cache** directory rather than `/tmp`, which inside a Flatpak is the
 /// sandbox's own, the same rule an opened attachment follows ([`super::operations`]).
 fn staging_dir(composition: &str) -> PathBuf {
-    gtk::glib::user_cache_dir()
-        .join("mailcal")
-        .join(format!("composer-{}-{composition}", std::process::id()))
+    super::staging::composer_dir(composition)
 }
 
 #[cfg(test)]
