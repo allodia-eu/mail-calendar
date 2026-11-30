@@ -15,7 +15,7 @@ use super::{
     folder_actions::NameCheck,
     folder_names::folder_label,
     folder_pane_edit,
-    folder_pane_rows::{account_row, folder_row, unified_group_row, unified_inbox_row},
+    folder_pane_rows::{account_row, folder_row, set_badge, unified_group_row, unified_inbox_row},
     mailbox,
     notice_rules::AccountMark,
     outbox, switch_trace,
@@ -82,6 +82,53 @@ pub(crate) fn render(
     // After the rows exist, and without notifying: the pane mirrors where the core says we are,
     // and re-reporting that as a click would dispatch a navigation on every refresh.
     select_snapshot_row(list, snapshot);
+}
+
+/// Brings the pane to `snapshot`, doing as little as the change allows: nothing when the pane
+/// draws what it drew, the badges alone when only the counts moved, and the whole tree otherwise
+/// (`docs/folder-pane.md`, rule 37).
+pub(crate) fn refresh(
+    list: &gtk::ListBox,
+    drawn: &mut Option<FolderPaneRendering>,
+    snapshot: &MailboxListSnapshot,
+    marks: &HashMap<String, AccountMark>,
+    check: &NameCheck,
+    sender: &relm4::Sender<AppInput>,
+) {
+    let next = FolderPaneRendering::new(snapshot, marks);
+    match drawn.as_ref() {
+        Some(held) if *held == next => return,
+        Some(held) if held.has_the_shape_of(&next) => update_counts(list, snapshot),
+        _ => render(list, snapshot, marks, check, sender),
+    }
+    *drawn = Some(next);
+}
+
+/// Sets every badge from `snapshot`, in the rows [`render`] drew for the same tree.
+fn update_counts(list: &gtk::ListBox, snapshot: &MailboxListSnapshot) {
+    let badge = |index: usize, unread: u32| {
+        let row = i32::try_from(index)
+            .ok()
+            .and_then(|index| list.row_at_index(index));
+        if let Some(row) = row {
+            set_badge(&row, unread);
+        }
+    };
+    let mut index = usize::from(!snapshot.outbox.is_empty()) + 1;
+    if snapshot.unified_expanded {
+        badge(index, snapshot.unified_unread);
+        index += 1;
+    }
+    for account in &snapshot.accounts {
+        index += 1;
+        if !account.expanded {
+            continue;
+        }
+        for folder in drawn_folders(snapshot, &account.id) {
+            badge(index, folder.unread);
+            index += 1;
+        }
+    }
 }
 
 /// Moves the selection among rows already on screen without rebuilding the account trees.
@@ -189,9 +236,10 @@ pub(crate) mod width {
     }
 }
 
-/// Only the snapshot fields the pane draws; the pane is rebuilt when this changes, so a field a
+/// Only the snapshot fields the pane draws; the pane is redrawn when this changes, so a field a
 /// row shows and this omits leaves a stale row on screen. Expansion and the counts are in it
-/// precisely because they change without any row's text changing.
+/// precisely because they change without any row's text changing. A change in the counts alone
+/// redraws the badges and no row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct FolderPaneRendering {
     accounts: Vec<RenderedAccount>,
@@ -268,6 +316,21 @@ struct RenderedFolder {
 }
 
 impl FolderPaneRendering {
+    /// Whether `other` draws the same rows, whatever their counts say: the same tree, the same
+    /// names and states, so only the badges can differ.
+    fn has_the_shape_of(&self, other: &Self) -> bool {
+        self.without_counts() == other.without_counts()
+    }
+
+    fn without_counts(&self) -> Self {
+        let mut shape = self.clone();
+        shape.unified_unread = 0;
+        for folder in shape.accounts.iter_mut().flat_map(|a| a.folders.iter_mut()) {
+            folder.unread = 0;
+        }
+        shape
+    }
+
     pub(super) fn new(
         snapshot: &MailboxListSnapshot,
         marks: &HashMap<String, AccountMark>,
@@ -343,3 +406,7 @@ impl AppModel {
 #[cfg(test)]
 #[path = "folder_pane_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "folder_pane_reconcile_tests.rs"]
+pub(super) mod reconcile_tests;

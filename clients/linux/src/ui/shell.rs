@@ -287,17 +287,14 @@ impl AppWidgets {
         laps.end(Pane::Header);
         // Two keys, not one: opening an account's tree must not rebuild the message list, which
         // would replace an open conversation's row mid-disclosure.
-        let pane = FolderPaneRendering::new(&model.snapshot, &model.notices.marks);
-        if self.rendered_pane.as_ref() != Some(&pane) {
-            folder_pane::render(
-                &self.sidebar,
-                &model.snapshot,
-                &model.notices.marks,
-                &folder_actions::name_check(model.app.clone()),
-                &self.sender,
-            );
-            self.rendered_pane = Some(pane);
-        }
+        folder_pane::refresh(
+            &self.sidebar,
+            &mut self.rendered_pane,
+            &model.snapshot,
+            &model.notices.marks,
+            &folder_actions::name_check(model.app.clone()),
+            &self.sender,
+        );
         self.rendered_sidebar_selection
             .sync(&self.sidebar, &model.snapshot);
         self.command_bar.align_with(&self.sidebar);

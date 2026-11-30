@@ -29,7 +29,7 @@ pub(crate) use tree::{
     a_nested_folder_is_indented_and_a_shut_one_is_not_drawn,
 };
 
-fn folder(key: &str, name: &str, role: Option<FolderRole>, unread: u32) -> FolderRow {
+pub(super) fn folder(key: &str, name: &str, role: Option<FolderRole>, unread: u32) -> FolderRow {
     FolderRow {
         key: key.to_owned(),
         name: name.to_owned(),
@@ -60,7 +60,7 @@ fn account(id: &str, email: &str, expanded: bool) -> AccountRow {
 /// Two accounts, each with a tree, and neither of them the selected one; the shape the pane got
 /// wrong everywhere before this contract: a folder key is unique only *within* an account, so
 /// both trees hold an `inbox`.
-fn two_accounts() -> MailboxListSnapshot {
+pub(super) fn two_accounts() -> MailboxListSnapshot {
     MailboxListSnapshot {
         accounts: vec![
             account("acct-1", "eva.jansen@example.test", true),
@@ -113,7 +113,7 @@ fn marked(account: &str) -> HashMap<String, AccountMark> {
     )])
 }
 
-fn rows(list: &gtk::ListBox) -> Vec<gtk::ListBoxRow> {
+pub(super) fn rows(list: &gtk::ListBox) -> Vec<gtk::ListBoxRow> {
     let mut found = Vec::new();
     let mut child = list.first_child();
     while let Some(node) = child {
