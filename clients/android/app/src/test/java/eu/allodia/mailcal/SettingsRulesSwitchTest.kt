@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -66,8 +67,11 @@ class SettingsRulesSwitchTest {
 
     @Test
     fun a_quick_switch_draws_no_other_control_disabled_and_refuses_presses_at_once() {
+        show(rulesPage(rules = listOf(ruleRow("r1", key = "lists"), ruleRow("r2", key = "spam"))))
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        show(switching())
+        page = switching()
+        Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
         val spamEdit = compose.onNodeWithTag("${ruleRowTag("spam")}-edit")
@@ -82,6 +86,17 @@ class SettingsRulesSwitchTest {
         compose.mainClock.advanceTimeBy(HELD_LOOK_AFTER_MS + 100)
         spamEdit.assertIsNotEnabled()
         compose.onNodeWithTag("$RULES_TAG-new").assertIsNotEnabled()
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun a_control_held_when_the_page_is_first_drawn_looks_held_at_once() {
+        compose.mainClock.autoAdvance = false
+        val first = ruleRow("r1", key = "lists").copy(moveUp = HELD)
+        show(rulesPage(rules = listOf(first, ruleRow("r2", key = "spam"))))
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("${ruleRowTag("lists")}-up").assertIsNotEnabled()
+        compose.onNodeWithTag("${ruleRowTag("spam")}-up").assertIsEnabled()
         compose.mainClock.autoAdvance = true
     }
 

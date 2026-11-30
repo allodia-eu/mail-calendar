@@ -395,7 +395,7 @@ class RuleEditorTest {
 
     @Test
     fun the_field_text_follows_the_record_only_when_it_moved_elsewhere() {
-        val field = RuleFieldText("ab")
+        val field = FieldText("ab")
         assertTrue(field.type(TextFieldValue("axb", TextRange(2))))
         field.follow("ab")
         assertEquals("a record not yet caught up leaves the field alone", TextFieldValue("axb", TextRange(2)), field.value)
@@ -415,5 +415,17 @@ class RuleEditorTest {
         // Then a text never sent is the core moving the field.
         field.follow("z")
         assertEquals("z", field.value.text)
+    }
+
+    @Test
+    fun a_record_that_agrees_with_the_field_forgets_what_was_on_its_way() {
+        val field = FieldText("x")
+        // Typed and taken back before the core drew either: the record never moved.
+        field.type(TextFieldValue("xy", TextRange(2)))
+        field.type(TextFieldValue("x", TextRange(1)))
+        field.follow("x")
+        // Later the core moves to that text of its own accord, as a Discard to it would.
+        field.follow("xy")
+        assertEquals("xy", field.value.text)
     }
 }

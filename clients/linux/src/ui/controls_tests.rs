@@ -43,38 +43,85 @@ pub(crate) fn a_switch_keeps_its_place_and_quick_work_draws_nothing_held() {
         "the spinner's place is kept either way"
     );
 
+    quick_work_draws_held_only_what_it_held();
+}
+
+/// A page's controls under `root`, each named `x-{name}`, held as `held` says.
+fn controls(root: &gtk::Box, held: &[(&str, bool)]) -> Vec<gtk::Button> {
+    while let Some(child) = root.first_child() {
+        root.remove(&child);
+    }
+    held.iter()
+        .map(|(name, held)| {
+            let button = super::button(name, if *held { HELD } else { FREE }, false, || {});
+            button.set_widget_name(&format!("x-{name}"));
+            root.append(&button);
+            button
+        })
+        .collect()
+}
+
+const HELD: ControlState = ControlState {
+    enabled: false,
+    running: false,
+};
+
+fn quiet(button: &gtk::Button) -> bool {
+    button.has_css_class(super::QuietHold::class())
+}
+
+/// The held look is decided per control: one that work holds keeps its free look until the work
+/// has run longer than the core's threshold; one held before the work began, or when the page
+/// was first drawn, is drawn held at once (`docs/waiting.md` rule 8).
+fn quick_work_draws_held_only_what_it_held() {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let quiet = super::QuietHold::default();
-    quiet.follow(root.upcast_ref(), true);
+    let hold = super::QuietHold::new("x-");
+    // Drawn first while work runs: nothing was free before it, so nothing looks free.
+    let drawn = controls(&root, &[("save", true), ("refresh", true)]);
+    hold.follow(root.upcast_ref(), true);
+    assert!(drawn.iter().all(|button| !quiet(button)));
+    controls(&root, &[("save", true), ("refresh", false)]);
+    hold.follow(root.upcast_ref(), false);
+
+    // Work starts: Refresh, free before it, looks free; Save, held before it, looks held.
+    let drawn = controls(&root, &[("save", true), ("refresh", true)]);
+    hold.follow(root.upcast_ref(), true);
+    let (save, refresh) = (&drawn[0], &drawn[1]);
+    assert!(quiet(refresh), "quick work looks free");
     assert!(
-        root.has_css_class(super::QuietHold::class()),
-        "quick work looks free"
+        !quiet(save),
+        "a control held before the work is drawn held at once"
     );
+    assert!(
+        !root.has_css_class(super::QuietHold::class()),
+        "never the whole page"
+    );
+    // Drawn again while the work runs, the look follows each control drawn.
+    let again = controls(&root, &[("save", true), ("refresh", true)]);
+    hold.follow(root.upcast_ref(), true);
+    assert!(quiet(&again[1]) && !quiet(&again[0]));
+
     let context = gtk::glib::MainContext::default();
     let deadline = std::time::Instant::now()
         + std::time::Duration::from_millis(
             u64::from(mailcal_bindings::held_look_after_ms()) + 2000,
         );
-    while root.has_css_class(super::QuietHold::class()) && std::time::Instant::now() < deadline {
+    while quiet(&again[1]) && std::time::Instant::now() < deadline {
         context.iteration(true);
     }
-    assert!(
-        !root.has_css_class(super::QuietHold::class()),
-        "longer work looks held"
-    );
-    quiet.follow(root.upcast_ref(), true);
-    assert!(
-        !root.has_css_class(super::QuietHold::class()),
-        "and stays so while it runs"
-    );
-    quiet.follow(root.upcast_ref(), false);
-    quiet.follow(root.upcast_ref(), true);
-    assert!(
-        root.has_css_class(super::QuietHold::class()),
-        "the next work starts quiet again"
-    );
-    quiet.follow(root.upcast_ref(), false);
-    assert!(!root.has_css_class(super::QuietHold::class()));
+    assert!(!quiet(&again[1]), "longer work looks held");
+    let late = controls(&root, &[("save", true), ("refresh", true)]);
+    hold.follow(root.upcast_ref(), true);
+    assert!(!quiet(&late[1]), "and stays so while it runs");
+
+    controls(&root, &[("save", true), ("refresh", false)]);
+    hold.follow(root.upcast_ref(), false);
+    let next = controls(&root, &[("save", true), ("refresh", true)]);
+    hold.follow(root.upcast_ref(), true);
+    assert!(quiet(&next[1]), "the next work starts quiet again");
+    let ended = controls(&root, &[("save", true), ("refresh", false)]);
+    hold.follow(root.upcast_ref(), false);
+    assert!(ended.iter().all(|button| !quiet(button)));
 }
 
 pub(crate) fn spins(widget: &impl IsA<gtk::Widget>) -> bool {

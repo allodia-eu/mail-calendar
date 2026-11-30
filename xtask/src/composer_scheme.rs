@@ -59,9 +59,9 @@ const SITES: &[Site] = &[
     },
     Site {
         client: "android",
-        file: "clients/android/app/src/main/java/eu/allodia/mailcal/SignatureEditorDialog.kt",
+        file: "clients/android/app/src/main/java/eu/allodia/mailcal/BodyEditorWindow.kt",
         needle: "composerAppearanceScript(",
-        what: "the signature editor's scheme",
+        what: "the body editor's scheme (signatures, automatic replies)",
     },
     Site {
         client: "android",
@@ -167,6 +167,24 @@ const SITES: &[Site] = &[
         file: "clients/linux/src/ui/settings/signature_editor.rs",
         needle: "composer_scheme::follow(",
         what: "the signature editor's scheme on change",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_host.rs",
+        needle: "load_editor(EDITOR_HTML, &composer_scheme::preload())",
+        what: "the automatic reply editor's page before its first frame",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_message.rs",
+        needle: "composer_scheme::current_script()",
+        what: "the automatic reply editor's scheme at load",
+    },
+    Site {
+        client: "linux",
+        file: "clients/linux/src/ui/settings/automatic_replies_host.rs",
+        needle: "composer_scheme::follow(",
+        what: "the automatic reply editor's scheme on change",
     },
     // One host serves both editors on Windows.
     Site {

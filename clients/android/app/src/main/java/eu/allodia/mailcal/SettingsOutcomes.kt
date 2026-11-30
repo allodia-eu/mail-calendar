@@ -1,6 +1,8 @@
-// What a change on Settings → Rules came to (docs/mail-rules.md rule 21): a lasting outcome as a
+// What a change on a Settings page the core holds came to (Settings → Rules, docs/mail-rules.md
+// rule 21; Settings → Automatic replies, docs/automatic-replies.md rule 13): a lasting outcome as a
 // line where the person is, said once by an announcer; a transient one, a confirmation that needs
-// no reading, as a snackbar that takes no room, so nothing on the page moves.
+// no reading, as a snackbar that takes no room, so nothing on the page moves. Each page words its
+// own record into a SaidOutcome; these views only draw it.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Box
@@ -20,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -33,15 +34,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import uniffi.mailcal_bindings.RulesOutcome
+
+/**
+ * An outcome as its page words it: [serial] from the core's record, which grows with each change,
+ * its [lines], whether it is [transient], and whether it reports something that did not go as asked
+ * ([failure]), which is drawn as an error.
+ */
+internal data class SaidOutcome(val serial: ULong, val lines: List<String>, val transient: Boolean, val failure: Boolean)
 
 /** What a change came to, a line each, drawn as an error where it did not go as asked. */
 @Composable
-internal fun RulesOutcomeText(outcome: RulesOutcome, tag: String) {
-    val ctx = LocalContext.current
-    val color = if (RulesWords.isFailure(outcome)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+internal fun OutcomeText(outcome: SaidOutcome, tag: String) {
+    val color = if (outcome.failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(tag)) {
-        RulesWords.outcome(ctx, outcome).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = color) }
+        outcome.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = color) }
     }
 }
 
@@ -52,15 +58,14 @@ internal fun RulesOutcomeText(outcome: RulesOutcome, tag: String) {
  * outcome standing when the node first draws was said before, and is not said again.
  */
 @Composable
-internal fun RulesOutcomeAnnouncer(outcome: RulesOutcome?, tag: String) {
-    val ctx = LocalContext.current
+internal fun OutcomeAnnouncer(outcome: SaidOutcome?, tag: String) {
     val serials = remember { OutcomeSerials(outcome?.serial) }
     var said by remember { mutableStateOf("") }
     LaunchedEffect(outcome?.serial) {
         if (outcome == null || !serials.fresh(outcome.serial)) return@LaunchedEffect
         said = ""
         withFrameNanos { }
-        said = RulesWords.outcome(ctx, outcome).joinToString("\n")
+        said = outcome.lines.joinToString("\n")
     }
     // Read here, in composition, so a change draws the node again.
     val text = said
@@ -78,18 +83,28 @@ internal fun RulesOutcomeAnnouncer(outcome: RulesOutcome?, tag: String) {
  * page opened was shown before, and is not shown again.
  */
 @Composable
-internal fun RulesSnackbar(outcome: RulesOutcome?, tag: String) {
-    val ctx = LocalContext.current
+internal fun OutcomeSnackbar(outcome: SaidOutcome?, tag: String) {
     val host = remember { SnackbarHostState() }
     val serials = remember { OutcomeSerials(outcome?.serial) }
     LaunchedEffect(outcome?.serial) {
         if (outcome == null || !outcome.transient || !serials.fresh(outcome.serial)) return@LaunchedEffect
-        host.showSnackbar(RulesWords.outcome(ctx, outcome).joinToString("\n"))
+        host.showSnackbar(outcome.lines.joinToString("\n"))
     }
     if (host.currentSnackbarData == null) return
     Popup(popupPositionProvider = WindowFoot) {
         SnackbarHost(host, modifier = Modifier.padding(16.dp).testTag(tag))
     }
+}
+
+/** A plain line of explanation under or between controls. */
+@Composable
+internal fun SettingsNote(text: String, tag: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 4.dp).testTag(tag),
+    )
 }
 
 /** The foot of the window, centred, whatever the page under it is scrolled to. */

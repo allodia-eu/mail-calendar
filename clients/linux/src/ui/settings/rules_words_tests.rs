@@ -217,11 +217,22 @@ fn a_summary_says_each_list_on_a_line_and_the_mode_only_for_several_conditions()
     );
     let one = RuleSummary {
         conditions: vec![from.clone()],
-        ..every
+        ..every.clone()
     };
     assert_eq!(
         summary(&one)[0],
         l10n::rules_summary_when(&condition(&from))
+    );
+    // A part not filled in yet is left out (`docs/mail-rules.md` rule 12): no Then line without
+    // an action.
+    let unfinished = RuleSummary {
+        conditions: vec![from.clone()],
+        actions: Vec::new(),
+        ..every
+    };
+    assert_eq!(
+        summary(&unfinished),
+        [l10n::rules_summary_when(&condition(&from))]
     );
 }
 

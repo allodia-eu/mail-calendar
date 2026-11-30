@@ -51,8 +51,9 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
             signatures = app.signaturesPage()
             // And the writing assistant's slots, its offer and the endpoint's form.
             pullWritingStyle(app)
-            // And the accounts Settings → Rules lists.
+            // And the accounts Settings → Rules and Settings → Automatic replies list.
             pullRules(app)
+            pullAutomaticReplies(app)
             analyticsConsent = app.analyticsConsent()
             // Every account, mail or not: adding, removing, linking and signing one in again all
             // raise this signal (docs/accounts.md rule 11).
@@ -76,8 +77,8 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
         CoreSurface.WRITING_STYLE -> pullWritingStyle(app)
         // Settings → Rules moved: its page or its editor (MainActivityRules.kt).
         CoreSurface.RULES -> pullRules(app)
-        // Settings draws no Automatic replies page yet; its notice follows NOTICES.
-        CoreSurface.AUTOMATIC_REPLIES -> Unit
+        // Settings → Automatic replies moved: its page (MainActivityAutomaticReplies.kt).
+        CoreSurface.AUTOMATIC_REPLIES -> pullAutomaticReplies(app)
         // The own endpoint's form moved: a change started, waited or ended.
         CoreSurface.AI_ENDPOINT -> pullAiEndpoint(app)
         // Draft a reply moved for some composition: every open composer reads its own again.

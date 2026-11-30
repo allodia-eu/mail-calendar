@@ -13,7 +13,7 @@ use mailcal_bindings::{
 use super::writing_style_words as words;
 use crate::{
     l10n,
-    ui::{icons, mailbox::plain_text_row},
+    ui::{controls, icons, mailbox::plain_text_row},
 };
 
 /// Where a stage's choice goes.
@@ -207,45 +207,16 @@ pub(super) fn choose_range(range: &Range<'_>, send: &Send) -> gtk::Widget {
 /// A row naming a day, which opens a calendar to pick another. A day the core does not admit is
 /// not taken, and the row stays on the one it holds.
 fn day_row(title: &str, day: &str, picked: impl Fn(String) + 'static) -> adw::ActionRow {
-    let row = plain_text_row();
-    row.set_title(title);
-    let calendar = gtk::Calendar::new();
-    if let Some(date) = date_of(day) {
-        calendar.set_date(&date);
-    }
-    let popover = gtk::Popover::new();
-    popover.set_child(Some(&calendar));
-    let button = gtk::MenuButton::new();
-    button.set_label(&words::day(day));
-    button.set_popover(Some(&popover));
-    button.set_valign(gtk::Align::Center);
-    button.update_property(&[gtk::accessible::Property::Label(title)]);
-    let (drawn, shut) = (day.to_owned(), popover.clone());
-    calendar.connect_day_selected(move |calendar| {
-        let picked_day = calendar
-            .date()
-            .format("%Y-%m-%d")
-            .map(|day| day.to_string());
-        if let Ok(day) = picked_day
-            && day != drawn
-        {
-            shut.popdown();
+    // It only opens the calendar: the core admits or refuses the day picked.
+    let free = mailcal_bindings::ControlState {
+        enabled: true,
+        running: false,
+    };
+    controls::day_row(title, Some(day), &words::day(day), None, free, move |day| {
+        if let Some(day) = day {
             picked(day);
         }
-    });
-    row.add_suffix(&button);
-    row.set_activatable_widget(Some(&button));
-    row
-}
-
-fn date_of(day: &str) -> Option<gtk::glib::DateTime> {
-    let mut parts = day.splitn(3, '-').map(str::parse::<i32>);
-    let (year, month, date) = (
-        parts.next()?.ok()?,
-        parts.next()?.ok()?,
-        parts.next()?.ok()?,
-    );
-    gtk::glib::DateTime::from_utc(year, month, date, 0, 0, 0.0).ok()
+    })
 }
 
 /// What the review read, where it goes and what it means for the account.

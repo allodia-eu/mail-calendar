@@ -55,6 +55,43 @@ impl Sidebar {
     }
 }
 
+/// Every category, in order. What a given build **shows** is [`visible_categories`].
+pub(super) const CATEGORIES: [Category; 16] = [
+    Category::Allodia,
+    Category::General,
+    Category::Calendar,
+    Category::Videoconferencing,
+    Category::Reading,
+    Category::Composing,
+    Category::Signatures,
+    Category::WritingStyle,
+    Category::Rules,
+    Category::AutomaticReplies,
+    Category::Notifications,
+    Category::Privacy,
+    Category::Accounts,
+    Category::Advanced,
+    Category::Diagnostics,
+    Category::About,
+];
+
+/// The categories this build shows, and this core offers.
+///
+/// [`Category::Allodia`] is absent when the build carries no registration, and the whole category
+/// goes rather than its contents: a sidebar row that opens an empty page reads as a broken page
+/// rather than as a build without a route, and that is what every build from source would see.
+/// [`Category::WritingStyle`] is absent while the core offers no page for it (`docs/ai.md` rule 4).
+pub(super) fn visible_categories(writing_style: bool) -> Vec<Category> {
+    CATEGORIES
+        .into_iter()
+        .filter(|category| match category {
+            Category::Allodia => mailcal_bindings::allodia_sign_in_available(),
+            Category::WritingStyle => writing_style,
+            _ => true,
+        })
+        .collect()
+}
+
 impl Category {
     pub(super) const fn name(self) -> &'static str {
         match self {
@@ -67,6 +104,7 @@ impl Category {
             Self::Signatures => "signatures",
             Self::WritingStyle => "writing-style",
             Self::Rules => "rules",
+            Self::AutomaticReplies => "automatic-replies",
             Self::Notifications => "notifications",
             Self::Privacy => "privacy",
             Self::Accounts => "accounts",
@@ -89,6 +127,7 @@ impl Category {
             Self::Signatures => l10n::settings_category_signatures(),
             Self::WritingStyle => l10n::settings_category_writing_style(),
             Self::Rules => l10n::settings_category_rules(),
+            Self::AutomaticReplies => l10n::settings_category_automatic_replies(),
             Self::Notifications => l10n::settings_category_notifications(),
             Self::Privacy => l10n::settings_category_privacy(),
             Self::Accounts => l10n::settings_category_accounts(),
@@ -109,6 +148,7 @@ impl Category {
             Self::Signatures => icons::SETTINGS_SIGNATURES,
             Self::WritingStyle => icons::SETTINGS_WRITING_STYLE,
             Self::Rules => icons::SETTINGS_RULES,
+            Self::AutomaticReplies => icons::SETTINGS_AUTOMATIC_REPLIES,
             Self::Notifications => icons::SETTINGS_NOTIFICATIONS,
             Self::Privacy => icons::SETTINGS_PRIVACY,
             Self::Accounts => icons::SETTINGS_ACCOUNTS,

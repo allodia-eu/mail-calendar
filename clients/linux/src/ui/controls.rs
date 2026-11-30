@@ -4,15 +4,21 @@
 //! same way.
 
 use adw::prelude::*;
+pub(super) use form::{EditorArea, LiveEntry, day_row};
 use mailcal_bindings::ControlState;
 pub(super) use quiet::QuietHold;
+pub(super) use time::{Moment, moment_row};
 use unsent::{SENDS_ITSELF, UNSENT};
 pub(super) use unsent::{form_unsent, holds_unsent, unsent};
 
 pub(super) use super::confirm::confirm;
 
+#[path = "controls_form.rs"]
+pub(super) mod form;
 #[path = "controls_quiet.rs"]
 mod quiet;
+#[path = "controls_time.rs"]
+pub(super) mod time;
 #[path = "controls_unsent.rs"]
 mod unsent;
 

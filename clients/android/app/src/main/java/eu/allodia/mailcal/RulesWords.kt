@@ -247,6 +247,10 @@ internal object RulesWords {
         RulesResult.AccountGone -> listOf(L10n.rules_outcome_account_gone(ctx))
     }
 
+    /** An outcome as the page draws it. */
+    fun said(ctx: Context, outcome: RulesOutcome) =
+        SaidOutcome(outcome.serial, outcome(ctx, outcome), outcome.transient, isFailure(outcome))
+
     /** Whether an outcome reports something that did not go as asked, which is drawn as an error. */
     fun isFailure(outcome: RulesOutcome): Boolean = when (val result = outcome.result) {
         is RulesResult.Saved -> result.notKept.isNotEmpty()

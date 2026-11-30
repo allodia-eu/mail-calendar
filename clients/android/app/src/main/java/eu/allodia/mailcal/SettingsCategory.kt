@@ -19,6 +19,7 @@ internal enum class SettingsCategory {
     SIGNATURES,
     WRITING_STYLE,
     RULES,
+    AUTOMATIC_REPLIES,
     NOTIFICATIONS,
     PRIVACY,
     ACCOUNTS,
@@ -39,6 +40,7 @@ internal enum class SettingsCategory {
         SIGNATURES -> L10n.settings_category_signatures(ctx)
         WRITING_STYLE -> L10n.settings_category_writing_style(ctx)
         RULES -> L10n.settings_category_rules(ctx)
+        AUTOMATIC_REPLIES -> L10n.settings_category_automatic_replies(ctx)
         NOTIFICATIONS -> L10n.settings_category_notifications(ctx)
         PRIVACY -> L10n.settings_category_privacy(ctx)
         ACCOUNTS -> L10n.settings_category_accounts(ctx)
@@ -59,6 +61,7 @@ internal enum class SettingsCategory {
         SIGNATURES -> L10n.settings_category_signatures_summary(ctx)
         WRITING_STYLE -> L10n.settings_category_writing_style_summary(ctx)
         RULES -> L10n.settings_category_rules_summary(ctx)
+        AUTOMATIC_REPLIES -> L10n.settings_category_automatic_replies_summary(ctx)
         NOTIFICATIONS -> L10n.settings_category_notifications_summary(ctx)
         PRIVACY -> L10n.settings_category_privacy_summary(ctx)
         ACCOUNTS -> L10n.settings_category_accounts_summary(ctx)
@@ -84,6 +87,7 @@ internal enum class SettingsCategory {
             SIGNATURES -> R.drawable.ic_signature
             WRITING_STYLE -> R.drawable.ic_text_format
             RULES -> R.drawable.ic_filter_list
+            AUTOMATIC_REPLIES -> R.drawable.ic_reply
             NOTIFICATIONS -> R.drawable.ic_notifications
             PRIVACY -> R.drawable.ic_lock
             ACCOUNTS -> R.drawable.ic_inbox

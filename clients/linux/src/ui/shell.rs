@@ -434,6 +434,8 @@ impl AppWidgets {
         self.settings.follow_ai_endpoint(model.ai_endpoint_read);
         self.settings.follow_writing_style(model.writing_style_read);
         self.settings.follow_rules(model.rules_read);
+        self.settings
+            .follow_automatic_replies(model.automatic_replies_read);
         self.settings.show_notice(
             &model.notices.notices,
             model.settings.render_state().account,

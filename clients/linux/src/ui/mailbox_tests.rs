@@ -307,6 +307,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         a_control_spins_while_its_work_runs_and_tells_only_what_the_person_did();
     crate::ui::controls::tests::a_confirmation_closed_without_its_action_answers_no();
     crate::ui::controls::tests::a_switch_keeps_its_place_and_quick_work_draws_nothing_held();
+    crate::ui::controls::form::tests::all();
+    crate::ui::controls::time::tests::all();
     crate::ui::server_change::tests::the_question_holds_while_allow_runs_and_says_a_failure();
     crate::ui::settings::sign_in_section::tests::the_section_draws_the_switch_its_server_takes();
     crate::ui::settings::sign_in_section::tests::each_route_goes_to_the_sign_in_its_account_takes();
@@ -324,6 +326,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::separate_sign_in_view::tests::the_page_form_offers_the_sign_in_in_place();
     crate::ui::notice_bar::tests::one_banner_per_screen_and_the_rest_behind_issues();
     crate::ui::notice_bar::tests::a_question_offers_both_answers_and_holds_them_while_one_runs();
+    crate::ui::notice_bar::tests::a_notice_that_offers_an_action_and_closes_draws_both();
     // The ampersand has to sit in **both** halves. A property builder applies `use-markup` in
     // GObject's order, not the written one: it landed after `title` but before `subtitle`,
     // so a fixture with an ampersand only in the subject stays silent while every real
@@ -452,6 +455,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     signatures::an_empty_library_says_so_and_new_signature_opens_the_editor();
     crate::ui::settings::writing_style::tests::all();
     crate::ui::settings::rules::tests::all();
+    crate::ui::settings::automatic_replies::tests::all();
+    crate::ui::foreground::tests::a_return_to_any_window_tells_the_core_once();
     crate::ui::composer_reply_draft::tests::all();
 
     invitation::an_invitations_own_text_is_never_parsed_as_markup();

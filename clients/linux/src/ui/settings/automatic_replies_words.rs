@@ -1,0 +1,115 @@
+//! Settings → Automatic replies in words: every kind, reason and outcome the core's records carry,
+//! worded from the catalog (`docs/automatic-replies.md`). The core decides what each one is; this
+//! file only says it, and formats the days.
+
+use mailcal_bindings::{
+    AutomaticRepliesAccount, AutomaticRepliesChangeKind, AutomaticRepliesFailure,
+    AutomaticRepliesOffer, AutomaticRepliesOutcome, AutomaticReplyAudience, AutomaticReplyBound,
+    AutomaticReplyRefusal, AutomaticReplyResult, AutomaticReplyRulesEffect,
+};
+
+use crate::{
+    l10n,
+    ui::{settings::per_account::account_label, timestamps},
+};
+
+/// What the picker says beside an account that offers no automatic reply; nothing for one that
+/// does.
+pub(super) fn offer(offer: AutomaticRepliesOffer) -> Option<&'static str> {
+    match offer {
+        AutomaticRepliesOffer::Offered => None,
+        AutomaticRepliesOffer::NotOffered => Some(l10n::automatic_replies_offer_not_offered()),
+        AutomaticRepliesOffer::NotConnected => Some(l10n::automatic_replies_offer_not_connected()),
+        AutomaticRepliesOffer::NotKnownYet => Some(l10n::automatic_replies_offer_not_known_yet()),
+    }
+}
+
+pub(super) fn account(account: &AutomaticRepliesAccount) -> String {
+    account_label(&account.email, offer(account.offer))
+}
+
+pub(super) fn failure(failure: AutomaticRepliesFailure) -> &'static str {
+    match failure {
+        AutomaticRepliesFailure::Unreachable => l10n::automatic_replies_failure_unreachable(),
+        AutomaticRepliesFailure::SignIn => l10n::automatic_replies_failure_sign_in(),
+        AutomaticRepliesFailure::NotPermitted => l10n::automatic_replies_failure_not_permitted(),
+        AutomaticRepliesFailure::StorageFull => l10n::automatic_replies_failure_storage_full(),
+        AutomaticRepliesFailure::NotAccepted => l10n::automatic_replies_failure_not_accepted(),
+        AutomaticRepliesFailure::Failed => l10n::automatic_replies_failure_failed(),
+    }
+}
+
+pub(super) fn audience(audience: AutomaticReplyAudience) -> &'static str {
+    match audience {
+        AutomaticReplyAudience::Everyone => l10n::automatic_replies_audience_everyone(),
+        AutomaticReplyAudience::Contacts => l10n::automatic_replies_audience_contacts(),
+        AutomaticReplyAudience::Organization => l10n::automatic_replies_audience_organization(),
+        AutomaticReplyAudience::OrganizationAndContacts => {
+            l10n::automatic_replies_audience_organization_and_contacts()
+        }
+        AutomaticReplyAudience::ContactsInOrganization => {
+            l10n::automatic_replies_audience_contacts_in_organization()
+        }
+    }
+}
+
+pub(super) fn refusal(refusal: AutomaticReplyRefusal) -> &'static str {
+    match refusal {
+        AutomaticReplyRefusal::NoMessage => l10n::automatic_replies_refusal_no_message(),
+        AutomaticReplyRefusal::EndNotAfterStart => {
+            l10n::automatic_replies_refusal_end_not_after_start()
+        }
+        AutomaticReplyRefusal::NeedsBothEnds => l10n::automatic_replies_refusal_needs_both_ends(),
+        AutomaticReplyRefusal::NotHeld => l10n::automatic_replies_refusal_not_held(),
+    }
+}
+
+/// A day as its picker shows it, or what no day means at that end.
+pub(super) fn day(bound: AutomaticReplyBound, date: Option<&str>) -> String {
+    match (date, bound) {
+        (Some(date), _) => {
+            timestamps::account_date(date, l10n::active_locale()).unwrap_or_else(|| date.to_owned())
+        }
+        (None, AutomaticReplyBound::Start) => l10n::automatic_replies_no_start().to_owned(),
+        (None, AutomaticReplyBound::End) => l10n::automatic_replies_no_end().to_owned(),
+    }
+}
+
+fn rules(effect: AutomaticReplyRulesEffect) -> &'static str {
+    match effect {
+        AutomaticReplyRulesEffect::SwitchedOff => l10n::automatic_replies_rules_switched_off(),
+        AutomaticReplyRulesEffect::StillOff => l10n::automatic_replies_rules_still_off(),
+        AutomaticReplyRulesEffect::Unknown => l10n::automatic_replies_rules_unknown(),
+    }
+}
+
+/// What a change came to, a line each: the headline, then what it did to the account's rules or
+/// why it was not written.
+pub(super) fn outcome(outcome: &AutomaticRepliesOutcome) -> Vec<String> {
+    let lines: Vec<&str> = match outcome.result {
+        AutomaticReplyResult::Saved { rules: effect } => {
+            let headline = match outcome.change {
+                AutomaticRepliesChangeKind::Save => l10n::automatic_replies_outcome_saved(),
+                AutomaticRepliesChangeKind::TurnOff => l10n::automatic_replies_outcome_turned_off(),
+            };
+            std::iter::once(headline).chain(effect.map(rules)).collect()
+        }
+        AutomaticReplyResult::ChangedElsewhere => {
+            vec![l10n::automatic_replies_outcome_changed_elsewhere()]
+        }
+        AutomaticReplyResult::MayHaveSaved => {
+            vec![l10n::automatic_replies_outcome_may_have_saved()]
+        }
+        AutomaticReplyResult::Refused { failure: why } => {
+            vec![l10n::automatic_replies_outcome_not_saved(), failure(why)]
+        }
+        AutomaticReplyResult::AccountGone => vec![l10n::automatic_replies_outcome_account_gone()],
+    };
+    lines.into_iter().map(str::to_owned).collect()
+}
+
+/// Whether an outcome reports something that did not go as asked, which is drawn as an error.
+/// The rules switched off are said as they are, not as a failure: the reply was written.
+pub(super) fn is_failure(outcome: &AutomaticRepliesOutcome) -> bool {
+    !matches!(outcome.result, AutomaticReplyResult::Saved { .. })
+}

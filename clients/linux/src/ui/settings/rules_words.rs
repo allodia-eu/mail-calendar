@@ -25,10 +25,7 @@ pub(super) fn offer(offer: RulesOffer) -> Option<&'static str> {
 
 /// An account as the picker lists it: its address, and what it offers where that is not rules.
 pub(super) fn account(account: &RulesAccount) -> String {
-    match offer(account.offer) {
-        Some(said) => format!("{}{BETWEEN}{said}", account.email),
-        None => account.email.clone(),
-    }
+    super::super::per_account::account_label(&account.email, offer(account.offer))
 }
 
 pub(super) fn failure(failure: RulesFailure) -> &'static str {
@@ -269,6 +266,10 @@ pub(super) fn summary(summary: &RuleSummary) -> Vec<String> {
     if !summary.exceptions.is_empty() {
         let exceptions = summary.exceptions.iter().map(condition).collect::<Vec<_>>();
         lines.push(l10n::rules_summary_except(&exceptions.join(BETWEEN)));
+    }
+    // An action not chosen yet is left out, and its line with it (`docs/mail-rules.md` rule 12).
+    if summary.actions.is_empty() {
+        return lines;
     }
     let actions = summary
         .actions
