@@ -111,8 +111,11 @@ print(flatpak_metadata.project_license())
 # every licence outside that list `Proprietary`.
 LICENSE="$(sed 's/LicenseRef-[A-Za-z0-9.-]*/Proprietary/g' <<< "$LICENSE")"
 
+# The Store's links are the metainfo's, read from the generated file: the template holds the
+# brand's placeholders, which only the generator fills.
+python3 "$ROOT/scripts/dev/flatpak_metadata.py" --package snap --out-dir "$OUT/metadata" >/dev/null
 metainfo_url() { # <type>
-  sed -n "s|.*<url type=\"$1\">\(.*\)</url>.*|\1|p" "$HERE/flatpak/metainfo.xml.in"
+  sed -n "s|.*<url type=\"$1\">\(.*\)</url>.*|\1|p" "$OUT/metadata/$MAILCAL_APP_ID.metainfo.xml"
 }
 
 mkdir -p "$PROJECT/snap"
