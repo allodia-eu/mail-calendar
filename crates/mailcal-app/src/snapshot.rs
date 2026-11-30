@@ -72,6 +72,7 @@ impl<P: Provider> App<P> {
     ) {
         let start = Instant::now();
         let account_rows = self.account_rows().await;
+        let rows_read = start.elapsed();
         let scope = scope.clone();
         let limit = self.visible_limit();
         let window = self.load_window();
@@ -96,6 +97,7 @@ impl<P: Provider> App<P> {
             )
             .await
         };
+        let listed = start.elapsed();
         let rows = snapshot.rows.len();
         let total = snapshot.total;
         snapshot.places = self.all_account_places(&account_rows).await;
@@ -125,6 +127,15 @@ impl<P: Provider> App<P> {
             return;
         }
         self.mailbox_list.publish(snapshot);
+        // Where the time went, for the next "opening a folder is slow" report: the account rows,
+        // the list itself (rows, folders, the "more on the server" check), then the places and
+        // the photos. The list's own reads log their share at `debug` in `list_rows`.
+        log::debug!(
+            "rebuild_snapshot phases, cumulative: account rows {}ms, list {}ms, all {}ms",
+            rows_read.as_millis(),
+            listed.as_millis(),
+            start.elapsed().as_millis(),
+        );
         log::info!(
             "rebuild_snapshot: {rows} row(s) of {total} in {}ms",
             start.elapsed().as_millis(),
@@ -172,8 +183,12 @@ impl<P: Provider> App<P> {
         // pane, not to the list `view::build` shapes, and that call already carries eight
         // arguments of list.
         snapshot.outbox = self.all_queued_sends(account_rows).await;
+        let explain_start = Instant::now();
         self.explain_list(&mut snapshot, selected, folder, &accounts, &folders)
             .await;
+        // Reads the device's folder counts (one grouped scan of the whole account), so it is
+        // timed apart from the rows: it costs the account's size, not the folder's.
+        log::debug!("explain_list: {}ms", explain_start.elapsed().as_millis());
         snapshot
     }
 
