@@ -35,6 +35,7 @@ import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.ContactRow
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.MoreOnServer
 import uniffi.mailcal_bindings.EventRow
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     // Why the mail list has no rows, or null whenever it has some. A search explains itself
     // through searchHorizon instead, so the two are never both up.
     internal var emptyReason by mutableStateOf<EmptyReason?>(null)
+    internal var moreOnServer by mutableStateOf<MoreOnServer?>(null)
     // The display-timezone setting (active zone + any pending device-zone change). Owned by
     // the Rust core; null until the first settings pull after construction.
     internal var timeZone by mutableStateOf<TimeZoneSnapshot?>(null)

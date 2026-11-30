@@ -58,6 +58,7 @@ internal fun MainActivity.reload() {
     selectedFolder = snapshot.selected
     searchHorizon = snapshot.searchHorizon
     emptyReason = snapshot.emptyReason
+    moreOnServer = snapshot.moreOnServer
     driveShowcaseOpenIfReady()
     logMailboxRender()
 }
