@@ -90,6 +90,10 @@ store, so it never touches your real accounts. Full loop (logs, screenshots, con
 index-derived messages (plain / HTML newsletters / attachments / a deep thread, with read/flagged
 states) into dedicated dev-only mailboxes (`Lists`, `Newsletters`, `Bulk`, `DeepThread`). It never
 touches the count-asserted CI fixtures, so CI (`SEED_BULK` unset ⇒ 0) is unaffected.
+It also seeds four folders dated from the day of the seed ([`seed-bulk-depth.sh`](seed-bulk-depth.sh)):
+`Paging` (250 messages, so the list grows as it scrolls) and `OlderMail`, `FewOld` and `OnlyOld`,
+which hold mail older than a new account's three-month sync depth and so draw the folder pane's
+older-mail notice, under rows and in the empty state ([`docs/folder-pane.md`](../../docs/folder-pane.md), rule 36).
 
 **IMAP fidelity (`stalwart-imap`).** For full mail-action + IDLE testing, `scripts/dev/boot.sh
 <platform> --account stalwart-imap` drives the harness over IMAP (implicit TLS on 12993). Since

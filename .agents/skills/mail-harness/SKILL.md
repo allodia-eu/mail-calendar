@@ -35,7 +35,9 @@ mailbox only when the user asks. Detail: [`docker/stalwart/README.md`](../../../
   `harness-admin-pw`. Throwaway fixtures: safe to hardcode and log.
 - **Seed:** threads, an attachment, flagged and read states, duplicate and missing Message-IDs,
   calendar events (recurring with exceptions, attendees, all-day). `--bulk` adds volume in the
-  dev-only folders `Lists`, `Newsletters`, `Bulk` and `DeepThread`.
+  dev-only folders `Lists`, `Newsletters`, `Bulk` and `DeepThread`, and dated from the day of the
+  seed: `Paging` (250 messages, more than two pages) and `OlderMail`, `FewOld` and `OnlyOld`, whose
+  older mail lies outside the sync depth and draws the older-mail notice (folder pane, rule 36).
 - **Writing style:** eight of alice's own replies in `Sent Items` (English and Dutch, dated inside a
   new account's sync window), and `scripts/dev/ai-mock.py`, a canned model on `127.0.0.1:28434`
   for the own endpoint ([`docs/debugging.md`](../../../docs/debugging.md), "Learning a writing

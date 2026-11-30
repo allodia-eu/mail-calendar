@@ -171,6 +171,15 @@ scripts/dev/control.sh macos  agent screenshot path=/tmp/app.png
   the text of a sidebar `List` (the Settings sheet's included) and of the title bar's items (New
   Mail) comes out dark grey on a dark window. Judge colour and contrast from
   `scripts/dev/screenshot.sh macos` or `screencapture -x -R x,y,w,h`.
+- ⚠️ **On macOS, reading the tree scrolls the mail list for you.** `dump`, `query` and `settle`
+  walk every row of a `List`, which makes the table realise the last one, so its `onAppear` asks
+  for the next page: the list grows a page per call with nothing scrolled. Judge paging by the
+  log's `rebuild_snapshot: N row(s) of M` with no agent call in between, or on the iPhone, where
+  the walk realises only the rows on screen. The agent's `scroll` does not move a SwiftUI `List`
+  (`not-scrollable`), on the Mac or in the iPhone's folder drawer. A folder row out of view is
+  reached on the Mac by zooming the window (`activate` the button `query role=AXButton
+  textLike=zoom hidden=true` finds), or by `select h=<the sidebar> index=<row>`; on the iPhone by
+  a swipe from the iOS Simulator tool or `idb ui swipe`.
 - **A UI test that waits can be read while it waits.** The app the suite launches listens on
   `~/Library/Caches/mailcal-agent/uitests-<first 8 characters of the simulator's UDID>.sock`. Start
   the run in the background, wait for the test's `started` line in its log, and dump a few seconds
