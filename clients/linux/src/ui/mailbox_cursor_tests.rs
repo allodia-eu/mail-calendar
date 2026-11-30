@@ -92,7 +92,10 @@ fn a_plain_arrow_selects_and_opens_the_row_it_lands_on() {
         !cursor.go(Go::Step(-1), false, &sender),
         "nowhere above the first"
     );
-    assert!(reported(&sender, &receiver).is_empty());
+    assert!(
+        reported(&sender, &receiver).is_empty(),
+        "no move, no message"
+    );
 }
 
 fn shift_arrow_extends_from_the_anchor_and_opens_nothing() {

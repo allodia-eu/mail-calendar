@@ -1,6 +1,10 @@
 //! Contract-compliant sender and contact avatars for GTK surfaces.
 
-use std::{cell::RefCell, f64::consts::TAU};
+use std::{
+    cell::{Cell, RefCell},
+    f64::consts::TAU,
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::gdk::prelude::GdkCairoContextExt;
@@ -183,28 +187,122 @@ pub(crate) fn view(avatar: &AvatarData, size: i32) -> gtk::Widget {
     area.upcast()
 }
 
-/// The fixed desktop unread column: presentational dot, then avatar, then row text.
-pub(crate) fn unread_dot(unread: bool) -> gtk::DrawingArea {
-    let dot = gtk::DrawingArea::builder()
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .content_width(8)
-        .content_height(8)
-        .build();
-    dot.set_draw_func(move |_, context, width, height| {
-        if unread {
-            context.set_source_rgb(0.13, 0.48, 0.84);
-            context.arc(
-                f64::from(width) / 2.0,
-                f64::from(height) / 2.0,
-                f64::from(width.min(height)) / 2.0,
-                0.0,
-                TAU,
-            );
-            let _ = context.fill();
+/// The fixed desktop unread column: a presentational dot, drawn or not.
+pub(crate) struct UnreadDot {
+    area: gtk::DrawingArea,
+    unread: Rc<Cell<bool>>,
+}
+
+impl UnreadDot {
+    pub(crate) fn new() -> Self {
+        let unread = Rc::new(Cell::new(false));
+        let area = gtk::DrawingArea::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .content_width(8)
+            .content_height(8)
+            .build();
+        let shown = Rc::clone(&unread);
+        area.set_draw_func(move |_, context, width, height| {
+            if shown.get() {
+                context.set_source_rgb(0.13, 0.48, 0.84);
+                context.arc(
+                    f64::from(width) / 2.0,
+                    f64::from(height) / 2.0,
+                    f64::from(width.min(height)) / 2.0,
+                    0.0,
+                    TAU,
+                );
+                let _ = context.fill();
+            }
+        });
+        area.set_valign(gtk::Align::Center);
+        Self { area, unread }
+    }
+
+    pub(crate) fn widget(&self) -> &gtk::DrawingArea {
+        &self.area
+    }
+
+    pub(crate) fn set(&self, unread: bool) {
+        if self.unread.replace(unread) != unread {
+            self.area.queue_draw();
         }
-    });
-    dot.set_valign(gtk::Align::Center);
-    dot
+    }
+}
+
+/// What a [`Face`] draws.
+struct Drawn {
+    avatar: AvatarData,
+    pixbuf: Option<gtk::gdk_pixbuf::Pixbuf>,
+}
+
+/// An avatar that is drawn again in place, for a list row that is bound to another sender: the
+/// widgets stay, and the next [`Face::set`] changes what the one drawing area paints.
+pub(crate) struct Face {
+    root: gtk::Overlay,
+    area: gtk::DrawingArea,
+    glyph: gtk::Image,
+    drawn: Rc<RefCell<Option<Drawn>>>,
+}
+
+impl Face {
+    pub(crate) fn new() -> Self {
+        let area = gtk::DrawingArea::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        let drawn: Rc<RefCell<Option<Drawn>>> = Rc::default();
+        let held = Rc::clone(&drawn);
+        area.set_draw_func(move |_, context, width, height| {
+            if let Some(drawn) = held.borrow().as_ref() {
+                draw(context, width, height, &drawn.avatar, drawn.pixbuf.as_ref());
+            }
+        });
+        redraw_with_scheme(&area);
+        let glyph = gtk::Image::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .icon_name(icons::PERSON)
+            .build();
+        let root = gtk::Overlay::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .child(&area)
+            .build();
+        root.add_overlay(&glyph);
+        Self {
+            root,
+            area,
+            glyph,
+            drawn,
+        }
+    }
+
+    pub(crate) fn widget(&self) -> &gtk::Overlay {
+        &self.root
+    }
+
+    /// Draws `avatar` at `size`, doing nothing for what is drawn already.
+    pub(crate) fn set(&self, avatar: &AvatarData, size: i32) {
+        if self.area.content_width() != size {
+            self.area.set_content_width(size);
+            self.area.set_content_height(size);
+            self.glyph.set_pixel_size(size / 2);
+        }
+        if self
+            .drawn
+            .borrow()
+            .as_ref()
+            .is_some_and(|drawn| &drawn.avatar == avatar)
+        {
+            return;
+        }
+        let pixbuf = avatar.image_path.as_deref().and_then(picture);
+        self.glyph
+            .set_visible(avatar.initials.is_empty() && pixbuf.is_none());
+        self.drawn.replace(Some(Drawn {
+            avatar: avatar.clone(),
+            pixbuf,
+        }));
+        self.area.queue_draw();
+    }
 }
 
 fn draw(
@@ -323,7 +421,7 @@ pub(crate) mod tests {
             gtk::AccessibleRole::Presentation
         );
         assert_eq!(
-            super::unread_dot(true).accessible_role(),
+            super::UnreadDot::new().widget().accessible_role(),
             gtk::AccessibleRole::Presentation
         );
     }

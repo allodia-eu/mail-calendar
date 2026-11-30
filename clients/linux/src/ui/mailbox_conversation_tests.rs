@@ -187,6 +187,9 @@ fn centre_in(widget: &impl IsA<gtk::Widget>, list: &gtk::ListView) -> (f64, f64)
 
 /// How many flags `root` draws.
 fn flags(root: &gtk::Widget) -> usize {
+    if !root.is_visible() {
+        return 0;
+    }
     let own = root
         .downcast_ref::<gtk::Image>()
         .is_some_and(|image| image.icon_name().as_deref() == Some(crate::ui::icons::FLAG));

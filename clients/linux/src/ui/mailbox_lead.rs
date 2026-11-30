@@ -3,12 +3,12 @@
 //! the same width, so dots, avatars and subjects stand in one column down the whole list, as the
 //! folder pane's do and as the other desktops' lists do.
 
-use std::sync::Once;
+use std::{cell::RefCell, rc::Rc, sync::Once};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
 
-use super::avatar;
+use super::{avatar, row_action};
 use crate::{l10n, ui::icons};
 
 /// A chevron's style class: its glyph's own size, with a target no smaller than the theme's.
@@ -37,56 +37,98 @@ fn install_styles() {
     }
 }
 
-/// The row's lead: `disclosure`, the dot, then `open`, the avatar's button. One box of this
-/// file's own, so a message row and a conversation row space the three alike; each kind of
-/// libadwaita row arranges its own prefixes otherwise.
-pub(super) fn lead(
-    disclosure: &impl IsA<gtk::Widget>,
-    unread: bool,
-    open: &gtk::Button,
-) -> gtk::Box {
-    let lead = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    lead.set_valign(gtk::Align::Center);
-    lead.append(disclosure);
-    lead.append(&avatar::unread_dot(unread));
-    lead.append(open);
-    lead
+/// What a button in a row does, which the row replaces on every bind: the buttons are built
+/// once and read it when pressed.
+pub(super) type Action = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
+fn press(action: &Action) {
+    let held = action.borrow().clone();
+    if let Some(held) = held {
+        held();
+    }
 }
 
-/// The disclosure column of a row with nothing to open: empty, and as wide as a chevron.
-pub(super) fn slot() -> gtk::Box {
-    let slot = gtk::Box::builder()
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    COLUMN.with(|column| column.add_widget(&slot));
-    slot
-}
-
-/// A conversation's chevron, leading its row and pointing the way the folder pane's do: along the
-/// row while shut, down while open.
+/// The row's lead: the disclosure column (a conversation's chevron, or an empty slot as wide as
+/// one), the unread dot, then the avatar carrying the row's action. One box of this file's own,
+/// so a message row and a conversation row space the three alike.
 ///
-/// A button of its own, so folding a conversation away is not also selecting it: a `GtkButton`
-/// consumes its own click, and the row's header beside it still opens the conversation. The
-/// button only says what it was asked; whether the conversation is open is the model's, which
-/// draws the row again with the chevron the other way.
-pub(super) fn chevron(expanded: bool, toggle: impl Fn() + 'static) -> gtk::Button {
-    install_styles();
-    let button = gtk::Button::new();
-    button.add_css_class("flat");
-    button.add_css_class(DISCLOSURE);
-    button.set_valign(gtk::Align::Center);
-    COLUMN.with(|column| column.add_widget(&button));
-    show_state(&button, expanded);
-    button.connect_clicked(move |_| toggle());
-    button
+/// Built once with the row: [`Lead::show`] changes what each part says.
+pub(super) struct Lead {
+    root: gtk::Box,
+    slot: gtk::Box,
+    chevron: gtk::Button,
+    dot: avatar::UnreadDot,
+    face: avatar::Face,
+}
+
+impl Lead {
+    /// `toggle` is what the chevron does, `open` what the avatar's button does.
+    pub(super) fn new(toggle: &Action, open: &Action) -> Self {
+        install_styles();
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        root.set_valign(gtk::Align::Center);
+        let slot = gtk::Box::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        let chevron = gtk::Button::new();
+        chevron.add_css_class("flat");
+        chevron.add_css_class(DISCLOSURE);
+        chevron.set_valign(gtk::Align::Center);
+        let pressed = Rc::clone(toggle);
+        chevron.connect_clicked(move |_| press(&pressed));
+        COLUMN.with(|column| {
+            column.add_widget(&slot);
+            column.add_widget(&chevron);
+        });
+        let dot = avatar::UnreadDot::new();
+        let face = avatar::Face::new();
+        let pressed = Rc::clone(open);
+        let button = row_action::open_button(face.widget(), move || press(&pressed));
+        root.append(&slot);
+        root.append(&chevron);
+        root.append(dot.widget());
+        root.append(&button);
+        Self {
+            root,
+            slot,
+            chevron,
+            dot,
+            face,
+        }
+    }
+
+    pub(super) fn widget(&self) -> &gtk::Box {
+        &self.root
+    }
+
+    /// Draws the lead: `expanded` is `Some` for a conversation, which gets its chevron.
+    pub(super) fn show(
+        &self,
+        expanded: Option<bool>,
+        unread: bool,
+        sender: &avatar::AvatarData,
+        size: i32,
+    ) {
+        self.slot.set_visible(expanded.is_none());
+        self.chevron.set_visible(expanded.is_some());
+        if let Some(expanded) = expanded {
+            show_state(&self.chevron, expanded);
+        }
+        self.dot.set(unread);
+        self.face.set(sender, size);
+    }
 }
 
 fn show_state(button: &gtk::Button, expanded: bool) {
-    button.set_icon_name(if expanded {
+    let icon = if expanded {
         icons::EXPANDED
     } else {
         icons::COLLAPSED
-    });
+    };
+    if button.icon_name().as_deref() == Some(icon) {
+        return;
+    }
+    button.set_icon_name(icon);
     let spoken = if expanded {
         l10n::a11y_collapse_conversation()
     } else {

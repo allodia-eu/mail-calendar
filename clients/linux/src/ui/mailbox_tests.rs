@@ -125,6 +125,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     super::thread_tests::a_conversation_reports_what_the_reader_asked_for();
     super::conversation_tests::run();
     super::cursor_tests::run();
+    super::rebind_tests::run();
     crate::ui::icons::tests::every_icon_resolves_to_a_real_glyph();
     crate::ui::settings::dark_messages::tests::the_switch_follows_a_press_made_elsewhere();
     super::update_tests::a_rerender_redraws_only_the_row_that_changed();

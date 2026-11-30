@@ -3,8 +3,9 @@
 //! A row widget is built once per *visible* row and bound to a different [`Entry`] each time the
 //! list scrolls, so nothing about a message may live in the widget: the entry says what is drawn,
 //! what the row opens, which message its menu and its drag are about, and the widget reads it at
-//! the moment it is asked. What the widget keeps is only the controllers, which cannot be
-//! rebuilt on every bind without piling up.
+//! the moment it is asked. What the widget keeps is its controllers and its parts (the avatar,
+//! the unread dot, the badges and icons), built once: a bind draws into them and shows or hides
+//! each, and builds nothing.
 
 use std::{
     cell::RefCell,
@@ -16,21 +17,18 @@ use adw::prelude::*;
 use mailcal_bindings::SelectedRow;
 
 use super::{
-    AppInput, avatar,
+    AppInput,
     folder_actions::Dragged,
     folder_drag::{self, PaneDrag},
     mail_actions_menu::{self, MenuRow},
-    mailbox::{
-        RowMenus, ThreadKey, attachment_icon, badge, count_badge, flag_icon, importance_icon,
-        meta_label, weight_class,
-    },
+    mailbox::{RowMenus, ThreadKey, weight_class},
     mailbox_display::{DisplayMessage, DisplayRow},
     mailbox_empty,
     mailbox_entries::{Entry, Kind, MessageTarget},
-    mailbox_lead, row_action,
+    mailbox_lead::{Action, Lead},
+    mailbox_row_parts::{Suffixes, Trailing},
     timestamps::MailClock,
 };
-use crate::l10n;
 
 thread_local! {
     /// Every live row, by the widget that fills its list item. How a position in the list, or a
@@ -41,14 +39,17 @@ thread_local! {
 pub(super) struct Row {
     item: gtk::ListItem,
     root: gtk::Box,
-    lead: gtk::Box,
+    lead: Lead,
     title: gtk::Label,
     subtitle: gtk::Label,
-    suffixes: gtk::Box,
+    suffixes: Suffixes,
     /// The message or conversation the ⋯ menu is about.
     menu_for: MenuRow,
     entry: RefCell<Option<Entry>>,
-    activation: RefCell<Option<Rc<dyn Fn()>>>,
+    /// What activating the row does; the conversation chevron does it too.
+    activation: Action,
+    /// What the avatar's button does.
+    open: Action,
     sender: relm4::Sender<AppInput>,
 }
 
@@ -61,7 +62,8 @@ impl Row {
     ) -> Rc<Self> {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         root.add_css_class("mailcal-mail-row");
-        let lead = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let (activation, open) = (Action::default(), Action::default());
+        let lead = Lead::new(&activation, &open);
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         text.set_hexpand(true);
         text.set_valign(gtk::Align::Center);
@@ -69,12 +71,13 @@ impl Row {
         let subtitle = text_label("dim-label");
         text.append(&title);
         text.append(&subtitle);
-        let suffixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        suffixes.set_valign(gtk::Align::Center);
+        let ends = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        ends.set_valign(gtk::Align::Center);
+        let suffixes = Suffixes::new(&ends);
         let menu_for: MenuRow = Rc::default();
-        root.append(&lead);
+        root.append(lead.widget());
         root.append(&text);
-        root.append(&suffixes);
+        root.append(&ends);
         root.append(&mail_actions_menu::row_menu_button(
             &root, &menu_for, menus, sender,
         ));
@@ -88,7 +91,8 @@ impl Row {
             suffixes,
             menu_for,
             entry: RefCell::new(None),
-            activation: RefCell::new(None),
+            activation,
+            open,
             sender: sender.clone(),
         });
         row.listen_for_double_click();
@@ -215,8 +219,6 @@ impl Row {
         if self.item.child().as_ref() != Some(self.root.upcast_ref::<gtk::Widget>()) {
             self.item.set_child(Some(&self.root));
         }
-        clear(&self.lead);
-        clear(&self.suffixes);
         for class in ["mailcal-unread", "mailcal-read", "mailcal-thread-message"] {
             self.root.remove_css_class(class);
         }
@@ -241,98 +243,59 @@ impl Row {
 
     fn show_message(&self, row: &DisplayRow, target: &MessageTarget) {
         self.show_text(&row.title, &row.subtitle, row.unread);
-        let avatar = avatar::view(&row.avatar, 36);
         let activate = open_listed(target, &self.sender);
-        let open = row_action::open_button(&avatar, {
-            let activate = Rc::clone(&activate);
-            move || activate()
-        });
-        self.lead.append(&mailbox_lead::lead(
-            &mailbox_lead::slot(),
-            row.unread,
-            &open,
-        ));
+        self.lead.show(None, row.unread, &row.avatar, 36);
+        self.open.replace(Some(Rc::clone(&activate)));
         self.activation.replace(Some(activate));
-        self.append_summary_suffixes(row);
+        self.show_summary(row, None);
     }
 
     fn show_conversation(&self, row: &DisplayRow, thread: &ThreadKey, expanded: bool) {
         self.show_text(&row.title, &row.subtitle, row.unread);
-        let avatar = avatar::view(&row.avatar, 36);
-        // The row itself opens and folds the conversation, so this button is only what assistive
-        // technology invokes to open it onto its newest message.
+        // The row itself opens and folds the conversation, so the avatar's button is only what
+        // assistive technology invokes to open it onto its newest message.
         let (input, key) = (self.sender.clone(), thread.clone());
-        let open = row_action::open_button(&avatar, move || {
+        self.open.replace(Some(Rc::new(move || {
             input.emit(AppInput::OpenConversation(key.clone()));
-        });
-        let toggle: Rc<dyn Fn()> = {
-            let (input, key) = (self.sender.clone(), thread.clone());
-            Rc::new(move || {
-                input.emit(AppInput::SetThreadExpanded {
-                    thread: key.clone(),
-                    expanded: !expanded,
-                });
-            })
-        };
-        let chevron = mailbox_lead::chevron(expanded, {
-            let toggle = Rc::clone(&toggle);
-            move || toggle()
-        });
-        self.lead
-            .append(&mailbox_lead::lead(&chevron, row.unread, &open));
-        self.activation.replace(Some(toggle));
-        if row.count > 1 {
-            self.suffixes.append(&count_badge(row.count));
-        }
-        self.append_summary_suffixes(row);
+        })));
+        let (input, key) = (self.sender.clone(), thread.clone());
+        self.activation.replace(Some(Rc::new(move || {
+            input.emit(AppInput::SetThreadExpanded {
+                thread: key.clone(),
+                expanded: !expanded,
+            });
+        })));
+        self.lead.show(Some(expanded), row.unread, &row.avatar, 36);
+        self.show_summary(row, (row.count > 1).then_some(row.count));
     }
 
     fn show_member(&self, message: &DisplayMessage, target: &MessageTarget, clock: &MailClock) {
         self.show_text(&message.from, &message.preview, message.unread);
-        let avatar = avatar::view(&message.avatar, 32);
         let activate = open_listed(target, &self.sender);
-        let open = row_action::open_button(&avatar, {
-            let activate = Rc::clone(&activate);
-            move || activate()
-        });
-        self.lead.append(&mailbox_lead::lead(
-            &mailbox_lead::slot(),
-            message.unread,
-            &open,
-        ));
+        self.lead.show(None, message.unread, &message.avatar, 32);
+        self.open.replace(Some(Rc::clone(&activate)));
         self.activation.replace(Some(activate));
-        if message.outgoing {
-            self.suffixes.append(&badge(l10n::thread_sent()));
-        }
-        if message.draft {
-            self.suffixes.append(&badge(l10n::thread_draft()));
-        }
-        self.append_icons(message.importance, message.flagged, message.has_attachment);
-        self.suffixes
-            .append(&meta_label(&clock.relative_date(&message.date)));
+        self.suffixes.show(&Trailing {
+            count: None,
+            sent: message.outgoing,
+            draft: message.draft,
+            importance: message.importance,
+            flagged: message.flagged,
+            has_attachment: message.has_attachment,
+            date: &clock.relative_date(&message.date),
+        });
     }
 
-    fn append_summary_suffixes(&self, row: &DisplayRow) {
-        self.append_icons(row.importance, row.flagged, row.has_attachment);
-        self.suffixes
-            .append(&meta_label(&row.clock.relative_date(&row.date)));
-    }
-
-    fn append_icons(
-        &self,
-        importance: mailcal_bindings::MessageImportance,
-        flagged: bool,
-        has_attachment: bool,
-    ) {
-        if let Some(icon) = importance_icon(importance) {
-            self.suffixes.append(&icon);
-        }
-        if flagged {
-            self.suffixes.append(&flag_icon());
-        }
-        if has_attachment {
-            self.suffixes.append(&attachment_icon());
-        }
+    fn show_summary(&self, row: &DisplayRow, count: Option<u32>) {
+        self.suffixes.show(&Trailing {
+            count,
+            sent: false,
+            draft: false,
+            importance: row.importance,
+            flagged: row.flagged,
+            has_attachment: row.has_attachment,
+            date: &row.clock.relative_date(&row.date),
+        });
     }
 
     fn show_text(&self, title: &str, subtitle: &str, unread: bool) {
@@ -463,10 +426,4 @@ fn text_label(class: &str) -> gtk::Label {
     label.set_single_line_mode(true);
     label.add_css_class(class);
     label
-}
-
-fn clear(container: &gtk::Box) {
-    while let Some(child) = container.first_child() {
-        container.remove(&child);
-    }
 }

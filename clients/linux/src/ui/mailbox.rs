@@ -2,14 +2,10 @@
 //! row skeleton and the small glyphs. The pane beside the list is [`super::folder_pane`].
 
 use adw::prelude::*;
-use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{
-    MailboxListSnapshot, MessageImportance, SelectedRow, SnapshotRow, ThreadRow,
-};
+use mailcal_bindings::{MailboxListSnapshot, SelectedRow, SnapshotRow, ThreadRow};
 
 use super::model::{self, OpenedMessage};
 pub(super) use super::{mail_actions_menu::RowMenus, mailbox_styles::install_styles};
-use crate::l10n;
 
 /// A conversation's identity in the list. Account-scoped, because a provider's thread id is
 /// unique only *within* its account; two accounts in the unified view can carry the same one.
@@ -80,42 +76,6 @@ pub(super) fn plain_text_row() -> adw::ActionRow {
     row
 }
 
-pub(super) fn attachment_icon() -> gtk::Image {
-    let icon = gtk::Image::from_icon_name(super::icons::ATTACHMENT);
-    icon.set_tooltip_text(Some(l10n::a11y_has_attachment()));
-    icon
-}
-
-/// The importance glyph, or `None` for normal, which draws none: red for high, as the mark
-/// that asks for attention, and dimmed for low.
-pub(super) fn importance_icon(importance: MessageImportance) -> Option<gtk::Image> {
-    let (name, label, class) = match importance {
-        MessageImportance::High => (
-            super::icons::IMPORTANCE_HIGH,
-            l10n::a11y_importance_high(),
-            "error",
-        ),
-        MessageImportance::Low => (
-            super::icons::IMPORTANCE_LOW,
-            l10n::a11y_importance_low(),
-            "dim-label",
-        ),
-        MessageImportance::Normal => return None,
-    };
-    let icon = gtk::Image::from_icon_name(name);
-    icon.add_css_class(class);
-    icon.set_tooltip_text(Some(label));
-    icon.update_property(&[AccessibleProperty::Label(label)]);
-    Some(icon)
-}
-
-pub(super) fn flag_icon() -> gtk::Image {
-    let icon = gtk::Image::from_icon_name(super::icons::FLAG);
-    icon.set_tooltip_text(Some(l10n::a11y_flagged()));
-    icon.update_property(&[AccessibleProperty::Label(l10n::a11y_flagged())]);
-    icon
-}
-
 /// A date, count or badge sits inside the row and would otherwise inherit an unread row's weight.
 /// It is centred rather than filled, so a pill is the height of its text and not of the row.
 pub(super) fn meta_label(text: &str) -> gtk::Label {
@@ -138,16 +98,6 @@ fn trailing_label(text: &str) -> gtk::Label {
     label
 }
 
-/// The conversation's length, as a pill. The digit alone is what the eye needs; the spoken and
-/// hovered labels say what it counts.
-pub(super) fn count_badge(count: u32) -> gtk::Label {
-    let label = badge(&count.to_string());
-    let spoken = l10n::mailbox_count_messages(i64::from(count));
-    label.set_tooltip_text(Some(&spoken));
-    label.update_property(&[AccessibleProperty::Label(&spoken)]);
-    label
-}
-
 pub(super) fn weight_class(unread: bool) -> &'static str {
     if unread {
         "mailcal-unread"
@@ -159,6 +109,10 @@ pub(super) fn weight_class(unread: bool) -> &'static str {
 #[cfg(test)]
 #[path = "mailbox_cursor_tests.rs"]
 mod cursor_tests;
+
+#[cfg(test)]
+#[path = "mailbox_rebind_tests.rs"]
+mod rebind_tests;
 
 #[cfg(test)]
 #[path = "mailbox_tests.rs"]

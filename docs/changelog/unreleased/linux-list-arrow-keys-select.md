@@ -4,8 +4,7 @@ Platforms: linux
 Bump: patch
 
 > Up, Down, Home and End now move the selection the app holds, as a click does, so the reading
-> pane and Delete follow the highlighted message. Shift extends the range. Rows are also updated
-> in place when the list scrolls or the folder changes.
+> pane and Delete follow the highlighted message. Shift extends the range.
 
 **English**
 
