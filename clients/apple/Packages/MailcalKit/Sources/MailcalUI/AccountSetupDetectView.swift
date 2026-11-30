@@ -221,6 +221,7 @@ struct AccountSetupDetectView: View {
             prefillEmail: prefill.email,
             prefillImapHost: prefill.imapHost,
             prefillSmtpHost: prefill.smtpHost,
+            prefillServers: prefill.servers,
             prefillJmapServer: prefill.jmapServer,
             prefillCaldav: prefill.caldavURL,
             prefillCarddav: prefill.carddavURL,

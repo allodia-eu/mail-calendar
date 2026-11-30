@@ -82,7 +82,7 @@ struct AccountSetupView: View {
     @State var carddavURL = ""
     /// Each server's port and connection security. The host fields hold the name alone; the port
     /// sits beside it, where the user can see and change it.
-    @State var servers = ManualServerPair()
+    @State var servers: ManualServerPair
     @State var jmapServer: String
     /// The Nextcloud pane's server address.
     @State var nextcloudServer = ""
@@ -117,6 +117,7 @@ struct AccountSetupView: View {
         prefillEmail: String = "",
         prefillImapHost: String = "",
         prefillSmtpHost: String = "",
+        prefillServers: ManualServerPair = ManualServerPair(),
         prefillJmapServer: String = "",
         prefillCaldav: String = "",
         prefillCarddav: String = "",
@@ -130,6 +131,7 @@ struct AccountSetupView: View {
         _imapHost = State(initialValue: prefillImapHost)
         _username = State(initialValue: prefillEmail)
         _smtpHost = State(initialValue: prefillSmtpHost)
+        _servers = State(initialValue: prefillServers)
         _jmapServer = State(initialValue: prefillJmapServer)
         _caldavURL = State(initialValue: prefillCaldav)
         _carddavURL = State(initialValue: prefillCarddav)

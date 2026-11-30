@@ -28,6 +28,8 @@ struct ManualPrefill: Equatable {
     var email = ""
     var imapHost = ""
     var smtpHost = ""
+    /// Each server's detected port and security, with the hosts above holding the bare name.
+    var servers = ManualServerPair()
     var jmapServer = ""
     var caldavURL = ""
     var carddavURL = ""
@@ -38,8 +40,15 @@ struct ManualPrefill: Equatable {
 func manualPrefill(_ edit: DetectedSetup?, typedEmail: String) -> ManualPrefill {
     var prefill: ManualPrefill
     switch edit?.recommendation {
-    case let .imap(email, imapHost, smtpHost, _, _, _, _, _, _, _, _):
-        prefill = ManualPrefill(kind: .imap, email: email, imapHost: imapHost, smtpHost: smtpHost ?? "")
+    case let .imap(email, imapHost, smtpHost, imapSecurity, smtpSecurity, _, _, _, _, _, _):
+        var servers = ManualServerPair()
+        servers.imap.adoptDetected(host: imapHost, security: imapSecurity)
+        if let smtpHost { servers.smtp.adoptDetected(host: smtpHost, security: smtpSecurity) }
+        prefill = ManualPrefill(
+            kind: .imap, email: email,
+            imapHost: ManualServerField.splitHost(imapHost).host,
+            smtpHost: smtpHost.map { ManualServerField.splitHost($0).host } ?? "",
+            servers: servers)
     case let .jmap(email, serverURL, _, _):
         prefill = ManualPrefill(kind: .jmap, email: email, jmapServer: serverURL)
     case let .microsoft(email):
