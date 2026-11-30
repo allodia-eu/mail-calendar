@@ -112,6 +112,7 @@ impl Row {
         None
     }
 
+    #[cfg(any(debug_assertions, feature = "dev-harness"))]
     /// The row a list item widget holds; not the row's own content, nor a widget inside it.
     pub(super) fn held_by(widget: &gtk::Widget) -> Option<Rc<Self>> {
         let child = widget.first_child()?;
@@ -141,10 +142,12 @@ impl Row {
         self.entry.borrow().clone()
     }
 
+    #[cfg(any(debug_assertions, feature = "dev-harness"))]
     pub(super) fn is_selected(&self) -> bool {
         self.item.is_selected()
     }
 
+    #[cfg(any(debug_assertions, feature = "dev-harness"))]
     /// Whether this row is a conversation that is open, or `None` for a row that is not one.
     pub(super) fn expanded(&self) -> Option<bool> {
         match self.entry.borrow().as_ref().map(|entry| &entry.kind) {
@@ -379,12 +382,14 @@ impl Row {
     }
 }
 
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
 /// Activates the message list row `widget` is, as a click on it does, and answers whether it is
 /// one. How the test agent presses a row of a list that holds no widget per row.
 pub(crate) fn press_row(widget: &gtk::Widget) -> bool {
     Row::held_by(widget).map(|row| row.activate()).is_some()
 }
 
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
 /// What a message list row says to a person, for the test agent to find it by: the two lines it
 /// shows. `None` for anything but the list item that holds a row, so a row is one element to find
 /// and not the item, its content and its labels at once.
@@ -396,6 +401,7 @@ pub(crate) fn row_texts(widget: &gtk::Widget) -> Option<Vec<String>> {
     ])
 }
 
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
 /// What the test agent reports of a message list row: whether it is selected, and for a
 /// conversation whether it is open.
 pub(crate) struct RowState {
@@ -403,6 +409,7 @@ pub(crate) struct RowState {
     pub(crate) expanded: Option<bool>,
 }
 
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
 pub(crate) fn row_state(widget: &gtk::Widget) -> Option<RowState> {
     let row = Row::held_by(widget)?;
     Some(RowState {

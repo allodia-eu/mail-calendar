@@ -100,6 +100,7 @@ mod mailbox_lead;
 mod mailbox_list;
 mod mailbox_more;
 mod mailbox_row;
+#[cfg(any(debug_assertions, feature = "dev-harness"))]
 pub(crate) use mailbox_row::{press_row, row_state, row_texts};
 mod mailbox_snapshot;
 mod mailbox_styles;
