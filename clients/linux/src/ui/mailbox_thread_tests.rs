@@ -195,6 +195,9 @@ pub(super) fn reported(
             AppInput::SetThreadExpanded { expanded, .. } => {
                 reports.push(format!("expanded {expanded}"));
             }
+            AppInput::SelectRow { index, mode } => {
+                reports.push(format!("select {index} {mode:?}"));
+            }
             other => reports.push(format!("{other:?}")),
         }
     }

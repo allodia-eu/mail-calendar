@@ -246,8 +246,7 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
             .expect("the avatar's button");
         open.parent().expect("the lead box")
     };
-    let chevron = lead_of(header.upcast_ref())
-        .first_child()
+    let chevron = first_shown(&lead_of(header.upcast_ref()))
         .and_downcast::<gtk::Button>()
         .expect("a conversation leads with its chevron");
     assert_eq!(
@@ -264,16 +263,14 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
         &crate::ui::timestamps::MailClock::new("UTC", true),
     );
     pump_until(|| {
-        lead_of(row_at(&list, 1).widget().upcast_ref())
-            .first_child()
+        first_shown(&lead_of(row_at(&list, 1).widget().upcast_ref()))
             .and_downcast::<gtk::Button>()
             .and_then(|button| button.icon_name())
             .as_deref()
             == Some(crate::ui::icons::EXPANDED)
     });
     let open = row_at(&list, 1);
-    let chevron = lead_of(open.widget().upcast_ref())
-        .first_child()
+    let chevron = first_shown(&lead_of(open.widget().upcast_ref()))
         .and_downcast::<gtk::Button>()
         .expect("the open conversation leads with its chevron");
     chevron.emit_clicked();
@@ -281,8 +278,7 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
 
     // A message has nothing to open, and keeps the column empty at the chevron's width, so the
     // dots and avatars below a conversation line up with its own.
-    let slot = lead_of(row_at(&list, 0).widget().upcast_ref())
-        .first_child()
+    let slot = first_shown(&lead_of(row_at(&list, 0).widget().upcast_ref()))
         .expect("a message keeps the disclosure column");
     assert!(
         slot.downcast_ref::<gtk::Button>().is_none(),
@@ -290,6 +286,12 @@ pub(crate) fn every_mail_row_leads_with_its_chevron_column_the_dot_and_the_avata
     );
     let width = |widget: &gtk::Widget| widget.measure(gtk::Orientation::Horizontal, -1).1;
     assert_eq!(width(&slot), width(chevron.upcast_ref()));
+}
+
+/// The first part of a row's lead that is on show: a row keeps the parts it is not using.
+fn first_shown(lead: &gtk::Widget) -> Option<gtk::Widget> {
+    std::iter::successors(lead.first_child(), gtk::Widget::next_sibling)
+        .find(gtk::Widget::is_visible)
 }
 
 /// The unread dot and the avatar's action button under `root`, in the order they are drawn.

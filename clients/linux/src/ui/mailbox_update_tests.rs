@@ -219,6 +219,11 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     let target = adjustment.upper() / 2.0;
     adjustment.set_value(target);
     pump_until(|| (adjustment.value() - target).abs() < 1.0);
+    // Jumping to the middle lands on rows GTK has only estimated, and it corrects the offset by
+    // the difference once it has measured them (half a row here), whenever its frames get to it.
+    // That is the jump, not the append; the append is judged from where the list came to rest.
+    settle(&list, &adjustment);
+    let target = adjustment.value();
     list.render(&page(30100), &std::collections::HashSet::new(), &clock);
     pump_until(|| list.store().n_items() == 30100);
     spin(300);
@@ -229,6 +234,37 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     );
     assert!(list.realised().len() < 400);
     std::mem::forget(window);
+}
+
+/// Pumps GTK until the scroller has stopped moving with rows in view, and fails if it never does.
+///
+/// Counted in frames of the list's own clock, not in turns of the loop: under load a turn passes
+/// without a frame, and a list that has not been laid out again has not finished moving.
+fn settle(list: &MessageList, adjustment: &gtk::Adjustment) {
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let counted = std::rc::Rc::clone(&frames);
+    let tick = list.widget().add_tick_callback(move |_, _| {
+        counted.set(counted.get() + 1);
+        gtk::glib::ControlFlow::Continue
+    });
+    let mut at = (adjustment.value(), adjustment.upper());
+    let mut since = frames.get();
+    let mut at_rest = false;
+    // Patient: a machine under load may take seconds to draw thirty frames.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let context = gtk::glib::MainContext::default();
+    while !at_rest && std::time::Instant::now() < deadline {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = (adjustment.value(), adjustment.upper());
+        if now != at || list.realised().is_empty() {
+            at = now;
+            since = frames.get();
+        }
+        at_rest = frames.get() - since >= 30;
+    }
+    tick.remove();
+    assert!(at_rest, "the list never came to rest");
 }
 
 /// The same list, grown by a page or changed by a sync, keeps where the reader is; another folder
@@ -330,7 +366,7 @@ pub(super) fn a_folder_switch_asks_for_no_page_until_the_reader_scrolls() {
     std::mem::forget(window);
 }
 
-/// Another folder reuses the row widgets the last one built: the model is replaced in one splice,
+/// Another folder reuses the row widgets the seen one built: the model is replaced in one splice,
 /// so GTK rebinds its list items to the new objects and runs the factory's setup for none.
 pub(super) fn a_folder_switch_reuses_the_row_widgets() {
     let folder = |name: &str, rows: usize| MailboxListSnapshot {

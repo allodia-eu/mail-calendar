@@ -94,6 +94,7 @@ mod mail_actions;
 mod mail_actions_menu;
 mod mail_toolbar;
 mod mailbox;
+mod mailbox_cursor;
 mod mailbox_display;
 mod mailbox_empty;
 mod mailbox_entries;
@@ -101,6 +102,7 @@ mod mailbox_lead;
 mod mailbox_list;
 mod mailbox_more;
 mod mailbox_row;
+mod mailbox_row_parts;
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 pub(crate) use mailbox_row::{press_row, row_state, row_texts};
 mod mailbox_snapshot;
