@@ -81,6 +81,25 @@ pub(super) struct Entry {
     pub(super) kind: Kind,
 }
 
+impl Entry {
+    /// What opening this row sends: the message, or the conversation onto its newest message.
+    /// The footer opens nothing.
+    pub(super) fn open_input(&self) -> Option<super::AppInput> {
+        match &self.kind {
+            Kind::Message { target, .. } | Kind::Member { target, .. } => {
+                Some(super::AppInput::OpenListedMessage {
+                    message: Box::new(target.opened.clone()),
+                    draft: target.draft,
+                })
+            }
+            Kind::Conversation { thread, .. } => {
+                Some(super::AppInput::OpenConversation(thread.clone()))
+            }
+            Kind::Footer(_) => None,
+        }
+    }
+}
+
 /// The entries of a snapshot, and for each the snapshot row it belongs to (the footer belongs to
 /// none, and is given the row count).
 pub(super) struct Flattened {

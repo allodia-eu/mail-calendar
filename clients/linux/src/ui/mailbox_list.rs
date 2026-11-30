@@ -65,7 +65,7 @@ pub(super) struct MessageList {
     store: gio::ListStore,
     selection: gtk::MultiSelection,
     /// What the store holds, entry for entry.
-    held: RefCell<Vec<Entry>>,
+    held: Rc<RefCell<Vec<Entry>>>,
     /// For each position in the store, the index of the snapshot row it belongs to.
     owners: Rc<RefCell<Vec<usize>>>,
     /// How many of the snapshot's rows the store holds.
@@ -105,7 +105,7 @@ impl MessageList {
             view,
             store,
             selection,
-            held: RefCell::new(Vec::new()),
+            held: Rc::default(),
             owners: Rc::default(),
             loaded: Rc::default(),
             identity: RefCell::new(None),
@@ -169,6 +169,17 @@ impl MessageList {
     /// handler, which turns a position into the row the model selects.
     pub(super) fn owners(&self) -> &Rc<RefCell<Vec<usize>>> {
         &self.owners
+    }
+
+    /// What the keyboard needs to move the selection through the list.
+    pub(super) fn cursor(&self) -> super::mailbox_cursor::Cursor {
+        super::mailbox_cursor::Cursor::new(
+            self.view.clone(),
+            self.selection.clone(),
+            Rc::clone(&self.held),
+            Rc::clone(&self.owners),
+            Rc::clone(&self.loaded),
+        )
     }
 
     pub(super) fn set_moves(&self, context: MoveContext) {

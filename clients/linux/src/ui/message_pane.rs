@@ -42,7 +42,7 @@ impl MessagePane {
         ]);
         view.set_widget_name("message-list");
         selection_gesture(&messages, sender);
-        selection_keys(view, sender);
+        selection_keys(&messages, sender);
         // A `GtkListView` virtualises only when it is the scroller's own child.
         let message_scroll = gtk::ScrolledWindow::new();
         message_scroll.set_min_content_width(340);

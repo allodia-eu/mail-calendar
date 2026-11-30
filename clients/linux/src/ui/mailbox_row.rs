@@ -112,6 +112,11 @@ impl Row {
         None
     }
 
+    /// The row whose list item `widget` is, or that holds it.
+    pub(super) fn of_item(widget: &gtk::Widget) -> Option<Rc<Self>> {
+        Self::containing(widget).or_else(|| Self::containing(&widget.first_child()?))
+    }
+
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     /// The row a list item widget holds; not the row's own content, nor a widget inside it.
     pub(super) fn held_by(widget: &gtk::Widget) -> Option<Rc<Self>> {

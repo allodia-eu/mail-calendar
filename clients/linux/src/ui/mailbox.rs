@@ -157,6 +157,10 @@ pub(super) fn weight_class(unread: bool) -> &'static str {
 }
 
 #[cfg(test)]
+#[path = "mailbox_cursor_tests.rs"]
+mod cursor_tests;
+
+#[cfg(test)]
 #[path = "mailbox_tests.rs"]
 pub(super) mod tests;
 

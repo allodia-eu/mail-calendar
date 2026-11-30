@@ -94,6 +94,7 @@ mod mail_actions;
 mod mail_actions_menu;
 mod mail_toolbar;
 mod mailbox;
+mod mailbox_cursor;
 mod mailbox_display;
 mod mailbox_empty;
 mod mailbox_entries;

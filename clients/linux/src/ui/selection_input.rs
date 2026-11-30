@@ -9,6 +9,7 @@ use adw::prelude::*;
 
 use super::{
     AppInput, AppModel,
+    mailbox_cursor::Go,
     mailbox_list::{MessageList, owner_of},
     selection::SelectMode,
 };
@@ -82,11 +83,31 @@ pub(super) fn pressed_on_control(list: &gtk::ListView, picked: &gtk::Widget) -> 
 /// binding does not select rows the model then has to correct. Nothing here reaches a focused
 /// search field or composer, which is the whole reason for the scope
 /// (`docs/list-selection.md`, rule 9).
-pub(super) fn selection_keys(messages: &gtk::ListView, sender: &relm4::Sender<AppInput>) {
+pub(super) fn selection_keys(messages: &MessageList, sender: &relm4::Sender<AppInput>) {
+    let cursor = messages.cursor();
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let input = sender.clone();
     keys.connect_key_pressed(move |_, key, _, state| {
+        let go = match key {
+            gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => Some(Go::Step(-1)),
+            gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => Some(Go::Step(1)),
+            gtk::gdk::Key::Home | gtk::gdk::Key::KP_Home => Some(Go::First),
+            gtk::gdk::Key::End | gtk::gdk::Key::KP_End => Some(Go::Last),
+            _ => None,
+        };
+        let held = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;
+        if let Some(go) = go
+            && !state.intersects(held)
+        {
+            // Taken even with nowhere to go, so the list does not move its own highlight.
+            cursor.go(
+                go,
+                state.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+                &input,
+            );
+            return gtk::glib::Propagation::Stop;
+        }
         let message = match key {
             gtk::gdk::Key::Delete | gtk::gdk::Key::BackSpace => Some(AppInput::DeleteSelection),
             gtk::gdk::Key::Escape => Some(AppInput::ClearSelection),
@@ -105,7 +126,7 @@ pub(super) fn selection_keys(messages: &gtk::ListView, sender: &relm4::Sender<Ap
             None => gtk::glib::Propagation::Proceed,
         }
     });
-    messages.add_controller(keys);
+    messages.widget().add_controller(keys);
 }
 
 /// Draws the model's selection onto the list. Which conversations are open is not drawn here:

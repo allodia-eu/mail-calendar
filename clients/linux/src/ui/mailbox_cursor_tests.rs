@@ -1,0 +1,138 @@
+//! The keyboard moves the selection the model holds (`docs/list-selection.md`, rule 1).
+//!
+//! `run` is called from [`super::tests`] for the reason [`super::thread_tests`] gives: the crate
+//! initialises GTK exactly once.
+
+use std::collections::HashSet;
+
+use adw::prelude::*;
+use mailcal_bindings::SnapshotRow;
+
+use super::{
+    ThreadKey,
+    thread_tests::{flat, message, rendered, reported, snapshot, thread},
+};
+use crate::ui::{
+    mailbox_cursor::{Go, landing},
+    mailbox_entries::flatten,
+    timestamps::MailClock,
+};
+
+/// Every case here that needs a display.
+pub(super) fn run() {
+    a_plain_arrow_selects_and_opens_the_row_it_lands_on();
+    shift_arrow_extends_from_the_anchor_and_opens_nothing();
+    an_arrow_inside_a_conversation_opens_the_message_and_selects_the_conversation();
+}
+
+fn entries(
+    rows: Vec<SnapshotRow>,
+    expanded: &[ThreadKey],
+) -> Vec<crate::ui::mailbox_entries::Entry> {
+    let expanded: HashSet<ThreadKey> = expanded.iter().cloned().collect();
+    flatten(
+        &snapshot(rows),
+        &expanded,
+        &MailClock::new("UTC", true),
+        None,
+    )
+    .entries
+}
+
+#[test]
+fn the_cursor_steps_to_the_next_row_and_stops_at_the_ends() {
+    let rows = entries(vec![flat("a", "x", false), flat("b", "x", false)], &[]);
+    assert_eq!(landing(&rows, Some(0), Go::Step(1)), Some(1));
+    assert_eq!(landing(&rows, Some(1), Go::Step(1)), None);
+    assert_eq!(landing(&rows, Some(0), Go::Step(-1)), None);
+    assert_eq!(landing(&rows, None, Go::Step(1)), Some(0));
+    assert_eq!(landing(&rows, None, Go::Step(-1)), Some(1));
+    assert_eq!(landing(&rows, Some(0), Go::Last), Some(1));
+    assert_eq!(landing(&rows, Some(1), Go::First), Some(0));
+    assert_eq!(landing(&[], None, Go::First), None);
+}
+
+/// Three flat rows with the second one focused, as a click on it leaves the list.
+fn three_rows_at_the_second() -> (
+    crate::ui::mailbox_list::MessageList,
+    relm4::Sender<crate::ui::AppInput>,
+    relm4::Receiver<crate::ui::AppInput>,
+) {
+    let rows = snapshot(vec![
+        flat("one", "Anna", false),
+        flat("two", "Bram", false),
+        flat("three", "Cees", false),
+    ]);
+    let (list, sender, receiver) = rendered(&rows, &[]);
+    list.selection().select_item(1, true);
+    focus(&list, 1);
+    (list, sender, receiver)
+}
+
+fn a_plain_arrow_selects_and_opens_the_row_it_lands_on() {
+    let (list, sender, receiver) = three_rows_at_the_second();
+    let cursor = list.cursor();
+    assert!(cursor.go(Go::Step(1), false, &sender));
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 2 Replace", "open three"],
+        "Down tells the model what a click on the next row does"
+    );
+    assert!(cursor.go(Go::Step(-1), false, &sender));
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 1 Replace", "open two"],
+    );
+    assert!(cursor.go(Go::First, false, &sender));
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 0 Replace", "open one"],
+    );
+    assert!(
+        !cursor.go(Go::Step(-1), false, &sender),
+        "nowhere above the first"
+    );
+    assert!(reported(&sender, &receiver).is_empty());
+}
+
+fn shift_arrow_extends_from_the_anchor_and_opens_nothing() {
+    let (list, sender, receiver) = three_rows_at_the_second();
+    assert!(list.cursor().go(Go::Step(1), true, &sender));
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 2 Range"],
+        "a range is not a message to read"
+    );
+}
+
+fn an_arrow_inside_a_conversation_opens_the_message_and_selects_the_conversation() {
+    let rows = snapshot(vec![SnapshotRow::Thread {
+        row: thread(
+            "Venue",
+            vec![
+                message("newest", "Anna", "Preview", false, false),
+                message("older", "Bram", "Preview", false, false),
+            ],
+        ),
+    }]);
+    let key = match &rows.rows[0] {
+        SnapshotRow::Thread { row } => ThreadKey::of(row),
+        SnapshotRow::Flat { .. } => unreachable!(),
+    };
+    let (list, sender, receiver) = rendered(&rows, &[key]);
+    list.selection().select_item(0, true);
+    focus(&list, 0);
+    assert!(list.cursor().go(Go::Step(2), false, &sender));
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["open older"],
+        "a message listed in a conversation is opened, and selects nothing of its own"
+    );
+}
+
+/// Puts the keyboard focus on the row at `position`, as a click on it does.
+fn focus(list: &crate::ui::mailbox_list::MessageList, position: u32) {
+    list.widget()
+        .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+    super::thread_tests::spin(50);
+}
