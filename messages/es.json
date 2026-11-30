@@ -68,6 +68,7 @@
 	"mailbox_empty_change": "Cambiar la profundidad de sincronización",
 	"mailbox_more_footer": "Hay más mensajes en esta carpeta en el servidor.",
 	"mailbox_more_fetch": "Descargar mensajes más antiguos",
+	"mailbox_more_fetching": "Descargando mensajes más antiguos…",
 	"mailbox_empty_windowed_folder_body": "Los mensajes más antiguos siguen en el servidor. Descárgalos solo para esta carpeta, o amplía la profundidad de sincronización de toda la cuenta.",
 
 	"selection_count": "{count} seleccionados",

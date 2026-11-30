@@ -68,6 +68,7 @@
 	"mailbox_empty_change": "Change sync depth",
 	"mailbox_more_footer": "There are more messages in this folder on the server.",
 	"mailbox_more_fetch": "Fetch older messages",
+	"mailbox_more_fetching": "Fetching older messages…",
 	"mailbox_empty_windowed_folder_body": "Older mail is still on the server. Fetch it for this folder only, or widen the sync depth for the whole account.",
 
 	"selection_count": "{count} selected",

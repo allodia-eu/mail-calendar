@@ -82,6 +82,13 @@ extension ContentView {
                         }
                     }
             }
+            if let more = model.moreOnServer,
+                MoreOnServerNotice.footerShown(more: more, rowCount: model.rows.count, total: model.total)
+            {
+                MoreOnServerFooter(
+                    more: more, fetch: { model.fetchOlderMessages(more) },
+                    openSettings: { settingsCategory = .accounts })
+            }
         }
         // One menu for the list rather than one per row, because the toolkit then decides what it
         // is about: the selection when the row under the pointer is in it, that row alone when it

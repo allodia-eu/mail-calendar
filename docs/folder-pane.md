@@ -149,7 +149,10 @@ tested as such: `EmptyMailboxLineTests.cs` and `an_empty_folder_under_a_bounded_
 last local row (`rows` reaches `total`), never a page boundary, and the notice scrolls with the
 rows: `MailboxNotice` and the list's footer entry (Linux, `mailbox_empty.rs`); the `EmptyMailbox`
 panel and the list's `ListView.Footer`, from `MoreOnServerNotice` (Windows,
-`MoreOnServerNoticeTests.cs`).
+`MoreOnServerNoticeTests.cs`); `EmptyMailboxView` and `MoreOnServerFooter` as the list's last row,
+untagged so it is never selected, from `MoreOnServerNotice` (Apple, `MoreOnServerNoticeTests`);
+`MailboxEmpty` and the `MailboxMoreFooter` item at the end of the list (Android,
+`MailboxMoreOnServerTest`).
 
 **A folder's list is read from the folder.** The core loads the newest rows (at least 500, more
 after Show more) **filed in the folder on screen**, or in each account's Inbox for the unified

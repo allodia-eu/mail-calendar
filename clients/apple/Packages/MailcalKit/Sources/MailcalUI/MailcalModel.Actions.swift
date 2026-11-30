@@ -159,6 +159,11 @@ extension MailboxModel {
         app?.dispatch(intent: .showMore)
     }
 
+    /// Holds this one folder a step further back and refreshes it; the account's depth is unchanged.
+    func fetchOlderMessages(_ more: MoreOnServer) {
+        app?.dispatch(intent: .fetchOlderMessages(account: more.account, key: more.folder))
+    }
+
     /// Switch to the calendar agenda and sync it.
     func showCalendar() {
         destination = .calendar
