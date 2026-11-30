@@ -54,9 +54,10 @@ that same file.
 - **An Android screen with a text field pads for the keyboard itself.** The app is edge-to-edge, so
   the keyboard covers what is below the field and the page cannot scroll to the button under it.
   Put `imePadding()` on the screen's column, after any `systemBarsPadding()` and before its
-  `verticalScroll`. Inside the tab scaffold, whose padding already clears the navigation bar,
-  consume it (`consumeWindowInsets`) or the bar is subtracted twice. A floating `Dialog` is adjusted
-  by the system and a `ModalBottomSheet` pads itself; a dialog with
+  `verticalScroll`. It is the one adjustment only because `MainActivity` is `adjustResize`: a pan
+  on top subtracts the keyboard twice. Inside the tab scaffold, whose padding already clears the
+  navigation bar, consume it (`consumeWindowInsets`) or the bar is subtracted twice. A floating
+  `Dialog` is adjusted by the system and a `ModalBottomSheet` pads itself; a dialog with
   `decorFitsSystemWindows = false`, like the composer, is a screen again. Robolectric opens no
   keyboard: prove it on a device by focusing the field and scrolling to the last control.
 - **`adb reverse` survives airplane mode, so an Android emulator cannot go offline by itself.** The

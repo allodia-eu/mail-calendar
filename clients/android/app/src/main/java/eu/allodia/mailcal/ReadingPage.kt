@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,7 +32,9 @@ internal fun ReadingPage(
 ) {
     BoxWithConstraints(modifier = modifier) {
         val viewport = maxHeight
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(scroll)) {
+        // Padded for the keyboard, so the invitation's message to the organiser can be scrolled
+        // above it.
+        Column(modifier = Modifier.fillMaxSize().imePadding().verticalScroll(scroll)) {
             header()
             // At least a screen tall, so a short message leaves no strip of another colour under
             // it and the header can still be scrolled away above it.

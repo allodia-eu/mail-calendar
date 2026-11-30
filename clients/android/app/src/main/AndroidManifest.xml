@@ -40,11 +40,15 @@
              would re-run the whole account connect and flash "Connecting to your account…" on
              every rotation / dark-mode / font-scale change. `locale` is deliberately absent, so
              a language change still recreates and fully re-localizes (AppCompat per-app locale). -->
+        <!-- adjustResize: edge-to-edge, the keyboard then reaches Compose as an inset, and a
+             screen's imePadding() is the one adjustment. The default pans the window as well,
+             which subtracts the keyboard twice (docs/client-traps.md). -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
