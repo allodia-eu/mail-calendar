@@ -15,6 +15,9 @@ import SwiftUI
 /// different places, but what it says, and when it says nothing, is one decision.
 struct EmptyMailboxView: View {
     let reason: EmptyReason?
+    /// Set when the server holds more of this folder (docs/folder-pane.md, rule 36).
+    let more: MoreOnServer?
+    let onFetch: (MoreOnServer) -> Void
     let openSettings: () -> Void
 
     var body: some View {
@@ -29,12 +32,18 @@ struct EmptyMailboxView: View {
                 systemImage: "tray"
             )
         case .outsideSyncDepth(let months):
+            let fetch = MoreOnServerNotice.emptyStateFetch(more)
             ContentUnavailableView {
                 Label(L10n.mailbox_empty_windowed(count: Int(months)), systemImage: "clock.arrow.circlepath")
             } description: {
-                Text(L10n.mailbox_empty_windowed_body())
+                Text(MoreOnServerNotice.emptyBody(more))
             } actions: {
+                if let fetch {
+                    FetchOlderButton(more: fetch) { onFetch(fetch) }
+                        .buttonStyle(.borderedProminent)
+                }
                 Button(L10n.mailbox_empty_change(), action: openSettings)
+                    .accessibilityIdentifier("more-on-server.change")
             }
         }
     }
