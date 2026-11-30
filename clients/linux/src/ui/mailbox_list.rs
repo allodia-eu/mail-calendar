@@ -32,6 +32,7 @@ use super::{
     mailbox_entries::{Edit, Entry, Kind, diff, flatten},
     mailbox_row::Row,
     message_move::MoveContext,
+    selection::SelectMode,
     timestamps::MailClock,
 };
 
@@ -70,6 +71,10 @@ pub(super) struct MessageList {
     owners: Rc<RefCell<Vec<usize>>>,
     /// How many of the snapshot's rows the store holds.
     loaded: Rc<Cell<usize>>,
+    /// Where the keyboard last moved to; see [`super::mailbox_cursor::Cursor`].
+    lead: Rc<Cell<Option<usize>>>,
+    /// Set while this list changes GTK's selection itself, which is not the user's doing.
+    drawing: Rc<Cell<bool>>,
     identity: RefCell<Option<ListIdentity>>,
     rows: Rows,
     sender: relm4::Sender<AppInput>,
@@ -90,24 +95,65 @@ impl MessageList {
         // Activation is the one place a click, Enter and the test agent meet, and a double-click
         // is claimed by the row before it can activate a second time.
         view.set_single_click_activate(true);
+        let (held, owners, loaded) = (
+            Rc::<RefCell<Vec<Entry>>>::default(),
+            Rc::<RefCell<Vec<usize>>>::default(),
+            Rc::<Cell<usize>>::default(),
+        );
+        let (lead, drawing) = (
+            Rc::<Cell<Option<usize>>>::default(),
+            Rc::<Cell<bool>>::default(),
+        );
         let activated = Rc::clone(&rows);
+        let activating = (
+            Rc::clone(&held),
+            Rc::clone(&owners),
+            Rc::clone(&loaded),
+            Rc::clone(&lead),
+        );
+        let on_enter = sender.clone();
         view.connect_activate(move |_, position| {
+            // Enter on a row the keyboard focused is a click on it: it selects the row too, so
+            // what the pane shows and what Delete acts on are the same message.
+            let position = position as usize;
+            let (held, owners, loaded, lead) = &activating;
+            let selectable = held.borrow().get(position).is_some_and(|entry| {
+                matches!(entry.kind, Kind::Message { .. } | Kind::Conversation { .. })
+            });
+            let owner = owners.borrow().get(position).copied();
+            if let Some(index) = owner.filter(|owner| selectable && *owner < loaded.get()) {
+                lead.set(Some(position));
+                on_enter.emit(AppInput::SelectRow {
+                    index,
+                    mode: SelectMode::Replace,
+                });
+            }
             let row = activated
                 .borrow()
                 .values()
-                .find(|row| row.position() == Some(position as usize))
+                .find(|row| row.position() == Some(position))
                 .cloned();
             if let Some(row) = row {
                 row.activate();
+            }
+        });
+        // Whatever else moves GTK's selection (Ctrl+arrow then Space, type-ahead) is undone by
+        // drawing the model's again: the widget never holds a selection the core does not.
+        let (drawn, resync) = (Rc::clone(&drawing), sender.clone());
+        selection.connect_selection_changed(move |_, _, _| {
+            if !drawn.get() {
+                resync.emit(AppInput::RedrawSelection);
             }
         });
         Self {
             view,
             store,
             selection,
-            held: Rc::default(),
-            owners: Rc::default(),
-            loaded: Rc::default(),
+            held,
+            owners,
+            loaded,
+            lead,
+            drawing,
             identity: RefCell::new(None),
             rows,
             sender: sender.clone(),
@@ -179,6 +225,7 @@ impl MessageList {
             Rc::clone(&self.held),
             Rc::clone(&self.owners),
             Rc::clone(&self.loaded),
+            Rc::clone(&self.lead),
         )
     }
 
@@ -277,13 +324,18 @@ impl MessageList {
         } else {
             diff(&self.held.borrow(), &next)
         };
+        if edit.removed > 0 || edit.added > 0 || replace {
+            self.lead.set(None);
+        }
         if edit.removed > 0 || edit.added > 0 {
             let added: Vec<BoxedAnyObject> = next[edit.position..edit.position + edit.added]
                 .iter()
                 .map(|entry| BoxedAnyObject::new(entry.clone()))
                 .collect();
+            self.drawing.set(true);
             self.store
                 .splice(to_u32(edit.position), to_u32(edit.removed), &added);
+            self.drawing.set(false);
         }
         // A row that changed is updated where it stands: its object takes the new entry and the
         // widget bound to it, if any, draws it. Replacing the item instead would take the
@@ -336,7 +388,9 @@ impl MessageList {
         }
         if !self.selection.selection().equals(&wanted) {
             let everything = gtk::Bitset::new_range(0, to_u32(held.len()));
+            self.drawing.set(true);
             gtk::prelude::SelectionModelExt::set_selection(&self.selection, &wanted, &everything);
+            self.drawing.set(false);
         }
     }
 

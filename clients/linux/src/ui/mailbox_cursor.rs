@@ -6,7 +6,10 @@
 //! before the list sees them, and the move is told to the model like a click, after which
 //! [`super::mailbox_list::MessageList::sync_selection`] draws what the model decided.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 
@@ -35,22 +38,24 @@ pub(super) fn landing(entries: &[Entry], from: Option<usize>, go: Go) -> Option<
         Go::Last => entries.iter().rposition(rows),
         Go::Step(by) => {
             let last = isize::try_from(entries.len()).ok()? - 1;
-            let mut at = match from {
-                Some(from) => isize::try_from(from).ok()? + by,
+            let at = match from {
+                Some(from) => (isize::try_from(from).ok()? + by).clamp(0, last),
                 None if by > 0 => 0,
                 None => last,
             };
-            while (0..=last).contains(&at) {
-                let position = usize::try_from(at).ok()?;
-                if rows(&entries[position]) {
-                    return Some(position);
-                }
-                at += by.signum();
+            let mut at = at;
+            // A step past either end lands on the row at that end, never on the footer.
+            while (0..=last).contains(&at) && !rows(&entries[usize::try_from(at).ok()?]) {
+                at -= by.signum();
             }
-            None
+            let position = usize::try_from(at).ok().filter(|_| at >= 0)?;
+            (Some(position) != from && rows(&entries[position])).then_some(position)
         }
     }
 }
+
+/// How long a held key waits on a row before it opens.
+const OPEN_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// The list as the keyboard sees it.
 #[derive(Clone)]
@@ -59,7 +64,12 @@ pub(super) struct Cursor {
     selection: gtk::MultiSelection,
     held: Rc<RefCell<Vec<Entry>>>,
     owners: Rc<RefCell<Vec<usize>>>,
-    loaded: Rc<std::cell::Cell<usize>>,
+    loaded: Rc<Cell<usize>>,
+    /// Where the last key move landed. Focus follows it only once the row has a widget, so a
+    /// fast repeat reads this instead.
+    lead: Rc<Cell<Option<usize>>>,
+    /// The open a key move has promised and not yet made.
+    pending: Rc<RefCell<Option<gtk::glib::SourceId>>>,
 }
 
 impl Cursor {
@@ -68,7 +78,8 @@ impl Cursor {
         selection: gtk::MultiSelection,
         held: Rc<RefCell<Vec<Entry>>>,
         owners: Rc<RefCell<Vec<usize>>>,
-        loaded: Rc<std::cell::Cell<usize>>,
+        loaded: Rc<Cell<usize>>,
+        lead: Rc<Cell<Option<usize>>>,
     ) -> Self {
         Self {
             view,
@@ -76,23 +87,59 @@ impl Cursor {
             held,
             owners,
             loaded,
+            lead,
+            pending: Rc::default(),
         }
     }
 
-    /// The position the keyboard focus is on, else the first row GTK holds selected.
+    /// A click or Enter has chosen a row: the keyboard continues from `position`, and a move
+    /// still waiting to open its row does not.
+    pub(super) fn chose(&self, position: Option<usize>) {
+        self.lead.set(position);
+        self.cancel_open();
+    }
+
+    fn cancel_open(&self) {
+        if let Some(source) = self.pending.borrow_mut().take() {
+            source.remove();
+        }
+    }
+
+    /// The position the next move starts from.
     fn position(&self) -> Option<usize> {
-        let focused = gtk::prelude::RootExt::focus(&self.view.root()?)
-            .and_then(|widget| Row::of_item(&widget))
-            .and_then(|row| row.position());
-        focused.or_else(|| {
-            let selected = self.selection.selection();
-            (!selected.is_empty()).then(|| selected.minimum() as usize)
+        self.lead.get().or_else(|| {
+            let focused = gtk::prelude::RootExt::focus(&self.view.root()?)
+                .and_then(|widget| Row::of_item(&widget))
+                .and_then(|row| row.position());
+            focused.or_else(|| {
+                let selected = self.selection.selection();
+                (!selected.is_empty()).then(|| selected.minimum() as usize)
+            })
         })
     }
 
+    /// How many rows a page is: what the view shows, less one so the row it ends on stays in view.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "pixels are whole here, and a list's height is far inside `i64`"
+    )]
+    pub(super) fn page(&self) -> isize {
+        let rows = i64::try_from(self.held.borrow().len().max(1)).unwrap_or(1);
+        let Some(adjustment) = self.view.vadjustment() else {
+            return 1;
+        };
+        let (page, upper) = (
+            adjustment.page_size().round() as i64,
+            adjustment.upper().round() as i64,
+        );
+        let row_height = (upper / rows).max(1);
+        isize::try_from(page / row_height - 1).unwrap_or(1).max(1)
+    }
+
     /// Moves to where `go` leads, telling the model as a click would: the one row (a plain move)
-    /// or the range from the anchor (with Shift). A plain move opens what it lands on, as the
-    /// click's activation does. Returns whether there was somewhere to go.
+    /// or the range from the anchor (with Shift). A plain move opens what it lands on once the
+    /// key has rested for a moment, as the click's activation does at once: a held key walks the
+    /// list without opening every message it passes. Returns whether there was somewhere to go.
     pub(super) fn go(&self, go: Go, extend: bool, sender: &relm4::Sender<AppInput>) -> bool {
         let (target, entry) = {
             let held = self.held.borrow();
@@ -101,6 +148,8 @@ impl Cursor {
             };
             (target, held[target].clone())
         };
+        self.lead.set(Some(target));
+        self.cancel_open();
         self.view.scroll_to(
             u32::try_from(target).unwrap_or(u32::MAX),
             gtk::ListScrollFlags::FOCUS,
@@ -120,7 +169,12 @@ impl Cursor {
             }
         }
         if !extend && let Some(open) = entry.open_input() {
-            sender.emit(open);
+            let (sender, pending) = (sender.clone(), Rc::clone(&self.pending));
+            let source = gtk::glib::timeout_add_local_once(OPEN_AFTER, move || {
+                pending.borrow_mut().take();
+                sender.emit(open);
+            });
+            self.pending.replace(Some(source));
         }
         true
     }

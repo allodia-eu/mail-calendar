@@ -11,6 +11,7 @@ use super::{
     AppInput, AppModel,
     mailbox_cursor::Go,
     mailbox_list::{MessageList, owner_of},
+    mailbox_row::Row,
     selection::SelectMode,
 };
 
@@ -34,6 +35,7 @@ pub(super) fn selection_gesture(list: &MessageList, sender: &relm4::Sender<AppIn
     let input = sender.clone();
     let view = list.widget().clone();
     let (owners, loaded) = (list.owners().clone(), list.loaded().clone());
+    let cursor = list.cursor();
     click.connect_pressed(move |gesture, _, x, y| {
         let Some(picked) = view.pick(x, y, gtk::PickFlags::DEFAULT) else {
             return;
@@ -53,12 +55,20 @@ pub(super) fn selection_gesture(list: &MessageList, sender: &relm4::Sender<AppIn
         } else {
             SelectMode::Replace
         };
+        // The keyboard goes on from the row clicked, and a move still waiting to open its row
+        // does not, whatever the click was.
+        cursor.chose(row_position(&picked));
         input.emit(AppInput::SelectRow { index, mode });
         if mode != SelectMode::Replace {
             gesture.set_state(gtk::EventSequenceState::Claimed);
         }
     });
     list.widget().add_controller(click);
+}
+
+/// The position of the row under `widget`.
+fn row_position(widget: &gtk::Widget) -> Option<usize> {
+    Row::containing(widget)?.position()
 }
 
 /// Whether `picked`, the widget a press landed on inside `list`, is a button.
@@ -94,6 +104,8 @@ pub(super) fn selection_keys(messages: &MessageList, sender: &relm4::Sender<AppI
             gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => Some(Go::Step(1)),
             gtk::gdk::Key::Home | gtk::gdk::Key::KP_Home => Some(Go::First),
             gtk::gdk::Key::End | gtk::gdk::Key::KP_End => Some(Go::Last),
+            gtk::gdk::Key::Page_Up | gtk::gdk::Key::KP_Page_Up => Some(Go::Step(-cursor.page())),
+            gtk::gdk::Key::Page_Down | gtk::gdk::Key::KP_Page_Down => Some(Go::Step(cursor.page())),
             _ => None,
         };
         let held = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;

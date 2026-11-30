@@ -110,8 +110,12 @@ selection itself is the client's, and rule 1 says why.
    selection of its own, rule 1): Up, Down, Home and End select the row they land on exactly as a
    click on it does, and open it; Shift extends the range from the anchor and opens nothing, as a
    Shift-click does. A highlight that moved without the selection would show one message while
-   Delete acted on another. A message listed inside an open conversation is opened without
-   selecting anything of its own (rule 2).
+   Delete acted on another. Page Up and Page Down move by a viewport the same way, and Enter
+   selects the row it opens. A held key selects each row it reaches and opens the message only
+   once it rests, so a held arrow does not load every message it passes. A message listed inside
+   an open conversation is opened without selecting anything of its own (rule 2), so Shift with
+   an arrow over such rows moves the focus and extends nothing. Any other way the toolkit moves
+   its highlight is drawn back to the selection the core holds.
 
    A click on a row hands the list focus, so these keys reach the selection the click made. A
    SwiftUI list on the Mac selects a clicked row without taking focus, so the Apple client moves

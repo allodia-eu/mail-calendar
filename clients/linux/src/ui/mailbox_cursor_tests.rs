@@ -23,6 +23,10 @@ pub(super) fn run() {
     a_plain_arrow_selects_and_opens_the_row_it_lands_on();
     shift_arrow_extends_from_the_anchor_and_opens_nothing();
     an_arrow_inside_a_conversation_opens_the_message_and_selects_the_conversation();
+    quick_moves_open_only_the_row_they_come_to_rest_on();
+    a_page_key_moves_the_selection_by_a_viewport();
+    enter_on_a_focused_row_selects_it_as_a_click_does();
+    a_selection_gtk_moves_by_itself_is_drawn_back();
 }
 
 fn entries(
@@ -66,6 +70,8 @@ fn three_rows_at_the_second() -> (
     let (list, sender, receiver) = rendered(&rows, &[]);
     list.selection().select_item(1, true);
     focus(&list, 1);
+    // What the setup itself reported.
+    reported(&sender, &receiver);
     (list, sender, receiver)
 }
 
@@ -73,17 +79,20 @@ fn a_plain_arrow_selects_and_opens_the_row_it_lands_on() {
     let (list, sender, receiver) = three_rows_at_the_second();
     let cursor = list.cursor();
     assert!(cursor.go(Go::Step(1), false, &sender));
+    super::thread_tests::spin(300);
     assert_eq!(
         reported(&sender, &receiver),
         ["select 2 Replace", "open three"],
         "Down tells the model what a click on the next row does"
     );
     assert!(cursor.go(Go::Step(-1), false, &sender));
+    super::thread_tests::spin(300);
     assert_eq!(
         reported(&sender, &receiver),
         ["select 1 Replace", "open two"],
     );
     assert!(cursor.go(Go::First, false, &sender));
+    super::thread_tests::spin(300);
     assert_eq!(
         reported(&sender, &receiver),
         ["select 0 Replace", "open one"],
@@ -125,7 +134,9 @@ fn an_arrow_inside_a_conversation_opens_the_message_and_selects_the_conversation
     let (list, sender, receiver) = rendered(&rows, &[key]);
     list.selection().select_item(0, true);
     focus(&list, 0);
+    reported(&sender, &receiver);
     assert!(list.cursor().go(Go::Step(2), false, &sender));
+    super::thread_tests::spin(300);
     assert_eq!(
         reported(&sender, &receiver),
         ["open older"],
@@ -138,4 +149,63 @@ fn focus(list: &crate::ui::mailbox_list::MessageList, position: u32) {
     list.widget()
         .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
     super::thread_tests::spin(50);
+}
+
+/// A key held down walks the list a row at a time: each row is selected as it is reached, and
+/// the message of the one it rests on is opened, once.
+fn quick_moves_open_only_the_row_they_come_to_rest_on() {
+    let rows = snapshot(vec![
+        flat("one", "Anna", false),
+        flat("two", "Bram", false),
+        flat("three", "Cees", false),
+        flat("four", "Dirk", false),
+    ]);
+    let (list, sender, receiver) = rendered(&rows, &[]);
+    focus(&list, 0);
+    reported(&sender, &receiver);
+    let cursor = list.cursor();
+    for _ in 0..3 {
+        assert!(cursor.go(Go::Step(1), false, &sender));
+    }
+    super::thread_tests::spin(400);
+    assert_eq!(
+        reported(&sender, &receiver),
+        [
+            "select 1 Replace",
+            "select 2 Replace",
+            "select 3 Replace",
+            "open four"
+        ],
+        "the lead moves with each press, and only the last row opens"
+    );
+}
+
+fn a_page_key_moves_the_selection_by_a_viewport() {
+    let (list, sender, receiver) = three_rows_at_the_second();
+    let cursor = list.cursor();
+    assert!(cursor.page() >= 1);
+    assert!(cursor.go(Go::Step(cursor.page()), false, &sender));
+    super::thread_tests::spin(300);
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 2 Replace", "open three"],
+        "a page past the end lands on the last row"
+    );
+    assert!(cursor.go(Go::Step(-cursor.page()), true, &sender));
+    assert_eq!(reported(&sender, &receiver), ["select 0 Range"]);
+}
+
+fn enter_on_a_focused_row_selects_it_as_a_click_does() {
+    let (list, sender, receiver) = three_rows_at_the_second();
+    list.widget().emit_by_name::<()>("activate", &[&2_u32]);
+    assert_eq!(
+        reported(&sender, &receiver),
+        ["select 2 Replace", "open three"]
+    );
+}
+
+fn a_selection_gtk_moves_by_itself_is_drawn_back() {
+    let (list, sender, receiver) = three_rows_at_the_second();
+    list.selection().select_item(2, true);
+    assert_eq!(reported(&sender, &receiver), ["RedrawSelection"]);
 }
