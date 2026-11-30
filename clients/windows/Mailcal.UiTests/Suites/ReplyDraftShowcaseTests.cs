@@ -160,6 +160,8 @@ public sealed class ReplyDraftShowcaseTests(OfferAiShowcaseApp showcase)
         Assert.True(app.Agent.Wait(Filter.Named(title), TimeSpan.FromSeconds(10)) is not null, "Draft over the person's own words asks first");
         app.Agent.Invoke(Pressable(app, Filter.Named(Catalog.English("action_cancel"), "Button"), "the question offers no Cancel"));
         Assert.True(app.Agent.WaitGone(Filter.Named(title), TimeSpan.FromSeconds(5)), "Cancel closes the question");
+        app.WaitPopupsGone();
+        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(400), floor: TimeSpan.FromMilliseconds(600));
         Assert.True(app.Agent.Find(new Filter { Id = "ComposerDraftSummary" }) is null && app.Agent.Find(new Filter { Id = "ComposerDrafting" }) is null,
             "and drafts nothing");
 
