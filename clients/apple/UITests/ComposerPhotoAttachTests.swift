@@ -37,9 +37,15 @@ final class ComposerPhotoAttachTests: XCTestCase {
         // library holds it as.
         try app.wait(.textLike("1 file"), "no file was attached")
         let names = try app.query(Filter().role("AXStaticText")).map(\.label)
-        XCTAssertTrue(
-            names.contains { $0.lowercased().hasSuffix(".jpeg") || $0.lowercased().hasSuffix(".jpg") },
-            "the attached photograph is not named as a JPEG: \(names)"
-        )
+        let jpeg = names.first { $0.lowercased().hasSuffix(".jpeg") || $0.lowercased().hasSuffix(".jpg") }
+        XCTAssertNotNil(jpeg, "the attached photograph is not named as a JPEG: \(names)")
+
+        // The tile's icon-only remove button is announced with the file it removes.
+        if let jpeg {
+            XCTAssertTrue(
+                try app.exists(.button("Remove \(jpeg)")),
+                "the tile's remove button does not name \(jpeg)"
+            )
+        }
     }
 }

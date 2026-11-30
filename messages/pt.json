@@ -131,6 +131,7 @@
 	"action_attach_from_files": "Ficheiros",
 	"compose_files_summary": "{count} ficheiros · {size}",
 	"compose_files_summary_one": "{count} ficheiro · {size}",
+	"composer_remove_attachment": "Remover {name}",
 	"action_copy_link": "Copiar ligação",
 	"action_paste": "Colar",
 	"action_remove": "Remover",

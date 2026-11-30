@@ -42,6 +42,12 @@ struct ComposerFileVerbs {
     let remove: (String, String) -> ComposerFiles
 }
 
+/// What a tile's icon-only remove button is announced as: it names the file, so the third of
+/// three identical buttons is not read as the first.
+func composerRemoveAttachmentLabel(fileName: String) -> String {
+    L10n.composer_remove_attachment(name: fileName)
+}
+
 /// The narrowest a tile is drawn before the grid puts fewer in a row: room for the square, a
 /// name's start and end, its size and Remove on one line.
 private let tileMinimumWidth: CGFloat = 220
@@ -91,7 +97,7 @@ extension RichComposeView {
             }
             Spacer(minLength: 0)
             ControlButton(
-                title: L10n.action_remove(),
+                title: composerRemoveAttachmentLabel(fileName: tile.fileName),
                 systemImage: "xmark.circle",
                 control: tile.remove
             ) {
