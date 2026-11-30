@@ -3,6 +3,7 @@
 // is written from. Which account that is, is the core's; nothing here decides it.
 
 using Allodia.Mailcal.Services;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -18,12 +19,12 @@ public sealed partial class SettingsView
     private ComboBox? _sendAccountBox;
     private string? _sendAccountDrawn;
 
-    private StackPanel SendAccountControl()
+    private SettingsCard SendAccountControl()
     {
         _sendAccount = new StackPanel();
         _sendAccountDrawn = null;
         RefreshSendAccount();
-        return _sendAccount;
+        return Card("\uE724", L10n.SettingsSendAccountHeading(), L10n.SettingsSendAccountDescription(), _sendAccount);
     }
 
     private void RefreshSendAccount()

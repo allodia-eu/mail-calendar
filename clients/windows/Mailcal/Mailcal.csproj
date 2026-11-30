@@ -129,6 +129,9 @@
          single biggest thing docs/calendar.md §7 forbids. Measured on Android against the same diary:
          the composable grid dropped 20.7% of in-motion frames, the canvas 7.4%. -->
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <!-- Windows Community Toolkit: SettingsCard and SettingsExpander, the rows Settings is drawn with,
+         so its pages look like Windows' own. MIT-licensed. -->
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
     <!-- The WinUI analyzer: x:Bind without a Mode, nested bindings without a fallback, UWP APIs with
          a Windows App SDK successor, a WebView2 never initialised. Every x:Bind states its Mode, so
          one that should follow a change cannot default to OneTime unnoticed. -->

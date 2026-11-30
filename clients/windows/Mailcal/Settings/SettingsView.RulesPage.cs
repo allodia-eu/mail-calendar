@@ -23,14 +23,14 @@ public sealed partial class SettingsView
             body.Children.Add(RulesNote(L10n.RulesNoAccounts(), "RulesNoAccounts"));
             return;
         }
-        body.Children.Add(ControlComponents.ComboBox(
+        body.Children.Add(LabelledCard("\uE910", ControlComponents.ComboBox(
             L10n.RulesAccount(),
             page.Accounts.Select(words.Account).ToArray(),
             Array.FindIndex(page.Accounts, account => account.AccountId == page.Selected),
             page.Picker,
             "RulesAccount",
             at => _model.ChangeRules(new RulesIntent.SelectAccount(page.Accounts[at].AccountId)),
-            _rulesHold));
+            _rulesHold)));
         if (page.Outcome is { Transient: false } outcome)
         {
             body.Children.Add(RulesOutcomeLines(outcome, words, "RulesOutcome"));
@@ -47,7 +47,7 @@ public sealed partial class SettingsView
                 body.Children.Add(RulesNote(L10n.RulesNotOffered(), "RulesNotOffered"));
                 break;
             case RulesListState.Failed failed:
-                body.Children.Add(Group(L10n.RulesReadFailed(), words.Failure(failed.Failure), RulesFailedControls(page)));
+                body.Children.Add(Group("\uE7BA", L10n.RulesReadFailed(), words.Failure(failed.Failure), RulesFailedControls(page)));
                 break;
             case RulesListState.Listed:
                 RulesList(body, page, words);
@@ -98,9 +98,7 @@ public sealed partial class SettingsView
         var refresh = ControlComponents.Button(
             L10n.RulesRefresh(), page.Refresh, "RulesRefresh", () => _model.ChangeRules(new RulesIntent.Refresh()),
             quiet: _rulesHold);
-        refresh.HorizontalAlignment = HorizontalAlignment.Right;
-        body.Children.Add(refresh);
-        var list = new StackPanel { Spacing = 0 };
+        var list = new StackPanel { Spacing = CardSpacing };
         AutomationProperties.SetAutomationId(list, "RulesList");
         if (page.Rules.Length == 0)
         {
@@ -108,33 +106,24 @@ public sealed partial class SettingsView
         }
         for (var at = 0; at < page.Rules.Length; at++)
         {
-            list.Children.Add(RuleRowView(page.Rules[at], at, words));
+            list.Children.Add(Choice(RuleRowView(page.Rules[at], at, words)));
         }
-        body.Children.Add(new Border
-        {
-            Child = list,
-            BorderBrush = _brushes.Of(ThemePalette.ControlStroke),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12, 4, 12, 4),
-        });
+        body.Children.Add(list);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (page.Add is { } add)
         {
-            body.Children.Add(ControlComponents.Button(
+            actions.Children.Add(ControlComponents.Button(
                 L10n.RulesNew(), add, "RulesNew", () => _model.ChangeRules(new RulesIntent.New()), quiet: _rulesHold));
         }
+        actions.Children.Add(refresh);
+        body.Children.Add(actions);
     }
 
     /// <summary>One rule: its title with "Off" beside it, what it does, what the server says of it,
     /// its controls, and the question Delete asks.</summary>
     private StackPanel RuleRowView(RuleRow rule, int at, RulesWords words)
     {
-        var row = new StackPanel { Spacing = 4, Padding = new Thickness(0, 8, 0, 8) };
-        if (at > 0)
-        {
-            row.BorderBrush = _brushes.Of(ThemePalette.ControlStroke);
-            row.BorderThickness = new Thickness(0, 1, 0, 0);
-        }
+        var row = new StackPanel { Spacing = 4 };
         AutomationProperties.SetAutomationId(row, $"RuleRow_{at}");
         var id = $"Rule_{rule.Key}";
         var title = words.Title(rule.Name, rule.Summary);
@@ -212,9 +201,9 @@ public sealed partial class SettingsView
                     glyph, name, state, RuleControlId(rule.Key, which), () => _model.ChangeRules(intent), _rulesHold));
             }
         }
-        Add(rule.Edit, "", L10n.RulesEdit(), "Edit", new RulesIntent.Edit(rule.Id));
-        Add(rule.MoveUp, "", L10n.RulesMoveUp(), "Up", new RulesIntent.MoveUp(rule.Id));
-        Add(rule.MoveDown, "", L10n.RulesMoveDown(), "Down", new RulesIntent.MoveDown(rule.Id));
+        Add(rule.Edit, "\uE70F", L10n.RulesEdit(), "Edit", new RulesIntent.Edit(rule.Id));
+        Add(rule.MoveUp, "\uE74A", L10n.RulesMoveUp(), "Up", new RulesIntent.MoveUp(rule.Id));
+        Add(rule.MoveDown, "\uE74B", L10n.RulesMoveDown(), "Down", new RulesIntent.MoveDown(rule.Id));
         var controls = new Grid();
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -222,7 +211,7 @@ public sealed partial class SettingsView
         if (rule.Delete is { } delete)
         {
             // Asked first, beneath the row.
-            var button = ControlComponents.IconButton("", L10n.RulesDelete(), delete, RuleControlId(rule.Key, "Delete"), () =>
+            var button = ControlComponents.IconButton("\uE74D", L10n.RulesDelete(), delete, RuleControlId(rule.Key, "Delete"), () =>
             {
                 _rulesDeleting = rule.Key;
                 confirm.Show();
@@ -265,7 +254,7 @@ public sealed partial class SettingsView
     private StackPanel RulesWarning(string text, string automationId)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var glyph = new FontIcon { Glyph = "", FontSize = 14, Foreground = _brushes.Of(ThemePalette.Critical) };
+        var glyph = new FontIcon { Glyph = "\uE7BA", FontSize = 14, Foreground = _brushes.Of(ThemePalette.Critical) };
         AutomationProperties.SetAccessibilityView(glyph, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         line.Children.Add(glyph);
         var said = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = _brushes.Of(ThemePalette.Critical) };

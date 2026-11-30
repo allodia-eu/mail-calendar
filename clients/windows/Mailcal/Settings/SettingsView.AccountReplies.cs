@@ -24,6 +24,7 @@ public sealed partial class SettingsView
             picker.Control,
             "AccountReplyFallback",
             at => _model.ChangeAccount(new AccountPageIntent.SetReplyFallback(id, ReplyFallbackChoices[at])));
-        return Group(L10n.SettingsReplyFallbackHeading(), L10n.SettingsReplyFallbackDescription(), box);
+        return Section(
+            L10n.SettingsReplyFallbackHeading(), L10n.SettingsReplyFallbackDescription(), [LabelledRow(box)]);
     }
 }

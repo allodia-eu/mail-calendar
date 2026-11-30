@@ -38,6 +38,23 @@ public sealed class SettingsWindowTests(ShowcaseApp showcase)
     });
 
     [OfflineFact]
+    public void AnAccountRowIsOneButtonTheKeyboardReachesNamesAndOpens() => Case(nameof(AnAccountRowIsOneButtonTheKeyboardReachesNamesAndOpens), (app, settings) =>
+    {
+        var row = settings.AccountRows()[0];
+        var dialog = settings.Settings();
+        app.Agent.Focus(row);
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        // Away from the row and back with the Tab key, so the row is a stop of its own.
+        Input.Chord(Input.Tab, Input.Shift);
+        Input.Press(Input.Tab);
+        var focused = app.Agent.Focused() ?? throw new InvalidOperationException("nothing has the keyboard focus");
+        Assert.Equal(row.Name, focused.Name);
+        Assert.Equal("Button", focused.Type);
+        Input.Press(Input.Enter);
+        Assert.True(OnAccountPage(app, dialog, wait: true), "Enter on the focused row opens the account's page");
+    });
+
+    [OfflineFact]
     public void CtrlCommaOpensSettingsAndAnotherOpenKeepsTheOneWindow() => Case(nameof(CtrlCommaOpensSettingsAndAnotherOpenKeepsTheOneWindow), (app, settings) =>
     {
         app.CloseSettings();

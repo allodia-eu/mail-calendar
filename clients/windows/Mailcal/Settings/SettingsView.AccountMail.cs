@@ -84,13 +84,13 @@ public sealed partial class SettingsView
     /// says them.</summary>
     private UIElement MailGroup(AccountEntry entry, AccountMailSettings mail)
     {
-        var panel = new StackPanel { Spacing = 8 };
+        var panel = new List<UIElement>();
         var id = entry.Id;
-        panel.Children.Add(Count(
+        panel.Add(Count(
             L10n.SettingsSyncDepthHeading(), L10n.SettingsSyncDepthDescription(), mail.Depth,
             months => months == 0 ? L10n.SyncDepthAll() : L10n.SyncDepthMonths(months), "AccountSyncDepth",
             months => new AccountPageIntent.SetSyncDepth(id, months)));
-        panel.Children.Add(Count(
+        panel.Add(Count(
             L10n.SettingsMessageSizeHeading(), L10n.SettingsMessageSizeDescription(), mail.Size,
             mb => mb == 0 ? L10n.MessageSizeUnlimited() : L10n.MessageSizeMegabytes(mb), "AccountMessageSize",
             mb => new AccountPageIntent.SetMessageSizeLimit(id, mb)));
@@ -98,15 +98,15 @@ public sealed partial class SettingsView
         // How mail arrives: as it comes (IMAP IDLE, where the server offers it) or on a timer.
         if (mail.Push is { } push)
         {
-            panel.Children.Add(ControlComponents.ComboBox(
+            panel.Add(LabelledRow(ControlComponents.ComboBox(
                 L10n.SettingsSyncStrategyLabel(),
                 [L10n.SettingsSyncStrategyPush(), L10n.SettingsSyncStrategyPoll()],
                 push.On ? 0 : 1, push.Control, "AccountSyncStrategy",
-                at => _model.ChangeAccount(new AccountPageIntent.SetPush(id, at == 0))));
+                at => _model.ChangeAccount(new AccountPageIntent.SetPush(id, at == 0)))));
         }
         else
         {
-            panel.Children.Add(new TextBlock
+            panel.Add(new TextBlock
             {
                 Text = L10n.SettingsSyncIdleUnsupported(),
                 TextWrapping = TextWrapping.Wrap,
@@ -114,16 +114,18 @@ public sealed partial class SettingsView
         }
         if (mail.Interval is { } interval)
         {
-            panel.Children.Add(Count(
+            panel.Add(Count(
                 L10n.SettingsSyncIntervalLabel(), null, interval,
                 minutes => L10n.SettingsSyncIntervalMinutes(minutes), "AccountPollInterval",
                 minutes => new AccountPageIntent.SetPollInterval(id, minutes)));
         }
+        var group = new StackPanel { Spacing = SectionSpacing, Tag = SectionTag };
+        group.Children.Add(Section(L10n.NavMail(), L10n.SettingsSyncDescription(), panel));
         if (mail.Push?.On == true)
         {
-            panel.Children.Add(WatchedFolders(id, mail));
+            group.Children.Add(WatchedFolders(id, mail));
         }
-        return Group(L10n.NavMail(), L10n.SettingsSyncDescription(), panel);
+        return group;
     }
 
     /// <summary>A combo box over <paramref name="choice"/>'s counts, worded by
@@ -132,27 +134,16 @@ public sealed partial class SettingsView
         string header, string? note, AccountCountChoice choice, Func<ushort, string> label,
         string automationId, Func<ushort, AccountPageIntent> intent)
     {
-        var panel = new StackPanel { Spacing = 4 };
-        var box = ControlComponents.ComboBox(
-            header, choice.Options.Select(label).ToList(), (int)choice.Selected, choice.Control, automationId,
-            at => _model.ChangeAccount(intent(choice.Options[at])));
-        panel.Children.Add(box);
-        if (note is not null)
-        {
-            panel.Children.Add(Description(note));
-        }
-        return panel;
+        return LabelledRow(
+            ControlComponents.ComboBox(
+                header, choice.Options.Select(label).ToList(), (int)choice.Selected, choice.Control, automationId,
+                at => _model.ChangeAccount(intent(choice.Options[at]))),
+            note);
     }
 
     private UIElement WatchedFolders(string id, AccountMailSettings mail)
     {
-        var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(new TextBlock { Text = L10n.SettingsSyncFoldersHeading() });
-        panel.Children.Add(new TextBlock
-        {
-            Text = L10n.SettingsSyncFoldersNote(mail.WatchLimit),
-            TextWrapping = TextWrapping.Wrap,
-        });
+        var panel = new List<UIElement>();
         foreach (var folder in mail.Folders)
         {
             // The same word the folder pane uses (docs/folder-pane.md rule 13).
@@ -161,8 +152,8 @@ public sealed partial class SettingsView
                 FolderLabel.For(folder.Role, folder.Name), null, folder.On, folder.Control,
                 $"AccountWatchedFolder_{key}",
                 on => _model.ChangeAccount(new AccountPageIntent.SetWatchedFolder(id, key, on)));
-            panel.Children.Add(toggle.Element);
+            panel.Add(RowCard(toggle));
         }
-        return panel;
+        return Section(L10n.SettingsSyncFoldersHeading(), L10n.SettingsSyncFoldersNote(mail.WatchLimit), panel);
     }
 }

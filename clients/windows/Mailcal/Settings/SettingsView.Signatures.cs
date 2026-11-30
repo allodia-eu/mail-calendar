@@ -39,12 +39,12 @@ public sealed partial class SettingsView
         // Counts only, never a name or a body (docs/logging.md). An empty panel over a populated
         // core looks exactly like a core with nothing in it, and this line tells the two apart.
         Log.Info($"settings: signatures panel, {page.Signatures.Length} in the library, {page.Accounts.Length} account(s), connected={_model.HasCore}");
-        var panel = new StackPanel { Spacing = 20 };
-        panel.Children.Add(Group(
+        var panel = PagePanel();
+        panel.Children.Add(Section(
             L10n.SettingsSignaturesLibraryHeading(),
             L10n.SettingsSignaturesLibraryDescription(),
             SignatureLibrary(page)));
-        panel.Children.Add(Group(
+        panel.Children.Add(Section(
             L10n.SettingsSignaturesDefaultsHeading(),
             L10n.SettingsSignaturesDefaultsDescription(),
             AccountSignatureDefaults(page)));
@@ -68,21 +68,16 @@ public sealed partial class SettingsView
     }
 
     // Every signature the user has written, each editable and deletable, then New signature.
-    private UIElement SignatureLibrary(SignaturesPage page)
+    private List<UIElement> SignatureLibrary(SignaturesPage page)
     {
-        var panel = new StackPanel { Spacing = 4 };
+        var panel = new List<UIElement>();
         if (page.Signatures.Length == 0)
         {
-            panel.Children.Add(new TextBlock
-            {
-                Text = L10n.SettingsSignaturesEmpty(),
-                TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.7,
-            });
+            panel.Add(Description(L10n.SettingsSignaturesEmpty()));
         }
         for (var at = 0; at < page.Signatures.Length; at++)
         {
-            panel.Children.Add(SignatureRowControl(page.Signatures[at], at));
+            panel.Add(SignatureRowControl(page.Signatures[at], at));
         }
 
         var add = ControlComponents.Button(L10n.SettingsSignaturesAdd(), page.Add, "SignatureAdd", () =>
@@ -91,8 +86,8 @@ public sealed partial class SettingsView
             OpenSignatureEditor(new EditingSignature(
                 SignatureEditorSession.New(now), L10n.SettingsSignaturesDefaultName(), string.Empty, IsNew: true));
         });
-        add.Margin = new Thickness(0, 8, 0, 0);
-        panel.Children.Add(add);
+        add.Margin = new Thickness(0, 4, 0, 0);
+        panel.Add(add);
         return panel;
     }
 
@@ -101,18 +96,6 @@ public sealed partial class SettingsView
     // recoverable while one that deletes is not.
     private UIElement SignatureRowControl(SignatureEntry signature, int at)
     {
-        var row = new Grid { ColumnSpacing = 8, MinHeight = 32 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var name = new TextBlock
-        {
-            Text = signature.Name,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        Grid.SetColumn(name, 0);
         var edit = ControlComponents.Button(L10n.SettingsSignaturesEdit(), signature.Edit, $"SignatureEdit_{at}", () =>
         {
             var now = _model.SignaturesPage();
@@ -122,7 +105,6 @@ public sealed partial class SettingsView
                 _model.SignatureHtml(signature.Id) ?? string.Empty,
                 IsNew: false));
         });
-        Grid.SetColumn(edit, 1);
 
         // Deleting it clears it from every account that uses it, which the question says; the core
         // does that teardown, so no client can forget it.
@@ -147,10 +129,10 @@ public sealed partial class SettingsView
             _deletingSignature = signature.Id;
             confirm.Show();
         });
-        Grid.SetColumn(delete, 2);
-        row.Children.Add(name);
-        row.Children.Add(edit);
-        row.Children.Add(delete);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(edit);
+        buttons.Children.Add(delete);
+        var row = Card("\uEE56", signature.Name, null, buttons);
 
         // Still asked when the page is drawn again.
         if (_deletingSignature == signature.Id)
@@ -162,38 +144,34 @@ public sealed partial class SettingsView
 
     // For each account used for mail, which signature a new message opens with and which a reply or
     // forward does, independently, each with "None".
-    private UIElement AccountSignatureDefaults(SignaturesPage page)
+    private List<UIElement> AccountSignatureDefaults(SignaturesPage page)
     {
         if (page.Accounts.Length == 0)
         {
-            return new TextBlock
-            {
-                Text = L10n.SettingsAccountsEmpty(),
-                TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.7,
-            };
+            return [Description(L10n.SettingsAccountsEmpty())];
         }
-        var panel = new StackPanel { Spacing = 16 };
+        var panel = new List<UIElement>();
         for (var at = 0; at < page.Accounts.Length; at++)
         {
             var account = page.Accounts[at];
-            var card = new StackPanel { Spacing = 4 };
-            // With one account the address is still shown: the setting is per account, and a user
-            // who later adds a second must not have to relearn that.
-            card.Children.Add(Heading(account.Email));
-            card.Children.Add(SignatureSlotPicker(
+            var slots = new List<UIElement>();
+            slots.Add(SignatureSlotPicker(
                 L10n.SettingsSignaturesNewMessageLabel(),
                 page.Signatures,
                 account.NewMessage,
                 $"SignatureSlotNew_{at}",
                 id => new SignatureIntent.Assign(account.AccountId, SignatureSlotKind.NewMessage, id)));
-            card.Children.Add(SignatureSlotPicker(
+            slots.Add(SignatureSlotPicker(
                 L10n.SettingsSignaturesReplyForwardLabel(),
                 page.Signatures,
                 account.ReplyForward,
                 $"SignatureSlotReply_{at}",
                 id => new SignatureIntent.Assign(account.AccountId, SignatureSlotKind.ReplyForward, id)));
-            panel.Children.Add(card);
+            // With one account the address is still shown: the setting is per account, and a user
+            // who later adds a second must not have to relearn that.
+            var card = Expander("\uE910", account.Email, null, slots.Select(slot => (UIElement)LabelledCard(null, slot)));
+            card.IsExpanded = true;
+            panel.Add(card);
         }
         return panel;
     }

@@ -105,7 +105,7 @@ public sealed partial class SettingsView
             : servers.SignInRefused
                 ? L10n.SigninExpiredPrompt(AccountNameText.Of(entry))
                 : L10n.SettingsAccountServersDescription();
-        return Group(L10n.SettingsAccountServersHeading(), description, stack);
+        return Group("\uE968", L10n.SettingsAccountServersHeading(), description, stack);
     }
 
     private static TextBox Field(StackPanel stack, string header, string text)

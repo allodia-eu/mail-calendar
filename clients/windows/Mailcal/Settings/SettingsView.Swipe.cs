@@ -5,8 +5,10 @@
 // is no client-side state to keep in step here: the picker reads the core and writes back to it.
 
 using System.Linq;
+using CommunityToolkit.WinUI.Controls;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.mailcal_bindings;
 
@@ -25,22 +27,23 @@ public sealed partial class SettingsView
 
     private UIElement SwipeActionControls()
     {
-        var panel = new StackPanel { Spacing = 12 };
-        if (_model.SwipeActions is not { } settings)
+        var items = new List<UIElement>();
+        if (_model.SwipeActions is { } settings)
         {
-            // No core yet, nothing to configure.
-            return panel;
+            items.Add(SwipePicker(L10n.SettingsSwipeLeft(), SwipeDirection.Left, settings.Left));
+            items.Add(SwipePicker(L10n.SettingsSwipeRight(), SwipeDirection.Right, settings.Right));
         }
-        panel.Children.Add(SwipePicker(L10n.SettingsSwipeLeft(), SwipeDirection.Left, settings.Left));
-        panel.Children.Add(SwipePicker(L10n.SettingsSwipeRight(), SwipeDirection.Right, settings.Right));
-        return panel;
+        var expander = Expander("\uE7C9", L10n.SettingsSwipeHeading(), L10n.SettingsSwipeDescription(), items);
+        expander.IsExpanded = true;
+        return expander;
     }
 
     // One direction's picker. The icon beside each entry is the same symbol the swipe button shows,
     // so the setting and the gesture read as the one feature.
     private UIElement SwipePicker(string header, SwipeDirection direction, SwipeActionKind selected)
     {
-        var box = new ComboBox { MinWidth = 260, Header = header };
+        var box = new ComboBox { MinWidth = 260 };
+        AutomationProperties.SetName(box, header);
         foreach (var action in SwipeActionKinds)
         {
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -64,6 +67,6 @@ public sealed partial class SettingsView
             }
             _model.SetSwipeAction(direction, action);
         };
-        return box;
+        return new SettingsCard { Header = header, Content = box };
     }
 }

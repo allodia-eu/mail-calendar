@@ -89,7 +89,9 @@ public sealed class ComposerSchemeTests(ComposerSchemeApp showcase) : IClassFixt
     /// lies over the composer when it is sampled.</summary>
     private static void Pick(App app, bool dark)
     {
-        var dialog = new SetupFlow(app).OpenCategory("general");
+        var flow = new SetupFlow(app);
+        var dialog = flow.OpenCategory("general");
+        flow.ExpandCard(dialog, "settings_appearance_heading");
         var key = dark ? "settings_appearance_dark" : "settings_appearance_light";
         app.Agent.Select(app.Agent.Find(new Filter { Type = "RadioButton", Name = Catalog.English(key), Under = dialog })
             ?? throw new InvalidOperationException($"Settings → General offers no '{Catalog.English(key)}'"));

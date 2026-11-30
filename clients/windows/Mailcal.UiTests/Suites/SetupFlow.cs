@@ -110,6 +110,17 @@ internal sealed class SetupFlow(App app)
         return dialog;
     }
 
+    /// <summary>Opens the expander card of the Settings page under <paramref name="dialog"/> whose
+    /// header is the catalog message <paramref name="headingKey"/>, so the choices inside it are in
+    /// the tree; a card already open stays open.</summary>
+    internal void ExpandCard(Element dialog, string headingKey)
+    {
+        var card = Agent.Find(new Filter { Type = "Button", Name = Catalog.English(headingKey), Under = dialog })
+            ?? throw new InvalidOperationException($"Settings has no card headed '{Catalog.English(headingKey)}'");
+        Agent.Expand(card);
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
+    }
+
     /// <summary>
     /// The account rows of Settings → Accounts, drawn afresh, by leaving the category and coming
     /// back, so what they show is the core's answer and not a value the client kept; and selecting

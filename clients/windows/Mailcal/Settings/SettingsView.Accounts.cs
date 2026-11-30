@@ -13,6 +13,7 @@
 using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.Views;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -72,6 +73,7 @@ public sealed partial class SettingsView
         {
             SetHeader("accounts", new Crumb(entry.Address, "AccountPageTitle"));
             panel.Children.Add(_accountNoticeBar);
+            panel.Spacing = CardSpacing;
             BuildAccountPage(panel, entry, page);
             return panel;
         }
@@ -95,40 +97,18 @@ public sealed partial class SettingsView
             panel.Children.Add(Description(L10n.SettingsAccountsEmpty()));
             return panel;
         }
-        var list = new StackPanel { Spacing = 4 };
-        foreach (var account in snapshot.Accounts)
-        {
-            list.Children.Add(AccountRow(account));
-        }
-        panel.Children.Add(list);
+        panel.Children.Add(Section(null, [.. snapshot.Accounts.Select(AccountRow)]));
         return panel;
     }
 
     /// <summary>One account in the list: its address, then its kind, uses and links, and an arrow
     /// to its page.</summary>
-    private Button AccountRow(AccountEntry entry)
+    private NavigationCard AccountRow(AccountEntry entry)
     {
-        var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(Heading(entry.Address));
-        text.Children.Add(Description(AccountSummary(entry)));
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(text);
-        var arrow = new FontIcon { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(arrow, 1);
-        row.Children.Add(arrow);
-        var button = new Button
-        {
-            Content = row,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(12, 8, 12, 8),
-        };
-        AutomationProperties.SetName(button, entry.Address);
-        AutomationProperties.SetHelpText(button, AccountSummary(entry));
-        button.Click += (_, _) => OpenAccountPage(entry.Id);
-        return button;
+        var card = LinkCard("\uE910", entry.Address, AccountSummary(entry), () => OpenAccountPage(entry.Id));
+        AutomationProperties.SetName(card, entry.Address);
+        AutomationProperties.SetHelpText(card, AccountSummary(entry));
+        return card;
     }
 
     /// <summary>The list row's second line: the kind, what the account is used for, what it is
@@ -168,46 +148,46 @@ public sealed partial class SettingsView
         // anybody else's business (docs/settings.md).
         if (page.Sharing is { } sharing)
         {
-            panel.Children.Add(SharingGroup(entry.Id, sharing));
+            panel.Children.Add(AsCard(SharingGroup(entry.Id, sharing)));
         }
         if (page.SenderName is { } name)
         {
-            panel.Children.Add(SenderNameGroup(entry, name));
+            panel.Children.Add(AsCard(SenderNameGroup(entry, name)));
         }
-        panel.Children.Add(UsesGroup(entry, page));
+        panel.Children.Add(AsCard(UsesGroup(entry, page)));
         if (page.Links.Length > 0)
         {
-            panel.Children.Add(LinksGroup(entry, page.Links));
+            panel.Children.Add(AsCard(LinksGroup(entry, page.Links)));
         }
         if (page.LinkedFrom.Length > 0)
         {
-            panel.Children.Add(LinkedFromGroup(entry, page.LinkedFrom));
+            panel.Children.Add(AsCard(LinkedFromGroup(entry, page.LinkedFrom)));
         }
         if (page.ReplyFallback is { } replies)
         {
-            panel.Children.Add(ReplyFallbackGroup(entry, replies));
+            panel.Children.Add(AsCard(ReplyFallbackGroup(entry, replies)));
         }
         if (page.Shared is { } shared)
         {
-            panel.Children.Add(SharedGroup(entry, shared));
+            panel.Children.Add(AsCard(SharedGroup(entry, shared)));
         }
         if (page.SignIn is { } signIn)
         {
-            panel.Children.Add(AccountSignInGroup(entry, signIn));
+            panel.Children.Add(AsCard(AccountSignInGroup(entry, signIn)));
         }
         if (entry.MailSync is { } technology)
         {
-            panel.Children.Add(SyncTechnologyGroup(technology));
+            panel.Children.Add(AsCard(SyncTechnologyGroup(technology)));
         }
         if (page.Servers is { } servers)
         {
-            panel.Children.Add(ServersGroup(entry, servers));
+            panel.Children.Add(AsCard(ServersGroup(entry, servers)));
         }
         if (page.Mail is { } mail)
         {
-            panel.Children.Add(MailGroup(entry, mail));
+            panel.Children.Add(AsCard(MailGroup(entry, mail)));
         }
-        panel.Children.Add(RemoveGroup(entry, page.Remove));
+        panel.Children.Add(AsCard(RemoveGroup(entry, page.Remove)));
     }
 
     /// <summary>The open account's page as the core decided it; null for the list, and once the

@@ -18,22 +18,22 @@ public sealed partial class SettingsView
     /// <summary>The section, as the page's record has it.</summary>
     private UIElement SharedGroup(AccountEntry entry, AccountSharedStores shared)
     {
-        var stack = new StackPanel { Spacing = 8 };
+        var rows = new List<UIElement>();
         foreach (var store in shared.Stores)
         {
-            stack.Children.Add(SharedRow(entry.Id, store));
+            rows.Add(SharedRow(entry.Id, store));
         }
         if (shared.Address is { } address)
         {
-            stack.Children.Add(SharedAddress(entry.Id, address));
+            rows.Add(Choice(SharedAddress(entry.Id, address)));
         }
         if (shared.Note is { } note)
         {
             var line = Description(SharedNoteText(note));
             AutomationProperties.SetAutomationId(line, "SharedMailboxesNote");
-            stack.Children.Add(line);
+            rows.Add(line);
         }
-        var group = Group(L10n.SettingsAccountSharedHeading(), L10n.SettingsAccountSharedDescription(), stack);
+        var group = Section(L10n.SettingsAccountSharedHeading(), L10n.SettingsAccountSharedDescription(), rows);
         AutomationProperties.SetAutomationId(group, "SharedMailboxes");
         return group;
     }
@@ -69,7 +69,7 @@ public sealed partial class SettingsView
     /// <summary>One store's switch, named by its address, with what it holds and the server's
     /// label, or the line saying it is no longer shared, beneath it. Switching off deletes what the
     /// device holds of the store, so it is asked first; cancelling puts the switch back.</summary>
-    private StackPanel SharedRow(string accountId, AccountSharedStore store)
+    private UIElement SharedRow(string accountId, AccountSharedStore store)
     {
         void Set(bool on) => _model.ChangeAccount(new AccountPageIntent.SetSharedStore(accountId, store.Handle, on));
         var asking = $"shared:{accountId}:{store.Handle}";
@@ -125,9 +125,7 @@ public sealed partial class SettingsView
         {
             _confirmOpen = null;
         }
-        var row = new StackPanel { Spacing = 2 };
-        row.Children.Add(toggle.Element);
-        return row;
+        return RowCard(toggle);
     }
 
     /// <summary>A field for the address of a store shared with the account, for a server that

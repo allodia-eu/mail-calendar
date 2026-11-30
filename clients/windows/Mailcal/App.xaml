@@ -2,12 +2,19 @@
 <Application
     x:Class="Allodia.Mailcal.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Allodia.Mailcal.Controls">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.SettingsControls/Themes/Generic.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- NavigationCard is a SettingsCard: its template and visual states are the toolkit's.
+                 Naming the type here is also what registers it with XAML, which a style cannot be
+                 applied to an instance of without. -->
+            <Style TargetType="controls:NavigationCard" BasedOn="{StaticResource DefaultSettingsCardStyle}" />
 
             <!-- The caption every window of this app draws for itself (Services/WindowCaption.cs).
                  Here rather than in either of the two files that write one, MainWindow.xaml and

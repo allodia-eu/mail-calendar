@@ -47,7 +47,9 @@ public sealed partial class MailClockTests(ShowcaseApp showcase)
 
     private static void PickClock(App app, string key)
     {
-        var dialog = new SetupFlow(app).OpenCategory("general");
+        var flow = new SetupFlow(app);
+        var dialog = flow.OpenCategory("general");
+        flow.ExpandCard(dialog, "settings_time_format_heading");
         var choice = app.Agent.Find(new Filter { Type = "RadioButton", Name = Catalog.English(key), Under = dialog })
             ?? throw new InvalidOperationException($"Settings → General offers no '{Catalog.English(key)}'");
         app.Agent.Select(choice);

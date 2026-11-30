@@ -59,7 +59,10 @@ public sealed class AppearanceTests(AppearanceApp showcase) : IClassFixture<Appe
     /// <summary>Settings → General's three appearance choices, by their catalog labels.</summary>
     private static Dictionary<string, Element> Choices(App app)
     {
-        var dialog = new SetupFlow(app).OpenCategory("general");
+        var flow = new SetupFlow(app);
+        var dialog = flow.OpenCategory("general");
+        // The three choices sit in the Appearance card's expander, closed until it is opened.
+        flow.ExpandCard(dialog, "settings_appearance_heading");
         return new[] { "settings_appearance_system", "settings_appearance_light", "settings_appearance_dark" }.ToDictionary(key => key, key =>
             app.Agent.Find(new Filter { Type = "RadioButton", Name = Catalog.English(key), Under = dialog })
             ?? throw new InvalidOperationException($"Settings → General offers no '{Catalog.English(key)}': all three are the contract (docs/settings.md)"));

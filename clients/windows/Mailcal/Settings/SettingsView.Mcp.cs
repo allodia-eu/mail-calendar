@@ -36,7 +36,7 @@ public sealed partial class SettingsView
     // A new, empty host for the panel, forgetting the controls of the one before.
     private StackPanel AssistantsHost()
     {
-        _assistants = new StackPanel { Spacing = 20 };
+        _assistants = new StackPanel { Spacing = CardSpacing };
         ForgetMcpControls();
         return _assistants;
     }
@@ -74,9 +74,8 @@ public sealed partial class SettingsView
         host.Visibility = Visibility.Visible;
         if (_mcpToggle is null)
         {
-            host.Children.Add(Group(
-                L10n.SettingsMcpHeading(), L10n.SettingsMcpDescription(), McpMasterControls()));
-            _mcpGrants = new StackPanel { Spacing = 20 };
+            host.Children.Add(Section(null, McpMasterControls()));
+            _mcpGrants = new StackPanel { Spacing = CardSpacing };
             host.Children.Add(_mcpGrants);
         }
         var grants = AdvancedPageRules.GrantsFingerprint(panel);
@@ -87,16 +86,13 @@ public sealed partial class SettingsView
             _mcpGrantsDrawn = grants;
             if (panel.Enabled)
             {
-                below.Children.Add(Group(
-                    L10n.SettingsMcpAccountsHeading(),
-                    L10n.SettingsMcpAccountsDescription(),
-                    McpAccountControls(panel)));
-                below.Children.Add(Group(
+                below.Children.Add(Section(
+                    L10n.SettingsMcpAccountsHeading(), L10n.SettingsMcpAccountsDescription(), McpAccountControls(panel)));
+                below.Children.Add(Section(
                     L10n.SettingsMcpSendHeading(), L10n.SettingsMcpSendNote(), McpSendControls()));
-                below.Children.Add(Group(
-                    L10n.SettingsMcpConfigHeading(),
-                    L10n.SettingsMcpConfigDescription(),
-                    McpConfigControls(panel.Snippet)));
+                below.Children.Add(Section(
+                    null,
+                    Group("\uE943", L10n.SettingsMcpConfigHeading(), L10n.SettingsMcpConfigDescription(), McpConfigControls(panel.Snippet))));
             }
         }
         Quietly(() => FollowMcp(panel));
@@ -161,10 +157,9 @@ public sealed partial class SettingsView
         L10n.SettingsMcpStatusAnotherInstance(),
         L10n.SettingsMcpStatusUnavailable());
 
-    // On/off, and what the server is doing.
+    // On/off, and what the server is doing under the card's description.
     private UIElement McpMasterControls()
     {
-        var stack = new StackPanel { Spacing = 8 };
         var toggle = new ToggleSwitch();
         AutomationProperties.SetAutomationId(toggle, "McpEnabledToggle");
         AutomationProperties.SetName(toggle, L10n.SettingsMcpToggle());
@@ -175,23 +170,25 @@ public sealed partial class SettingsView
                 _model.SetAssistantAccess(new McpIntent.SetEnabled(toggle.IsOn));
             }
         };
-        stack.Children.Add(new TextBlock { Text = L10n.SettingsMcpToggle(), TextWrapping = TextWrapping.Wrap });
-        stack.Children.Add(toggle);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(status, "McpStatus");
-        stack.Children.Add(status);
         _mcpToggle = toggle;
         _mcpStatus = status;
-        return stack;
+        var card = Card("\uE71B", L10n.SettingsMcpHeading(), null, toggle);
+        var description = new StackPanel();
+        description.Children.Add(Description(L10n.SettingsMcpDescription()));
+        description.Children.Add(status);
+        card.Description = description;
+        return card;
     }
 
     // One box per account used for mail, none ticked to begin with.
-    private UIElement McpAccountControls(McpPanel panel)
+    private List<UIElement> McpAccountControls(McpPanel panel)
     {
-        var stack = new StackPanel { Spacing = 4 };
+        var stack = new List<UIElement>();
         foreach (var account in panel.Accounts)
         {
-            var check = new CheckBox { Content = account.Email };
+            var check = new CheckBox();
             AutomationProperties.SetName(check, account.Email);
             var id = account.AccountId;
             void Changed()
@@ -204,23 +201,22 @@ public sealed partial class SettingsView
             check.Checked += (_, _) => Changed();
             check.Unchecked += (_, _) => Changed();
             _mcpAccounts[id] = check;
-            stack.Children.Add(check);
+            stack.Add(RowCard(account.Email, null, check));
         }
         if (panel.Accounts.Length == 0)
         {
-            stack.Children.Add(Description(L10n.SettingsAccountsEmpty()));
+            stack.Add(Description(L10n.SettingsAccountsEmpty()));
         }
         var nothing = Description(L10n.SettingsMcpAccountsEmpty());
         AutomationProperties.SetAutomationId(nothing, "McpAccountsEmpty");
         _mcpNothingExposed = nothing;
-        stack.Children.Add(nothing);
+        stack.Add(nothing);
         return stack;
     }
 
     // Direct send, and the guard that makes it defensible.
-    private UIElement McpSendControls()
+    private List<UIElement> McpSendControls()
     {
-        var stack = new StackPanel { Spacing = 8 };
         var direct = new ToggleSwitch();
         AutomationProperties.SetAutomationId(direct, "McpDirectSendToggle");
         AutomationProperties.SetName(direct, L10n.SettingsMcpSendToggle());
@@ -231,7 +227,8 @@ public sealed partial class SettingsView
                 _model.SetAssistantAccess(new McpIntent.SetDirectSend(direct.IsOn));
             }
         };
-        var known = new CheckBox { Content = L10n.SettingsMcpKnownRecipientToggle() };
+        var known = new CheckBox();
+        AutomationProperties.SetName(known, L10n.SettingsMcpKnownRecipientToggle());
         AutomationProperties.SetAutomationId(known, "McpKnownRecipientToggle");
         void KnownChanged()
         {
@@ -245,11 +242,11 @@ public sealed partial class SettingsView
         _mcpDirectSend = direct;
         _mcpKnownRecipient = known;
 
-        stack.Children.Add(new TextBlock { Text = L10n.SettingsMcpSendToggle(), TextWrapping = TextWrapping.Wrap });
-        stack.Children.Add(direct);
-        stack.Children.Add(known);
-        stack.Children.Add(Description(L10n.SettingsMcpKnownRecipientNote()));
-        return stack;
+        return
+        [
+            RowCard(L10n.SettingsMcpSendToggle(), null, direct),
+            RowCard(L10n.SettingsMcpKnownRecipientToggle(), L10n.SettingsMcpKnownRecipientNote(), known),
+        ];
     }
 
     // The core's snippet to paste into the assistant, and a Copy button with transient feedback.

@@ -53,8 +53,7 @@ public sealed partial class SettingsView
         var parts = new AiEndpointParts(form);
         parts.Address.Header = L10n.AiEndpointAddress();
         parts.Address.PlaceholderText = L10n.AiEndpointAddressHint();
-        parts.Key.Header = L10n.AiEndpointKey();
-        parts.Model.Header = L10n.AiEndpointModel();
+        // The key and the model are short: their labels are their cards' titles.
         parts.Where.Header = L10n.AiEndpointWhere();
         foreach (var label in new[] { L10n.AiEndpointWhereEuNative(), L10n.AiEndpointWhereEuHosted(), L10n.AiEndpointWhereNonEu() })
         {
@@ -75,19 +74,18 @@ public sealed partial class SettingsView
         }
         parts.Said.Closed += (_, _) => _aiEndpointSaid = null;
 
-        parts.Root.Children.Add(parts.Address);
-        parts.Root.Children.Add(parts.AddressGap);
-        parts.Root.Children.Add(parts.Key);
-        parts.Root.Children.Add(parts.KeyNote);
-        parts.Root.Children.Add(parts.Model);
-        parts.Root.Children.Add(parts.ModelGap);
-        parts.Root.Children.Add(parts.Where);
-        parts.Root.Children.Add(parts.WhereGap);
-        parts.Root.Children.Add(parts.Said);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(parts.SaveSlot);
         buttons.Children.Add(parts.RemoveSlot);
-        parts.Root.Children.Add(buttons);
+        var rows = new List<UIElement>
+        {
+            Choice(new StackPanel { Children = { parts.Address, parts.AddressGap } }),
+            RowCard(L10n.AiEndpointKey(), null, parts.Key, parts.KeyNote),
+            RowCard(L10n.AiEndpointModel(), null, parts.Model, parts.ModelGap),
+            Choice(new StackPanel { Children = { parts.Where, parts.WhereGap } }),
+            parts.Said,
+            buttons,
+        };
 
         DrawAiEndpointFields(parts, form);
         parts.Address.TextChanged += (_, _) => DrawAiEndpointTyped(parts);
@@ -96,7 +94,7 @@ public sealed partial class SettingsView
         parts.Where.SelectionChanged += (_, _) => DrawAiEndpointTyped(parts);
         _aiEndpoint = parts;
         RefreshAiEndpoint(parts, form);
-        return Group(L10n.AiEndpointTitle(), L10n.AiEndpointIntro(), parts.Root);
+        return Section(L10n.AiEndpointTitle(), L10n.AiEndpointIntro(), rows);
     }
 
     // The form moved (Surface.AiEndpoint or Surface.Settings). One that appeared or went draws the

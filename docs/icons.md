@@ -256,6 +256,33 @@ The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent
 | Diagnostics | `stethoscope` | `ic_troubleshoot` | `E9D9` Diagnostic | `mailcal-stethoscope-symbolic` (`stethoscope`) |
 | About | `info.circle` | `ic_info` | `E946` Info | `help-about-symbolic` |
 
+### Cards in Settings
+
+A Settings page is drawn on Windows as cards, each with an icon at the left. The other platforms draw their own rows and carry no icon for these.
+
+| Meaning | Apple | Android | Windows | Linux |
+|---|---|---|---|---|
+| Language | — | — | `F2B7` LocaleLanguage | — |
+| Appearance | — | — | `E790` Color | — |
+| Time zone | — | — | `E774` Globe | — |
+| 12 or 24-hour clock | — | — | `E823` Clock | — |
+| Default mail app | — | — | `E715` Mail | — |
+| First day of the week | — | — | `E787` Calendar | — |
+| Default visible hours | — | — | `E71E` Zoom | — |
+| Default calendar | — | — | `E8BF` CalendarDay | — |
+| New-mail notifications | — | — | `EA8F` Ringer | — |
+| Conversation grouping, and what an account is used for | — | — | `E8FD` BulletedList | — |
+| Swipe actions | — | — | `E7C9` TouchPointer | — |
+| Quote style, and an account's reply setting | — | — | `E8BD` Message | — |
+| An account linked to another, and AI assistant access | — | — | `E71B` Link | — |
+| A server: own AI endpoint, an account's servers | — | — | `E968` NetworkTower | — |
+| Usage statistics | — | — | `E9D2` Analytics | — |
+| Reset the database | — | — | `E777` UpdateRestore | — |
+| Check for updates | — | — | `E895` Sync | — |
+| Support | — | — | `E897` Help | — |
+| Open-source licences | — | — | `E8F1` Library | — |
+| Debug logging, and the assistant's config snippet | — | — | `E943` Code | — |
+
 ### Inside Settings and setup
 
 | Meaning | Apple | Android | Windows | Linux |

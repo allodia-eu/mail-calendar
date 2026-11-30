@@ -49,6 +49,7 @@ public sealed partial class SettingsView
             controls.Children.Add(Description(L10n.SettingsAccountSwitchDescription()));
         }
         return Group(
+            "\uE72E",
             L10n.SettingsAccountSigninHeading(),
             AccountUseText.SignInLine(section.Line, AccountNameText.Of(entry)),
             controls);

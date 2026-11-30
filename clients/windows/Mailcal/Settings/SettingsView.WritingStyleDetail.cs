@@ -61,7 +61,7 @@ public sealed partial class SettingsView
         nameGroup.Children.Add(parts.Said);
         panel.Children.Add(nameGroup);
 
-        panel.Children.Add(Group(L10n.WritingStyleNotes(), L10n.WritingStyleNotesHint(), parts.NotesSlot));
+        panel.Children.Add(Group("\uE70F", L10n.WritingStyleNotes(), L10n.WritingStyleNotesHint(), parts.NotesSlot));
 
         foreach (var language in detail.Languages)
         {

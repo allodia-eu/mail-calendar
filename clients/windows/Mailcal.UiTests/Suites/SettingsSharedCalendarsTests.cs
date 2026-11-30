@@ -58,11 +58,16 @@ public sealed class SettingsSharedCalendarsTests(HarnessApp harness)
 
     /// <summary>The calendars of a shared store Settings → Calendar offers a new event to: a
     /// shared calendar is an account of its own, under an id derived from alice's.</summary>
-    private static List<Element> SharedDefaults(App app, SetupFlow setup) =>
-        app.Agent.FindAll(new Filter { Type = "RadioButton", Under = setup.OpenCategory("calendar") })
+    private static List<Element> SharedDefaults(App app, SetupFlow setup)
+    {
+        var dialog = setup.OpenCategory("calendar");
+        // The choices sit in the Default calendar card's expander, closed until it is opened.
+        setup.ExpandCard(dialog, "settings_default_calendar_heading");
+        return app.Agent.FindAll(new Filter { Type = "RadioButton", Under = dialog })
             .Where(radio => radio.Id.StartsWith("DefaultCalendar_", StringComparison.Ordinal)
                 && radio.Id.Contains("#shared:", StringComparison.Ordinal))
             .ToList();
+    }
 
     /// <summary>Leaves <paramref name="store"/> switched off, through the page, if it is on.</summary>
     private static void SwitchOff(App app, SetupFlow setup, string store)
