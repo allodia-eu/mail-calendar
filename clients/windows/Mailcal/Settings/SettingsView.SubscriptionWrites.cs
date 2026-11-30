@@ -1,7 +1,7 @@
 // The three things somebody may do to the subscription Allodia bills directly, as the core offers
 // them, and the two that are asked first.
 //
-// Both confirmations are drawn inline (ConfirmPanel), in the page.
+// Both confirmations are dialogs over the Settings window (ConfirmDialog).
 
 using System;
 using Allodia.Mailcal.Controls;
@@ -51,7 +51,8 @@ public sealed partial class SettingsView
                 // ⚠️ **No price here, deliberately.** A price change never reaches somebody who
                 // already subscribed, so today's list price is not what this subscriber will be
                 // charged. The amount comes back from the switch itself and is said afterwards.
-                new ConfirmPanel(
+                new ConfirmDialog(
+                    _questions,
                     L10n.SettingsSubscriptionSwitchTitle(),
                     L10n.SettingsSubscriptionSwitchBody(day),
                     L10n.ActionUpdate(),
@@ -72,7 +73,8 @@ public sealed partial class SettingsView
                 L10n.SettingsSubscriptionCancel(),
                 cancel,
                 "SubscriptionCancel",
-                new ConfirmPanel(
+                new ConfirmDialog(
+                    _questions,
                     L10n.SettingsSubscriptionCancelTitle(),
                     L10n.SettingsSubscriptionCancelBody(day),
                     L10n.SettingsSubscriptionCancel(),
@@ -84,15 +86,14 @@ public sealed partial class SettingsView
         }
     }
 
-    // A button that opens its question, and the question beneath it, still open after a redraw
-    // while the core offers the write. Its go-ahead is held as the button is.
+    // A button that opens its question, still open after a redraw while the core offers the write. Its go-ahead is held as the button is.
     private void Asking(
         StackPanel panel,
         PendingSubscriptionWrite which,
         string label,
         ControlState control,
         string automationId,
-        ConfirmPanel confirm)
+        ConfirmDialog confirm)
     {
         panel.Children.Add(ControlComponents.Button(label, control, automationId, () =>
         {
@@ -104,7 +105,6 @@ public sealed partial class SettingsView
         {
             confirm.Show();
         }
-        panel.Children.Add(confirm.Element);
     }
 
     // What a question's answer does: closes it, and on yes sends the write.

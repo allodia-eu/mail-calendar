@@ -43,7 +43,8 @@ public sealed partial class SettingsView
         // holds anything; cancelling puts the switch back.
         var asking = $"use:{entry.Id}:{capability}";
         ControlToggle? toggle = null;
-        var confirm = new ConfirmPanel(
+        var confirm = new ConfirmDialog(
+            _questions,
             L10n.AccountUseOffTitle(UseName(capability)),
             L10n.AccountUseOffMessage(),
             L10n.ActionSwitchOff(),
@@ -85,6 +86,7 @@ public sealed partial class SettingsView
             });
         // Still asked while the use is still on to be switched off; Switch off waits while another
         // change runs.
+        confirm.Enabled = use.Control.Enabled;
         if (_confirmOpen == asking && use.On && use.ConfirmsOff)
         {
             toggle.HoldOff();
@@ -94,7 +96,6 @@ public sealed partial class SettingsView
         {
             _confirmOpen = null;
         }
-        confirm.Enabled = use.Control.Enabled;
         row.Children.Add(toggle.Element);
         // Both open something and start nothing, so they are only held while a change runs.
         var held = use.Control with { Running = false };
@@ -106,7 +107,6 @@ public sealed partial class SettingsView
         {
             row.Children.Add(review);
         }
-        row.Children.Add(confirm.Element);
         return row;
     }
 

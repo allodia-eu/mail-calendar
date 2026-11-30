@@ -160,7 +160,7 @@ on Android,
 [`ControlComponents.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/ControlComponents.swift)
 on macOS, iOS and iPadOS, and
 [`ControlComponents.cs`](../clients/windows/Mailcal/Controls/ControlComponents.cs) on Windows, whose
-confirmation inside Settings is drawn in place on the page.
+confirmation is a dialog over the Settings window, its action held as the control it asks about is.
 A text field sends what was typed on Return and when it loses focus, once for each edit, and a
 redraw waits on it only while it holds text it has not sent; a form whose fields a button sends
 together holds a redraw while it differs from what it was drawn with, wherever the caret is; a redraw also waits while a picker's

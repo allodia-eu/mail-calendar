@@ -92,7 +92,7 @@ public sealed partial class MainWindow : Window
         // the dialog open, says it on its own list.
         Model.RemovalFailed += message =>
         {
-            if (!DialogHelper.IsShowing)
+            if (!DialogHelper.IsShowing(Content.XamlRoot))
             {
                 _ = DialogHelper.TellAsync(Content.XamlRoot, message);
             }

@@ -85,7 +85,7 @@ public sealed class WritingStyleHarnessTests(WritingStyleHarnessApp harness) : I
                 continue;
             }
             Press(app, dialog, "WritingStyleForget");
-            Press(app, dialog, "WritingStyleForgetConfirm");
+            app.Answer("WritingStyleForget", action: true);
             App.Eventually(() => Find(app, WritingStyleShowcaseTests.Page(app), "WritingStyleDetailPath") is null, TimeSpan.FromSeconds(10));
         }
     }
@@ -162,9 +162,9 @@ public sealed class WritingStyleHarnessTests(WritingStyleHarnessApp harness) : I
                 "the page comes back free once the rename is written");
 
             Press(app, dialog, "WritingStyleForget");
-            var question = Wait(app, dialog, "WritingStyleForgetMessage", "Forget does not ask first");
+            var question = app.QuestionMessage("WritingStyleForget");
             Assert.Contains(Harness.Alice, question.Name, StringComparison.Ordinal);
-            Press(app, dialog, "WritingStyleForgetConfirm");
+            app.Answer("WritingStyleForget", action: true);
             Assert.True(App.Eventually(() => Find(app, WritingStyleShowcaseTests.Page(app), "WritingStyleEmpty") is not null, TimeSpan.FromSeconds(15)),
                 "the forgotten style leaves an empty library");
         }, app =>

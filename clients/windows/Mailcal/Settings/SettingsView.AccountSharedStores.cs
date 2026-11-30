@@ -74,7 +74,8 @@ public sealed partial class SettingsView
         void Set(bool on) => _model.ChangeAccount(new AccountPageIntent.SetSharedStore(accountId, store.Handle, on));
         var asking = $"shared:{accountId}:{store.Handle}";
         ControlToggle? toggle = null;
-        var confirm = new ConfirmPanel(
+        var confirm = new ConfirmDialog(
+            _questions,
             L10n.SettingsAccountSharedOffTitle(store.Title),
             L10n.SettingsAccountSharedOffMessage(),
             L10n.ActionSwitchOff(),
@@ -114,6 +115,7 @@ public sealed partial class SettingsView
                     confirm.Show();
                 }
             });
+        confirm.Enabled = store.Control.Enabled;
         if (_confirmOpen == asking && store.On)
         {
             toggle.HoldOff();
@@ -123,10 +125,8 @@ public sealed partial class SettingsView
         {
             _confirmOpen = null;
         }
-        confirm.Enabled = store.Control.Enabled;
         var row = new StackPanel { Spacing = 2 };
         row.Children.Add(toggle.Element);
-        row.Children.Add(confirm.Element);
         return row;
     }
 

@@ -61,6 +61,22 @@ public sealed class SettingsWindowTests(ShowcaseApp showcase)
     });
 
     [OfflineFact]
+    public void AQuestionInSettingsIsADialogOverTheSettingsWindowAndEscapeClosesOnlyIt() => Case(nameof(AQuestionInSettingsIsADialogOverTheSettingsWindowAndEscapeClosesOnlyIt), (app, settings) =>
+    {
+        var content = OpenAccountPage(app, settings);
+        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "AccountRemove", Under = content })
+            ?? throw new InvalidOperationException("the account page offers no Remove"));
+        app.Question("AccountRemove");
+        Assert.Null(app.Agent.Find(new Filter { Type = "Window", Window = app.Mailbox.Hwnd, Has = Filter.ById("AccountRemoveMessage") }));
+        Assert.True(IsWindowEnabled((nint)app.Mailbox.Hwnd), "the mailbox is not disabled while Settings asks");
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Press(Input.Escape);
+        Assert.True(app.QuestionGone("AccountRemove"), "Escape closes the question");
+        Assert.NotNull(app.SettingsWindow());
+        Assert.True(OnAccountPage(app, content), "and leaves the page it asked about");
+    });
+
+    [OfflineFact]
     public void EscapeAltLeftAndBackStepOutOfAnAccountPage() => Case(nameof(EscapeAltLeftAndBackStepOutOfAnAccountPage), (app, settings) =>
     {
         var content = OpenAccountPage(app, settings);

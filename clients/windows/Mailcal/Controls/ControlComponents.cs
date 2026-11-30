@@ -1,10 +1,7 @@
 // The controls a page draws from the core's ControlState (docs/waiting.md): a switch, a button, a
-// text box, a combo box, a single choice, a row that opens another page and a confirmation. Each is held while it
+// text box, a combo box, a single choice and a row that opens another page. Each is held while it
 // cannot be used and shows a ring beside it while work it started runs, so every page waits the
-// same way.
-//
-// The confirmation is inline, beneath what it asks about: Settings is a ContentDialog, and a nested
-// one is not allowed.
+// same way. The confirmation is ConfirmDialog, in ControlComponentsAsk.cs.
 
 using System;
 using System.Collections.Generic;
@@ -430,51 +427,4 @@ internal sealed class ControlToggle
         _restoring = false;
         _toggle.IsEnabled = _control.Enabled;
     }
-}
-
-/// <summary>Asks before a change that deletes something or moves a charge: <paramref name="action"/>
-/// does it, <paramref name="dismiss"/> (Cancel unless given) does not. Collapsed until
-/// <see cref="Show"/>; either answer collapses it again.</summary>
-internal sealed class ConfirmPanel
-{
-    private readonly Button _confirm;
-
-    internal ConfirmPanel(
-        string title, string message, string action, string automationId, Action<bool> answer, string? dismiss = null)
-    {
-        Element = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        Element.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetAutomationId(text, automationId + "Message");
-        Element.Children.Add(text);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var cancel = new Button { Content = dismiss ?? L10n.ActionCancel() };
-        AutomationProperties.SetAutomationId(cancel, automationId + "Cancel");
-        _confirm = new Button { Content = action };
-        AutomationProperties.SetAutomationId(_confirm, automationId + "Confirm");
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(_confirm);
-        Element.Children.Add(buttons);
-        cancel.Click += (_, _) =>
-        {
-            Element.Visibility = Visibility.Collapsed;
-            answer(false);
-        };
-        _confirm.Click += (_, _) =>
-        {
-            Element.Visibility = Visibility.Collapsed;
-            answer(true);
-        };
-    }
-
-    internal StackPanel Element { get; }
-
-    /// <summary>Whether the action can be pressed: held while another change runs, as the control
-    /// it asks about is. Cancel always can.</summary>
-    internal bool Enabled
-    {
-        set => _confirm.IsEnabled = value;
-    }
-
-    internal void Show() => Element.Visibility = Visibility.Visible;
 }
