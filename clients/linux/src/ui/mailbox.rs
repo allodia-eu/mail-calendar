@@ -119,6 +119,10 @@ mod rebind_tests;
 pub(super) mod tests;
 
 #[cfg(test)]
+#[path = "mailbox_render_key_tests.rs"]
+mod render_key_tests;
+
+#[cfg(test)]
 #[path = "mailbox_test_tree.rs"]
 pub(crate) mod test_tree;
 
