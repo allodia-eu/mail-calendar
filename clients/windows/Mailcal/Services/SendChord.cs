@@ -1,6 +1,7 @@
 // Which key chord sends from the composer (docs/sending.md rule 7). Plain BCL, so Mailcal.Tests
-// holds it; Views/SendKeys.cs reads the keyboard into it, and the editor posts the same chord out
-// of its WebView2, which never hands a key to the XAML tree.
+// pins it. `Read` states the rule; two places apply it and must agree with it: the composer's XAML
+// `KeyboardAccelerator` (Ctrl+Enter) for the native fields, and `EditorScript` in the editor's
+// WebView2, which never hands a key to the XAML tree and so posts the chord out itself.
 
 namespace Allodia.Mailcal.Services;
 
