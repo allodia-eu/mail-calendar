@@ -18,7 +18,7 @@ use super::{
     folder_pane_rows::{account_row, folder_row, unified_group_row, unified_inbox_row},
     mailbox,
     notice_rules::AccountMark,
-    outbox,
+    outbox, switch_trace,
 };
 
 /// A navigation target represented by one pane row. Carried by the row's own handler rather than
@@ -330,6 +330,7 @@ impl AppModel {
                 key: key.clone(),
             }),
         }
+        switch_trace::dispatched();
     }
 
     fn select_account(&self, account: &str) {

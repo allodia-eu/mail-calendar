@@ -97,7 +97,7 @@ mod query;
 mod quote_settings;
 mod reader;
 mod reading;
-mod reading_trace;
+pub mod reading_trace;
 mod recipients;
 mod reference;
 mod reset;

@@ -70,6 +70,7 @@ impl<P: Provider> App<P> {
         query: Option<&str>,
         generation: u64,
     ) {
+        crate::reading_trace::switch_rebuild_started();
         let start = Instant::now();
         let account_rows = self.account_rows().await;
         let rows_read = start.elapsed();
@@ -126,6 +127,7 @@ impl<P: Provider> App<P> {
             );
             return;
         }
+        crate::reading_trace::switch_published();
         self.mailbox_list.publish(snapshot);
         // Where the time went, for the next "opening a folder is slow" report: the account rows,
         // the list itself (rows, folders, the "more on the server" check), then the places and

@@ -37,6 +37,12 @@ impl<P: Provider> App<P> {
         // Feature-adoption counting, gated on consent inside. One classifier over the intent
         // variant; see `telemetry::track_intent` for why that keeps it content-free.
         self.track_intent(&intent);
+        if matches!(
+            intent,
+            Intent::SelectFolder { .. } | Intent::SelectAccount(_)
+        ) {
+            crate::reading_trace::switch_entered();
+        }
         match intent {
             Intent::RefreshMail => self.refresh_mail(RefreshProgress::Background).await,
             Intent::SetViewMode(mode) => {

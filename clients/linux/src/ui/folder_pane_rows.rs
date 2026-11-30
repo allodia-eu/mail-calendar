@@ -14,7 +14,7 @@ use super::{
     folder_pane::SidebarTarget,
     mailbox,
     notice_rules::{self, AccountMark},
-    row_action,
+    row_action, switch_trace,
 };
 use crate::{l10n, ui::icons};
 
@@ -317,6 +317,7 @@ pub(super) fn pane_row(
     let input = sender.clone();
     let target = target.clone();
     row_action::icon_action_row(&row, icon, title, move || {
+        switch_trace::click(&target);
         input.emit(AppInput::ActivateSidebar(target.clone()));
     });
     // After the icon, because `AdwActionRow` puts each new prefix before the ones it holds.

@@ -292,6 +292,12 @@ For a device, dump first: `scripts/dev/logs.sh android --dump > app.log`. **Run 
 touching any `log::info!` that carries a duration**: a renamed line drops out of the table silently
 and reads like an operation that never ran.
 
+**A slow folder switch on Linux** is one `debug` line, `folder switch: click>dispatch ...`, written
+once the frame is painted. It splits the click, the hand-offs to the core and back, each pane's redraw
+and the paint, so the stage that owns the time is the one to open (the field list is in
+`clients/linux/src/ui/switch_trace.rs`). It is not a `timings.py` operation, and it needs the debug log
+level.
+
 ## 4. See it: screenshots
 
 ```sh

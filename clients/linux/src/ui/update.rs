@@ -8,7 +8,7 @@ use relm4::ComponentSender;
 use super::{
     AppInput, AppModel, AppWindow, PrimaryView, allodia_subscription::SubscriptionInput,
     calendar::CalendarModel, composer_model::ComposeKind, notification_open::present_main_window,
-    reader::ReadingSource, settings::Category, setup_model,
+    reader::ReadingSource, settings::Category, setup_model, switch_trace,
 };
 use crate::l10n;
 
@@ -30,6 +30,9 @@ impl AppModel {
             }
             AppInput::SurfaceChanged(surface) => {
                 let collect_new_mail = matches!(surface, Surface::MailboxList);
+                if collect_new_mail {
+                    switch_trace::received();
+                }
                 self.pull(&surface);
                 // A separate server's form follows the core's section, and goes on once it is
                 // over; going on may need to send.
@@ -58,6 +61,9 @@ impl AppModel {
                 {
                     self.apply_surface_hooks(&surface, sender.input_sender());
                     crate::agent::surface_changed();
+                }
+                if collect_new_mail {
+                    switch_trace::updated();
                 }
             }
             AppInput::NetworkReachabilityChanged(reachable) => {

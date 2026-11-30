@@ -28,6 +28,7 @@ use super::{
     setup::SetupWindow,
     setup_widgets::SenderNamePrompt,
     shell_sidebar::{Sidebar, restore_pane_width, sidebar_pane},
+    switch_trace::{self, Laps, Pane},
     sync_line,
     timestamps::MailClock,
     welcome::WelcomeWindow,
@@ -251,6 +252,7 @@ impl AppWidgets {
     }
 
     pub(super) fn render(&mut self, model: &AppModel) {
+        let mut laps = Laps::start();
         let calendar_opened = entered_calendar(self.rendered_primary, model.primary);
         self.destinations.sync(model.primary);
         self.sidebar_column.show(model.primary);
@@ -282,6 +284,7 @@ impl AppWidgets {
         self.subtitle.set_title(&model.list_title());
         self.subtitle.set_subtitle(&model.subtitle());
         self.search.render(&model.search, &model.snapshot);
+        laps.end(Pane::Header);
         // Two keys, not one: opening an account's tree must not rebuild the message list, which
         // would replace an open conversation's row mid-disclosure.
         let pane = FolderPaneRendering::new(&model.snapshot, &model.notices.marks);
@@ -298,12 +301,15 @@ impl AppWidgets {
         self.rendered_sidebar_selection
             .sync(&self.sidebar, &model.snapshot);
         self.command_bar.align_with(&self.sidebar);
+        laps.end(Pane::Folders);
         let moves = model.move_context();
         self.message_pane
             .render(model, &MailClock::of(&model.calendar), &self.sender);
+        laps.end(Pane::List);
         let selection = model.selection.summary();
         self.command_bar.render(&model.command_bar(), moves);
         self.selection_pane.render(selection, &model.snapshot.mode);
+        laps.end(Pane::Toolbar);
         let pane = PaneComposer::of(
             model.composer.is_some(),
             self.composer.is_active(model.composer_generation),
@@ -352,6 +358,7 @@ impl AppWidgets {
             );
             self.detail.set_visible_child_name("reading");
         }
+        laps.end(Pane::Reading);
         self.notice
             .set_title(model.notice.as_deref().unwrap_or_default());
         self.notice.set_revealed(model.notice.is_some());
@@ -411,6 +418,8 @@ impl AppWidgets {
         // Last: a detached window draws the same views as the panes above, and building one takes
         // the toolkit's focus, so the mailbox is brought to the model first.
         self.detached.render(model, &self.sender);
+        laps.end(Pane::Rest);
+        switch_trace::rendered(&self.root);
     }
 }
 
