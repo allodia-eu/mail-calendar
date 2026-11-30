@@ -1,6 +1,6 @@
 # A failed Allodia sign-in no longer shows the core's error text
 
-Platforms: linux, android, windows
+Platforms: macos, ios, linux, android, windows
 Bump: patch
 
 > A sign-in or sign-out that failed for a reason the core has no class for put the core's English

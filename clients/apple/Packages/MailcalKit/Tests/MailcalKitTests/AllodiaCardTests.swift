@@ -62,9 +62,18 @@ private func card(
         #expect(
             AllodiaCardRules.failure(.signIn(refusal: .signInRefused))
                 == L10n.settings_allodia_failed(error: L10n.signin_refused()))
+    }
+
+    /// The detail of a failure the core does not classify is an English diagnostic, already in the
+    /// log; the card says only that it did not work.
+    @Test func aFailureTheCoreDoesNotClassifyIsSaidWithoutItsText() {
         #expect(
-            AllodiaCardRules.failure(.signOut(detail: "keychain said no"))
-                == L10n.settings_allodia_failed(error: "keychain said no"))
+            AllodiaCardRules.failure(
+                .signIn(refusal: .other(detail: "oauth endpoint error: invalid_scope")))
+                == L10n.settings_allodia_failed_generic())
+        #expect(
+            AllodiaCardRules.failure(.signOut(detail: "the store refused the erase"))
+                == L10n.settings_allodia_sign_out_failed())
     }
 
     /// The core's sign-in returns where this client already listened for the Allodia sign-in, and
