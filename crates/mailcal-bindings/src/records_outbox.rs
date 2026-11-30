@@ -29,9 +29,10 @@ pub enum QueuedState {
 }
 
 /// The state of the most recent outgoing send (pulled after a `Surface::Sending` signal).
-#[derive(uniffi::Enum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
 pub enum SendStatus {
     /// No send has started this session.
+    #[default]
     Idle,
     /// A validated message is being submitted through the outbox.
     Sending,

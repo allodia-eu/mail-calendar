@@ -145,7 +145,7 @@ path.
 | | `Surface::Sending` → `SendStatus` | The `SentNotFiled` notice | `Surface::ComposeRequest` → `ComposeOpening` |
 |---|---|---|---|
 | Lifetime | Transient; the core auto-clears it after 2.5s | **Standing**, until the user answers | **Standing**, until the host's composer holds it |
-| Shape | An inline hint | A notice with two answers ([`notices.md`](notices.md) rule 8) | The client's own composer, opened |
+| Shape | An inline hint; on Linux a toast over the window's bottom edge, which moves nothing, with an Outbox button where the message waits there | A notice with two answers ([`notices.md`](notices.md) rule 8) | The client's own composer, opened |
 | Answers | nothing: it is a status | "Save to Sent" / "Not now" | nothing: dismissing it acknowledges receipt |
 
 The Outbox itself is a fourth thing and not a surface at all: it rides the mailbox-list
@@ -315,7 +315,7 @@ someone their own file back is noise that repeats on every turn of a long thread
 | macOS / iOS / iPadOS | ✅ context menu | ✅ alert | ✅ context menu | ✅ | ✅ banner |
 | Windows | ✅ row menu | ✅ `ContentDialog` | ✅ row menu | ✅ | ✅ InfoBar |
 | Android | ✅ row menu | ✅ `AlertDialog` | ✅ row menu | ✅ | ✅ banner |
-| Linux | ✅ row menu | ✅ modal | ✅ row menu | ✅ | ✅ banner |
+| Linux | ✅ row menu | ✅ modal | ✅ row menu | ✅ | ✅ toast, with an Outbox button |
 
 **Each state offers what the first table says and nothing else.** A row in flight offers nothing:
 Apple, Linux and Android leave its menu off, the latter two dropping the overflow control rather
@@ -336,7 +336,7 @@ opens there and nothing of the user's is displaced.
 | macOS / iOS / iPadOS | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ picker and single-account row |
 | Android | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ field and menu items |
 | Windows | ✅ InfoBar | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ picker and single-account row |
-| Linux | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ dropdown |
+| Linux | ✅ toast | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ dropdown |
 
 | Platform | A forward opens holding the original's files | Removable | Failure said out loud | Not a draft on its own | Staged files deleted |
 |---|---|---|---|---|---|

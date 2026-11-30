@@ -137,6 +137,7 @@ mod search_actions;
 mod selection;
 mod selection_input;
 mod selection_pane;
+mod send_toast;
 mod separate_sign_in;
 mod separate_sign_in_view;
 mod server_change;
@@ -324,6 +325,8 @@ pub(crate) struct AppModel {
     /// The composer the "Discard draft?" question is on screen for, if it is.
     discard_prompt: Option<ComposerHost>,
     notice: Option<String>,
+    /// The last send status the core reported, drawn as a toast.
+    send_toast: send_toast::SendToast,
     /// The mail list's bottom-bar caption: an account a server has asked to wait, or a
     /// background sync downloading mail. `None` whenever there is nothing to say, which is
     /// almost always.

@@ -4,10 +4,9 @@
 //! limit: that one decides what the host *asks* for, this one what it *reads* when the core says
 //! something changed.
 
-use mailcal_bindings::{SendStatus, Surface};
+use mailcal_bindings::Surface;
 
 use super::{AppModel, sync_line};
-use crate::l10n;
 
 impl AppModel {
     pub(super) fn pull(&mut self, surface: &Surface) {
@@ -23,26 +22,8 @@ impl AppModel {
                 self.reload_reading_windows(&app);
                 self.reading_generation = self.reading_generation.wrapping_add(1);
             }
-            Surface::Sending => {
-                self.notice = match app.send_status() {
-                    SendStatus::Sending => Some(l10n::send_status_sending().to_owned()),
-                    SendStatus::Sent => Some(l10n::send_status_sent().to_owned()),
-                    // Not a failure: the message waits in the Outbox and goes out by itself.
-                    // The passing form of what the pane's Outbox row says for as long as the
-                    // message is waiting.
-                    SendStatus::Queued => Some(l10n::send_status_queued().to_owned()),
-                    // Not a failure either, and not a wait: it may have been delivered, and
-                    // the Outbox row asks whether it was.
-                    SendStatus::Unconfirmed => Some(l10n::send_status_unconfirmed().to_owned()),
-                    // Refused, and kept: the hint says where the message is now.
-                    SendStatus::NotSent => Some(l10n::send_status_not_sent().to_owned()),
-                    SendStatus::Failed => Some(l10n::send_status_failed().to_owned()),
-                    // Nothing to show, for two different reasons: nothing is in flight, and for
-                    // `SentNotFiled` the standing notice already says it: with its answers, which
-                    // a transient hint has nowhere to put.
-                    SendStatus::Idle | SendStatus::SentNotFiled => None,
-                };
-            }
+            // A toast, not a banner: nothing on screen moves for it (`docs/sending.md`).
+            Surface::Sending => self.send_toast.raise(app.send_status()),
             // A message the core withdrew from the Outbox so the user could change it. It
             // exists nowhere else by the time this arrives, so this may not refuse.
             Surface::ComposeRequest => {
