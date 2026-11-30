@@ -219,6 +219,9 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     let target = adjustment.upper() / 2.0;
     adjustment.set_value(target);
     pump_until(|| (adjustment.value() - target).abs() < 1.0);
+    // The rows in view have been allocated what they measure, so the page that follows meets a
+    // list at rest: GTK re-anchors an estimate it has not yet reconciled with its rows.
+    settle(&list, &adjustment);
     list.render(&page(30100), &std::collections::HashSet::new(), &clock);
     pump_until(|| list.store().n_items() == 30100);
     spin(300);
@@ -229,6 +232,30 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     );
     assert!(list.realised().len() < 400);
     std::mem::forget(window);
+}
+
+/// Pumps GTK until the rows in view are allocated what they measure and the scroller has stopped
+/// moving, which no fixed pause can promise on a loaded machine.
+fn settle(list: &MessageList, adjustment: &gtk::Adjustment) {
+    let mut quiet = 0;
+    let mut seen = (adjustment.value(), adjustment.upper());
+    pump_until(|| {
+        let now = (adjustment.value(), adjustment.upper());
+        let allocated = list.realised().iter().all(|row| {
+            let item = row.widget().parent();
+            item.is_none_or(|item| {
+                item.height() == 0
+                    || item.height() == item.measure(gtk::Orientation::Vertical, -1).1
+            })
+        });
+        quiet = if allocated && now == seen {
+            quiet + 1
+        } else {
+            0
+        };
+        seen = now;
+        quiet >= 20
+    });
 }
 
 /// The same list, grown by a page or changed by a sync, keeps where the reader is; another folder
@@ -330,7 +357,7 @@ pub(super) fn a_folder_switch_asks_for_no_page_until_the_reader_scrolls() {
     std::mem::forget(window);
 }
 
-/// Another folder reuses the row widgets the last one built: the model is replaced in one splice,
+/// Another folder reuses the row widgets the seen one built: the model is replaced in one splice,
 /// so GTK rebinds its list items to the new objects and runs the factory's setup for none.
 pub(super) fn a_folder_switch_reuses_the_row_widgets() {
     let folder = |name: &str, rows: usize| MailboxListSnapshot {
