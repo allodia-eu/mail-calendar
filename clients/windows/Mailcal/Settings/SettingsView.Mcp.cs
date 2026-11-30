@@ -10,6 +10,7 @@
 // just used keeps its focus; the groups below the switch are drawn again only when what they list
 // moved (AdvancedPageRules.GrantsFingerprint).
 
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -160,7 +161,7 @@ public sealed partial class SettingsView
     // On/off, and what the server is doing under the card's description.
     private UIElement McpMasterControls()
     {
-        var toggle = new ToggleSwitch();
+        var toggle = ControlComponents.BareSwitch();
         AutomationProperties.SetAutomationId(toggle, "McpEnabledToggle");
         AutomationProperties.SetName(toggle, L10n.SettingsMcpToggle());
         toggle.Toggled += (_, _) =>
@@ -217,7 +218,7 @@ public sealed partial class SettingsView
     // Direct send, and the guard that makes it defensible.
     private List<UIElement> McpSendControls()
     {
-        var direct = new ToggleSwitch();
+        var direct = ControlComponents.BareSwitch();
         AutomationProperties.SetAutomationId(direct, "McpDirectSendToggle");
         AutomationProperties.SetName(direct, L10n.SettingsMcpSendToggle());
         direct.Toggled += (_, _) =>

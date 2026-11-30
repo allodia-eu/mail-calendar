@@ -116,7 +116,7 @@ internal static partial class ControlComponents
         ring.Margin = new Thickness(0);
         Grid.SetColumn(ring, 1);
         row.Children.Add(ring);
-        var toggle = new ToggleSwitch { IsOn = on, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
+        var toggle = BareSwitch(on);
         Look(toggle, control, quiet, automationId);
         AutomationProperties.SetName(toggle, title);
         AutomationProperties.SetAutomationId(toggle, automationId);
@@ -159,13 +159,26 @@ internal static partial class ControlComponents
     }
 
     /// <summary>
+    /// The one place a <see cref="ToggleSwitch"/> is made. Left at its defaults it draws "On" and "Off"
+    /// in the Windows display language, which can differ from the app's; every other client draws no word.
+    /// </summary>
+    internal static ToggleSwitch BareSwitch(bool on = false, string? header = null) => new()
+    {
+        Header = header,
+        IsOn = on,
+        OnContent = string.Empty,
+        OffContent = string.Empty,
+        MinWidth = 0,
+    };
+
+    /// <summary>
     /// A switch under its header, for a field of a form held while the form's save runs.
     /// <paramref name="change"/> is told the person's flip, and only while it can be used.
     /// </summary>
     internal static ToggleSwitch Switch(
         string header, bool on, ControlState control, string automationId, Action<bool> change, QuietHold? quiet)
     {
-        var toggle = new ToggleSwitch { Header = header, IsOn = on };
+        var toggle = BareSwitch(on, header);
         Look(toggle, control, quiet, automationId);
         AutomationProperties.SetName(toggle, header);
         AutomationProperties.SetAutomationId(toggle, automationId);

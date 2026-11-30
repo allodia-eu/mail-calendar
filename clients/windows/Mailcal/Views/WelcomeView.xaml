@@ -56,6 +56,9 @@
                     <StackPanel Spacing="8">
                         <ToggleSwitch
                             x:Name="ShareStats"
+                            OnContent=""
+                            OffContent=""
+                            MinWidth="0"
                             Header="{x:Bind l10n:L10n.WelcomeAnalyticsToggle(), Mode=OneTime}" />
                         <TextBlock
                             Text="{x:Bind l10n:L10n.WelcomeAnalyticsBody(), Mode=OneTime}"

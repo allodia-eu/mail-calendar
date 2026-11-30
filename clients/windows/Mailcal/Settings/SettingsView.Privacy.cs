@@ -8,6 +8,7 @@
 //
 // A separate partial to keep SettingsView.cs under the 500-line limit.
 
+using Allodia.Mailcal.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -19,7 +20,7 @@ public sealed partial class SettingsView
 {
     private UIElement BuildPrivacy()
     {
-        var toggle = new ToggleSwitch { IsOn = _model.AnalyticsEnabled };
+        var toggle = ControlComponents.BareSwitch(_model.AnalyticsEnabled);
         AutomationProperties.SetName(toggle, L10n.SettingsAnalyticsToggle());
         // Attached after IsOn is set, so seeding the initial state does not itself look like the
         // user flipping the switch, the same trap the Radio() helper guards against.

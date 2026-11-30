@@ -14,6 +14,7 @@
 // viewer and the export confirm expand inline (the BuildAdvanced pattern).
 
 using System.Globalization;
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -180,7 +181,7 @@ public sealed partial class SettingsView
     // stored choice doesn't re-fire the model (the Radio pattern).
     private UIElement DiagnosticsDebugToggle()
     {
-        var toggle = new ToggleSwitch { IsOn = _model.DiagnosticsDebugEnabled };
+        var toggle = ControlComponents.BareSwitch(_model.DiagnosticsDebugEnabled);
         AutomationProperties.SetAutomationId(toggle, "DiagnosticsDebugToggle");
         AutomationProperties.SetName(toggle, L10n.DiagnosticsDebugHeading());
         toggle.Toggled += (_, _) =>
