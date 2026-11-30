@@ -638,6 +638,8 @@ rm -f "$tmp"
 # index-derived (no randomness, no `date` arithmetic), pure printf/curl, and
 # never touches the count-asserted INBOX/Archive/Projects/QResync/Idle fixtures,
 # so CI's dataset (SEED_BULK unset ⇒ 0) stays byte-for-byte the fixture above.
+# seed-bulk-depth.sh adds the folders for paging and the older-mail notice, which
+# are dated from the day of the seed.
 # ---------------------------------------------------------------------------
 if [ "${SEED_BULK:-0}" = "1" ]; then
   BULK_COUNT="${SEED_BULK_COUNT:-60}"
@@ -785,6 +787,7 @@ if [ "${SEED_BULK:-0}" = "1" ]; then
     prev="$mid"
     j=$((j + 1))
   done
+  . "$SEED_DIR/../seed-bulk-depth.sh"
   log "bulk seed complete"
 fi
 

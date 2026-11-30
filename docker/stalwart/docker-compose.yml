@@ -62,6 +62,8 @@ services:
       # The living week: calendar events re-anchored on the current Monday at every seed, so the grid
       # opens on a week with something in it. The pinned fixtures under ./seed are all in early 2026.
       - ./seed-calendar-week.sh:/harness/seed-calendar-week.sh:ro
+      # With SEED_BULK=1: folders for paging and the older-mail notice, dated from the day of the seed.
+      - ./seed-bulk-depth.sh:/harness/seed-bulk-depth.sh:ro
       - ./seed:/harness/seed:ro
       - stalwart-etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
