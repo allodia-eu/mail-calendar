@@ -181,6 +181,9 @@ impl<P: Provider> App<P> {
             mode,
             limit,
         );
+        snapshot.total = self
+            .uncapped_total(snapshot.total, selected, folder, &accounts, mode, window)
+            .await;
         // Set after the build rather than threaded through it: the Outbox belongs to the
         // pane, not to the list `view::build` shapes, and that call already carries eight
         // arguments of list.
@@ -192,6 +195,50 @@ impl<P: Provider> App<P> {
         // timed apart from the rows: it costs the account's size, not the folder's.
         log::debug!("explain_list: {}ms", explain_start.elapsed().as_millis());
         snapshot
+    }
+
+    /// The count a flat list reports as `total`. The build counts the rows it was handed, and a
+    /// folder larger than the load window hands it a full window, so that count would read the
+    /// window instead of the folder until the first `ShowMore`. When the window is full the
+    /// store's own count of the folder (of each account's inbox, in the unified view) replaces
+    /// it, one count per mailbox and no rows. A threaded list counts conversations, which the
+    /// store has no count of, so it keeps the build's.
+    async fn uncapped_total(
+        &self,
+        built: usize,
+        selected: Option<&AccountId>,
+        folder: Option<&str>,
+        accounts: &[AccountId],
+        mode: ViewMode,
+        window: usize,
+    ) -> usize {
+        if mode != ViewMode::Flat || built < window {
+            return built;
+        }
+        let mut mailboxes = Vec::new();
+        match (selected, folder) {
+            (Some(account), Some(key)) => mailboxes.push((account.clone(), key.to_owned())),
+            (None, _) => {
+                for account in accounts {
+                    if let Some(inbox) = self.inbox_key(account).await {
+                        mailboxes.push((account.clone(), inbox));
+                    }
+                }
+            }
+            // The account's whole mailbox has no single folder to count.
+            (Some(_), None) => return built,
+        }
+        let mut counted = 0usize;
+        for (account, key) in mailboxes {
+            let Ok(mailbox) = engine_api::MailboxId::try_from(key.as_str()) else {
+                return built;
+            };
+            let Ok(counts) = self.engine.mailbox_counts_of(&account, &mailbox).await else {
+                return built;
+            };
+            counted = counted.saturating_add(counts.total);
+        }
+        built.max(counted)
     }
 
     /// The Outbox view: the pane, and the queued sends. No mail is read.

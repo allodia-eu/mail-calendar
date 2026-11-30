@@ -457,3 +457,34 @@ async fn a_live_splice_makes_the_conversations_be_read_again() {
         "the step read them and marked the load complete again"
     );
 }
+
+#[tokio::test]
+async fn a_folder_larger_than_the_load_window_reports_its_true_count_from_the_first_snapshot() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
+    app.dispatch(open_folder("acct-1", "a")).await;
+
+    let first = app.mailbox_list();
+    assert_eq!(first.total, MIN_LOAD_WINDOW + 100);
+    app.dispatch(Intent::ShowMore).await;
+    assert_eq!(app.mailbox_list().total, MIN_LOAD_WINDOW + 100);
+}
+
+#[tokio::test]
+async fn the_unified_inbox_reports_the_inboxes_true_count_from_the_first_snapshot() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
+    app.dispatch(Intent::SelectAccount(None)).await;
+
+    assert_eq!(app.mailbox_list().total, MIN_LOAD_WINDOW + 100);
+}
