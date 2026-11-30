@@ -29,7 +29,7 @@ use super::{
     AppInput, AppModel,
     mailbox::{RowMenus, ThreadKey},
     mailbox_empty::footer_data,
-    mailbox_entries::{Entry, Kind, diff, flatten},
+    mailbox_entries::{Edit, Entry, Kind, diff, flatten},
     mailbox_row::Row,
     message_move::MoveContext,
     timestamps::MailClock,
@@ -219,11 +219,12 @@ impl MessageList {
             // The offset goes back to the top before the rows change, so the scroller never sits
             // at the old offset against the new, shorter list: it would read as the end of it.
             self.to_top();
-            // Rows that happen to match across the two lists, the footer's constant key among
-            // them, would otherwise hold the old offset.
-            self.apply(Vec::new());
         }
-        self.apply(next.entries);
+        // Another list takes the place of the old one by position: the items both hold keep
+        // their objects, which take the new entries, so GTK keeps the widgets built for them and
+        // each is only rebound. Emptying the model first, or splicing new objects over the old,
+        // would tear every widget down for the next list to build again.
+        self.apply(next.entries, moved);
         self.owners.replace(next.owners);
         self.loaded.set(snapshot.rows.len());
         if moved {
@@ -243,14 +244,28 @@ impl MessageList {
 
     /// Empties the list, for the pane's other list to take its place.
     pub(super) fn clear(&self) {
-        self.apply(Vec::new());
+        self.apply(Vec::new(), false);
         self.owners.borrow_mut().clear();
         self.loaded.set(0);
     }
 
     /// Splices the model once, then redraws the entries that kept their place and changed.
-    fn apply(&self, next: Vec<Entry>) {
-        let edit = diff(&self.held.borrow(), &next);
+    /// Splices the model once, then redraws the entries that kept their place and changed.
+    ///
+    /// With `replace`, every position both lists hold is redrawn and only the difference in
+    /// length is spliced, whatever the entries' keys say.
+    fn apply(&self, next: Vec<Entry>, replace: bool) {
+        let edit = if replace {
+            let common = self.held.borrow().len().min(next.len());
+            Edit {
+                position: common,
+                removed: self.held.borrow().len() - common,
+                added: next.len() - common,
+                redraw: (0..common).collect(),
+            }
+        } else {
+            diff(&self.held.borrow(), &next)
+        };
         if edit.removed > 0 || edit.added > 0 {
             let added: Vec<BoxedAnyObject> = next[edit.position..edit.position + edit.added]
                 .iter()
@@ -262,6 +277,15 @@ impl MessageList {
         // A row that changed is updated where it stands: its object takes the new entry and the
         // widget bound to it, if any, draws it. Replacing the item instead would take the
         // keyboard focus and an open menu with the widget.
+        let live: HashMap<usize, Rc<Row>> = if edit.redraw.is_empty() {
+            HashMap::new()
+        } else {
+            self.rows
+                .borrow()
+                .values()
+                .filter_map(|row| Some((row.position()?, Rc::clone(row))))
+                .collect()
+        };
         for &position in &edit.redraw {
             let Some(held) = self
                 .store
@@ -271,13 +295,7 @@ impl MessageList {
                 continue;
             };
             *held.borrow_mut::<Entry>() = next[position].clone();
-            let live = self
-                .rows
-                .borrow()
-                .values()
-                .find(|row| row.position() == Some(position))
-                .cloned();
-            if let Some(row) = live {
+            if let Some(row) = live.get(&position) {
                 row.bind(&next[position], &self.sender);
             }
         }

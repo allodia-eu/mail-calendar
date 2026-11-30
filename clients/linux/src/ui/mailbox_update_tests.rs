@@ -12,7 +12,7 @@ use mailcal_bindings::MailboxListSnapshot;
 use super::thread_tests::{
     flat, present, pump_until, rendered, row_at, row_showing, shown, snapshot, spin,
 };
-use crate::ui::{AppInput, mailbox_list::MessageList, timestamps::MailClock};
+use crate::ui::{AppInput, mailbox_list::MessageList, mailbox_row::Row, timestamps::MailClock};
 
 /// Every position in the model's store, as the object it holds.
 fn items(list: &MessageList) -> Vec<gtk::glib::Object> {
@@ -327,5 +327,44 @@ pub(super) fn a_folder_switch_asks_for_no_page_until_the_reader_scrolls() {
     spin(1500);
     assert!(adjustment.value() < 1.0, "B starts at its top");
     assert_eq!(asked(&receiver), 0, "nobody scrolled in folder B");
+    std::mem::forget(window);
+}
+
+/// Another folder reuses the row widgets the last one built: the model is replaced in one splice,
+/// so GTK rebinds its list items to the new objects and runs the factory's setup for none.
+pub(super) fn a_folder_switch_reuses_the_row_widgets() {
+    let folder = |name: &str, rows: usize| MailboxListSnapshot {
+        selected: Some(name.to_owned()),
+        total: rows as u64,
+        ..snapshot(
+            (0..rows)
+                .map(|index| flat(&format!("{name} {index}"), "a@example.test", false))
+                .collect(),
+        )
+    };
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let list = MessageList::new(&sender);
+    let clock = MailClock::new("UTC", true);
+    let none = std::collections::HashSet::new();
+    let (window, _scroll) = present(&list, 600);
+    list.render(&folder("inbox", 3000), &none, &clock);
+    pump_until(|| !list.realised().is_empty());
+    spin(800);
+    let before: Vec<*const Row> = list.realised().iter().map(Rc::as_ptr).collect();
+    assert!(before.len() > 5, "the first folder has rows in view");
+
+    list.render(&folder("sent", 434), &none, &clock);
+    spin(800);
+    let after = list.realised();
+    assert!(!after.is_empty(), "the second folder has rows in view");
+    let made = after
+        .iter()
+        .filter(|row| !before.contains(&Rc::as_ptr(row)))
+        .count();
+    assert!(
+        made <= 2,
+        "{made} of {} row widgets were built anew by a folder switch",
+        after.len()
+    );
     std::mem::forget(window);
 }
