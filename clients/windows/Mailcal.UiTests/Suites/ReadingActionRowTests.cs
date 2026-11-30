@@ -9,8 +9,10 @@
 //
 // WHY BOTH WIDTHS. The row collapses to icon-only on a narrow pane, and there every button is the
 // glyph's height, so the overflow matches by accident and a single-width assertion passes over the
-// defect. The labelled width is reached by collapsing the navigation pane, and a display too narrow
-// to reach it fails rather than skipping: the suite would otherwise measure the icon-only row twice.
+// defect. The labelled width is reached by sizing the window and collapsing the navigation pane, and
+// a display too narrow to reach it fails rather than skipping: the suite would otherwise measure the
+// icon-only row twice. Each case puts the navigation pane back as it found it, whatever the window's
+// size did to the labels since, because a collapsed pane would follow every later suite.
 //
 // WHY THE HARNESS. The export asserts on written bytes, and the showcase engine performs no real
 // mail read. 01-plain.eml from the seeder is the comparison, line endings normalised because the
@@ -41,7 +43,33 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
 
     private static readonly string Seed = Path.Combine(App.Repo, "docker", "stalwart", "seed", "mail", "01-plain.eml");
 
-    private void Case(string name, Action<App> body) => harness.Case(name, body, app => SetLabelled(app, false));
+    // A window this size gives the reading pane its labelled width once the navigation pane is
+    // collapsed, on any display that holds it; the size the window was last left at may not.
+    private const double LabelledWidth = 1440;
+    private const double LabelledHeight = 900;
+
+    // How many times this case pressed the navigation-pane toggle; an odd count is a pane left the
+    // other way round.
+    private int _toggles;
+
+    private void Case(string name, Action<App> body) => harness.Case(name, body, RestorePane);
+
+    private void RestorePane(App app)
+    {
+        if (_toggles % 2 == 1)
+        {
+            TogglePane(app);
+        }
+    }
+
+    private void TogglePane(App app)
+    {
+        var toggle = app.Agent.Find(Filter.ById("PART_PaneToggleButton", "Button"))
+            ?? throw new InvalidOperationException("no navigation-pane toggle in the caption, so neither of the row's widths can be chosen");
+        app.Agent.Invoke(toggle);
+        _toggles++;
+        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300), floor: TimeSpan.FromMilliseconds(500));
+    }
 
     /// <summary>The plain seeded message, open, and each action-row button as drawn.</summary>
     private static Dictionary<string, Element> Buttons(App app)
@@ -63,23 +91,20 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
     /// Puts the row in its labelled or its icon-only variant by the navigation-pane toggle, the one
     /// lever there is: the list and reading divider is a pointer gesture. Which variant a pane width
     /// gives depends on the display and the locale, so this reports, and flips back when it cannot
-    /// deliver, since a collapsed pane would follow every later suite.
+    /// deliver.
     /// </summary>
-    private static bool SetLabelled(App app, bool labelled)
+    private bool SetLabelled(App app, bool labelled)
     {
         if (Labelled(app) == labelled)
         {
             return true;
         }
-        var toggle = app.Agent.Find(Filter.ById("PART_PaneToggleButton", "Button"))
-            ?? throw new InvalidOperationException("no navigation-pane toggle in the caption, so neither of the row's widths can be chosen");
-        app.Agent.Invoke(toggle);
+        TogglePane(app);
         if (App.Eventually(() => Labelled(app) == labelled, TimeSpan.FromSeconds(3)))
         {
             return true;
         }
-        app.Agent.Invoke(toggle);
-        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300), floor: TimeSpan.FromMilliseconds(500));
+        TogglePane(app);
         return false;
     }
 
@@ -119,6 +144,7 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
     [HarnessFact]
     public void TheRowIsOneRowAtTheLabelledWidthTooWhichIsWhereACentredGlyphShows() => Case(nameof(TheRowIsOneRowAtTheLabelledWidthTooWhichIsWhereACentredGlyphShows), app =>
     {
+        using var sized = Desktop.Resized(app.Mailbox.Hwnd, LabelledWidth, LabelledHeight);
         Buttons(app);
         Assert.True(SetLabelled(app, true),
             "the reading pane never reached its labelled width, even with the navigation pane collapsed, so this would measure the icon-only row again. Widen the window, or run it on a larger display");
@@ -133,7 +159,7 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
     [HarnessFact]
     public void AWiderWindowKeepsTheLabelsAndRestoringItStillShowsThem() => Case(nameof(AWiderWindowKeepsTheLabelsAndRestoringItStillShowsThem), app =>
     {
-        using var sized = Desktop.Resized(app.Mailbox.Hwnd, 1440, 900);
+        using var sized = Desktop.Resized(app.Mailbox.Hwnd, LabelledWidth, LabelledHeight);
         Buttons(app);
         Assert.True(SetLabelled(app, true),
             "the reading pane never reached its labelled width, even with the navigation pane collapsed. Run it on a larger display");
