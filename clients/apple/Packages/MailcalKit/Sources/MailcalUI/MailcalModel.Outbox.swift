@@ -91,11 +91,14 @@ extension MailboxModel {
     /// Carries out `action` on `row`. The core decides; this only asks. An action that
     /// `needsConfirmation` reaches here only once the user has confirmed it.
     func performOutboxAction(_ action: OutboxRowAction, on row: QueuedRow) {
-        let intent = action.intent(
-            account: row.account,
-            op: row.op,
-            stagingDirectory: composerStagingDirectory().path
-        )
+        let staging = composerStaging.newDirectory()
+        let intent = action.intent(account: row.account, op: row.op, stagingDirectory: staging.path)
         app?.dispatch(intent: .outbox(intent: intent))
+        // Only an edit stages files, and its composer takes the directory over.
+        if action == .edit {
+            composerStaging.holdForOutboxEdit(staging)
+        } else {
+            composerStaging.release(staging)
+        }
     }
 }

@@ -312,9 +312,8 @@ final class MailboxModel {
     /// A draft an assistant asked to open in the composer, unsent. Set by `AgentComposerBridge`
     /// on the main actor; the shell watches it, opens the composer, and clears it.
     var pendingAgentDraft: AgentDraftRequest?
-    /// A queued send the user asked to edit, already moved back into Drafts by the core and
-    /// joined to the composition its composer opens on. The shell watches it, opens the composer
-    /// on it, and clears it.
+    /// A queued send the user asked to edit, already moved back into Drafts by the core and joined
+    /// to the composition its composer opens on. The shell opens the composer on it and clears it.
     var pendingOutboxEdit: ComposeContext?
     /// Whether the one-time "make this your default mail app" offer is on screen.
     ///
@@ -398,6 +397,7 @@ final class MailboxModel {
     func start() {
         guard !started else { return }
         started = true
+        composerStaging.sweepInBackground()
         // Rust calls `surfaceChanged` from a runtime thread; the observer yields onto a
         // Sendable stream and the main-actor pump below re-renders. This keeps state in
         // Rust and diffing in SwiftUI, with one clean thread hop.
