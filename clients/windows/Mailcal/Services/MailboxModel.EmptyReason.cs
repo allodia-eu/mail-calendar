@@ -25,6 +25,8 @@ public sealed partial class MailboxModel
                 Raise(nameof(HasEmptyReason));
                 Raise(nameof(EmptyMailboxText));
                 Raise(nameof(EmptyMailboxOffersSyncDepth));
+                Raise(nameof(EmptyMailboxOffersFetch));
+                Raise(nameof(EmptyMailboxBody));
             }
         }
     }
@@ -39,8 +41,11 @@ public sealed partial class MailboxModel
         L10n.MailboxEmptyWindowed);
 
     /// <summary>The sentence under the headline; only the depth-bounded case has one.</summary>
-    public string EmptyMailboxBody =>
-        EmptyMailboxOffersSyncDepth ? L10n.MailboxEmptyWindowedBody() : string.Empty;
+    public string EmptyMailboxBody => MoreOnServerNotice.EmptyBody(
+        _emptyReason,
+        _moreOnServer,
+        L10n.MailboxEmptyWindowedBody(),
+        L10n.MailboxEmptyWindowedFolderBody());
 
     /// <summary>Whether the panel offers the depth setting: only where widening would find
     /// something.</summary>
