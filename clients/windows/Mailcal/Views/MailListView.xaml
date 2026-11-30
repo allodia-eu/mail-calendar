@@ -377,11 +377,12 @@
                                Text="{x:Bind l10n:L10n.MailboxMoreFooter(), Mode=OneTime}" />
                     <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                         <Button AutomationProperties.AutomationId="MoreOnServerFetch"
+                                AutomationProperties.Name="{x:Bind l10n:L10n.MailboxMoreFetch(), Mode=OneTime}"
                                 Click="OnFetchOlder"
                                 IsEnabled="{x:Bind Model.FetchOlderEnabled, Mode=OneWay}"
                                 Visibility="{x:Bind Model.FetchOlderOffered, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <ProgressRing Width="16" Height="16"
+                                <ProgressRing Width="16" Height="16" AutomationProperties.AccessibilityView="Raw"
                                               IsActive="{x:Bind Model.FetchOlderBusy, Mode=OneWay}"
                                               Visibility="{x:Bind Model.FetchOlderBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                 <TextBlock Text="{x:Bind l10n:L10n.MailboxMoreFetch(), Mode=OneTime}" />
@@ -442,11 +443,12 @@
             <Button HorizontalAlignment="Center"
                     Style="{StaticResource AccentButtonStyle}"
                     AutomationProperties.AutomationId="EmptyMailboxFetch"
+                    AutomationProperties.Name="{x:Bind l10n:L10n.MailboxMoreFetch(), Mode=OneTime}"
                     Click="OnFetchOlder"
                     IsEnabled="{x:Bind Model.FetchOlderEnabled, Mode=OneWay}"
                     Visibility="{x:Bind Model.EmptyMailboxOffersFetch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <ProgressRing Width="16" Height="16"
+                    <ProgressRing Width="16" Height="16" AutomationProperties.AccessibilityView="Raw"
                                   IsActive="{x:Bind Model.FetchOlderBusy, Mode=OneWay}"
                                   Visibility="{x:Bind Model.FetchOlderBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{x:Bind l10n:L10n.MailboxMoreFetch(), Mode=OneTime}" />
