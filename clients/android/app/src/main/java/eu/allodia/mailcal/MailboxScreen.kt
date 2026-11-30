@@ -45,6 +45,7 @@ import uniffi.mailcal_bindings.BulkAction
 import uniffi.mailcal_bindings.CommandBar
 import uniffi.mailcal_bindings.ComposeOrigin
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.MoreOnServer
 import uniffi.mailcal_bindings.RowMenu
 import uniffi.mailcal_bindings.SelectedRow
 import uniffi.mailcal_bindings.SendStatus
@@ -110,6 +111,11 @@ internal fun MailboxScreen(
     syncProgress: SyncProgressSnapshot?,
     // Why the list has no rows, or null whenever it has some (`docs/folder-pane.md`, rule 20).
     emptyReason: EmptyReason? = null,
+    // The server holds more of this one folder (rule 36), how many rows the core holds in all, and
+    // what the fetch button runs.
+    moreOnServer: MoreOnServer? = null,
+    totalRows: ULong = 0uL,
+    onFetchOlder: (MoreOnServer) -> Unit = {},
     // Each account's notice mark, by id, for the account switcher (docs/notices.md rule 6).
     marks: Map<String, AccountMark> = emptyMap(),
     // The notice card at the top of the list, and nothing without one (docs/notices.md rule 2).
@@ -322,10 +328,20 @@ internal fun MailboxScreen(
                             )
                         }
                     }
+                    if (moreOnServer != null && moreFooterShown(rows.size, totalRows, moreOnServer)) {
+                        item(key = "more-on-server") {
+                            MailboxMoreFooter(moreOnServer, onFetchOlder, onChangeDepth = onOpenSettings)
+                        }
+                    }
                 }
                 // Over the rows rather than in place of the list, so the pull-to-sync gesture
                 // survives: an empty folder is one a pull is a reasonable answer to.
-                MailboxEmpty(reason = emptyReason, onOpenSettings = onOpenSettings)
+                MailboxEmpty(
+                    reason = emptyReason,
+                    onOpenSettings = onOpenSettings,
+                    more = moreOnServer,
+                    onFetchOlder = onFetchOlder,
+                )
                 // A floating "new mail" pill at the top of the list: appears when mail arrives
                 // while the user is scrolled down, and pulls the list to the top on tap
                 // (Gmail-style). It dismisses itself once the top is reached, so it never

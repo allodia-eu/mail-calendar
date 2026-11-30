@@ -411,6 +411,11 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             // Background-download progress bar.
                             syncProgress = syncProgress,
                             emptyReason = emptyReason,
+                            moreOnServer = moreOnServer,
+                            totalRows = totalRows,
+                            onFetchOlder = { more ->
+                                instance.dispatch(Intent.FetchOlderMessages(more.account, more.folder))
+                            },
                             // Each account's notice mark in the switcher, and the notice card
                             // over the list (docs/notices.md).
                             marks = notices.marks,

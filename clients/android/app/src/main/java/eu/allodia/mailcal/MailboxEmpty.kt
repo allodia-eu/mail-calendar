@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.MoreOnServer
 
 /**
  * Why the mail list has no rows, drawn over the rows themselves.
@@ -30,6 +31,9 @@ internal fun MailboxEmpty(
     reason: EmptyReason?,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    // The server holds more of this one folder (rule 36), and what pressing fetch does.
+    more: MoreOnServer? = null,
+    onFetchOlder: (MoreOnServer) -> Unit = {},
 ) {
     if (reason == null) return
     val ctx = LocalContext.current
@@ -52,13 +56,23 @@ internal fun MailboxEmpty(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                // A folder that can fetch says so in its own wording; the account-wide body would
+                // promise a depth change as the only way.
+                val fetch = more?.takeIf { it.canFetchOlder }
                 Text(
-                    text = L10n.mailbox_empty_windowed_body(ctx),
+                    text = if (fetch != null) {
+                        L10n.mailbox_empty_windowed_folder_body(ctx)
+                    } else {
+                        L10n.mailbox_empty_windowed_body(ctx)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (fetch != null) {
+                    FetchOlderButton(fetch, onFetchOlder, filled = true, modifier = Modifier.padding(top = 12.dp))
+                }
                 TextButton(onClick = onOpenSettings, modifier = Modifier.padding(top = 8.dp)) {
                     Text(L10n.mailbox_empty_change(ctx))
                 }
