@@ -372,12 +372,12 @@ pub(crate) fn a_failure_is_said_in_the_cards_words() {
         said(AccountChangeRefusal::Other {
             detail: "the service said no".to_owned()
         }),
-        l10n::settings_allodia_failed("the service said no")
+        l10n::settings_allodia_failed_generic()
     );
     assert_eq!(
         failure_said(&AllodiaFailure::SignOut {
             detail: "locked".to_owned()
         }),
-        l10n::settings_allodia_failed("locked")
+        l10n::settings_allodia_sign_out_failed()
     );
 }

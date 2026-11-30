@@ -94,9 +94,13 @@ pub(in crate::ui) fn failure_said(failure: &AllodiaFailure) -> String {
                 l10n::settings_allodia_browser_failed().to_owned()
             }
             AccountChangeRefusal::NotFinished => l10n::settings_allodia_timeout().to_owned(),
+            // The core's own text is for the log, never the screen.
+            AccountChangeRefusal::Other { .. } => {
+                l10n::settings_allodia_failed_generic().to_owned()
+            }
             other => l10n::settings_allodia_failed(&crate::ui::core_error::refusal_said(other)),
         },
-        AllodiaFailure::SignOut { detail } => l10n::settings_allodia_failed(detail),
+        AllodiaFailure::SignOut { .. } => l10n::settings_allodia_sign_out_failed().to_owned(),
     }
 }
 
