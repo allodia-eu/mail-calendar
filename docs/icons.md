@@ -249,7 +249,7 @@ The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent
 | Signatures | `signature` | `ic_signature` | `EE56` InkingTool | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | `E8D2` Font | `format-text-rich-symbolic` |
 | Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
-| Automatic replies | `arrowshape.turn.up.left` | — | — | — |
+| Automatic replies | `arrowshape.turn.up.left` | — | `E8CA` MailReply | — |
 | Notifications | `bell` | `ic_notifications` | `EA8F` Ringer | `mailcal-bell-symbolic` (`bell`) |
 | Privacy | `hand.raised` | `ic_lock` | `E72E` Lock | `channel-secure-symbolic` |
 | Accounts | `tray.2` | `ic_inbox` | `E910` Accounts | `mailcal-inbox-symbolic` |

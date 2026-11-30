@@ -92,6 +92,8 @@ answered, kept in memory.
    shows the message in a row and opens the editor from it (Android, macOS and iOS/iPadOS) draws
    `preview`, the text of
    what the editor opens with, which follows every `SetMessage`; no client reads the HTML itself.
+   Windows draws the editor on the page and sends what was typed before Save, Discard, Refresh,
+   another account, leaving the page or closing Settings, so none of them leaves it behind.
    **No pictures**: the app puts none in an automatic reply. The core makes every message inert and takes
    its media out (`engine_api::sanitize_inert_without_media`: pictures, video, sound, image maps
    and every CSS that loads something) on the HTML it gives the editor and on what the editor sends
@@ -172,9 +174,9 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
-| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
-| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ⬜ |
+| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
+| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
+| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ |
 | The notice with Turn off, closed until the reply changes (rules 14 to 16) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 The notice is drawn by every client's notice components ([`notices.md`](notices.md)); each maps

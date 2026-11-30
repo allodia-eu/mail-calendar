@@ -33,7 +33,8 @@ public sealed partial class MailboxModel
     private void RaiseRulesChanged() => RulesChanged?.Invoke();
 
     /// <summary>Follows a signal only one Settings page reads: Writing style's (its page, the
-    /// learning flow, a reveal or a detail) or Rules'. True when it was one of those.</summary>
+    /// learning flow, a reveal or a detail), Rules' or Automatic replies'. True when it was one of
+    /// those.</summary>
     private bool FollowPageSignal(Surface? changed)
     {
         switch (changed)
@@ -43,6 +44,9 @@ public sealed partial class MailboxModel
                 return true;
             case Surface.Rules:
                 RaiseRulesChanged();
+                return true;
+            case Surface.AutomaticReplies:
+                RaiseAutomaticRepliesChanged();
                 return true;
             default:
                 return false;

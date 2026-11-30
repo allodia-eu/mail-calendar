@@ -9,9 +9,9 @@
 //! colours inside the app's, and nothing throws, logs or fails a build.
 //!
 //! The page fails the same way: a host that stops naming it leaves the message on the light page in
-//! a dark app. Each editor surface (the composer, the signature editor) is checked on every client,
-//! at the place that names the scheme and the page on load and on change, plus the scripts the
-//! client builds.
+//! a dark app. Each editor surface (the composer, the signature editor, and the automatic reply's
+//! message where a client hosts it) is checked on every client, at the place that names the scheme
+//! and the page on load and on change, plus the scripts the client builds.
 
 use std::path::Path;
 
@@ -210,6 +210,12 @@ const SITES: &[Site] = &[
         file: "clients/windows/Mailcal/Settings/SettingsView.SignatureEditor.cs",
         needle: "{ Model = _model }",
         what: "the signature editor's page",
+    },
+    Site {
+        client: "windows",
+        file: "clients/windows/Mailcal/Settings/AutomaticReplyEditor.cs",
+        needle: "{ Model = model, PageReady = ReadyAsync }",
+        what: "the automatic reply editor's page",
     },
 ];
 

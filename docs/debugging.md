@@ -427,6 +427,10 @@ MAILCAL_SWIPE=archive scripts/dev/boot.sh windows
 # Windows: open nothing outside the app (browser sign-in, link, Join); the UI suites use it.
 MAILCAL_NO_EXTERNAL_OPEN=1 scripts/dev/boot.sh windows
 
+# Windows: read Settings → Automatic replies' message editor for what was typed only this often (ms),
+# so leaving the page or closing Settings is the only thing that carries it; the UI suites use it.
+MAILCAL_REPLY_EDITOR_SAMPLE_MS=60000 scripts/dev/boot.sh windows
+
 # Core: the RSVP delivery verdict. The ONLY way to the "the organiser wasn't told" prompt
 # (invitations.md, "Exercising it"); the failure path also needs the CalDAV half.
 MAILCAL_FAKE_REPLY_DELIVERY=failed:5.2 scripts/dev/boot.sh windows --account stalwart-imap
