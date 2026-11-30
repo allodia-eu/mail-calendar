@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.MoreOnServer
@@ -60,6 +61,9 @@ internal fun MailboxMoreFooter(
     }
 }
 
+/** Marks the spinner of a running fetch, for the tests. */
+internal const val FETCH_SPINNER_TAG = "fetch-older-spinner"
+
 /** Holds this one folder further back. Disabled and spinning while the core says a fetch runs. */
 @Composable
 internal fun FetchOlderButton(
@@ -71,7 +75,10 @@ internal fun FetchOlderButton(
     val ctx = LocalContext.current
     val content: @Composable () -> Unit = {
         if (more.fetching) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp).testTag(FETCH_SPINNER_TAG),
+                strokeWidth = 2.dp,
+            )
             Spacer(Modifier.size(8.dp))
         }
         Text(L10n.mailbox_more_fetch(ctx))

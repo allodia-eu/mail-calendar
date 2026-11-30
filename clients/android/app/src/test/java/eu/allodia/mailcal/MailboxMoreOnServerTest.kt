@@ -5,7 +5,11 @@
 // pressed twice.
 package eu.allodia.mailcal
 
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +23,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.FlatRow
+import uniffi.mailcal_bindings.MessageImportance
 import uniffi.mailcal_bindings.MoreOnServer
+import uniffi.mailcal_bindings.SendStatus
+import uniffi.mailcal_bindings.SnapshotRow
+import uniffi.mailcal_bindings.SwipeActionKind
+import uniffi.mailcal_bindings.SwipeSettings
 
 private fun more(canFetchOlder: Boolean = true, fetching: Boolean = false) = MoreOnServer(
     account = "acct-1",
@@ -28,6 +39,61 @@ private fun more(canFetchOlder: Boolean = true, fetching: Boolean = false) = Mor
     canFetchOlder = canFetchOlder,
     fetching = fetching,
 )
+
+private const val LIST_ACCOUNT = "acct-1"
+
+private fun listRows(count: Int): List<SnapshotRow> = (0 until count).map { index ->
+    SnapshotRow.Flat(
+        FlatRow(
+            account = LIST_ACCOUNT,
+            key = "imap:v1:u$index@INBOX",
+            subject = "Message $index",
+            from = "someone@remote.test",
+            avatar = stubAvatar(),
+            date = "2026-07-10T11:34:41Z",
+            unread = false,
+            flagged = false,
+            hasAttachment = false,
+            importance = MessageImportance.NORMAL,
+            preview = "",
+        ),
+    )
+}
+
+// The real screen over three rows, with the notice and how many rows the core holds in all.
+@Composable
+private fun ScreenWith(total: ULong, more: MoreOnServer?, onFetchOlder: (MoreOnServer) -> Unit) {
+    AppTheme {
+        MailboxScreen(
+            rows = listRows(3),
+            sendStatus = SendStatus.IDLE,
+            accounts = listOf(AccountRow(id = LIST_ACCOUNT, email = "me@local.test", name = "", expanded = false)),
+            selectedAccount = LIST_ACCOUNT,
+            onSelectAccount = {},
+            onRemoveAccount = {},
+            drawerState = rememberDrawerState(DrawerValue.Closed),
+            position = MailListPosition(),
+            search = SearchBarState(onSearch = {}, onSetScope = {}),
+            currentScopeLabel = "Inbox",
+            onRefresh = {},
+            onShowMore = {},
+            onOpen = { _, _ -> },
+            onOpenThread = {},
+            onSetFlagged = { _, _, _ -> },
+            onDelete = { _, _ -> },
+            onActOnSelection = { _, _ -> },
+            onCompose = {},
+            swipe = SwipeSettings(SwipeActionKind.DELETE, SwipeActionKind.DELETE),
+            onArchive = { _, _ -> },
+            timeZone = null,
+            syncProgress = null,
+            moreOnServer = more,
+            totalRows = total,
+            onFetchOlder = onFetchOlder,
+            onOpenSettings = {},
+        )
+    }
+}
 
 private fun text(f: (android.content.Context) -> String) = f(RuntimeEnvironment.getApplication())
 
@@ -118,5 +184,39 @@ class MailboxMoreOnServerTest {
         }
         compose.onNodeWithText(text { L10n.mailbox_empty_windowed_body(it) }).assertExists()
         compose.onNodeWithText(text { L10n.mailbox_more_fetch(it) }).assertDoesNotExist()
+    }
+
+    @Test
+    fun the_screen_ends_a_complete_list_with_the_notice() {
+        compose.setContent { ScreenWith(total = 3uL, more = more(), onFetchOlder = {}) }
+        compose.onNodeWithText(text { L10n.mailbox_more_footer(it) }).assertExists()
+    }
+
+    @Test
+    fun the_screen_holds_the_notice_back_while_rows_remain_to_load() {
+        compose.setContent { ScreenWith(total = 10uL, more = more(), onFetchOlder = {}) }
+        compose.onNodeWithText(text { L10n.mailbox_more_footer(it) }).assertDoesNotExist()
+    }
+
+    @Test
+    fun the_screen_fetches_the_folder_the_notice_names() {
+        val fetched = mutableListOf<MoreOnServer>()
+        compose.setContent { ScreenWith(total = 3uL, more = more(), onFetchOlder = { fetched += it }) }
+        compose.onNodeWithText(text { L10n.mailbox_more_fetch(it) }).performClick()
+        assertEquals(listOf("acct-1" to "imap:v1:INBOX"), fetched.map { it.account to it.folder })
+    }
+
+    @Test
+    fun a_running_fetch_shows_its_spinner_and_an_idle_one_does_not() {
+        compose.setContent {
+            MailboxMoreFooter(more(fetching = true), onFetchOlder = {}, onChangeDepth = {})
+        }
+        compose.onNodeWithTag(FETCH_SPINNER_TAG).assertExists()
+    }
+
+    @Test
+    fun an_idle_fetch_shows_no_spinner() {
+        compose.setContent { MailboxMoreFooter(more(), onFetchOlder = {}, onChangeDepth = {}) }
+        compose.onNodeWithTag(FETCH_SPINNER_TAG).assertDoesNotExist()
     }
 }
