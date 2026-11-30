@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.isReservedConfig
 import uniffi.mailcal_bindings.parseMailtoUri
+import uniffi.mailcal_bindings.storedAppearance
 
 // What onCreate needs after `setContent`, to make the initial connect call: the resolved account
 // configs, whether this is a showcase (screenshot) launch, and the decoded dev-account override
@@ -100,7 +101,9 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
         val devConfigs = devConfigs(devMode)
         // Before setContent, so the first frame is already in the chosen scheme rather than the
         // device's, the core is minutes of network away and this is one small file on disk.
-        appearance = AppearanceMode.atLaunch(this, engineDataDir(devDataSubdir(devMode)))
+        val dataDir = engineDataDir(devDataSubdir(devMode))
+        appearance = AppearanceMode.atLaunch(this, dataDir)
+        AppearanceMode.keepForNextLaunch(this, storedAppearance(dataDir))
         val showcase = ShowcaseMode.isOn(this)
         val configs = when {
             showcase -> emptyList()

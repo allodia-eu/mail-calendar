@@ -30,7 +30,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="${appName}"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+        android:theme="@style/Theme.Mailcal"
         android:icon="@mipmap/allodia_mailcal_icon">
 
         <!-- singleTask so the Microsoft OAuth redirect (below) is delivered to the existing
