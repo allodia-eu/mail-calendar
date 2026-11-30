@@ -323,6 +323,8 @@
     <!-- Undo and redo while writing (docs/undo.md): a recipient field's step per address, and what
          the editor's right-click menu keeps of WebView2's and draws over the bundle's history. -->
     <Compile Include="..\Mailcal\Services\HistoryChord.cs" Link="Services\HistoryChord.cs" />
+    <!-- Ctrl+Enter sends from the composer (docs/sending.md rule 7). -->
+    <Compile Include="..\Mailcal\Services\SendChord.cs" Link="Services\SendChord.cs" />
     <Compile Include="..\Mailcal\Services\RecipientHistory.cs" Link="Services\RecipientHistory.cs" />
     <Compile Include="..\Mailcal\Services\EditorMenu.cs" Link="Services\EditorMenu.cs" />
     <!-- The avatar as the views bind it (docs/avatars.md): which of photo / letters / person glyph
