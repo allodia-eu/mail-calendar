@@ -98,6 +98,7 @@
 	"action_cancel": "Cancel",
 	"action_send": "Send",
 	"action_send_with_shortcut": "Send ({shortcut})",
+	"shortcut_send_windows_linux": "Ctrl+Enter",
 	"action_create": "Create",
 	"action_connect": "Connect",
 	"action_done": "Done",

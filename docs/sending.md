@@ -300,9 +300,12 @@ someone their own file back is noise that repeats on every turn of a long thread
    copy in Drafts goes when the message is accepted and stays when the send fails
    ([`drafts.md`](drafts.md)). A submit that leaves it out sends correctly and files a
    duplicate the user finds weeks later.
-7. **The composer sends on the platform's send shortcut from any field, including the body, and
-   does nothing while Send is disabled; the Send button names the shortcut.** Whether the
-   shortcut sends is the same answer as whether Send is enabled, so the key and the button agree.
+7. **The composer sends on the platform's send shortcut, from any field, the body included.** It
+   does nothing while Send is disabled, so the key never sends what the button would refuse, and
+   it goes through the one path the button does, so a press while a send is under way finds Send
+   disabled and a message goes out once. The Send button names the shortcut in its tooltip. The
+   body is a WebView, which keeps the key from the native tree: a client catches it in the page
+   and hands it to the same path. The key is the platform's own, in the matrix below.
 
 ## Per-platform
 
@@ -353,7 +356,7 @@ opens there and nothing of the user's is displaced.
 | macOS | ⌘↩ | the Send button's `keyboardShortcut`, which the window answers whatever has focus | ✅ help text "Send (⌘↩)" |
 | iPadOS / iOS | ⬜ | ⬜ not caught, see below | ⬜ |
 | Android | ⬜ | ⬜ | ⬜ |
-| Windows | ⬜ | ⬜ | ⬜ |
+| Windows | Ctrl+Enter | a `KeyboardAccelerator` on Send for the native fields, and a keydown listener the host adds to the editor page, posting the chord back | ✅ tooltip "Send (Ctrl+Enter)" and the accelerator key property |
 | Linux | ⬜ | ⬜ | ⬜ |
 
 On iPadOS and iOS a hardware keyboard's ⌘↩ is not caught: the header fields are hosted inside

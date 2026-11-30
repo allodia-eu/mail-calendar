@@ -60,6 +60,16 @@ fn helper_process() {
     let Some(beat) = std::env::var_os("MAILCAL_GATE_TEST_BEAT") else {
         return;
     };
+    if let Some(pid_file) = std::env::var_os("MAILCAL_GATE_TEST_DETACH") {
+        #[allow(clippy::zombie_processes)] // It outlives this one on purpose.
+        let grandchild = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", HELPER, "--ignored"])
+            .env_remove("MAILCAL_GATE_TEST_DETACH")
+            .spawn()
+            .unwrap();
+        std::fs::write(pid_file, grandchild.id().to_string()).unwrap();
+        return;
+    }
     if std::env::var_os("MAILCAL_GATE_TEST_PARENT").is_some() {
         let _ = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", HELPER, "--ignored"])
@@ -197,5 +207,75 @@ fn a_label_becomes_a_file_name() {
     assert_eq!(
         slug("windows (regenerate C# bindings + l10n)"),
         "windows-regenerate-c-bindings-l10n"
+    );
+}
+
+/// The gate as a process whose stdout is a pipe, running one step that leaves a process behind.
+/// Not a test: the next one starts it.
+#[test]
+#[ignore = "a process the pipe-end test starts"]
+fn gate_with_a_step_that_leaves_a_process_behind() {
+    let Some(dir) = std::env::var_os("MAILCAL_GATE_TEST_DIR") else {
+        return;
+    };
+    crate::own_stdio::keep_private();
+    let dir = std::path::PathBuf::from(dir);
+    let mut plan = Plan::default();
+    plan.add("leaves one", &[], None, move |ctx| {
+        let mut helper = Command::new(std::env::current_exe().unwrap());
+        helper
+            .args(["--exact", HELPER, "--ignored"])
+            .env("MAILCAL_GATE_TEST_BEAT", dir.join("beat"))
+            .env("MAILCAL_GATE_TEST_DETACH", dir.join("pid"));
+        if ctx.run(&mut helper) {
+            Outcome::Pass
+        } else {
+            Outcome::Fail
+        }
+    });
+    let repo = Repo::new(&[]);
+    run(repo.root(), plan, false, &PLAIN);
+}
+
+fn end_process(pid: &str) {
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("taskkill", &["/F", "/PID"])
+    } else {
+        ("kill", &["-9"])
+    };
+    let _ = Command::new(program).args(args).arg(pid).output();
+}
+
+#[test]
+fn a_process_a_step_leaves_behind_does_not_hold_the_gates_stdout_open() {
+    let repo = Repo::new(&[]);
+    let dir = repo.root().to_path_buf();
+    let mut gate = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "gate_sched::tests::gate_with_a_step_that_leaves_a_process_behind",
+            "--ignored",
+        ])
+        .env("MAILCAL_GATE_TEST_DIR", &dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = gate.stdout.take().unwrap();
+    let (sent, eof) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = std::io::Read::read_to_end(&mut out, &mut Vec::new());
+        let _ = sent.send(());
+    });
+    let status = gate.wait().unwrap();
+    let closed = eof.recv_timeout(Duration::from_secs(5)).is_ok();
+    if let Ok(pid) = std::fs::read_to_string(dir.join("pid")) {
+        end_process(pid.trim());
+    }
+    assert!(status.success(), "{status}");
+    assert!(
+        closed,
+        "the gate's stdout stayed open after the gate exited"
     );
 }

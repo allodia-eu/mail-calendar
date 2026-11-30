@@ -194,6 +194,8 @@ inherits = "dev"
 debug = "full"
 
 # Mirror the engine's lint discipline (AGENTS.md: mirror the engine).
+# `xtask/Cargo.toml` restates these lint tables (it allows `unsafe_code` in one module, which
+# `workspace = true` cannot); a lint added or changed here goes there too.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 # Every rustc warning is a hard error, caught on a local `cargo build`/`test` rather than

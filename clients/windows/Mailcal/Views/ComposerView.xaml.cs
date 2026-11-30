@@ -13,6 +13,7 @@ using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.mailcal_bindings;
 using Microsoft.Windows.Storage.Pickers;
@@ -61,9 +62,12 @@ public sealed partial class ComposerView : UserControl
     public ComposerView()
     {
         this.InitializeComponent();
-        _editor = new EditorWebViewHost(Editor) { PageReady = OnEditorReadyAsync, HostRequested = OnHostRequested, Posted = OnEditorPosted };
+        _editor = new EditorWebViewHost(Editor) { PageReady = OnEditorReadyAsync, HostRequested = OnHostRequested, Posted = OnEditorPosted, SendRequested = OnSendChord };
         ListenForWheel();
         HistoryKeys.RedoOnShiftChord(SubjectBox);
+        var sendKey = L10n.ShortcutSendWindowsLinux();
+        ToolTipService.SetToolTip(SendButton, $"{L10n.ActionSend()} ({sendKey})");
+        AutomationProperties.SetAcceleratorKey(SendButton, sendKey);
     }
 
     /// <summary>Binds the composer to a request and starts loading the editor. <paramref name="onDone"/>
@@ -231,6 +235,17 @@ public sealed partial class ComposerView : UserControl
         TeardownSignatures();
         _editor.Close();
         ReleaseProbe.Watch(this, "composer");
+    }
+
+    // The chord out of the body. Send's own enablement is the gate (the same one that greys the
+    // button), and OnSend greys the button before it awaits, so a second press while a send is under
+    // way finds it disabled.
+    private void OnSendChord()
+    {
+        if (SendButton.IsEnabled)
+        {
+            OnSend(SendButton, new RoutedEventArgs());
+        }
     }
 
     private async void OnSend(object sender, RoutedEventArgs e)

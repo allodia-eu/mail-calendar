@@ -114,6 +114,10 @@ internal sealed class EditorWebViewHost
     /// told what the core parsed of it.</summary>
     internal Action<string>? Posted { get; set; }
 
+    /// <summary>Runs when the send chord is pressed in the body (<see cref="SendChord"/>), which is
+    /// the one key the XAML tree never sees from a WebView2.</summary>
+    internal Action? SendRequested { get; set; }
+
     /// <summary>The underlying WebView2 environment, or <c>null</c> before the first load. Callers
     /// use it to tell "the page is up" from "nothing has loaded yet".</summary>
     internal CoreWebView2? Core => _view.CoreWebView2;
@@ -166,7 +170,8 @@ internal sealed class EditorWebViewHost
             _preload = null;
         }
         _preload = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            ComposerPage.Preload(AppDark, Page, MailcalBindingsMethods.ComposerPagePreloadScript)).AsTask().WaitAsync(_closing.Token);
+            ComposerPage.Preload(AppDark, Page, MailcalBindingsMethods.ComposerPagePreloadScript)
+                + (SendRequested is null ? string.Empty : SendChord.EditorScript)).AsTask().WaitAsync(_closing.Token);
     }
 
     /// <summary>Runs <paramref name="script"/> in the editor document, discarding its result.</summary>
@@ -274,7 +279,7 @@ internal sealed class EditorWebViewHost
         settings.AreDevToolsEnabled = WebViewInspection.DevToolsEnabled;
         // A host that names a page answers the colours on it, so it listens even with no requests
         // of its own (the signature editor).
-        var listens = HostRequested is not null || _model is not null;
+        var listens = HostRequested is not null || _model is not null || SendRequested is not null;
         settings.IsWebMessageEnabled = listens;
         if (listens)
         {
@@ -378,6 +383,11 @@ internal sealed class EditorWebViewHost
         }
         catch (ArgumentException)
         {
+            return;
+        }
+        if (message == SendChord.EditorMessage)
+        {
+            SendRequested?.Invoke();
             return;
         }
         // Every message, the ones the parser leaves out included: the reply-draft report is the

@@ -226,7 +226,14 @@
                  a harness run is in whatever the developer prefers, not a pinned locale. -->
             <Button x:Name="DiscardButton" Content="{x:Bind l10n:L10n.ActionDiscard(), Mode=OneTime}" Click="OnDiscard" />
             <Button x:Name="SendButton" Content="{x:Bind l10n:L10n.ActionSend(), Mode=OneTime}"
-                    Style="{StaticResource AccentButtonStyle}" Click="OnSend" IsEnabled="False" />
+                    KeyboardAcceleratorPlacementMode="Hidden"
+                    Style="{StaticResource AccentButtonStyle}" Click="OnSend" IsEnabled="False">
+                <!-- Ctrl+Enter from any field but the body, which posts it (SendChord). The button
+                     names the key in its tooltip and automation properties, which the code-behind words from the catalog. -->
+                <Button.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="Enter" Modifiers="Control" />
+                </Button.KeyboardAccelerators>
+            </Button>
         </StackPanel>
     </Grid>
 </UserControl>

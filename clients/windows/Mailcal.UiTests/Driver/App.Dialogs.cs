@@ -120,8 +120,15 @@ internal sealed partial class App
             Eventually(() => Dialogs(close).Count < open.Count, TimeSpan.FromSeconds(5));
             closed = true;
         }
-        // A popup with no size draws nothing and catches no press, whatever it holds: a closed
-        // suggestion list or tooltip can leave one behind.
+        WaitPopupsGone();
+    }
+
+    /// <summary>Waits until no popup with a size is left in the window: the layer that dims it
+    /// behind a dialog goes last, and a press before then opens nothing. A popup with no size draws
+    /// nothing and catches no press, whatever it holds: a closed suggestion list or tooltip can
+    /// leave one behind.</summary>
+    internal void WaitPopupsGone()
+    {
         IReadOnlyList<Element> popups = [];
         if (!Eventually(() => (popups = Agent.FindAll(new Filter { Type = "Window", Window = Mailbox.Hwnd })
                 .Where(w => w.Class == "Popup" && w.Width > 0 && w.Height > 0).ToList()).Count == 0, TimeSpan.FromSeconds(5)))
