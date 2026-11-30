@@ -5,6 +5,7 @@
 // every platform.
 package eu.allodia.mailcal
 
+import android.app.UiModeManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,5 +30,12 @@ class AppearanceModeTest {
         assertNull(AppearanceMode.parse("  "))
         assertNull(AppearanceMode.parse("night"))
         assertNull(AppearanceMode.parse("1"))
+    }
+
+    @Test
+    fun theStoredAppearanceMapsToTheSystemsPerAppNightMode() {
+        assertEquals(UiModeManager.MODE_NIGHT_AUTO, AppearanceMode.nightMode(Appearance.SYSTEM))
+        assertEquals(UiModeManager.MODE_NIGHT_NO, AppearanceMode.nightMode(Appearance.LIGHT))
+        assertEquals(UiModeManager.MODE_NIGHT_YES, AppearanceMode.nightMode(Appearance.DARK))
     }
 }

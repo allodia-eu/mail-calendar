@@ -30,15 +30,14 @@ public sealed partial class MainWindow
     // mail-side ones live in SidebarTree, which builds the entries that carry them.
     private const string AllAccountsTag = SidebarTree.AllAccountsTag;
     private const string AllInboxesTag = SidebarTree.AllInboxesTag;
-    private const string AddAccountTag = SidebarTree.AddAccountTag;
     private const string OutboxTag = SidebarTree.OutboxTag;
     private const string AccountTagPrefix = SidebarTree.AccountTagPrefix;
     private const string MailTag = "@mail";
     private const string CalendarTag = "@calendar";
     private const string ContactsTag = "@contacts";
 
-    // Segoe Fluent glyphs: a contact for an account, a folder for a mailbox, a plus for
-    // add-account, and an arrow leaving a line for the Outbox. The All Accounts heading
+    // Segoe Fluent glyphs: a contact for an account, a folder for a mailbox, and an
+    // arrow leaving a line for the Outbox. The All Accounts heading
     // carries none, and the unified Inbox under it takes the Inbox role's own glyph through
     // ForRole, like every other folder row.
     //
@@ -52,7 +51,6 @@ public sealed partial class MainWindow
     internal static readonly SidebarGlyphs Glyphs = new(
         Account: "\uE77B",     // Contact
         Folder: "\uE8B7",      // Folder
-        AddAccount: "\uE710",  // Add
         Outbox: "\uE898",      // Upload (an arrow leaving a line)
         ForRole: RoleGlyph);
 
@@ -167,7 +165,6 @@ public sealed partial class MainWindow
                 // Through the one function the list header also calls, so the pane row and the
                 // header over the unified list cannot drift apart (rule 13).
                 FolderLabel.Unified(),
-                L10n.ActionAddAccount(),
                 L10n.FolderOutbox(),
                 // Saturating rather than unchecked: the label is decoration, and a mailbox past
                 // int.MaxValue unread should read as "a lot", not wrap to a negative number.
@@ -408,9 +405,6 @@ public sealed partial class MainWindow
                 break;
             case OutboxTag:
                 Model.ShowOutbox();
-                break;
-            case AddAccountTag:
-                Model.BeginAddAccount();
                 break;
             case string tag when tag.StartsWith(AccountTagPrefix, StringComparison.Ordinal):
                 Model.SelectAccount(tag[AccountTagPrefix.Length..]);

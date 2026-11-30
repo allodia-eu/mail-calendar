@@ -8,6 +8,7 @@
 //
 // A separate partial to keep SettingsView.cs under the 500-line limit.
 
+using Allodia.Mailcal.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -21,7 +22,7 @@ public sealed partial class SettingsView
 
     private UIElement BuildNotifications()
     {
-        var toggle = new ToggleSwitch();
+        var toggle = ControlComponents.BareSwitch();
         // The card's header carries the same name, so a suite matching on the name alone can bind
         // to the inert TextBlock and pass for a switch that was never built (uia.ps1 trap 2).
         AutomationProperties.SetName(toggle, L10n.SettingsNotificationsHeading());

@@ -15,7 +15,7 @@ use super::{
     AppInput, AppModel, AppWindow, PrimaryView, SetupState, calendar::CalendarModel,
     calendar_actions, composer_drafts, connectivity, contacts::ContactsModel,
     host_tasks::HostTasks, launch, launcher_badge, mcp, model, model::ReadingState, notices,
-    preferences, runtime_timers, search::SearchState, selection::Selection, settings,
+    preferences, runtime_timers, search::SearchState, selection::Selection, send_toast, settings,
     setup_onboarding, sync_line, time_zone, welcome,
 };
 use crate::{appearance, boot, boot::BootedApp, crash, l10n, logger};
@@ -232,6 +232,7 @@ impl AppModel {
             draft_check_seq: 0,
             discard_prompt: None,
             notice: None,
+            send_toast: send_toast::SendToast::default(),
             sync_status,
             sync_bar,
             boot_error,

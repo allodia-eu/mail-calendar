@@ -145,7 +145,7 @@ path.
 | | `Surface::Sending` → `SendStatus` | The `SentNotFiled` notice | `Surface::ComposeRequest` → `ComposeOpening` |
 |---|---|---|---|
 | Lifetime | Transient; the core auto-clears it after 2.5s | **Standing**, until the user answers | **Standing**, until the host's composer holds it |
-| Shape | An inline hint | A notice with two answers ([`notices.md`](notices.md) rule 8) | The client's own composer, opened |
+| Shape | An inline hint; on Linux a toast over the window's bottom edge, which moves nothing, with an Outbox button where the message waits there | A notice with two answers ([`notices.md`](notices.md) rule 8) | The client's own composer, opened |
 | Answers | nothing: it is a status | "Save to Sent" / "Not now" | nothing: dismissing it acknowledges receipt |
 
 The Outbox itself is a fourth thing and not a surface at all: it rides the mailbox-list
@@ -300,6 +300,9 @@ someone their own file back is noise that repeats on every turn of a long thread
    copy in Drafts goes when the message is accepted and stays when the send fails
    ([`drafts.md`](drafts.md)). A submit that leaves it out sends correctly and files a
    duplicate the user finds weeks later.
+7. **The composer sends on the platform's send shortcut from any field, including the body, and
+   does nothing while Send is disabled; the Send button names the shortcut.** Whether the
+   shortcut sends is the same answer as whether Send is enabled, so the key and the button agree.
 
 ## Per-platform
 
@@ -315,7 +318,7 @@ someone their own file back is noise that repeats on every turn of a long thread
 | macOS / iOS / iPadOS | ✅ context menu | ✅ alert | ✅ context menu | ✅ | ✅ banner |
 | Windows | ✅ row menu | ✅ `ContentDialog` | ✅ row menu | ✅ | ✅ InfoBar |
 | Android | ✅ row menu | ✅ `AlertDialog` | ✅ row menu | ✅ | ✅ banner |
-| Linux | ✅ row menu | ✅ modal | ✅ row menu | ✅ | ✅ banner |
+| Linux | ✅ row menu | ✅ modal | ✅ row menu | ✅ | ✅ toast, with an Outbox button |
 
 **Each state offers what the first table says and nothing else.** A row in flight offers nothing:
 Apple, Linux and Android leave its menu off, the latter two dropping the overflow control rather
@@ -336,7 +339,7 @@ opens there and nothing of the user's is displaced.
 | macOS / iOS / iPadOS | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ picker and single-account row |
 | Android | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ field and menu items |
 | Windows | ✅ InfoBar | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ picker and single-account row |
-| Linux | ✅ banner | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ dropdown |
+| Linux | ✅ toast | ✅ notice | ✅ | ✅ | ✅ | ✅ | ✅ dropdown |
 
 | Platform | A forward opens holding the original's files | Removable | Failure said out loud | Not a draft on its own | Staged files deleted |
 |---|---|---|---|---|---|
@@ -344,6 +347,18 @@ opens there and nothing of the user's is displaced.
 | Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ left to the cache |
 | Windows | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 | Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ |
+
+| Platform | Send shortcut | Caught by | Send button names it |
+|---|---|---|---|
+| macOS | ⌘↩ | the Send button's `keyboardShortcut`, which the window answers whatever has focus | ✅ help text "Send (⌘↩)" |
+| iPadOS / iOS | ⬜ | ⬜ not caught, see below | ⬜ |
+| Android | ⬜ | ⬜ | ⬜ |
+| Windows | ⬜ | ⬜ | ⬜ |
+| Linux | ⬜ | ⬜ | ⬜ |
+
+On iPadOS and iOS a hardware keyboard's ⌘↩ is not caught: the header fields are hosted inside
+the editor's web view, outside the sheet's own controller, and a `UIKeyCommand` for ⌘↩ never fires
+under XCUITest, so whether it would on a real keyboard is unverified.
 
 ## Known gaps
 

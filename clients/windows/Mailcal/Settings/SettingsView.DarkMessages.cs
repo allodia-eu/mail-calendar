@@ -2,6 +2,7 @@
 // view's sun/moon button (docs/reading-dark-mode.md). Its own partial to keep SettingsView.cs
 // under the 500-line limit.
 
+using Allodia.Mailcal.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -12,7 +13,7 @@ public sealed partial class SettingsView
 {
     private UIElement DarkMessagesToggle()
     {
-        var toggle = new ToggleSwitch { IsOn = _model.DarkMessageBackground };
+        var toggle = ControlComponents.BareSwitch(_model.DarkMessageBackground);
         AutomationProperties.SetAutomationId(toggle, "SettingsDarkMessages");
         AutomationProperties.SetName(toggle, L10n.SettingsDarkMessagesToggle());
         toggle.Toggled += (_, _) =>

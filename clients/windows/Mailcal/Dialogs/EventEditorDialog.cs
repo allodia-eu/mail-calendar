@@ -15,6 +15,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Allodia.Mailcal.Calendar;
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -136,12 +137,8 @@ public sealed class EventEditorDialog : ContentDialog
 
         // All-day is set at create and frozen on edit (the patcher refuses a form change), so the toggle
         // is disabled while editing, and toggling it hides the time-of-day pickers.
-        var allDay = new ToggleSwitch
-        {
-            Header = L10n.CalendarAllDay(),
-            IsOn = _state.AllDay,
-            IsEnabled = _state.CanEditForm,
-        };
+        var allDay = ControlComponents.BareSwitch(_state.AllDay, L10n.CalendarAllDay());
+        allDay.IsEnabled = _state.CanEditForm;
         allDay.Toggled += (_, _) =>
         {
             _state.AllDay = allDay.IsOn;

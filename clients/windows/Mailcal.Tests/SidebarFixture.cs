@@ -12,7 +12,6 @@ internal static class SidebarFixture
     public static readonly SidebarLabels Labels = new(
         "All Accounts",
         "Inbox",
-        "Add account…",
         "Outbox",
         count => $"{count} unread",
         count => $"{count} waiting to send",
@@ -21,7 +20,6 @@ internal static class SidebarFixture
     public static readonly SidebarGlyphs Glyphs = new(
         "account",
         "folder",
-        "add",
         "outbox-glyph",
         role => role switch
         {

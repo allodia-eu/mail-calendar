@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// A message in `mailbox` delivered `hours_after_start` hours into `month` of 2026.
-fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Message {
+pub(super) fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Message {
     let mut message = message(id, mailbox, &format!("Subject {id}"));
     let day = u8::try_from(1 + hours_after_start / 24).expect("a day of the month");
     let hour = u8::try_from(hours_after_start % 24).expect("an hour");
@@ -24,7 +24,7 @@ fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Messag
 }
 
 /// More messages than one load window, all newer than anything in a quiet folder.
-fn busy_mail(mailbox: &str) -> Vec<Message> {
+pub(super) fn busy_mail(mailbox: &str) -> Vec<Message> {
     (0..MIN_LOAD_WINDOW + 100)
         .map(|index| dated(&format!("busy{index}"), mailbox, 6, index))
         .collect()

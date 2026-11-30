@@ -374,7 +374,8 @@ internal sealed class ControlToggle
     {
         _on = on;
         _control = control;
-        _toggle = new ToggleSwitch { IsOn = on, IsEnabled = control.Enabled };
+        _toggle = ControlComponents.BareSwitch(on);
+        _toggle.IsEnabled = control.Enabled;
         AutomationProperties.SetName(_toggle, header);
         AutomationProperties.SetAutomationId(_toggle, automationId);
         Label = header;

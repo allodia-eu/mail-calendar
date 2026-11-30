@@ -45,7 +45,10 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
             // The painted appearance follows a change to the stored one, and only a change: the
             // launch read the stored one already, and a debug override holds until a pick.
             val before = displaySettings
-            if (before != null && before.appearance != display.appearance) appearance = display.appearance
+            if (before != null && before.appearance != display.appearance) {
+                appearance = display.appearance
+                AppearanceMode.keepForNextLaunch(this, display.appearance)
+            }
             displaySettings = display
             // An account added or removed changes the signatures page's rows.
             signatures = app.signaturesPage()

@@ -49,7 +49,7 @@ internal static partial class ControlComponents
         ring.Margin = new Thickness(0);
         Grid.SetColumn(ring, 1);
         row.Children.Add(ring);
-        var toggle = new ToggleSwitch { IsOn = day is not null, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
+        var toggle = ControlComponents.BareSwitch(day is not null);
         Look(toggle, control, quiet, automationId);
         AutomationProperties.SetName(toggle, names.Title);
         AutomationProperties.SetAutomationId(toggle, automationId);

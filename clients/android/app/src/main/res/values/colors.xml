@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen's background: `surface` of LightColors in Theme.kt. -->
+<resources>
+    <color name="launch_background">#FFFFFFFF</color>
+</resources>

@@ -204,7 +204,9 @@ pub struct MailboxListSnapshot {
     pub rows: Vec<SnapshotRow>,
     /// How many rows the view holds in all (flat messages, or threads in threaded mode),
     /// before the display `limit`. `rows.len() < total` means more can be shown: the host
-    /// requests a larger window as it scrolls (`Intent::ShowMore`).
+    /// requests a larger window as it scrolls (`Intent::ShowMore`). The core reports the store's
+    /// own count for a flat folder or the unified inbox whose load window is full; a threaded
+    /// list reports the conversations it has loaded, which that window caps.
     pub total: usize,
     /// How far back these results were searched, or `None` when the list is not a search.
     ///

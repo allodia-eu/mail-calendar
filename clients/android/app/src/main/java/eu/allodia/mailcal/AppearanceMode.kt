@@ -12,6 +12,8 @@
 //   adb shell am start -n eu.allodia.mailcal/.MainActivity -e MAILCAL_APPEARANCE dark
 package eu.allodia.mailcal
 
+import android.app.UiModeManager
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.storedAppearance
@@ -24,6 +26,26 @@ internal object AppearanceMode {
      */
     fun atLaunch(activity: MainActivity, dataDir: String): Appearance =
         launchOverride(activity) ?: storedAppearance(dataDir)
+
+    /**
+     * The per-app night mode for [appearance]. Android 12 and later read it before the process
+     * starts to pick the launch screen's colours, so an appearance chosen in the app reaches the
+     * next cold start only through it.
+     */
+    fun nightMode(appearance: Appearance): Int = when (appearance) {
+        Appearance.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+        Appearance.LIGHT -> UiModeManager.MODE_NIGHT_NO
+        Appearance.DARK -> UiModeManager.MODE_NIGHT_YES
+    }
+
+    /**
+     * Hands the stored or chosen [appearance] to the system. Never the debug launch override,
+     * which decides how one run starts and must not outlive it.
+     */
+    fun keepForNextLaunch(context: Context, appearance: Appearance) {
+        context.getSystemService(UiModeManager::class.java)
+            ?.setApplicationNightMode(nightMode(appearance))
+    }
 
     // Null on a release build, so a shipped app cannot have its theme flipped by a stray extra:
     // the same property the dev-account and showcase switches hold.

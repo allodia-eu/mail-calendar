@@ -155,9 +155,9 @@ impl MailcalApp {
             return Ok(NextcloudAddressStart::NotAnAddress);
         };
         let client = setup_client()?;
-        let named = self
-            .runtime
-            .block_on(|| async { mailcal_nextcloud::named_nextcloud_root(&client, &url).await });
+        let named = self.runtime.block_on(|| async {
+            mailcal_nextcloud::named_nextcloud_root(&client, &url, status_timeout()).await
+        });
         let host = typed.host().to_owned();
         match named {
             Named::Nextcloud(root) => self
@@ -275,8 +275,9 @@ impl MailcalApp {
         let Ok(client) = setup_client() else {
             return false;
         };
-        self.runtime
-            .block_on(|| async { mailcal_nextcloud::answers_as_nextcloud(&client, url).await })
+        self.runtime.block_on(|| async {
+            mailcal_nextcloud::answers_as_nextcloud(&client, url, status_timeout()).await
+        })
     }
 
     /// The Nextcloud server the DAV address `url` reaches: where its `.well-known` hop lands when
@@ -285,8 +286,9 @@ impl MailcalApp {
     /// at.
     pub(crate) fn root_for(&self, url: &str) -> Option<Root> {
         let located = setup_client().ok().and_then(|client| {
-            self.runtime
-                .block_on(|| async { mailcal_nextcloud::nextcloud_root(&client, url).await })
+            self.runtime.block_on(|| async {
+                mailcal_nextcloud::nextcloud_root(&client, url, status_timeout()).await
+            })
         });
         located.or_else(|| Root::of(url))
     }
@@ -345,6 +347,17 @@ fn host_root(url: &str) -> Option<Root> {
     url.set_query(None);
     url.set_fragment(None);
     Root::of(url.as_str())
+}
+
+/// How long a `status.php` or `.well-known` question may take. A test server answers at once, so a
+/// test gets a deadline a loaded host cannot miss; the product's own is
+/// [`mailcal_nextcloud::STATUS_TIMEOUT`].
+pub(crate) fn status_timeout() -> std::time::Duration {
+    if cfg!(test) {
+        std::time::Duration::from_secs(60)
+    } else {
+        mailcal_nextcloud::STATUS_TIMEOUT
+    }
 }
 
 /// The HTTP client a sign-in runs on: the trust setup has, with no certificate exceptions.

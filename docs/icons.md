@@ -71,7 +71,7 @@ noted beside it, and the two without one are this app's own drawings.
 | An account | `person.crop.circle` | `ic_account_circle` (Top level in Move to…) | `E77B` Contact | `avatar-default-symbolic` |
 | An account with a notice ([`notices.md`](notices.md) rule 6) | its first notice's severity glyph, below | its first notice's severity glyph, below | `E783` Error, `E7BA` Warning or `E946` Info, by the severity of its first notice | its first notice's severity glyph, below |
 | Outbox | `tray.and.arrow.up` | `ic_outbox` | `E898` Upload | `document-send-symbolic` |
-| Add an account | — | — | `E710` Add | — |
+| Add an account | — | — | — | — |
 | Open / closed tree | `chevron.down` / `chevron.right` | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_right` | the `NavigationView`'s own | `pan-down-symbolic` / `pan-end-symbolic` |
 
 ### Navigation

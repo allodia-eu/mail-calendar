@@ -24,6 +24,7 @@ use super::{
     reading::{InvitationClock, ReadingPane},
     search::SearchBar,
     selection_pane::SelectionCountPane,
+    send_toast,
     settings::{PaneComposer, SettingsWindow},
     setup::SetupWindow,
     setup_widgets::SenderNamePrompt,
@@ -57,6 +58,7 @@ pub(crate) struct AppWidgets {
     detached: DetachedWindows,
     notices: NoticeBar,
     notice: adw::Banner,
+    send_toasts: send_toast::SendToasts,
     sync_strip: gtk::Box,
     sync_bar_row: gtk::Box,
     sync_progress: gtk::ProgressBar,
@@ -200,7 +202,9 @@ impl AppWidgets {
         // (`docs/command-bar.md`, rule 2).
         let (frame, mail_band) =
             mail_toolbar::window_frame(&mail_header, command_bar.widget(), &shell);
-        root.set_content(Some(&frame));
+        let send_toasts = send_toast::SendToasts::new();
+        send_toasts.overlay().set_child(Some(&frame));
+        root.set_content(Some(send_toasts.overlay()));
         // The reading and composer windows were opened out of this one, and leaving them behind
         // would leave the app running as a scatter of message windows with no way back to the
         // list (`docs/reading-window.md`). Each window's own close is what frees the body
@@ -232,6 +236,7 @@ impl AppWidgets {
             detached,
             notices,
             notice,
+            send_toasts,
             sync_strip,
             sync_bar_row,
             sync_progress,
@@ -359,6 +364,7 @@ impl AppWidgets {
         self.notice
             .set_title(model.notice.as_deref().unwrap_or_default());
         self.notice.set_revealed(model.notice.is_some());
+        self.send_toasts.show_due(&model.send_toast, &self.sender);
         self.notices.render(&model.notices.notices, model.primary);
         if let Some(bar) = &model.sync_bar {
             self.sync_caption.set_text(&bar.caption);
