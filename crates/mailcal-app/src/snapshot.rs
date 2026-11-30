@@ -246,6 +246,17 @@ impl<P: Provider> App<P> {
         if mode != ViewMode::Threaded {
             return items;
         }
+        // A step that only grows the window, inside the load the cache already holds, asks
+        // for the conversations of the very same rows: the store was asked once, for all of
+        // them, and the cache kept the answer.
+        if let Some(members) = self.completed_members(&base) {
+            items.extend(
+                members
+                    .iter()
+                    .map(|member| account_message(in_view, account_rows, member)),
+            );
+            return items;
+        }
         // Complete each windowed conversation with the members that fall outside the window
         // (older replies, the owner's Sent copies filed elsewhere); in **one** indexed read for
         // all the shown threads, never one read per thread.
@@ -288,7 +299,7 @@ impl<P: Provider> App<P> {
             items.push(account_message(in_view, account_rows, &member));
             members.push(member);
         }
-        self.keep_thread_members(accounts, in_view, generation, window, members);
+        self.keep_thread_members(accounts, in_view, generation, window, members, Some(&base));
         items
     }
 

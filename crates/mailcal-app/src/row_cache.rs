@@ -22,6 +22,12 @@ pub(crate) struct CachedRows {
     /// elsewhere), kept so the live path, which cannot read the store, still draws a conversation
     /// whole. Never counted as the view's rows.
     pub(crate) members: Arc<Vec<Arc<MailListRow>>>,
+    /// Whether `members` is every other message of every conversation `rows` touch, read from
+    /// the store's thread index for exactly these rows. A later read of the same load (a
+    /// [`ShowMore`](crate::Intent::ShowMore) step) then reuses it instead of asking the store
+    /// about every conversation again. Cleared by anything that changes `rows` without reading
+    /// the store (the live splice), since a new row's conversation has not been completed.
+    pub(crate) completed: bool,
 }
 
 impl CachedRows {
@@ -63,6 +69,7 @@ impl CachedRows {
             window,
             rows: Arc::new(Vec::new()),
             members: Arc::new(Vec::new()),
+            completed: false,
         }
     }
 }
