@@ -92,6 +92,11 @@ answered, kept in memory.
    shows the message in a row and opens the editor from it (Android, macOS and iOS/iPadOS) draws
    `preview`, the text of
    what the editor opens with, which follows every `SetMessage`; no client reads the HTML itself.
+   Such an editor sends as the person writes, so the form holds what is written: Android sends once
+   the typing pauses, macOS and iOS/iPadOS each time the editor's change count moves. Closing it
+   keeps what was written (Android's back arrow or the system's Back; Done in Apple's sheet, which
+   waits for the last read), and the form's Discard undoes it. On Android it outlives a form absent
+   for a moment and closes when another account is chosen; Apple's sheet covers the account picker.
    **No pictures**: the app puts none in an automatic reply. The core makes every message inert and takes
    its media out (`engine_api::sanitize_inert_without_media`: pictures, video, sound, image maps
    and every CSS that loads something) on the HTML it gives the editor and on what the editor sends
@@ -172,9 +177,9 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
-| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
-| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
+| Settings → Automatic replies, after Rules: the accounts, the selected account's reply, Loading, not offered, failed with Try again (rules 1 to 4) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| The form: fields by the vocabulary, a day and a time per end, the message in the composer, refusals, Save and Discard (rules 5 to 11) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Outcomes worded on the page (rule 13) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
 | The notice with Turn off, closed until the reply changes (rules 14 to 16) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 The notice is drawn by every client's notice components ([`notices.md`](notices.md)); each maps

@@ -154,6 +154,10 @@ class MainActivity : AppCompatActivity() {
     // page opens (MainActivityRules.kt).
     internal val rules = RulesState()
 
+    // Settings → Automatic replies as the core draws it, read on the AUTOMATIC_REPLIES and SETTINGS
+    // signals and when the page opens (MainActivityAutomaticReplies.kt).
+    internal val automaticReplies = AutomaticRepliesHolder()
+
     // The outgoing-send hint, pulled on a SENDING surface change: SENDING while a send is in
     // flight, then the terminal SENT/FAILED which auto-clears back to IDLE after a moment.
     internal var sendStatus by mutableStateOf(SendStatus.IDLE)
@@ -391,6 +395,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Each resume tells the core the app is at the front, which reads every account's automatic
+        // reply again as often as it allows (AutomaticRepliesUi.kt).
+        lifecycle.addObserver(ForegroundReturns { app?.appReturnedToForeground() })
         val plan = prepareBoot()
         setContent { MainScreen(plan.showcase) }
         if (plan.showcase) {

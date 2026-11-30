@@ -57,9 +57,9 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
     RulePreview(editor)
     // Said here and never on the page too (docs/mail-rules.md rule 21); a transient one, as on the
     // page, takes no line.
-    val lasting = editor.outcome?.takeIf { !it.transient }
-    RulesOutcomeAnnouncer(lasting, "$RULE_EDITOR_TAG-announcer")
-    lasting?.let { RulesOutcomeText(it, "$RULE_EDITOR_TAG-outcome") }
+    val lasting = editor.outcome?.takeIf { !it.transient }?.let { RulesWords.said(ctx, it) }
+    OutcomeAnnouncer(lasting, "$RULE_EDITOR_TAG-announcer")
+    lasting?.let { OutcomeText(it, "$RULE_EDITOR_TAG-outcome") }
     editor.readFailure?.let { failure ->
         Column(modifier = Modifier.padding(vertical = 4.dp).testTag("$RULE_EDITOR_TAG-read-failed")) {
             RuleRowError(L10n.rules_editor_read_failed(ctx), "$RULE_EDITOR_TAG-read-failed-line")
@@ -103,7 +103,7 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
             ) { send(RuleEditorChange.SetMatchAny(it == 1)) }
         }
     }
-    if (editor.conditions.isEmpty()) RulesNote(L10n.rules_no_conditions(ctx), "$RULE_EDITOR_TAG-no-conditions")
+    if (editor.conditions.isEmpty()) SettingsNote(L10n.rules_no_conditions(ctx), "$RULE_EDITOR_TAG-no-conditions")
     ConditionRows(RuleConditionList.CONDITIONS, editor.conditions, editor, ui)
     editor.addCondition?.let { add ->
         ControlTextButton(L10n.rules_add_condition(ctx), add.copy(running = false), "$RULE_EDITOR_TAG-add-condition", icon = R.drawable.ic_add) {

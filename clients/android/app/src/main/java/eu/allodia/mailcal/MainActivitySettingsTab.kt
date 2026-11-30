@@ -145,6 +145,8 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                             aiEndpoint = aiEndpointUi(instance),
                             // Rules, the core's page and editor (MainActivityRules.kt).
                             rules = rulesUi(instance),
+                            // Automatic replies, the core's page (MainActivityAutomaticReplies.kt).
+                            automaticReplies = automaticRepliesUi(instance),
                         )
 }
 

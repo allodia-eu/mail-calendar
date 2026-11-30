@@ -35,26 +35,43 @@ import uniffi.mailcal_bindings.ControlState
  */
 internal val LocalHeldLookAfterMs = staticCompositionLocalOf<Long?> { null }
 
+/** What [looksEnabled] remembers of a control between frames. */
+private class HeldLook(free: Boolean) {
+    // Whether the control was free (enabled) when last seen: a hold begun from there is work
+    // elsewhere on the page, and may keep the usual look for a while.
+    var free = free
+
+    // A hold begun from free that has not yet run its time.
+    var quiet by mutableStateOf(false)
+}
+
 /**
  * Whether [control] is drawn as it can be used. Presses are refused whenever it is held; on a page
- * that provides [LocalHeldLookAfterMs], a held control keeps its usual look until it has been held
- * that long, and a running one keeps it throughout beside its progress, so quick work greys
- * nothing.
+ * that provides [LocalHeldLookAfterMs], a control that was free and becomes held keeps its usual
+ * look until it has been held that long, and a running one keeps it throughout beside its progress,
+ * so quick work greys nothing. A control held when first drawn, or held once its own work ends,
+ * looks held at once: nothing is running that will free it.
  */
 @Composable
 internal fun looksEnabled(control: ControlState): Boolean {
     val after = LocalHeldLookAfterMs.current ?: return control.enabled
-    if (control.running) return true
-    val held = !control.enabled
-    var late by remember { mutableStateOf(false) }
-    LaunchedEffect(held) {
-        late = false
-        if (held) {
+    val look = remember { HeldLook(control.enabled) }
+    val held = !control.enabled && !control.running
+    // `free` is still what the last frame saw, so the first frame of a hold begun from free is quiet
+    // before the effect below starts its time.
+    val begunFromFree = held && look.free
+    LaunchedEffect(control.enabled, control.running) {
+        val wasFree = look.free
+        look.free = control.enabled
+        if (held && wasFree) {
+            look.quiet = true
             delay(after)
-            late = true
         }
+        look.quiet = false
     }
-    return !(held && late)
+    // Read on every frame, so the frame its time runs out is drawn again.
+    val quiet = look.quiet
+    return !held || begunFromFree || quiet
 }
 
 /**

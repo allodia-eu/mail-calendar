@@ -111,6 +111,13 @@ internal object NoticeRules {
         if (action == NoticeAction.RETRY) NoticeIntent.Retry(notice.id) else null
 
     /**
+     * What closing [notice] sends: the core's own dismissal, and nothing for one it offers no close
+     * for or while its action runs, when the core refuses it.
+     */
+    fun dismissal(notice: Notice): NoticeIntent? =
+        if (notice.dismissible && !held(notice)) NoticeIntent.Dismiss(notice.id) else null
+
+    /**
      * The intent a question's answer sends (rule 8), each one this client already sent before the
      * question was a notice; null for an action that is not an answer. [subject] composes the
      * emailed reply's subject the way the answer to the invitation composed it, because a stranger

@@ -59,9 +59,9 @@ const SITES: &[Site] = &[
     },
     Site {
         client: "android",
-        file: "clients/android/app/src/main/java/eu/allodia/mailcal/SignatureEditorDialog.kt",
+        file: "clients/android/app/src/main/java/eu/allodia/mailcal/BodyEditorWindow.kt",
         needle: "composerAppearanceScript(",
-        what: "the signature editor's scheme",
+        what: "the body editor's scheme (signatures, automatic replies)",
     },
     Site {
         client: "android",

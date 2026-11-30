@@ -170,6 +170,7 @@ class SettingsHubTest {
                 SettingsCategory.SIGNATURES,
                 SettingsCategory.WRITING_STYLE,
                 SettingsCategory.RULES,
+                SettingsCategory.AUTOMATIC_REPLIES,
                 SettingsCategory.NOTIFICATIONS,
                 SettingsCategory.PRIVACY,
                 SettingsCategory.ACCOUNTS,
