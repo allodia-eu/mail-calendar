@@ -1,7 +1,7 @@
 //! Settings → Allodia account: the whole category, and the only place the app draws one.
 //!
 //! Its Apple, Android and Windows twins are `AllodiaAccountSettings.swift`, `SettingsAllodia.kt`
-//! and `SettingsDialog.Allodia.cs`: keep the states and the wording in step.
+//! and `SettingsView.Allodia.cs`: keep the states and the wording in step.
 //!
 //! A category of its own rather than a group under Accounts, because an Allodia account is not a
 //! mail account: no mailbox, no switcher entry, and a token issued for it cannot touch anyone's

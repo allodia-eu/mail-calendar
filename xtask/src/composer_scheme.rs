@@ -207,7 +207,7 @@ const SITES: &[Site] = &[
     },
     Site {
         client: "windows",
-        file: "clients/windows/Mailcal/Dialogs/SettingsDialog.SignatureEditor.cs",
+        file: "clients/windows/Mailcal/Settings/SettingsView.SignatureEditor.cs",
         needle: "{ Model = _model }",
         what: "the signature editor's page",
     },

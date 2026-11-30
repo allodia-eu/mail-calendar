@@ -1,6 +1,6 @@
 // A picked picture as the signature editor inserts it: a `data:` URI and its alt text. Whether it
 // may go into a signature at all is the core's rule (signature_image_refusal), asked before the
-// file is read (Dialogs/SettingsDialog.SignatureEditor.cs).
+// file is read (Settings/SettingsView.SignatureEditor.cs).
 //
 // A signature stores its images inline, which is right for the library (one self-contained file) and
 // what the core rewrites to a `cid:` part on send, because Outlook's reader blocks `data:` images

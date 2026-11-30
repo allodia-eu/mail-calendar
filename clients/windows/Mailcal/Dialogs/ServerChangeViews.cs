@@ -1,7 +1,7 @@
 // The question a calendar or address book server found on another site asks
 // (docs/account-autodetect.md rule 14), drawn from the core's AccountServerChange once for the
 // dialog the calendar and contacts screens open and for the account's page, which draws it inline
-// because Settings is itself a ContentDialog. The sentences and which variant each change earns
+// in the page. The sentences and which variant each change earns
 // are ServerChangeCopy's.
 
 using Allodia.Mailcal.Controls;

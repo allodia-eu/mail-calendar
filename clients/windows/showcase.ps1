@@ -201,4 +201,6 @@ if ($NoCapture) { return }
 # it wait here would be pure dead time once per dataset.
 Start-Sleep -Seconds $SettleSeconds
 
-& (Join-Path $here 'screenshot.ps1') -Out $Out
+# Settings is a window of its own, owned by the main one: it is the window these two screens are of.
+$owned = $Screen -in @('settings', 'signatures')
+& (Join-Path $here 'screenshot.ps1') -Out $Out -Owned:$owned

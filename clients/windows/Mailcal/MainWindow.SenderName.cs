@@ -4,6 +4,7 @@
 using System.Threading.Tasks;
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 
 namespace Allodia.Mailcal;
 
@@ -42,9 +43,9 @@ public sealed partial class MainWindow
     /// allow.</summary>
     private async Task SayWithheldAsync(WithheldUses withheld)
     {
-        await DialogHelper.WhenIdleAsync();
-        var uses = string.Join(", ", withheld.Uses.Select(SettingsDialog.UseName));
-        await OpenSettingsAsync(
+        await DialogHelper.WhenIdleAsync(Content.XamlRoot);
+        var uses = string.Join(", ", withheld.Uses.Select(SettingsView.UseName));
+        OpenSettings(
             "accounts", withheld.AccountId, (L10n.SetupWithheldTitle(), L10n.SetupWithheldDetail(uses)));
     }
 
@@ -57,7 +58,7 @@ public sealed partial class MainWindow
         }
         var suggestion = await Model.SuggestedSenderNameAsync(account);
         // The add-account dialog that connected this account may still be on its way out.
-        await DialogHelper.WhenIdleAsync();
+        await DialogHelper.WhenIdleAsync(Content.XamlRoot);
         var name = await SenderNameDialog.AskAsync(Content.XamlRoot, suggestion);
         if (name is null)
         {

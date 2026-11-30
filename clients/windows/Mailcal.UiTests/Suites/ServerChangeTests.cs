@@ -1,6 +1,6 @@
 // A calendar and address book whose servers were looked for again and found on another site
 // (docs/account-autodetect.md rule 14): the uses pause, the account's page says so under each
-// switch, and "Review" asks inline, because Settings is itself a dialog. Allowing a server that
+// switch, and "Review" asks inline. Allowing a server that
 // refuses leaves the pause; allowing one that connects moves the account onto it.
 //
 // WHY HERE. Which note a problem earns and the question's copy are pinned in Mailcal.Tests. What

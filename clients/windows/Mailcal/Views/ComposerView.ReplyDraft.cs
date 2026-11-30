@@ -242,7 +242,7 @@ public sealed partial class ComposerView
     // finished meanwhile.
     private async Task<bool> QuestionMayOpenAsync()
     {
-        await DialogHelper.WhenIdleAsync();
+        await DialogHelper.WhenIdleAsync(XamlRoot);
         return _model is not null && !_finished;
     }
 

@@ -1,13 +1,11 @@
 // The controls a page draws from the core's ControlState (docs/waiting.md): a switch, a button, a
-// text box, a combo box, a single choice, a row that opens another page and a confirmation. Each is held while it
+// text box, a combo box, a single choice and a row that opens another page. Each is held while it
 // cannot be used and shows a ring beside it while work it started runs, so every page waits the
-// same way.
-//
-// The confirmation is inline, beneath what it asks about: Settings is a ContentDialog, and a nested
-// one is not allowed.
+// same way. The confirmation is ConfirmDialog, in ControlComponentsAsk.cs.
 
 using System;
 using System.Collections.Generic;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -90,33 +88,22 @@ internal static partial class ControlComponents
         return line;
     }
 
-    /// <summary>A row that opens another page and starts no work: its title, the line beneath and
-    /// a chevron, held while <paramref name="enabled"/> is false. Assistive technology reads both
-    /// lines as its name.</summary>
-    internal static Button NavigationRow(string title, string subtitle, bool enabled, string automationId, Action open)
+    /// <summary>A card that opens another page and starts no work: an icon, its title, the line
+    /// beneath and a chevron, held while <paramref name="enabled"/> is false. Assistive technology
+    /// reads both lines as its name.</summary>
+    internal static NavigationCard NavigationRow(
+        string glyph, string title, string subtitle, bool enabled, string automationId, Action open)
     {
-        var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
-        text.Children.Add(new TextBlock { Text = subtitle, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(text);
-        var chevron = new FontIcon { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(chevron, 1);
-        row.Children.Add(chevron);
-        var button = new Button
+        var card = new NavigationCard(open)
         {
-            Content = row,
+            Header = title,
+            Description = subtitle,
+            HeaderIcon = new FontIcon { Glyph = glyph },
             IsEnabled = enabled,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(12, 8, 12, 8),
         };
-        AutomationProperties.SetName(button, $"{title}, {subtitle}");
-        AutomationProperties.SetAutomationId(button, automationId);
-        button.Click += (_, _) => open();
-        return button;
+        AutomationProperties.SetName(card, $"{title}, {subtitle}");
+        AutomationProperties.SetAutomationId(card, automationId);
+        return card;
     }
 
     /// <summary>Holds a form's <paramref name="fields"/> while <paramref name="control"/> is
@@ -387,17 +374,14 @@ internal sealed class ControlToggle
     {
         _on = on;
         _control = control;
-        _toggle = new ToggleSwitch { Header = header, IsOn = on, IsEnabled = control.Enabled };
+        _toggle = new ToggleSwitch { IsOn = on, IsEnabled = control.Enabled };
+        AutomationProperties.SetName(_toggle, header);
         AutomationProperties.SetAutomationId(_toggle, automationId);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        line.Children.Add(_toggle);
-        line.Children.Add(ControlComponents.Running(control, automationId));
-        Element = new StackPanel { Spacing = 2 };
-        Element.Children.Add(line);
-        if (note is not null)
-        {
-            Element.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
-        }
+        Label = header;
+        Note = note;
+        Line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        Line.Children.Add(_toggle);
+        Line.Children.Add(ControlComponents.Running(control, automationId));
         _toggle.Toggled += (_, _) =>
         {
             if (!_restoring)
@@ -407,7 +391,14 @@ internal sealed class ControlToggle
         };
     }
 
-    internal StackPanel Element { get; }
+    /// <summary>What the switch is for, which the card holding it draws as its title.</summary>
+    internal string Label { get; }
+
+    /// <summary>The line the card draws under the title, if any.</summary>
+    internal string? Note { get; }
+
+    /// <summary>The switch and, while its change runs, the ring beside it.</summary>
+    internal StackPanel Line { get; }
 
     /// <summary>Holds the switch where the person left it while a question about it is open.</summary>
     internal void Hold() => _toggle.IsEnabled = false;
@@ -430,51 +421,4 @@ internal sealed class ControlToggle
         _restoring = false;
         _toggle.IsEnabled = _control.Enabled;
     }
-}
-
-/// <summary>Asks before a change that deletes something or moves a charge: <paramref name="action"/>
-/// does it, <paramref name="dismiss"/> (Cancel unless given) does not. Collapsed until
-/// <see cref="Show"/>; either answer collapses it again.</summary>
-internal sealed class ConfirmPanel
-{
-    private readonly Button _confirm;
-
-    internal ConfirmPanel(
-        string title, string message, string action, string automationId, Action<bool> answer, string? dismiss = null)
-    {
-        Element = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-        Element.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetAutomationId(text, automationId + "Message");
-        Element.Children.Add(text);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var cancel = new Button { Content = dismiss ?? L10n.ActionCancel() };
-        AutomationProperties.SetAutomationId(cancel, automationId + "Cancel");
-        _confirm = new Button { Content = action };
-        AutomationProperties.SetAutomationId(_confirm, automationId + "Confirm");
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(_confirm);
-        Element.Children.Add(buttons);
-        cancel.Click += (_, _) =>
-        {
-            Element.Visibility = Visibility.Collapsed;
-            answer(false);
-        };
-        _confirm.Click += (_, _) =>
-        {
-            Element.Visibility = Visibility.Collapsed;
-            answer(true);
-        };
-    }
-
-    internal StackPanel Element { get; }
-
-    /// <summary>Whether the action can be pressed: held while another change runs, as the control
-    /// it asks about is. Cancel always can.</summary>
-    internal bool Enabled
-    {
-        set => _confirm.IsEnabled = value;
-    }
-
-    internal void Show() => Element.Visibility = Visibility.Visible;
 }

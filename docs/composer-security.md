@@ -478,9 +478,9 @@ hook. Add a toolbar control and the label goes in all four clients in the same c
 
 ## Known gaps / follow-ups
 
-- **Windows' signature editor uses the bundle's link popover, not a dialog.** It already sits
-  inside the Settings `ContentDialog`, and WinUI shows one `ContentDialog` at a time, so a link
-  dialog there could only be drawn inline. It leaves `HostRequested` unset, which keeps web
+- **Windows' signature editor uses the bundle's link popover, not a dialog.** It sits
+  in a page of the Settings window, where questions are asked in place, so a link dialog there
+  could only be drawn inline. It leaves `HostRequested` unset, which keeps web
   messages off; the popover is pinned inside the editor's frame, which a very short editor can
   still clip.
 

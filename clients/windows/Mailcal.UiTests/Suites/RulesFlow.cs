@@ -122,7 +122,7 @@ internal sealed class RulesFlow(App app)
     internal void Delete(Element dialog, string key)
     {
         Press(dialog, $"Rule_{key}_Delete");
-        Press(dialog, $"Rule_{key}_DeleteAskConfirm");
+        app.Answer($"Rule_{key}_DeleteAsk", action: true);
         Assert.True(Agent.WaitGone(new Filter { Id = $"Rule_{key}_Title", Under = dialog }, Write), "the deleted rule's row goes");
         Idle(dialog);
     }

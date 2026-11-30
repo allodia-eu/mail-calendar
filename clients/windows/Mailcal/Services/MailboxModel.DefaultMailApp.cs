@@ -1,6 +1,6 @@
 // The model's half of "make this your default mail app": asking the core whether to offer, and
 // telling it what came of the offer. The platform call is DefaultMailApp.cs and the surfaces are
-// the Settings row (SettingsDialog.cs) and the offer dialog (MainWindow.DefaultMailApp.cs).
+// the Settings row (SettingsView.cs) and the offer dialog (MainWindow.DefaultMailApp.cs).
 //
 // Contract: docs/os-integration.md. Split into its own partial to keep MailboxModel.cs under the
 // 500-line limit.

@@ -2,7 +2,7 @@
 //
 // The decision to ask is the shared core's and reaches this file as one boolean; what is here is
 // the prompt and the hand-off to Windows' own settings. The permanent way back is
-// Settings → General (SettingsDialog.cs), which is what makes asking exactly once acceptable.
+// Settings → General (SettingsView.cs), which is what makes asking exactly once acceptable.
 using System;
 using System.Threading;
 using Allodia.Mailcal.Dialogs;
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         var content = Content as FrameworkElement;
         var timing = DefaultMailApp.WhenToAsk(
             due: Model.ShouldOfferDefaultMailApp(),
-            screenTaken: DialogHelper.IsShowing
+            screenTaken: DialogHelper.IsShowing(content?.XamlRoot)
                 || _pendingShare is not null
                 || _pendingMailLink is not null,
             rooted: content?.XamlRoot is not null);

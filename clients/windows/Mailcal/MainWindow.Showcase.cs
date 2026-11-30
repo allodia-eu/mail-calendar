@@ -117,6 +117,20 @@ public sealed partial class MainWindow
         _maximized = false;
     }
 
+    // The same pinned frame for a window opened over the shell, so a capture of it is the size the
+    // store documents, centred on the display.
+    internal void ShowcaseSizeChild(Window child)
+    {
+        var painted = WindowChrome.ToDpi(child, ShowcaseLogicalSize);
+        var inset = ShowcaseFrameInset();
+        var size = new SizeInt32(painted.Width + (2 * inset.Width), painted.Height + inset.Height + ShowcaseBorderRows);
+        child.AppWindow.Resize(size);
+        var work = DisplayArea.GetFromWindowId(child.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        child.AppWindow.Move(new PointInt32(
+            work.X + ((work.Width - size.Width) / 2),
+            work.Y + ((work.Height - size.Height) / 2)));
+    }
+
     // How much bigger the window rect is than the app actually paints: `Width` per side (left and
     // right), `Height` at the bottom only, a restored window's caption reaches its top edge.
     //
@@ -146,16 +160,15 @@ public sealed partial class MainWindow
 
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
-    // Opens a showcase dialog on the next dispatcher tick, off whatever event is running now (a
-    // ContentDialog shown from inside a Loaded or PropertyChanged handler races the layout pass).
-    // A fire-and-forget `_ = SomeAsync()` would park any exception in an unobserved Task and the
-    // screen would just be silently missing from the set, so failures are logged instead.
-    private void ShowcaseShowDialog(string what, Func<Task> show) => DispatcherQueue.TryEnqueue(async () =>
+    // Opens a showcase window on the next dispatcher tick, off whatever event is running now (a
+    // window shown from inside a Loaded or PropertyChanged handler races the layout pass). A
+    // failure is logged, or the screen would just be silently missing from the set.
+    private void ShowcaseShowDialog(string what, Action show) => DispatcherQueue.TryEnqueue(() =>
     {
         try
         {
             Log.Info($"showcase: opening {what}");
-            await show();
+            show();
         }
         catch (Exception ex)
         {
@@ -174,17 +187,17 @@ public sealed partial class MainWindow
         switch (ShowcaseMode.Screen)
         {
             case ShowcaseScreen.Settings:
-                // The settings dialog needs a XamlRoot; re-entered from the Loaded handler.
+                // Settings opens over the loaded shell; re-entered from the Loaded handler.
                 if (!_showcaseContentLoaded)
                 {
                     return;
                 }
                 _showcaseDriven = true;
-                ShowcaseShowDialog("settings", () => OpenSettingsAsync());
+                ShowcaseShowDialog("settings", () => OpenSettings());
                 break;
 
             case ShowcaseScreen.Signatures:
-                // The same dialog, opened on the Signatures category. The showcase library is
+                // The same view, opened on the Signatures category. The showcase library is
                 // seeded (crates/mailcal-bindings/src/boot/inmemory.rs), so this shows a real library
                 // and its per-account defaults rather than the empty state. Opened once an account
                 // is up, so the capture's first frame already holds them; the driver is re-entered
@@ -194,7 +207,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 _showcaseDriven = true;
-                ShowcaseShowDialog("signatures", () => OpenSettingsAsync("signatures"));
+                ShowcaseShowDialog("signatures", () => OpenSettings("signatures"));
                 break;
 
             case ShowcaseScreen.AddAccount:

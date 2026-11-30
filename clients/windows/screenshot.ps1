@@ -8,6 +8,7 @@
 #
 #   ./screenshot.ps1                       # -> $env:TEMP\mailcal-windows.png
 #   ./screenshot.ps1 -Out C:\tmp\shot.png
+#   ./screenshot.ps1 -Owned                # the window the main window owns (Settings), not the main one
 #
 # ---------------------------------------------------------------------------------------------
 # Why the unpainted margin is cropped off, and then asserted gone:
@@ -37,7 +38,11 @@
 # without a window, a display, or a shutter.
 # ---------------------------------------------------------------------------------------------
 [CmdletBinding()]
-param([string] $Out = (Join-Path $env:TEMP 'mailcal-windows.png'))
+param(
+  [string] $Out = (Join-Path $env:TEMP 'mailcal-windows.png'),
+  # Capture the visible window the main window owns (Settings) instead of the main window.
+  [switch] $Owned
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 . (Join-Path $PSScriptRoot 'screenshot-frame.ps1')
@@ -52,6 +57,21 @@ public static class ShotNative {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  public delegate bool EnumProc(IntPtr h, IntPtr lParam);
+  // The visible top-level window of process `pid` that `owner` owns, or zero.
+  public static IntPtr OwnedBy(IntPtr owner, uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid && IsWindowVisible(h) && GetWindow(h, 4) == owner) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 }
 '@
@@ -76,6 +96,13 @@ if (-not $proc) {
   exit 1
 }
 $h = $proc.MainWindowHandle
+if ($Owned) {
+  $h = [ShotNative]::OwnedBy($h, [uint32] $proc.Id)
+  if ($h -eq [IntPtr]::Zero) {
+    Write-Error "the main window owns no visible window, is Settings open?"
+    exit 1
+  }
+}
 [ShotNative]::ShowWindow($h, 9) | Out-Null   # SW_RESTORE, in case it's minimized
 [ShotNative]::SetForegroundWindow($h) | Out-Null
 Start-Sleep -Milliseconds 600                # let the frame compose before we grab it

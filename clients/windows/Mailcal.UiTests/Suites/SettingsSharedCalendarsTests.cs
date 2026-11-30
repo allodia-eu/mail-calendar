@@ -56,17 +56,18 @@ public sealed class SettingsSharedCalendarsTests(HarnessApp harness)
 
     private static bool IsOn(App app, Element dialog, string store) => app.Agent.Read(Switch(app, dialog, store)).Active == true;
 
-    private static Element Button(App app, Element dialog, string id) =>
-        app.Agent.Wait(new Filter { Id = id, Type = "Button", Under = dialog }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException($"the page offers no #{id}");
-
     /// <summary>The calendars of a shared store Settings → Calendar offers a new event to: a
     /// shared calendar is an account of its own, under an id derived from alice's.</summary>
-    private static List<Element> SharedDefaults(App app, SetupFlow setup) =>
-        app.Agent.FindAll(new Filter { Type = "RadioButton", Under = setup.OpenCategory("calendar") })
+    private static List<Element> SharedDefaults(App app, SetupFlow setup)
+    {
+        var dialog = setup.OpenCategory("calendar");
+        // The choices sit in the Default calendar card's expander, closed until it is opened.
+        setup.ExpandCard(dialog, "settings_default_calendar_heading");
+        return app.Agent.FindAll(new Filter { Type = "RadioButton", Under = dialog })
             .Where(radio => radio.Id.StartsWith("DefaultCalendar_", StringComparison.Ordinal)
                 && radio.Id.Contains("#shared:", StringComparison.Ordinal))
             .ToList();
+    }
 
     /// <summary>Leaves <paramref name="store"/> switched off, through the page, if it is on.</summary>
     private static void SwitchOff(App app, SetupFlow setup, string store)
@@ -78,7 +79,7 @@ public sealed class SettingsSharedCalendarsTests(HarnessApp harness)
             return;
         }
         app.Agent.SetToggle(Pressable(app, dialog, store), on: false);
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffConfirm"));
+        app.Answer("SharedMailboxOff", action: true);
         App.Eventually(() => !IsOn(app, dialog, store), TimeSpan.FromSeconds(20));
     }
 
@@ -127,12 +128,12 @@ public sealed class SettingsSharedCalendarsTests(HarnessApp harness)
         dialog = setup.OpenAccount(Harness.Alice);
         app.Agent.SetToggle(Pressable(app, dialog, Support), on: false);
         // Rule 7: switching it off deletes what the device holds of it, so it is confirmed first.
-        Button(app, dialog, "SharedMailboxOffConfirm");
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffCancel"));
+        app.Question("SharedMailboxOff");
+        app.Answer("SharedMailboxOff", action: false);
         Assert.True(App.Eventually(() => IsOn(app, dialog, Support), TimeSpan.FromSeconds(5)), "cancelling leaves the calendar on");
 
         app.Agent.SetToggle(Pressable(app, dialog, Support), on: false);
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffConfirm"));
+        app.Answer("SharedMailboxOff", action: true);
         Assert.True(App.Eventually(() => !IsOn(app, dialog, Support), TimeSpan.FromSeconds(20)), "confirmed, the calendar is switched off");
         Assert.True(App.Eventually(() => SharedDefaults(app, setup).Count == 0, TimeSpan.FromSeconds(20)),
             "a calendar switched off is no longer offered a new event");

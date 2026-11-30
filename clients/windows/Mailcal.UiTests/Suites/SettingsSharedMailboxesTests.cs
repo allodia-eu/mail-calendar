@@ -51,10 +51,6 @@ public sealed class SettingsSharedMailboxesTests(HarnessApp harness)
         app.Agent.FindAll(new Filter { Type = "ListItem", Window = app.Mailbox.Hwnd })
             .FirstOrDefault(row => row.Name.Contains("support", StringComparison.OrdinalIgnoreCase));
 
-    private static Element Button(App app, Element dialog, string id) =>
-        app.Agent.Wait(new Filter { Id = id, Type = "Button", Under = dialog }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException($"the page offers no #{id}");
-
     /// <summary>Leaves the support mailbox switched off, through the page, if it is on.</summary>
     private static void SwitchOff(App app, SetupFlow setup)
     {
@@ -65,7 +61,7 @@ public sealed class SettingsSharedMailboxesTests(HarnessApp harness)
             return;
         }
         app.Agent.SetToggle(toggle, on: false);
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffConfirm"));
+        app.Answer("SharedMailboxOff", action: true);
         App.Eventually(() => !IsOn(app, dialog), TimeSpan.FromSeconds(20));
     }
 
@@ -136,12 +132,12 @@ public sealed class SettingsSharedMailboxesTests(HarnessApp harness)
         dialog = setup.OpenAccount(Harness.Alice);
         app.Agent.SetToggle(Switch(app, dialog), on: false);
         // Rule 7: switching it off deletes what the device holds of it, so it is confirmed first.
-        Button(app, dialog, "SharedMailboxOffConfirm");
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffCancel"));
+        app.Question("SharedMailboxOff");
+        app.Answer("SharedMailboxOff", action: false);
         Assert.True(App.Eventually(() => IsOn(app, dialog), TimeSpan.FromSeconds(5)), "cancelling leaves the mailbox on");
 
         app.Agent.SetToggle(Switch(app, dialog), on: false);
-        app.Agent.Invoke(Button(app, dialog, "SharedMailboxOffConfirm"));
+        app.Answer("SharedMailboxOff", action: true);
         Assert.True(App.Eventually(() => !IsOn(app, dialog), TimeSpan.FromSeconds(20)), "confirmed, the mailbox is switched off");
         app.CloseDialogs();
         Assert.True(App.Eventually(() => PaneRow(app) is null, TimeSpan.FromSeconds(20)),

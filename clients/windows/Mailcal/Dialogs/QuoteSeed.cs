@@ -9,7 +9,7 @@ using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Dialogs;
 
-/// <summary>A worked example of a quoted original, for the settings dialog to render so the user can
+/// <summary>A worked example of a quoted original, for the Settings view to render so the user can
 /// see what each style looks like instead of guessing from its name. Built by
 /// <see cref="ComposerQuote.Example"/> from the same catalog keys as a real quote, so the example
 /// cannot drift from the real thing.</summary>
@@ -61,7 +61,7 @@ internal static class ComposerQuote
     /// uses the app default and the composer stays uncluttered.</summary>
     public static bool ShowsStylePicker(bool hasQuote, bool perMessage) => hasQuote && perMessage;
 
-    /// <summary>The sample quote the settings dialog renders under each style. Only the sender,
+    /// <summary>The sample quote the Settings view renders under each style. Only the sender,
     /// date, subject and body are stand-ins: the attribution line and the header <em>labels</em>
     /// come from the very keys <see cref="SeedJson"/> uses, so what settings shows is what a real
     /// reply produces.</summary>

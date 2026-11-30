@@ -41,7 +41,7 @@ cannot drift per client. The order below is the display order everywhere.
 | Platform | Presentation | Where |
 |---|---|---|
 | macOS | Sidebar (category list + icons) beside a detail panel, in a sheet | `clients/apple/.../SettingsView.swift` |
-| Windows | Source-list beside a detail panel, in a `ContentDialog` | `clients/windows/Mailcal/Dialogs/SettingsDialog*.cs` |
+| Windows | A window of its own: a `NavigationView` (category list with an icon each, collapsing to icons when the window is narrow) beside the page, with a large page title, or a breadcrumb in a sub-page (Accounts › the account, Rules › New rule, Signatures › the signature). Owned by the main window, so it stays above it and minimises with it, and **modeless**: mail stays usable while it is open. There is one; opening Settings again brings it forward on the category asked for (a notice or another deep link names one, and within Accounts an account and a notice). It opens centred over the main window the first time, then keeps its size and position. Mica backdrop, a title bar with the app icon and "Settings". The pane's back button, Escape and Alt+Left step out of a sub-page; **Escape never closes the window**, the close button does, and there is no Done button. Ctrl+, opens it from the main window. The rule and signature editors are sub-pages with Cancel and Save in the page header, Save the only accent button; leaving one cancels it. A question inside Settings (deleting, switching off, removing, resetting) is a dialog over the Settings window, one per window, so the main window can show its own beside it; Escape closes the dialog only, and a question whose page goes (another category, Back, the window closing) is put away as dismissed. A page is drawn as **cards**, as Windows' own Settings is: a section heading over a run of cards (only where the page already names the group), each card an icon, a title, a one-line description and its control on the right. A setting with a list of choices is an **expander** whose header shows the chosen value (the label of the checked radio, kept in step with every pick); settings that belong together sit under a section heading, a card each; a row that opens a sub-page (an account, a linked account, a writing style) is a clickable card with a chevron. The cards come from the Windows Community Toolkit's `SettingsCard` and `SettingsExpander`; the controls inside keep their own names and ids | `clients/windows/Mailcal/Settings/SettingsWindow.cs` + `SettingsView*.cs` |
 | Android | **Hub-and-spoke**: a list of category rows (icon · name · one-line summary), each opening its own screen; back (arrow and system) steps detail → hub → mailbox | `clients/android/.../SettingsCategory.kt` + `SettingsScreen.kt` |
 | iOS / iPadOS | **iPad**: two-pane split (category list beside a detail panel, like macOS). **iPhone**: hub-and-spoke (category rows with a one-line summary, each pushing its own screen), matching Android. Presented as a page sheet on iPad, like the composer (Apple's guidelines' style for an iPadOS sheet), which keeps the regular width the split needs where a form sheet is compact and collapses it to the iPhone hub; full screen on iPhone | `clients/apple/.../SettingsCategory.swift` + `SettingsCategoryDetail.swift` + `SettingsHubView.swift` |
 | Linux | Sidebar (category list + icons) beside a detail panel, in a window of its own | `clients/linux/src/ui/settings.rs` + `clients/linux/src/ui/settings/` |
@@ -49,7 +49,7 @@ cannot drift per client. The order below is the display order everywhere.
 Each category draws one glyph of its own, matched by meaning across platforms: person, gear,
 calendar, video camera, envelope, pencil, signature, formatted text, funnel, a reply arrow, bell,
 hand or lock, tray, wrench, stethoscope, info. Which glyph each platform draws, and from which set, is
-[`icons.md`](icons.md). Windows draws none yet.
+[`icons.md`](icons.md).
 
 The Android hub rows also carry a one-line **summary** per category (the
 `settings_category_*_summary` catalog keys) so a first-time user can find a setting without
@@ -67,7 +67,7 @@ if another platform grows summaries it uses the same keys.
 
 - **Android's Diagnostics row changed icon.** It borrowed the "info" symbol, which About now
   carries; Diagnostics uses Material's "troubleshoot". Apple already distinguished the two
-  (stethoscope / info circle) and Windows draws no category icons.
+  (stethoscope / info circle), and Windows draws `E9D9` Diagnostic and `E946` Info.
 - **Windows still offers a later add in the main window**, its navigation item, beside the
   **Add account** that opens its Accounts category. Apple, Linux and Android add a later account
   from Settings alone: Apple's folder pane, Linux's folder pane and Android's switcher have no add.
@@ -84,9 +84,8 @@ if another platform grows summaries it uses the same keys.
   portal ([`background-sync.md`](background-sync.md)). Android alone adds a second item here, the
   battery-exemption card, and only while it is not yet exempt.
 - **The Signatures category is on every platform.** Its body editor renders where each toolkit
-  allows: **inside** the Settings dialog's detail panel on Windows (WinUI forbids a nested
-  `ContentDialog`, the same reason the destructive database reset confirms in place), in place of
-  the Settings window's detail on Linux (a second toplevel meets a GTK accessibility race,
+  allows: as a sub-page of the Settings window on Windows, with its own Cancel and Save in the
+  page header, in place of the Settings window's detail on Linux (a second toplevel meets a GTK accessibility race,
   [`signatures.md`](signatures.md)), in a sheet on macOS, iOS and iPadOS, and in a full-screen
   dialog on Android.
 - **Notification *content* is still English-only on Android.** The settings copy is catalog-backed

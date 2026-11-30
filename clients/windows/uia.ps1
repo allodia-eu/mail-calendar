@@ -433,24 +433,31 @@ function Show-UiaElement {
 
 <#
 .SYNOPSIS
-The Settings dialog if it is already open, else $null. Never opens it.
+The Settings window's content if it is already open, else $null. Never opens it.
 .DESCRIPTION
-The passive half of Get-SettingsDialog, for a caller that wants to ASSERT on whether Settings is
-up rather than get it up.
+Settings is a window of its own, owned by the mailbox: a top-level window of the process, found by
+the automation id of its content (#SettingsView), since its title is localised. The element
+returned is that content, which is what a lookup is scoped under.
 #>
 function Find-SettingsDialog {
-  Get-UiaTree -Root (Get-MailcalWindow) |
-    Where-Object { $_.Current.ClassName -eq 'Popup' -and $_.Current.Name -eq 'Settings' } |
-    Select-Object -First 1
+  $proc = Get-Process Mailcal -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $proc) { return $null }
+  $tops = $script:UiaElement::RootElement.FindAll($script:UiaChildren, $script:UiaAny)
+  for ($i = 0; $i -lt $tops.Count; $i++) {
+    if ($tops[$i].Current.ProcessId -ne $proc.Id) { continue }
+    $content = Get-UiaTree -Root $tops[$i] | Where-Object { $_.Current.AutomationId -eq 'SettingsView' } | Select-Object -First 1
+    if ($content) { return $content }
+  }
 }
 
 <#
 .SYNOPSIS
-The Settings dialog's UIA root, opening it from the sidebar gear first if it is not already up.
+The Settings window's UIA content root, opening the window from the sidebar gear first if it is not
+already up. Ctrl+, opens it too.
 .DESCRIPTION
-Scoped to the dialog rather than to the window: the categories share names with the sidebar's own
-destinations (the duplicate-name trap above), and a bare ListItem sweep also returns the message
-rows. Search under this root and neither can be mistaken for the dialog.
+Scoped to the window's content rather than to the mailbox: the categories share names with the
+sidebar's own destinations (the duplicate-name trap above), and a bare ListItem sweep also returns
+the message rows. Search under this root and neither can be mistaken for Settings.
 #>
 function Get-SettingsDialog {
   $dialog = Find-SettingsDialog
@@ -463,16 +470,16 @@ function Get-SettingsDialog {
   Invoke-UiaElement $gear -SettleMs 2000
 
   $dialog = Find-SettingsDialog
-  if (-not $dialog) { throw 'pressing the Settings gear opened no Settings dialog' }
+  if (-not $dialog) { throw 'pressing the Settings gear opened no Settings window' }
   $dialog
 }
 
 <#
 .SYNOPSIS
-Opens one Settings category by name and returns the dialog root its panel is under.
+Opens one Settings category by name and returns the Settings content root its page is under.
 .DESCRIPTION
-Selects rather than Invokes: the category source-list switches on SELECTION, and Invoke is a no-op
-for a ListViewItem, a script that only Invokes leaves the detail pane on General and then asserts
+Selects rather than Invokes: the category pane switches on SELECTION, and Invoke is a no-op
+for a NavigationViewItem, a script that only Invokes leaves the detail pane on General and then asserts
 against the wrong panel.
 #>
 function Open-SettingsCategory {

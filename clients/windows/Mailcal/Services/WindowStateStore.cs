@@ -17,7 +17,8 @@ namespace Allodia.Mailcal.Services;
 /// </remarks>
 internal readonly record struct WindowPlacement(int X, int Y, int Width, int Height, bool Maximized);
 
-/// <summary>Persists and restores the main window's placement across launches.</summary>
+/// <summary>Persists and restores a window's placement across launches: the main window's by
+/// default, another window's under a name of its own.</summary>
 internal static class WindowStateStore
 {
     // Below this a saved size is treated as junk (a collapsed or garbage record) and ignored, so
@@ -25,17 +26,19 @@ internal static class WindowStateStore
     private const int MinWidth = 480;
     private const int MinHeight = 360;
 
-    private static string FilePath => Path.Combine(AppPaths.PrefsDir, "window.txt");
+    private const string MainWindowName = "window";
+
+    private static string FilePath(string name) => Path.Combine(AppPaths.PrefsDir, name + ".txt");
 
     /// <summary>
     /// The stored placement, or <c>null</c> when unset, unreadable, or implausibly small. The
     /// caller falls back to its default size when this is <c>null</c>.
     /// </summary>
-    public static WindowPlacement? Read()
+    public static WindowPlacement? Read(string name = MainWindowName)
     {
         try
         {
-            var parts = File.ReadAllText(FilePath).Trim().Split(' ');
+            var parts = File.ReadAllText(FilePath(name)).Trim().Split(' ');
             if (parts.Length != 5
                 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
                 || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y)
@@ -55,18 +58,18 @@ internal static class WindowStateStore
     }
 
     /// <summary>Stores <paramref name="placement"/> (creating the directory if needed). Best-effort.</summary>
-    public static void Write(WindowPlacement placement)
+    public static void Write(WindowPlacement placement, string name = MainWindowName)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath(name))!);
             var line = string.Join(' ',
                 placement.X.ToString(CultureInfo.InvariantCulture),
                 placement.Y.ToString(CultureInfo.InvariantCulture),
                 placement.Width.ToString(CultureInfo.InvariantCulture),
                 placement.Height.ToString(CultureInfo.InvariantCulture),
                 placement.Maximized ? "1" : "0");
-            File.WriteAllText(FilePath, line);
+            File.WriteAllText(FilePath(name), line);
         }
         catch
         {

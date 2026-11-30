@@ -2,7 +2,7 @@
 // everything else (docs/folder-pane.md rule 12).
 //
 // Beside the projections rather than in the sidebar, because the sidebar is not the only place a
-// folder is named, the list header, the sync-settings folder list and the account settings dialog
+// folder is named, the list header, the sync-settings folder list and the account settings
 // all show one too, and a fixed label that appears in three of those four reads as a bug in the
 // fourth. Every site calls through here.
 

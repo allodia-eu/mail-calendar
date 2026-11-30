@@ -1,0 +1,160 @@
+// An account's page, its first questions: what the account is used for (docs/accounts.md rule 13),
+// which other accounts fill what it is not (rule 12), and, for one that signs in at its provider,
+// signing in again (docs/provider-oauth.md rule 11). The uses and links are the core's
+// (`account_page`), drawn through the controls every page waits the same way with (docs/waiting.md).
+
+using Allodia.Mailcal.Controls;
+using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Views;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using uniffi.mailcal_bindings;
+
+namespace Allodia.Mailcal.Settings;
+
+public sealed partial class SettingsView
+{
+    /// <summary>A switch per use the account's kind offers, as the core decided each, and a row
+    /// that opens the account a link fills one from.</summary>
+    private UIElement UsesGroup(AccountEntry entry, AccountPage page)
+    {
+        return Section(
+            L10n.SettingsAccountUsesHeading(), L10n.SettingsAccountUsesDescription(),
+            page.Uses.Select(use => UseRow(entry, use, page)));
+    }
+
+    private UIElement UseRow(AccountEntry entry, AccountUseSwitch use, AccountPage page)
+    {
+        var capability = use.Capability;
+        // A use a link fills is the account it comes from: a row that opens its page.
+        if (AccountLinkedRules.Row(use, AccountNameText.Words, L10n.SettingsAccountUseLinked) is { } linked)
+        {
+            return ControlComponents.NavigationRow(
+                "\uE71B", UseName(capability), linked.Subtitle, linked.Enabled, $"AccountUseLinked_{capability}",
+                () => OpenAccountPage(linked.Opens));
+        }
+        var below = new StackPanel { Spacing = 8 };
+        void Set(bool on) => _model.ChangeAccount(new AccountPageIntent.SetUse(entry.Id, capability, on));
+        // Switching off deletes what the device holds of the use, so it is asked first where it
+        // holds anything; cancelling puts the switch back.
+        var asking = $"use:{entry.Id}:{capability}";
+        ControlToggle? toggle = null;
+        var confirm = new ConfirmDialog(
+            _questions,
+            L10n.AccountUseOffTitle(UseName(capability)),
+            L10n.AccountUseOffMessage(),
+            L10n.ActionSwitchOff(),
+            $"AccountUseOff_{capability}",
+            yes =>
+            {
+                _confirmOpen = null;
+                if (yes)
+                {
+                    Set(false);
+                }
+                else
+                {
+                    toggle?.Restore();
+                }
+            });
+        toggle = new ControlToggle(
+            UseName(capability), AccountUseText.Note(use), use.On, use.Control, $"AccountUse_{capability}", on =>
+            {
+                if (_rebuilding)
+                {
+                    return;
+                }
+                if (on && use.AsksProvider)
+                {
+                    // Chosen, and waiting on the provider: switching it on asks again.
+                    _model.SignIn(entry.Id, [capability]);
+                }
+                else if (!on && use.ConfirmsOff)
+                {
+                    _confirmOpen = asking;
+                    toggle!.Hold();
+                    confirm.Show();
+                }
+                else
+                {
+                    Set(on);
+                }
+            });
+        // Still asked while the use is still on to be switched off; Switch off waits while another
+        // change runs.
+        confirm.Enabled = use.Control.Enabled;
+        if (_confirmOpen == asking && use.On && use.ConfirmsOff)
+        {
+            toggle.HoldOff();
+            confirm.Show();
+        }
+        else if (_confirmOpen == asking)
+        {
+            _confirmOpen = null;
+        }
+        // Both open something and start nothing, so they are only held while a change runs.
+        var held = use.Control with { Running = false };
+        if (SeparateServerAction(entry, use, page, held) is { } separate)
+        {
+            below.Children.Add(separate);
+        }
+        if (ServerChangeAction(entry, capability, use.ReviewsServerChange, held) is { } review)
+        {
+            below.Children.Add(review);
+        }
+        return RowCard(toggle, below.Children.Count > 0 ? below : null);
+    }
+
+    /// <summary>A picker per link slot nothing fills yet.</summary>
+    private UIElement LinksGroup(AccountEntry entry, IReadOnlyList<AccountLinkPicker> pickers)
+    {
+        return Section(
+            L10n.SettingsAccountLinksHeading(), L10n.SettingsAccountLinksDescription(),
+            pickers.Select(picker => LinkRow(entry, picker)));
+    }
+
+    private UIElement LinkRow(AccountEntry entry, AccountLinkPicker picker)
+    {
+        void Link(string? target)
+        {
+            if (!_rebuilding)
+            {
+                _model.ChangeAccount(new AccountPageIntent.SetLink(entry.Id, picker.Slot, target));
+            }
+        }
+        UIElement? suggestion = null;
+        var labels = new List<string> { L10n.SettingsAccountLinkNone() };
+        labels.AddRange(picker.Options.Select(option => AccountNameText.Of(option)));
+        var combo = ControlComponents.ComboBox(
+            LinkTitle(picker.Slot),
+            labels,
+            picker.Selected is { } selected ? (int)selected + 1 : 0,
+            picker.Control,
+            $"AccountLink_{picker.Slot}",
+            at => Link(at == 0 ? null : picker.Options[at - 1].Id));
+        // A suggestion is named under the picker, with a button that links it: the person confirms
+        // it, it is never linked for them (docs/accounts.md rule 12).
+        if (picker.Suggested is { } suggested)
+        {
+            var option = picker.Options[(int)suggested];
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var text = Description(L10n.SettingsAccountLinkSuggested(AccountNameText.Of(option)));
+            text.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(text);
+            // The picker carries the ring while its change runs; the button beside it is held.
+            line.Children.Add(ControlComponents.Button(
+                L10n.ActionLink(), picker.Control with { Running = false }, $"AccountLinkSuggested_{picker.Slot}",
+                () => Link(option.Id)));
+            suggestion = line;
+        }
+        return LabelledRow(combo, null, suggestion);
+    }
+
+    internal static string LinkTitle(LinkSlot slot) => slot switch
+    {
+        LinkSlot.Calendar => L10n.SettingsAccountLinkCalendar(),
+        LinkSlot.Contacts => L10n.SettingsAccountLinkContacts(),
+        _ => L10n.SettingsAccountLinkMail(),
+    };
+}

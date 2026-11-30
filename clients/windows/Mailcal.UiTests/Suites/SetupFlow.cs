@@ -79,16 +79,17 @@ internal sealed class SetupFlow(App app)
         throw new InvalidOperationException("setting the account up did not reach the mailbox within 60 s");
     }
 
-    /// <summary>The Settings dialog, opened from the sidebar gear if it is not up already.</summary>
+    /// <summary>The Settings window's content, opened from the sidebar gear if it is not up already.
+    /// Elements are looked up under it, which keeps a lookup out of the mailbox behind.</summary>
     internal Element Settings()
     {
-        var holding = Filter.ById("SettingsCategory_accounts");
-        if (Agent.Find(new Filter { Type = "Window", Window = app.Mailbox.Hwnd, Has = holding }) is { } open)
+        if (app.SettingsContent() is { } open)
         {
             return open;
         }
         Agent.Invoke(Agent.Find(Filter.ById("SettingsItem")) ?? throw new InvalidOperationException("the sidebar has no Settings gear (#SettingsItem)"));
-        return app.Dialog(holding);
+        var content = app.WaitSettings();
+        return content;
     }
 
     /// <summary>The categories' tags, in the order the dialog draws them.</summary>
@@ -107,6 +108,17 @@ internal sealed class SetupFlow(App app)
             ?? throw new InvalidOperationException($"Settings offers no '{tag}' category"));
         Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
         return dialog;
+    }
+
+    /// <summary>Opens the expander card of the Settings page under <paramref name="dialog"/> whose
+    /// header is the catalog message <paramref name="headingKey"/>, so the choices inside it are in
+    /// the tree; a card already open stays open.</summary>
+    internal void ExpandCard(Element dialog, string headingKey)
+    {
+        var card = Agent.Find(new Filter { Type = "Button", Name = Catalog.English(headingKey), Under = dialog })
+            ?? throw new InvalidOperationException($"Settings has no card headed '{Catalog.English(headingKey)}'");
+        Agent.Expand(card);
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
     }
 
     /// <summary>
@@ -173,7 +185,7 @@ internal sealed class SetupFlow(App app)
         Agent.Settle();
         var asked = App.Eventually(() =>
         {
-            if (Agent.Find(new Filter { Id = "AccountRemoveConfirm", Under = dialog }) is not null)
+            if (app.FindQuestion("AccountRemove") is not null)
             {
                 return true;
             }
@@ -182,13 +194,29 @@ internal sealed class SetupFlow(App app)
                 return false;
             }
             Agent.Settle();
-            return Agent.Find(new Filter { Id = "AccountRemoveConfirm", Under = dialog }) is not null;
+            return app.FindQuestion("AccountRemove") is not null;
         }, TimeSpan.FromSeconds(15));
         if (!asked)
         {
             throw new InvalidOperationException("Remove asked nothing before removing the account");
         }
-        if (!App.Eventually(() => Press("AccountRemoveConfirm") || Agent.Find(new Filter { Id = "AccountRemove", Under = dialog }) is null, TimeSpan.FromSeconds(10)))
+        bool Confirmed()
+        {
+            try
+            {
+                if (app.FindQuestion("AccountRemove") is null)
+                {
+                    return false;
+                }
+                app.Answer("AccountRemove", action: true);
+                return true;
+            }
+            catch (Exception e) when (e is AgentRefusal { Code: "gone" } or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+        if (!App.Eventually(() => Confirmed() || Agent.Find(new Filter { Id = "AccountRemove", Under = dialog }) is null, TimeSpan.FromSeconds(10)))
         {
             throw new InvalidOperationException("the account's removal could not be confirmed");
         }

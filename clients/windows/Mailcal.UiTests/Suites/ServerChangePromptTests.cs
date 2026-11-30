@@ -1,6 +1,6 @@
 // The question a calendar paused for a server on another site asks (docs/account-autodetect.md
 // rule 14), on both of the surfaces that ask it: the calendar's notice, whose Review opens a dialog,
-// and the account's page in Settings, which asks inline because Settings is itself a dialog.
+// and the account's page in Settings, which asks inline.
 //
 // WHY THE SHOWCASE. MAILCAL_SHOWCASE_SERVER_CHANGE (debug builds, read in the core) pauses the first
 // account's calendar for a move from example.com to example.net, so everything from the
@@ -178,17 +178,17 @@ public sealed class ServerChangePromptTests(ServerChangeShowcaseApp showcase) : 
         RefuseAllow(app, dialog);
         Assert.True(Says(app, dialog, Paused), "and the calendar is still paused");
 
-        Input.BringToFront(app.Mailbox.Hwnd);
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
         Input.Press(Input.Enter);
         Assert.True(app.Agent.WaitGone(new Filter { Id = "ServerChangeAllow", Under = dialog }, TimeSpan.FromSeconds(10)),
             "Enter after a refused Allow answers \"Not now\" and puts the question away");
-        Assert.True(app.Agent.Find(new Filter { Id = "AccountUseServerChangeReview_Calendar", Under = dialog }) is not null,
+        Assert.True(app.Agent.Wait(new Filter { Id = "AccountUseServerChangeReview_Calendar", Under = dialog }, TimeSpan.FromSeconds(10)) is not null,
             "and Review is offered again, since the calendar still waits on the person");
         Assert.True(Says(app, dialog, Paused), "and the calendar is still paused: Enter is Not now, never Allow");
     });
 
     [OfflineFact]
-    public void EscapeOnTheAccountPageLeavesSettingsAndAllowsNothing() => Case(nameof(EscapeOnTheAccountPageLeavesSettingsAndAllowsNothing), (app, settings) =>
+    public void EscapeOnTheAccountPageStepsBackAndAllowsNothing() => Case(nameof(EscapeOnTheAccountPageStepsBackAndAllowsNothing), (app, settings) =>
     {
         var name = settings.AccountRows()[0].Name;
         var dialog = settings.OpenAccount(name);
@@ -199,12 +199,11 @@ public sealed class ServerChangePromptTests(ServerChangeShowcaseApp showcase) : 
             throw new InvalidOperationException("Review drew no question on the account page (#ServerChangeAllow)");
         }
         RefuseAllow(app, dialog);
-        // Escape is Settings' own: it closes the dialog the question is drawn in.
-        Input.BringToFront(app.Mailbox.Hwnd);
+        // Escape steps out of the account's page, to the list, and the question goes with the page.
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
         Input.Press(Input.Escape);
-        Assert.True(app.Agent.WaitGone(Filter.ById("ServerChangeAllow"), TimeSpan.FromSeconds(10)), "Escape puts the question away with Settings");
-        // Waited out before Settings is opened again: a press while it is still closing opens nothing.
-        app.CloseDialogs();
+        Assert.True(app.Agent.WaitGone(Filter.ById("ServerChangeAllow"), TimeSpan.FromSeconds(10)), "Escape puts the question away with the page");
+        Assert.NotNull(app.SettingsWindow());
         dialog = settings.OpenAccount(name);
         Assert.True(Says(app, dialog, Paused), "and the calendar is still paused: Escape is Not now, never Allow");
         Assert.True(app.Agent.Find(new Filter { Id = "AccountUseServerChangeReview_Calendar", Under = dialog }) is not null,

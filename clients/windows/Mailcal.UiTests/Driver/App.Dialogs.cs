@@ -18,8 +18,80 @@ internal sealed partial class App
         return dialog;
     }
 
+    /// <summary>The Settings window, or null while it is not open.</summary>
+    internal AppWindow? SettingsWindow() => Agent.Windows().FirstOrDefault(w => w.Kind == "SettingsWindow");
+
+    /// <summary>The Settings window's content, to look elements up under, or null while it is not
+    /// open.</summary>
+    internal Element? SettingsContent() =>
+        SettingsWindow() is { } window ? Agent.Find(Filter.ById("SettingsView") with { Window = window.Hwnd }) : null;
+
+    /// <summary>The Settings window's content, once the window has opened and finished settling: for
+    /// a case whose own action opens it.</summary>
+    internal Element WaitSettings()
+    {
+        Element? content = null;
+        if (!Eventually(() => (content = SettingsContent()) is not null, TimeSpan.FromSeconds(15)))
+        {
+            throw new InvalidOperationException("the Settings window did not open");
+        }
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        return content!;
+    }
+
+    /// <summary>The question a Settings page opened over the Settings window, by the id its
+    /// <c>ConfirmDialog</c> was given (its message is <c>{id}Message</c>), or null while none is
+    /// open. A question is a dialog of the Settings window, not part of its page.</summary>
+    internal Element? FindQuestion(string id) =>
+        SettingsWindow() is { } window
+            ? Agent.Find(new Filter { Type = "Window", Window = window.Hwnd, Has = Filter.ById(id + "Message") })
+            : null;
+
+    /// <summary>The question <paramref name="id"/>, once it has opened.</summary>
+    internal Element Question(string id)
+    {
+        Element? question = null;
+        if (!Eventually(() => (question = FindQuestion(id)) is not null, TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException($"no question #{id} opened over the Settings window");
+        }
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        return question!;
+    }
+
+    /// <summary>What the question <paramref name="id"/> says.</summary>
+    internal Element QuestionMessage(string id) =>
+        Agent.Wait(Filter.ById(id + "Message") with { Under = Question(id) }, TimeSpan.FromSeconds(5))
+            ?? throw new InvalidOperationException($"the question #{id} says nothing");
+
+    /// <summary>The question's action button, or its dismiss button (<paramref name="action"/>
+    /// false).</summary>
+    internal Element QuestionButton(string id, bool action) =>
+        Agent.Wait(Filter.ById(action ? "PrimaryButton" : "CloseButton", "Button") with { Under = Question(id) }, TimeSpan.FromSeconds(5))
+            ?? throw new InvalidOperationException($"the question #{id} has no {(action ? "action" : "dismiss")} button");
+
+    /// <summary>Answers the question <paramref name="id"/>: its action, or its dismiss button.</summary>
+    internal void Answer(string id, bool action) => Agent.Invoke(QuestionButton(id, action));
+
+    /// <summary>Whether the question <paramref name="id"/> has closed, within a few seconds.</summary>
+    internal bool QuestionGone(string id) => Eventually(() => FindQuestion(id) is null, TimeSpan.FromSeconds(5));
+
+    /// <summary>Closes the Settings window, as its close button does, and waits until it is gone.</summary>
+    internal void CloseSettings()
+    {
+        if (SettingsWindow() is not { } window)
+        {
+            return;
+        }
+        SendMessage((nint)window.Hwnd, WmClose, 0, 0);
+        if (!Eventually(() => SettingsWindow() is null, TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException("the Settings window would not close");
+        }
+    }
+
     /// <summary>
-    /// Closes every open dialog, the editor stacked over a detail included, and waits until the
+    /// Closes every open dialog and the Settings window, the editor stacked over a detail included, and waits until the
     /// last of them has finished closing. A dialog's own popup goes at once, but the layer that dims
     /// the window behind it stays until the close is complete, and the app opens no other dialog
     /// before then: a press on the next event in that time opens nothing. And a dialog closed can
@@ -28,6 +100,7 @@ internal sealed partial class App
     /// </summary>
     internal void CloseDialogs()
     {
+        CloseSettings();
         var close = Filter.ById("CloseButton", "Button");
         var closed = false;
         for (var i = 0; i < 6; i++)
