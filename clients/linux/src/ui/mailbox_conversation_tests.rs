@@ -12,6 +12,8 @@ pub(super) fn run() {
     a_conversation_draws_its_flag_and_a_draft_resumes_from_inside_it();
     the_list_folds_a_conversation_the_selection_has_left();
     a_press_on_a_rows_menu_is_the_menus_and_not_a_click_on_the_row();
+    a_redraw_keeps_the_keyboard_focus_and_an_open_menu();
+    only_a_primary_press_reaches_the_list_item();
 }
 
 use super::{
@@ -156,7 +158,7 @@ fn a_press_on_a_rows_menu_is_the_menus_and_not_a_click_on_the_row() {
 }
 
 /// Every ⋯ button under `root`.
-fn more_buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
+pub(super) fn more_buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
     let mut found = Vec::new();
     if let Some(button) = root.downcast_ref::<gtk::Button>()
         && button.icon_name().as_deref() == Some(crate::ui::icons::MORE)
@@ -195,4 +197,99 @@ fn flags(root: &gtk::Widget) -> usize {
         child = widget.next_sibling();
     }
     count
+}
+
+/// The popover a ⋯ button holds.
+fn popover_of(button: &gtk::Button) -> gtk::Popover {
+    std::iter::successors(button.first_child(), gtk::Widget::next_sibling)
+        .find_map(|child| child.downcast::<gtk::Popover>().ok())
+        .expect("the ⋯ button holds its menu")
+}
+
+/// A sync redraws the rows it changed, and the one the reader is on keeps the keyboard focus and
+/// its open menu: the widget is drawn again, not replaced.
+fn a_redraw_keeps_the_keyboard_focus_and_an_open_menu() {
+    let conversation = thread(
+        "Quarterly planning",
+        vec![message("newest", "Anna", "Latest reply", false, false)],
+    );
+    let key = ThreadKey::of(&conversation);
+    let flat = |unread: bool| super::thread_tests::flat("Receipt", "shop", unread);
+    let before = snapshot(vec![
+        SnapshotRow::Thread {
+            row: conversation.clone(),
+        },
+        flat(true),
+    ]);
+    let (list, _sender, _receiver) = rendered(&before, &[]);
+    let header = header_at(&list, 0);
+    let item = header.widget().parent().expect("the list item");
+    let window = item
+        .root()
+        .and_downcast::<gtk::Window>()
+        .expect("the list is in a window");
+    gtk::prelude::GtkWindowExt::set_focus(&window, Some(&item));
+    assert!(item.is_focus(), "the keyboard is on the conversation");
+    let menu = more_buttons(row_at_widget(&list, 1).upcast_ref())
+        .into_iter()
+        .next()
+        .expect("the receipt's ⋯");
+    menu.emit_clicked();
+    let popover = popover_of(&menu);
+    assert!(popover.is_visible(), "the receipt's menu is open");
+
+    // Enter opens the conversation, and a sync reads the receipt in the same render.
+    let after = snapshot(vec![SnapshotRow::Thread { row: conversation }, flat(false)]);
+    list.render(
+        &after,
+        &std::collections::HashSet::from([key]),
+        &MailClock::new("UTC", true),
+    );
+    pump_until(|| header_at(&list, 0).expanded() == Some(true));
+    assert!(item.is_focus(), "the conversation kept the keyboard");
+    pump_until(|| {
+        row_showing(&list, "Receipt")
+            .widget()
+            .has_css_class("mailcal-read")
+    });
+    assert!(popover.is_visible(), "the redrawn row kept its menu open");
+}
+
+fn row_at_widget(list: &crate::ui::mailbox_list::MessageList, position: usize) -> gtk::Box {
+    super::thread_tests::row_at(list, position).widget().clone()
+}
+
+/// A right or middle press is not a click on the list: its own item selects and activates on the
+/// primary button alone, and the row's menu claims the secondary one before the item sees it, so
+/// the selection, the pane and the menu's target stay where they were
+/// (`docs/list-selection.md`, rule 12).
+fn only_a_primary_press_reaches_the_list_item() {
+    let rows = snapshot(vec![SnapshotRow::Thread {
+        row: thread(
+            "Quarterly planning",
+            vec![message("only", "Anna", "Preview", false, false)],
+        ),
+    }]);
+    let (list, _sender, _receiver) = rendered(&rows, &[]);
+    let row = super::thread_tests::row_at(&list, 0);
+    let clicks = |widget: &gtk::Widget| -> Vec<gtk::GestureClick> {
+        let controllers = widget.observe_controllers();
+        (0..controllers.n_items())
+            .filter_map(|index| controllers.item(index))
+            .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+            .collect()
+    };
+    let item = row.widget().parent().expect("the list item");
+    for click in clicks(&item) {
+        assert_eq!(
+            click.button(),
+            gtk::gdk::BUTTON_PRIMARY,
+            "the list item answers the primary button only"
+        );
+    }
+    let secondary = clicks(row.widget().upcast_ref())
+        .into_iter()
+        .filter(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+        .count();
+    assert_eq!(secondary, 1, "the row's own menu takes the secondary press");
 }

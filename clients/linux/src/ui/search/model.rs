@@ -51,6 +51,11 @@ impl SearchState {
         self.scope
     }
 
+    /// What the field holds.
+    pub(crate) fn query(&self) -> &str {
+        &self.query
+    }
+
     /// Whether a search is running; what the whole search chrome is revealed by.
     ///
     /// Blank, not empty: the core reads a whitespace-only query as no search at all, so a client

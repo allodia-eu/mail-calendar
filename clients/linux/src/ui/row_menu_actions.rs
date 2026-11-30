@@ -12,16 +12,53 @@ use super::{
     mail_actions::DeleteTarget,
     model,
     notification_open::find_in_list,
+    press_memory,
     row_menu::{self, RowPick},
     selection::SelectMode,
 };
 
+/// How long the toolkit waits for the second press of a double-click.
+fn double_click_window() -> std::time::Duration {
+    let millis = gtk::Settings::default().map_or(400, |settings| settings.gtk_double_click_time());
+    std::time::Duration::from_millis(u64::try_from(millis).unwrap_or(400))
+}
+
 impl AppModel {
     /// A click on the list row at `index`. Leaving a conversation folds it away.
     pub(super) fn select_row(&mut self, index: usize, mode: SelectMode) {
+        if mode == SelectMode::Replace {
+            self.press_memory.note(
+                std::time::Instant::now(),
+                double_click_window(),
+                index,
+                press_memory::Before {
+                    selection: self.selection.clone(),
+                    expanded: self.expanded_threads.clone(),
+                    opened: self.reading.opened.clone(),
+                },
+            );
+        }
         self.selection.click(&self.snapshot.rows, index, mode);
         self.expanded_threads =
             model::kept_expanded(&self.expanded_threads, &self.selection.selected_rows());
+    }
+
+    /// A double-click is opening a message in a window: the pane and the selection go back to what
+    /// the first press found (`docs/reading-window.md`), so the window leaves them as they were.
+    pub(super) fn put_back_after_double_click(&mut self) {
+        let Some(before) = self
+            .press_memory
+            .take(std::time::Instant::now(), double_click_window())
+        else {
+            return;
+        };
+        self.selection = before.selection;
+        self.expanded_threads = before.expanded;
+        if let Some(opened) = before.opened
+            && self.reading.opened.as_ref() != Some(&opened)
+        {
+            self.open_message(opened);
+        }
     }
 
     pub(super) fn perform_row_pick(&mut self, pick: RowPick, sender: &relm4::Sender<AppInput>) {

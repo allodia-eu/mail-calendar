@@ -97,8 +97,12 @@ impl MessagePane {
             "outbox"
         } else {
             self.rendered_outbox = None;
-            self.messages
-                .render(&model.snapshot, &model.expanded_threads, clock);
+            self.messages.render_searching(
+                &model.snapshot,
+                &model.expanded_threads,
+                clock,
+                model.search.query(),
+            );
             if shows_placeholder(&model.snapshot) {
                 "empty"
             } else {

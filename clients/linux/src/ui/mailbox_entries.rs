@@ -165,7 +165,9 @@ fn push_members(
             },
         };
         entries.push(Entry {
-            key: format!("{thread_key}/{}", message.key),
+            // A separator no id carries, so no message of one conversation can be named as
+            // another's.
+            key: format!("{thread_key}\u{1f}{}", message.key),
             kind: Kind::Member {
                 message: message_display(message),
                 target,

@@ -250,15 +250,8 @@ none either, and `GApplication` hands a second launch to the process already run
   window opens in front and that the mailbox can be raised back over it are hand-verified on a
   GNOME session; what a capture there can show is the `app_id` each window carries
   (`swaymsg -t get_tree`), which is the other half of the rule.
-- **On Linux the first press of a double-click opens the row in the pane, and is not undone.**
-  The message list is a `GtkListView`, which activates a row on the first release, where the
-  `GtkListBox` it replaced held back a press followed by a second one. The second press claims its
-  sequence, so the row is not activated twice and a conversation's header folds or opens once,
-  and a message then opens in its window; but the pane has already been given the message, so it
-  shows it beside the window instead of keeping the message it had. Closing that gap needs the
-  pane put back as the next item does, and has not been done.
-- **On Windows and macOS the first press of a double-click still opens the row in the pane, and
-  is undone.** The list raises its own click on that press, before anything can know a window was
+- **On Linux, Windows and macOS the first press of a double-click still opens the row in the pane,
+  and is undone.** The list raises its own click on that press, before anything can know a window was
   wanted, so the pane and the selection are put back once the double-click arrives (on Windows the
   trailing click is refused as well). The end state is the contract's, and on Windows the pane
   usually never repaints, because it goes on drawing what it had while the correction runs; on

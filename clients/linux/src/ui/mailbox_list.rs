@@ -37,6 +37,29 @@ use super::{
 
 type Rows = Rc<RefCell<HashMap<gtk::ListItem, Rc<Row>>>>;
 
+/// Which list the rows belong to. A list that is the same one grows and changes under the reader
+/// without moving them; a different one starts at its top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ListIdentity {
+    account: Option<String>,
+    folder: Option<String>,
+    threaded: bool,
+    drafts: bool,
+    search: String,
+}
+
+impl ListIdentity {
+    pub(super) fn of(snapshot: &MailboxListSnapshot, search: &str) -> Self {
+        Self {
+            account: snapshot.selected_account.clone(),
+            folder: snapshot.selected.clone(),
+            threaded: matches!(snapshot.mode, mailcal_bindings::ViewMode::Threaded),
+            drafts: snapshot.showing_drafts,
+            search: search.trim().to_owned(),
+        }
+    }
+}
+
 pub(super) struct MessageList {
     view: gtk::ListView,
     store: gio::ListStore,
@@ -47,6 +70,9 @@ pub(super) struct MessageList {
     owners: Rc<RefCell<Vec<usize>>>,
     /// How many of the snapshot's rows the store holds.
     loaded: Rc<Cell<usize>>,
+    identity: RefCell<Option<ListIdentity>>,
+    rows: Rows,
+    sender: relm4::Sender<AppInput>,
     /// Read by every row's menu when it opens, so it is replaced on every render, whether or not
     /// a row changed.
     menus: RowMenus,
@@ -82,6 +108,9 @@ impl MessageList {
             held: RefCell::new(Vec::new()),
             owners: Rc::default(),
             loaded: Rc::default(),
+            identity: RefCell::new(None),
+            rows,
+            sender: sender.clone(),
             menus,
         }
     }
@@ -159,16 +188,49 @@ impl MessageList {
     }
 
     /// Brings the list to `snapshot`, with the conversations in `expanded` open.
+    #[cfg(test)]
     pub(super) fn render(
         &self,
         snapshot: &MailboxListSnapshot,
         expanded: &HashSet<ThreadKey>,
         clock: &MailClock,
     ) {
+        self.render_searching(snapshot, expanded, clock, "");
+    }
+
+    /// As [`Self::render`], for the list a search of `search` shows. Another folder, account,
+    /// grouping or search is another list, which starts at its top; the same one, grown by a page
+    /// or changed by a sync, keeps where the reader is.
+    pub(super) fn render_searching(
+        &self,
+        snapshot: &MailboxListSnapshot,
+        expanded: &HashSet<ThreadKey>,
+        clock: &MailClock,
+        search: &str,
+    ) {
         let next = flatten(snapshot, expanded, clock, footer_data(snapshot));
+        let identity = ListIdentity::of(snapshot, search);
+        let moved = self
+            .identity
+            .borrow()
+            .as_ref()
+            .is_some_and(|held| *held != identity);
+        if moved {
+            // Rows that happen to match across the two lists, the footer's constant key among
+            // them, would otherwise hold the old offset.
+            self.apply(Vec::new());
+        }
         self.apply(next.entries);
         self.owners.replace(next.owners);
         self.loaded.set(snapshot.rows.len());
+        if moved && self.store.n_items() > 0 {
+            self.view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
+            self.view
+                .vadjustment()
+                .as_ref()
+                .inspect(|adjustment| adjustment.set_value(adjustment.lower()));
+        }
+        self.identity.replace(Some(identity));
     }
 
     /// Empties the list, for the pane's other list to take its place.
@@ -189,19 +251,26 @@ impl MessageList {
             self.store
                 .splice(to_u32(edit.position), to_u32(edit.removed), &added);
         }
-        // A list item widget is rebound only when its position holds another *object*, so a
-        // row that changed is replaced by a new one, alone, rather than edited in place.
+        // A row that changed is updated where it stands: its object takes the new entry and the
+        // widget bound to it, if any, draws it. Replacing the item instead would take the
+        // keyboard focus and an open menu with the widget.
         for &position in &edit.redraw {
-            let was_selected = self.selection.is_selected(to_u32(position));
-            self.store.splice(
-                to_u32(position),
-                1,
-                &[BoxedAnyObject::new(next[position].clone())],
-            );
-            // The model drops a replaced position from the selection, and a row that was read
-            // or flagged is still the row that was picked.
-            if was_selected {
-                self.selection.select_item(to_u32(position), false);
+            let Some(held) = self
+                .store
+                .item(to_u32(position))
+                .and_downcast::<BoxedAnyObject>()
+            else {
+                continue;
+            };
+            *held.borrow_mut::<Entry>() = next[position].clone();
+            let live = self
+                .rows
+                .borrow()
+                .values()
+                .find(|row| row.position() == Some(position))
+                .cloned();
+            if let Some(row) = live {
+                row.bind(&next[position], &self.sender);
             }
         }
         self.held.replace(next);

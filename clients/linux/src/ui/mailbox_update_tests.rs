@@ -47,7 +47,7 @@ fn rerender(list: &MessageList, after: &MailboxListSnapshot) -> Vec<(u32, u32, u
 /// several times a second. So this asserts on what the model was told, and on identity: the same
 /// object, not an equal one. A model told about a row it did not change redraws it, and a scroller
 /// told about a row above its window moves what the reader is looking at.
-pub(super) fn a_rerender_changes_only_the_row_that_changed() {
+pub(super) fn a_rerender_redraws_only_the_row_that_changed() {
     let before = snapshot(vec![
         flat("One", "a@example.test", true),
         flat("Two", "b@example.test", true),
@@ -66,14 +66,12 @@ pub(super) fn a_rerender_changes_only_the_row_that_changed() {
     ]);
     let changes = rerender(&list, &after);
 
-    assert_eq!(changes, vec![(1, 1, 1)], "one row, and nothing around it");
-    let now = items(&list);
-    assert_eq!(held[0], now[0], "an untouched row is the same object");
-    assert_ne!(
-        held[1], now[1],
-        "the one that was read is replaced, or its row is not rebound"
+    assert_eq!(
+        changes,
+        Vec::<(u32, u32, u32)>::new(),
+        "a row that was read is redrawn where it stands, and nothing is spliced"
     );
-    assert_eq!(held[2], now[2], "and so is its neighbour");
+    assert_eq!(held, items(&list), "every row is still the same object");
     assert!(
         list.selection().is_selected(1),
         "the message remains selected when its read state redraws its row"
@@ -230,5 +228,53 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
         adjustment.value()
     );
     assert!(list.realised().len() < 400);
+    std::mem::forget(window);
+}
+
+/// The same list, grown by a page or changed by a sync, keeps where the reader is; another folder
+/// starts at the top, though its footer and rows match the old list's by key.
+pub(super) fn another_folder_starts_at_the_top_and_the_same_one_keeps_its_place() {
+    let page = |folder: &str, count: usize| MailboxListSnapshot {
+        selected: Some(folder.to_owned()),
+        more_on_server: Some(mailcal_bindings::MoreOnServer {
+            account: "fixture".to_owned(),
+            folder: folder.to_owned(),
+            months: 3,
+            can_fetch_older: true,
+            fetching: false,
+        }),
+        ..snapshot(
+            (0..count)
+                .map(|index| flat(&format!("{folder} {index}"), "a@example.test", false))
+                .collect(),
+        )
+    };
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let list = MessageList::new(&sender);
+    let clock = MailClock::new("UTC", true);
+    let none = std::collections::HashSet::new();
+    list.render(&page("inbox", 2000), &none, &clock);
+    let (window, scroll) = present(&list, 600);
+    pump_until(|| !list.realised().is_empty());
+    let adjustment = scroll.vadjustment();
+    pump_until(|| adjustment.upper() > adjustment.page_size() * 2.0);
+    let deep = adjustment.upper() / 2.0;
+    adjustment.set_value(deep);
+    pump_until(|| (adjustment.value() - deep).abs() < 1.0);
+
+    list.render(&page("inbox", 2000), &none, &clock);
+    spin(300);
+    assert!(
+        (adjustment.value() - deep).abs() < adjustment.page_size(),
+        "the same folder stays where the reader is"
+    );
+
+    list.render(&page("sent", 2000), &none, &clock);
+    pump_until(|| adjustment.value() < 1.0);
+    assert!(
+        adjustment.value() < 1.0,
+        "another folder starts at its top, not at {}",
+        adjustment.value()
+    );
     std::mem::forget(window);
 }

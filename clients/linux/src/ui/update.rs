@@ -145,7 +145,10 @@ impl AppModel {
             AppInput::SetThreadExpanded { thread, expanded } => {
                 self.set_thread_expanded(&thread, expanded, sender.input_sender());
             }
-            AppInput::OpenMessageInWindow(message) => self.open_reading_window(*message),
+            AppInput::OpenMessageInWindow(message) => {
+                self.put_back_after_double_click();
+                self.open_reading_window(*message);
+            }
             AppInput::CloseReadingWindow(window) => self.close_reading_window(&window),
             AppInput::CloseComposerWindow(id) => self.close_composer_window(id),
             AppInput::RespondToInvitation(source, answer) => {

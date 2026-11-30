@@ -121,6 +121,7 @@ mod oauth_loopback;
 mod operations;
 mod outbox;
 mod preference;
+mod press_memory;
 mod reader;
 mod reading;
 mod reading_windows;
@@ -257,6 +258,8 @@ pub(crate) struct AppModel {
     /// in front of whatever the person moved to since.
     reading_window_focus: Option<String>,
     reading_window_seq: u64,
+    /// The list as the last plain click found it, for a double-click to put back.
+    press_memory: press_memory::PressMemory,
     /// Which reading snapshot the pane has drawn. Bumped on every `Surface::Reading` pull, so the
     /// invitation card is rebuilt when the core publishes a new one and left alone on every other
     /// render; a rebuild mid-render would take a half-typed note to the organiser away.
