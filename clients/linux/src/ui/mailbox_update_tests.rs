@@ -278,3 +278,54 @@ pub(super) fn another_folder_starts_at_the_top_and_the_same_one_keeps_its_place(
     );
     std::mem::forget(window);
 }
+
+/// Switching to a folder that holds more than one page asks for no page by itself: the ask
+/// follows the reader reaching the end, and a list that has just been emptied, refilled and put
+/// back at its top is not at the end.
+pub(super) fn a_folder_switch_asks_for_no_page_until_the_reader_scrolls() {
+    let folder = |name: &str, rows: usize, total: u64| MailboxListSnapshot {
+        selected: Some(name.to_owned()),
+        total,
+        ..snapshot(
+            (0..rows)
+                .map(|index| flat(&format!("{name} {index}"), "a@example.test", false))
+                .collect(),
+        )
+    };
+    let (sender, receiver) = relm4::channel::<AppInput>();
+    let list = MessageList::new(&sender);
+    let clock = MailClock::new("UTC", true);
+    let none = std::collections::HashSet::new();
+    let (window, scroll) = present(&list, 600);
+    let more = crate::ui::mailbox_more::MoreRows::new(&scroll, list.loaded(), &sender);
+    let asked = |receiver: &relm4::Receiver<AppInput>| {
+        sender.emit(AppInput::RefreshRequested);
+        let mut steps = 0;
+        while let Some(input) = receiver.recv_sync() {
+            match input {
+                AppInput::ShowMore => steps += 1,
+                AppInput::RefreshRequested => break,
+                _ => {}
+            }
+        }
+        steps
+    };
+    // A shows everything it holds, deep in a long list.
+    let a = folder("inbox", 2000, 2000);
+    more.render(&a);
+    list.render(&a, &none, &clock);
+    let adjustment = scroll.vadjustment();
+    pump_until(|| adjustment.upper() > adjustment.page_size() * 2.0);
+    adjustment.set_value(adjustment.upper() - adjustment.page_size() * 3.0);
+    spin(400);
+    assert_eq!(asked(&receiver), 0, "folder A holds all it has");
+
+    // B holds one page of more. The notice learns of it before the list does, as in the shell.
+    let b = folder("sent", 100, 481);
+    more.render(&b);
+    list.render(&b, &none, &clock);
+    spin(1500);
+    assert!(adjustment.value() < 1.0, "B starts at its top");
+    assert_eq!(asked(&receiver), 0, "nobody scrolled in folder B");
+    std::mem::forget(window);
+}

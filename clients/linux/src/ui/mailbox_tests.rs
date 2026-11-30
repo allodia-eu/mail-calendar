@@ -133,6 +133,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     super::update_tests::a_row_that_moved_and_changed_is_drawn_as_it_now_is();
     super::update_tests::a_page_appended_leaves_the_rows_above_it_alone();
     super::update_tests::another_folder_starts_at_the_top_and_the_same_one_keeps_its_place();
+    super::update_tests::a_folder_switch_asks_for_no_page_until_the_reader_scrolls();
     super::update_tests::a_long_list_builds_widgets_only_for_the_rows_in_view();
     crate::ui::mailbox_empty::widget_tests::
         a_fetching_folders_button_is_busy_and_cannot_be_pressed_again();

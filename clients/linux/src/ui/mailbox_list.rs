@@ -216,6 +216,9 @@ impl MessageList {
             .as_ref()
             .is_some_and(|held| *held != identity);
         if moved {
+            // The offset goes back to the top before the rows change, so the scroller never sits
+            // at the old offset against the new, shorter list: it would read as the end of it.
+            self.to_top();
             // Rows that happen to match across the two lists, the footer's constant key among
             // them, would otherwise hold the old offset.
             self.apply(Vec::new());
@@ -223,14 +226,19 @@ impl MessageList {
         self.apply(next.entries);
         self.owners.replace(next.owners);
         self.loaded.set(snapshot.rows.len());
-        if moved && self.store.n_items() > 0 {
-            self.view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
-            self.view
-                .vadjustment()
-                .as_ref()
-                .inspect(|adjustment| adjustment.set_value(adjustment.lower()));
+        if moved {
+            self.to_top();
         }
         self.identity.replace(Some(identity));
+    }
+
+    fn to_top(&self) {
+        if self.store.n_items() > 0 {
+            self.view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        }
+        if let Some(adjustment) = self.view.vadjustment() {
+            adjustment.set_value(adjustment.lower());
+        }
     }
 
     /// Empties the list, for the pane's other list to take its place.

@@ -206,7 +206,10 @@ impl Row {
     }
 
     fn show_content(&self, kind: &Kind) {
-        self.item.set_child(Some(&self.root));
+        // Not again when it is the child already: a row drawn again where it stands keeps it.
+        if self.item.child().as_ref() != Some(self.root.upcast_ref::<gtk::Widget>()) {
+            self.item.set_child(Some(&self.root));
+        }
         clear(&self.lead);
         clear(&self.suffixes);
         for class in ["mailcal-unread", "mailcal-read", "mailcal-thread-message"] {
