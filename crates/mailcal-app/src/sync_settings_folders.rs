@@ -370,22 +370,21 @@ impl<P: Provider> App<P> {
             return None;
         };
         // The device's own counts are read only for a list with rows, and only when the server
-        // reports a count to compare them with.
+        // reports a count to compare them with. This folder's alone: counting every folder of the
+        // account walked all its mail on each switch, whatever the folder's size.
         let (local_unread, local_total) =
             if list_is_empty || (mailbox.unread_count.is_none() && mailbox.total_count.is_none()) {
                 (0, 0)
             } else {
-                let counts = self
-                    .engine
-                    .mailbox_counts(account)
+                self.engine
+                    .mailbox_counts_of(account, &mailbox.id)
                     .await
-                    .unwrap_or_default();
-                counts.get(&mailbox.id).map_or((0, 0), |counts| {
-                    (
-                        u32::try_from(counts.unread).unwrap_or(u32::MAX),
-                        u32::try_from(counts.total).unwrap_or(u32::MAX),
-                    )
-                })
+                    .map_or((0, 0), |counts| {
+                        (
+                            u32::try_from(counts.unread).unwrap_or(u32::MAX),
+                            u32::try_from(counts.total).unwrap_or(u32::MAX),
+                        )
+                    })
             };
         let counts = FolderCounts {
             server_unread: mailbox.unread_count,
