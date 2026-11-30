@@ -68,6 +68,7 @@
 	"mailbox_empty_change": "Modifica la profondità di sincronizzazione",
 	"mailbox_more_footer": "Questa cartella contiene altri messaggi sul server.",
 	"mailbox_more_fetch": "Scarica i messaggi più vecchi",
+	"mailbox_more_fetching": "Download dei messaggi più vecchi in corso…",
 	"mailbox_empty_windowed_folder_body": "I messaggi più vecchi sono ancora sul server. Scaricali solo per questa cartella, oppure amplia la profondità di sincronizzazione per tutto l’account.",
 
 	"selection_count": "{count} selezionati",

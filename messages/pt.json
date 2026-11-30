@@ -68,6 +68,7 @@
 	"mailbox_empty_change": "Alterar a profundidade de sincronização",
 	"mailbox_more_footer": "Esta pasta tem mais mensagens no servidor.",
 	"mailbox_more_fetch": "Transferir mensagens mais antigas",
+	"mailbox_more_fetching": "A transferir mensagens mais antigas…",
 	"mailbox_empty_windowed_folder_body": "As mensagens mais antigas continuam no servidor. Transfira-as apenas para esta pasta ou alargue a profundidade de sincronização de toda a conta.",
 
 	"selection_count": "{count} selecionadas",

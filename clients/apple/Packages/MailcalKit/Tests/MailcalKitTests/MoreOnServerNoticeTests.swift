@@ -42,6 +42,12 @@ import Testing
         #expect(!MoreOnServerNotice.fetchSpins(more()))
     }
 
+    /// The spinner says nothing to VoiceOver, so the button's name says the fetch is running.
+    @Test func fetchSaysItIsRunningToVoiceOver() {
+        #expect(MoreOnServerNotice.fetchAccessibilityLabel(more(fetching: true)) == L10n.mailbox_more_fetching())
+        #expect(MoreOnServerNotice.fetchAccessibilityLabel(more()) == L10n.mailbox_more_fetch())
+    }
+
     @Test func emptyStateOffersFetchAndFolderCopyWhenTheFolderCanBeDeepened() {
         #expect(MoreOnServerNotice.emptyStateFetch(more()) != nil)
         #expect(MoreOnServerNotice.emptyBody(more()) == L10n.mailbox_empty_windowed_folder_body())

@@ -19,6 +19,12 @@ enum MoreOnServerNotice {
 
     static func fetchSpins(_ more: MoreOnServer) -> Bool { more.fetching }
 
+    /// What VoiceOver calls the button: the spinner says nothing, so a running fetch is said in
+    /// the name.
+    static func fetchAccessibilityLabel(_ more: MoreOnServer) -> String {
+        more.fetching ? L10n.mailbox_more_fetching() : L10n.mailbox_more_fetch()
+    }
+
     /// The notice the empty state carries, if it can offer the fetch.
     static func emptyStateFetch(_ more: MoreOnServer?) -> MoreOnServer? {
         more.flatMap { offersFetch($0) ? $0 : nil }
@@ -39,12 +45,14 @@ struct FetchOlderButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if MoreOnServerNotice.fetchSpins(more) {
-                    ProgressView().controlSize(.small)
+                    // The button's name already says a fetch runs.
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                 }
                 Text(L10n.mailbox_more_fetch())
             }
         }
         .disabled(!MoreOnServerNotice.fetchEnabled(more))
+        .accessibilityLabel(MoreOnServerNotice.fetchAccessibilityLabel(more))
         .accessibilityIdentifier("more-on-server.fetch")
     }
 }
