@@ -22,7 +22,7 @@ public sealed partial class MailboxModel
 
     // These two carry the generated UniFFI types (SwipeSettings / SwipeDirection / SwipeActionKind),
     // which are `internal`, the generated types stay confined to this service layer. Internal is
-    // enough: the list and the settings dialog that consume them are in this same assembly.
+    // enough: the list and the Settings view that consume them are in this same assembly.
 
     /// <summary>The per-direction swipe actions, read fresh from the core, which owns them and
     /// their defaults; null while no core is open.</summary>

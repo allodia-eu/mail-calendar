@@ -55,7 +55,16 @@ internal static class WindowCaption
         // now-pale bar: the close button effectively disappears.
         if (window.Content is FrameworkElement root)
         {
-            root.ActualThemeChanged += (sender, _) => ApplyButtonTheme(titleBar, sender.ActualTheme);
+            void OnThemeChanged(FrameworkElement sender, object _) => ApplyButtonTheme(titleBar, sender.ActualTheme);
+            // A closed window's title bar throws when touched, and an appearance picked afterwards
+            // still reaches a tree that has outlived it: the handler goes with the window.
+            void OnClosed(object sender, WindowEventArgs args)
+            {
+                root.ActualThemeChanged -= OnThemeChanged;
+                window.Closed -= OnClosed;
+            }
+            root.ActualThemeChanged += OnThemeChanged;
+            window.Closed += OnClosed;
             ApplyButtonTheme(titleBar, root.ActualTheme);
         }
     }

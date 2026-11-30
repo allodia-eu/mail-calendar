@@ -1,6 +1,6 @@
 // The one host for a multi-step flow on Windows (docs/ai.md, "The flow host"): a title, the stage
 // and a footer of Close, Back and the primary in the accent style, with a PipsPager between them
-// when the record gives a step count. It renders inside the Settings dialog's detail panel,
+// when the record gives a step count. It renders inside the Settings window's detail panel,
 // because WinUI forbids a nested ContentDialog.
 //
 // It draws the frame it is given (Services/FlowFrame.cs) and keeps no step of its own: a stage is

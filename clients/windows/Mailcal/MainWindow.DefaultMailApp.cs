@@ -2,7 +2,7 @@
 //
 // The decision to ask is the shared core's and reaches this file as one boolean; what is here is
 // the prompt and the hand-off to Windows' own settings. The permanent way back is
-// Settings → General (SettingsDialog.cs), which is what makes asking exactly once acceptable.
+// Settings → General (SettingsView.cs), which is what makes asking exactly once acceptable.
 using System;
 using System.Threading;
 using Allodia.Mailcal.Dialogs;

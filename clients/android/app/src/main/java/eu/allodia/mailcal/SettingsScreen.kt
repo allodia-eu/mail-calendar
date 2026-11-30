@@ -1,5 +1,5 @@
 // The unified Settings screen (Android): the mobile twin of the macOS SettingsView and the
-// Windows SettingsDialog. The same categories, in the same order, under the same names
+// Windows SettingsView. The same categories, in the same order, under the same names
 // (docs/settings.md), but where the desktops show a sidebar beside a detail panel, a phone gets
 // a hub-and-spoke: a list of category rows (icon, name, one-line summary of what's inside), each
 // opening its own screen. The back arrow and system back both step detail → hub → mailbox. State

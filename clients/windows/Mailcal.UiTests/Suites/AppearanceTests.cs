@@ -43,8 +43,8 @@ public sealed class AppearanceTests(AppearanceApp showcase) : IClassFixture<Appe
             {
                 return window < Mid == dark;
             }
-            // An empty band of the dialog's title row.
-            var open = app.Agent.Find(Filter.ById("SettingsDialog")) ?? throw new InvalidOperationException("Settings is not open");
+            // An empty band of the Settings window's caption row.
+            var open = app.Agent.Find(Filter.ById("SettingsView")) ?? throw new InvalidOperationException("Settings is not open");
             dialog = App.Luminance(open.Window, new Rectangle((int)(open.X + (open.Width * 0.62)), (int)open.Y + 18, 100, 8)).Median;
             return window < Mid == dark && dialog < Mid == dark;
         }
@@ -52,7 +52,7 @@ public sealed class AppearanceTests(AppearanceApp showcase) : IClassFixture<Appe
         Assert.True(window < Mid == dark, $"the window sampled at luminance {window}, {Scheme(window < Mid)}, and must be {Scheme(dark)}: {because}");
         if (settings)
         {
-            Assert.True(dialog < Mid == dark, $"Settings sampled at {dialog}, {Scheme(dialog < Mid)}, and must be {Scheme(dark)}: the open dialog follows the content root, not the theme it copied when it opened");
+            Assert.True(dialog < Mid == dark, $"Settings sampled at {dialog}, {Scheme(dialog < Mid)}, and must be {Scheme(dark)}: the open Settings window follows the content root, not the theme it copied when it opened");
         }
     }
 

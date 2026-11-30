@@ -5,7 +5,7 @@ Bump: minor
 
 > The Windows client draws the core's Settings → Rules page and its rule editor: the account
 > picker, each account's rules from its server with the controls each one offers, and the editor in
-> place of the Settings dialog's detail.
+> place of the page.
 
 **English**
 

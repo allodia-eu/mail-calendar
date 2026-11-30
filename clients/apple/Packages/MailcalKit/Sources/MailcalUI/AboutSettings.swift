@@ -2,7 +2,7 @@
 // The content is the core's (`aboutInfo`) so every client says the same thing, a support answer
 // that names a version has to name the same version on every platform; only the labels around it
 // are the catalog's. Its twins are Linux's settings/about.rs, Android's SettingsAbout.kt and
-// Windows' SettingsDialog.About.cs.
+// Windows' SettingsView.About.cs.
 //
 // Its own file, like DiagnosticsSettings, so SettingsCategoryDetail stays readable.
 

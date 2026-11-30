@@ -12,6 +12,7 @@
 using System.Collections.ObjectModel;
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 using Allodia.Mailcal.ViewModels;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Dispatching;
@@ -264,33 +265,37 @@ public sealed partial class MainWindow
             : account.Children.FirstOrDefault(c => c.Tag == Model.SelectedFolder) ?? account;
     }
 
-    /// <summary>Opens Settings on <paramref name="category"/>, a tag from SettingsDialog's
+    /// <summary>Opens Settings on <paramref name="category"/>, a tag from SettingsView's
     /// categories: for a surface outside Settings whose remedy is a place inside it.</summary>
-    internal void ShowSettings(string category) => _ = OpenSettingsAsync(category);
+    internal void ShowSettings(string category) => OpenSettings(category);
 
-    // Opens the unified Settings dialog, then restores the sidebar selection (the Settings gear
-    // isn't a scope, so it must not keep the highlight after the modal closes).
-    private async Task OpenSettingsAsync(
+    // Opens the Settings window, or brings the one that is open forward on the page asked for, then
+    // restores the sidebar selection (the Settings gear isn't a scope, so it must not keep the
+    // highlight): Settings is a window of its own, so there is no close to wait for.
+    private void OpenSettings(
         string category = "general", string? account = null, (string Title, string Message)? notice = null)
     {
-        var dialog = new SettingsDialog(Model, category, account, notice) { XamlRoot = Content.XamlRoot };
-        // Coming back to the window is what tells the subscription card to look again. The
-        // subscription is changed in places this app is not: a checkout finishes in a browser, and
-        // a purchase, a cancellation or a failed renewal can happen on another device entirely, so
-        // what the card last read can be out of date without anything here having happened. The
-        // dialog decides whether the question applies; the window only says when.
-        void Reactivated(object? sender, WindowActivatedEventArgs args) =>
-            dialog.OnHostActivated(args.WindowActivationState);
-        Activated += Reactivated;
-        try
+        if (_settingsWindow is { } open)
         {
-            _ = await DialogHelper.ShowAsync(dialog);
+            open.Show(category, account, notice);
         }
-        finally
+        else
         {
-            Activated -= Reactivated;
+            _settingsWindow = new SettingsWindow(Model, this, category, account, notice);
+            _settingsWindow.Present();
         }
-        RestoreSelection();
+        // After the NavigationView has finished with the gear press: it selects the gear once the
+        // invoked event returns, which would undo a restore made inside it.
+        _ = DispatcherQueue.TryEnqueue(RestoreSelection);
+    }
+
+    /// <summary>The Settings window has closed.</summary>
+    internal void ForgetSettingsWindow(SettingsWindow window)
+    {
+        if (_settingsWindow == window)
+        {
+            _settingsWindow = null;
+        }
     }
 
     /// <summary>
@@ -368,12 +373,11 @@ public sealed partial class MainWindow
 
     private void OnNavItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        // The built-in Settings gear (in the pane footer) opens the unified Settings dialog. It
-        // isn't a destination, so restore the scope selection once the dialog closes rather than
-        // leaving the gear highlighted.
+        // The built-in Settings gear (in the pane footer) opens the Settings window. It isn't a
+        // destination, so the scope selection is restored rather than leaving the gear highlighted.
         if (args.IsSettingsInvoked)
         {
-            _ = OpenSettingsAsync();
+            OpenSettings();
             return;
         }
         // The tag reaches here the same way from the accordion and from the destinations: the

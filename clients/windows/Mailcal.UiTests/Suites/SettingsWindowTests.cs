@@ -1,0 +1,95 @@
+// Settings as a window of its own (docs/settings.md): owned by the mailbox and modeless, one at a
+// time, opened from the gear or Ctrl+,, and left by its own close button. Escape, Alt+Left and Back
+// step out of a sub-page and never close the window.
+
+using System.Runtime.InteropServices;
+using Allodia.Mailcal.UiTests.Driver;
+using Xunit;
+
+namespace Allodia.Mailcal.UiTests.Suites;
+
+[Collection(ShowcaseCollection.Name)]
+[Trait("Dataset", "showcase")]
+public sealed class SettingsWindowTests(ShowcaseApp showcase)
+{
+    private const uint GwOwner = 4;
+
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint hwnd, uint command);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(nint hwnd);
+
+    private void Case(string name, Action<App, SetupFlow> body) =>
+        showcase.Case(name, app => body(app, new SetupFlow(app)), app => app.CloseDialogs());
+
+    private static Element OpenAccountPage(App app, SetupFlow settings) =>
+        settings.OpenAccount(settings.AccountRows()[0].Name);
+
+    private static bool OnAccountPage(App app, Element settings, bool wait = false) =>
+        wait
+            ? app.Agent.Wait(new Filter { Id = "AccountRemove", Under = settings }, TimeSpan.FromSeconds(10)) is not null
+            : app.Agent.Find(new Filter { Id = "AccountRemove", Under = settings }) is not null;
+
+    [OfflineFact]
+    public void SettingsIsAWindowTheMailboxOwnsAndStaysUsableBeside() => Case(nameof(SettingsIsAWindowTheMailboxOwnsAndStaysUsableBeside), (app, settings) =>
+    {
+        settings.Settings();
+        var window = app.SettingsWindow() ?? throw new InvalidOperationException("no Settings window is open");
+        Assert.Equal(app.Mailbox.Hwnd, GetWindow((nint)window.Hwnd, GwOwner));
+        Assert.True(IsWindowEnabled((nint)app.Mailbox.Hwnd), "the mailbox is not disabled while Settings is open");
+    });
+
+    [OfflineFact]
+    public void CtrlCommaOpensSettingsAndAnotherOpenKeepsTheOneWindow() => Case(nameof(CtrlCommaOpensSettingsAndAnotherOpenKeepsTheOneWindow), (app, settings) =>
+    {
+        app.CloseSettings();
+        Input.BringToFront(app.Mailbox.Hwnd);
+        Input.Chord(Input.Comma, Input.Control);
+        Assert.True(App.Eventually(() => app.SettingsWindow() is not null, TimeSpan.FromSeconds(10)), "Ctrl+, opens Settings");
+        settings.Settings();
+        Input.BringToFront(app.Mailbox.Hwnd);
+        Assert.Equal(1, app.Agent.Windows().Count(w => w.Kind == "SettingsWindow"));
+    });
+
+    [OfflineFact]
+    public void EscapeOnATopPageLeavesTheWindowOpen() => Case(nameof(EscapeOnATopPageLeavesTheWindowOpen), (app, settings) =>
+    {
+        settings.OpenCategory("general");
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Press(Input.Escape);
+        Input.Chord(Input.Left, Input.Alt);
+        Assert.NotNull(app.SettingsWindow());
+        Assert.NotNull(app.Agent.Find(new Filter { Id = "SettingsCategory_general", Under = app.SettingsContent()! }));
+    });
+
+    [OfflineFact]
+    public void EscapeAltLeftAndBackStepOutOfAnAccountPage() => Case(nameof(EscapeAltLeftAndBackStepOutOfAnAccountPage), (app, settings) =>
+    {
+        var content = OpenAccountPage(app, settings);
+        Assert.NotNull(app.Agent.Find(new Filter { Id = "NavigationViewBackButton", Under = content }));
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Press(Input.Escape);
+        Assert.True(App.Eventually(() => !OnAccountPage(app, content), TimeSpan.FromSeconds(10)), "Escape goes back to the account list");
+        Assert.NotNull(app.SettingsWindow());
+
+        content = OpenAccountPage(app, settings);
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Chord(Input.Left, Input.Alt);
+        Assert.True(App.Eventually(() => !OnAccountPage(app, content), TimeSpan.FromSeconds(10)), "Alt+Left goes back to the account list");
+
+        content = OpenAccountPage(app, settings);
+        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "NavigationViewBackButton", Under = content })!);
+        Assert.True(App.Eventually(() => !OnAccountPage(app, content), TimeSpan.FromSeconds(10)), "Back goes back to the account list");
+    });
+
+    [OfflineFact]
+    public void EscapeClosesAnOpenListBeforeItStepsOut() => Case(nameof(EscapeClosesAnOpenListBeforeItStepsOut), (app, settings) =>
+    {
+        var content = OpenAccountPage(app, settings);
+        var list = app.Agent.FindAll(new Filter { Type = "ComboBox", Under = content }).FirstOrDefault()
+            ?? throw new InvalidOperationException("the account's page has no list to open");
+        app.Agent.Expand(list);
+        Input.BringToFront(app.SettingsWindow()!.Hwnd);
+        Input.Press(Input.Escape);
+        Assert.True(App.Eventually(() => app.Agent.Read(list).Expanded != true, TimeSpan.FromSeconds(5)), "Escape closes the open list");
+        Assert.True(OnAccountPage(app, content), "and the page it closed on is still the one shown");
+    });
+}

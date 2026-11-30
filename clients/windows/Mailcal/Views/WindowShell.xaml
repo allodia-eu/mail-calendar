@@ -15,7 +15,7 @@
          root is painted at all because extending into the caption puts the strip inside the client
          area, where nothing else covers it: ReadingView paints its own pane and ComposerView
          paints none. -->
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid x:Name="Surface" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

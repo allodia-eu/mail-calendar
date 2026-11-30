@@ -128,7 +128,7 @@ public sealed class SettingsJmapSecretTests(SetupHarnessApp harness) : IClassFix
         var action = app.NoticeAction(bar) ?? throw new InvalidOperationException("the expired sign-in's notice offers no action");
         Assert.Equal(Catalog.English("notice_action_open_account_settings"), action.Name);
         app.Agent.Invoke(action);
-        var dialog = app.Dialog(Filter.ById("SettingsCategory_accounts"));
+        var dialog = app.WaitSettings();
         Assert.True(app.Agent.Wait(new Filter { Id = "AccountPassword", Under = dialog }, TimeSpan.FromSeconds(10)) is not null,
             "the action opened the account's own page, where its secret is given");
         var notice = app.Agent.Find(new Filter { Id = "AccountNotice", Under = dialog });

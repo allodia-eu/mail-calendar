@@ -12,6 +12,7 @@
 
 using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
+using Allodia.Mailcal.Settings;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Xaml;
 
@@ -45,6 +46,7 @@ public sealed partial class MainWindow : Window
         // actually coming up in rather than from the desktop's (MainWindow.Theme.cs).
         ApplyAppearance(AppearanceChoice.AtLaunch);
         InitTitleBar();
+        InitSettingsShortcut();
         SetWindowIcon();
         // The item only exists once the NavigationView's template has been applied.
         //
@@ -73,7 +75,7 @@ public sealed partial class MainWindow : Window
         // window's XamlRoot, so the control raises and the window opens.
         // The horizon line's "Change" asks for the sync depth, which is on the page of the account
         // in view, or of the only one when the combined inbox shows a single account.
-        MailView.SettingsRequested += (_, category) => _ = OpenSettingsAsync(
+        MailView.SettingsRequested += (_, category) => OpenSettings(
             category,
             category == "accounts"
                 ? Model.SelectedAccount ?? (Model.Accounts.Count == 1 ? Model.Accounts[0].Id : null)
@@ -84,7 +86,7 @@ public sealed partial class MainWindow : Window
         NoticeStrip.Init(Model);
         // A notice names its account's page, or, for a use paused for a server on another site,
         // asks whether to allow it. Both need this window's XamlRoot.
-        Model.AccountSettingsRequested += account => _ = OpenSettingsAsync("accounts", account);
+        Model.AccountSettingsRequested += account => OpenSettings("accounts", account);
         Model.ServerChangeRequested += account => _ = ServerChangeDialog.AskAsync(Content.XamlRoot, Model, account);
         // A removal from the sidebar whose stored sign-in could not be erased; Settings, when it is
         // the dialog open, says it on its own list.

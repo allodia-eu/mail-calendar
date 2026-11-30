@@ -274,7 +274,7 @@ the log" feature this contract exists to enable. The surface is the same everywh
 | Share / export | `ShareLink` (macOS); confirm → `UIActivityViewController` (iOS) | inline confirm → `FileSavePicker` | confirm → `ACTION_SEND` (FileProvider over `files/logs/`) | ✅ privacy confirm → native file chooser |
 | Persisted toggle | `UserDefaults` `diagnostic_log_debug_enabled` | `<dataDir>\loglevel.txt` (`debug`/`info`) | SharedPreferences `diagnostic_log_debug_enabled` | ✅ XDG host preferences `diagnostics_debug` |
 | Boot sites honouring it | `newAccounts`, `newBackgroundWorker` (cold path), `newDemo`, `newShowcase` | `ConnectAsync`, `ConnectShowcaseAsync` (env wins) | `newAccounts`, `newShowcase`, `newBackgroundWorker` | ✅ production accounts, demo, and harness fixtures |
-| Implementation | `DiagnosticsSettings.swift` (+ viewer, prefs) | `SettingsDialog.Diagnostics.cs` + `DiagnosticsLog.cs` | `DiagnosticsScreen.kt` + `DiagnosticsPrefs.kt` | ✅ `ui/settings/diagnostics.rs` + `preferences.rs` |
+| Implementation | `DiagnosticsSettings.swift` (+ viewer, prefs) | `SettingsView.Diagnostics.cs` + `DiagnosticsLog.cs` | `DiagnosticsScreen.kt` + `DiagnosticsPrefs.kt` | ✅ `ui/settings/diagnostics.rs` + `preferences.rs` |
 
 ## Known gaps / follow-ups
 

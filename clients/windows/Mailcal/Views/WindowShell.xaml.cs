@@ -23,6 +23,9 @@ public sealed partial class WindowShell : UserControl
         Body.Children.Add(content);
     }
 
+    /// <summary>Lets the window's system backdrop show through, for a window that has one.</summary>
+    internal void ShowBackdrop() => Surface.Background = null;
+
     /// <summary>The element this window's drag region is computed from.</summary>
     /// <remarks>
     /// The caption control itself, unlike the shell's, whose caption row carries a search field
