@@ -26,6 +26,8 @@ class MailcalApplication : Application() {
         // Straight after the sink exists, so a crash during the rest of startup still writes.
         CrashLog.watchForCrashes()
         FileLog.path()?.let(CrashLog::watchForNativeFaults)
+        // Before any composer can open: what an earlier process staged is unreachable now.
+        ComposerStaging.sweep(cacheDir)
         registerActivityLifecycleCallbacks(ForegroundTracker)
         MailSyncScheduler.schedule(this)
     }
