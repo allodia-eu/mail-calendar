@@ -88,7 +88,7 @@ impl MailboxNotice {
             footer,
             drawn: None,
             sender: sender.clone(),
-            more_rows: MoreRows::new(scroll, sender),
+            more_rows: MoreRows::new(scroll, list, sender),
         }
     }
 

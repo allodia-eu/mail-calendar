@@ -130,6 +130,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::mailbox_empty::widget_tests::
         a_fetching_folders_button_is_busy_and_cannot_be_pressed_again();
     crate::ui::mailbox_more::widget_tests::nearing_the_end_asks_once_until_the_rows_change();
+    crate::ui::mailbox_more::widget_tests::a_list_asks_again_after_the_user_has_been_elsewhere();
+    crate::ui::mailbox_more::widget_tests::a_list_not_yet_drawn_in_full_asks_nothing();
     crate::ui::mail_actions::tests::a_row_menu_draws_the_cores_answer_and_runs_what_is_picked();
     crate::ui::mail_actions::tests::permanent_delete_is_confirmed_before_it_dispatches();
     crate::ui::composer_discard::widget_tests::the_question_discards_only_on_its_discard_button();
