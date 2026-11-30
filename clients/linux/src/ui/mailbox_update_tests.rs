@@ -234,28 +234,22 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     std::mem::forget(window);
 }
 
-/// Pumps GTK until the rows in view are allocated what they measure and the scroller has stopped
-/// moving, which no fixed pause can promise on a loaded machine.
+/// Pumps GTK until the scroller has stopped moving with rows in view, which no fixed pause can
+/// promise on a loaded machine, and fails if it never does.
 fn settle(list: &MessageList, adjustment: &gtk::Adjustment) {
     let mut quiet = 0;
     let mut seen = (adjustment.value(), adjustment.upper());
     pump_until(|| {
         let now = (adjustment.value(), adjustment.upper());
-        let allocated = list.realised().iter().all(|row| {
-            let item = row.widget().parent();
-            item.is_none_or(|item| {
-                item.height() == 0
-                    || item.height() == item.measure(gtk::Orientation::Vertical, -1).1
-            })
-        });
-        quiet = if allocated && now == seen {
+        quiet = if !list.realised().is_empty() && now == seen {
             quiet + 1
         } else {
             0
         };
         seen = now;
-        quiet >= 20
+        quiet >= 60
     });
+    assert!(quiet >= 60, "the list never came to rest");
 }
 
 /// The same list, grown by a page or changed by a sync, keeps where the reader is; another folder
