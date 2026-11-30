@@ -40,10 +40,9 @@ public sealed partial class SettingsView
         }
         var subscription = _model.AllodiaSubscriptionCard();
         _allodiaDrawn = AllodiaDrawn(card, subscription);
-        var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(Heading(L10n.SettingsAllodiaHeading()));
-        panel.Children.Add(Description(L10n.SettingsAllodiaDescription()));
-        panel.Children.Add(AllodiaState(card));
+        var panel = PagePanel();
+        panel.Children.Add(Section(
+            null, Group("\uE77B", L10n.SettingsAllodiaHeading(), L10n.SettingsAllodiaDescription(), AllodiaState(card))));
         if (AllodiaCardRules.Said(card.Failure, CoreErrorCopy.AllodiaWords()) is { } failure)
         {
             panel.Children.Add(CriticalLine(failure));
@@ -52,7 +51,7 @@ public sealed partial class SettingsView
         // is signed in (SettingsView.Subscription.cs).
         if (subscription is not null && BuildAllodiaSubscription(card, subscription) is { } section)
         {
-            panel.Children.Add(section);
+            panel.Children.Add(Section(null, Choice(section)));
         }
         return panel;
     }

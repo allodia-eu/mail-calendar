@@ -31,7 +31,7 @@ public sealed partial class SettingsView
             return preview;
         }
 #endif
-        var panel = new StackPanel { Spacing = 20 };
+        var panel = PagePanel();
         panel.Children.Add(AssistantsHost());
         // The own AI endpoint (SettingsView.AiEndpoint.cs), drawn only while the writing
         // assistant is offered.
@@ -42,7 +42,8 @@ public sealed partial class SettingsView
         _reset = new StackPanel { Spacing = 8 };
         _resetDrawn = null;
         _resetAsking = false;
-        _resetGroup = Group(L10n.ActionResetDatabase(), L10n.SettingsAdvancedResetDescription(), _reset);
+        _resetGroup = Section(
+            null, Card("\uE777", L10n.ActionResetDatabase(), L10n.SettingsAdvancedResetDescription(), _reset));
         panel.Children.Add(_resetGroup);
         RefreshAdvanced();
         return panel;

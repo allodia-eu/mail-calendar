@@ -144,7 +144,7 @@ public sealed partial class SettingsView
             _styleSaid = WritingStyleRules.Say(refused.Reason, StyleWords());
         }
         var ink = new RevealInk(_brushes);
-        var panel = new StackPanel { Spacing = 20 };
+        var panel = PagePanel();
         panel.Children.Add(Description(L10n.WritingStyleIntro()));
         if (_styleSaid is { } said)
         {
@@ -157,10 +157,7 @@ public sealed partial class SettingsView
         panel.Children.Add(LearnArea(page, ink));
         if (page.Accounts.Length > 0)
         {
-            var slots = new StackPanel { Spacing = 8 };
-            slots.Children.Add(Heading(L10n.WritingStyleAccountsHeading()));
-            slots.Children.Add(StyleSlots(page));
-            panel.Children.Add(slots);
+            panel.Children.Add(Section(L10n.WritingStyleAccountsHeading(), null, StyleSlots(page)));
         }
         return panel;
     }
@@ -173,7 +170,7 @@ public sealed partial class SettingsView
             AutomationProperties.SetAutomationId(empty, "WritingStyleEmpty");
             return Card(empty, ink);
         }
-        var rows = new StackPanel { Spacing = 4 };
+        var rows = new List<UIElement>();
         foreach (var style in page.Styles)
         {
             var subtitle = style.Facts.LearnedAt is { } at
@@ -185,31 +182,31 @@ public sealed partial class SettingsView
             }
             var id = style.Id;
             var opens = style.Opens;
-            rows.Children.Add(ControlComponents.NavigationRow(style.Name, subtitle, style.Open.Enabled, $"WritingStyleRow_{id}", () =>
+            rows.Add(ControlComponents.NavigationRow("\uE8D2", style.Name, subtitle, style.Open.Enabled, $"WritingStyleRow_{id}", () =>
             {
                 SayStyleNothing();
                 _styleScreen = opens == WritingStyleOpens.Reveal ? new StyleScreen.Reveal(id) : new StyleScreen.Detail(id);
                 ShowCategory(WritingStyleTag);
             }));
         }
-        return rows;
+        return Section(null, [.. rows]);
     }
 
     // One picker per account used for mail: None, then each style, in the library's order.
-    private UIElement StyleSlots(WritingStylePage page)
+    private List<UIElement> StyleSlots(WritingStylePage page)
     {
-        var stack = new StackPanel { Spacing = 12 };
+        var stack = new List<UIElement>();
         var labels = new List<string> { L10n.WritingStyleNone() };
         labels.AddRange(page.Styles.Select(style => style.Name));
         foreach (var slot in page.Accounts)
         {
             var at = slot.Selected is { } chosen ? Array.FindIndex(page.Styles, style => style.Id == chosen) + 1 : 0;
             var account = slot.AccountId;
-            stack.Children.Add(ControlComponents.ComboBox(slot.Email, labels, at, slot.Picker, $"WritingStyleSlot_{account}", picked =>
+            stack.Add(LabelledCard("\uE910", ControlComponents.ComboBox(slot.Email, labels, at, slot.Picker, $"WritingStyleSlot_{account}", picked =>
             {
                 SayStyleNothing();
                 _model.ChangeWritingStyle(new WritingStyleIntent.Assign(account, picked == 0 ? null : page.Styles[picked - 1].Id));
-            }));
+            })));
         }
         return stack;
     }

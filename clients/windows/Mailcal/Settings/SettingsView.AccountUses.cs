@@ -19,12 +19,9 @@ public sealed partial class SettingsView
     /// that opens the account a link fills one from.</summary>
     private UIElement UsesGroup(AccountEntry entry, AccountPage page)
     {
-        var stack = new StackPanel { Spacing = 8 };
-        foreach (var use in page.Uses)
-        {
-            stack.Children.Add(UseRow(entry, use, page));
-        }
-        return Group(L10n.SettingsAccountUsesHeading(), L10n.SettingsAccountUsesDescription(), stack);
+        return Section(
+            L10n.SettingsAccountUsesHeading(), L10n.SettingsAccountUsesDescription(),
+            page.Uses.Select(use => UseRow(entry, use, page)));
     }
 
     private UIElement UseRow(AccountEntry entry, AccountUseSwitch use, AccountPage page)
@@ -34,10 +31,10 @@ public sealed partial class SettingsView
         if (AccountLinkedRules.Row(use, AccountNameText.Words, L10n.SettingsAccountUseLinked) is { } linked)
         {
             return ControlComponents.NavigationRow(
-                UseName(capability), linked.Subtitle, linked.Enabled, $"AccountUseLinked_{capability}",
+                "\uE71B", UseName(capability), linked.Subtitle, linked.Enabled, $"AccountUseLinked_{capability}",
                 () => OpenAccountPage(linked.Opens));
         }
-        var row = new StackPanel { Spacing = 2 };
+        var below = new StackPanel { Spacing = 8 };
         void Set(bool on) => _model.ChangeAccount(new AccountPageIntent.SetUse(entry.Id, capability, on));
         // Switching off deletes what the device holds of the use, so it is asked first where it
         // holds anything; cancelling puts the switch back.
@@ -96,32 +93,28 @@ public sealed partial class SettingsView
         {
             _confirmOpen = null;
         }
-        row.Children.Add(toggle.Element);
         // Both open something and start nothing, so they are only held while a change runs.
         var held = use.Control with { Running = false };
         if (SeparateServerAction(entry, use, page, held) is { } separate)
         {
-            row.Children.Add(separate);
+            below.Children.Add(separate);
         }
         if (ServerChangeAction(entry, capability, use.ReviewsServerChange, held) is { } review)
         {
-            row.Children.Add(review);
+            below.Children.Add(review);
         }
-        return row;
+        return RowCard(toggle, below.Children.Count > 0 ? below : null);
     }
 
     /// <summary>A picker per link slot nothing fills yet.</summary>
     private UIElement LinksGroup(AccountEntry entry, IReadOnlyList<AccountLinkPicker> pickers)
     {
-        var stack = new StackPanel { Spacing = 12 };
-        foreach (var picker in pickers)
-        {
-            stack.Children.Add(LinkRow(entry, picker));
-        }
-        return Group(L10n.SettingsAccountLinksHeading(), L10n.SettingsAccountLinksDescription(), stack);
+        return Section(
+            L10n.SettingsAccountLinksHeading(), L10n.SettingsAccountLinksDescription(),
+            pickers.Select(picker => LinkRow(entry, picker)));
     }
 
-    private StackPanel LinkRow(AccountEntry entry, AccountLinkPicker picker)
+    private UIElement LinkRow(AccountEntry entry, AccountLinkPicker picker)
     {
         void Link(string? target)
         {
@@ -130,16 +123,16 @@ public sealed partial class SettingsView
                 _model.ChangeAccount(new AccountPageIntent.SetLink(entry.Id, picker.Slot, target));
             }
         }
-        var row = new StackPanel { Spacing = 4 };
+        UIElement? suggestion = null;
         var labels = new List<string> { L10n.SettingsAccountLinkNone() };
         labels.AddRange(picker.Options.Select(option => AccountNameText.Of(option)));
-        row.Children.Add(ControlComponents.ComboBox(
+        var combo = ControlComponents.ComboBox(
             LinkTitle(picker.Slot),
             labels,
             picker.Selected is { } selected ? (int)selected + 1 : 0,
             picker.Control,
             $"AccountLink_{picker.Slot}",
-            at => Link(at == 0 ? null : picker.Options[at - 1].Id)));
+            at => Link(at == 0 ? null : picker.Options[at - 1].Id));
         // A suggestion is named under the picker, with a button that links it: the person confirms
         // it, it is never linked for them (docs/accounts.md rule 12).
         if (picker.Suggested is { } suggested)
@@ -153,9 +146,9 @@ public sealed partial class SettingsView
             line.Children.Add(ControlComponents.Button(
                 L10n.ActionLink(), picker.Control with { Running = false }, $"AccountLinkSuggested_{picker.Slot}",
                 () => Link(option.Id)));
-            row.Children.Add(line);
+            suggestion = line;
         }
-        return row;
+        return LabelledRow(combo, null, suggestion);
     }
 
     internal static string LinkTitle(LinkSlot slot) => slot switch

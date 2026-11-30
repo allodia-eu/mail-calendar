@@ -9,6 +9,7 @@
 // A separate partial to keep SettingsView.cs under the 500-line limit.
 
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -18,11 +19,8 @@ public sealed partial class SettingsView
 {
     private UIElement BuildPrivacy()
     {
-        var toggle = new ToggleSwitch
-        {
-            Header = L10n.SettingsAnalyticsToggle(),
-            IsOn = _model.AnalyticsEnabled,
-        };
+        var toggle = new ToggleSwitch { IsOn = _model.AnalyticsEnabled };
+        AutomationProperties.SetName(toggle, L10n.SettingsAnalyticsToggle());
         // Attached after IsOn is set, so seeding the initial state does not itself look like the
         // user flipping the switch, the same trap the Radio() helper guards against.
         toggle.Toggled += (_, _) =>
@@ -65,11 +63,13 @@ public sealed partial class SettingsView
             panel.Visibility = Visibility.Visible;
         };
 
-        var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(toggle);
-        content.Children.Add(reveal);
-        content.Children.Add(panel);
+        var preview = new StackPanel { Spacing = 8 };
+        preview.Children.Add(reveal);
+        preview.Children.Add(panel);
 
-        return Group(L10n.SettingsAnalyticsHeading(), L10n.SettingsAnalyticsDescription(), content);
+        return Section(
+            L10n.SettingsAnalyticsHeading(),
+            Card("\uE9D2", L10n.SettingsAnalyticsToggle(), L10n.SettingsAnalyticsDescription(), toggle),
+            Choice(preview));
     }
 }

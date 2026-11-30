@@ -13,6 +13,7 @@
 // MailboxModel.DisplaySettingsVersion).
 using System.Globalization;
 using Allodia.Mailcal.Services;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -35,37 +36,37 @@ public sealed partial class SettingsView
             };
         }
 
-        var panel = new StackPanel { Spacing = 20 };
-
         // First day of the week, the one setting that shifts every column of the grid if wrong.
         var week = "week-start";
-        var weekStack = new StackPanel { Spacing = 4 };
-        weekStack.Children.Add(Radio(
-            L10n.SettingsWeekStartMonday(), week, display.WeekStart == WeekStart.Monday,
-            () => _model.SetWeekStart(WeekStart.Monday)));
-        weekStack.Children.Add(Radio(
-            L10n.SettingsWeekStartSunday(), week, display.WeekStart == WeekStart.Sunday,
-            () => _model.SetWeekStart(WeekStart.Sunday)));
-        panel.Children.Add(Group(L10n.SettingsWeekStartHeading(), L10n.SettingsWeekStartDescription(), weekStack));
+        var weekRadios = new List<RadioButton>
+        {
+            Radio(
+                L10n.SettingsWeekStartMonday(), week, display.WeekStart == WeekStart.Monday,
+                () => _model.SetWeekStart(WeekStart.Monday)),
+            Radio(
+                L10n.SettingsWeekStartSunday(), week, display.WeekStart == WeekStart.Sunday,
+                () => _model.SetWeekStart(WeekStart.Sunday)),
+        };
 
         // The default horizon, the same number a settled pinch lands on, so the two controls are one
         // setting rather than two that drift apart. The core lists the choices, the one a pinch left
         // between two stops included.
         var horizon = "horizon";
-        var horizonStack = new StackPanel { Spacing = 4 };
+        var horizonRadios = new List<RadioButton>();
         foreach (var hours in display.VisibleHoursChoices)
         {
-            horizonStack.Children.Add(Radio(
+            horizonRadios.Add(Radio(
                 L10n.SettingsHorizonHours(hours.ToString(CultureInfo.InvariantCulture)),
                 horizon,
                 display.VisibleHours == hours,
                 () => _model.SetCalendarVisibleHours(hours)));
         }
-        panel.Children.Add(Group(L10n.SettingsHorizonHeading(), L10n.SettingsHorizonDescription(), horizonStack));
-        panel.Children.Add(Group(
-            L10n.SettingsDefaultCalendarHeading(), L10n.SettingsDefaultCalendarDescription(), DefaultCalendarChoices()));
 
-        return panel;
+        return Section(
+            null,
+            ChoiceExpander("\uE787", L10n.SettingsWeekStartHeading(), L10n.SettingsWeekStartDescription(), weekRadios),
+            ChoiceExpander("\uE71E", L10n.SettingsHorizonHeading(), L10n.SettingsHorizonDescription(), horizonRadios),
+            DefaultCalendarExpander());
     }
 
     // The default-calendar group, refilled when the calendars a new event can go on change. A
@@ -75,12 +76,28 @@ public sealed partial class SettingsView
     private string? _defaultCalendarsDrawn;
     private readonly Dictionary<(string Account, string Id), RadioButton> _defaultCalendarRadios = [];
 
-    private StackPanel DefaultCalendarChoices()
+    private TextBlock? _defaultCalendarValue;
+
+    // The card shows the checked calendar's name in its header, refilled with the list.
+    private SettingsExpander DefaultCalendarExpander()
     {
         _defaultCalendars = new StackPanel();
         _defaultCalendarsDrawn = null;
+        _defaultCalendarValue = ValueText();
+        var expander = Expander(
+            "\uE8BF", L10n.SettingsDefaultCalendarHeading(), L10n.SettingsDefaultCalendarDescription(),
+            [Item(_defaultCalendars)], _defaultCalendarValue);
         RefreshDefaultCalendars();
-        return _defaultCalendars;
+        return expander;
+    }
+
+    private void ShowDefaultCalendar()
+    {
+        if (_defaultCalendarValue is { } value)
+        {
+            value.Text = _defaultCalendarRadios.Values.FirstOrDefault(radio => radio.IsChecked == true)?.Content as string
+                ?? string.Empty;
+        }
     }
 
     // Which calendar a new event is filed on. The checked row is the core's IsDefault, which it
@@ -96,6 +113,7 @@ public sealed partial class SettingsView
         if (drawn == _defaultCalendarsDrawn)
         {
             MoveDefaultCalendar(offered);
+            ShowDefaultCalendar();
             return;
         }
         _defaultCalendarsDrawn = drawn;
@@ -104,6 +122,7 @@ public sealed partial class SettingsView
         if (offered is not { Groups.Length: > 0 })
         {
             host.Children.Add(Description(L10n.SettingsDefaultCalendarNone()));
+            ShowDefaultCalendar();
             return;
         }
         var stack = new StackPanel { Spacing = 4 };
@@ -119,11 +138,13 @@ public sealed partial class SettingsView
                     calendar.Name, "default-calendar", calendar.IsDefault,
                     () => _model.SetDefaultCalendar(calendar.Account, calendar.Id));
                 AutomationProperties.SetAutomationId(radio, $"DefaultCalendar_{calendar.Account}_{calendar.Id}");
+                radio.Checked += (_, _) => ShowDefaultCalendar();
                 _defaultCalendarRadios[(calendar.Account, calendar.Id)] = radio;
                 stack.Children.Add(radio);
             }
         }
         host.Children.Add(stack);
+        ShowDefaultCalendar();
     }
 
     /// <summary>Checks the core's default without storing it again: it is what the core already
@@ -160,13 +181,15 @@ public sealed partial class SettingsView
             return null;
         }
         var clock = "time-format";
-        var clockStack = new StackPanel { Spacing = 4 };
-        clockStack.Children.Add(Radio(
-            L10n.SettingsTimeFormat24(), clock, display.TimeFormat == TimeFormat.TwentyFourHour,
-            () => _model.SetTimeFormat(TimeFormat.TwentyFourHour)));
-        clockStack.Children.Add(Radio(
-            L10n.SettingsTimeFormat12(), clock, display.TimeFormat == TimeFormat.TwelveHour,
-            () => _model.SetTimeFormat(TimeFormat.TwelveHour)));
-        return Group(L10n.SettingsTimeFormatHeading(), L10n.SettingsTimeFormatDescription(), clockStack);
+        var clockRadios = new List<RadioButton>
+        {
+            Radio(
+                L10n.SettingsTimeFormat24(), clock, display.TimeFormat == TimeFormat.TwentyFourHour,
+                () => _model.SetTimeFormat(TimeFormat.TwentyFourHour)),
+            Radio(
+                L10n.SettingsTimeFormat12(), clock, display.TimeFormat == TimeFormat.TwelveHour,
+                () => _model.SetTimeFormat(TimeFormat.TwelveHour)),
+        };
+        return ChoiceExpander("\uE823", L10n.SettingsTimeFormatHeading(), L10n.SettingsTimeFormatDescription(), clockRadios);
     }
 }

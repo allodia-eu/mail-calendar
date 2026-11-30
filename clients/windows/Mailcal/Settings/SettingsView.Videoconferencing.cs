@@ -12,8 +12,10 @@
 
 using System.ComponentModel;
 using Allodia.Mailcal.Calendar;
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.Views;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -52,11 +54,11 @@ public sealed partial class SettingsView
         _videoconferencing = _model.Videoconferencing();
         var jitsi = JitsiServerGroup();
         RefreshMeetingAccounts();
-        return new StackPanel
-        {
-            Spacing = 20,
-            Children = { _meetingAccounts, jitsi, _meetingDefaults },
-        };
+        var page = PagePanel();
+        page.Children.Add(_meetingAccounts);
+        page.Children.Add(jitsi);
+        page.Children.Add(_meetingDefaults);
+        return page;
     }
 
     /// <summary>Draws the accounts that make meetings again, when what they show has changed.</summary>
@@ -79,58 +81,29 @@ public sealed partial class SettingsView
         {
             return;
         }
-        var list = new StackPanel { Spacing = 4 };
-        foreach (var row in rows)
-        {
-            list.Children.Add(MeetingAccountRow(row));
-        }
-        host.Children.Add(Group(L10n.SettingsMeetingAccounts(), L10n.SettingsMeetingAccountsHint(), list));
+        host.Children.Add(Section(
+            L10n.SettingsMeetingAccounts(), L10n.SettingsMeetingAccountsHint(), rows.Select(MeetingAccountRow)));
     }
 
     /// <summary>One account: the service, the account beneath it, its state and an arrow to its
     /// page.</summary>
-    private Button MeetingAccountRow(MeetingAccount row)
+    private NavigationCard MeetingAccountRow(MeetingAccount row)
     {
         var name = AccountNameText.Of(row.Account);
         var state = MeetingAccountLabels.State(row.State, new MeetingStateWords(
             L10n.SettingsToggleOn(), L10n.SettingsToggleOff(),
             L10n.SettingsMeetingAccountNeedsPermission(), L10n.SettingsMeetingAccountNotOffered()));
-        var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = row.Service });
-        text.Children.Add(new TextBlock
-        {
-            Text = name,
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = _brushes.Of(ThemePalette.SecondaryText),
-            TextWrapping = TextWrapping.Wrap,
-        });
         var stateText = new TextBlock
         {
             Text = state,
             Foreground = _brushes.Of(ThemePalette.SecondaryText),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var arrow = new FontIcon { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(stateText, 1);
-        Grid.SetColumn(arrow, 2);
-        grid.Children.Add(text);
-        grid.Children.Add(stateText);
-        grid.Children.Add(arrow);
-        var button = new Button
-        {
-            Content = grid,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(12, 8, 12, 8),
-        };
-        AutomationProperties.SetAutomationId(button, $"MeetingAccount_{row.Account.Id}");
-        AutomationProperties.SetName(button, MeetingAccountLabels.Spoken(row.Service, name, state));
-        button.Click += (_, _) => OpenAccountFromOtherCategory(row.Account.Id);
-        return button;
+        var card = LinkCard(
+            "\uE714", row.Service, name, () => OpenAccountFromOtherCategory(row.Account.Id), stateText);
+        AutomationProperties.SetAutomationId(card, $"MeetingAccount_{row.Account.Id}");
+        AutomationProperties.SetName(card, MeetingAccountLabels.Spoken(row.Service, name, state));
+        return card;
     }
 
     /// <summary>The calendars a new event can go on and what each account's calendars offer come
@@ -184,17 +157,13 @@ public sealed partial class SettingsView
         {
             return;
         }
-        var list = new StackPanel { Spacing = 8 };
-        foreach (var row in rows)
-        {
-            list.Children.Add(DefaultMeetingRow(row));
-        }
-        host.Children.Add(Group(L10n.SettingsDefaultMeeting(), L10n.SettingsDefaultMeetingHint(), list));
+        host.Children.Add(Section(
+            L10n.SettingsDefaultMeeting(), L10n.SettingsDefaultMeetingHint(), rows.Select(DefaultMeetingRow)));
     }
 
     /// <summary>One account: its address and a picker, None first, then what its calendars
     /// offer.</summary>
-    private Grid DefaultMeetingRow(MeetingDefault row)
+    private SettingsCard DefaultMeetingRow(MeetingDefault row)
     {
         var options = new List<DefaultMeetingOption> { new(null, L10n.EventMeetingNone()) };
         options.AddRange(row.Choices.Select(choice => new DefaultMeetingOption(
@@ -218,19 +187,7 @@ public sealed partial class SettingsView
             }
         };
         _meetingDefaultPickers[row.Account] = box;
-        var address = new TextBlock
-        {
-            Text = row.AccountAddress,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(box, 1);
-        grid.Children.Add(address);
-        grid.Children.Add(box);
-        return grid;
+        return Card("\uE910", row.AccountAddress, null, box);
     }
 
     /// <summary>Shows <paramref name="chosen"/> in <paramref name="picker"/> without storing it
@@ -322,7 +279,7 @@ public sealed partial class SettingsView
         };
 
         var field = new StackPanel { Spacing = 4, Children = { box, refused } };
-        return Group(L10n.SettingsJitsiServer(), L10n.SettingsJitsiServerHint(), field);
+        return Section(null, Card("\uE714", L10n.SettingsJitsiServer(), L10n.SettingsJitsiServerHint(), field));
     }
 
     /// <summary>Shows the refusal line while the field holds the text the core last refused.</summary>

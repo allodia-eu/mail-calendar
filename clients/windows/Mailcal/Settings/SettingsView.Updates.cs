@@ -38,8 +38,14 @@ public sealed partial class SettingsView
         }
 
         var hosted = channel == UpdateChannel.Hosted;
-        var content = new StackPanel { Spacing = 8 };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var status = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.7,
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxWidth = 280,
+        };
         var check = new Button { Content = L10n.AboutUpdatesAction() };
 
         // Shown only once a check has said there is something to get.
@@ -67,13 +73,14 @@ public sealed partial class SettingsView
             check.IsEnabled = true;
         };
 
-        content.Children.Add(check);
         content.Children.Add(status);
         content.Children.Add(get);
-        return Group(
+        content.Children.Add(check);
+        return Section(null, Card(
+            "\uE895",
             L10n.AboutUpdatesHeading(),
             hosted ? L10n.AboutUpdatesDescriptionHosted() : L10n.AboutUpdatesDescriptionStore(),
-            content);
+            content));
     }
 
     private async Task<UpdateOutcome> CheckAsync(bool hosted)

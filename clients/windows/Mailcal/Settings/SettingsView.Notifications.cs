@@ -21,10 +21,10 @@ public sealed partial class SettingsView
 
     private UIElement BuildNotifications()
     {
-        var toggle = new ToggleSwitch { Header = L10n.SettingsNotificationsHeading() };
-        // A ToggleSwitch takes its automation Name from its Header, which the group heading above
-        // it carries too, so a suite matching on the name alone can bind to the inert TextBlock
-        // and pass for a switch that was never built (uia.ps1 trap 2).
+        var toggle = new ToggleSwitch();
+        // The card's header carries the same name, so a suite matching on the name alone can bind
+        // to the inert TextBlock and pass for a switch that was never built (uia.ps1 trap 2).
+        AutomationProperties.SetName(toggle, L10n.SettingsNotificationsHeading());
         AutomationProperties.SetAutomationId(toggle, "NotificationsToggle");
         toggle.Toggled += (_, _) =>
         {
@@ -36,10 +36,9 @@ public sealed partial class SettingsView
         _newMailToggle = toggle;
         RefreshNotifications();
 
-        return Group(
-            L10n.SettingsNotificationsHeading(),
-            L10n.SettingsNotificationsDescription(),
-            toggle);
+        return Section(
+            null,
+            Card("\uEA8F", L10n.SettingsNotificationsHeading(), L10n.SettingsNotificationsDescription(), toggle));
     }
 
     // The core's choice, and no switch to move before the core is up.

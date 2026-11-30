@@ -28,12 +28,10 @@ public sealed partial class SettingsView
 {
     private UIElement BuildDiagnostics()
     {
-        var panel = new StackPanel { Spacing = 20 };
-        panel.Children.Add(Group(
-            L10n.DiagnosticsLogHeading(), L10n.DiagnosticsLogDescription(), DiagnosticsLogControls()));
-        panel.Children.Add(Group(
-            L10n.DiagnosticsDebugHeading(), L10n.DiagnosticsDebugDescription(), DiagnosticsDebugToggle()));
-        return panel;
+        return Section(
+            null,
+            Group("\uE9D9", L10n.DiagnosticsLogHeading(), L10n.DiagnosticsLogDescription(), DiagnosticsLogControls()),
+            Group("\uE943", L10n.DiagnosticsDebugHeading(), L10n.DiagnosticsDebugDescription(), DiagnosticsDebugToggle()));
     }
 
     // The log group's content: status rows, the action row, the transient copy feedback, the

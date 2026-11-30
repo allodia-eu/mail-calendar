@@ -205,32 +205,11 @@ public sealed partial class SettingsView : UserControl
         _rebuilding = false;
     }
 
-    // A labelled settings group: a heading, a one-line description, and its control(s). Mirrors
-    // the macOS SettingsView's settingsGroup GroupBox.
-    private static UIElement Group(string heading, string description, UIElement content)
-    {
-        var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(Heading(heading));
-        panel.Children.Add(Description(description));
-        panel.Children.Add(content);
-        return panel;
-    }
-
-    // A group's one-line explanation, under its heading. Shared with the account cards, which
-    // draw the same heading/description/control run without Group's semibold heading, inside a
-    // card that weight belongs to the account's own address.
-    private static TextBlock Description(string text) =>
-        new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
-
-    // A semibold group/account heading, set via FontWeight rather than a theme Style resource,
-    // which isn't reliably reachable through Application.Current.Resources from code-behind.
-    private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold };
-
     // --- General: language + time zone + the 12/24-hour clock ------------------
 
     private UIElement BuildGeneral()
     {
-        var panel = new StackPanel { Spacing = 20 };
+        var cards = new List<UIElement>();
 
         // Language: "System", then one row per language the catalog ships, each labelled with its
         // own endonym ("Deutsch", never "German"). The rows come from L10n.Locales, so adding a
@@ -253,7 +232,6 @@ public sealed partial class SettingsView : UserControl
             Severity = InfoBarSeverity.Informational,
             Title = L10n.SettingsLanguageRestartTitle(),
             Message = L10n.SettingsLanguageRestartMessage(),
-            Margin = new Thickness(0, 8, 0, 0),
         };
         var relaunch = new Button { Content = L10n.SettingsLanguageRestartNow() };
         relaunch.Click += (_, _) => Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
@@ -271,17 +249,15 @@ public sealed partial class SettingsView : UserControl
             restart.IsOpen = true;
         };
 
-        // Group() draws the heading as a sibling TextBlock, which is not a relation a screen
-        // reader follows: every picker under one needs its own name, or it announces nothing.
+        // A card's header is not a relation a screen reader follows to the control beside it:
+        // every picker in one needs its own name, or it announces nothing.
         AutomationProperties.SetName(languageBox, L10n.SettingsLanguageHeading());
-        var languageStack = new StackPanel { Spacing = 0 };
-        languageStack.Children.Add(languageBox);
-        languageStack.Children.Add(restart);
-        panel.Children.Add(Group(L10n.SettingsLanguageHeading(), L10n.SettingsLanguageDescription(), languageStack));
+        cards.Add(Card("\uF2B7", L10n.SettingsLanguageHeading(), L10n.SettingsLanguageDescription(), languageBox));
+        cards.Add(restart);
 
         // Light / dark. Unlike the clock below it is drawn whether or not a core is up yet: the
         // window is already painted in an appearance, so there is a real value to show.
-        panel.Children.Add(AppearanceGroup());
+        cards.Add(AppearanceGroup());
 
         // Time zone: the engine's authoritative IANA list (its bundled tzdb), not the host OS set.
         var zoneBox = new ComboBox { MinWidth = 260 };
@@ -302,48 +278,56 @@ public sealed partial class SettingsView : UserControl
             }
         };
         AutomationProperties.SetName(zoneBox, L10n.TzPickerTitle());
-        panel.Children.Add(Group(L10n.TzPickerTitle(), L10n.SettingsTimezoneDescription(), zoneBox));
+        cards.Add(Card("\uE774", L10n.TzPickerTitle(), L10n.SettingsTimezoneDescription(), zoneBox));
 
         // The 12/24-hour clock (SettingsView.Calendar.cs), under General on every platform,
         // because it spans mail AND calendar. Absent until a core exists.
         if (TimeFormatGroup() is { } timeFormat)
         {
-            panel.Children.Add(timeFormat);
+            cards.Add(timeFormat);
         }
 
         // The permanent way back from the one-time offer to become the default mail app, and the
         // only way in for someone who dismissed it (docs/os-integration.md). Windows can only
         // take the user to its own Default apps page; setting a handler from code has not been
         // possible since Windows 10, by design.
-        panel.Children.Add(DefaultMailAppGroup());
+        cards.Add(DefaultMailAppCard());
 
-        return panel;
+        return Section(null, [.. cards]);
     }
 
     // The default-mail-app row: one button to Windows' own settings, plus a line saying where
     // things stand when the offer was turned down. Nothing is said when it has not been put yet,
     // "you have not been asked" is not something to tell someone, and nothing when it was taken,
     // since Windows' own page is what shows whether it took effect.
-    private UIElement DefaultMailAppGroup()
+    private UIElement DefaultMailAppCard()
     {
-        var stack = new StackPanel { Spacing = 4 };
         var open = new Button { Content = L10n.SettingsDefaultMailAppOpenSettings() };
         open.Click += (_, _) =>
         {
             MainWindow.OpenDefaultAppsSettings();
             _model.RecordDefaultMailAppOffer(DefaultMailAppOutcome.Accepted);
         };
-        stack.Children.Add(open);
+        var card = Card(
+            "\uE715", L10n.SettingsDefaultMailAppHeading(), L10n.SettingsDefaultMailAppDescription(), open);
         if (_model.DefaultMailAppOffer == false)
         {
-            stack.Children.Add(new TextBlock
+            // Said under the description, where things stand after the offer was turned down.
+            card.Description = new StackPanel
             {
-                Text = L10n.SettingsDefaultMailAppDeclined(),
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            });
+                Children =
+                {
+                    new TextBlock { Text = L10n.SettingsDefaultMailAppDescription(), TextWrapping = TextWrapping.Wrap },
+                    new TextBlock
+                    {
+                        Text = L10n.SettingsDefaultMailAppDeclined(),
+                        TextWrapping = TextWrapping.Wrap,
+                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    },
+                },
+            };
         }
-        return Group(
-            L10n.SettingsDefaultMailAppHeading(), L10n.SettingsDefaultMailAppDescription(), stack);
+        return card;
     }
 
     // The light/dark picker. The core holds the choice; the window is repainted here, in what the
@@ -353,7 +337,7 @@ public sealed partial class SettingsView : UserControl
     {
         var current = _model.CurrentAppearance;
         var group = "appearance";
-        var stack = new StackPanel { Spacing = 4 };
+        var radios = new List<RadioButton>();
         foreach (var (label, value) in new (string, Appearance)[]
         {
             (L10n.SettingsAppearanceSystem(), Appearance.System),
@@ -361,55 +345,48 @@ public sealed partial class SettingsView : UserControl
             (L10n.SettingsAppearanceDark(), Appearance.Dark),
         })
         {
-            stack.Children.Add(Radio(label, group, current == value, () =>
+            radios.Add(Radio(label, group, current == value, () =>
             {
                 _model.SetAppearance(value);
                 App.Shell?.ApplyAppearance(_model.CurrentAppearance);
             }));
         }
-        return Group(L10n.SettingsAppearanceHeading(), L10n.SettingsAppearanceDescription(), stack);
+        return ChoiceExpander("\uE790", L10n.SettingsAppearanceHeading(), L10n.SettingsAppearanceDescription(), radios);
     }
 
     // --- Reading: conversation grouping + swipe actions ------------------------
 
     private UIElement BuildReading()
     {
-        var panel = new StackPanel { Spacing = 20 };
-
         var group = "grouping";
-        var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(Radio(
-            L10n.SettingsGroupingThreaded(), group, _model.IsThreaded,
-            () => _model.SetMode(ViewModeKind.Threaded)));
-        stack.Children.Add(Radio(
-            L10n.SettingsGroupingFlat(), group, !_model.IsThreaded,
-            () => _model.SetMode(ViewModeKind.Flat)));
-        panel.Children.Add(Group(L10n.SettingsGroupingHeading(), L10n.SettingsGroupingDescription(), stack));
+        var modes = new List<RadioButton>
+        {
+            Radio(
+                L10n.SettingsGroupingThreaded(), group, _model.IsThreaded,
+                () => _model.SetMode(ViewModeKind.Threaded)),
+            Radio(
+                L10n.SettingsGroupingFlat(), group, !_model.IsThreaded,
+                () => _model.SetMode(ViewModeKind.Flat)),
+        };
 
         // The two per-direction swipe pickers (SettingsView.Swipe.cs), as on macOS and Android.
-        panel.Children.Add(Group(
-            L10n.SettingsSwipeHeading(), L10n.SettingsSwipeDescription(), SwipeActionControls()));
-        panel.Children.Add(Group(
-            L10n.SettingsDarkMessagesHeading(), L10n.SettingsDarkMessagesDescription(), DarkMessagesToggle()));
-
-        return panel;
+        return Section(
+            null,
+            ChoiceExpander("\uE8FD", L10n.SettingsGroupingHeading(), L10n.SettingsGroupingDescription(), modes),
+            SwipeActionControls(),
+            DarkMessagesToggle());
     }
 
     // --- Composing: default quote style + default send account ----------------
 
     private UIElement BuildComposing()
     {
-        var panel = new StackPanel { Spacing = 20 };
-
         // The quote-style chooser (each style shown as a worked example) + the per-message opt-in.
         // It lives in SettingsView.QuoteStyle.cs to keep this file under the 500-line limit.
-        panel.Children.Add(Group(
-            L10n.QuoteStyleLabel(), L10n.SettingsComposingDescription(), QuoteStyleControl()));
-
-        panel.Children.Add(Group(
-            L10n.SettingsSendAccountHeading(), L10n.SettingsSendAccountDescription(), SendAccountControl()));
-
-        return panel;
+        return Section(
+            null,
+            Group("\uE8BD", L10n.QuoteStyleLabel(), L10n.SettingsComposingDescription(), QuoteStyleControl()),
+            SendAccountControl());
     }
 
     // --- Shared helpers -------------------------------------------------------

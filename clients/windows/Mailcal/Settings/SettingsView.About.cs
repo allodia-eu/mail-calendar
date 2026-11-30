@@ -17,12 +17,9 @@ public sealed partial class SettingsView
     private UIElement BuildAbout()
     {
         var about = MailcalBindingsMethods.AboutInfo(AboutPlatform.Windows);
-        var panel = new StackPanel { Spacing = 24 };
+        var panel = PagePanel();
 
-        panel.Children.Add(Group(
-            L10n.AppTitle(),
-            L10n.AboutVersion(about.Version),
-            new StackPanel()));
+        panel.Children.Add(Section(null, Card("\uE946", L10n.AppTitle(), L10n.AboutVersion(about.Version))));
 
         // Directly under the version, because it is the question the version prompts. Absent on the
         // unpackaged dev loop, which has no package to replace (SettingsView.Updates.cs).
@@ -31,16 +28,17 @@ public sealed partial class SettingsView
             panel.Children.Add(updates);
         }
 
-        var support = new StackPanel { Spacing = 8 };
-        support.Children.Add(new TextBlock { Text = about.SupportUrl, IsTextSelectionEnabled = true });
         var open = new Button { Content = L10n.AboutSupportAction() };
         // The forum opens in the user's browser: this app's only WebView2 is the locked-down
         // reading island (docs/rendering-security.md), which is not a browser.
         open.Click += async (_, _) =>
             await Services.ExternalLauncher.Open(new System.Uri(about.SupportUrl));
-        support.Children.Add(open);
-        panel.Children.Add(Group(
-            L10n.AboutSupportHeading(), L10n.AboutSupportDescription(), support));
+        var supportCard = Card("\uE897", L10n.AboutSupportHeading(), null, open);
+        var supportText = new StackPanel();
+        supportText.Children.Add(Description(L10n.AboutSupportDescription()));
+        supportText.Children.Add(new TextBlock { Text = about.SupportUrl, IsTextSelectionEnabled = true });
+        supportCard.Description = supportText;
+        panel.Children.Add(Section(null, supportCard));
 
         var attributions = new StackPanel { Spacing = 10 };
         foreach (var item in about.Attributions)
@@ -55,8 +53,8 @@ public sealed partial class SettingsView
             });
             attributions.Children.Add(entry);
         }
-        panel.Children.Add(Group(
-            L10n.AboutAttributionsHeading(), L10n.AboutAttributionsDescription(), attributions));
+        panel.Children.Add(Section(
+            null, Group("\uE8F1", L10n.AboutAttributionsHeading(), L10n.AboutAttributionsDescription(), attributions)));
 
         return panel;
     }

@@ -15,20 +15,19 @@ public sealed partial class SettingsView
     /// see (docs/settings.md).</summary>
     private UIElement SenderNameGroup(AccountEntry entry, AccountSenderName name)
     {
+        if (name.Editable)
+        {
+            return Card(
+                "", L10n.SettingsSenderNameHeading(), L10n.SettingsSenderNameDescription(),
+                ControlComponents.TextBox(
+                    L10n.SettingsSenderNameHeading(), name.Name, name.Control, "AccountSenderName",
+                    typed => _model.ChangeAccount(new AccountPageIntent.SetSenderName(entry.Id, typed))));
+        }
+        // The name is the organisation's. Show it, and say why there is no field, rather
+        // than a disabled box that reads as a bug.
         var panel = new StackPanel { Spacing = 4 };
-        if (!name.Editable)
-        {
-            // The name is the organisation's. Show it, and say why there is no field, rather
-            // than a disabled box that reads as a bug.
-            panel.Children.Add(new TextBlock { Text = name.Name, TextWrapping = TextWrapping.Wrap });
-            panel.Children.Add(Description(L10n.SettingsSenderNameManaged()));
-        }
-        else
-        {
-            panel.Children.Add(ControlComponents.TextBox(
-                L10n.SettingsSenderNameHeading(), name.Name, name.Control, "AccountSenderName",
-                typed => _model.ChangeAccount(new AccountPageIntent.SetSenderName(entry.Id, typed))));
-        }
-        return Group(L10n.SettingsSenderNameHeading(), L10n.SettingsSenderNameDescription(), panel);
+        panel.Children.Add(new TextBlock { Text = name.Name, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(Description(L10n.SettingsSenderNameManaged()));
+        return Group("", L10n.SettingsSenderNameHeading(), L10n.SettingsSenderNameDescription(), panel);
     }
 }

@@ -182,7 +182,7 @@ public sealed class ServerChangePromptTests(ServerChangeShowcaseApp showcase) : 
         Input.Press(Input.Enter);
         Assert.True(app.Agent.WaitGone(new Filter { Id = "ServerChangeAllow", Under = dialog }, TimeSpan.FromSeconds(10)),
             "Enter after a refused Allow answers \"Not now\" and puts the question away");
-        Assert.True(app.Agent.Find(new Filter { Id = "AccountUseServerChangeReview_Calendar", Under = dialog }) is not null,
+        Assert.True(app.Agent.Wait(new Filter { Id = "AccountUseServerChangeReview_Calendar", Under = dialog }, TimeSpan.FromSeconds(10)) is not null,
             "and Review is offered again, since the calendar still waits on the person");
         Assert.True(Says(app, dialog, Paused), "and the calendar is still paused: Enter is Not now, never Allow");
     });

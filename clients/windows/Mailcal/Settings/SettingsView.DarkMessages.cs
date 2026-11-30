@@ -12,11 +12,7 @@ public sealed partial class SettingsView
 {
     private UIElement DarkMessagesToggle()
     {
-        var toggle = new ToggleSwitch
-        {
-            Header = L10n.SettingsDarkMessagesToggle(),
-            IsOn = _model.DarkMessageBackground,
-        };
+        var toggle = new ToggleSwitch { IsOn = _model.DarkMessageBackground };
         AutomationProperties.SetAutomationId(toggle, "SettingsDarkMessages");
         AutomationProperties.SetName(toggle, L10n.SettingsDarkMessagesToggle());
         toggle.Toggled += (_, _) =>
@@ -26,6 +22,7 @@ public sealed partial class SettingsView
                 _model.SetDarkMessageBackground(toggle.IsOn);
             }
         };
-        return toggle;
+        return Card(
+            "\uE708", L10n.SettingsDarkMessagesToggle(), L10n.SettingsDarkMessagesDescription(), toggle);
     }
 }
