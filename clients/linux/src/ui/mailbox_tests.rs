@@ -212,6 +212,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::reading::attachment_tests::an_attachment_name_is_never_parsed_as_markup();
     crate::ui::reading::attachment_tests::an_attachment_button_still_reads_as_its_verb();
     crate::ui::reading::attachment_tests::the_attachment_rows_sit_in_a_list();
+    crate::ui::reading::attachment_tests::a_redraw_of_an_unchanged_message_rebuilds_nothing();
     crate::ui::switch_trace::tests::a_switch_ends_at_the_frame_that_paints_its_render();
     crate::ui::reading::attachment_tests::the_page_survives_the_gap_before_the_next_body_lands();
     crate::ui::reading::attachment_tests::the_reading_spinner_keeps_its_size_in_a_large_body_area();

@@ -4,8 +4,58 @@ use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, glib};
 use mailcal_bindings::AttachmentRow;
 
-use super::{AppInput, ReadingSource};
+use super::{AppInput, ReadingPane, ReadingSource};
 use crate::l10n;
+
+/// What an attachment row draws: its id, name, media type and size.
+pub(super) type AttachmentFacts = (u32, String, String, u64);
+
+impl ReadingPane {
+    pub(super) fn render_attachments(
+        &self,
+        rows: &[AttachmentRow],
+        sender: &relm4::Sender<AppInput>,
+    ) {
+        let facts: Vec<AttachmentFacts> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.id,
+                    row.file_name.clone(),
+                    row.media_type.clone(),
+                    row.size,
+                )
+            })
+            .collect();
+        if *self.attachments_shown.borrow() == facts {
+            return;
+        }
+        self.attachments_shown.replace(facts);
+        while let Some(child) = self.attachments.first_child() {
+            self.attachments.remove(&child);
+        }
+        if rows.is_empty() {
+            return;
+        }
+        let group = adw::PreferencesGroup::builder()
+            .title(l10n::attachments_title())
+            .build();
+        if mailcal_bindings::save::attachments_offer_save_all(
+            u32::try_from(rows.len()).unwrap_or(u32::MAX),
+        ) {
+            group.set_header_suffix(Some(&save_all_button(&self.window, &self.source, sender)));
+        }
+        for attachment in rows {
+            group.add(&attachment_row(
+                attachment,
+                &self.window,
+                &self.source,
+                sender,
+            ));
+        }
+        self.attachments.append(&group);
+    }
+}
 
 pub(super) fn attachment_row(
     attachment: &AttachmentRow,
