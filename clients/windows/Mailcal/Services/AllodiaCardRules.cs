@@ -24,6 +24,8 @@ internal sealed record AllodiaFailureWords(
     string Stale,
     string BrowserFailed,
     string Timeout,
+    string FailedGenerically,
+    string SignOutFailed,
     Func<string, string> Failed,
     Func<AccountChangeRefusal, string> Refused);
 
@@ -52,8 +54,11 @@ internal static class AllodiaCardRules
         AllodiaFailure.SignIn { Refusal: AccountChangeRefusal.StaleSignIn } => words.Stale,
         AllodiaFailure.SignIn { Refusal: AccountChangeRefusal.BrowserNotOpened } => words.BrowserFailed,
         AllodiaFailure.SignIn { Refusal: AccountChangeRefusal.NotFinished } => words.Timeout,
+        // The detail of a failure the core does not classify is a diagnostic in English, which the
+        // core has already logged; the card says only that it did not work.
+        AllodiaFailure.SignIn { Refusal: AccountChangeRefusal.Other } => words.FailedGenerically,
         AllodiaFailure.SignIn signIn => words.Failed(words.Refused(signIn.Refusal)),
-        AllodiaFailure.SignOut signOut => words.Failed(signOut.Detail),
+        AllodiaFailure.SignOut => words.SignOutFailed,
         _ => null,
     };
 
