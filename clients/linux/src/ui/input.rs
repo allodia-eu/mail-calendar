@@ -106,6 +106,8 @@ pub(crate) enum AppInput {
         account: String,
         key: String,
     },
+    /// The list's scroller neared its end with rows still to show: grow the core's window.
+    ShowMore,
     /// Open a message from its list row: a draft resumes in a composer, told by the row's own
     /// `draft` wherever it is listed (`docs/drafts.md`).
     OpenListedMessage {

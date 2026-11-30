@@ -96,6 +96,7 @@ mod mailbox;
 mod mailbox_display;
 mod mailbox_empty;
 mod mailbox_lead;
+mod mailbox_more;
 mod mailbox_progressive;
 mod mailbox_reconcile;
 mod mailbox_snapshot;

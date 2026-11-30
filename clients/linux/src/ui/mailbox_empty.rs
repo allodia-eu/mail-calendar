@@ -9,12 +9,13 @@
 //! An empty list shows the notice in its `GtkListBox` placeholder, which GTK shows exactly when
 //! the box holds no rows, so the rendering path beside this one never has to ask whether it is
 //! drawing an empty list. A list with rows shows it as a footer under the rows, inside the same
-//! scrolled window, so it is at the end of the list.
+//! scrolled window, so it is at the end of the list. The same scroller asks the core for the next
+//! page of local rows (`mailbox_more`), which is what lets the list reach that end.
 
 use adw::prelude::*;
 use mailcal_bindings::{EmptyReason, MailboxListSnapshot, MoreOnServer};
 
-use super::AppInput;
+use super::{AppInput, mailbox_more::MoreRows};
 use crate::{l10n, ui::icons};
 
 /// What the notice drew last, so a render that changes neither the reason nor the folder leaves
@@ -62,6 +63,7 @@ pub(super) struct MailboxNotice {
     footer: gtk::Box,
     drawn: Option<Drawn>,
     sender: relm4::Sender<AppInput>,
+    more_rows: MoreRows,
 }
 
 impl MailboxNotice {
@@ -86,11 +88,13 @@ impl MailboxNotice {
             footer,
             drawn: None,
             sender: sender.clone(),
+            more_rows: MoreRows::new(scroll, sender),
         }
     }
 
     /// Draws the notice the snapshot calls for, or takes it away.
     pub(super) fn render(&mut self, snapshot: &MailboxListSnapshot) {
+        self.more_rows.render(snapshot);
         let now = Drawn::of(snapshot);
         if self.drawn.as_ref() == Some(&now) {
             return;
@@ -240,7 +244,7 @@ pub(super) mod tests {
         listing(2, 2)
     }
 
-    fn listing(rows: usize, total: u64) -> MailboxListSnapshot {
+    pub(in crate::ui) fn listing(rows: usize, total: u64) -> MailboxListSnapshot {
         let row = SnapshotRow::Flat {
             row: FlatRow {
                 importance: mailcal_bindings::MessageImportance::Normal,
