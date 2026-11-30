@@ -28,7 +28,7 @@ answered, kept in memory.
    whose server answers ManageSieve (the same endpoint Settings → Rules uses,
    [`mail-rules.md`](mail-rules.md) rule 2), and every Gmail and Microsoft account. A Microsoft account's reply needs
    `MailboxSettings.ReadWrite` ([`provider-oauth.md`](provider-oauth.md) rule 10), which a sign-in
-   from before it was asked for lacks: its read is refused and rule 4 offers **Sign in again**.
+   from before it was asked for lacks: its read is refused and rule 4 offers **Sign in again**. A mailbox shared with a Microsoft account offers none either: Graph refuses a delegated `mailboxSettings` read for another person's mailbox, even with Full Access, and Sign in again could not change that.
 3. **The core keeps the selection**, as Settings → Rules does: the first account used for mail at
    once, then the first that offers a reply, else the first. Until the person chooses, the page
    follows that as the answers change, never away from a change not saved or being written; the
@@ -47,7 +47,7 @@ answered, kept in memory.
    words) until a read succeeds; Refresh tries again, and the notice follows the reply last read.
    Only a read that fails with nothing read yet shows `Failed` in place of the form. **A permission only
    a sign-in can give**: a read refused for want of one (`NotPermitted`) on an account that signs in
-   through its provider offers **Sign in again** (`remedy`), the account page's own sign-in.
+   through its provider offers **Sign in again** (`remedy`), the account page's own sign-in. A sign-in again that still leaves the read refused (a tenant policy that blocks `mailboxSettings`, or a consent screen on which the permission was left out) gets the same offer again: the core cannot tell those apart from a grant that predates the permission.
 
 ## The form
 
