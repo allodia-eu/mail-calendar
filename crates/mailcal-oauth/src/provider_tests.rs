@@ -123,6 +123,15 @@ fn microsoft_requests_no_openid_connect_scope() {
 /// permissions are set from, and "Grant admin consent" grants that list rather than the request,
 /// so the table names exactly the scopes a sign-in can ask for.
 #[test]
+fn requests_the_mailbox_settings_scope_beside_mail_for_rules_and_automatic_replies() {
+    const SETTINGS: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
+    assert!(MICROSOFT_GRAPH_SCOPES.contains(&SETTINGS));
+    assert!(crate::scopes::MICROSOFT.mail.requested.contains(&SETTINGS));
+    // Mail opens without it: a grant from before it was asked for refuses the two pages only.
+    assert_ne!(crate::scopes::MICROSOFT.mail.needed, SETTINGS);
+}
+
+#[test]
 fn the_documented_registration_permissions_are_exactly_the_requested_set() {
     let doc = include_str!("../../../docs/provider-oauth.md");
     let rule = doc

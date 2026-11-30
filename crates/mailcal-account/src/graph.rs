@@ -32,6 +32,7 @@ mod affiliation;
 mod calendar;
 mod contacts;
 mod mail_provider;
+mod mail_settings;
 pub(crate) mod token_source;
 
 pub use affiliation::{google_affiliation, graph_affiliation};
@@ -58,6 +59,9 @@ pub(crate) struct ReconnectingGraphProvider {
     folder: MailboxId,
     capabilities: Capabilities,
     delegate: Delegate<GraphClient, GraphProvider>,
+    /// Whether the out-of-office reply and the rules are offered: Graph's `mailboxSettings` has
+    /// no shared-mailbox permission, so a delegated token is refused another mailbox's.
+    settings: bool,
 }
 
 impl ReconnectingGraphProvider {
@@ -118,7 +122,15 @@ impl ReconnectingGraphProvider {
                 // mailbox this provider is bound to.
                 .with_shared_accounts(SharedAccounts::ByAddress),
             delegate,
+            settings: true,
         })
+    }
+
+    /// Marks this provider as bound to a mailbox shared with the account when `shared`, which
+    /// offers neither the out-of-office reply nor the rules.
+    fn in_shared_mailbox(mut self, shared: bool) -> Self {
+        self.settings = !shared;
+        self
     }
 }
 
@@ -212,6 +224,7 @@ pub async fn connect_graph_mail_providers(
         .filter(pass_syncs)
         .map(|mailbox| {
             ReconnectingGraphProvider::new(mailbox.id, Arc::clone(&client), since)
+                .map(|provider| provider.in_shared_mailbox(shared.is_some()))
                 .map(|provider| Box::new(provider) as Box<dyn Provider>)
                 .map_err(|err| AccountError::Graph(err.to_string()))
         })
@@ -239,7 +252,8 @@ pub fn connect_graph_folder(
         MailboxId::try_from(mailbox_key).map_err(|err| AccountError::Mailbox(err.to_string()))?;
     let client = account_client(tokens, principal(shared)?, tls_with(&[])?);
     let provider = ReconnectingGraphProvider::new(folder, client, since)
-        .map_err(|err| AccountError::Graph(err.to_string()))?;
+        .map_err(|err| AccountError::Graph(err.to_string()))?
+        .in_shared_mailbox(shared.is_some());
     Ok(Box::new(provider))
 }
 
@@ -305,6 +319,21 @@ mod tests {
         let provider =
             connect_graph_folder(source_at(endpoint, None), "drafts", None, None).unwrap();
         assert_drafts_reach_the_delegate(provider.as_ref()).await;
+    }
+
+    /// A mailbox shared with the account has no settings of its own to read with the account's
+    /// sign-in, so it offers neither page; the account's own mailbox offers both.
+    #[test]
+    fn a_shared_mailbox_offers_no_reply_and_no_rules() {
+        let (endpoint, _hits) = mock_token_endpoint(vec![]);
+        let shared = SharedAccountId::try_from("support@example.org").unwrap();
+        let own =
+            connect_graph_folder(source_at(endpoint.clone(), None), "inbox", None, None).unwrap();
+        let theirs =
+            connect_graph_folder(source_at(endpoint, None), "inbox", None, Some(&shared)).unwrap();
+
+        assert!(own.vacation().is_some() && own.mail_rules().is_some());
+        assert!(theirs.vacation().is_none() && theirs.mail_rules().is_none());
     }
 
     #[test]

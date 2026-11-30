@@ -26,8 +26,9 @@ answered, kept in memory.
    (`Failed`), and the page's **refresh** tries again.
 2. **What offers one**: a JMAP account whose session holds a `VacationResponse`, an IMAP account
    whose server answers ManageSieve (the same endpoint Settings → Rules uses,
-   [`mail-rules.md`](mail-rules.md) rule 2), and every Gmail account. A Microsoft account offers none
-   yet: its reply needs a permission existing grants lack.
+   [`mail-rules.md`](mail-rules.md) rule 2), and every Gmail and Microsoft account. A Microsoft account's reply needs
+   `MailboxSettings.ReadWrite` ([`provider-oauth.md`](provider-oauth.md) rule 10), which a sign-in
+   from before it was asked for lacks: its read is refused and rule 4 offers **Sign in again**.
 3. **The core keeps the selection**, as Settings → Rules does: the first account used for mail at
    once, then the first that offers a reply, else the first. Until the person chooses, the page
    follows that as the answers change, never away from a change not saved or being written; the

@@ -7,6 +7,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use engine_api::{VacationPrecondition, VacationResponse};
 use engine_core::{
     error::FailureClass,
     ids::{AccountId, MailboxId, MessageIdHeader, SharedAccountId},
@@ -303,5 +304,102 @@ async fn a_token_renewed_at_its_expiry_goes_out_on_the_same_client() {
         [http_fake::bearer(1), http_fake::bearer(2)]
     );
     assert_eq!(minted.load(Ordering::SeqCst), 2);
+    assert_eq!(provider.delegate.generation(), 0, "the client was kept");
+}
+
+const OFF: &str = r#"{"status":"disabled","externalAudience":"none"}"#;
+const NO_RULES: &str = r#"{"value":[]}"#;
+
+/// Graph keeps both on every mailbox, so every folder's provider offers them: whether the grant
+/// may read them is known only by asking.
+#[tokio::test]
+async fn a_folder_offers_the_automatic_reply_and_the_rules() {
+    let (tokens, _) = tokens(vec![]);
+    let provider = provider_at(
+        "http://127.0.0.1:1".to_owned(),
+        &tokens,
+        MailboxPrincipal::Me,
+    );
+
+    assert!(provider.vacation().is_some());
+    assert!(provider.mail_rules().is_some());
+}
+
+/// A read is made again on a new client after a dead connection.
+#[tokio::test]
+async fn the_reply_and_the_rules_are_read_again_on_a_new_client() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve(vec![
+        Reply::HangUp,
+        Reply::Json(OFF.to_owned()),
+        Reply::HangUp,
+        Reply::Json(NO_RULES.to_owned()),
+    ]);
+    let provider = provider_at(base, &tokens, MailboxPrincipal::Me);
+
+    let reply = provider.vacation().unwrap();
+    assert!(!reply.read_vacation(&account()).await.unwrap().enabled);
+    assert_eq!(provider.delegate.generation(), 1, "a new client");
+
+    let rules = provider.mail_rules().unwrap();
+    assert_eq!(rules.read_rules(&account()).await.unwrap().rules.len(), 0);
+    assert_eq!(provider.delegate.generation(), 2, "a new client");
+
+    let seen = received.lock().unwrap().clone();
+    assert_eq!(seen.len(), 4, "each read made twice");
+    assert!(seen[1].path.contains("automaticRepliesSetting"), "{seen:?}");
+    assert!(seen[3].path.contains("messageRules"), "{seen:?}");
+}
+
+/// A reply written before the connection died would be written again by a repeat, so the write
+/// is sent once; the dead client is still replaced for the next request.
+#[tokio::test]
+async fn a_reply_write_on_a_dead_connection_is_sent_once() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve(vec![Reply::HangUp, Reply::Json(OFF.to_owned())]);
+    let provider = provider_at(base, &tokens, MailboxPrincipal::Me);
+
+    provider
+        .vacation()
+        .unwrap()
+        .set_vacation(
+            &account(),
+            VacationPrecondition::Unconditional,
+            &VacationResponse::default(),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(received.lock().unwrap().len(), 1, "sent once");
+    assert_eq!(provider.delegate.generation(), 1, "a new client");
+}
+
+/// A grant without `MailboxSettings.ReadWrite` is answered `403`: a permanent refusal that keeps
+/// the client and is not made again, which the pages offer to sign in again for.
+#[tokio::test]
+async fn a_refused_grant_is_permanent_and_is_not_made_again() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve(vec![
+        Reply::Status(
+            "403 Forbidden",
+            r#"{"error":{"code":"ErrorAccessDenied"}}"#.to_owned(),
+        ),
+        Reply::Status(
+            "403 Forbidden",
+            r#"{"error":{"code":"ErrorAccessDenied"}}"#.to_owned(),
+        ),
+    ]);
+    let provider = provider_at(base, &tokens, MailboxPrincipal::Me);
+
+    let reply = provider.vacation().unwrap().read_vacation(&account()).await;
+    let rules = provider.mail_rules().unwrap().read_rules(&account()).await;
+
+    for refused in [
+        reply.map(|_| ()).unwrap_err(),
+        rules.map(|_| ()).unwrap_err(),
+    ] {
+        assert_eq!(refused.class(), FailureClass::Permanent, "{refused}");
+    }
+    assert_eq!(received.lock().unwrap().len(), 2, "each asked once");
     assert_eq!(provider.delegate.generation(), 0, "the client was kept");
 }

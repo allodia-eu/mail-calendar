@@ -307,6 +307,7 @@ capturing the redirect), because that is inherently platform-specific.
     | `Contacts.ReadWrite` | `/contacts`, `/contactFolders`, `/contacts/delta` | the account's own contacts, adding and editing them | contacts |
     | `User.ReadBasic.All` | `GET /users` (at the tenant, not under `/me`), `/users/{id}/photo` | colleagues from a work or school directory, and their photos | colleagues, beside contacts; never on a personal account, which has no directory |
     | `Mail.ReadWrite.Shared` | the `Mail.ReadWrite` calls under `/users/{address}` rather than `/me`, and `GET /users/{address}/mailFolders/inbox` to check an address the person typed | a mailbox the person was given access to, read and written like their own ([`shared-mailboxes.md`](shared-mailboxes.md)) | shared mailboxes, beside mail; never on a personal account |
+    | `MailboxSettings.ReadWrite` | `GET` and `POST`, `PATCH`, `DELETE` on `/mailFolders/inbox/messageRules`, `GET` and `PATCH /mailboxSettings` (the `automaticRepliesSetting` property alone) | the inbox rules of Settings → Rules and the automatic reply of Settings → Automatic replies, read and changed ([`mail-rules.md`](mail-rules.md), [`automatic-replies.md`](automatic-replies.md)) | mail |
     | `Mail.Send.Shared` | `POST /users/{address}/sendMail` | sending from that mailbox's address; `Mail.ReadWrite.Shared` does not grant it | shared mailboxes, beside mail |
     | `Calendars.ReadWrite.Shared` | the `Calendars.ReadWrite` calls under `/users/{address}` rather than `/me`, and `GET /users/{address}/calendar` to check an address the person typed | a calendar in another person's or a group's mailbox the person was given access to, read and written as its owner allows ([`shared-mailboxes.md`](shared-mailboxes.md) rule 12) | shared mailboxes and calendars, beside calendar; never on a personal account |
     | `OnlineMeetings.ReadWrite` | `POST /onlineMeetings/createOrGet`, `GET /onlineMeetings?$filter=JoinWebUrl eq '…'`, `DELETE /onlineMeetings/{id}` | a Teams meeting for an event on a calendar that is not Microsoft's, and deleting it again when the event could not be saved ([`conferencing.md`](conferencing.md) rules 14 to 16) | video meetings; never on a personal account, for which Microsoft makes no online meeting |
@@ -320,7 +321,11 @@ capturing the redirect), because that is inherently platform-specific.
     ([`accounts.md`](accounts.md) rules 5 to 7), so its calendar and contacts still work rather
     than the whole account failing on a mailbox it may not read. A missing scope that serves one
     feature within a use (`Mail.Send`) withholds nothing; the refused send is where rule 11 raises
-    its prompt. A sign-in whose grant allows nothing the account was chosen for is refused rather
+    its prompt. `MailboxSettings.ReadWrite` is the same kind: a grant from before it was asked for
+    reads mail, and Graph answers `403` when Settings → Rules or Settings → Automatic replies
+    reads the account, which both pages show as not permitted with **Sign in again**
+    ([`mail-rules.md`](mail-rules.md) rule 4, [`automatic-replies.md`](automatic-replies.md)
+    rule 4). A sign-in whose grant allows nothing the account was chosen for is refused rather
     than added.
 
     **No OpenID Connect scope is requested.** Nothing reads an ID token (the address comes from

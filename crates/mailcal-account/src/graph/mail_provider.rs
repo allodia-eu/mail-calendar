@@ -4,7 +4,7 @@
 //! the 500-line cap.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, ProviderKey};
+use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -166,6 +166,16 @@ impl Provider for ReconnectingGraphProvider {
         self.delegate
             .retrying(|provider| async move { provider.resolve_shared_account(address).await })
             .await
+    }
+
+    /// This wrapper, on the account's own mailbox (`mail_settings`).
+    fn vacation(&self) -> Option<&dyn Vacation> {
+        self.settings.then_some(self)
+    }
+
+    /// This wrapper, on the account's own mailbox (`mail_settings`).
+    fn mail_rules(&self) -> Option<&dyn MailRules> {
+        self.settings.then_some(self)
     }
 
     /// Graph reports a message through `POST /messages/{id}/reportMessage`, forwarded on the same
