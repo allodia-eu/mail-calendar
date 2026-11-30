@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Accesso non riuscito: {error}",
 	"settings_allodia_timeout": "L’accesso è scaduto. Riprova.",
 	"settings_allodia_browser_failed": "Impossibile aprire l’accesso. Riprova.",
+	"settings_allodia_failed_generic": "Accesso non riuscito. Riprova.",
+	"settings_allodia_sign_out_failed": "Disconnessione non riuscita. Riprova.",
 	"settings_category_allodia_summary": "Accedi ad Allodia e gestisci il tuo account",
 	"settings_allodia_create": "Crea un account",
 	"settings_allodia_manage": "Gestisci account",

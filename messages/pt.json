@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Não foi possível iniciar sessão: {error}",
 	"settings_allodia_timeout": "O início de sessão excedeu o tempo limite. Tente novamente.",
 	"settings_allodia_browser_failed": "Não foi possível abrir o início de sessão. Tente novamente.",
+	"settings_allodia_failed_generic": "Não foi possível iniciar sessão. Tente novamente.",
+	"settings_allodia_sign_out_failed": "Não foi possível terminar a sessão. Tente novamente.",
 	"settings_category_allodia_summary": "Iniciar sessão na Allodia e gerir a sua conta",
 	"settings_allodia_create": "Criar uma conta",
 	"settings_allodia_manage": "Gerir conta",
