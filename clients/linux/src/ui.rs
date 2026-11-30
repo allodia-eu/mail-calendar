@@ -74,6 +74,7 @@ mod folder_pane;
 mod folder_pane_edit;
 mod folder_pane_rows;
 mod folder_picker;
+mod foreground;
 mod google;
 #[cfg(test)]
 mod gtk_test_display;
@@ -272,6 +273,9 @@ pub(crate) struct AppModel {
     /// Counts the reads Settings → Rules and its editor follow (`Surface::Rules`,
     /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
     rules_read: u64,
+    /// Counts the reads Settings → Automatic replies follows (`Surface::AutomaticReplies`,
+    /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
+    automatic_replies_read: u64,
     /// Counts the signals an open composer's Draft a reply reads again on
     /// (`Surface::ReplyDraft` and `Surface::WritingStyle`).
     reply_draft_read: u64,

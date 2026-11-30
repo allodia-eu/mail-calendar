@@ -145,7 +145,9 @@ notice's words and no action, as Windows and Android do there. An `AdwBanner` ho
 one sentence and one button, so the strip around it carries the severity's glyph, the spinner while
 the button's sign-in runs and the Issues button; the detail shares the banner's sentence, a line
 below the title. A question's banner draws neither answer: the strip draws both after the sentence,
-the lesser first, because a banner's own button can be neither held nor given a sibling. The account row's glyph sits at the row's end, the one place an `AdwActionRow`
+the lesser first, because a banner's own button can be neither held nor given a sibling. A notice
+with an action that can also be closed is drawn the same way, Close the lesser, in the strip and in
+the Issues list alike. The account row's glyph sits at the row's end, the one place an `AdwActionRow`
 takes a widget, with the mark as its subtitle. Settings draws the first `Everywhere` notice in a second `NoticeBar` above every category
 ([`top_notice.rs`](../clients/linux/src/ui/settings/top_notice.rs)), which leaves the
 announcement to the window's (rule 12).

@@ -20,7 +20,9 @@ use adw::prelude::*;
 use gtk::glib;
 use mailcal_bindings::{BrowserSignIn, Intent, RulesIntent, RulesPage};
 
-use super::{PageContext, SettingsWindow, calendar_follow::Followers, page_box, redraw};
+use super::{
+    PageContext, SettingsWindow, calendar_follow::Followers, page_box, per_account, redraw,
+};
 use crate::{
     l10n,
     ui::{AppInput, account_settings::AccountsInput, controls},
@@ -87,7 +89,7 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         editor: RefCell::new(None),
         said: Cell::new(page.outcome.as_ref().map_or(0, |outcome| outcome.serial)),
         focus: focus::Owed::default(),
-        quiet: controls::QuietHold::default(),
+        quiet: controls::QuietHold::new("rule"),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
@@ -158,19 +160,13 @@ impl View {
     /// Follows which category the window shows: opening Rules asks the accounts again, once for
     /// each time it is opened (`docs/mail-rules.md` rule 4).
     fn watch_category(self: &Rc<Self>) {
-        let Some(stack) = std::iter::successors(self.body.parent(), gtk::Widget::parent)
-            .find_map(|widget| widget.downcast::<gtk::Stack>().ok())
-        else {
-            return;
-        };
         let weak = Rc::downgrade(self);
-        let handler = stack.connect_visible_child_name_notify(move |stack| {
+        let watched = per_account::watch_category(self.body.upcast_ref(), "rules", move |shown| {
             if let Some(view) = weak.upgrade() {
-                view.category_shown(stack.visible_child_name().as_deref() == Some("rules"));
+                view.category_shown(shown);
             }
         });
-        self.category_shown(stack.visible_child_name().as_deref() == Some("rules"));
-        self.handlers.borrow_mut().push((stack.upcast(), handler));
+        self.handlers.borrow_mut().extend(watched);
     }
 
     fn category_shown(self: &Rc<Self>, shown: bool) {
@@ -201,17 +197,7 @@ impl View {
         {
             self.said.set(outcome.serial);
             let said = words::outcome(outcome).join("\n");
-            match self.toasts().filter(|_| outcome.transient) {
-                // A confirmation takes no room on the page: a toast, which says itself.
-                Some(toasts) => {
-                    let toast = adw::Toast::new(&said);
-                    toast.set_use_markup(false);
-                    toasts.add_toast(toast);
-                }
-                None => self
-                    .body
-                    .announce(&said, gtk::AccessibleAnnouncementPriority::Medium),
-            }
+            per_account::say_outcome(self.body.upcast_ref(), &said, outcome.transient);
         }
         let browser = self.browser(&page);
         if self.drawn.borrow().as_ref() == Some(&(page.clone(), browser.clone())) {
@@ -221,13 +207,6 @@ impl View {
             Some(open) => self.wait_for(&open),
             None => self.draw(page),
         }
-    }
-
-    /// Where the Settings window shows its toasts.
-    fn toasts(&self) -> Option<adw::ToastOverlay> {
-        self.body
-            .ancestor(adw::ToastOverlay::static_type())
-            .and_downcast()
     }
 
     /// The browser sign-in the page's remedy started, while it is for the account shown.
@@ -312,8 +291,6 @@ impl View {
         let browser = self.browser(&page);
         let drawn = self.drawn.borrow().clone();
         let before = drawn.as_ref().map(|(page, _)| page);
-        // Before anything is drawn held, so quick work greys nothing for a frame.
-        self.quiet.follow(self.body.upcast_ref(), page::runs(&page));
         self.remember_focus();
         let actions = self.actions();
         let picker_moved = before.is_none_or(|before| {
@@ -345,6 +322,8 @@ impl View {
             self.keys.replace(keys);
         }
         self.put_focus_back();
+        // Before the frame is drawn, so quick work greys nothing for a frame.
+        self.quiet.follow(self.body.upcast_ref(), page::runs(&page));
         self.drawn.replace(Some((page, browser)));
     }
 

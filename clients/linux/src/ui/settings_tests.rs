@@ -359,6 +359,7 @@ fn taxonomy_order_matches_the_cross_platform_contract() {
             Category::Signatures,
             Category::WritingStyle,
             Category::Rules,
+            Category::AutomaticReplies,
             Category::Notifications,
             Category::Privacy,
             Category::Accounts,
@@ -442,6 +443,7 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
         ai_endpoint: super::calendar_follow::Followers::default(),
         writing_style: super::calendar_follow::Followers::default(),
         rules: super::rules::Shown::default(),
+        automatic_replies: super::automatic_replies::Shown::default(),
         sidebar: super::category::Sidebar::default(),
     };
 

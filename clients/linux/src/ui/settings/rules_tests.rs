@@ -19,7 +19,7 @@ use super::{
 use crate::{
     l10n,
     ui::{
-        controls::tests::spins,
+        controls::{self, tests::spins},
         mailbox::tests::{every_row_belongs_to_a_list, rendered_labels},
     },
 };
@@ -30,6 +30,7 @@ pub(crate) fn all() {
     a_rule_draws_exactly_the_controls_it_offers_and_each_reaches_its_intent();
     a_rule_made_elsewhere_in_error_and_off_says_so();
     the_last_outcome_is_said_on_the_page();
+    quick_work_draws_held_only_what_it_held();
     super::focus_tests::all();
     super::editor::tests::all();
 }
@@ -444,4 +445,48 @@ fn the_last_outcome_is_said_on_the_page() {
     );
     saved.refresh = RUNNING;
     assert!(page::runs(&saved), "a control that runs is work running");
+}
+
+/// While a toggle is written, the controls it holds keep their look, and New rule, held before
+/// it began, is drawn held at once (`docs/waiting.md` rule 8).
+fn quick_work_draws_held_only_what_it_held() {
+    let (body, hold) = (
+        gtk::Box::new(gtk::Orientation::Vertical, 0),
+        controls::QuietHold::new("rule"),
+    );
+    let draw = |record: &RulesPage| {
+        while let Some(child) = body.first_child() {
+            body.remove(&child);
+        }
+        let (asked, keys) = (Asked::default(), page::keys(&record.rules));
+        page::picker(&body, record, &actions(&asked, None));
+        page::list(&body, record, &keys, &actions(&asked, None));
+        hold.follow(body.upcast_ref(), page::runs(record));
+    };
+    let mut idle = page(RulesListState::Listed);
+    idle.add = Some(HELD);
+    idle.rules = vec![RuleRow {
+        toggle: Some(FREE),
+        delete: Some(FREE),
+        ..rule("r1")
+    }];
+    draw(&idle);
+    let mut writing = idle.clone();
+    writing.picker = HELD;
+    writing.rules = vec![RuleRow {
+        toggle: Some(RUNNING),
+        delete: Some(HELD),
+        ..rule("r1")
+    }];
+    draw(&writing);
+    let quiet = |name: &str| {
+        named::<gtk::Widget>(&body, name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .has_css_class(controls::QuietHold::class())
+    };
+    assert!(
+        quiet("rule-r1-delete") && quiet("rules-account"),
+        "held by the work"
+    );
+    assert!(!quiet("rules-new"), "held before the work began");
 }

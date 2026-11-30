@@ -8,7 +8,7 @@ use mailcal_bindings::{
     InvitationResponse, Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText,
 };
 
-use super::NoticeBar;
+use super::{NoticeBar, notice_rules};
 use crate::{
     l10n,
     ui::{
@@ -265,4 +265,113 @@ pub(crate) fn a_question_offers_both_answers_and_holds_them_while_one_runs() {
         bar.banner.button_label().as_deref(),
         Some(l10n::notices_dismiss())
     );
+}
+
+/// The notice that an account's automatic reply is being sent: Turn off, and Close beside it
+/// (`docs/automatic-replies.md` rule 16).
+fn replies_on(running: bool) -> Notice {
+    Notice {
+        id: "replies".to_owned(),
+        kind: NoticeKind::AutomaticRepliesOn,
+        title: text("notice_automatic_replies_on", "alice@example.org"),
+        detail: None,
+        severity: NoticeSeverity::Informational,
+        screens: NoticeScreens::Mail,
+        account: Some("alice".to_owned()),
+        mark: None,
+        action: Some(NoticeAction::TurnOffAutomaticReplies),
+        action_label: Some(text("notice_action_turn_off_automatic_replies", "")),
+        action_on_page: true,
+        dismissible: true,
+        remedy_failed: false,
+        second_action: None,
+        second_action_label: None,
+        running,
+    }
+}
+
+/// A banner's own button can have no sibling, so a notice with an action that can also be closed
+/// draws both in the strip, Close the lesser, as a question's answers are.
+pub(crate) fn a_notice_that_offers_an_action_and_closes_draws_both() {
+    let (sender, receiver) = relm4::channel();
+    let mut bar = NoticeBar::new(&sender);
+    bar.render(&[replies_on(false)], PrimaryView::Mail);
+    assert!(!bar.issues.is_visible(), "one notice, no Issues button");
+    assert_eq!(bar.banner.button_label(), None, "the strip draws both");
+    let drawn = answers(&bar);
+    let words: Vec<_> = drawn.iter().map(|(_, words)| words.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            l10n::notices_dismiss(),
+            l10n::notice_action_turn_off_automatic_replies()
+        ],
+        "Close is the lesser"
+    );
+    let (close, turn_off) = (&drawn[0].0, &drawn[1].0);
+    assert!(close.has_css_class("flat"));
+    close.emit_clicked();
+    assert!(matches!(pressed(&receiver), Some(NoticeInput::Dismiss(id)) if id == "replies"));
+    turn_off.emit_clicked();
+    assert!(matches!(pressed(&receiver), Some(NoticeInput::Run(id)) if id == "replies"));
+
+    // While Turn off is written, both are held and Turn off spins.
+    bar.render(&[replies_on(true)], PrimaryView::Mail);
+    let drawn = answers(&bar);
+    let (close, turn_off) = (&drawn[0].0, &drawn[1].0);
+    assert!(!close.is_sensitive() && !turn_off.is_sensitive());
+    assert!(spins(turn_off) && !spins(close));
+    assert!(!bar.spinner.is_visible(), "the spinner is the button's");
+
+    // The Issues list draws it the same way: Close the lesser, both held while Turn off runs.
+    for running in [false, true] {
+        bar.render(&[skipped(), replies_on(running)], PrimaryView::Mail);
+        let listed = listed_buttons(&bar, "replies");
+        let words: Vec<_> = listed.iter().map(|(_, words)| words.as_str()).collect();
+        assert_eq!(
+            words,
+            [
+                l10n::notices_dismiss(),
+                l10n::notice_action_turn_off_automatic_replies()
+            ],
+            "the list's order is the banner's"
+        );
+        let (close, turn_off) = (&listed[0].0, &listed[1].0);
+        assert_eq!(close.is_sensitive(), !running, "Close held while it runs");
+        assert_eq!(turn_off.is_sensitive(), !running);
+        assert_eq!(spins(turn_off), running);
+    }
+}
+
+/// The buttons of the Issues list's row for the notice `id`, in the order drawn, with their words.
+fn listed_buttons(bar: &NoticeBar, id: &str) -> Vec<(gtk::Button, String)> {
+    let title = notice_rules::words(&replies_on(false).title);
+    assert_eq!(id, "replies", "only the reply notice's row is looked for");
+    let mut row = bar.list.first_child();
+    while let Some(widget) = row {
+        if rendered_labels(&widget).contains(&title) {
+            return buttons_in(&widget)
+                .into_iter()
+                .map(|button| {
+                    let words = rendered_labels(button.upcast_ref()).join(" ");
+                    (button, words)
+                })
+                .collect();
+        }
+        row = widget.next_sibling();
+    }
+    panic!("no row for {id}");
+}
+
+fn buttons_in(root: &gtk::Widget) -> Vec<gtk::Button> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        match widget.downcast_ref::<gtk::Button>() {
+            Some(button) => found.push(button.clone()),
+            None => found.extend(buttons_in(&widget)),
+        }
+        child = widget.next_sibling();
+    }
+    found
 }

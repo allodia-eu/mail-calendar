@@ -321,6 +321,8 @@ fn shape(record: &RuleEditor) -> RuleEditor {
     {
         row.header.iter_mut().for_each(blank);
         row.values.iter_mut().for_each(blank);
+        // The number a size reads as moves with every key typed; the form never draws it.
+        row.size_kb = None;
     }
     for row in &mut shape.actions {
         row.addresses.iter_mut().for_each(blank);
