@@ -318,3 +318,27 @@ async fn a_throttled_archive_keeps_its_rows_hidden() {
         "the moves are queued, so the rows stay out of the inbox"
     );
 }
+
+#[tokio::test]
+async fn archive_reaches_the_synthetic_archive_of_a_gmail_label_list() {
+    // The engine presents Gmail's home for archived mail as an Archive folder, so the role
+    // lookup finds it directly.
+    let provider =
+        FakeProvider::with_gmail_archive(vec![message("m1", "INBOX", "Quarterly report")]);
+    let edits = provider.edits();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account("acct-1", provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+
+    app.dispatch(Intent::Archive {
+        message: msg("acct-1", "m1"),
+    })
+    .await;
+
+    let edits = edits.lock().unwrap();
+    assert!(
+        matches!(&edits[..], [MailEdit::MoveTo { destination, .. }]
+            if destination.key().as_str() == "ALL_MAIL"),
+        "archive must reach the provider as one move to the Archive: {edits:?}",
+    );
+}

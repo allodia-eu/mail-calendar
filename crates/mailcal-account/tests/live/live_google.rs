@@ -132,7 +132,7 @@ async fn the_product_gmail_wrapper_advertises_and_forwards_writes_and_sends() {
 
     // Archive through the wrapper, to the id the core resolves for an account with no
     // Archive folder. This is the exact pair that was broken: the core picks `ALL_MAIL`
-    // (its `\All` fallback) and the engine turns it into a removal-only modify.
+    // (the engine's Archive for a label list) and the engine turns it into a removal-only modify.
     provider
         .edit_mail(
             &account,

@@ -173,3 +173,5 @@ async fn a_shut_folder_is_still_shut_after_a_relaunch() {
 /// limit.
 #[path = "tests_folder_ops.rs"]
 mod ops;
+#[path = "tests_folder_window.rs"]
+mod window;

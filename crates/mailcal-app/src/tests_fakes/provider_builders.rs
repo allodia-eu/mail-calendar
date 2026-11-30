@@ -145,16 +145,28 @@ impl FakeProvider {
         }
     }
 
-    /// A provider shaped like **Gmail**: an Inbox, an `\All` "All Mail" mailbox, and **no
-    /// Archive at all**: no `\Archive` role and no conventionally-named folder. Gmail has no
-    /// Archive place; archiving there is the *absence* of the Inbox label, and the engine
-    /// surfaces the resulting home as its synthetic All-Mail mailbox. Exercises the `\All`
-    /// fallback, without which archive is a silent no-op on every Gmail account.
+    /// A provider with an Inbox and an `\All` "All Mail" mailbox but **no Archive at all**: no
+    /// `\Archive` role and no conventionally-named folder, as IMAP on Gmail lists it.
+    /// Exercises the `\All` fallback, without which archive is a silent no-op there.
     pub(crate) fn with_all_mail(messages: Vec<Message>) -> Self {
         let mut inbox = Mailbox::new(MailboxId::try_from("INBOX").unwrap(), "Inbox");
         inbox.role = Some(MailboxRole::Inbox);
         let mut all_mail = Mailbox::new(MailboxId::try_from("ALL_MAIL").unwrap(), "All Mail");
         all_mail.role = Some(MailboxRole::All);
+        Self {
+            mailboxes: vec![inbox, all_mail],
+            ..Self::with(messages)
+        }
+    }
+
+    /// A provider shaped like **Gmail's label list**: an Inbox and the synthetic `ALL_MAIL`
+    /// home the engine presents as the account's Archive (name "Archive", role `Archive`).
+    /// Gmail has no Archive folder; archiving there is the *absence* of the Inbox label.
+    pub(crate) fn with_gmail_archive(messages: Vec<Message>) -> Self {
+        let mut inbox = Mailbox::new(MailboxId::try_from("INBOX").unwrap(), "Inbox");
+        inbox.role = Some(MailboxRole::Inbox);
+        let mut all_mail = Mailbox::new(MailboxId::try_from("ALL_MAIL").unwrap(), "Archive");
+        all_mail.role = Some(MailboxRole::Archive);
         Self {
             mailboxes: vec![inbox, all_mail],
             ..Self::with(messages)

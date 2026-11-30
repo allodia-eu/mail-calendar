@@ -57,15 +57,12 @@ pub struct MessagePage {
     /// Whether the page was assembled from a **bounded newest-first window** rather than a true
     /// cursor over the whole mailbox.
     ///
-    /// The engine offers `messages(account)`, `messages_windowed(account, limit)`,
-    /// `messages_by_keys` and `thread_messages`; there is **no folder-scoped, offset-capable
-    /// read**. So a page is cut from the account's newest-N slice, and a folder whose mail is
-    /// all older than that slice is not reachable by raising `offset`. This flag exists so the
-    /// fact travels with the data instead of living only in a doc comment: a caller can say
-    /// "older mail exists that I cannot page to" rather than implying the mailbox ended.
-    ///
-    /// Tracked upstream as `email-calendar-sync-engine#83`, the same engine limitation
-    /// `docs/search.md` already points at.
+    /// The engine has no offset-capable read, so a page is cut from the newest-N rows filed in
+    /// the folder asked for (the account's newest-N rows when none is named). Mail older than
+    /// that slice is not reachable by raising `offset`, and the flag is set when the slice was
+    /// filled to its limit. It exists so the fact travels with the data instead of living only
+    /// in a doc comment: a caller can say "older mail exists that I cannot page to" rather than
+    /// implying the mailbox ended.
     pub windowed: bool,
     /// How far back this device holds mail for the accounts the page drew from: the sync
     /// depth, narrowest first (`docs/search.md`). `None` when it drew from no account.

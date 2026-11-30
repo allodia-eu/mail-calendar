@@ -15,13 +15,13 @@ use mailcal_viewmodel::AccountPlaces;
 /// single-message move-to-role and the thread archive so both agree on which folder is
 /// Archive/Sent.
 ///
-/// The `\All` fallback exists because **Gmail has no Archive folder in any form**: archiving
-/// there is the *absence* of the Inbox label, and the archived message's home is "All Mail"
-/// (which the engine's Gmail adapter surfaces as a synthetic `\All` mailbox). Both earlier
-/// lookups miss, so without this the move is never even built and archive is a **silent
-/// no-op** on every Gmail account. It is deliberately last: a server that tags a real
-/// `\Archive` folder, or names one conventionally, still wins: so this can only turn a
-/// no-op into a move, never redirect an existing one.
+/// The `\All` fallback exists for a server that has no Archive folder but does list an all-mail
+/// mailbox (IMAP on Gmail): archiving there is the *absence* of the Inbox label, and the
+/// archived message's home is "All Mail". Both earlier lookups miss, so without this the move
+/// is never even built and archive is a **silent no-op**. (The engine's own Gmail adapter
+/// presents that home as an Archive, which the role lookup finds.) It is deliberately last: a
+/// server that tags a real `\Archive` folder, or names one conventionally, still wins: so this can
+/// only turn a no-op into a move, never redirect an existing one.
 pub(super) fn resolve_move_target<'a>(
     mailboxes: &'a [Mailbox],
     role: &MailboxRole,

@@ -106,16 +106,26 @@ fn a_role_bearing_folder_is_drawn_at_the_top_however_the_server_files_it() {
 
 #[test]
 fn a_providers_all_mail_gets_no_row_because_the_accounts_own_all_mail_is_that_place() {
-    // Gmail's label list, as the engine reports it: an `\All` mailbox beside the account's own
-    // All Mail destination would be the same words on two rows (rule 30).
+    // An IMAP server's `\All` mailbox beside the account's own All Mail destination would be
+    // the same words on two rows (rule 30).
     let mut all = roled("[Gmail]/All Mail", "All Mail", MailboxRole::All);
     all.parent = Some(MailboxId::try_from("[Gmail]").unwrap());
     let rows = sorted_folder_rows(&[
         roled("INBOX", "INBOX", MailboxRole::Inbox),
         all,
         plain("[Gmail]", "[Gmail]"),
-        roled("ALL_MAIL", "All Mail", MailboxRole::All),
-        // A folder filed under it still has a row, at the top, as any orphan does.
+    ]);
+
+    assert_eq!(shape(&rows), vec![("INBOX", 0, None), ("[Gmail]", 0, None)]);
+}
+
+#[test]
+fn the_archive_the_engine_makes_for_a_gmail_label_list_is_an_ordinary_archive_row() {
+    // Gmail has no archive folder; the engine presents the home of archived mail as `ALL_MAIL`,
+    // named Archive and carrying the Archive role, so it is drawn like any other Archive.
+    let rows = sorted_folder_rows(&[
+        roled("INBOX", "INBOX", MailboxRole::Inbox),
+        roled("ALL_MAIL", "Archive", MailboxRole::Archive),
         nested("ALL_MAIL/Kept", "Kept", "ALL_MAIL"),
     ]);
 
@@ -123,8 +133,8 @@ fn a_providers_all_mail_gets_no_row_because_the_accounts_own_all_mail_is_that_pl
         shape(&rows),
         vec![
             ("INBOX", 0, None),
-            ("[Gmail]", 0, None),
-            ("ALL_MAIL/Kept", 0, None),
+            ("ALL_MAIL", 0, None),
+            ("ALL_MAIL/Kept", 1, Some("ALL_MAIL")),
         ]
     );
 }

@@ -521,10 +521,11 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ planned · — not applicable (ex
   `MailActionError::NoProvider`, which the tool renders as a sentence, rather than reporting a
   success that did not happen, which is what plumbing the result through bought.
 - **`offset` pages within a bounded newest-first window, not a cursor.** The engine has no
-  folder-scoped, offset-capable read (`email-calendar-sync-engine#83`, the same limitation
-  [`search.md`](search.md) points at), so a page is cut from the account's newest-N slice. Mail
+  offset-capable read, so a page is cut from the newest-N rows filed in the folder asked for (the
+  account's newest-N rows when no folder is named), however busy the rest of the account is. Mail
   older than that slice is not reachable by raising `offset`. The result carries
-  `older_mail_unreachable` so a client can say so instead of implying the mailbox ended.
+  `older_mail_unreachable` when the slice was filled to its limit, so a client can say so instead
+  of implying the mailbox ended.
 - **A broad search can miss a recent match**, inherited from [`search.md`](search.md): the engine
   ranks candidates by relevance before this orders them by date.
 - **Only what sync depth kept is searchable**, inherited from [`search.md`](search.md) rule 8:

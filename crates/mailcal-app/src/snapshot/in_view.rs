@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use engine_api::{AccountId, MailListRow};
+use engine_api::{AccountId, MailListRow, MailboxId};
 
 /// Which of the rows in view actually belong to the list being shown.
 ///
@@ -33,6 +33,26 @@ impl InView {
                 key.to_owned(),
             )])),
         }
+    }
+
+    /// The `(account, mailbox)` pairs a store read must cover to list every row in view, in a
+    /// fixed order so equal views compare equal; `None` for [`Self::Everything`], which reads the
+    /// whole account.
+    pub(crate) fn mailboxes(&self) -> Option<Vec<(AccountId, MailboxId)>> {
+        let Self::Mailbox(by_account) = self else {
+            return None;
+        };
+        let mut pairs: Vec<(AccountId, MailboxId)> = by_account
+            .iter()
+            .filter_map(|(account, key)| {
+                Some((
+                    AccountId::try_from(account.as_str()).ok()?,
+                    MailboxId::try_from(key.as_str()).ok()?,
+                ))
+            })
+            .collect();
+        pairs.sort_by(|a, b| (a.0.as_str(), a.1.as_str()).cmp(&(b.0.as_str(), b.1.as_str())));
+        Some(pairs)
     }
 
     pub(crate) fn holds(&self, row: &MailListRow) -> bool {
