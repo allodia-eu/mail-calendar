@@ -174,7 +174,7 @@ internal sealed class SetupFlow(App app)
         Agent.Settle();
         var asked = App.Eventually(() =>
         {
-            if (Agent.Find(new Filter { Id = "AccountRemoveConfirm", Under = dialog }) is not null)
+            if (app.FindQuestion("AccountRemove") is not null)
             {
                 return true;
             }
@@ -183,13 +183,29 @@ internal sealed class SetupFlow(App app)
                 return false;
             }
             Agent.Settle();
-            return Agent.Find(new Filter { Id = "AccountRemoveConfirm", Under = dialog }) is not null;
+            return app.FindQuestion("AccountRemove") is not null;
         }, TimeSpan.FromSeconds(15));
         if (!asked)
         {
             throw new InvalidOperationException("Remove asked nothing before removing the account");
         }
-        if (!App.Eventually(() => Press("AccountRemoveConfirm") || Agent.Find(new Filter { Id = "AccountRemove", Under = dialog }) is null, TimeSpan.FromSeconds(10)))
+        bool Confirmed()
+        {
+            try
+            {
+                if (app.FindQuestion("AccountRemove") is null)
+                {
+                    return false;
+                }
+                app.Answer("AccountRemove", action: true);
+                return true;
+            }
+            catch (Exception e) when (e is AgentRefusal { Code: "gone" } or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+        if (!App.Eventually(() => Confirmed() || Agent.Find(new Filter { Id = "AccountRemove", Under = dialog }) is null, TimeSpan.FromSeconds(10)))
         {
             throw new InvalidOperationException("the account's removal could not be confirmed");
         }

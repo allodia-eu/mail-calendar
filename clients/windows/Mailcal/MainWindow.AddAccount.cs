@@ -43,9 +43,9 @@ public sealed partial class MainWindow
         {
             return;
         }
-        // Settings opens the form from one of its offers and hides itself first; its close has
-        // not finished yet, and a second dialog while it is open would be dropped.
-        await DialogHelper.WhenIdleAsync();
+        // A dialog of this window answered a moment ago is still closing (Hide does not close one
+        // at once), and the form shown while it is would be dropped.
+        await DialogHelper.WhenIdleAsync(Content.XamlRoot);
         if (!Model.AddingAccount || _addAccountDialog is not null)
         {
             return;

@@ -119,10 +119,10 @@ public sealed class WritingStyleShowcaseTests(OfferAiShowcaseApp showcase)
             app.Agent.SetText(name, Work);
 
             Press(app, dialog, "WritingStyleForget");
-            var question = Wait(app, dialog, "WritingStyleForgetMessage", "Forget does not ask first");
+            var question = app.QuestionMessage("WritingStyleForget");
             Assert.Contains("eva.jansen@example.com", question.Name, StringComparison.Ordinal);
-            Press(app, dialog, "WritingStyleForgetCancel");
-            Assert.True(App.Eventually(() => Find(app, dialog, "WritingStyleForgetMessage") is null, TimeSpan.FromSeconds(5)), "Cancel closes the question");
+            app.Answer("WritingStyleForget", action: false);
+            Assert.True(app.QuestionGone("WritingStyleForget"), "Cancel closes the question");
             Assert.True(Find(app, dialog, "WritingStyleDetailPath") is not null, "and keeps the style, its detail still on screen");
         }, app => app.CloseDialogs());
 

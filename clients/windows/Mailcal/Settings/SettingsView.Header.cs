@@ -34,9 +34,6 @@ public sealed partial class SettingsView
         Visibility = Visibility.Collapsed,
     };
 
-    // Under the title: a question the editor asks before it saves.
-    private readonly StackPanel _detailAsks = new();
-
     private Grid? _pageColumn;
 
     // Whether the page shows a sub-page, which is when Back and Escape have somewhere to go.
@@ -47,7 +44,6 @@ public sealed partial class SettingsView
     private Grid DetailColumn(ScrollViewer scroller)
     {
         var column = new Grid();
-        column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -70,14 +66,10 @@ public sealed partial class SettingsView
         top.Margin = new Thickness(0, 20, 0, 8);
         column.Children.Add(top);
 
-        var asks = Constrained(_detailAsks, bottom: 0);
-        Grid.SetRow(asks, 1);
-        column.Children.Add(asks);
-
-        Grid.SetRow(scroller, 2);
+        Grid.SetRow(scroller, 1);
         column.Children.Add(scroller);
         AutomationProperties.SetAutomationId(_passing, "SettingsPassingNotice");
-        Grid.SetRow(_passing, 2);
+        Grid.SetRow(_passing, 1);
         column.Children.Add(_passing);
         _pageColumn = column;
         return column;
@@ -102,7 +94,6 @@ public sealed partial class SettingsView
     {
         _detailBar.Children.Clear();
         _detailBar.Visibility = Visibility.Collapsed;
-        _detailAsks.Children.Clear();
         _passing.IsOpen = false;
     }
 

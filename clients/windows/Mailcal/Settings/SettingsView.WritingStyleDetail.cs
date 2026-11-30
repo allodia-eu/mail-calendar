@@ -20,7 +20,7 @@ public sealed partial class SettingsView
     private UIElement DetailPanel(WritingStyleDetail detail)
     {
         var ink = new RevealInk(_brushes);
-        var parts = new DetailParts(detail);
+        var parts = new DetailParts(detail, _questions);
         parts.Fill();
         parts.Forgotten = () => _model.ChangeWritingStyle(new WritingStyleIntent.Forget(parts.Style));
         _detailParts = parts;
@@ -69,7 +69,6 @@ public sealed partial class SettingsView
         }
 
         panel.Children.Add(parts.ForgetSlot);
-        panel.Children.Add(parts.Forget.Element);
         DrawDetailControls(parts);
         return panel;
     }
@@ -149,15 +148,15 @@ public sealed partial class SettingsView
     // record-drawn controls sit in.
     private sealed class DetailParts
     {
-        internal DetailParts(WritingStyleDetail detail)
+        internal DetailParts(WritingStyleDetail detail, QuestionHost questions)
         {
             Style = detail.Id;
             Record = detail;
             var message = detail.DraftingAccounts.Length > 0
                 ? $"{L10n.WritingStyleForgetMessage()} {L10n.WritingStyleForgetAccounts(string.Join(", ", detail.DraftingAccounts))}"
                 : L10n.WritingStyleForgetMessage();
-            Forget = new ConfirmPanel(
-                L10n.WritingStyleForgetTitle(detail.Name), message, L10n.WritingStyleForget(), "WritingStyleForget", yes =>
+            Forget = new ConfirmDialog(
+                questions, L10n.WritingStyleForgetTitle(detail.Name), message, L10n.WritingStyleForget(), "WritingStyleForget", yes =>
                 {
                     if (yes)
                     {
@@ -183,7 +182,7 @@ public sealed partial class SettingsView
 
         internal Border ForgetSlot { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left };
 
-        internal ConfirmPanel Forget { get; }
+        internal ConfirmDialog Forget { get; }
 
         internal Action? Forgotten { get; set; }
 

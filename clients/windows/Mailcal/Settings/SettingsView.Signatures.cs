@@ -126,7 +126,8 @@ public sealed partial class SettingsView
 
         // Deleting it clears it from every account that uses it, which the question says; the core
         // does that teardown, so no client can forget it.
-        var confirm = new ConfirmPanel(
+        var confirm = new ConfirmDialog(
+            _questions,
             L10n.SettingsSignaturesDeleteTitle(),
             L10n.SettingsSignaturesDeleteMessage(),
             L10n.SettingsSignaturesDelete(),
@@ -156,10 +157,7 @@ public sealed partial class SettingsView
         {
             confirm.Show();
         }
-        var stack = new StackPanel { Spacing = 6 };
-        stack.Children.Add(row);
-        stack.Children.Add(confirm.Element);
-        return stack;
+        return row;
     }
 
     // For each account used for mail, which signature a new message opens with and which a reply or

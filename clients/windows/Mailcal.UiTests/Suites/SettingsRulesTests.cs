@@ -141,9 +141,9 @@ public abstract class RulesCases(HarnessApp harness)
         Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleAction_0_DeleteWarning", Under = dialog }, TimeSpan.FromSeconds(5)));
         rules.Press(dialog, "RuleSave");
         // Asked, and nothing written until the person says so.
-        Assert.NotNull(app.Agent.Wait(new Filter { Id = "RuleSaveAsksConfirm", Under = dialog }, TimeSpan.FromSeconds(5)));
+        app.Question("RuleSaveAsks");
         Assert.NotNull(rules.Find(dialog, "RuleEditorTitle"));
-        rules.Press(dialog, "RuleSaveAsksConfirm");
+        app.Answer("RuleSaveAsks", action: true);
         Assert.True(app.Agent.WaitGone(new Filter { Id = "RuleEditorTitle", Under = dialog }, TimeSpan.FromSeconds(30)), "confirmed, the rule is written");
         rules.Row(dialog, sender);
     });
@@ -153,16 +153,12 @@ public abstract class RulesCases(HarnessApp harness)
     {
         var key = rules.Add(dialog, Marker + "asked@test.local");
         rules.Press(dialog, $"Rule_{key}_Delete");
-        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_DeleteAskConfirm") is { Width: > 0 }, TimeSpan.FromSeconds(5)),
-            "Delete asks first");
+        app.Question($"Rule_{key}_DeleteAsk");
         // A read again lists the rules under new ids; the question is the rule's, not the listing's.
         rules.Press(dialog, "RulesRefresh");
         rules.Idle(dialog);
-        // Collapsed, the question would stay in the tree with no size; drawn again, it is laid out
-        // a moment after the draw.
-        Assert.True(App.Eventually(() => rules.Find(dialog, $"Rule_{key}_DeleteAskConfirm") is { Width: > 0 }, TimeSpan.FromSeconds(5)),
-            "the question Delete asked is still open once the rules are read again");
-        rules.Press(dialog, $"Rule_{key}_DeleteAskConfirm");
+        Assert.NotNull(app.FindQuestion($"Rule_{key}_DeleteAsk"));
+        app.Answer($"Rule_{key}_DeleteAsk", action: true);
         Assert.True(app.Agent.WaitGone(new Filter { Id = $"Rule_{key}_Title", Under = dialog }, TimeSpan.FromSeconds(30)), "confirmed, the rule goes");
     });
 
@@ -181,7 +177,8 @@ public abstract class RulesCases(HarnessApp harness)
     {
         var key = rules.Add(dialog, Marker + "delete@test.local");
         rules.Press(dialog, $"Rule_{key}_Delete");
-        rules.Press(dialog, $"Rule_{key}_DeleteAskCancel");
+        app.Question($"Rule_{key}_DeleteAsk");
+        app.Answer($"Rule_{key}_DeleteAsk", action: false);
         Assert.NotNull(rules.Find(dialog, $"Rule_{key}_Title"));
         rules.Delete(dialog, key);
     });

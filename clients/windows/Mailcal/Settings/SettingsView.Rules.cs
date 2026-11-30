@@ -53,7 +53,7 @@ public sealed partial class SettingsView
     // The control owed the focus once it can take it, by automation id.
     private string? _rulesOwedFocus;
 
-    // The rule whose deletion is being asked about inline, by its key: its id changes with each
+    // The rule whose deletion is being asked about, by its key: its id changes with each
     // listing, and a read again must not close the question.
     private string? _rulesDeleting;
 
@@ -153,6 +153,7 @@ public sealed partial class SettingsView
             if (_ruleEditor is null)
             {
                 _rulesDeleting = null;
+                _questions.Dismiss();
                 _ruleEditor = OpenRuleEditor(editor);
             }
             else
@@ -164,6 +165,7 @@ public sealed partial class SettingsView
         if (_ruleEditor is not null)
         {
             _ruleEditor = null;
+            _questions.Dismiss();
             ClearDetailBar();
             SetHeader(RulesTag);
             _rulesDrawn = null;
@@ -180,7 +182,7 @@ public sealed partial class SettingsView
             WaitForList(open);
             return;
         }
-        DrawRules(page);
+        _questions.Redraw(() => DrawRules(page));
     }
 
     /// <summary>Says a new outcome once: a passing notice for a confirmation, else to assistive

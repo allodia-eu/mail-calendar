@@ -166,7 +166,7 @@ public sealed partial class SettingsView
             AccountEndpointEdit.Joined(Host.Text, Port.Text, Security(), Standard, ServerAddressing.Core);
     }
 
-    /// <summary>Removing the account, confirmed inline and naming the accounts that lose their
+    /// <summary>Removing the account, confirmed in a dialog and naming the accounts that lose their
     /// link to it. Last on the page, below everything the person might adjust.</summary>
     private UIElement RemoveGroup(AccountEntry entry, ControlState control)
     {
@@ -176,34 +176,29 @@ public sealed partial class SettingsView
         {
             message += " " + L10n.RemoveAccountUnlinks(unlinked);
         }
-        StackPanel? remove = null;
         var asking = $"remove:{entry.Id}";
         // The page runs the removal and goes back to the list once the account is gone; an erase
         // that failed is said there (MailboxModel.RemovalFailed).
-        var confirm = new ConfirmPanel(
-            L10n.RemoveAccountTitle(), message, L10n.ActionRemove(), "AccountRemove", yes =>
+        var confirm = new ConfirmDialog(
+            _questions, L10n.RemoveAccountTitle(), message, L10n.ActionRemove(), "AccountRemove", yes =>
             {
                 _confirmOpen = null;
-                remove!.Visibility = Visibility.Visible;
                 if (yes)
                 {
                     _model.ChangeAccount(new AccountPageIntent.Remove(entry.Id));
                 }
             });
-        remove = ControlComponents.Button(L10n.ActionRemoveAccount(), control, "AccountRemove", () =>
+        var remove = ControlComponents.Button(L10n.ActionRemoveAccount(), control, "AccountRemove", () =>
         {
             _confirmOpen = asking;
-            remove!.Visibility = Visibility.Collapsed;
             confirm.Show();
         });
+        confirm.Enabled = control.Enabled;
         if (_confirmOpen == asking)
         {
-            remove.Visibility = Visibility.Collapsed;
             confirm.Show();
         }
-        confirm.Enabled = control.Enabled;
         stack.Children.Add(remove);
-        stack.Children.Add(confirm.Element);
         return stack;
     }
 }

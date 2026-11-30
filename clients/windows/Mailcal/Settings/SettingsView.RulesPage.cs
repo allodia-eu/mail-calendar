@@ -169,7 +169,8 @@ public sealed partial class SettingsView
         {
             row.Children.Add(RulesNote(L10n.RulesReadOnly(), id + "_ReadOnly"));
         }
-        var confirm = new ConfirmPanel(
+        var confirm = new ConfirmDialog(
+            _questions,
             words.DeleteTitle(rule.Name),
             L10n.RulesDeleteMessage(),
             L10n.RulesDeleteConfirm(),
@@ -192,12 +193,11 @@ public sealed partial class SettingsView
         {
             confirm.Show();
         }
-        row.Children.Add(confirm.Element);
         return row;
     }
 
     /// <summary>The row's controls, each only where the record offers it; none, nothing.</summary>
-    private Grid? RuleRowControls(RuleRow rule, ConfirmPanel confirm)
+    private Grid? RuleRowControls(RuleRow rule, ConfirmDialog confirm)
     {
         if (rule.Edit is null && rule.MoveUp is null && rule.MoveDown is null && rule.Delete is null)
         {

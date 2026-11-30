@@ -73,7 +73,7 @@ public sealed class SettingsAccountsTests(LinkedHarnessApp harness)
             ?? throw new InvalidOperationException("the calendar server schedules as the mailbox's address, so its calendar is suggested with a button that links it");
         // A question left open while the page is drawn again: the link redraws it twice, running and done.
         app.Agent.Invoke(InPage(app, dialog, "AccountRemove"));
-        Assert.NotNull(app.Agent.Wait(new Filter { Id = "AccountRemoveConfirm", Under = dialog }, TimeSpan.FromSeconds(5)));
+        app.Question("AccountRemove");
         app.Agent.Invoke(link);
         Assert.True(App.Eventually(() => app.Agent.Find(new Filter { Id = "AccountUseLinked_Calendar", Under = dialog }) is { } now
                 && FromCalendarAccount().Any(from => now.Name.EndsWith(from, StringComparison.Ordinal)),
@@ -84,9 +84,9 @@ public sealed class SettingsAccountsTests(LinkedHarnessApp harness)
             "a use a link fills is neither a switch, which could only be off, nor a picker (rule 12)");
         Assert.True(app.Agent.Find(new Filter { Id = "AccountLinkSuggested_Calendar", Under = dialog }) is null,
             "a link already made is not suggested again: the page was drawn from the next snapshot");
-        Assert.True(App.Eventually(() => app.Agent.Find(new Filter { Id = "AccountRemoveConfirm", Under = dialog }) is { Enabled: true }, TimeSpan.FromSeconds(5)),
+        Assert.True(App.Eventually(() => app.FindQuestion("AccountRemove") is not null && app.QuestionButton("AccountRemove", action: true).Enabled, TimeSpan.FromSeconds(5)),
             "the removal's question survives the page being drawn again, and can be answered once the link is done: a question that closed by itself would read as answered");
-        app.Agent.Invoke(Button(app, dialog, "action_cancel"));
+        app.Answer("AccountRemove", action: false);
         // From the other end: naming a calendar from the mailbox links the mailbox to the calendar
         // too, and only the next snapshot can say so.
         var help = RowHelp(app, setup);
@@ -104,8 +104,8 @@ public sealed class SettingsAccountsTests(LinkedHarnessApp harness)
         Assert.True(app.Agent.Read(contacts).Active);
         app.Agent.Toggle(contacts);
         // Switching a use off deletes what the device holds of it, so it is confirmed first (rule 13).
-        Button(app, dialog, "action_switch_off");
-        app.Agent.Invoke(Button(app, dialog, "action_cancel"));
+        app.Question("AccountUseOff_Contacts");
+        app.Answer("AccountUseOff_Contacts", action: false);
         Assert.True(App.Eventually(() => app.Agent.Read(InPage(app, dialog, "AccountUse_Contacts")).Active == true, TimeSpan.FromSeconds(5)),
             "cancelling leaves the use on");
     });
@@ -124,14 +124,13 @@ public sealed class SettingsAccountsTests(LinkedHarnessApp harness)
         // Linked by the case before: the mailbox names alice's calendar account.
         var dialog = setup.OpenAccount(Harness.Alice, 1);
         app.Agent.Invoke(InPage(app, dialog, "AccountRemove"));
-        var message = app.Agent.Wait(new Filter { Id = "AccountRemoveMessage", Under = dialog }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException("Remove asked nothing before removing the account");
+        var message = app.QuestionMessage("AccountRemove");
         Assert.True(message.Name.StartsWith($"{Harness.Alice} (CalDAV/CardDAV) ", StringComparison.Ordinal),
             $"the confirmation names the account it removes apart from the mailbox of its address (rule 8). It reads: {message.Name}");
         var unlinks = Catalog.Everywhere("remove_account_unlinks").Select(t => t.Replace("{accounts}", $"{Harness.Alice} (IMAP)"));
         Assert.True(unlinks.Any(sentence => message.Name.Contains(sentence, StringComparison.Ordinal)),
             $"the confirmation names the accounts that lose their link, the mailbox by its kind (rules 8 and 12). It reads: {message.Name}");
-        app.Agent.Invoke(Button(app, dialog, "action_cancel"));
+        app.Answer("AccountRemove", action: false);
         Assert.Equal(3, setup.AccountRows().Count);
     });
 
@@ -150,20 +149,18 @@ public sealed class SettingsAccountsTests(LinkedHarnessApp harness)
         Assert.True(app.Agent.Find(new Filter { Id = "AccountUseLinked_Calendar", Under = dialog }) is null,
             "the row opened the calendar account's page, whose calendar is its own");
         app.Agent.Invoke(stop);
-        var message = app.Agent.Wait(new Filter { Id = "AccountStopLinking_0Message", Under = dialog }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException("Stop linking asked nothing before stopping");
+        var message = app.QuestionMessage("AccountStopLinking_0");
         Assert.True(Catalog.Everywhere("settings_account_stop_linking_calendar").Any(lost => message.Name.StartsWith(lost, StringComparison.Ordinal)),
             $"the question says the mailbox's calendar will no longer come from this account. It reads: {message.Name}");
         Assert.True(Catalog.Everywhere("settings_account_stop_linking_left_without").Any(message.Name.EndsWith),
             $"and, the mailbox being used for mail alone, that it then has no calendar server of its own. It reads: {message.Name}");
-        app.Agent.Invoke(InPage(app, dialog, "AccountStopLinking_0Cancel"));
+        app.Answer("AccountStopLinking_0", action: false);
         Assert.NotNull(app.Agent.Wait(new Filter { Id = "AccountStopLinking_0", Under = dialog }, TimeSpan.FromSeconds(5)));
         Assert.Contains(RowHelp(app, setup), help => help.Contains($"Calendar: {Harness.Alice} (CalDAV/CardDAV)", StringComparison.Ordinal));
 
         dialog = setup.OpenAccount(Harness.Alice, 1);
         app.Agent.Invoke(InPage(app, dialog, "AccountStopLinking_0"));
-        app.Agent.Invoke(app.Agent.Wait(new Filter { Id = "AccountStopLinking_0Confirm", Under = dialog }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException("Stop linking asked nothing before stopping"));
+        app.Answer("AccountStopLinking_0", action: true);
         Assert.True(app.Agent.WaitGone(new Filter { Id = "AccountStopLinking_0", Under = dialog }, TimeSpan.FromSeconds(10)),
             "confirmed, every link between the two stops, and the group goes with its last row");
         Assert.DoesNotContain(RowHelp(app, setup), help => help.Contains($"Calendar: {Harness.Alice} (CalDAV/CardDAV)", StringComparison.Ordinal));

@@ -34,7 +34,7 @@ public sealed partial class SettingsView
         private readonly StackPanel _body;
         private readonly Crumb _title = new(string.Empty, "RuleEditorTitle");
         private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-        private readonly ConfirmPanel _asks;
+        private readonly ConfirmDialog _asks;
         private readonly StackPanel _preview = new() { Spacing = 0 };
         private readonly StackPanel _notices = new() { Spacing = 4 };
         private readonly StackPanel _form = new() { Spacing = 12 };
@@ -47,7 +47,8 @@ public sealed partial class SettingsView
         {
             _dialog = dialog;
             _said = new RulesOutcomeSerials(record.Outcome?.Serial);
-            _asks = new ConfirmPanel(
+            _asks = new ConfirmDialog(
+                dialog._questions,
                 L10n.RulesDeletePermanentlyConfirmTitle(),
                 L10n.RulesActionDeleteWarning(),
                 L10n.RulesDeletePermanentlyConfirm(),
@@ -62,8 +63,6 @@ public sealed partial class SettingsView
             dialog._detailBar.Children.Clear();
             dialog._detailBar.Children.Add(_buttons);
             dialog._detailBar.Visibility = Visibility.Visible;
-            dialog._detailAsks.Children.Clear();
-            dialog._detailAsks.Children.Add(_asks.Element);
             dialog.SetHeader(RulesTag, _title);
 
             _body = dialog._rulesBody!;

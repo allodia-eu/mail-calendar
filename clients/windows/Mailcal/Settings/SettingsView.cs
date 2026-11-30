@@ -10,6 +10,7 @@
 
 using System;
 using System.Linq;
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Text;
@@ -41,6 +42,9 @@ public sealed partial class SettingsView : UserControl
     // pattern the mail list's mode toggle and the old sync dialog used.
     private bool _rebuilding;
 
+    // The question open over this window, if any (ConfirmDialog).
+    private readonly QuestionHost _questions;
+
     // The language restart hint, revealed once the user changes the UI language (already-loaded
     // text only re-resolves on the next launch). Held so a rebuild of the General panel can keep
     // it open if the user already switched.
@@ -53,7 +57,11 @@ public sealed partial class SettingsView : UserControl
     /// <summary>Set by the window: closes it, for a page that hands the screen back to the mailbox.</summary>
     internal Action? RequestClose { get; set; }
 
-    internal void RaiseClosed() => Closed?.Invoke(this, EventArgs.Empty);
+    internal void RaiseClosed()
+    {
+        _questions.Dismiss();
+        Closed?.Invoke(this, EventArgs.Empty);
+    }
 
     private void Hide() => RequestClose?.Invoke();
 
@@ -65,6 +73,7 @@ public sealed partial class SettingsView : UserControl
         MailboxModel model, string category = "general", string? account = null, (string Title, string Message)? notice = null)
     {
         _model = model;
+        _questions = new QuestionHost(() => XamlRoot);
         _accountPage = account;
         if (notice is { } said)
         {
@@ -132,7 +141,11 @@ public sealed partial class SettingsView : UserControl
     }
 
     // Rebuilds the detail panel for the selected category.
-    private void ShowCategory(string tag)
+    // A question open when the page is built again stays open if the new page asks it again,
+    // and is put away as dismissed otherwise (its page is gone).
+    private void ShowCategory(string tag) => _questions.Redraw(() => BuildCategory(tag));
+
+    private void BuildCategory(string tag)
     {
         _rebuilding = true;
         // The Signatures editor hosts a WebView2, and dropping one from the tree does not release

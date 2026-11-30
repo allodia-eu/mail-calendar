@@ -39,6 +39,43 @@ internal sealed partial class App
         return content!;
     }
 
+    /// <summary>The question a Settings page opened over the Settings window, by the id its
+    /// <c>ConfirmDialog</c> was given (its message is <c>{id}Message</c>), or null while none is
+    /// open. A question is a dialog of the Settings window, not part of its page.</summary>
+    internal Element? FindQuestion(string id) =>
+        SettingsWindow() is { } window
+            ? Agent.Find(new Filter { Type = "Window", Window = window.Hwnd, Has = Filter.ById(id + "Message") })
+            : null;
+
+    /// <summary>The question <paramref name="id"/>, once it has opened.</summary>
+    internal Element Question(string id)
+    {
+        Element? question = null;
+        if (!Eventually(() => (question = FindQuestion(id)) is not null, TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException($"no question #{id} opened over the Settings window");
+        }
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        return question!;
+    }
+
+    /// <summary>What the question <paramref name="id"/> says.</summary>
+    internal Element QuestionMessage(string id) =>
+        Agent.Wait(Filter.ById(id + "Message") with { Under = Question(id) }, TimeSpan.FromSeconds(5))
+            ?? throw new InvalidOperationException($"the question #{id} says nothing");
+
+    /// <summary>The question's action button, or its dismiss button (<paramref name="action"/>
+    /// false).</summary>
+    internal Element QuestionButton(string id, bool action) =>
+        Agent.Wait(Filter.ById(action ? "PrimaryButton" : "CloseButton", "Button") with { Under = Question(id) }, TimeSpan.FromSeconds(5))
+            ?? throw new InvalidOperationException($"the question #{id} has no {(action ? "action" : "dismiss")} button");
+
+    /// <summary>Answers the question <paramref name="id"/>: its action, or its dismiss button.</summary>
+    internal void Answer(string id, bool action) => Agent.Invoke(QuestionButton(id, action));
+
+    /// <summary>Whether the question <paramref name="id"/> has closed, within a few seconds.</summary>
+    internal bool QuestionGone(string id) => Eventually(() => FindQuestion(id) is null, TimeSpan.FromSeconds(5));
+
     /// <summary>Closes the Settings window, as its close button does, and waits until it is gone.</summary>
     internal void CloseSettings()
     {

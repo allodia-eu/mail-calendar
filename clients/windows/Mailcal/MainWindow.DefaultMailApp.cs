@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         var content = Content as FrameworkElement;
         var timing = DefaultMailApp.WhenToAsk(
             due: Model.ShouldOfferDefaultMailApp(),
-            screenTaken: DialogHelper.IsShowing
+            screenTaken: DialogHelper.IsShowing(content?.XamlRoot)
                 || _pendingShare is not null
                 || _pendingMailLink is not null,
             rooted: content?.XamlRoot is not null);

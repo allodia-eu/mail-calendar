@@ -1,8 +1,10 @@
 // Serializes ContentDialogs and provides a confirm shortcut. WinUI throws
 // InvalidOperationException ("Only a single ContentDialog can be open at any time") if a
-// second dialog opens while one is showing, which a fast double-click on a Compose/Reply/
-// destructive button would otherwise trigger inside an async void handler (an unhandled
-// crash). Routing every dialog through here drops the second show instead.
+// second dialog opens while one is showing in the same window, which a fast double-click on a
+// Compose/Reply/destructive button would otherwise trigger inside an async void handler (an
+// unhandled crash). Routing every dialog through here drops the second show instead. The limit is
+// per XamlRoot, so each window (the shell, Settings) keeps its own: a question in one is never
+// dropped for a dialog open in the other.
 //
 // It refuses an UNROOTED dialog on the same terms, and for the same reason. Several prompts are
 // raised by a core signal rather than by a click, and those signals arrive while the window is
@@ -21,39 +23,42 @@ namespace Allodia.Mailcal.Dialogs;
 /// <summary>Shows ContentDialogs one at a time and builds confirm dialogs.</summary>
 internal static class DialogHelper
 {
-    private static bool _open;
+    // The roots with a dialog on screen. Touched on the UI thread only.
+    private static readonly HashSet<XamlRoot> Open = [];
 
-    /// <summary>Whether a dialog is on screen, so a second show would be dropped.</summary>
+    /// <summary>Whether a dialog is on screen in <paramref name="root"/>'s window, so a second
+    /// show there would be dropped. A root that is not there yet has none.</summary>
     /// <remarks>
     /// A dropped show returns <c>None</c>, which is the same answer the close button gives, so a
     /// caller whose question may be asked only once cannot tell the two apart afterwards. It asks
     /// this first instead, and comes back later.
     /// </remarks>
-    public static bool IsShowing => _open;
+    public static bool IsShowing(XamlRoot? root) => root is not null && Open.Contains(root);
 
     /// <summary>
-    /// Completes once no dialog is open, for a caller that must not lose its question.
+    /// Completes once no dialog is open in <paramref name="root"/>'s window, for a caller that must
+    /// not lose its question.
     /// </summary>
     /// <remarks>
-    /// <c>Hide()</c> does not close a dialog synchronously: <see cref="IsShowing"/> stays true
+    /// <c>Hide()</c> does not close a dialog synchronously: <see cref="IsShowing(XamlRoot?)"/> stays true
     /// until the awaited show resumes, so a dialog raised in the same turn as another's close
     /// would be dropped.
     /// </remarks>
-    public static async Task WhenIdleAsync()
+    public static async Task WhenIdleAsync(XamlRoot? root)
     {
-        while (_open)
+        while (IsShowing(root))
         {
             await Task.Delay(50);
         }
     }
 
     /// <summary>
-    /// Shows <paramref name="dialog"/>, or returns <c>None</c> if one is already open or this one
-    /// has nowhere to open.
+    /// Shows <paramref name="dialog"/>, or returns <c>None</c> if one is already open in its window
+    /// or this one has nowhere to open.
     /// </summary>
     public static async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
-        if (_open)
+        if (IsShowing(dialog.XamlRoot))
         {
             return ContentDialogResult.None;
         }
@@ -62,12 +67,12 @@ internal static class DialogHelper
         // says so: a caller reaching here asked before its window had a tree, which is a bug in
         // the caller and leaves no other trace. The line names no copy, the dialog's own title
         // included, because a title can carry a subject or a name.
-        if (dialog.XamlRoot is null)
+        if (dialog.XamlRoot is not { } root)
         {
             Log.Warn("dropped a dialog raised before its window had a visual tree to open it in");
             return ContentDialogResult.None;
         }
-        _open = true;
+        Open.Add(root);
         FrameworkElement? themeRoot = null;
         void SyncTheme(FrameworkElement sender, object _) => dialog.RequestedTheme = sender.ActualTheme;
         try
@@ -76,11 +81,11 @@ internal static class DialogHelper
             // created it. Mirror the content root while the popup is open, including an appearance
             // pick in this dialog and a host-theme change while following the system.
             if (dialog.RequestedTheme == ElementTheme.Default
-                && dialog.XamlRoot?.Content is FrameworkElement root)
+                && root.Content is FrameworkElement content)
             {
-                themeRoot = root;
-                root.ActualThemeChanged += SyncTheme;
-                dialog.RequestedTheme = root.ActualTheme;
+                themeRoot = content;
+                content.ActualThemeChanged += SyncTheme;
+                dialog.RequestedTheme = content.ActualTheme;
             }
             return await dialog.ShowAsync();
         }
@@ -90,7 +95,7 @@ internal static class DialogHelper
             {
                 themeRoot.ActualThemeChanged -= SyncTheme;
             }
-            _open = false;
+            Open.Remove(root);
         }
     }
 
@@ -100,6 +105,17 @@ internal static class DialogHelper
     /// does. <paramref name="automationId"/> names the dialog itself for UI Automation, for a
     /// prompt a script has to tell apart from the others without reading its copy.</summary>
     public static Task<ContentDialogResult> ConfirmAsync(
+        XamlRoot root,
+        string title,
+        string content,
+        string primaryText,
+        string? closeText = null,
+        string? automationId = null) =>
+        ShowAsync(Confirm(root, title, content, primaryText, closeText, automationId));
+
+    /// <summary>The dialog <see cref="ConfirmAsync"/> shows, for a caller that holds its action
+    /// or closes it from outside before showing it.</summary>
+    public static ContentDialog Confirm(
         XamlRoot root,
         string title,
         string content,
@@ -120,7 +136,7 @@ internal static class DialogHelper
         {
             AutomationProperties.SetAutomationId(dialog, automationId);
         }
-        return ShowAsync(dialog);
+        return dialog;
     }
 
     /// <summary>Says something the user can only acknowledge: one button, because there is

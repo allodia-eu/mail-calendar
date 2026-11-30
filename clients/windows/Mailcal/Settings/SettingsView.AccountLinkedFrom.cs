@@ -52,36 +52,31 @@ public sealed partial class SettingsView
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.Children.Add(text);
-        StackPanel? stop = null;
-        var confirm = new ConfirmPanel(
-            row.ConfirmTitle, row.ConfirmMessage, L10n.SettingsAccountStopLinking(), automationId, yes =>
+        var confirm = new ConfirmDialog(
+            _questions, row.ConfirmTitle, row.ConfirmMessage, L10n.SettingsAccountStopLinking(), automationId, yes =>
             {
                 _confirmOpen = null;
-                stop!.Visibility = Visibility.Visible;
                 if (AccountLinkedRules.StopAnswer(yes, entry.Id, taking) is { } intent)
                 {
                     _model.ChangeAccount(intent);
                 }
             });
-        stop = ControlComponents.Button(L10n.SettingsAccountStopLinking(), row.Stop, automationId, () =>
+        var stop = ControlComponents.Button(L10n.SettingsAccountStopLinking(), row.Stop, automationId, () =>
         {
             _confirmOpen = row.Asking;
-            stop!.Visibility = Visibility.Collapsed;
             confirm.Show();
         });
         stop.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(stop, 1);
         line.Children.Add(stop);
         // Still asked when the page is drawn again; Stop linking waits while another change runs.
+        confirm.Enabled = row.ConfirmEnabled;
         if (_confirmOpen == row.Asking)
         {
-            stop.Visibility = Visibility.Collapsed;
             confirm.Show();
         }
-        confirm.Enabled = row.ConfirmEnabled;
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(line);
-        panel.Children.Add(confirm.Element);
         return panel;
     }
 }

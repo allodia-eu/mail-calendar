@@ -70,12 +70,18 @@ public sealed partial class SettingsView
             return;
         }
         _resetDrawn = drawn;
+        _questions.Redraw(() => DrawReset(host, page));
+    }
+
+    private void DrawReset(StackPanel host, AdvancedPage? page)
+    {
         host.Children.Clear();
         if (page is null)
         {
             return;
         }
-        var confirm = new ConfirmPanel(
+        var confirm = new ConfirmDialog(
+            _questions,
             L10n.ResetTitle(),
             L10n.ResetMessage(),
             L10n.ResetConfirm(),
@@ -106,7 +112,6 @@ public sealed partial class SettingsView
         {
             confirm.Show();
         }
-        host.Children.Add(confirm.Element);
     }
 
     private static ResetOutcomeWords ResetWords() =>
