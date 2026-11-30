@@ -198,7 +198,7 @@ impl MessageList {
         self.render_searching(snapshot, expanded, clock, "");
     }
 
-    /// As [`Self::render`], for the list a search of `search` shows. Another folder, account,
+    /// As `render`, for the list a search of `search` shows. Another folder, account,
     /// grouping or search is another list, which starts at its top; the same one, grown by a page
     /// or changed by a sync, keeps where the reader is.
     pub(super) fn render_searching(
