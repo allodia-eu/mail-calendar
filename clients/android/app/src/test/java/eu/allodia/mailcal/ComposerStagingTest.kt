@@ -43,12 +43,24 @@ class ComposerStagingTest {
         val one = staged(cache, ComposerStaging.STAGING, "c-1", "file.txt")
         val picked = staged(cache, ComposerStaging.ATTACHMENTS, "uuid-name.txt")
         val other = staged(cache, "image_cache", "thumb.png")
+        listOf(one.parentFile!!, picked).forEach { it.setLastModified(1_000) }
 
-        ComposerStaging.sweep(cache)
+        ComposerStaging.sweep(cache, before = 2_000)
 
         assertFalse(one.exists())
         assertFalse(picked.exists())
         assertTrue(other.exists())
-        ComposerStaging.sweep(File(cache, "missing"))
+        ComposerStaging.sweep(File(cache, "missing"), before = 2_000)
+    }
+
+    @Test
+    fun the_sweep_leaves_a_composer_opened_since_the_process_started() {
+        val cache = createTempDirectory().toFile()
+        val fresh = staged(cache, ComposerStaging.STAGING, "c-3", "file.txt")
+        fresh.parentFile!!.setLastModified(5_000)
+
+        ComposerStaging.sweep(cache, before = 2_000)
+
+        assertTrue(fresh.exists())
     }
 }

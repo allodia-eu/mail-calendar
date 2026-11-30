@@ -9,7 +9,7 @@ import java.io.File
  * The core's staged files sit in `composer-staging/<composition>` and the copies of picked files in
  * `composer-attachments`. Discard deletes the composer's own staging directory at once; every
  * other close leaves both, because a send or a save reads the files after the composer has handed
- * them over. The sweep at process start deletes what an earlier process left, before any composer
+ * them over. The sweep at process start deletes what an earlier process left (anything older than the process), before any composer
  * can open.
  */
 internal object ComposerStaging {
@@ -22,9 +22,14 @@ internal object ComposerStaging {
         File(File(cacheDir, STAGING), composition).deleteRecursively()
     }
 
-    /** Both directories, at process start. */
-    fun sweep(cacheDir: File) {
-        File(cacheDir, STAGING).deleteRecursively()
-        File(cacheDir, ATTACHMENTS).deleteRecursively()
+    /**
+     * What both directories held before `before` (epoch milliseconds, taken at process start), so
+     * a sweep running on another thread never meets a composer opened since.
+     */
+    fun sweep(cacheDir: File, before: Long) {
+        for (name in listOf(STAGING, ATTACHMENTS)) {
+            File(cacheDir, name).listFiles()?.filter { it.lastModified() < before }
+                ?.forEach { it.deleteRecursively() }
+        }
     }
 }
