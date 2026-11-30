@@ -66,6 +66,11 @@ extension MailboxModel {
         case .dontSendReply: answerReply(send: false, to: notice.kind)
         case .useDeviceTimeZone: acceptTimeZoneChange()
         case .keepTimeZone: dismissTimeZoneChange()
+        // The core writes it and draws the notice running meanwhile.
+        case .turnOffAutomaticReplies:
+            if let account = notice.account {
+                app?.dispatch(intent: .automaticReplies(intent: .turnOff(account: account)))
+            }
         }
     }
 }

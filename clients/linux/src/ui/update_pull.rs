@@ -122,6 +122,8 @@ impl AppModel {
             }
             // Settings → Rules or its editor moved, or a change to them started or ended.
             Surface::Rules => self.rules_read = self.rules_read.wrapping_add(1),
+            // Settings draws no Automatic replies page yet; its notice follows `Surface::Notices`.
+            Surface::AutomaticReplies => {}
             // An open composer's Draft a reply moved.
             Surface::ReplyDraft => self.reply_draft_read = self.reply_draft_read.wrapping_add(1),
             // The Allodia account's card moved: its sign-in or sign-out, or the service refusing

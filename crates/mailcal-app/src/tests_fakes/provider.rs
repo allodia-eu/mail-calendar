@@ -113,6 +113,8 @@ pub(crate) struct FakeProvider {
     windowed: Option<Arc<Mutex<Vec<MailboxWindows>>>>,
     /// The account's mail rules, when it offers them ([`with_rules`](Self::with_rules)).
     pub(super) rules: Option<Arc<super::rules::FakeRules>>,
+    /// The account's automatic reply, when it offers one ([`with_vacation`](Self::with_vacation)).
+    pub(super) vacation: Option<Arc<super::vacation::FakeVacation>>,
 }
 
 /// Holds each [`Provider::edit_mail`] until a test releases it, announcing its arrival first.
@@ -412,6 +414,12 @@ impl Provider for FakeProvider {
         self.rules
             .as_deref()
             .map(|rules| rules as &dyn engine_provider::MailRules)
+    }
+
+    fn vacation(&self) -> Option<&dyn engine_provider::Vacation> {
+        self.vacation
+            .as_deref()
+            .map(|reply| reply as &dyn engine_provider::Vacation)
     }
 }
 

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use mailcal_bindings::{
-    Intent, InvitationResponse, Notice, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens,
-    NoticeSeverity, NoticeText, UseProblem,
+    AutomaticRepliesIntent, Intent, InvitationResponse, Notice, NoticeAction, NoticeIntent,
+    NoticeKind, NoticeScreens, NoticeSeverity, NoticeText, UseProblem,
 };
 
 use super::{
@@ -394,6 +394,19 @@ fn each_answer_sends_the_intent_its_question_stands_for() {
     assert!(matches!(
         answer(&zone, NoticeAction::KeepTimeZone),
         Some(Intent::DismissTimeZoneChange)
+    ));
+
+    let mut on = question(
+        NoticeKind::AutomaticRepliesOn,
+        NoticeAction::TurnOffAutomaticReplies,
+        NoticeAction::KeepTimeZone,
+    );
+    on.second_action = None;
+    assert!(matches!(
+        answer(&on, NoticeAction::TurnOffAutomaticReplies),
+        Some(Intent::AutomaticReplies {
+            intent: AutomaticRepliesIntent::TurnOff { account },
+        }) if account == "a"
     ));
 
     for action in [

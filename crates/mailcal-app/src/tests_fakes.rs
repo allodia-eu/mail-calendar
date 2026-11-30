@@ -55,6 +55,8 @@ mod invitation;
 mod provider;
 #[path = "tests_fakes/rules.rs"]
 mod rules;
+#[path = "tests_fakes/vacation.rs"]
+mod vacation;
 
 pub(super) use calendar::CalendarFake;
 pub(super) use calendar_builders::{
@@ -73,6 +75,7 @@ pub(super) use invitation::{
 };
 pub(super) use provider::{EditGate, FakeProvider, SourceFailure};
 pub(super) use rules::{FakeRules, gmail_vocabulary, sieve_vocabulary};
+pub(super) use vacation::{FakeVacation, jmap_vacation};
 
 /// Records the surfaces the app signals, so the test can assert the loop fired.
 struct RecordingObserver {

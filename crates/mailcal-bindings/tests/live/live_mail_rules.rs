@@ -34,8 +34,8 @@ mod cleanup;
 
 use cleanup::{Cleanup, has_no_script};
 
-/// Both halves write dave's one script.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+/// Both halves write dave's one script, and so does the automatic-replies suite.
+pub(crate) static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// Waits up to a minute for `check` to answer something from `app`'s page, polling.
 fn eventually<T>(app: &MailcalApp, what: &str, check: impl Fn(&RulesPage) -> Option<T>) -> T {

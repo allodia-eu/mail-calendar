@@ -30,6 +30,7 @@ mod work;
 mod write;
 
 pub use intent::{RuleConditionList, RuleEditorChange, RulesIntent};
+pub(crate) use work::failure;
 
 use crate::App;
 
@@ -212,11 +213,9 @@ impl RulesState {
 
     /// The account rule 3 shows when none is chosen: the first that offers rules, else the first.
     fn choose(&self, senders: &[(AccountId, String)]) -> Option<AccountId> {
-        senders
-            .iter()
-            .find(|(id, _)| self.offers.get(id) == Some(&RulesOffer::Offered))
-            .or(senders.first())
-            .map(|(id, _)| id.clone())
+        crate::settings_accounts::first_offering(senders, |id| {
+            self.offers.get(id) == Some(&RulesOffer::Offered)
+        })
     }
 
     /// Whether the account picker is held: a change is written or waits, or the editor is open.

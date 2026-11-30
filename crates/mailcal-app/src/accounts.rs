@@ -156,8 +156,9 @@ impl<P: Provider> App<P> {
             false
         };
         drop(accounts);
-        // Settings → Rules, once open, asks an account that connected.
+        // Settings → Rules, once open, asks an account that connected; its reply is read.
         self.rules_account_changed(&id);
+        self.automatic_replies_account_changed(&id);
         replaced
     }
 
@@ -192,6 +193,7 @@ impl<P: Provider> App<P> {
         });
         drop(accounts);
         self.rules_account_changed(&account_id);
+        self.automatic_replies_account_changed(&account_id);
         self.refresh_calendar_accounts().await;
         self.observer.surface_changed(Surface::Settings);
         UsesReplaced::Replaced
@@ -257,8 +259,9 @@ impl<P: Provider> App<P> {
         // …and whether its folder tree was shut, so a re-add opens showing its folders rather
         // than inheriting a collapse nobody remembers making (docs/folder-pane.md).
         self.remove_account_expansion(acct);
-        // …and what its server said of its mail rules.
+        // …and what its server said of its mail rules and its automatic reply.
         self.forget_rules_account(id);
+        self.forget_automatic_replies_account(id);
         self.pending_removals
             .lock()
             .expect("pending-removals mutex poisoned")

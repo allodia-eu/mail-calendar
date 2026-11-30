@@ -440,15 +440,20 @@ export type PasteContent = { html: string } | { images: File[] } | { text: strin
 /// HTML that holds text is a picture *of* that text, and taking it would paste a table as a
 /// screenshot of one. A browser's Copy Image offers HTML too, but only an `<img>` naming the
 /// picture by URL, which holds nothing kept, so the picture is what arrives there.
+///
+/// `pictures` false is an editor that takes none (`setComposerPicturesAllowed`): a picture in the
+/// markup is dropped, and a picture on its own gives way to the clipboard's text.
 export function pasteContent(
   doc: Document,
   transfer: DataTransfer | null | undefined,
   inline: boolean,
   attachments: Attachments | null = null,
+  pictures = true,
 ): PasteContent {
-  const html = pastedHtml(doc, transfer?.getData("text/html") ?? "", inline, attachments);
+  const markup = transfer?.getData("text/html") ?? "";
+  const html = pastedHtml(doc, markup, inline, pictures ? attachments : null);
   if (html !== null) return { html };
-  const images = imageFilesFrom(transfer);
+  const images = pictures ? imageFilesFrom(transfer) : [];
   if (images.length > 0) return { images };
   return { text: transfer?.getData("text/plain") ?? "" };
 }

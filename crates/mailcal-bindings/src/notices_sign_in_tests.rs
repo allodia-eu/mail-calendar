@@ -33,6 +33,7 @@ fn a_dead_sign_in_the_page_mends_says_where_and_the_page_offers_no_way_to_itself
         edits_servers: &|id| id == "dav",
         address: &mail_address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };
@@ -99,6 +100,7 @@ fn only_a_button_that_opens_the_account_page_is_left_off_it() {
         edits_servers: &|_| true,
         address: &mail_address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };

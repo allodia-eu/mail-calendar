@@ -68,6 +68,8 @@ const framed = installFramed(editor, {
 });
 installImageResize(editor);
 const revision = installRevisionCounter(editor);
+// Whether this editor takes pictures (`setComposerPicturesAllowed`).
+let picturesAllowed = true;
 const replyDraft = installReplyDraft(editor, history, (report) => hostRequests.tell("reply_draft", report));
 // After the history and the revision counter, so an edit reaches both before the page answers it.
 const page = installPage(
@@ -104,7 +106,7 @@ if (preset.composerPage !== undefined) page.set(preset.composerPage);
 // drop the image wherever the selection had moved to by the time the bytes arrived.
 editor.addEventListener("paste", (event) => {
   event.preventDefault();
-  const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments);
+  const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments, picturesAllowed);
   if ("images" in content) {
     void insertImageFiles(editor, attachments, content.images, saveSelection(editor));
     return;
@@ -232,6 +234,7 @@ declare global {
     setComposerLabels: (labels: unknown) => void;
     setComposerScheme: (scheme: unknown) => void;
     setComposerPage: (page: unknown) => void;
+    setComposerPicturesAllowed: (allowed: unknown) => void;
     setComposerHostRequests: (kinds: unknown) => void;
     answerComposerRequest: (id: unknown, answer: unknown) => void;
     composerDocument: () => string;
@@ -246,12 +249,15 @@ function parsed<T>(value: string | T): T {
 }
 
 window.addComposerAttachment = (meta) => attachments.add(meta);
-window.addComposerInlineImage = (meta) => attachments.addInlineImage(editor, meta);
+window.addComposerInlineImage = (meta) => {
+  if (picturesAllowed) attachments.addInlineImage(editor, meta);
+};
 /// Shows a picture the HOST read in the message body: the "show it in the message" answer to a
 /// dropped image. The same path a paste takes, so the two cannot behave differently; the host
 /// supplies the bytes because only it can resolve a dropped file to something readable.
-window.insertComposerImage = (image) =>
-  insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
+window.insertComposerImage = (image) => {
+  if (picturesAllowed) insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
+};
 /// Pastes formatted text the HOST read off the clipboard, answering whether any went in. A host calls
 /// it where its WebView will not hand the page the clipboard as it is: Linux, whose WebView hides the
 /// pictures and holds one back until this says the HTML beside it carried nothing (`pasteContent`),
@@ -260,7 +266,8 @@ window.pasteComposerHtml = (html) => {
   // A paste into the link panel's fields is the field's own: answering false hands it back to the
   // host, which runs WebKit's paste there.
   if (!rangeWithin(editor)) return false;
-  const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), attachments);
+  const kept = picturesAllowed ? attachments : null;
+  const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
   return markup !== null && insertHtml(markup);
 };
 // Each seed that loads the body (the quote, the signature, a body or a document, plain text) tells
@@ -342,6 +349,15 @@ window.setComposerScheme = (scheme) => {
   pageToggle.update();
 };
 
+/// Whether this editor takes pictures; allowed until a host says otherwise, so the composer and
+/// the signature editor need not ask. Told `false`, a pasted picture is dropped (one inside pasted
+/// markup, and one on its own, which gives way to the clipboard's text), and a host's
+/// `insertComposerImage`, `addComposerInlineImage` and `insertSignatureImage` do nothing. A drop is
+/// the host's already, and so is whether it offers a file picker.
+window.setComposerPicturesAllowed = (allowed) => {
+  picturesAllowed = allowed !== false;
+};
+
 /// The page the message is written on, as the core builds it (`page.ts`).
 window.setComposerPage = (value) => page.set(value);
 
@@ -356,6 +372,7 @@ window.setComposerPage = (value) => page.set(value);
 /// attribute. A media type is matched without regard to case, as the core's picture rule matches
 /// it, and stored lower case.
 window.insertSignatureImage = (image) => {
+  if (!picturesAllowed) return;
   const data = (image ? parsed<Record<string, unknown>>(image) : {}) ?? {};
   const given = String(data.data_url ?? "");
   const head = given.indexOf(",");

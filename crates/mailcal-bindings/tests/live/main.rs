@@ -11,6 +11,7 @@
 //! binaries of their own.
 
 mod live_account_servers;
+mod live_automatic_replies;
 mod live_calendar_sign_in;
 mod live_calendar_split;
 mod live_imap_oauth;

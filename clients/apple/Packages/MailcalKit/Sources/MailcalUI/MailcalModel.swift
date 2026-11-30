@@ -196,6 +196,8 @@ final class MailboxModel {
     var writingStyle = WritingStyleState()
     /// Settings → Rules: the page and the editor (MailcalModel.MailRules.swift).
     var mailRules = MailRulesState()
+    /// Settings → Automatic replies (MailcalModel.AutomaticReplies.swift); `nil` until opened.
+    var automaticReplies: AutomaticRepliesPage?
     /// The account whose "your name" step is open, or `nil` when none is.
     ///
     /// Set by `accountWasAdded`, the one hook every add route ends at, so the step follows a

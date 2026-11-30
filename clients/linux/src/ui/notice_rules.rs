@@ -7,8 +7,8 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcal_bindings::{
-    Intent, Notice, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens, NoticeSeverity,
-    NoticeText,
+    AutomaticRepliesIntent, Intent, Notice, NoticeAction, NoticeIntent, NoticeKind, NoticeScreens,
+    NoticeSeverity, NoticeText,
 };
 
 use super::{PrimaryView, icons, invitation::reply_subject};
@@ -156,10 +156,11 @@ pub(super) fn core_remedy(notice: &Notice, action: NoticeAction) -> Option<Notic
     })
 }
 
-/// The intent a question's answer sends (rule 8), or `None` for an action that answers no
-/// question. A reply emailed in the person's place carries the subject composed exactly as the
-/// invitation's own answer composes it; it is never remembered, because the account's page in
-/// Settings is where that is chosen (`docs/invitations.md`).
+/// The intent a question's answer sends (rule 8), or Turn off on an automatic reply's notice, or
+/// `None` for an action that sends no intent of its own. A reply emailed in the person's place
+/// carries the subject composed exactly as the invitation's own answer composes it; it is never
+/// remembered, because the account's page in Settings is where that is chosen
+/// (`docs/invitations.md`).
 pub(super) fn answer(notice: &Notice, action: NoticeAction) -> Option<Intent> {
     let intent = match (action, &notice.kind) {
         (NoticeAction::FileSentCopy, _) => Intent::RetryUnfiledCopy,
@@ -181,6 +182,11 @@ pub(super) fn answer(notice: &Notice, action: NoticeAction) -> Option<Intent> {
         },
         (NoticeAction::UseDeviceTimeZone, _) => Intent::AcceptTimeZoneChange,
         (NoticeAction::KeepTimeZone, _) => Intent::DismissTimeZoneChange,
+        (NoticeAction::TurnOffAutomaticReplies, _) => Intent::AutomaticReplies {
+            intent: AutomaticRepliesIntent::TurnOff {
+                account: notice.account.clone()?,
+            },
+        },
         _ => return None,
     };
     Some(intent)

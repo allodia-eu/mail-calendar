@@ -152,6 +152,11 @@ pub struct Preferences {
     /// mail. The product core writes these; a [`BTreeMap`] keeps the serialized order stable.
     #[serde(default)]
     pub notify_marks: BTreeMap<String, String>,
+    /// The automatic reply whose standing notice each account's person dismissed, as a
+    /// fingerprint of the reply keyed by account id, never its words
+    /// (`docs/automatic-replies.md`). A reply that changes has another fingerprint.
+    #[serde(default)]
+    pub dismissed_automatic_replies: BTreeMap<String, String>,
     /// Whether a background pass announces the new mail it finds. On by default; off, the pass
     /// still advances [`Preferences::notify_marks`], so turning it on announces only what follows.
     #[serde(default = "default_true")]
@@ -327,6 +332,7 @@ impl Default for Preferences {
             default_meetings: BTreeMap::new(),
             accounts: BTreeMap::new(),
             notify_marks: BTreeMap::new(),
+            dismissed_automatic_replies: BTreeMap::new(),
             new_mail_notifications: true,
             analytics_consent: None,
             default_mail_app_offer: None,

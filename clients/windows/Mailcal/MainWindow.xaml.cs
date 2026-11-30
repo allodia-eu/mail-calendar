@@ -40,6 +40,9 @@ public sealed partial class MainWindow : Window
             if (e.WindowActivationState != WindowActivationState.Deactivated)
             {
                 MailboxModel.NextcloudWake.Returned();
+                // Each account's automatic reply may have changed elsewhere meanwhile; the core
+                // reads them again at most every five minutes.
+                Model.ReturnedToForeground();
             }
         };
         // Before the caption is wired, so its buttons are themed from the appearance the app is

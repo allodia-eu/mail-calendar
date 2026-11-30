@@ -62,6 +62,7 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
             };
             text(key, &[("folder", folder)])
         }
+        NoticeKind::AutomaticRepliesOn => text("notice_automatic_replies_on", &about),
     }
 }
 
@@ -146,6 +147,7 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         NoticeKind::FolderChangeRefused { .. } => "notice_mark_folder_change_refused",
         NoticeKind::SentNotFiled { .. } => "notice_mark_sent_not_filed",
         NoticeKind::ReplyNotDelivered { .. } => "notice_mark_reply_not_delivered",
+        NoticeKind::AutomaticRepliesOn => "notice_mark_automatic_replies_on",
         NoticeKind::Offline
         | NoticeKind::AllodiaSignInEnded { .. }
         | NoticeKind::AccountsSkipped { .. }
@@ -168,6 +170,7 @@ pub(crate) fn action_label(action: NoticeAction) -> NoticeText {
         NoticeAction::DontSendReply => "notice_action_dont_send_reply",
         NoticeAction::UseDeviceTimeZone => "notice_action_use_time_zone",
         NoticeAction::KeepTimeZone => "notice_action_keep_time_zone",
+        NoticeAction::TurnOffAutomaticReplies => "notice_action_turn_off_automatic_replies",
     };
     text(key, &[])
 }

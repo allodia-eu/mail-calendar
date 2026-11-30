@@ -62,6 +62,7 @@ fn pull_with(
         edits_servers: &|_| false,
         address: &mail_address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };
@@ -141,6 +142,7 @@ fn a_dead_password_sign_in_opens_settings_and_an_oauth_one_signs_in_again() {
         edits_servers: &|_| false,
         address: &mail_address,
         questions: &Questions::default(),
+        replies_sending: &[],
         signing_in: None,
         settings_not_saved: false,
     };
@@ -434,6 +436,7 @@ fn the_allodia_notice_runs_while_the_allodia_sign_in_does() {
             edits_servers: &|_| false,
             address: &mail_address,
             questions: &Questions::default(),
+            replies_sending: &[],
             signing_in,
             settings_not_saved: false,
         };

@@ -101,6 +101,8 @@ internal static class NoticeRules
         NoticeAction.DontSendReply => new Intent.AnswerReplyPrompt(false, false, null),
         NoticeAction.UseDeviceTimeZone => new Intent.AcceptTimeZoneChange(),
         NoticeAction.KeepTimeZone => new Intent.DismissTimeZoneChange(),
+        NoticeAction.TurnOffAutomaticReplies when notice.Account is { } account =>
+            new Intent.AutomaticReplies(new AutomaticRepliesIntent.TurnOff(account)),
         _ => null,
     };
 

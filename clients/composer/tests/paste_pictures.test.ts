@@ -100,3 +100,47 @@ describe("a picture inside pasted markup", () => {
     expect(pastedHtml(editor.ownerDocument, `<p>a <img src="${PNG}"> b</p>`)).toBe("a b");
   });
 });
+
+describe("an editor that takes no pictures", () => {
+  function clipboard(flavours: Record<string, string>, files: File[] = []): DataTransfer {
+    return {
+      getData: (type: string) => flavours[type] ?? "",
+      items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
+      files,
+    } as unknown as DataTransfer;
+  }
+
+  test("drops a picture inside pasted markup and keeps the text around it", () => {
+    const { editor } = harness("");
+    const attachments = new Attachments();
+    const content = pasteContent(
+      editor.ownerDocument,
+      clipboard({ "text/html": `<p>Before <img src="${PNG}"> after</p>` }),
+      false,
+      attachments,
+      false,
+    );
+    expect(content).toEqual({ html: "Before after" });
+    expect(attachments.list(new Set())).toEqual([]);
+  });
+
+  test("gives a picture on its own way to the clipboard's text", () => {
+    const { editor } = harness("");
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    const content = pasteContent(
+      editor.ownerDocument,
+      clipboard({ "text/html": `<img src="${PNG}">`, "text/plain": "shot" }, [png]),
+      false,
+      new Attachments(),
+      false,
+    );
+    expect(content).toEqual({ text: "shot" });
+  });
+
+  test("takes them where pictures are allowed, as before", () => {
+    const { editor } = harness("");
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    const content = pasteContent(editor.ownerDocument, clipboard({}, [png]), false, new Attachments());
+    expect("images" in content).toBe(true);
+  });
+});

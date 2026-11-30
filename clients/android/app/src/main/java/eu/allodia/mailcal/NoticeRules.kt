@@ -5,6 +5,7 @@
 // parameter, so the JVM suite reaches every rule.
 package eu.allodia.mailcal
 
+import uniffi.mailcal_bindings.AutomaticRepliesIntent
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.Notice
@@ -125,6 +126,9 @@ internal object NoticeRules {
             NoticeAction.DONT_SEND_REPLY -> Intent.AnswerReplyPrompt(send = false, remember = false, replySubject = null)
             NoticeAction.USE_DEVICE_TIME_ZONE -> Intent.AcceptTimeZoneChange
             NoticeAction.KEEP_TIME_ZONE -> Intent.DismissTimeZoneChange
+            NoticeAction.TURN_OFF_AUTOMATIC_REPLIES -> notice.account?.let {
+                Intent.AutomaticReplies(AutomaticRepliesIntent.TurnOff(it))
+            }
             NoticeAction.SIGN_IN_AGAIN, NoticeAction.OPEN_ACCOUNT_SETTINGS, NoticeAction.SIGN_IN_TO_ALLODIA,
             NoticeAction.RETRY, NoticeAction.REVIEW,
             -> null

@@ -41,17 +41,23 @@ impl MailcalApp {
             return None;
         }
         let selected = view.selected.as_deref()?;
+        self.signs_in_through_provider(selected)
+            .then_some(RulesRemedy::SignInAgain)
+    }
+
+    /// Whether `account` signs in through its provider, whose grant a sign-in again widens: what
+    /// a page offers beside a read refused for want of a permission.
+    pub(crate) fn signs_in_through_provider(&self, account: &str) -> bool {
         self.registry
             .facts()
             .into_iter()
-            .find(|facts| facts.id == selected)
-            .filter(|facts| {
+            .find(|facts| facts.id == account)
+            .is_some_and(|facts| {
                 matches!(
                     facts.kind,
                     crate::AccountKind::Google | crate::AccountKind::Microsoft
                 )
             })
-            .map(|_| RulesRemedy::SignInAgain)
     }
 
     /// Lets the core start its own queued work (an account connecting while the page is open)

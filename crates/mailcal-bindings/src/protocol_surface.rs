@@ -37,6 +37,11 @@ pub enum Surface {
     /// rules, its rules read, the editor opening, changing or closing, and a change starting or
     /// ending. A host redraws Settings → Rules and the open editor, and nothing else.
     Rules,
+    /// Settings → Automatic replies (pulled via `MailcalApp::automatic_replies_page`;
+    /// `docs/automatic-replies.md`): an account's reply read, the form changing, a change
+    /// starting or ending, and a reply starting or stopping being sent. A host redraws Settings →
+    /// Automatic replies, and nothing else.
+    AutomaticReplies,
     /// Draft a reply in each composer (`docs/ai.md`): a draft starting, arriving, failing or
     /// stopping, and whether the assistant is offered.
     ReplyDraft,

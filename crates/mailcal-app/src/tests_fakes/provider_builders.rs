@@ -88,6 +88,7 @@ impl FakeProvider {
             edit_gate: None,
             windowed: None,
             rules: None,
+            vacation: None,
         }
     }
 

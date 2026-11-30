@@ -205,6 +205,11 @@ case "$cmd" in
     STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
       MAILCAL_EXTRA_CA="$HARNESS_CA" \
       MAILCAL_HARNESS_IMAP="localhost:${STALWART_IMAP_ADDR##*:}" \
+      MAILCAL_HARNESS_MANAGESIEVE="127.0.0.1:12190" \
+      live_suite live_automatic_replies
+    STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
+      MAILCAL_EXTRA_CA="$HARNESS_CA" \
+      MAILCAL_HARNESS_IMAP="localhost:${STALWART_IMAP_ADDR##*:}" \
       live_suite live_row_menu
     STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
       MAILCAL_EXTRA_CA="$HARNESS_CA" \

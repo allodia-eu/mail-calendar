@@ -12,7 +12,7 @@ pub(crate) use questions::{Questions, ReplyQuestion, UnfiledQuestion};
 
 use crate::{
     AccountProvider, ConnectivitySnapshot, FolderNotice, Notice, NoticeAction, NoticeKind,
-    NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot, UseOutage, notice_words,
+    NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot, notice_words,
 };
 
 #[path = "notices_questions.rs"]
@@ -21,6 +21,13 @@ mod questions;
 #[path = "notice_remedies.rs"]
 mod remedies;
 use remedies::{insecure_remedy, outage_remedy, sign_in_remedy};
+
+#[path = "notices_order.rs"]
+mod order;
+use order::{sorted, sorted_insecure, sorted_outages};
+
+#[path = "notices_replies.rs"]
+mod replies;
 
 /// The id of the notice a failed save of the settings raises: its Try again writes them.
 pub(crate) const SETTINGS_NOT_SAVED: &str = "settings_not_saved";
@@ -42,6 +49,8 @@ pub(crate) struct NoticeFacts<'a> {
     pub(crate) edits_servers: &'a dyn Fn(&str) -> bool,
     /// The questions the core is holding (rule 8).
     pub(crate) questions: &'a Questions,
+    /// The accounts whose automatic reply is being sent now, less those dismissed.
+    pub(crate) replies_sending: &'a [mailcal_viewmodel::automatic_replies::ReplySending],
     /// A change to the settings could not be saved.
     pub(crate) settings_not_saved: bool,
     /// The account whose browser sign-in is out, the Allodia account's being `ACCOUNT_ID`: a
@@ -70,6 +79,12 @@ pub(crate) enum Dismissal {
     /// The folder pane holds this refusal, and dismissing clears it there, only while it is
     /// still the one the pane holds.
     FolderNotice(FolderNotice),
+    /// The core remembers which of the account's replies it was, so it stays closed across
+    /// launches until the reply changes.
+    AutomaticReply {
+        account: String,
+        fingerprint: String,
+    },
 }
 
 /// A notice as the facts raise it, before the book ranks it.
@@ -85,6 +100,8 @@ pub(crate) struct Raised {
     second_action: Option<NoticeAction>,
     running: bool,
     dismissal: Option<Dismissal>,
+    /// The core knows its remedy did not take, as it knows of a Turn off.
+    failed: bool,
 }
 
 impl Raised {
@@ -110,6 +127,7 @@ impl Raised {
             second_action: None,
             running: false,
             dismissal: None,
+            failed: false,
         }
     }
 
@@ -120,6 +138,12 @@ impl Raised {
     }
 
     /// Whether an answer is being carried out.
+    /// Whether the core knows its remedy did not take (rule 10).
+    fn failed(mut self, failed: bool) -> Self {
+        self.failed = failed;
+        self
+    }
+
     fn running(mut self, running: bool) -> Self {
         self.running = running;
         self
@@ -323,6 +347,7 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
         raised.push(refused);
     }
     questions::raise(facts, &mut raised);
+    replies::raise(facts, &mut raised);
     for notice in &mut raised {
         notice.running = match notice.action {
             Some(NoticeAction::SignInAgain) => {
@@ -337,35 +362,12 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
     raised
 }
 
-/// The core keeps these as sets, so the order they arrive in is not the same twice; ties in
-/// rank are broken by the order a notice was first raised in, which this makes stable.
-fn sorted_insecure(
-    accounts: &[(String, mailcal_account::InsecureCause)],
-) -> Vec<(&str, mailcal_account::InsecureCause)> {
-    let mut accounts: Vec<_> = accounts
-        .iter()
-        .map(|(id, cause)| (id.as_str(), *cause))
-        .collect();
-    accounts.sort_unstable_by_key(|(id, _)| *id);
-    accounts
-}
-
-fn sorted(accounts: &[String]) -> Vec<&str> {
-    let mut accounts: Vec<&str> = accounts.iter().map(String::as_str).collect();
-    accounts.sort_unstable();
-    accounts
-}
-
-fn sorted_outages(outages: &[UseOutage]) -> Vec<&UseOutage> {
-    let mut outages: Vec<&UseOutage> = outages.iter().collect();
-    outages.sort_by(|a, b| a.account_id.cmp(&b.account_id));
-    outages
-}
-
 /// What the book knows of a notice in force.
 struct InForce {
     dismissal: Option<Dismissal>,
     action: Option<NoticeAction>,
+    /// An action is being carried out: Close is held with the actions (rule 7).
+    running: bool,
 }
 
 /// The notices' state across snapshots: age, dismissal and failed remedies.
@@ -407,6 +409,7 @@ impl NoticeBook {
                 InForce {
                     dismissal: notice.dismissal.clone(),
                     action: notice.action,
+                    running: notice.running,
                 },
             );
             if self.remedy_failed.get(&notice.id).copied() != notice.action {
@@ -415,7 +418,7 @@ impl NoticeBook {
             if self.dismissed.contains(&notice.id) {
                 continue;
             }
-            let remedy_failed = self.remedy_failed.contains_key(&notice.id);
+            let remedy_failed = notice.failed || self.remedy_failed.contains_key(&notice.id);
             let key = (notice.severity, notice.account.is_some(), age);
             ranked.push((key, notice, remedy_failed));
         }
@@ -444,12 +447,13 @@ impl NoticeBook {
         NoticesSnapshot { notices }
     }
 
-    /// Closes `id` if it is in force, dismissible and not already closed, answering how. A notice
-    /// the book remembers is hidden from the next snapshot on; one whose fact lives elsewhere is
-    /// left for the caller to clear there.
+    /// Closes `id` if it is in force, dismissible, not running and not already closed, answering
+    /// how. A notice the book remembers is hidden from the next snapshot on; one whose fact lives
+    /// elsewhere is left for the caller to clear there.
     pub(crate) fn dismiss(&mut self, id: &str) -> Option<Dismissal> {
         let id = NoticeId(id.to_owned());
-        let dismissal = self.in_force.get(&id)?.dismissal.clone()?;
+        let in_force = self.in_force.get(&id).filter(|notice| !notice.running)?;
+        let dismissal = in_force.dismissal.clone()?;
         if dismissal == Dismissal::Remembered && !self.dismissed.insert(id) {
             return None;
         }

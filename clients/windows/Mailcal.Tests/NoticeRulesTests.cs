@@ -238,6 +238,14 @@ public class NoticeRulesTests
         var zone = Question(new NoticeKind.TimeZoneChanged("Europe/Lisbon"), NoticeAction.UseDeviceTimeZone, NoticeAction.KeepTimeZone);
         Assert.IsType<Intent.AcceptTimeZoneChange>(NoticeRules.Answer(zone, NoticeAction.UseDeviceTimeZone, Subject));
         Assert.IsType<Intent.DismissTimeZoneChange>(NoticeRules.Answer(zone, NoticeAction.KeepTimeZone, Subject));
+
+        var on = Make("on", nameof(NoticeScreens.Mail), account: "acct", kind: new NoticeKind.AutomaticRepliesOn()) with
+        {
+            Action = NoticeAction.TurnOffAutomaticReplies,
+        };
+        Assert.Equal(
+            new Intent.AutomaticReplies(new AutomaticRepliesIntent.TurnOff("acct")),
+            NoticeRules.Answer(on, NoticeAction.TurnOffAutomaticReplies, Subject));
     }
 
     [Fact]

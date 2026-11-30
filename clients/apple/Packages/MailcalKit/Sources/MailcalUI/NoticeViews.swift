@@ -56,6 +56,8 @@ struct NoticeEntry: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(L10n.notices_dismiss())
+                    // Held with the actions while one runs, as the core refuses it then.
+                    .disabled(notice.running)
                 }
             }
             if let action = NoticeRules.action(notice, onAccountPage: onAccountPage),

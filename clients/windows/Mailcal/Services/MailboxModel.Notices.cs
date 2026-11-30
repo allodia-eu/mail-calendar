@@ -31,6 +31,10 @@ public sealed partial class MailboxModel
     /// <summary>The mark <paramref name="accountId"/>'s row carries, or null without a notice.</summary>
     public SidebarMark? MarkOf(string accountId) => _marks.GetValueOrDefault(accountId);
 
+    /// <summary>The window came to the foreground: the core reads each account's automatic reply
+    /// again, so its notice follows a change made elsewhere (docs/automatic-replies.md rule 4).</summary>
+    internal void ReturnedToForeground() => _app?.AppReturnedToForeground();
+
     /// <summary>A notice's words, through the lookup generated from the catalog.</summary>
     internal static string Words(NoticeText text) => L10n.Notice(text.Key, text.Args);
 
