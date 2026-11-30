@@ -84,6 +84,11 @@ extension MailboxModel {
             reloadMailRules()
             return
         }
+        // Settings → Automatic replies: the page, a change starting or ending, an account read.
+        if case .automaticReplies = surface {
+            reloadAutomaticReplies()
+            return
+        }
         // The own endpoint's form: a change to it starting or ending, and nothing else.
         if case .aiEndpoint = surface {
             aiEndpoint = app?.aiEndpointForm()
@@ -111,6 +116,7 @@ extension MailboxModel {
             aiEndpoint = app?.aiEndpointForm()
             writingStyle.page = app?.writingStylePage()
             reloadMailRules()
+            reloadAutomaticReplies()
             advancedPage = app?.advancedPage() ?? .empty
             refreshAccountsSnapshot()
             return

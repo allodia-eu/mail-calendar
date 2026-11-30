@@ -100,6 +100,12 @@ const SITES: &[Site] = &[
         what: "the signature editor's scheme",
     },
     Site {
+        client: "apple",
+        file: "clients/apple/Packages/MailcalKit/Sources/MailcalUI/AutomaticReplyEditor.swift",
+        needle: "host.follow(",
+        what: "the automatic reply editor's scheme",
+    },
+    Site {
         client: "linux",
         file: "clients/linux/src/ui/composer_scheme.rs",
         needle: "window.setComposerScheme(",
