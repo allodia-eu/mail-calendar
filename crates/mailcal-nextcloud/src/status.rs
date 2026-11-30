@@ -58,18 +58,19 @@ pub fn is_nextcloud_status(body: &[u8]) -> bool {
     status_of_body(body) == Status::Nextcloud
 }
 
-/// Whether `root` answers as Nextcloud. Never an error: a server that does not answer, or answers
-/// anything else, is not one this sign-in can be offered for.
-pub async fn is_nextcloud(client: &reqwest::Client, root: &Root) -> bool {
-    status_of(client, root).await == Status::Nextcloud
+/// Whether `root` answers as Nextcloud within `timeout` ([`STATUS_TIMEOUT`] in the product). Never
+/// an error: a server that does not answer, or answers anything else, is not one this sign-in can
+/// be offered for.
+pub async fn is_nextcloud(client: &reqwest::Client, root: &Root, timeout: Duration) -> bool {
+    status_of(client, root, timeout).await == Status::Nextcloud
 }
 
-/// What `root`'s `status.php` says it is. Never an error: what cannot be read is
-/// [`Status::Unknown`].
-pub async fn status_of(client: &reqwest::Client, root: &Root) -> Status {
+/// What `root`'s `status.php` says it is, asked for at most `timeout`. Never an error: what cannot
+/// be read is [`Status::Unknown`].
+pub async fn status_of(client: &reqwest::Client, root: &Root, timeout: Duration) -> Status {
     let response = client
         .get(root.endpoint(STATUS_PATH))
-        .timeout(STATUS_TIMEOUT)
+        .timeout(timeout)
         .send()
         .await;
     let Ok(response) = response else {

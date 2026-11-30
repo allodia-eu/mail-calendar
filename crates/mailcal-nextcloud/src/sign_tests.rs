@@ -4,7 +4,7 @@ use super::{
     Named, answers_as_nextcloud, named_nextcloud_root, nextcloud_root, on_the_same_server,
     serves_php, well_known_starts,
 };
-use crate::{Root, test_server};
+use crate::{Root, STATUS_TIMEOUT, test_server};
 
 const NEXTCLOUD: &str = r#"{"installed":true,"maintenance":false,"productname":"Nextcloud"}"#;
 
@@ -41,7 +41,7 @@ async fn a_server_that_shows_no_php_is_never_asked_a_php_path() {
     // is asked; a `.php` request there bans the address that sent it.
     let server = test_server::serve(vec![test_server::json(200, NEXTCLOUD)]);
     let url = format!("{}/dav/cal/alice/", server.base);
-    assert!(!answers_as_nextcloud(&test_server::client(), &url).await);
+    assert!(!answers_as_nextcloud(&test_server::client(), &url, STATUS_TIMEOUT).await);
     assert!(server.requests().is_empty(), "{:?}", server.requests());
 
     // A bare host whose `.well-known` lands on an endpoint that is no script: that one hop, and
@@ -57,7 +57,7 @@ async fn a_server_that_shows_no_php_is_never_asked_a_php_path() {
             test_server::json(200, NEXTCLOUD),
         ]
     });
-    assert!(!answers_as_nextcloud(&test_server::client(), &server.base).await);
+    assert!(!answers_as_nextcloud(&test_server::client(), &server.base, STATUS_TIMEOUT).await);
     let requests = asked(&server.requests());
     assert_eq!(
         requests,
@@ -73,7 +73,7 @@ async fn a_server_that_shows_no_php_is_never_asked_a_php_path() {
 async fn an_endpoint_that_is_a_php_script_is_asked_at_its_root() {
     let server = test_server::serve(vec![test_server::json(200, NEXTCLOUD)]);
     let url = format!("{}/remote.php/dav/", server.base);
-    assert!(answers_as_nextcloud(&test_server::client(), &url).await);
+    assert!(answers_as_nextcloud(&test_server::client(), &url, STATUS_TIMEOUT).await);
     assert_eq!(asked(&server.requests()), ["GET /status.php HTTP/1.1"]);
 }
 
@@ -90,7 +90,7 @@ async fn a_bare_host_is_asked_once_its_well_known_lands_on_nextcloud() {
             test_server::json(200, NEXTCLOUD),
         ]
     });
-    assert!(answers_as_nextcloud(&test_server::client(), &server.base).await);
+    assert!(answers_as_nextcloud(&test_server::client(), &server.base, STATUS_TIMEOUT).await);
     assert_eq!(
         asked(&server.requests()),
         [
@@ -114,7 +114,7 @@ async fn a_bare_host_names_the_root_its_well_known_lands_on() {
             test_server::json(200, NEXTCLOUD),
         ]
     });
-    let root = nextcloud_root(&test_server::client(), &server.base).await;
+    let root = nextcloud_root(&test_server::client(), &server.base, STATUS_TIMEOUT).await;
     assert_eq!(
         root.map(|root| root.as_str().to_owned()),
         Some(format!("{}/nextcloud", server.base))
@@ -128,7 +128,7 @@ async fn a_bare_host_names_the_root_its_well_known_lands_on() {
 #[tokio::test]
 async fn a_well_known_that_answers_nothing_dav_like_is_asked_nothing_more() {
     let server = test_server::serve(vec![test_server::json(404, "")]);
-    assert!(!answers_as_nextcloud(&test_server::client(), &server.base).await);
+    assert!(!answers_as_nextcloud(&test_server::client(), &server.base, STATUS_TIMEOUT).await);
     assert_eq!(server.requests().len(), 1);
 }
 
@@ -141,7 +141,7 @@ fn challenge() -> String {
 }
 
 async fn named(address: &str) -> Named {
-    named_nextcloud_root(&test_server::client(), address).await
+    named_nextcloud_root(&test_server::client(), address, STATUS_TIMEOUT).await
 }
 
 fn root(url: &str) -> Named {

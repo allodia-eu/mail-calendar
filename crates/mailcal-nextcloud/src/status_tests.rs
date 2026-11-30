@@ -1,5 +1,7 @@
-use super::{is_nextcloud, is_nextcloud_status};
-use crate::{Root, test_server};
+use std::time::Duration;
+
+use super::{Status, is_nextcloud, is_nextcloud_status, status_of};
+use crate::{Root, STATUS_TIMEOUT, test_server};
 
 /// `status.php` as `nextcloud.allodia.eu` answered it, Nextcloud 35.
 const NEXTCLOUD: &str = r#"{"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"35.0.2.2","versionstring":"35.0.2","edition":"","productname":"Nextcloud","extendedSupport":false}"#;
@@ -55,7 +57,7 @@ fn a_document_says_nextcloud_maintenance_another_product_or_nothing() {
 async fn a_server_is_asked_at_its_root() {
     let server = test_server::serve(vec![test_server::json(200, NEXTCLOUD)]);
     let root = Root::of(&format!("{}/remote.php/dav/", server.base)).unwrap();
-    assert!(is_nextcloud(&test_server::client(), &root).await);
+    assert!(is_nextcloud(&test_server::client(), &root, STATUS_TIMEOUT).await);
     let request = server.requests().remove(0);
     assert!(request.starts_with("GET /status.php "), "{request}");
 }
@@ -76,6 +78,21 @@ async fn a_refusal_or_a_redirect_is_not_nextcloud() {
         ),
     ] {
         let server = test_server::serve(vec![reply]);
-        assert!(!is_nextcloud(&client, &Root::of(&server.base).unwrap()).await);
+        assert!(!is_nextcloud(&client, &Root::of(&server.base).unwrap(), STATUS_TIMEOUT).await);
     }
+}
+
+#[tokio::test]
+async fn the_deadline_is_the_callers() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let root = Root::of(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    // Accepts and never answers, so only the deadline ends the question.
+    let _silent = std::thread::spawn(move || listener.accept().map(|(stream, _)| stream));
+    let client = test_server::client();
+    let asked = std::time::Instant::now();
+    assert_eq!(
+        status_of(&client, &root, Duration::from_millis(150)).await,
+        Status::Unknown
+    );
+    assert!(asked.elapsed() < STATUS_TIMEOUT);
 }
