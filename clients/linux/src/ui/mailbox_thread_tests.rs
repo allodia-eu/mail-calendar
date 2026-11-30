@@ -147,6 +147,20 @@ pub(crate) fn present(list: &MessageList, height: i32) -> (gtk::Window, gtk::Scr
     (window, scroll)
 }
 
+thread_local! {
+    static PRESENTED: std::cell::RefCell<Vec<(gtk::Window, gtk::ScrolledWindow)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Destroys the windows [`rendered`] has presented. A window left on screen keeps drawing, and
+/// registering with the accessibility bus, for the rest of the one test that runs them all; on a
+/// slow runner that bus is the first thing to give.
+pub(crate) fn close_presented() {
+    for (window, _) in PRESENTED.with(std::cell::RefCell::take) {
+        window.destroy();
+    }
+}
+
 /// A list holding `snapshot`, with every row in `expanded` open, drawn in a presented window so
 /// GTK resolves each row's style against the real display. Returns once the rows the fixture
 /// holds have widgets, laid out: the fixtures here are shorter than the window.
@@ -171,8 +185,8 @@ pub(crate) fn rendered(
         let rows = list.realised();
         rows.len() >= wanted && rows.iter().all(|row| row.widget().width() > 0)
     });
-    // The window lives as long as GTK's list of toplevels says; the test needs no handle.
-    std::mem::forget(window);
+    // Kept for `close_presented`, which a suite calls when it is done with its lists.
+    PRESENTED.with(|windows| windows.borrow_mut().push(window));
     (list, sender, receiver)
 }
 
