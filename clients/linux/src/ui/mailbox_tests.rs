@@ -402,6 +402,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     folder_pane::a_server_named_row_is_never_parsed_as_markup();
     folder_pane::only_the_account_a_notice_is_about_carries_its_mark();
     folder_pane::the_unified_scope_is_an_expandable_group_with_an_inbox_child();
+    crate::ui::folder_pane::reconcile_tests::a_count_change_updates_the_badges_and_keeps_the_rows();
     folder_pane::the_pane_marks_where_the_core_says_we_are();
     folder_pane::moving_the_selection_reuses_the_pane();
     folder_pane::an_optimistic_click_is_not_undone_by_the_previous_snapshot();

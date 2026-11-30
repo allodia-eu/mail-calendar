@@ -348,17 +348,49 @@ pub(super) fn disclosure_slot() -> gtk::Box {
     slot
 }
 
+/// The widget name of a row's unread badge, which [`set_badge`] finds it by.
+const BADGE: &str = "pane-unread-badge";
+
 /// The unread count at the trailing edge; **nothing at zero**, which also covers a provider that
 /// reports no count at all (Gmail today). A badge reading `0` would claim we looked and found
 /// nothing.
+///
+/// The label is always in the row and hidden at zero, so a count that changes is
+/// [`set_badge`] and not a new row.
 fn add_badge(row: &adw::ActionRow, unread: u32) {
+    let label = mailbox::badge("");
+    label.set_widget_name(BADGE);
+    row.add_suffix(&label);
+    set_badge(row, unread);
+}
+
+/// Shows `unread` on `row`'s badge, or hides the badge at zero.
+pub(super) fn set_badge(row: &impl IsA<gtk::Widget>, unread: u32) {
+    let Some(label) = badge_of(row.upcast_ref()) else {
+        return;
+    };
+    label.set_visible(unread > 0);
     if unread == 0 {
         return;
     }
-    let label = mailbox::badge(&unread.to_string());
+    label.set_text(&unread.to_string());
     // The bare number reads as a position in a list; the spoken label says what it counts.
     let spoken = l10n::a11y_unread_count(i64::from(unread));
     label.set_tooltip_text(Some(&spoken));
     label.update_property(&[AccessibleProperty::Label(&spoken)]);
-    row.add_suffix(&label);
+}
+
+/// The unread badge under `widget`, if it holds one.
+fn badge_of(widget: &gtk::Widget) -> Option<gtk::Label> {
+    if widget.widget_name() == BADGE {
+        return widget.clone().downcast().ok();
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = badge_of(&node) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
 }
