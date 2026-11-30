@@ -76,6 +76,7 @@ mod automatic_replies;
 mod background;
 mod background_sync;
 mod boot;
+mod boot_purge;
 mod composer;
 mod composer_file_list;
 mod composer_files;

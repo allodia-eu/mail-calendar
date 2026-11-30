@@ -299,14 +299,8 @@ pub(crate) fn build_accounts(
     }
     let disconnected: Arc<Mutex<HashSet<String>>> =
         Arc::new(Mutex::new(disconnected_ids.into_iter().collect()));
-    // Purges what the store holds for accounts this launch does not list, off the boot path.
-    // Skipped when a stored config could not be read: that account has no id to keep.
-    // Only the interactive core: a background worker reads its account list once, and could
-    // purge an account the foreground added since.
-    if start_live_sync && account_errors.is_empty() {
-        let app = Arc::clone(&app);
-        runtime.spawn(async move { app.forget_unlisted_accounts().await });
-    }
+    let every_config_read = account_errors.is_empty();
+    crate::boot_purge::forget_unlisted_accounts(&runtime, &app, start_live_sync, every_config_read);
     // Before anything can drain: a send the last run left mid-attempt is put back the way the
     // point it reached allows, so the first drain sends what never left and nothing sends what
     // may have (`docs/sending.md`).
