@@ -111,6 +111,8 @@ impl AppModel {
         std::thread::spawn(move || {
             let composition = composition.unwrap_or_else(new_composition);
             let directory = staging_dir(&composition);
+            // Held for as long as this process runs, so no other process's launch sweep takes it.
+            super::staging::claim(&directory);
             // Owner-only, before the core writes any of the user's mail into it, exactly as for
             // an attachment decoded to be opened.
             if std::fs::create_dir_all(&directory).is_ok() {

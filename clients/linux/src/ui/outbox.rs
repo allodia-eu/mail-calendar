@@ -428,6 +428,7 @@ impl AppModel {
 fn edit_staging_dir(op: u64) -> String {
     use std::os::unix::fs::PermissionsExt;
     let directory = super::staging::outbox_edit_dir(op);
+    super::staging::claim(&directory);
     if std::fs::create_dir_all(&directory).is_ok() {
         let _ = std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700));
     }
