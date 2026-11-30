@@ -285,6 +285,8 @@ public sealed partial class MailListView : UserControl
     private void OnChangeSyncDepth(object sender, RoutedEventArgs e) =>
         SettingsRequested?.Invoke(this, "accounts");
 
+    private void OnFetchOlder(object sender, RoutedEventArgs e) => Model?.FetchOlderMessages();
+
     /// <summary>Raised when something in the list asks for a Settings category by tag.</summary>
     public event EventHandler<string>? SettingsRequested;
 }

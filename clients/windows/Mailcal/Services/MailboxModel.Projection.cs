@@ -168,7 +168,7 @@ public sealed partial class MailboxModel
         SelectedAccount = snapshot.SelectedAccount;
         SelectedFolder = snapshot.Selected;
         SearchHorizon = snapshot.SearchHorizon;
-        EmptyReason = snapshot.EmptyReason;
+        ApplyListNotices(snapshot);
 
         var rows = snapshot.Rows.Select(row =>
         {
