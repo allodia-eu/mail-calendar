@@ -375,7 +375,7 @@ Legend: ✅ implemented · 🚧 code-complete, runtime unverified · ⬜ planned
 | Email-first prompt → routed prefill | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Detected servers shown to confirm, not retype (password is the only field) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Manual account-type picker (IMAP · JMAP · Microsoft · Google) | n/a | ✅ | ✅ | ✅ | ✅ |
-| Manual port **and** connection-security selector (rule 11) | ✅ | 🚧 | ✅ | ✅ | ✅ |
+| Manual port **and** connection-security selector (rule 11) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A server's host and port split and joined by the core, an IPv6 literal in brackets (rule 11) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Google native route (consumer fast-path + Workspace-host) | ✅ | 🚧 | 🚧 | 🚧 | ✅ consumer fast-path |
 | JMAP probe · autoconfig · ISPDB | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -435,9 +435,12 @@ autodiscovery added a second and third concurrent lookup; the MX-only era ran on
   eye. Linux asserts the address it goes back with (`setup_uses_widget_tests`) and that Back waits
   for a running connect (`setup_manual_tests`). Android steps back with the system Back
   (`BackNavigationTest`) and draws no button, which the rule allows.
-- **The manual form's port and security row is undriven on Apple only.** The rule is rule 11 and
-  every client implements it; Windows, Linux and Android have each been driven against a real
-  STARTTLS server. Apple carries 🚧 in the matrix until someone runs it.
+- **Apple drives the manual form's port and security against SSL servers only.**
+  `ImapSignInHarnessTests` (iOS UI suite, against the harness) carries a detected server into the
+  manual form and reads its host, port and security off the screen; macOS shares the view. The
+  harness's autoconfig names SSL for both servers, so a detected STARTTLS server and the picker
+  moving a port are not driven on Apple; Windows, Linux and Android have each been driven against
+  a real STARTTLS server.
 - **Google routing depends on host recognition for Workspace domains.** A consumer
   `gmail.com` / `googlemail.com` address is routed to native Google with certainty (rule 10),
   but a **custom Workspace domain** is only recognised when a strategy returns a Google-family

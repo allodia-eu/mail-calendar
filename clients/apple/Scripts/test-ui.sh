@@ -148,7 +148,31 @@ info "hardware keyboard off after $((SECONDS - t0))s"
 # The harness's certificate, for the one class that drives the harness rather than the
 # showcase (UITests/AccountPageTests.swift). xcodebuild hands a `TEST_RUNNER_` variable to the
 # runner without its prefix, and the runner passes it on to the app it launches.
-export TEST_RUNNER_MAILCAL_EXTRA_CA="$HARNESS_CA"
+# Named only when the file is there: a missing one would let detection fail quietly and fall back
+# to the manual form, where the harness classes skip, saying why, without it.
+if [[ -f "$HARNESS_CA" ]]; then
+  export TEST_RUNNER_MAILCAL_EXTRA_CA="$HARNESS_CA"
+fi
 
 info "running $TARGET $([[ "${#ONLY[@]}" -gt 0 ]] && printf '%s ' "${ONLY[@]}" || printf '(every test)')"
-exec xcodebuild test-without-building "${ARGS[@]}" "${TEST_ARGS[@]}"
+# A simulator cannot run docker, so the one test that needs the harness's HTTPS front stopped
+# (UITests/ImapSignInHarnessTests.swift) leaves a request file here and waits for it to be answered.
+# The front is started again on the way out, whatever the result.
+FRONT_DIR="${SIMULATOR_HOST_HOME:-$HOME}/Library/Caches/mailcal-agent"
+mkdir -p "$FRONT_DIR"
+front() { docker compose -p mailcal-core-harness "$1" stalwart-oauth-front >/dev/null 2>&1 || true; }
+(
+  while true; do
+    for verb in stop start; do
+      if [[ -e "$FRONT_DIR/front-$verb" ]]; then
+        rm -f "$FRONT_DIR/front-$verb"
+        front "$verb"
+        : >"$FRONT_DIR/front-$verb.done"
+      fi
+    done
+    sleep 0.5
+  done
+) &
+WATCHER=$!
+trap 'kill "$WATCHER" 2>/dev/null || true' EXIT
+xcodebuild test-without-building "${ARGS[@]}" "${TEST_ARGS[@]}"

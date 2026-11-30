@@ -293,12 +293,18 @@ Legend: ✅ implemented · 🚧 code-complete, runtime unverified · ⬜ planned
   "Looking…" spinner that detection already shows, before the card exists, so the card renders
   in its final shape rather than settling into one. That is a stricter reading of rule 8 than a
   `checking` state, not a weaker one.
-- **Apple's screen is verified by hand, on macOS.** On 2026-09-30, against the harness and two
-  public providers: each of the three answers on the detected card, "only pre-registered apps" on
-  the manual form, Back and Cancel while the server is asked, a changed port asking again, a
-  cancel returning quietly, and the full sign-in through `ASWebAuthenticationSession` to an
-  account connected over OAUTHBEARER. iOS draws the same views and CI compiles it for the
-  simulator; it has not been run. `clients/apple/Scripts/test-ui.sh` asserts none of it yet.
+- **Apple's UI suite runs against the harness only, so CI does not run it.**
+  `UITests/ImapSignInHarnessTests.swift` (`clients/apple/Scripts/test-ui.sh --only
+  ImapSignInHarnessTests`, run on an iPhone and an iPad simulator) asserts nothing
+  credential-shaped on any frame before the detected answer, the sign-in leading with the password
+  behind "Use a password instead", "only pre-registered apps" with the password field on the
+  manual form at both harness servers, a silent server leaving the password field, and a failed
+  sign-in (the HTTPS front stopped through `test-ui.sh`) handing the password back. macOS draws
+  the same views and was verified by hand on 2026-09-30 against the harness and two public
+  providers, including Back and Cancel while the server is asked, a changed port asking again,
+  and the full sign-in through `ASWebAuthenticationSession` to an account connected over
+  OAUTHBEARER. Those two stay by hand, because they open a real browser: the browser hop, and
+  Cancel while a sign-in is out.
 - **The static-provider table is empty**, so rule 2's middle row is what every closed-
   registration provider gets. Yahoo is the one people meet; its mail scopes are granted only
   after a developer-access review, and no entry is written until we know what that grant
