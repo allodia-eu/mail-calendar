@@ -219,9 +219,11 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     let target = adjustment.upper() / 2.0;
     adjustment.set_value(target);
     pump_until(|| (adjustment.value() - target).abs() < 1.0);
-    // The rows in view have been allocated what they measure, so the page that follows meets a
-    // list at rest: GTK re-anchors an estimate it has not yet reconciled with its rows.
+    // Jumping to the middle lands on rows GTK has only estimated, and it corrects the offset by
+    // the difference once it has measured them (half a row here), whenever its frames get to it.
+    // That is the jump, not the append; the append is judged from where the list came to rest.
     settle(&list, &adjustment);
+    let target = adjustment.value();
     list.render(&page(30100), &std::collections::HashSet::new(), &clock);
     pump_until(|| list.store().n_items() == 30100);
     spin(300);
@@ -234,22 +236,35 @@ pub(super) fn a_long_list_builds_widgets_only_for_the_rows_in_view() {
     std::mem::forget(window);
 }
 
-/// Pumps GTK until the scroller has stopped moving with rows in view, which no fixed pause can
-/// promise on a loaded machine, and fails if it never does.
+/// Pumps GTK until the scroller has stopped moving with rows in view, and fails if it never does.
+///
+/// Counted in frames of the list's own clock, not in turns of the loop: under load a turn passes
+/// without a frame, and a list that has not been laid out again has not finished moving.
 fn settle(list: &MessageList, adjustment: &gtk::Adjustment) {
-    let mut quiet = 0;
-    let mut seen = (adjustment.value(), adjustment.upper());
-    pump_until(|| {
-        let now = (adjustment.value(), adjustment.upper());
-        quiet = if !list.realised().is_empty() && now == seen {
-            quiet + 1
-        } else {
-            0
-        };
-        seen = now;
-        quiet >= 60
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let counted = std::rc::Rc::clone(&frames);
+    let tick = list.widget().add_tick_callback(move |_, _| {
+        counted.set(counted.get() + 1);
+        gtk::glib::ControlFlow::Continue
     });
-    assert!(quiet >= 60, "the list never came to rest");
+    let mut at = (adjustment.value(), adjustment.upper());
+    let mut since = frames.get();
+    let mut at_rest = false;
+    // Patient: a machine under load may take seconds to draw thirty frames.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let context = gtk::glib::MainContext::default();
+    while !at_rest && std::time::Instant::now() < deadline {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = (adjustment.value(), adjustment.upper());
+        if now != at || list.realised().is_empty() {
+            at = now;
+            since = frames.get();
+        }
+        at_rest = frames.get() - since >= 30;
+    }
+    tick.remove();
+    assert!(at_rest, "the list never came to rest");
 }
 
 /// The same list, grown by a page or changed by a sync, keeps where the reader is; another folder
