@@ -8,7 +8,9 @@
 
 use engine_api::{AccountId, Mailbox, MailboxId, MailboxRole, Provider};
 use mailcal_account::SyncDepth;
-use mailcal_viewmodel::{EmptyReason, MailboxListSnapshot, MoreOnServer, server_holds_more};
+use mailcal_viewmodel::{
+    EmptyReason, FolderCounts, MailboxListSnapshot, MoreOnServer, server_holds_more,
+};
 
 use super::SyncSettingsState;
 use crate::{App, reference::FolderRef, sync_folder::FolderRefresh};
@@ -367,19 +369,31 @@ impl<P: Provider> App<P> {
         let SyncDepth::Months(months) = self.effective_folder_depth(account.as_str(), key) else {
             return None;
         };
-        let local_unread = if list_is_empty || mailbox.unread_count.is_none() {
-            0
-        } else {
-            let counts = self
-                .engine
-                .mailbox_counts(account)
-                .await
-                .unwrap_or_default();
-            counts
-                .get(&mailbox.id)
-                .map_or(0, |counts| u32::try_from(counts.unread).unwrap_or(u32::MAX))
+        // The device's own counts are read only for a list with rows, and only when the server
+        // reports a count to compare them with.
+        let (local_unread, local_total) =
+            if list_is_empty || (mailbox.unread_count.is_none() && mailbox.total_count.is_none()) {
+                (0, 0)
+            } else {
+                let counts = self
+                    .engine
+                    .mailbox_counts(account)
+                    .await
+                    .unwrap_or_default();
+                counts.get(&mailbox.id).map_or((0, 0), |counts| {
+                    (
+                        u32::try_from(counts.unread).unwrap_or(u32::MAX),
+                        u32::try_from(counts.total).unwrap_or(u32::MAX),
+                    )
+                })
+            };
+        let counts = FolderCounts {
+            server_unread: mailbox.unread_count,
+            server_total: mailbox.total_count,
+            local_unread,
+            local_total,
         };
-        server_holds_more(list_is_empty, mailbox.unread_count, local_unread).then(|| MoreOnServer {
+        server_holds_more(list_is_empty, counts).then(|| MoreOnServer {
             account: account.as_str().to_owned(),
             folder: key.to_owned(),
             months,

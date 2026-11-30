@@ -23,49 +23,95 @@ pub struct MoreOnServer {
     pub fetching: bool,
 }
 
-/// Whether the server holds more of a **bounded** folder than the device does.
+/// What the server and the device each say a folder holds, for [`server_holds_more`].
 ///
-/// `server_unread` is the server's own count (`Mailbox::unread_count`, `None` where the provider
-/// reports none) and `local_unread` what the device holds of the folder. The server's all-time
-/// total is not carried, so unread against unread is the comparison there is.
+/// A server count is `None` where the provider reports none (Gmail's labels report neither).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderCounts {
+    /// The server's unread count (`Mailbox::unread_count`).
+    pub server_unread: Option<u32>,
+    /// The server's all-time message count (`Mailbox::total_count`).
+    pub server_total: Option<u32>,
+    /// The folder's unread messages the device holds.
+    pub local_unread: u32,
+    /// The folder's messages the device holds, read or not.
+    pub local_total: u32,
+}
+
+/// Whether the server holds more of a **bounded** folder than the device does.
 ///
 /// A list with no rows at all always says so: the folder may be empty or hold only older mail,
 /// and a count the provider does not report cannot tell the two apart. A list with rows says so
-/// only when the server's unread count is known and higher than the device's.
+/// when either server count is known and higher than the device's: the unread count, or the
+/// all-time total. The total is what catches older **read** mail, which leaves the unread counts
+/// equal. A count the provider does not report claims nothing.
 #[must_use]
-pub fn server_holds_more(
-    list_is_empty: bool,
-    server_unread: Option<u32>,
-    local_unread: u32,
-) -> bool {
-    list_is_empty || server_unread.is_some_and(|server| server > local_unread)
+pub fn server_holds_more(list_is_empty: bool, counts: FolderCounts) -> bool {
+    list_is_empty
+        || counts
+            .server_unread
+            .is_some_and(|server| server > counts.local_unread)
+        || counts
+            .server_total
+            .is_some_and(|server| server > counts.local_total)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::server_holds_more;
+    use super::{FolderCounts, server_holds_more};
 
-    #[test]
-    fn an_empty_list_always_says_the_server_may_hold_more() {
-        assert!(server_holds_more(true, None, 0));
-        assert!(server_holds_more(true, Some(0), 0));
-        assert!(server_holds_more(true, Some(9), 0));
+    fn counts(
+        server_unread: Option<u32>,
+        server_total: Option<u32>,
+        local_unread: u32,
+        local_total: u32,
+    ) -> FolderCounts {
+        FolderCounts {
+            server_unread,
+            server_total,
+            local_unread,
+            local_total,
+        }
     }
 
     #[test]
-    fn a_list_with_rows_says_so_only_when_the_servers_unread_count_is_higher() {
-        assert!(server_holds_more(false, Some(12), 3));
+    fn an_empty_list_always_says_the_server_may_hold_more() {
+        assert!(server_holds_more(true, counts(None, None, 0, 0)));
+        assert!(server_holds_more(true, counts(Some(0), Some(0), 0, 0)));
+        assert!(server_holds_more(true, counts(Some(9), Some(9), 0, 0)));
+    }
+
+    #[test]
+    fn a_list_with_rows_says_so_when_the_servers_unread_count_is_higher() {
+        assert!(server_holds_more(false, counts(Some(12), None, 3, 3)));
         assert!(
-            !server_holds_more(false, Some(3), 3),
+            !server_holds_more(false, counts(Some(3), None, 3, 3)),
             "equal counts hold nothing more"
         );
         assert!(
-            !server_holds_more(false, Some(1), 3),
+            !server_holds_more(false, counts(Some(1), None, 3, 3)),
             "the device may hold more unread"
         );
         assert!(
-            !server_holds_more(false, None, 0),
+            !server_holds_more(false, counts(None, None, 0, 5)),
             "a count never reported claims nothing"
+        );
+    }
+
+    #[test]
+    fn a_list_with_rows_says_so_when_the_servers_total_is_higher_whatever_the_unread_counts() {
+        assert!(
+            server_holds_more(false, counts(Some(3), Some(1075), 3, 40)),
+            "unread counts match, older read mail sits on the server"
+        );
+        assert!(server_holds_more(false, counts(None, Some(41), 0, 40)));
+        assert!(
+            !server_holds_more(false, counts(Some(3), Some(40), 3, 40)),
+            "both counts match"
+        );
+        assert!(
+            !server_holds_more(false, counts(Some(3), Some(30), 3, 40)),
+            "the device may hold more than the server's count"
         );
     }
 }

@@ -131,3 +131,25 @@ async fn removing_an_account_forgets_what_it_was_fetching() {
             .is_fetching("acct", "inbox")
     );
 }
+
+#[tokio::test]
+async fn a_list_with_rows_offers_it_when_only_the_servers_total_is_higher() {
+    let older_read_mail = WindowProvider::new(vec![dated_message("recent", "Recent mail", 1)]);
+    let app = bounded_app(older_read_mail.reporting_unread(1).reporting_total(50)).await;
+    open_only_folder(&app, "acct").await;
+    assert_eq!(app.mailbox_list().total, 1);
+    assert_eq!(
+        app.mailbox_list().more_on_server.map(|more| more.months),
+        Some(3),
+        "one unread on each side, but fifty messages on the server and one on the device",
+    );
+
+    let matching = WindowProvider::new(vec![dated_message("recent", "Recent mail", 1)]);
+    let app = bounded_app(matching.reporting_unread(1).reporting_total(1)).await;
+    open_only_folder(&app, "acct").await;
+    assert_eq!(
+        app.mailbox_list().more_on_server,
+        None,
+        "the device holds every message the server counts"
+    );
+}

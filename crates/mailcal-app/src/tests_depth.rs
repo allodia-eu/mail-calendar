@@ -31,6 +31,7 @@ struct WindowProvider {
     fails: bool,
     /// The unread count the server reports for the Inbox, when it reports one.
     server_unread: Option<u32>,
+    server_total: Option<u32>,
     /// A sync of the mail that waits here when armed, to hold the account's mail scope.
     hold: std::sync::Arc<Hold>,
 }
@@ -50,6 +51,7 @@ impl WindowProvider {
             caps: Capabilities::none().with_mail(),
             fails: false,
             server_unread: None,
+            server_total: None,
             hold: std::sync::Arc::default(),
         }
     }
@@ -57,6 +59,13 @@ impl WindowProvider {
     fn reporting_unread(self, unread: u32) -> Self {
         Self {
             server_unread: Some(unread),
+            ..self
+        }
+    }
+
+    fn reporting_total(self, total: u32) -> Self {
+        Self {
+            server_total: Some(total),
             ..self
         }
     }
@@ -103,6 +112,7 @@ impl Provider for WindowProvider {
         let mut inbox = Mailbox::new(MailboxId::try_from("inbox").unwrap(), "Inbox");
         inbox.role = Some(MailboxRole::Inbox);
         inbox.unread_count = self.server_unread;
+        inbox.total_count = self.server_total;
         let present = [inbox.id.key().clone()].into();
         Ok(ScopeSync::new(
             SyncUpdate::snapshot(vec![inbox], present),
