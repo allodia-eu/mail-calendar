@@ -53,6 +53,7 @@ mod license_dir;
 mod line_endings;
 mod log_hygiene;
 mod notification_registration;
+mod own_stdio;
 mod portal_runtime;
 mod prose;
 mod public_hygiene;
@@ -205,6 +206,7 @@ pub(crate) const TASKS: &[Task] = &[
 ];
 
 fn main() -> ExitCode {
+    own_stdio::keep_private();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(name) = args.first() else {
         list();
