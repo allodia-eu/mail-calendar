@@ -321,6 +321,26 @@ pub struct MailboxListSnapshot {
     /// `OutsideSyncDepth`: the badge beside the folder is the server's count over all time,
     /// so an empty list that does not say why contradicts it (`docs/folder-pane.md`).
     pub empty_reason: Option<EmptyReason>,
+    /// Set when the list is one bounded folder whose server holds more than this device does.
+    /// Render a notice at the end of the rows, or in their place when there are none, offering
+    /// two things: the sync-depth setting, and `Intent::FetchOlderMessages` for this folder
+    /// alone (`docs/folder-pane.md`, rule 36).
+    pub more_on_server: Option<MoreOnServer>,
+}
+
+/// A folder the server holds more of than this device does.
+#[derive(uniffi::Record)]
+pub struct MoreOnServer {
+    /// The account the folder belongs to.
+    pub account: String,
+    /// The folder's key.
+    pub folder: String,
+    /// How many months back the folder is held now, for the notice's wording.
+    pub months: u32,
+    /// Whether to offer "fetch older messages"; `false`: only the sync-depth action.
+    pub can_fetch_older: bool,
+    /// Whether a fetch is running: disable fetching.
+    pub fetching: bool,
 }
 
 /// Why a mailbox list holds no rows.

@@ -186,6 +186,9 @@ impl TryFrom<Intent> for AppIntent {
             Intent::SelectFolder { account, key } => Self::SelectFolder {
                 folder: folder(account, key)?,
             },
+            Intent::FetchOlderMessages { account, key } => Self::FetchOlderMessages {
+                folder: folder(account, key)?,
+            },
             Intent::ShowMore => Self::ShowMore,
             Intent::OpenMessage { account, key } => Self::OpenMessage {
                 reader: AppReaderId::Pane,

@@ -218,6 +218,11 @@ pub struct MailboxListSnapshot {
     /// already says how far that one looked, and two lines answering the same question would
     /// disagree the moment one of them moves.
     pub empty_reason: Option<EmptyReason>,
+    /// That the server holds more of the folder on screen than this device does, with what a
+    /// client needs to hold that one folder further back. `None` for every list that is not one
+    /// folder's, and for a folder that is held in full. Drawn at the end of the rows, or in place
+    /// of them when there are none.
+    pub more_on_server: Option<crate::MoreOnServer>,
     /// A folder change the server refused, until the user dismisses it or changes a folder
     /// again. In every view mode, beside the pane it concerns.
     pub folder_notice: Option<crate::FolderNotice>,

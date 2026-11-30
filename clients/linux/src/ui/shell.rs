@@ -19,7 +19,7 @@ use super::{
     mail_actions::PermanentDeleteDialog,
     mail_toolbar::{self, MailToolbar},
     mailbox::MailboxRendering,
-    mailbox_empty,
+    mailbox_empty::MailboxNotice,
     mailbox_progressive::ProgressiveRenderer,
     notice_bar::NoticeBar,
     outbox,
@@ -43,6 +43,7 @@ pub(crate) struct AppWidgets {
     subtitle: adw::WindowTitle,
     sidebar: gtk::ListBox,
     messages: gtk::ListBox,
+    list_notice: MailboxNotice,
     search: SearchBar,
     mail_band: gtk::Box,
     sidebar_column: Sidebar,
@@ -118,7 +119,7 @@ impl AppWidgets {
         let command_bar = CommandBarRow::new(&sender);
         let message_scroll = gtk::ScrolledWindow::new();
         message_scroll.set_min_content_width(340);
-        message_scroll.set_child(Some(&messages));
+        let list_notice = MailboxNotice::new(&messages, &message_scroll, &sender);
         let list_toolbar = adw::ToolbarView::new();
         let list_header = adw::HeaderBar::new();
         list_header.set_show_start_title_buttons(false);
@@ -235,6 +236,7 @@ impl AppWidgets {
             subtitle,
             sidebar,
             messages,
+            list_notice,
             search,
             mail_band,
             sidebar_column,
@@ -319,6 +321,9 @@ impl AppWidgets {
         self.rendered_sidebar_selection
             .sync(&self.sidebar, &model.snapshot);
         self.command_bar.align_with(&self.sidebar);
+        // Whatever the rows did: the notice follows the reason and the folder, which a list that
+        // stays empty can change under unchanged rows.
+        self.list_notice.render(&model.snapshot);
         let mail_clock = MailClock::of(&model.calendar);
         let rendering = MailboxRendering::new(&model.snapshot, &mail_clock);
         if self.rendered_snapshot.as_ref() != Some(&rendering) {
@@ -330,13 +335,6 @@ impl AppWidgets {
                 self.mailbox_renderer = ProgressiveRenderer::default();
                 outbox::render(&self.messages, &model.snapshot, &self.sender);
             } else {
-                // Before the rows, so the placeholder is in place by the time GTK decides
-                // whether the box is empty; the renderer below never has to ask.
-                mailbox_empty::render(
-                    &self.messages,
-                    model.snapshot.empty_reason.as_ref(),
-                    &self.sender,
-                );
                 self.mailbox_renderer.render(
                     &self.messages,
                     &model.snapshot,

@@ -187,7 +187,9 @@ impl<P: Provider> App<P> {
                 self.redraw_if_folders_moved(&account.id).await;
             }
         });
-        futures::join!(pass, draw).0
+        let outcome = futures::join!(pass, draw).0;
+        self.forget_unlisted_folder_depths(&account.id).await;
+        outcome
     }
 }
 

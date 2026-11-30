@@ -100,6 +100,14 @@ pub(crate) enum AppInput {
     SetSearchScope(SearchScope),
     /// The horizon line's route to the setting that decides how far back a search can reach.
     OpenSyncDepthSettings,
+    /// Hold one folder one step further back than its account's depth and fetch what that adds.
+    /// The account travels with the key, as it does for every folder action.
+    FetchOlderMessages {
+        account: String,
+        key: String,
+    },
+    /// The list's scroller neared its end with rows still to show: grow the core's window.
+    ShowMore,
     /// Open a message from its list row: a draft resumes in a composer, told by the row's own
     /// `draft` wherever it is listed (`docs/drafts.md`).
     OpenListedMessage {

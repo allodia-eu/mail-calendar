@@ -17,6 +17,23 @@ use crate::{
     sync_unbound::scope_folder,
 };
 
+/// How a one-folder refresh ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FolderRefresh {
+    /// Nothing was asked of the server: offline, no connector, or the folder could not connect.
+    NotRun,
+    /// The engine ran the refresh. `failed` when it ended in an error, a folder still held by
+    /// another sync after the retries included; `changed` when it stored or removed mail.
+    Ran { changed: bool, failed: bool },
+}
+
+impl FolderRefresh {
+    /// Whether the server was asked and answered, even if it had nothing new.
+    pub(crate) fn looked(self) -> bool {
+        matches!(self, Self::Ran { failed: false, .. })
+    }
+}
+
 impl<P: Provider> App<P> {
     /// Re-syncs a single watched folder on an IMAP `IDLE` push notification, then rebuilds the
     /// list so new mail appears near-instantly. It starts hidden and shows progress only if mail
@@ -53,21 +70,39 @@ impl<P: Provider> App<P> {
         label: &'static str,
         wait_while_busy: bool,
     ) -> bool {
+        match self
+            .refresh_one_folder(id, folder_key, label, wait_while_busy)
+            .await
+        {
+            FolderRefresh::Ran { changed, .. } => changed,
+            FolderRefresh::NotRun => false,
+        }
+    }
+
+    /// [`resync_folder`](Self::resync_folder), saying whether the refresh ran at all, for a
+    /// caller that has to tell "found nothing new" from "could not look".
+    pub(crate) async fn refresh_one_folder(
+        &self,
+        id: &AccountId,
+        folder_key: &str,
+        label: &'static str,
+        wait_while_busy: bool,
+    ) -> FolderRefresh {
         // A push notification can't arrive while offline, but guard anyway so a racing
         // just-dropped connection doesn't attempt a doomed on-demand connect.
         if !self.is_online() {
-            return false;
+            return FolderRefresh::NotRun;
         }
         let Some(connector) = self.connector.as_ref() else {
-            return false;
+            return FolderRefresh::NotRun;
         };
         let Some(provider) = connector.connect_folder(id, folder_key).await else {
-            return false;
+            return FolderRefresh::NotRun;
         };
         let progress = self.begin_sync_labeled(false, true, 1, label);
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
-        let changed = {
+        let (changed, failed) = {
             // A targeted refresh, not a pass: the notification already named the folder, so
             // re-listing the account's folders to serve it is a round trip that can tell us
             // nothing, and on a server without LIST-STATUS it is a round trip *per folder*.
@@ -97,7 +132,10 @@ impl<P: Provider> App<P> {
                 attempt += 1;
             };
             log_refresh(acct, label, &report);
-            report.upserted() + report.tombstoned() > 0
+            (
+                report.upserted() + report.tombstoned() > 0,
+                report.first_error().is_some(),
+            )
         };
         self.end_sync(&progress);
         // A watch sync that found nothing new (common at boot: the initial refresh already
@@ -110,7 +148,7 @@ impl<P: Provider> App<P> {
             self.rebuild_snapshot().await;
         }
         drop(provider);
-        changed
+        FolderRefresh::Ran { changed, failed }
     }
 
     /// Whether the **shown list** is one folder still waiting for its first download.

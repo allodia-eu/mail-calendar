@@ -16,9 +16,7 @@ use std::{
 };
 
 use engine_api::{AccountId, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword};
-use mailcal_viewmodel::{
-    AccountMessage, AccountRow, EmptyReason, MailboxListSnapshot, ViewMode, view,
-};
+use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, view};
 
 use crate::{App, Scope};
 
@@ -174,27 +172,8 @@ impl<P: Provider> App<P> {
         // pane, not to the list `view::build` shapes, and that call already carries eight
         // arguments of list.
         snapshot.outbox = self.all_queued_sends(account_rows).await;
-        // Only once the folder has actually been looked at: a list published while its first
-        // download is still to come, or still running for a new account, has no rows yet either,
-        // and "this folder is empty" is not something we know there (`docs/folder-pane.md`,
-        // rule 20).
-        if snapshot.total == 0
-            && !self.awaiting_download(&accounts)
-            && !self.list_download_pending(selected, folder).await
-        {
-            // A level of the tree holds no mail at any depth, so offering the depth setting
-            // there would claim older mail is waiting on the server.
-            let container = folder.is_some_and(|key| {
-                folders
-                    .iter()
-                    .any(|mailbox| mailbox.id.key().as_str() == key && !mailbox.selectable)
-            });
-            snapshot.empty_reason = if container {
-                Some(EmptyReason::NoMail)
-            } else {
-                self.empty_reason(&accounts)
-            };
-        }
+        self.explain_list(&mut snapshot, selected, folder, &accounts, &folders)
+            .await;
         snapshot
     }
 
@@ -267,6 +246,17 @@ impl<P: Provider> App<P> {
         if mode != ViewMode::Threaded {
             return items;
         }
+        // A step that only grows the window, inside the load the cache already holds, asks
+        // for the conversations of the very same rows: the store was asked once, for all of
+        // them, and the cache kept the answer.
+        if let Some(members) = self.completed_members(&base) {
+            items.extend(
+                members
+                    .iter()
+                    .map(|member| account_message(in_view, account_rows, member)),
+            );
+            return items;
+        }
         // Complete each windowed conversation with the members that fall outside the window
         // (older replies, the owner's Sent copies filed elsewhere); in **one** indexed read for
         // all the shown threads, never one read per thread.
@@ -309,7 +299,7 @@ impl<P: Provider> App<P> {
             items.push(account_message(in_view, account_rows, &member));
             members.push(member);
         }
-        self.keep_thread_members(accounts, in_view, generation, window, members);
+        self.keep_thread_members(accounts, in_view, generation, window, members, Some(&base));
         items
     }
 

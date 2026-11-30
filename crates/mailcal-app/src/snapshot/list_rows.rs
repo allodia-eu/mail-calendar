@@ -107,6 +107,7 @@ impl<P: Provider> App<P> {
                 window: effective_window,
                 rows: Arc::clone(&rows),
                 members: Arc::new(Vec::new()),
+                completed: false,
             });
             // The store read landed, so the list is held in memory again and the live path may
             // splice into it once more.
@@ -135,6 +136,18 @@ impl<P: Provider> App<P> {
             .is_some()
     }
 
+    /// The conversation members the cached load already holds, when they were read for exactly
+    /// the rows `base` is: a [`ShowMore`](crate::Intent::ShowMore) step inside one load window
+    /// finds the same rows again and needs no second store read for their conversations.
+    pub(crate) fn completed_members(
+        &self,
+        base: &Arc<Vec<Arc<MailListRow>>>,
+    ) -> Option<Arc<Vec<Arc<MailListRow>>>> {
+        let cache = self.row_cache.lock().expect("row-cache mutex poisoned");
+        let cached = cache.as_ref()?;
+        (cached.completed && Arc::ptr_eq(&cached.rows, base)).then(|| Arc::clone(&cached.members))
+    }
+
     /// Keeps the conversation members a threaded rebuild completed, beside the cached rows.
     ///
     /// The live path re-projects a list from the cache alone and cannot read the store, so a
@@ -142,6 +155,12 @@ impl<P: Provider> App<P> {
     /// to stay one row instead of collapsing to its folder's message. The members are kept apart
     /// from the rows, which stay the view's own. Dropped when a sync invalidated the cache, or
     /// another view or a different depth replaced it, while the members were being read.
+    ///
+    /// `completed_for` is the very rows the members were read for, when that was the whole
+    /// cached load: the cache is then marked completed, and [`completed_members`] hands the
+    /// members back to the next read of it.
+    ///
+    /// [`completed_members`]: Self::completed_members
     pub(crate) fn keep_thread_members(
         &self,
         accounts: &[AccountId],
@@ -149,10 +168,8 @@ impl<P: Provider> App<P> {
         generation: u64,
         window: usize,
         members: Vec<Arc<MailListRow>>,
+        completed_for: Option<&Arc<Vec<Arc<MailListRow>>>>,
     ) {
-        if members.is_empty() {
-            return;
-        }
         let mailboxes = in_view.mailboxes();
         let mut cache = self.row_cache.lock().expect("row-cache mutex poisoned");
         let Some(cached) = cache.as_mut() else {
@@ -177,6 +194,9 @@ impl<P: Provider> App<P> {
             .into_iter()
             .filter(|row| !known.contains(&(row.account.as_str(), row.mail.key.as_str())))
             .collect();
+        if completed_for.is_some_and(|rows| Arc::ptr_eq(rows, &cached.rows)) {
+            cached.completed = true;
+        }
         if fresh.is_empty() {
             return;
         }

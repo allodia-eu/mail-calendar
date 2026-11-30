@@ -316,7 +316,14 @@ async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_
     let accounts = [account.clone()];
     let held = Arc::clone(&app.row_cache.lock().unwrap().as_ref().unwrap().rows[0]);
 
-    app.keep_thread_members(&accounts, &in_view, generation, MIN_LOAD_WINDOW, vec![held]);
+    app.keep_thread_members(
+        &accounts,
+        &in_view,
+        generation,
+        MIN_LOAD_WINDOW,
+        vec![held],
+        None,
+    );
     assert_eq!(
         cached_keys(&app).1,
         0,
@@ -333,6 +340,7 @@ async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_
         generation,
         MIN_LOAD_WINDOW * 2,
         vec![Arc::clone(&reply)],
+        None,
     );
     assert_eq!(
         cached_keys(&app).1,
@@ -347,6 +355,7 @@ async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_
         generation,
         MIN_LOAD_WINDOW / 2,
         vec![reply.clone()],
+        None,
     );
     assert_eq!(
         cached_keys(&app).1,
@@ -359,6 +368,7 @@ async fn thread_members_already_among_the_rows_or_read_at_another_depth_are_not_
         generation,
         MIN_LOAD_WINDOW,
         vec![reply],
+        None,
     );
     assert_eq!(
         cached_keys(&app).1,
@@ -400,4 +410,50 @@ async fn a_folder_key_no_mailbox_can_have_lists_nothing_and_claims_no_unreachabl
 
     assert_eq!(page.total, 0);
     assert!(!page.windowed);
+}
+
+// A `ShowMore` step inside one load window reads the store for the conversations of the rows
+// once: the next step reuses them from the cache.
+
+fn completed(app: &crate::App<crate::tests_fakes::FakeProvider>) -> bool {
+    app.row_cache.lock().unwrap().as_ref().unwrap().completed
+}
+
+#[tokio::test]
+async fn a_conversation_read_once_is_kept_complete_for_the_next_page() {
+    let app = conversation_app(&["r1"]).await;
+    assert!(
+        completed(&app),
+        "the threaded load completed its conversations"
+    );
+
+    app.dispatch(Intent::ShowMore).await;
+
+    assert!(completed(&app), "the step reused the same load");
+    assert_eq!(cached_keys(&app), (vec!["r1".to_owned()], 1));
+    assert!(
+        matches!(
+            app.mailbox_list().rows.as_slice(),
+            [SnapshotRow::Thread(row)] if row.message_count == 2
+        ),
+        "the Sent reply still completes the conversation: {:?}",
+        app.mailbox_list().rows,
+    );
+}
+
+#[tokio::test]
+async fn a_live_splice_makes_the_conversations_be_read_again() {
+    let app = conversation_app(&["r1"]).await;
+
+    app.apply_live_mail_delta(&acct(), &[threaded("r2", "a", "Other", "u")], &[], 0);
+    assert!(
+        !completed(&app),
+        "a spliced row's conversation was never completed"
+    );
+
+    app.dispatch(Intent::ShowMore).await;
+    assert!(
+        completed(&app),
+        "the step read them and marked the load complete again"
+    );
 }

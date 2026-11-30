@@ -20,6 +20,7 @@ mod behavior;
 mod calendar_pane;
 mod display;
 // Which accounts have their sidebar folder tree shut, and its accessors.
+mod deeper_folders;
 mod file;
 mod folder_pane;
 // The per-account "may we email the organiser ourselves?" choice, and its accessors.
@@ -303,6 +304,11 @@ pub struct Preferences {
     /// [`Preferences::calendar_group_expanded`].
     #[serde(default)]
     pub collapsed_calendar_groups: BTreeSet<String>,
+    /// The folders held further back than their account's sync depth, by account id then
+    /// folder key. Read and written through [`Preferences::folder_depth`] and
+    /// [`Preferences::set_folder_depth`].
+    #[serde(default)]
+    pub deeper_folders: BTreeMap<String, BTreeMap<String, SyncDepth>>,
 }
 
 /// The `serde` default for a flag that is on unless the user turns it off.
@@ -352,6 +358,7 @@ impl Default for Preferences {
             unified_collapsed: false,
             collapsed_folders: BTreeMap::new(),
             collapsed_calendar_groups: BTreeSet::new(),
+            deeper_folders: BTreeMap::new(),
             ai: Box::default(),
         }
     }

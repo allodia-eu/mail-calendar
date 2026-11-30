@@ -182,6 +182,8 @@ impl<P: Provider> App<P> {
         }
         cached.rows = Arc::new(rows);
         cached.members = Arc::new(members);
+        // A spliced row's conversation was not completed from the store.
+        cached.completed = false;
         true
     }
 

@@ -76,6 +76,7 @@ mod automatic_replies;
 mod background;
 mod background_sync;
 mod boot;
+mod boot_purge;
 mod composer;
 mod composer_file_list;
 mod composer_files;
@@ -261,7 +262,7 @@ pub use protocol::{
 pub use protocol_surface::{Observer, Surface};
 pub use records::{
     AccountRow, AccountSyncProgress, AttachmentRow, CalendarWriteStatus, EmptyReason, FlatRow,
-    MailPerson, MailboxListSnapshot, ReadingSnapshot, SearchHorizon, SnapshotRow,
+    MailPerson, MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow,
     SyncProgressSnapshot, ThreadMessage, ThreadRow, ThrottledAccount, TimeZoneSnapshot, ViewMode,
     settings::{
         AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, QuoteSettings,

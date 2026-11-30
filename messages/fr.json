@@ -66,6 +66,9 @@
 	"mailbox_empty_windowed": "Aucun message des {count} derniers mois.",
 	"mailbox_empty_windowed_body": "Les messages plus anciens sont toujours sur le serveur. Élargissez la profondeur de synchronisation pour les télécharger sur cet appareil.",
 	"mailbox_empty_change": "Modifier la profondeur de synchronisation",
+	"mailbox_more_footer": "Ce dossier contient d’autres messages sur le serveur.",
+	"mailbox_more_fetch": "Récupérer les messages plus anciens",
+	"mailbox_empty_windowed_folder_body": "Les messages plus anciens sont toujours sur le serveur. Récupérez-les pour ce dossier seulement, ou élargissez la profondeur de synchronisation pour tout le compte.",
 
 	"selection_count": "{count} sélectionnés",
 	"selection_selected_messages": "{count} messages sélectionnés",

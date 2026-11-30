@@ -66,6 +66,9 @@
 	"mailbox_empty_windowed": "Keine E-Mails aus den letzten {count} Monaten.",
 	"mailbox_empty_windowed_body": "Ältere E-Mails liegen weiterhin auf dem Server. Erweitern Sie die Synchronisationstiefe, um sie auf dieses Gerät zu laden.",
 	"mailbox_empty_change": "Synchronisationstiefe ändern",
+	"mailbox_more_footer": "Auf dem Server liegen weitere E-Mails in diesem Ordner.",
+	"mailbox_more_fetch": "Ältere E-Mails abrufen",
+	"mailbox_empty_windowed_folder_body": "Ältere E-Mails liegen weiterhin auf dem Server. Rufen Sie sie nur für diesen Ordner ab oder erweitern Sie die Synchronisationstiefe für das ganze Konto.",
 
 	"selection_count": "{count} ausgewählt",
 	"selection_selected_messages": "{count} Nachrichten ausgewählt",

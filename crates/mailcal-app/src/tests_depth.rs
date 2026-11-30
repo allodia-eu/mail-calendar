@@ -5,12 +5,13 @@ use engine_core::{
     ids::{MailboxId, MessageId},
     mail::{Mailbox, MailboxRole, Message},
     membership::Memberships,
-    sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate, SyncWindow},
-    time::{CalendarDate, UtcDateTime},
+    sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate},
+    time::UtcDateTime,
 };
 use engine_provider::{
     Capabilities, ConnectionInfo, EmailChunk, EmailStream, Provider, ProviderResult, ScopeSync,
 };
+use futures::StreamExt as _;
 use mailcal_account::SyncDepth;
 use mailcal_viewmodel::EmptyReason;
 
@@ -22,11 +23,25 @@ impl AppObserver for SilentObserver {
     fn surface_changed(&self, _surface: Surface) {}
 }
 
+#[derive(Clone)]
 struct WindowProvider {
     messages: Vec<Message>,
     caps: Capabilities,
     /// Whether the mail download fails, as on a server that cannot be reached.
     fails: bool,
+    /// The unread count the server reports for the Inbox, when it reports one.
+    server_unread: Option<u32>,
+    server_total: Option<u32>,
+    /// A sync of the mail that waits here when armed, to hold the account's mail scope.
+    hold: std::sync::Arc<Hold>,
+}
+
+/// Holds the next mail sync of a [`WindowProvider`] until released.
+#[derive(Default)]
+struct Hold {
+    armed: std::sync::atomic::AtomicBool,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
 }
 
 impl WindowProvider {
@@ -35,6 +50,23 @@ impl WindowProvider {
             messages,
             caps: Capabilities::none().with_mail(),
             fails: false,
+            server_unread: None,
+            server_total: None,
+            hold: std::sync::Arc::default(),
+        }
+    }
+
+    fn reporting_unread(self, unread: u32) -> Self {
+        Self {
+            server_unread: Some(unread),
+            ..self
+        }
+    }
+
+    fn reporting_total(self, total: u32) -> Self {
+        Self {
+            server_total: Some(total),
+            ..self
         }
     }
 
@@ -79,6 +111,8 @@ impl Provider for WindowProvider {
         }
         let mut inbox = Mailbox::new(MailboxId::try_from("inbox").unwrap(), "Inbox");
         inbox.role = Some(MailboxRole::Inbox);
+        inbox.unread_count = self.server_unread;
+        inbox.total_count = self.server_total;
         let present = [inbox.id.key().clone()].into();
         Ok(ScopeSync::new(
             SyncUpdate::snapshot(vec![inbox], present),
@@ -93,6 +127,27 @@ impl Provider for WindowProvider {
         window: MailboxWindows,
         _fetch_batch: usize,
         _chunk_size: usize,
+    ) -> EmailStream<'a> {
+        let hold = std::sync::Arc::clone(&self.hold);
+        let inner = self.stream_email_now(cursor, &window);
+        Box::pin(
+            futures::stream::once(async move {
+                if hold.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    hold.started.notify_one();
+                    hold.release.notified().await;
+                }
+                inner
+            })
+            .flatten(),
+        )
+    }
+}
+
+impl WindowProvider {
+    fn stream_email_now<'a>(
+        &'a self,
+        cursor: Option<&'a SyncState>,
+        window: &MailboxWindows,
     ) -> EmailStream<'a> {
         if self.fails {
             return Box::pin(futures::stream::iter(vec![Err(
@@ -110,7 +165,7 @@ impl Provider for WindowProvider {
         let messages: Vec<Message> = self
             .messages
             .iter()
-            .filter(|message| in_window(message, window.account()))
+            .filter(|message| window.admits(message.mailboxes.iter(), message.received_at))
             .cloned()
             .collect();
         let present = messages.iter().map(|m| m.id.key().clone()).collect();
@@ -295,6 +350,13 @@ async fn open_only_folder(app: &App<WindowProvider>, account: &str) {
 }
 
 fn test_app(accounts: Vec<Account<WindowProvider>>) -> App<WindowProvider> {
+    test_app_connecting(accounts, None)
+}
+
+fn test_app_connecting(
+    accounts: Vec<Account<WindowProvider>>,
+    connector: Option<Box<dyn super::MailboxConnector<WindowProvider>>>,
+) -> App<WindowProvider> {
     App::new(
         Engine::open_in_memory().unwrap(),
         accounts,
@@ -302,7 +364,7 @@ fn test_app(accounts: Vec<Account<WindowProvider>>) -> App<WindowProvider> {
             device_zone: TimeZoneId::utc(),
             prefs_path: None,
         },
-        None,
+        connector,
         std::sync::Arc::new(SilentObserver),
         Telemetry::off(),
     )
@@ -341,16 +403,6 @@ fn dated_message(key: &str, subject: &str, months_ago: u16) -> Message {
     message.received_at =
         Some(UtcDateTime::new(date.year(), u8::from(date.month()), date.day(), 12, 0, 0).unwrap());
     message
-}
-
-fn in_window(message: &Message, window: SyncWindow) -> bool {
-    let Some(floor) = window.floor() else {
-        return true;
-    };
-    message.received_at.is_none_or(|received| {
-        CalendarDate::new(received.year(), received.month(), received.day())
-            .is_ok_and(|date| date >= floor)
-    })
 }
 
 async fn stored_keys(app: &App<WindowProvider>, account: &str) -> Vec<String> {
@@ -414,3 +466,8 @@ async fn a_list_explains_nothing_after_a_new_accounts_first_download_failed() {
 
     assert_eq!(app.mailbox_list().empty_reason, None);
 }
+
+#[path = "tests_folder_depth.rs"]
+mod folder_depth;
+#[path = "tests_folder_depth_fetch.rs"]
+mod folder_depth_fetch;
