@@ -312,8 +312,9 @@ public sealed partial class SettingsView
         return null;
     }
 
-    /// <summary>A list open under <paramref name="root"/> (a picker's drop-down or a menu button's
-    /// menu, which a redraw would close under the pointer), as what tells when it closes.</summary>
+    /// <summary>A list open under <paramref name="root"/> (a picker's drop-down, a day picker's
+    /// calendar or a menu button's menu, which a redraw would close under the pointer), as what
+    /// tells when it closes.</summary>
     private static Action<Action>? OpenList(DependencyObject root)
     {
         var pending = new Stack<DependencyObject>([root]);
@@ -330,6 +331,16 @@ public sealed partial class SettingsView
                             closed();
                         }
                         box.DropDownClosed += Once;
+                    };
+                case CalendarDatePicker { IsCalendarOpen: true } picker:
+                    return closed =>
+                    {
+                        void Once(object? sender, object e)
+                        {
+                            picker.Closed -= Once;
+                            closed();
+                        }
+                        picker.Closed += Once;
                     };
                 case DropDownButton { Flyout: { IsOpen: true } menu }:
                     return closed =>

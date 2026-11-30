@@ -187,20 +187,25 @@ internal sealed class RulesFocusReturn
     }
 }
 
-/// <summary>Which outcomes have been said, by their serial: a client says each once, and the one
-/// standing when the page first draws was said before.</summary>
+/// <summary>Which outcomes of a Settings page have been said, by their serial: a client says each
+/// once, and the one standing when the page first draws was said before.</summary>
 internal sealed class RulesOutcomeSerials(ulong? standing)
 {
     private ulong _said = standing ?? 0;
 
     /// <summary>Whether <paramref name="outcome"/> is new, and so is to be said; it counts as said.</summary>
-    internal bool Fresh(RulesOutcome? outcome)
+    internal bool Fresh(RulesOutcome? outcome) => Fresh(outcome?.Serial);
+
+    /// <summary>The same for Settings → Automatic replies' outcome.</summary>
+    internal bool FreshReply(AutomaticRepliesOutcome? outcome) => Fresh(outcome?.Serial);
+
+    private bool Fresh(ulong? serial)
     {
-        if (outcome is null || outcome.Serial <= _said)
+        if (serial is not { } said || said <= _said)
         {
             return false;
         }
-        _said = outcome.Serial;
+        _said = said;
         return true;
     }
 }

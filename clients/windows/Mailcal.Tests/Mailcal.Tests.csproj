@@ -390,6 +390,12 @@
     <Compile Include="..\Mailcal\Services\RulesCatalog.cs" Link="Services\RulesCatalog.cs" />
     <Compile Include="..\Mailcal\Services\RulesWords.cs" Link="Services\RulesWords.cs" />
     <Compile Include="..\Mailcal\Services\RulesPageRules.cs" Link="Services\RulesPageRules.cs" />
+    <!-- Settings → Automatic replies in words, and what the page decides about drawing the
+         core's record: whether work runs, which part moved, a day and a time as the core's text,
+         the editor's load script and the order its reads send in. WinUI-free and L10n-free; the
+         words arrive as an AutomaticRepliesCatalog. -->
+    <Compile Include="..\Mailcal\Services\AutomaticRepliesWords.cs" Link="Services\AutomaticRepliesWords.cs" />
+    <Compile Include="..\Mailcal\Services\AutomaticRepliesPageRules.cs" Link="Services\AutomaticRepliesPageRules.cs" />
     <!-- The debug-only harness send gate: which recipients count as outside test.local. Pure BCL. -->
     <Compile Include="..\Mailcal\Services\HarnessRecipientGate.cs" Link="Services\HarnessRecipientGate.cs" />
     <!-- How the subscription section words what the core decided: who is charging, what a write

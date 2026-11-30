@@ -229,6 +229,12 @@ const SITES: &[Site] = &[
         needle: "{ Model = _model }",
         what: "the signature editor's page",
     },
+    Site {
+        client: "windows",
+        file: "clients/windows/Mailcal/Settings/AutomaticReplyEditor.cs",
+        needle: "{ Model = model, PageReady = ReadyAsync }",
+        what: "the automatic reply editor's page",
+    },
 ];
 
 /// Runs the check. `Ok(true)` means every host names the app's scheme.

@@ -113,6 +113,15 @@ public sealed class ServerChangeHarnessApp : HarnessApp
         new Dictionary<string, string> { ["MAILCAL_FAKE_SERVER_CHANGE"] = Moved };
 }
 
+/// <summary>The harness app whose automatic reply editor is read for what was typed only once a
+/// minute (MAILCAL_REPLY_EDITOR_SAMPLE_MS, debug builds only): for a case that proves what was typed
+/// is sent when the page is left or Settings closed, which the regular reads would otherwise carry.</summary>
+public sealed class SlowReplyEditorHarnessApp : HarnessApp
+{
+    protected override IReadOnlyDictionary<string, string> Env { get; } =
+        new Dictionary<string, string> { ["MAILCAL_REPLY_EDITOR_SAMPLE_MS"] = "60000" };
+}
+
 [CollectionDefinition(Name)]
 public sealed class HarnessCollection : ICollectionFixture<HarnessApp>
 {
@@ -153,6 +162,12 @@ public sealed class DebugLogHarnessCollection : ICollectionFixture<DebugLogHarne
 public sealed class DarkHarnessCollection : ICollectionFixture<DarkHarnessApp>
 {
     public const string Name = "harness, dark";
+}
+
+[CollectionDefinition(Name)]
+public sealed class SlowReplyEditorHarnessCollection : ICollectionFixture<SlowReplyEditorHarnessApp>
+{
+    public const string Name = "harness, reply editor read slowly";
 }
 
 /// <summary>

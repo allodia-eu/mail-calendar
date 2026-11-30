@@ -27,6 +27,7 @@ internal sealed partial class App
             ["MAILCAL_FLOW_PREVIEW"] = null,
             ["MAILCAL_OFFER_AI"] = null,
             ["MAILCAL_FAKE_KEYSTORE"] = null,
+            ["MAILCAL_REPLY_EDITOR_SAMPLE_MS"] = null,
             ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = null,
             ["MAILCAL_DEV_ACCOUNT"] = dataset switch
             {

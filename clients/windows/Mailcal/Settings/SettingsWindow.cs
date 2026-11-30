@@ -38,6 +38,9 @@ internal sealed class SettingsWindow : Window
     private RectInt32 _restoredBounds;
     private bool _maximized;
 
+    // What was typed in Settings → Automatic replies' message has reached the form, so a close goes on.
+    private bool _typingSent;
+
     internal SettingsWindow(
         MailboxModel model, MainWindow owner, string category, string? account, (string Title, string Message)? notice)
     {
@@ -58,6 +61,7 @@ internal sealed class SettingsWindow : Window
         LimitSize();
         RestorePlacement();
         AppWindow.Changed += OnAppWindowChanged;
+        AppWindow.Closing += OnClosing;
         // Coming back to either window is what tells the subscription card to look again. The
         // subscription is changed in places this app is not: a checkout finishes in a browser, and
         // a purchase, a cancellation or a failed renewal can happen on another device entirely, so
@@ -196,12 +200,29 @@ internal sealed class SettingsWindow : Window
         }
     }
 
+    // Closed by the person while Settings → Automatic replies holds the message's editor: the close
+    // waits for what was typed to reach the form, which a WebView2 whose window is gone can no
+    // longer be asked.
+    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_typingSent || !_view.HoldsReplyEditor)
+        {
+            return;
+        }
+        args.Cancel = true;
+        // Bounded: an editor whose page stopped answering must not keep the window open.
+        await Task.WhenAny(_view.FlushReplyEditorAsync(), Task.Delay(TimeSpan.FromSeconds(3)));
+        _typingSent = true;
+        Close();
+    }
+
     // The view ends its subscriptions to the model, the placement is stored, and every handler
     // this window put on something longer-lived than itself comes off, since one left behind keeps
     // the closed window alive (docs/client-traps.md).
     private void OnClosed()
     {
         AppWindow.Changed -= OnAppWindowChanged;
+        AppWindow.Closing -= OnClosing;
         Activated -= OnActivated;
         _owner.Activated -= OnActivated;
         if (!ShowcaseMode.IsOn)

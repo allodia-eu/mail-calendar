@@ -38,6 +38,9 @@ public sealed partial class SettingsView
         // Present whatever the accounts: one that offers no rules says so on the page
         // (docs/mail-rules.md rule 1).
         (RulesTag, L10n.SettingsCategoryRules()),
+        // Present whatever the accounts: one that offers no automatic reply says so on the page
+        // (docs/automatic-replies.md rule 1).
+        (AutomaticRepliesTag, L10n.SettingsCategoryAutomaticReplies()),
         ("notifications", L10n.SettingsCategoryNotifications()),
         ("privacy", L10n.SettingsCategoryPrivacy()),
         ("accounts", L10n.SettingsCategoryAccounts()),
@@ -65,6 +68,7 @@ public sealed partial class SettingsView
             "notifications" => RefreshNotifications,
             // A browser sign-in started from the page's Sign in again: its waiting line and Cancel.
             RulesTag => FollowRules,
+            AutomaticRepliesTag => FollowAutomaticReplies,
             _ => null,
         };
         follow?.Invoke();
@@ -82,6 +86,7 @@ public sealed partial class SettingsView
         "signatures" => "",
         WritingStyleTag => "",
         RulesTag => "",
+        AutomaticRepliesTag => "",
         "notifications" => "",
         "privacy" => "",
         "accounts" => "",

@@ -23,14 +23,14 @@ public sealed class SettingsNotificationsTests(ShowcaseApp showcase)
         ?? throw new InvalidOperationException("the Notifications category draws no new-mail switch (docs/settings.md, Notifications)");
 
     [OfflineFact]
-    public void SettingsOffersNotificationsBetweenRulesAndPrivacy() => Case(nameof(SettingsOffersNotificationsBetweenRulesAndPrivacy), (_, settings) =>
+    public void SettingsOffersNotificationsBetweenAutomaticRepliesAndPrivacy() => Case(nameof(SettingsOffersNotificationsBetweenAutomaticRepliesAndPrivacy), (_, settings) =>
     {
         // The taxonomy's own neighbours rather than an index, which moves whenever a category is
         // added above it.
         var categories = settings.Categories();
         var at = categories.IndexOf("notifications");
-        Assert.True(at > 0 && at < categories.Count - 1 && categories[at - 1] == "rules" && categories[at + 1] == "privacy",
-            $"Notifications sits between Rules and Privacy on every platform (docs/settings.md); the order is {string.Join(" | ", categories)}");
+        Assert.True(at > 0 && at < categories.Count - 1 && categories[at - 1] == "automatic-replies" && categories[at + 1] == "privacy",
+            $"Notifications sits between Automatic replies and Privacy on every platform (docs/settings.md); the order is {string.Join(" | ", categories)}");
     });
 
     [OfflineFact]

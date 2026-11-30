@@ -259,6 +259,7 @@ public sealed partial class MailboxModel
             RaiseAiEndpointChanged();
             RaiseWritingStyleChanged();
             RaiseRulesChanged();
+            RaiseAutomaticRepliesChanged();
         }
 
         // The derived mail count/name labels may have changed with the collections.
