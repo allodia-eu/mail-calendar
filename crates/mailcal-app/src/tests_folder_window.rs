@@ -8,9 +8,9 @@ use engine_api::{AccountId, MailListRow};
 use engine_core::{mail::Message, time::UtcDateTime};
 use mailcal_viewmodel::{SnapshotRow, ViewMode};
 
-use super::{Intent, MIN_LOAD_WINDOW};
-use crate::tests_fakes::{
-    FakeProvider, account, app, flat_subjects, message, open_folder, threaded,
+use crate::{
+    Intent, MIN_LOAD_WINDOW,
+    tests_fakes::{FakeProvider, account, app, flat_subjects, message, open_folder, threaded},
 };
 
 /// A message in `mailbox` delivered `hours_after_start` hours into `month` of 2026.

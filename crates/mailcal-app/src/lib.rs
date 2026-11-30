@@ -455,8 +455,6 @@ mod tests_folder_coverage;
 #[cfg(test)]
 mod tests_folder_tree;
 #[cfg(test)]
-mod tests_folder_window;
-#[cfg(test)]
 mod tests_invitation_delivery;
 #[cfg(test)]
 mod tests_invitation_fixtures;
