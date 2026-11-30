@@ -96,6 +96,7 @@
 	"action_reset_database": "Repor a base de dados",
 	"action_cancel": "Cancelar",
 	"action_send": "Enviar",
+	"action_send_with_shortcut": "Enviar ({shortcut})",
 	"action_create": "Criar",
 	"action_connect": "Ligar",
 	"action_done": "Concluído",

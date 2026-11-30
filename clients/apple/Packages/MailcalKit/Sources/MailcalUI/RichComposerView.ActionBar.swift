@@ -40,7 +40,9 @@ extension RichComposeView {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .disabled(sendDisabled)
+            .keyboardShortcut(.return, modifiers: .command)
+            .help(ComposerSendShortcut.help)
+            .disabled(!ComposerSendShortcut.sends(sendDisabled: sendDisabled))
             discardButton
             Divider().frame(height: 16)
             // Running while files the person chose are still being read (`docs/waiting.md`).

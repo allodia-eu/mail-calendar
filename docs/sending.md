@@ -300,6 +300,9 @@ someone their own file back is noise that repeats on every turn of a long thread
    copy in Drafts goes when the message is accepted and stays when the send fails
    ([`drafts.md`](drafts.md)). A submit that leaves it out sends correctly and files a
    duplicate the user finds weeks later.
+7. **The composer sends on the platform's send shortcut from any field, including the body, and
+   does nothing while Send is disabled; the Send button names the shortcut.** Whether the
+   shortcut sends is the same answer as whether Send is enabled, so the key and the button agree.
 
 ## Per-platform
 
@@ -344,6 +347,18 @@ opens there and nothing of the user's is displaced.
 | Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ left to the cache |
 | Windows | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 | Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ |
+
+| Platform | Send shortcut | Caught by | Send button names it |
+|---|---|---|---|
+| macOS | ⌘↩ | the Send button's `keyboardShortcut`, which the window answers whatever has focus | ✅ help text "Send (⌘↩)" |
+| iPadOS / iOS | ⬜ | ⬜ not caught, see below | ⬜ |
+| Android | ⬜ | ⬜ | ⬜ |
+| Windows | ⬜ | ⬜ | ⬜ |
+| Linux | ⬜ | ⬜ | ⬜ |
+
+On iPadOS and iOS a hardware keyboard's ⌘↩ is not caught: the header fields are hosted inside
+the editor's web view, outside the sheet's own controller, and a `UIKeyCommand` for ⌘↩ never fires
+under XCUITest, so whether it would on a real keyboard is unverified.
 
 ## Known gaps
 

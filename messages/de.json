@@ -96,6 +96,7 @@
 	"action_reset_database": "Datenbank zurücksetzen",
 	"action_cancel": "Abbrechen",
 	"action_send": "Senden",
+	"action_send_with_shortcut": "Senden ({shortcut})",
 	"action_create": "Erstellen",
 	"action_connect": "Verbinden",
 	"action_done": "Fertig",

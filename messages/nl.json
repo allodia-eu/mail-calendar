@@ -96,6 +96,7 @@
 	"action_reset_database": "Database resetten",
 	"action_cancel": "Annuleren",
 	"action_send": "Verzenden",
+	"action_send_with_shortcut": "Verzenden ({shortcut})",
 	"action_create": "Aanmaken",
 	"action_connect": "Verbinden",
 	"action_done": "Klaar",

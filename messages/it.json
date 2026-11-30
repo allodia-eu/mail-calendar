@@ -96,6 +96,7 @@
 	"action_reset_database": "Ripristina il database",
 	"action_cancel": "Annulla",
 	"action_send": "Invia",
+	"action_send_with_shortcut": "Invia ({shortcut})",
 	"action_create": "Crea",
 	"action_connect": "Connetti",
 	"action_done": "Fine",
