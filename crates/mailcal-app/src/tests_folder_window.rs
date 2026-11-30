@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// A message in `mailbox` delivered `hours_after_start` hours into `month` of 2026.
-fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Message {
+pub(super) fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Message {
     let mut message = message(id, mailbox, &format!("Subject {id}"));
     let day = u8::try_from(1 + hours_after_start / 24).expect("a day of the month");
     let hour = u8::try_from(hours_after_start % 24).expect("an hour");
@@ -24,7 +24,7 @@ fn dated(id: &str, mailbox: &str, month: u8, hours_after_start: usize) -> Messag
 }
 
 /// More messages than one load window, all newer than anything in a quiet folder.
-fn busy_mail(mailbox: &str) -> Vec<Message> {
+pub(super) fn busy_mail(mailbox: &str) -> Vec<Message> {
     (0..MIN_LOAD_WINDOW + 100)
         .map(|index| dated(&format!("busy{index}"), mailbox, 6, index))
         .collect()
@@ -456,35 +456,4 @@ async fn a_live_splice_makes_the_conversations_be_read_again() {
         completed(&app),
         "the step read them and marked the load complete again"
     );
-}
-
-#[tokio::test]
-async fn a_folder_larger_than_the_load_window_reports_its_true_count_from_the_first_snapshot() {
-    let surfaces = Arc::new(Mutex::new(Vec::new()));
-    let app = app(
-        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
-        &surfaces,
-    );
-    app.dispatch(Intent::RefreshMail).await;
-    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
-    app.dispatch(open_folder("acct-1", "a")).await;
-
-    let first = app.mailbox_list();
-    assert_eq!(first.total, MIN_LOAD_WINDOW + 100);
-    app.dispatch(Intent::ShowMore).await;
-    assert_eq!(app.mailbox_list().total, MIN_LOAD_WINDOW + 100);
-}
-
-#[tokio::test]
-async fn the_unified_inbox_reports_the_inboxes_true_count_from_the_first_snapshot() {
-    let surfaces = Arc::new(Mutex::new(Vec::new()));
-    let app = app(
-        vec![account("acct-1", FakeProvider::with(busy_mail("a")))],
-        &surfaces,
-    );
-    app.dispatch(Intent::RefreshMail).await;
-    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
-    app.dispatch(Intent::SelectAccount(None)).await;
-
-    assert_eq!(app.mailbox_list().total, MIN_LOAD_WINDOW + 100);
 }

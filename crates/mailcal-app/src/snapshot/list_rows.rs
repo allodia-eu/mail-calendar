@@ -108,6 +108,7 @@ impl<P: Provider> App<P> {
                 rows: Arc::clone(&rows),
                 members: Arc::new(Vec::new()),
                 completed: false,
+                full_total: None,
             });
             // The store read landed, so the list is held in memory again and the live path may
             // splice into it once more.

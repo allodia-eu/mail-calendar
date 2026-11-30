@@ -229,6 +229,17 @@ impl<P: Provider> App<P> {
         // part of the rebuild: it is derived from `account_folders`, which was just passed in
         // empty, so leaving it computed would blank the All Inboxes badge on every optimistic
         // update and restore it a beat later when the authoritative rebuild lands.
+        // The cached rows are one window, so after a splice a full window cannot show how large
+        // the folder is: the count the last rebuild took stands until the next one recounts.
+        if mode == mailcal_viewmodel::ViewMode::Flat {
+            let counted = self
+                .row_cache
+                .lock()
+                .expect("row-cache mutex poisoned")
+                .as_ref()
+                .and_then(|cached| cached.full_total);
+            snapshot.total = snapshot.total.max(counted.unwrap_or(0));
+        }
         snapshot.folders.clone_from(&current.folders);
         snapshot
             .account_folders

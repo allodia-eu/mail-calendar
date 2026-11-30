@@ -182,7 +182,7 @@ impl<P: Provider> App<P> {
             limit,
         );
         snapshot.total = self
-            .uncapped_total(snapshot.total, selected, folder, &accounts, mode, window)
+            .uncapped_total(snapshot.total, selected, folder, &accounts, mode, &in_view)
             .await;
         // Set after the build rather than threaded through it: the Outbox belongs to the
         // pane, not to the list `view::build` shapes, and that call already carries eight
@@ -210,9 +210,19 @@ impl<P: Provider> App<P> {
         folder: Option<&str>,
         accounts: &[AccountId],
         mode: ViewMode,
-        window: usize,
+        in_view: &InView,
     ) -> usize {
-        if mode != ViewMode::Flat || built < window {
+        // Fullness is the store read's own: the cached load filled its window. Not the rows the
+        // list shows, which optimistic hides thin out.
+        let full = self
+            .row_cache
+            .lock()
+            .expect("row-cache mutex poisoned")
+            .as_ref()
+            .filter(|cached| cached.reads(in_view.mailboxes().as_deref()))
+            .is_some_and(|cached| cached.window != usize::MAX);
+        if mode != ViewMode::Flat || !full {
+            self.remember_full_total(in_view, None);
             return built;
         }
         let mut mailboxes = Vec::new();
@@ -238,7 +248,22 @@ impl<P: Provider> App<P> {
             };
             counted = counted.saturating_add(counts.total);
         }
-        built.max(counted)
+        let counted = built.max(counted);
+        self.remember_full_total(in_view, Some(counted));
+        counted
+    }
+
+    /// Keeps `total` with the cached load it was counted for, for the live path to report.
+    fn remember_full_total(&self, in_view: &InView, total: Option<usize>) {
+        if let Some(cached) = self
+            .row_cache
+            .lock()
+            .expect("row-cache mutex poisoned")
+            .as_mut()
+            .filter(|cached| cached.reads(in_view.mailboxes().as_deref()))
+        {
+            cached.full_total = total;
+        }
     }
 
     /// The Outbox view: the pane, and the queued sends. No mail is read.
