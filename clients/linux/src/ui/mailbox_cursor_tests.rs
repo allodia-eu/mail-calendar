@@ -27,6 +27,7 @@ pub(super) fn run() {
     a_page_key_moves_the_selection_by_a_viewport();
     enter_on_a_focused_row_selects_it_as_a_click_does();
     a_selection_gtk_moves_by_itself_is_drawn_back();
+    super::thread_tests::close_presented();
 }
 
 fn entries(

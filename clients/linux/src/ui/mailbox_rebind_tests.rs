@@ -80,7 +80,7 @@ fn a_rebound_row_keeps_its_widgets_and_shows_the_new_entry() {
         shown.contains("sent"),
         "the row shows the new entry: {shown}"
     );
-    std::mem::forget(window);
+    window.destroy();
 }
 
 /// Prints how long the list takes to show another folder's rows, for a before and after.
@@ -120,5 +120,5 @@ fn folder_switch_cost() {
         millis[millis.len() - 1]
     );
     let _: Option<Rc<Row>> = None;
-    std::mem::forget(window);
+    window.destroy();
 }
