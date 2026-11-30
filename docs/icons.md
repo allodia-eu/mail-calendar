@@ -249,6 +249,7 @@ The order and names are [`settings.md`](settings.md). Windows draws none (Known 
 | Signatures | `signature` | `ic_signature` | — | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | — | `format-text-rich-symbolic` |
 | Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | — | `mailcal-filter-symbolic` (`filter`) |
+| Automatic replies | `arrowshape.turn.up.left` | — | — | — |
 | Notifications | `bell` | `ic_notifications` | — | `mailcal-bell-symbolic` (`bell`) |
 | Privacy | `hand.raised` | `ic_lock` | — | `channel-secure-symbolic` |
 | Accounts | `tray.2` | `ic_inbox` | — | `mailcal-inbox-symbolic` |

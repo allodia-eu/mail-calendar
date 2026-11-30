@@ -10,9 +10,11 @@ final class MailRulesShowcaseTests: XCTestCase {
     func testRulesSitsBeforeNotifications() throws {
         let app = try ShowcaseApp.launch(["MAILCAL_SHOWCASE_SCREEN": "settings"])
         try app.wait(.text("Settings").role("AXHeading"), "Settings did not open")
-        let rules = try SettingsCategories.reveal(rowFilter("Rules"), in: app)
-        let notifications = try SettingsCategories.reveal(rowFilter("Notifications"), in: app)
-        let signatures = try SettingsCategories.reveal(rowFilter("Signatures"), in: app)
+        // Revealed first, then all three read at once: a swipe between two reads moves the rows.
+        try SettingsCategories.reveal(rowFilter("Notifications"), in: app)
+        let rules = try app.wait(rowFilter("Rules"))
+        let notifications = try app.wait(rowFilter("Notifications"))
+        let signatures = try app.wait(rowFilter("Signatures"))
         let top = { (element: Element) in element.frame?.minY ?? 0 }
         XCTAssertLessThan(top(signatures), top(rules), "Rules is above Signatures")
         XCTAssertLessThan(top(rules), top(notifications), "Rules is below Notifications")
