@@ -148,7 +148,61 @@ info "hardware keyboard off after $((SECONDS - t0))s"
 # The harness's certificate, for the one class that drives the harness rather than the
 # showcase (UITests/AccountPageTests.swift). xcodebuild hands a `TEST_RUNNER_` variable to the
 # runner without its prefix, and the runner passes it on to the app it launches.
-export TEST_RUNNER_MAILCAL_EXTRA_CA="$HARNESS_CA"
+# Named only when the file is there: a missing one would let detection fail quietly and fall back
+# to the manual form, where the harness classes skip, saying why, without it.
+if [[ -f "$HARNESS_CA" ]]; then
+  export TEST_RUNNER_MAILCAL_EXTRA_CA="$HARNESS_CA"
+fi
 
 info "running $TARGET $([[ "${#ONLY[@]}" -gt 0 ]] && printf '%s ' "${ONLY[@]}" || printf '(every test)')"
-exec xcodebuild test-without-building "${ARGS[@]}" "${TEST_ARGS[@]}"
+# A simulator cannot run docker, so the one test that needs the harness's HTTPS front stopped
+# (UITests/ImapSignInHarnessTests.swift) leaves a request file here and waits for it to be answered.
+# A request left by a run that died is cleared first. `stopped-front` is written before every stop
+# and removed after every start, so a front some run stopped (this one, or one that was killed
+# outright) is started again, here and on the way out, and a front stopped by hand is left alone.
+# Under `--parallel` nothing answers, so that test skips: stopping the front would pull it from
+# under the harness classes running beside it.
+FRONT_DIR="${SIMULATOR_HOST_HOME:-$HOME}/Library/Caches/mailcal-agent"
+STOPPED="$FRONT_DIR/stopped-front"
+mkdir -p "$FRONT_DIR"
+rm -f "$FRONT_DIR"/front-*
+front() {
+  docker compose -p mailcal-core-harness "$1" stalwart-oauth-front >/dev/null 2>&1 || return 0
+  [[ "$1" == start ]] || return 0
+  # Answered once it is healthy, not once docker has started it: nginx comes up after.
+  for _ in {1..60}; do
+    [[ "$(docker compose -p mailcal-core-harness ps stalwart-oauth-front --format '{{.Health}}' 2>/dev/null)" == healthy ]] &&
+      return 0
+    sleep 0.5
+  done
+}
+restore_front() {
+  if [[ -e "$STOPPED" ]]; then
+    front start
+    rm -f "$STOPPED"
+  fi
+}
+restore_front
+if [[ "$WORKERS" -eq 1 ]]; then
+  export TEST_RUNNER_MAILCAL_FRONT_SWITCH=1
+  (
+    # Bash runs this trap only once the docker call in flight has returned, so a stop that has
+    # begun finishes before the start on the way out, never after it.
+    trap 'exit 0' TERM
+    while true; do
+      for verb in stop start; do
+        if [[ -e "$FRONT_DIR/front-$verb" ]]; then
+          rm -f "$FRONT_DIR/front-$verb"
+          [[ "$verb" == stop ]] && : >"$STOPPED"
+          front "$verb"
+          [[ "$verb" == start ]] && rm -f "$STOPPED"
+          : >"$FRONT_DIR/front-$verb.done"
+        fi
+      done
+      sleep 0.5
+    done
+  ) &
+  WATCHER=$!
+  trap 'kill "$WATCHER" 2>/dev/null || true; wait "$WATCHER" 2>/dev/null || true; restore_front' EXIT
+fi
+xcodebuild test-without-building "${ARGS[@]}" "${TEST_ARGS[@]}"

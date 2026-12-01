@@ -10,6 +10,11 @@ import Foundation
 import MailcalBindings
 
 extension MailboxModel {
+    private static let stagingOfThisProcess = ComposerStaging.standard()
+
+    /// Where every composer's staged files go, and what deletes them.
+    var composerStaging: ComposerStaging { Self.stagingOfThisProcess }
+
     /// Opens a composer on `origin` and answers with what it holds, or `nil` when it could not
     /// open, which the caller says (`composeOpenFailedMessage(for:)`) rather than showing an empty
     /// composer: for a draft, that composer's first save would replace the stored copy.
@@ -30,7 +35,8 @@ extension MailboxModel {
     ) async -> ComposeContext? {
         guard let app else { return nil }
         let composition = existing ?? UUID().uuidString
-        let directory = composerStagingDirectory().path
+        let staging = composerStaging.newDirectory(for: composition)
+        let directory = staging.path
         let opening: ComposeOpening? = await Task.detached(priority: .userInitiated) {
             do {
                 return try app.openComposer(
@@ -44,6 +50,7 @@ extension MailboxModel {
                 return nil
             }
         }.value
+        composerStaging.settle(staging, opened: opening != nil)
         guard let opening else { return nil }
         // A share's files join what the core staged. Added after opening, so they count as
         // written: the user would have to share them again (`docs/composer-layout.md`, rule 8).
@@ -80,16 +87,6 @@ extension MailboxModel {
             ),
             quoteAttribution: ComposeOpeningSeed.attributionCompletion(opening, words: words)
         )
-    }
-
-    /// A directory of this composer's own under the app's temporary storage, so two composers
-    /// never share a staged file. A queued send moved back into Drafts for editing stages its
-    /// files here too. The OS reclaims what is left behind, as it does for an attachment opened
-    /// from the reading view.
-    func composerStagingDirectory() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("composer-staging", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 }
 

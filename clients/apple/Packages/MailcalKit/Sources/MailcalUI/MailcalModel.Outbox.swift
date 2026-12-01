@@ -91,11 +91,8 @@ extension MailboxModel {
     /// Carries out `action` on `row`. The core decides; this only asks. An action that
     /// `needsConfirmation` reaches here only once the user has confirmed it.
     func performOutboxAction(_ action: OutboxRowAction, on row: QueuedRow) {
-        let intent = action.intent(
-            account: row.account,
-            op: row.op,
-            stagingDirectory: composerStagingDirectory().path
-        )
+        let staging = composerStaging.newDirectory(for: nil)
+        let intent = action.intent(account: row.account, op: row.op, stagingDirectory: staging.path)
         app?.dispatch(intent: .outbox(intent: intent))
     }
 }

@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Aanmelden mislukt: {error}",
 	"settings_allodia_timeout": "Aanmelden duurde te lang. Probeer het opnieuw.",
 	"settings_allodia_browser_failed": "Aanmelden kon niet worden geopend. Probeer het opnieuw.",
+	"settings_allodia_failed_generic": "Aanmelden is niet gelukt. Probeer het opnieuw.",
+	"settings_allodia_sign_out_failed": "Afmelden is niet gelukt. Probeer het opnieuw.",
 	"settings_category_allodia_summary": "Aanmelden bij Allodia en je account beheren",
 	"settings_allodia_create": "Account aanmaken",
 	"settings_allodia_manage": "Account beheren",

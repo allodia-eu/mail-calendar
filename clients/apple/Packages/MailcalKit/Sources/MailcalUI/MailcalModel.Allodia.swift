@@ -119,9 +119,12 @@ enum AllodiaCardRules {
         case .signIn(.staleSignIn): L10n.signin_stale()
         case .signIn(.browserNotOpened): L10n.settings_allodia_browser_failed()
         case .signIn(.notFinished): L10n.settings_allodia_timeout()
+        // The detail of a failure the core does not classify is an English diagnostic, which the
+        // core has already logged.
+        case .signIn(.other): L10n.settings_allodia_failed_generic()
         case let .signIn(refusal):
             L10n.settings_allodia_failed(error: AccountSettingsLabels.refused(refusal))
-        case let .signOut(detail): L10n.settings_allodia_failed(error: detail)
+        case .signOut: L10n.settings_allodia_sign_out_failed()
         }
     }
 }

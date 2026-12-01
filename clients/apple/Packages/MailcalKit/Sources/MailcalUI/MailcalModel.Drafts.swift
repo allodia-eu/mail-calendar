@@ -76,6 +76,9 @@ extension MailboxModel {
     /// A composition that never saved reaches no server, so this is safe on a composer the user
     /// opened and typed nothing in.
     func discardDraft(_ composition: String) {
+        // Nothing reads the files staged for it now: a save still reading one is of a draft
+        // just thrown away. Only a discard deletes at once (`docs/sending.md`, rule 5).
+        composerStaging.discard(composition: composition)
         do {
             try app?.discardDraft(composition: composition)
         } catch {

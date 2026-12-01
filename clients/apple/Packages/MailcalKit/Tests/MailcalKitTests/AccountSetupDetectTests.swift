@@ -169,6 +169,28 @@ struct AccountSetupDetectTests {
         #expect(prefill.carddavURL.isEmpty)
     }
 
+    @Test func editingAStarttlsCardByHandKeepsItsPortsAndSecurity() {
+        let found = DetectedSetup(
+            recommendation: .imap(
+                email: "alice@example.net", imapHost: "imap.example.net:1993",
+                smtpHost: "smtp.example.net:1587", imapSecurity: .startTls, smtpSecurity: .startTls,
+                incoming: DetectedServerRow(
+                    protocol: "IMAP", hostname: "imap.example.net", port: 1993,
+                    security: "STARTTLS", username: "alice@example.net"),
+                outgoing: nil, caldavUrl: nil, oauthIssuer: nil, isTrusted: true,
+                source: "https://autoconfig.example.net/mail/config-v1.1.xml"),
+            calendarAndContacts: false, caldavUrl: nil, carddavUrl: nil, choices: [])
+        let prefill = manualPrefill(found, typedEmail: "alice@example.net")
+        #expect(prefill.imapHost == "imap.example.net")
+        #expect(prefill.smtpHost == "smtp.example.net")
+        #expect(prefill.servers.imap.port == "1993")
+        #expect(prefill.servers.imap.security == .startTls)
+        #expect(prefill.servers.imap.dial(prefill.imapHost) == "imap.example.net:1993")
+        #expect(prefill.servers.smtp.port == "1587")
+        #expect(prefill.servers.smtp.security == .startTls)
+        #expect(prefill.servers.smtp.dial(prefill.smtpHost) == "smtp.example.net:1587")
+    }
+
     @Test func aCalendarAndContactsCardConnectsWithAPasswordAndTakesARefusedCertificate() {
         // No mail server was found, so the account is a standards one used for its calendar and
         // contacts, whose stored config carries a certificate exception like an IMAP one's.

@@ -44,6 +44,8 @@ internal fun MainActivity.composerDrafts(instance: MailcalApp) = ComposerDrafts(
         } catch (e: MailcalException) {
             Log.w(TAG, "draft discard failed: ${e.javaClass.simpleName}")
         }
+        // Nothing can read the staged files again: the one close that deletes them at once.
+        ComposerStaging.discard(cacheDir, composition)
     },
     close = { composition ->
         try {
@@ -109,7 +111,7 @@ internal fun newComposition(): String = UUID.randomUUID().toString()
 /**
  * Where the core writes the files a composer opens holding: a forward's originals, a Drafts-folder
  * row's, or a queued send's moved back into Drafts. A directory of each composer's own, so two of
- * them never share a staged file; the cache is reclaimed by the OS.
+ * them never share a staged file ([ComposerStaging] deletes them).
  */
 internal fun MainActivity.composerStagingDirectory(name: String): File =
     File(File(cacheDir, "composer-staging"), name)

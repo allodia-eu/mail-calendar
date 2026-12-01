@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "No se ha podido iniciar sesión: {error}",
 	"settings_allodia_timeout": "El inicio de sesión ha caducado. Inténtalo de nuevo.",
 	"settings_allodia_browser_failed": "No se ha podido abrir el inicio de sesión. Inténtalo de nuevo.",
+	"settings_allodia_failed_generic": "No se ha podido iniciar sesión. Inténtalo de nuevo.",
+	"settings_allodia_sign_out_failed": "No se ha podido cerrar sesión. Inténtalo de nuevo.",
 	"settings_category_allodia_summary": "Inicia sesión en Allodia y gestiona tu cuenta",
 	"settings_allodia_create": "Crear una cuenta",
 	"settings_allodia_manage": "Gestionar la cuenta",

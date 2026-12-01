@@ -184,6 +184,7 @@ mod shell_sidebar;
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 mod showcase_hooks;
 mod signature_image;
+pub(crate) mod staging;
 mod switch_trace;
 mod sync_line;
 mod time_zone;

@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Échec de la connexion : {error}",
 	"settings_allodia_timeout": "La connexion a expiré. Veuillez réessayer.",
 	"settings_allodia_browser_failed": "Impossible d’ouvrir la connexion. Veuillez réessayer.",
+	"settings_allodia_failed_generic": "La connexion n’a pas abouti. Veuillez réessayer.",
+	"settings_allodia_sign_out_failed": "La déconnexion n’a pas abouti. Veuillez réessayer.",
 	"settings_category_allodia_summary": "Se connecter à Allodia et gérer votre compte",
 	"settings_allodia_create": "Créer un compte",
 	"settings_allodia_manage": "Gérer le compte",

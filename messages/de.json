@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Anmeldung fehlgeschlagen: {error}",
 	"settings_allodia_timeout": "Bei der Anmeldung wurde die Zeit überschritten. Bitte versuchen Sie es erneut.",
 	"settings_allodia_browser_failed": "Die Anmeldung konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
+	"settings_allodia_failed_generic": "Die Anmeldung hat nicht funktioniert. Bitte versuchen Sie es erneut.",
+	"settings_allodia_sign_out_failed": "Die Abmeldung hat nicht funktioniert. Bitte versuchen Sie es erneut.",
 	"settings_category_allodia_summary": "Bei Allodia anmelden und Ihr Konto verwalten",
 	"settings_allodia_create": "Konto erstellen",
 	"settings_allodia_manage": "Konto verwalten",

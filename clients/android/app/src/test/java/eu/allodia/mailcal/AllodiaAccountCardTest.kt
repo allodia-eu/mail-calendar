@@ -181,7 +181,7 @@ class AllodiaAccountCardTest {
         val refused = AllodiaFailure.SignIn(AccountChangeRefusal.Other("invalid_grant"))
         card(ALLODIA_SIGNED_OUT.copy(failure = refused))
 
-        compose.onNodeWithText("Signing in didn’t work: invalid_grant").assertIsDisplayed()
+        compose.onNodeWithText("Signing in didn’t work. Please try again.").assertIsDisplayed()
     }
 
     @Test
@@ -193,13 +193,14 @@ class AllodiaAccountCardTest {
         assertEquals(L10n.signin_stale(ctx), signIn(AccountChangeRefusal.StaleSignIn))
         assertEquals(L10n.settings_allodia_browser_failed(ctx), signIn(AccountChangeRefusal.BrowserNotOpened))
         assertEquals(L10n.settings_allodia_timeout(ctx), signIn(AccountChangeRefusal.NotFinished))
+        assertEquals(L10n.settings_allodia_failed_generic(ctx), signIn(AccountChangeRefusal.Other("invalid_grant")))
         // Any other refusal in the words an account's page gives it.
         assertEquals(
             L10n.settings_allodia_failed(ctx, L10n.signin_refused(ctx)),
             signIn(AccountChangeRefusal.SignInRefused),
         )
         assertEquals(
-            L10n.settings_allodia_failed(ctx, "keystore locked"),
+            L10n.settings_allodia_sign_out_failed(ctx),
             said(AllodiaFailure.SignOut("keystore locked")),
         )
     }

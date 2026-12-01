@@ -159,7 +159,9 @@ internal fun allodiaFailureSaid(ctx: Context, failure: AllodiaFailure): String =
         AccountChangeRefusal.StaleSignIn -> L10n.signin_stale(ctx)
         AccountChangeRefusal.BrowserNotOpened -> L10n.settings_allodia_browser_failed(ctx)
         AccountChangeRefusal.NotFinished -> L10n.settings_allodia_timeout(ctx)
+        // The core's own text is for the log, never the screen.
+        is AccountChangeRefusal.Other -> L10n.settings_allodia_failed_generic(ctx)
         else -> L10n.settings_allodia_failed(ctx, refusalSaid(ctx, refusal))
     }
-    is AllodiaFailure.SignOut -> L10n.settings_allodia_failed(ctx, failure.detail)
+    is AllodiaFailure.SignOut -> L10n.settings_allodia_sign_out_failed(ctx)
 }

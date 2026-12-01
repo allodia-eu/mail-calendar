@@ -111,6 +111,8 @@ impl AppModel {
         std::thread::spawn(move || {
             let composition = composition.unwrap_or_else(new_composition);
             let directory = staging_dir(&composition);
+            // Held for as long as this process runs, so no other process's launch sweep takes it.
+            super::staging::claim();
             // Owner-only, before the core writes any of the user's mail into it, exactly as for
             // an attachment decoded to be opened.
             if std::fs::create_dir_all(&directory).is_ok() {
@@ -257,9 +259,7 @@ fn showcase_prefill(_origin: &ComposeOrigin) -> Option<ComposePrefill> {
 /// staged file. Under the **cache** directory rather than `/tmp`, which inside a Flatpak is the
 /// sandbox's own, the same rule an opened attachment follows ([`super::operations`]).
 fn staging_dir(composition: &str) -> PathBuf {
-    gtk::glib::user_cache_dir()
-        .join("mailcal")
-        .join(format!("composer-{}-{composition}", std::process::id()))
+    super::staging::composer_dir(composition)
 }
 
 #[cfg(test)]

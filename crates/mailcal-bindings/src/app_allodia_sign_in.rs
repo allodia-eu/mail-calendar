@@ -146,7 +146,9 @@ impl MailcalApp {
         browser.completed(attempt, None);
         match answer {
             Err(error) => {
-                log::info!("allodia: the browser sign-in did not complete");
+                // The error's text is for this log (a reply meant for a developer); the card says
+                // it in the person's language.
+                log::warn!("allodia: the browser sign-in did not complete; {error}");
                 self.allodia_ended(AccountChangeRefusal::from(&error));
             }
             // A subscription section already drawn reads again: what it said may have been the
@@ -177,9 +179,10 @@ impl MailcalApp {
         }
         self.app.allodia_changed();
         std::thread::spawn(move || {
-            let answer = self
-                .sign_out_of_allodia()
-                .map_err(|error| error.to_string());
+            let answer = self.sign_out_of_allodia().map_err(|error| {
+                log::warn!("allodia: signing out did not complete; {error}");
+                error.to_string()
+            });
             self.account_work.allodia.signed_out(answer);
             self.account_work.subscription.forget();
             self.app.allodia_changed();

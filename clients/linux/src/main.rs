@@ -99,6 +99,11 @@ fn main() {
     // and binding there would replace the running app's socket with one that exits a moment later.
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     application.connect_startup(|_| agent::start());
+    // What an earlier run staged is unreachable now. Off the main thread (`docs/sending.md`, rule
+    // 5); this process's own composers are safe from it, since it never touches this process's pid.
+    application.connect_startup(|_| {
+        std::thread::spawn(ui::staging::sweep);
+    });
     application.connect_command_line(|application, command_line| {
         let arguments = command_line.arguments();
         // A mail link first: it is the narrower question, and a `mailto:` argument is not a file,

@@ -268,7 +268,9 @@ Five rules hold it together:
    start, because those the user chose in their file manager and would have to share again.
 5. **A staged file goes with its composer.** It is the original's bytes, decoded, in the user's
    profile, so the client deletes what a composer staged once nothing can read it again: at once
-   when the composer is discarded, and otherwise at the next launch, before any composer can open.
+   when the composer is discarded, and otherwise at the next launch, off the main thread. That sweep
+   spares what another running composer still holds: a directory whose lock a live process keeps
+   (Apple, Linux), or one made since this process started (Android).
    A send or a save reads the files after the composer has handed them over and says nothing when
    it has, so deleting them as a sent composer closes would lose the send. The same holds for a
    resumed draft's files and an Outbox edit's. A client deletes only the directories it named, by
@@ -346,10 +348,10 @@ opens there and nothing of the user's is displaced.
 
 | Platform | A forward opens holding the original's files | Removable | Failure said out loud | Not a draft on its own | Staged files deleted |
 |---|---|---|---|---|---|
-| macOS / iOS / iPadOS | ✅ | ✅ | ✅ composer error line | ✅ the guard watches for a *change* | ❌ left to the OS's temporary directory |
-| Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ left to the cache |
+| macOS / iOS / iPadOS | ✅ | ✅ | ✅ composer error line | ✅ the guard watches for a *change* | ✅ on Discard, the rest at the next launch |
+| Android | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 | Windows | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
-| Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ❌ |
+| Linux | ✅ | ✅ | ✅ composer error line | ✅ counted against the seed | ✅ on Discard, the rest at the next launch |
 
 | Platform | Send shortcut | Caught by | Send button names it |
 |---|---|---|---|

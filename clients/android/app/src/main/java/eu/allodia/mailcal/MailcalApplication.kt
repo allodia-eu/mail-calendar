@@ -26,6 +26,12 @@ class MailcalApplication : Application() {
         // Straight after the sink exists, so a crash during the rest of startup still writes.
         CrashLog.watchForCrashes()
         FileLog.path()?.let(CrashLog::watchForNativeFaults)
+        // Before any composer can open: what an earlier process staged is unreachable now.
+        // Off the main thread, since the directories may hold a forwarded message's files, and
+        // only what was written before this moment, so a composer opening meanwhile is safe.
+        val cache = cacheDir
+        val started = System.currentTimeMillis()
+        Thread({ ComposerStaging.sweep(cache, started) }, "mailcal-staging-sweep").start()
         registerActivityLifecycleCallbacks(ForegroundTracker)
         MailSyncScheduler.schedule(this)
     }

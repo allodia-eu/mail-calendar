@@ -891,6 +891,8 @@
 	"settings_allodia_failed": "Signing in didn’t work: {error}",
 	"settings_allodia_timeout": "Sign-in timed out. Please try again.",
 	"settings_allodia_browser_failed": "Couldn’t open sign-in. Please try again.",
+	"settings_allodia_failed_generic": "Signing in didn’t work. Please try again.",
+	"settings_allodia_sign_out_failed": "Couldn’t sign out. Please try again.",
 	"settings_category_allodia_summary": "Sign in to Allodia and manage your account",
 	"settings_allodia_create": "Create an account",
 	"settings_allodia_manage": "Manage account",

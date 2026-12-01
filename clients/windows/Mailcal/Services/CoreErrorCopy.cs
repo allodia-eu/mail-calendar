@@ -41,6 +41,8 @@ internal static class CoreErrorCopy
         L10n.SigninStale(),
         L10n.SettingsAllodiaBrowserFailed(),
         L10n.SettingsAllodiaTimeout(),
+        L10n.SettingsAllodiaFailedGeneric(),
+        L10n.SettingsAllodiaSignOutFailed(),
         L10n.SettingsAllodiaFailed,
         AccountUseText.Refused);
 }

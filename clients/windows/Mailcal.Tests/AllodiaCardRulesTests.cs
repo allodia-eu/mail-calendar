@@ -14,7 +14,8 @@ public class AllodiaCardRulesTests
     private static readonly AllodiaAccount Anna = new("id-1", "anna@example.org", "Anna");
 
     private static readonly AllodiaFailureWords Words = new(
-        "stale", "browser failed", "timed out", error => $"failed: {error}", refusal => refusal.GetType().Name);
+        "stale", "browser failed", "timed out", "failed generically", "sign-out failed",
+        error => $"failed: {error}", refusal => refusal.GetType().Name);
 
     private static BrowserSignIn Out(ulong attempt = 3) => new(
         attempt,
@@ -74,9 +75,18 @@ public class AllodiaCardRulesTests
         Assert.Equal("timed out", AllodiaCardRules.Said(new AllodiaFailure.SignIn(new AccountChangeRefusal.NotFinished()), Words));
         // Any other refusal goes through the account page's own wording of it.
         Assert.Equal("failed: SignInRefused", AllodiaCardRules.Said(new AllodiaFailure.SignIn(new AccountChangeRefusal.SignInRefused()), Words));
-        Assert.Equal("failed: store refused", AllodiaCardRules.Said(new AllodiaFailure.SignOut("store refused"), Words));
         // A cancelled sign-in, or one whose browser was closed, says nothing.
         Assert.Null(AllodiaCardRules.Said(null, Words));
+    }
+
+    [Fact]
+    public void AFailureTheCoreDoesNotClassifyIsSaidWithoutItsText()
+    {
+        // The detail is a diagnostic in English: it stays in the log and never reaches the card.
+        Assert.Equal(
+            "failed generically",
+            AllodiaCardRules.Said(new AllodiaFailure.SignIn(new AccountChangeRefusal.Other("oauth endpoint error: invalid_scope")), Words));
+        Assert.Equal("sign-out failed", AllodiaCardRules.Said(new AllodiaFailure.SignOut("the store refused the erase"), Words));
     }
 
     [Fact]
