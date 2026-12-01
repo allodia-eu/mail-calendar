@@ -48,9 +48,8 @@
          initializer, independent of Main, so taking Main over is safe.
 
          The generated App.g.i.cs gates its entry point behind `#if !DISABLE_XAML_GENERATED_MAIN`,
-         and the WinAppSDK targets STILL don't turn this MSBuild property into that compile symbol
-         (re-verified against 2.6.5), so the DefineConstants line below is load-bearing, not
-         belt-and-braces. Drop it and the build fails with CS0101 ("namespace 'Allodia.Mailcal'
+         and the WinAppSDK targets don't turn this MSBuild property into that compile symbol, so
+         the DefineConstants line below is load-bearing, not belt-and-braces. Drop it and the build fails with CS0101 ("namespace 'Allodia.Mailcal'
          already contains a definition for 'Program'"), because the guard RENAMES the generated
          pair rather than eliding it (`Program`/`Main` become
          `XamlGeneratedProgram`/`XamlGeneratedMain`), so with the symbol defined the class is still

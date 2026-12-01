@@ -19,16 +19,15 @@ reimplemented in a script**:
   [`clients/windows/winapp.ps1`](../../../clients/windows/winapp.ps1), which `uia.ps1` dot-sources.
   Every click, double-click, right-click, hover, drag, wheel and keystroke goes through it: it is
   DPI-aware and injects real pointer and keyboard input, so a flyout opens and a tooltip rises. No
-  script P/Invokes `mouse_event` or calls `SendKeys`. Reading stays in UI Automation: each `winapp`
-  verb is a process, its text selector is a substring match, and while a composer is open its walk
-  of the window never ends (`uia.ps1` header).
+  script P/Invokes `mouse_event` or calls `SendKeys`. Reading stays in UI Automation, because each
+  `winapp` verb is a process of its own (`uia.ps1` header).
 
 ## 0. Prerequisites
 
 ```powershell
 ./clients/windows/build-and-run.ps1 -NoRun     # assertions run against the built exe
 scripts/dev/harness.sh up                      # only for a REAL transport (§3)
-winget install Microsoft.WinAppCLI             # 0.7 or later, once, for pressing by hand
+winget install Microsoft.WinAppCLI             # 0.8 or later, once, for pressing by hand
 ```
 
 ## 0.5. A rule belongs in the suite
@@ -133,33 +132,34 @@ destructive against the **harness**.
 ### The pointer and the keyboard: `winapp.ps1`
 
 `Invoke-WinappClick` (`-Right`, `-Double`), `Invoke-WinappHover`, `Invoke-WinappDrag`,
-`Invoke-WinappWheel` and `Send-WinappKeys` take an element a script already found. Each costs about
-2 s, so never put one in a polling loop. The traps (detail in `winapp.ps1`'s header):
+`Invoke-WinappWheel` (`-Horizontal` for the tilt wheel) and `Send-WinappKeys` take an element a
+script already found; `Invoke-WinappPress` takes a point. Each is one `winapp` process, about half a
+second (a hover adds its dwell), so never put one in a polling loop. The rules (detail in
+`winapp.ps1`'s header):
 
-- **A text selector is a substring match**, and `click`, `hover` and `invoke` take no `--root` or
-  `--type`: `winapp ui click 'Allodia Mail & Calendar'` pressed the row "Welcome to Allodia Mail &
-  Calendar". The bridge matches name, control type **and** bounds, and fails unless exactly one
-  element answers.
+- **A press goes to a point, never a selector**: the middle of the element, hit-tested in-process
+  first. It throws for a row built below the fold and for an element under a flyout, rather than
+  pressing whatever is on top. A part of a control (the header line of an open folder row, a spot in
+  the composer's page) is `Invoke-WinappPress -Point`.
+- **The wheel has no point**, so it names the element by AutomationId (or name) with `--type` and
+  `--class-name`; winapp refuses with `ambiguous_selector` when that answers for two elements.
 - **`-a <pid>` picks the foreground window** when the app has several; the bridge names the
-  element's own window with `-w` (a flyout's items resolve through it too).
-- **While a composer is open, `winapp`'s walk of that window never returns** (a cycle through the
-  editor's WebView2). A lookup that finds its element returns; a search for every match or for
-  something absent hangs, so the bridge caps every call. Keystrokes need no lookup, so
-  `Send-WinappKeys` types into a composer.
-- **The hang lasts until the editor's browser window is gone**, which can be after the composer has
-  left the screen. Close one with `Close-Composer` (`uia.ps1`): Discard by id, the question
-  answered, a wait on the editor's window handle, and a throw if anything is left. A close that
-  matches a label leaves the composer for the next lookup to walk into.
+  element's own window with `-w`. A flyout hangs under its window, so its items resolve through it.
+- **A caption button (`Minimize`, `Close`) is refused**: its point belongs to Windows' non-client input
+  sink. Press it through its pattern.
 
-The suites send their own input (`Mailcal.UiTests/Driver/Input.cs`), including a horizontal wheel
-`winapp` has no verb for and a keystroke timed to the moment it is sent.
+The suites send their own input (`Mailcal.UiTests/Driver/Input.cs`) from their own process, with no
+`winapp` process per press.
 
 By hand, `winapp ui` itself: `inspect -i` (interactive elements and their slugs),
-`search <text> --root <selector> --type <type>`, `get-property -p FontWeight`,
-`invoke --action toggle-on` (idempotent, fails rather than falling back),
-`screenshot --capture-screen` for a popup (`screenshot.ps1` captures the window, so a menu is not in
-it), `record` for video. An element's AutomationId is its stable selector; others get per-run
-hashes. ⚠️ Read `inspect --json` under `windows[].elements[]`: `.elements` at the root is `$null`,
+`search <text> --root <selector> --type <type>` (or `--class-name CalendarSurface` alone),
+`get-property -p FontWeight`, `invoke --action toggle-on` (idempotent, fails rather than falling
+back), `click --at x,y`, `screenshot` (a window's open popups come out as separate panels beside it;
+`--capture-screen` shows a menu in place over the window), `record --cursor` for video with the
+pointer drawn. A text selector matches substrings: an exact AutomationId or name wins, and with
+`--type` winapp refuses rather than guesses, so pass `--type` on every press. An element inside the
+composer's page cannot be pressed by selector ("belongs to a different process"); use `--at`. An
+element's AutomationId is its stable selector; others get per-run hashes. ⚠️ Read `inspect --json` under `windows[].elements[]`: `.elements` at the root is `$null`,
 and an audit over `$null` passes having examined nothing.
 
 ### Gestures: real touch (`touch.ps1`)
@@ -177,8 +177,9 @@ Invoke-TouchFlick -FromX ($w.Right-300) -ToX ($w.Left+300) -Y $w.MidY    # turn 
 Invoke-TouchPinch -CenterX $w.MidX -CenterY $w.MidY -FromSpread 150 -ToSpread 700 -AngleDeg 45
 ```
 
-`winapp ui touch` does taps, swipes and a one-axis pinch; `touch.ps1` is for the **diagonal** pinch
-(the grid's two-axis zoom) and the frame-paced gestures `calendar-perf.ps1` measures. Its header has
+`winapp ui touch` does taps, swipes and pinches, a diagonal one with `--angle 45`
+(`touch --at x,y --gesture stretch --distance 400 --angle 45 -w <hwnd>` zooms the grid on both
+axes); `touch.ps1` is for the frame-paced gestures `calendar-perf.ps1` measures. Its header has
 five traps: no `POINTER_FLAG_NEW` on the DOWN frame (error 87), **physical** coordinates (the
 injector must be DPI-aware), UP at the last UPDATE's point, paced frames, and **it is a real
 finger**: it lands on whatever window is under the point, so assert what is on screen *before*
@@ -234,6 +235,19 @@ Each node's `BoundingRectangle` comes from the renderer's own geometry, so it al
 is announced is where it is drawn. The nodes have no Invoke pattern: `Invoke-WinappClick` on one
 opens the event, aiming at the published rectangle. (`GetClickablePoint()` hit-tests onto the canvas
 and reports none.)
+
+### The live XAML tree and UI-thread timings: `winapp devtools`, `winapp perf`
+
+Both attach to the app as `control.ps1` or `showcase.ps1` launched it; neither needs `winapp run`.
+
+- `winapp devtools attach --pid <pid>`, then `devtools search --of-type Button`,
+  `get-property <selector> --all` (each value with its source), `get-layout` and
+  `diagnose-binding`: XAML properties, bindings and measured layout, which UI Automation does not
+  carry. `set-property` changes the running app only; nothing is written to source.
+- `winapp perf start -a <pid> --output <empty dir> --duration-sec 10`, drive the scenario, then
+  `perf analyze <dir>`: layout, render and composition time on the UI thread, and the process's
+  counters. It is elapsed occupancy, not a frame budget; `calendar-perf.ps1` measures frames. The
+  raw ETL can hold mail content, so it stays on the machine.
 
 ### Microsoft's `win-dev-skills` plugin
 
