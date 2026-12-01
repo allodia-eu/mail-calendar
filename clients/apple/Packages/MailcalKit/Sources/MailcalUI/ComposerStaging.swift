@@ -3,7 +3,8 @@
 
 import Foundation
 
-/// One directory per composer under one root, deleted on Discard and swept at the next launch.
+/// One directory per composer, under one of this process's own, deleted on Discard and swept at
+/// the next launch.
 ///
 /// A send or a save reads the files after the composer has handed them over, off the main thread,
 /// and nothing answers when it has. So only a discard deletes at once; every other close leaves
@@ -11,19 +12,29 @@ import Foundation
 /// the core's store, so the sweep never has to spare a directory for the Outbox.
 ///
 /// Another copy of the app can share the root (`temporaryDirectory` is per user outside the
-/// sandbox). Each directory has a sibling `<name>.lock` file held with `flock` for as long as its
-/// owner runs: the kernel drops the lock when the owner dies, however it dies, so a sweep that
-/// cannot take a lock knows the owner is alive, and one that can knows it is not.
+/// sandbox). Each process stages under a directory of its own, which it holds with `flock` for as
+/// long as it runs: the kernel drops the lock when the process ends, however it ends, so a sweep
+/// that cannot take the lock knows the owner is alive, and one that can knows it is not. That
+/// directory is made under a hidden name and renamed once locked, so a sweep never sees it
+/// unlocked.
 final class ComposerStaging: @unchecked Sendable {
     let root: URL
     private let lock = NSLock()
-    private var held: [String: Int32] = [:]
+    private var own: (url: URL, descriptor: Int32)?
     private var byComposition: [String: [URL]] = [:]
-    private var outboxEdit: URL?
 
     init(root: URL) { self.root = root }
 
-    deinit { held.values.forEach { _ = close($0) } }
+    deinit {
+        if let own, own.descriptor >= 0 { close(own.descriptor) }
+    }
+
+    /// How many descriptors this process keeps open for staging: one, however many composers.
+    var descriptorsHeld: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return (own?.descriptor ?? -1) >= 0 ? 1 : 0
+    }
 
     /// The app's own root.
     static func standard() -> ComposerStaging {
@@ -32,54 +43,38 @@ final class ComposerStaging: @unchecked Sendable {
                 .appendingPathComponent("composer-staging", isDirectory: true))
     }
 
-    /// Starts the launch sweep off the main thread, ahead of no composer: a directory made after
-    /// this call is newer than the sweep and held, so the sweep leaves it.
+    /// Starts the launch sweep off the main thread, ahead of no composer: what this process stages
+    /// is held, and what any process makes after this call is newer than the sweep.
     func sweepInBackground() {
         let launched = Date()
         Task.detached(priority: .utility) { self.sweep(before: launched) }
     }
 
-    /// The directory an Outbox edit asked the core to stage into, until the composer it opens
-    /// names its composition.
-    func holdForOutboxEdit(_ directory: URL) {
-        lock.lock()
-        let previous = outboxEdit
-        outboxEdit = directory
-        lock.unlock()
-        if let previous { release(previous) }
-    }
-
-    /// Ties the held Outbox edit directory, if any, to the composition its composer opened on.
-    func bindOutboxEdit(to composition: String) {
-        lock.lock()
-        let directory = outboxEdit
-        outboxEdit = nil
-        lock.unlock()
-        if let directory { bind(directory, to: composition) }
-    }
-
-    /// A directory of its own, made and locked now, for `composition`'s files.
-    @discardableResult
-    func newDirectory(for composition: String? = nil) -> URL {
-        let name = UUID().uuidString
-        let directory = root.appendingPathComponent(name, isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        // The lock comes first, so a sweep that sees the directory always finds it held.
-        let descriptor = open(lockPath(name), O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        if descriptor >= 0 { _ = flock(descriptor, LOCK_EX | LOCK_NB) }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        lock.lock()
-        defer { lock.unlock() }
-        if descriptor >= 0 { held[name] = descriptor }
-        if let composition { byComposition[composition, default: []].append(directory) }
+    /// Where `composition`'s files go; the core makes it only when there is a file to write. An
+    /// Outbox edit names no composition: which composer its request opens is not known here, so
+    /// its directory is left for the next launch rather than tied to the wrong one.
+    func newDirectory(for composition: String?) -> URL {
+        let directory = processDirectory()
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        if let composition {
+            lock.lock()
+            byComposition[composition, default: []].append(directory)
+            lock.unlock()
+        }
         return directory
     }
 
-    /// Ties a directory the core was asked to stage into to the composition it opened.
-    func bind(_ directory: URL, to composition: String) {
+    /// Drops `directory` once its composer has opened with nothing in it, or not opened at all:
+    /// nothing will read it.
+    func settle(_ directory: URL, opened: Bool) {
+        let contents = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        guard !opened || contents.isEmpty else { return }
+        try? FileManager.default.removeItem(at: directory)
         lock.lock()
-        defer { lock.unlock() }
-        byComposition[composition, default: []].append(directory)
+        for (composition, directories) in byComposition {
+            byComposition[composition] = directories.filter { $0 != directory }
+        }
+        lock.unlock()
     }
 
     /// Deletes every directory `composition` staged into. Nothing else is touched.
@@ -87,50 +82,69 @@ final class ComposerStaging: @unchecked Sendable {
         lock.lock()
         let directories = byComposition.removeValue(forKey: composition) ?? []
         lock.unlock()
-        directories.forEach(release)
+        directories.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 
-    /// Deletes `directory` if this process made it.
-    func release(_ directory: URL) {
-        let name = directory.lastPathComponent
-        lock.lock()
-        let descriptor = held.removeValue(forKey: name)
-        lock.unlock()
-        guard let descriptor else { return }
-        try? FileManager.default.removeItem(at: directory)
-        try? FileManager.default.removeItem(atPath: lockPath(name))
-        close(descriptor)
-    }
-
-    /// Deletes every composer directory made before `start` whose owner is gone, and answers how
-    /// many went. Call it off the main thread: a composer may open meanwhile, and what it makes
-    /// is newer than `start` and held, so it survives.
+    /// Deletes every staging directory made before `start` whose owner is gone, and answers how
+    /// many went. A hidden one is a process's own that it never finished locking. Call it off the
+    /// main thread.
     @discardableResult
     func sweep(before start: Date) -> Int {
-        let entries = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        let names = Set(entries.map { $0.hasSuffix(".lock") ? String($0.dropLast(5)) : $0 })
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         var deleted = 0
-        for name in names where UUID(uuidString: name)?.uuidString == name {
-            lock.lock()
-            let ours = held[name] != nil
-            lock.unlock()
-            if ours { continue }
+        for name in names {
+            let bare = name.hasPrefix(".") ? String(name.dropFirst()) : name
+            guard UUID(uuidString: bare)?.uuidString == bare else { continue }
             let directory = root.appendingPathComponent(name, isDirectory: true)
             let created = (try? directory.resourceValues(forKeys: [.creationDateKey]))?.creationDate
-            if let created, created >= start { continue }
-            let descriptor = open(lockPath(name), O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+            guard let created, created < start else { continue }
+            let descriptor = Self.lockedDescriptor(directory)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }
-            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }
-            let existed = FileManager.default.fileExists(atPath: directory.path)
-            try? FileManager.default.removeItem(at: directory)
-            try? FileManager.default.removeItem(atPath: lockPath(name))
-            if existed { deleted += 1 }
+            if (try? FileManager.default.removeItem(at: directory)) != nil { deleted += 1 }
         }
         return deleted
     }
 
-    private func lockPath(_ name: String) -> String {
-        root.appendingPathComponent("\(name).lock").path
+    /// This process's own directory, made and locked the first time a composer needs it. Should
+    /// the lock not take, the directory is used unlocked: Discard still deletes from it, and only
+    /// another copy's launch sweep could take it early.
+    private func processDirectory() -> URL {
+        lock.lock()
+        defer { lock.unlock() }
+        if let own { return own.url }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for _ in 0..<3 {
+            let name = UUID().uuidString
+            let hidden = root.appendingPathComponent(".\(name)", isDirectory: true)
+            let final = root.appendingPathComponent(name, isDirectory: true)
+            guard mkdir(hidden.path, 0o700) == 0 else { continue }
+            let descriptor = Self.lockedDescriptor(hidden)
+            // A sweep can take a hidden directory between its making and its lock; the rename
+            // then fails, and a new name is tried.
+            guard descriptor >= 0, rename(hidden.path, final.path) == 0 else {
+                if descriptor >= 0 { close(descriptor) }
+                try? FileManager.default.removeItem(at: hidden)
+                continue
+            }
+            own = (final, descriptor)
+            return final
+        }
+        let unlocked = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: unlocked, withIntermediateDirectories: true)
+        own = (unlocked, -1)
+        return unlocked
+    }
+
+    /// A descriptor on `directory` holding its exclusive lock, or -1 when it cannot be opened or
+    /// somebody else holds it.
+    private static func lockedDescriptor(_ directory: URL) -> Int32 {
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { return -1 }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            return -1
+        }
+        return descriptor
     }
 }

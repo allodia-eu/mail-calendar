@@ -35,7 +35,8 @@ extension MailboxModel {
     ) async -> ComposeContext? {
         guard let app else { return nil }
         let composition = existing ?? UUID().uuidString
-        let directory = composerStaging.newDirectory(for: composition).path
+        let staging = composerStaging.newDirectory(for: composition)
+        let directory = staging.path
         let opening: ComposeOpening? = await Task.detached(priority: .userInitiated) {
             do {
                 return try app.openComposer(
@@ -49,6 +50,7 @@ extension MailboxModel {
                 return nil
             }
         }.value
+        composerStaging.settle(staging, opened: opening != nil)
         guard let opening else { return nil }
         // A share's files join what the core staged. Added after opening, so they count as
         // written: the user would have to share them again (`docs/composer-layout.md`, rule 8).

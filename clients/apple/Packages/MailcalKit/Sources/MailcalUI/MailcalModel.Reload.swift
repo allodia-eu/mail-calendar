@@ -101,7 +101,6 @@ extension MailboxModel {
         // taken.
         if case .composeRequest = surface {
             if let opening = app?.composeRequest() {
-                composerStaging.bindOutboxEdit(to: opening.composition)
                 pendingOutboxEdit = composeContext(for: opening)
                 app?.dispatch(intent: .dismissComposeRequest)
             }
