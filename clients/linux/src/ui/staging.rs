@@ -5,12 +5,15 @@
 //! under `outbox-edit-<pid>-<op>`, in the app's directory under the user's cache. Discard deletes
 //! the composer's own directory at once. Every other close leaves it, because a send or a save
 //! reads the files after the composer has handed them over; the launch sweep deletes what no
-//! process holds a lock on, before any composer can open. A queued send keeps its attachments'
+//! running process holds, before any composer can open. A queued send keeps its attachments'
 //! bytes in the engine's store, never paths into these directories, so the sweep cannot break one.
+//!
+//! A process holds one lock, on `staging-<pid>.lock`, from its first staging directory until it
+//! ends, whatever its composers do: one descriptor however many composers it opens.
 
 use std::{
-    collections::BTreeMap,
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -32,30 +35,34 @@ pub(super) fn outbox_edit_dir(op: u64) -> PathBuf {
     root().join(format!("outbox-edit-{}-{op}", std::process::id()))
 }
 
-/// Marks `directory` as in use: an exclusive lock on a file beside it, held until it is discarded
-/// or the process ends. A launch sweep, this build's or any other's sharing the cache, deletes
-/// only what it can lock, so a live composer's files are safe and a recycled pid fails safe.
-pub(super) fn claim(directory: &Path) {
-    let lock = lock_path(directory);
-    if let Some(parent) = lock.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Some(file) = locked(&lock) {
-        HELD.lock().expect("staging locks").insert(lock, file);
+/// Marks this process's staging directories as in use, before it names one: an exclusive lock on
+/// `staging-<pid>.lock`, held until the process ends. A launch sweep, this build's or any other's
+/// sharing the cache, deletes a directory only when it can take the lock of the pid in its name,
+/// so a live composer's files are safe and a recycled pid fails safe.
+pub(super) fn claim() {
+    claim_in(&root());
+}
+
+fn claim_in(root: &Path) {
+    let mut held = HELD.lock().expect("the staging lock");
+    if held.is_none() {
+        let _ = fs::create_dir_all(root);
+        *held = locked(&process_lock(root, std::process::id()));
     }
 }
 
-/// The locks this process holds, for as long as it runs.
-static HELD: Mutex<BTreeMap<PathBuf, fs::File>> = Mutex::new(BTreeMap::new());
+/// The lock this process holds, for as long as it runs. Taken again at the next claim if it could
+/// not be the first time.
+static HELD: Mutex<Option<fs::File>> = Mutex::new(None);
 
-/// The lock file beside `directory`, which stays out of the directory the core writes into.
-fn lock_path(directory: &Path) -> PathBuf {
-    let mut name = directory.as_os_str().to_owned();
-    name.push(".lock");
-    PathBuf::from(name)
+/// The lock file of the process `pid`, which stays out of every directory the core writes into.
+fn process_lock(root: &Path, pid: u32) -> PathBuf {
+    root.join(format!("staging-{pid}.lock"))
 }
 
-/// `path` created if need be and exclusively locked, or `None` when somebody else holds it.
+/// `path` created if need be and exclusively locked, or `None` when somebody else holds it. The
+/// lock counts only if `path` still names the file locked: a sweep may have deleted it between
+/// the open and the lock, and a lock on a deleted file protects nothing.
 fn locked(path: &Path) -> Option<fs::File> {
     let file = fs::OpenOptions::new()
         .create(true)
@@ -64,7 +71,15 @@ fn locked(path: &Path) -> Option<fs::File> {
         .open(path)
         .ok()?;
     file.try_lock().ok()?;
-    Some(file)
+    still_named(&file, path).then_some(file)
+}
+
+/// Whether `path` still names the open `file`.
+fn still_named(file: &fs::File, path: &Path) -> bool {
+    match (file.metadata(), fs::metadata(path)) {
+        (Ok(opened), Ok(named)) => opened.dev() == named.dev() && opened.ino() == named.ino(),
+        _ => false,
+    }
 }
 
 /// Deletes a discarded composer's staged files. Only the directory this process named for it.
@@ -75,9 +90,6 @@ pub(super) fn discard(composition: &str) {
 fn discard_in(root: &Path, composition: &str) {
     let directory = root.join(format!("composer-{}-{composition}", std::process::id()));
     let _ = fs::remove_dir_all(&directory);
-    let lock = lock_path(&directory);
-    HELD.lock().expect("staging locks").remove(&lock);
-    let _ = fs::remove_file(lock);
 }
 
 /// Deletes the staging directories nobody holds, at launch.
@@ -85,35 +97,53 @@ pub(crate) fn sweep() {
     sweep_in(&root());
 }
 
-/// Only directories named the way the app names them are touched, and only those whose lock this
-/// process can take: another process still using one holds it.
+/// Only directories named the way the app names them are touched, and only those whose process
+/// lock this process can take: a process still running holds its own. A lock file goes once no
+/// directory of its pid is left.
 fn sweep_in(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
+    let mut pids = std::collections::BTreeSet::new();
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else {
             continue;
         };
-        let (directory, is_lock) = match name.strip_suffix(".lock") {
-            Some(directory) => (directory, true),
-            None => (name, false),
-        };
-        if staged_by(directory).is_none() || (is_lock && !entry.path().is_file()) {
-            continue;
+        if let Some(pid) = staged_by(name)
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            pids.insert(pid);
+        } else if let Some(pid) = lock_of(name) {
+            pids.insert(pid);
         }
-        let lock = lock_path(&root.join(directory));
+    }
+    for pid in pids {
+        let lock = process_lock(root, pid);
         let Some(_held) = locked(&lock) else {
             continue;
         };
-        if !is_lock && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            let _ = fs::remove_dir_all(entry.path());
+        let Ok(entries) = fs::read_dir(root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_str().and_then(staged_by) == Some(pid)
+                && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            {
+                let _ = fs::remove_dir_all(entry.path());
+            }
         }
-        if !root.join(directory).exists() {
-            let _ = fs::remove_file(&lock);
-        }
+        let _ = fs::remove_file(&lock);
     }
+}
+
+/// The pid of a process lock file's name, or `None` for any other name.
+fn lock_of(name: &str) -> Option<u32> {
+    name.strip_prefix("staging-")?
+        .strip_suffix(".lock")?
+        .parse()
+        .ok()
 }
 
 /// The pid in a staging directory's name, or `None` for any other name.
@@ -129,8 +159,8 @@ fn staged_by(name: &str) -> Option<u32> {
 mod tests {
     use super::*;
 
-    fn hold_in(directory: &Path) -> Option<fs::File> {
-        locked(&lock_path(directory))
+    fn hold(root: &Path, pid: u32) -> Option<fs::File> {
+        locked(&process_lock(root, pid))
     }
 
     fn dir(root: &Path, name: &str) -> PathBuf {
@@ -154,6 +184,15 @@ mod tests {
         ] {
             assert_eq!(staged_by(other), None, "{other}");
         }
+        assert_eq!(lock_of("staging-42.lock"), Some(42));
+        for other in [
+            "staging-.lock",
+            "staging-x.lock",
+            "staging-42",
+            "composer-42.lock",
+        ] {
+            assert_eq!(lock_of(other), None, "{other}");
+        }
     }
 
     #[test]
@@ -164,34 +203,74 @@ mod tests {
         let foreign = dir(root.path(), "avatars");
         let lookalike = dir(root.path(), "composer-notes");
         fs::write(root.path().join("composer-1-file"), b"not a directory").expect("a file");
+        fs::write(root.path().join("staging-9.lock"), b"").expect("a stale lock");
 
         sweep_in(root.path());
 
         assert!(!old_composer.exists() && !old_edit.exists());
         assert!(foreign.exists() && lookalike.exists());
         assert!(root.path().join("composer-1-file").exists());
+        assert!(!root.path().join("staging-1.lock").exists());
+        assert!(!root.path().join("staging-9.lock").exists());
     }
 
-    /// A directory another running process (a second build sharing the cache, or this one's own
-    /// composer) holds is never swept, whatever pid its name carries; once released it goes.
+    /// Another running process (a second build sharing the cache, or a recycled pid) keeps every
+    /// directory of its pid, and its lock file, whatever their names; once it ends they go.
     #[test]
-    fn a_held_directory_survives_the_sweep_until_it_is_released() {
+    fn a_held_pid_survives_the_sweep_until_it_is_released() {
         let root = tempfile::tempdir().expect("a root");
         let held = dir(root.path(), "composer-1-composer-3");
-        let free = dir(root.path(), "composer-1-composer-4");
-        let holder = hold_in(&held);
+        let held_edit = dir(root.path(), "outbox-edit-1-4");
+        let free = dir(root.path(), "composer-2-composer-4");
+        let holder = hold(root.path(), 1);
 
         sweep_in(root.path());
-        assert!(held.exists(), "a held directory is not swept");
+        assert!(
+            held.exists() && held_edit.exists(),
+            "a held pid is not swept"
+        );
+        assert!(root.path().join("staging-1.lock").exists());
         assert!(!free.exists());
 
         drop(holder);
         sweep_in(root.path());
-        assert!(!held.exists(), "a released one is");
+        assert!(!held.exists() && !held_edit.exists(), "a released one is");
         assert!(
             fs::read_dir(root.path()).expect("root").next().is_none(),
             "and no lock file is left behind"
         );
+    }
+
+    /// One lock for the process, however many staging directories it names, and it stays taken.
+    #[test]
+    fn a_process_claims_one_lock_and_keeps_it() {
+        let root = tempfile::tempdir().expect("a root");
+        let pid = std::process::id();
+        for _ in 0..3 {
+            claim_in(root.path());
+        }
+        let lock = process_lock(root.path(), pid);
+        assert!(lock.is_file());
+        assert!(locked(&lock).is_none(), "the claim still holds it");
+        let entries = fs::read_dir(root.path()).expect("root").count();
+        assert_eq!(entries, 1, "one lock file, however many claims");
+        *HELD.lock().expect("the staging lock") = None;
+        assert!(locked(&lock).is_some(), "and it was this process's");
+    }
+
+    /// A lock taken on a file a sweep deleted in between protects nothing, so it does not count.
+    #[test]
+    fn a_lock_counts_only_while_its_path_names_the_file() {
+        let root = tempfile::tempdir().expect("a root");
+        let path = root.path().join("staging-7.lock");
+        let file = locked(&path).expect("a lock");
+        assert!(still_named(&file, &path));
+        fs::remove_file(&path).expect("deleted");
+        assert!(!still_named(&file, &path), "deleted");
+        fs::File::create(&path).expect("a new file at the path");
+        assert!(!still_named(&file, &path), "replaced");
+        drop(file);
+        assert!(locked(&path).is_some(), "the new file locks");
     }
 
     #[test]
