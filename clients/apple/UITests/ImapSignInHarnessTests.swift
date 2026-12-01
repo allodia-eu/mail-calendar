@@ -199,6 +199,7 @@ private final class SilentListener {
 
 /// Stops and starts the harness's HTTPS front, which a simulator cannot do itself: it drops a
 /// request file where `test-ui.sh` is watching and waits for the answer.
+@MainActor
 private enum FrontSwitch {
     private static var directory: String {
         let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] ?? NSHomeDirectory()
@@ -206,16 +207,23 @@ private enum FrontSwitch {
     }
 
     static func stop() throws {
+        guard ProcessInfo.processInfo.environment["MAILCAL_FRONT_SWITCH"] == "1" else {
+            throw XCTSkip(
+                "nothing answers front requests: run this through clients/apple/Scripts/test-ui.sh,"
+                    + " without --parallel")
+        }
         request("stop")
         guard wait(for: "stop") else {
             start()
-            throw XCTSkip("nothing answers front requests: run this through clients/apple/Scripts/test-ui.sh")
+            throw XCTSkip("test-ui.sh did not answer the request to stop the front")
         }
     }
 
+    /// Returns once the front accepts connections again, so the next test's detection finds it.
     static func start() {
         request("start")
         _ = wait(for: "start")
+        _ = try? HarnessApp.wait(until: { HarnessApp.listening(on: 443) }, for: 30)
     }
 
     private static func request(_ verb: String) {

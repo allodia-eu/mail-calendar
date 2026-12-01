@@ -157,22 +157,37 @@ fi
 info "running $TARGET $([[ "${#ONLY[@]}" -gt 0 ]] && printf '%s ' "${ONLY[@]}" || printf '(every test)')"
 # A simulator cannot run docker, so the one test that needs the harness's HTTPS front stopped
 # (UITests/ImapSignInHarnessTests.swift) leaves a request file here and waits for it to be answered.
-# The front is started again on the way out, whatever the result.
+# A request left by a run that died is cleared first, and a front this run stopped is started again
+# on the way out, whatever the result. Under `--parallel` nothing answers, so that test skips:
+# stopping the front would pull it from under the harness classes running beside it.
 FRONT_DIR="${SIMULATOR_HOST_HOME:-$HOME}/Library/Caches/mailcal-agent"
 mkdir -p "$FRONT_DIR"
-front() { docker compose -p mailcal-core-harness "$1" stalwart-oauth-front >/dev/null 2>&1 || true; }
-(
-  while true; do
-    for verb in stop start; do
-      if [[ -e "$FRONT_DIR/front-$verb" ]]; then
-        rm -f "$FRONT_DIR/front-$verb"
-        front "$verb"
-        : >"$FRONT_DIR/front-$verb.done"
-      fi
-    done
+rm -f "$FRONT_DIR"/front-*
+front() {
+  docker compose -p mailcal-core-harness "$1" stalwart-oauth-front >/dev/null 2>&1 || return 0
+  [[ "$1" == start ]] || return 0
+  # Answered once it is healthy, not once docker has started it: nginx comes up after.
+  for _ in {1..60}; do
+    [[ "$(docker compose -p mailcal-core-harness ps stalwart-oauth-front --format '{{.Health}}' 2>/dev/null)" == healthy ]] &&
+      return 0
     sleep 0.5
   done
-) &
-WATCHER=$!
-trap 'kill "$WATCHER" 2>/dev/null || true' EXIT
+}
+if [[ "$WORKERS" -eq 1 ]]; then
+  export TEST_RUNNER_MAILCAL_FRONT_SWITCH=1
+  (
+    while true; do
+      for verb in stop start; do
+        if [[ -e "$FRONT_DIR/front-$verb" ]]; then
+          rm -f "$FRONT_DIR/front-$verb"
+          front "$verb"
+          : >"$FRONT_DIR/front-$verb.done"
+        fi
+      done
+      sleep 0.5
+    done
+  ) &
+  WATCHER=$!
+  trap 'kill "$WATCHER" 2>/dev/null || true; [[ -e "$FRONT_DIR/front-stop.done" ]] && front start' EXIT
+fi
 xcodebuild test-without-building "${ARGS[@]}" "${TEST_ARGS[@]}"
