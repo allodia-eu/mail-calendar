@@ -30,6 +30,12 @@
   ],
   "packageRules": [
     {
+      "description": "global.json names the oldest .NET SDK the build accepts, not the newest: with `rollForward: latestFeature` any later 10.0 SDK serves, including the distribution packages a Linux developer gates with (Ubuntu ships only the 10.0.1xx feature band). A bump to a later band shuts those out of the gate, so Renovate leaves the file alone; raise it by hand when the code needs a newer SDK. CI installs whatever it names.",
+      "matchFileNames": ["global.json"],
+      "matchPackageNames": ["dotnet-sdk"],
+      "enabled": false
+    },
+    {
       "description": "A nightly rustfmt bump can reformat the tree, so it lands on its own PR rather than grouped with unrelated bumps.",
       "matchFileNames": ["rust-nightly.toml"],
       "labels": ["dependencies", "rust"]
