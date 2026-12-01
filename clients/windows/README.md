@@ -153,12 +153,13 @@ versa.
   the workspace pins exactly, and a generator built against a different UniFFI can't read the
   cdylib's metadata). It's excluded from the workspace `default-members`, so a bare `cargo build`
   and non-Windows hosts never compile it.
-- **`winapp`** 0.7 or later, only for driving the app by hand: `winget install Microsoft.WinAppCLI`.
+- **`winapp`** 0.8 or later, only for driving the app by hand: `winget install Microsoft.WinAppCLI`.
   The presses [`winapp.ps1`](winapp.ps1) makes go through it; the UI suites send their own input.
 
 Latest-only, no legacy: the app's compile + runtime closure is **.NET 10** exclusively (no
 .NET Framework). Verified on an `x86_64-pc-windows-msvc` host: Windows 11, VS Community
-2026 (18.12), .NET 10.0.404, Windows App SDK 2.6.5, Windows 11 SDK 26100, Rust 1.100.
+2026 (18.12), .NET 10.0.404, the Windows App SDK `Mailcal.csproj` pins, Windows 11 SDK 26100,
+Rust 1.100.
 
 ## Packaging for the Microsoft Store
 

@@ -12,27 +12,23 @@
 # scale. It is for driving the app by hand; the suites in Mailcal.UiTests send their own input
 # (Driver/Input.cs).
 #
-# Why finding stays in-process: every `winapp` verb is a process of its own, 0.2–0.7 s a call
-# (winapp 0.7.1, measured against this app), where an in-process read takes milliseconds. A check
-# reads the tree many times and presses a handful, so the presses can pay that and the reads
-# cannot. A batched in-process `winapp` is upstream work (microsoft/winappCli#824).
+# Why finding stays in-process: every `winapp` verb is a process of its own, 0.2–0.7 s a call, where
+# an in-process read takes milliseconds. A check reads the tree many times and presses a handful,
+# so the presses can pay that and the reads cannot. A batched in-process `winapp` is upstream work
+# (microsoft/winappCli#824).
 #
-# Traps, each found by hitting it on winapp 0.7.1:
-#   * A text selector is a SUBSTRING match, and `click`, `hover` and `invoke` take no --root or
-#     --type: `click 'Allodia Mail & Calendar'` pressed the mail row "Welcome to Allodia Mail &
-#     Calendar". Nothing here presses by text. Get-WinappSelector turns the element into winapp's
-#     own slug by matching its name, its control type AND its bounds on screen.
-#   * `-a <pid>` picks the FOREGROUND window when the app has more than one, so every call names
-#     the element's own top-level window with -w. A flyout is a window of its own (PopupHost).
-#   * While a composer is open, winapp's walk of the window never ends: it finds a cycle through the
-#     editor's WebView2 that the UI Automation tree does not have. A lookup that finds its element
-#     returns, slowly; a search over the whole window does not return at all, and that holds until
-#     the editor's browser window has gone, which can be after the composer has left the screen.
-#     So a composer is closed by Close-Composer (uia.ps1), which waits for that window. Every call
-#     here is capped, and one that runs out says so rather than hanging the script. A keystroke and a press at a point look
-#     nothing up, so both work in a composer.
+# A press is aimed at a POINT, the middle of the element found (`--at`), not handed over as a
+# selector: the element is already found, and a lookup by winapp would walk the window a second
+# time. The point is hit-tested here first, and a press whose point is on anything other than the
+# element or something inside it is refused, so a row built below the fold or a control under a
+# flyout is never pressed through whatever covers it. The wheel is the one verb without a point:
+# `scroll` gets the element's AutomationId or name, scoped by its control type and class, and
+# winapp refuses rather than guesses when more than one element answers.
+#
+# `-a <pid>` picks the FOREGROUND window when the app has more than one, so every call names the
+# element's own top-level window with -w. A flyout is a window of its own (PopupHost).
 
-$script:WinappMinimum = [version] '0.7.0'
+$script:WinappMinimum = [version] '0.8.0'
 
 function Get-WinappPath {
   if ($script:WinappPath) { return $script:WinappPath }
@@ -43,7 +39,7 @@ function Get-WinappPath {
   $reported = (& $command.Source --version 2>$null | Select-Object -First 1) -replace '[^0-9.].*$', ''
   $version = $null
   if (-not [version]::TryParse($reported, [ref] $version) -or $version -lt $script:WinappMinimum) {
-    throw "winapp $reported is older than $($script:WinappMinimum), which brought --type, --root and --action: winget upgrade Microsoft.WinAppCLI"
+    throw "winapp $reported is older than $($script:WinappMinimum), which brought --at and the --type filter on every press: winget upgrade Microsoft.WinAppCLI"
   }
   $script:WinappPath = $command.Source
   $script:WinappPath
@@ -54,13 +50,8 @@ function Get-WinappPath {
 Runs one `winapp ui` verb against -Window and returns its JSON answer as an object.
 .DESCRIPTION
 Throws when winapp reports an error or exits non-zero, and when it has not answered within
--TimeoutSec, killing it.
-
-A search walks the whole window while the app is free to change it, and an element that goes away
-under the walk fails the search with "Element is no longer accessible" (winapp 0.7.1), as one does
-right after a window has closed. A search presses nothing, so that one failure is asked again, up
-to $WinappSearchAttempts times in all. Every other verb is asked once: a press that failed partway
-may already have landed, and repeating it would press twice.
+-TimeoutSec, killing it. A failed verb is never asked again: a press that failed partway may
+already have landed, and repeating it would press twice.
 #>
 function Invoke-Winapp {
   param(
@@ -68,27 +59,6 @@ function Invoke-Winapp {
     [Parameter(Position = 1)] [string[]] $Arguments = @(),
     [Parameter(Mandatory)] [long] $Window,
     [int] $TimeoutSec = 30
-  )
-  $attempts = if ($Verb -eq 'search') { $script:WinappSearchAttempts } else { 1 }
-  for ($attempt = 1; ; $attempt++) {
-    try {
-      return Invoke-WinappOnce $Verb $Arguments -Window $Window -TimeoutSec $TimeoutSec
-    }
-    catch {
-      if ($attempt -ge $attempts -or $_.Exception.Message -notmatch 'Element is no longer accessible') { throw }
-      Start-Sleep -Milliseconds 250
-    }
-  }
-}
-
-$script:WinappSearchAttempts = 3
-
-function Invoke-WinappOnce {
-  param(
-    [Parameter(Mandatory, Position = 0)] [string] $Verb,
-    [Parameter(Position = 1)] [string[]] $Arguments = @(),
-    [Parameter(Mandatory)] [long] $Window,
-    [int] $TimeoutSec
   )
   $start = [Diagnostics.ProcessStartInfo]::new((Get-WinappPath))
   foreach ($argument in @('ui', $Verb) + $Arguments + @('-w', "$Window", '--json')) {
@@ -102,11 +72,7 @@ function Invoke-WinappOnce {
   $err = $process.StandardError.ReadToEndAsync()
   if (-not $process.WaitForExit($TimeoutSec * 1000)) {
     $process.Kill($true)
-    # What the window held when it happened, so the next reader of a red run need not guess.
-    $hosts = try { Get-WebViewHostCount } catch { '?' }
-    throw ("winapp ui $Verb $($Arguments -join ' ') did not answer within ${TimeoutSec}s, with $hosts " +
-      'WebView2 host(s) in the mailbox window. A composer''s editor among them, open or still closing, is ' +
-      'winapp walking the cycle through it (see winapp.ps1), not the app hanging')
+    throw "winapp ui $Verb $($Arguments -join ' ') did not answer within ${TimeoutSec}s"
   }
   # An answer is JSON on stdout, but a refusal can arrive as JSON on stderr instead.
   $answer = $null
@@ -118,9 +84,7 @@ function Invoke-WinappOnce {
     throw "winapp ui $Verb answered with no JSON (exit $($process.ExitCode)): $($out.Result.Trim()) $($err.Result.Trim())"
   }
   if ($answer.error) { throw "winapp ui ${Verb}: $($answer.error.message)" }
-  # A failure without an error object is still a failure. The one non-zero exit that is an answer is
-  # a search that matched nothing, which exits 1 (winapp 0.7.1) and leaves the count to the caller.
-  if ($process.ExitCode -ne 0 -and -not ($Verb -eq 'search' -and $answer.matchCount -eq 0)) {
+  if ($process.ExitCode -ne 0) {
     throw "winapp ui $Verb $($Arguments -join ' ') exited $($process.ExitCode): $($out.Result.Trim()) $($err.Result.Trim())"
   }
   $answer
@@ -177,38 +141,40 @@ function Show-WinappWindow {
 
 <#
 .SYNOPSIS
-winapp's selector for -Element: the one element with its name, its control type and its bounds.
+The middle of -Element in physical screen pixels, as @(x, y), once it is shown to be what a press
+there would land on.
 .DESCRIPTION
-winapp's slugs are hashes minted per run, so one is looked up afresh rather than kept across
-launches. A match by name alone would be a substring match, which is how a press meant for one
-element lands on another that contains its name; the bounds pin it to the element the caller found.
-An element with no name is looked up by its AutomationId, which winapp searches too.
+Throws when the element is not on screen, and when the element at that point is neither -Element
+nor inside it: a list builds rows below its fold, which have bounds and are not shown, and a
+flyout or dialog can cover a control that is still in the tree.
 #>
-function Get-WinappSelector {
+function Get-WinappPoint {
   param([Parameter(Mandatory, Position = 0)] [object] $Element)
   $current = $Element.Current
-  $query = if ($current.Name) { $current.Name } else { $current.AutomationId }
-  if (-not $query) {
-    throw "an element with neither a name nor an AutomationId cannot be handed to winapp ($($current.ControlType.ProgrammaticName)); press its named child or its named parent instead"
-  }
   $bounds = $current.BoundingRectangle
-  if ($bounds.IsEmpty -or [double]::IsInfinity($bounds.X)) {
+  if ($bounds.IsEmpty -or [double]::IsInfinity($bounds.X) -or $current.IsOffscreen) {
     throw "'$($current.Name)' is not on screen, so there is nothing to press"
   }
-  $type = $current.ControlType.ProgrammaticName -replace '^ControlType\.', ''
-  $found = Invoke-Winapp search @($query, '--type', $type, '--max', '200') -Window (Get-UiaWindowHandle $Element)
-  # An empty name or AutomationId can be absent from winapp's answer rather than empty, and $null
-  # is not equal to '', so both sides are compared as strings.
-  $same = @($found.matches | Where-Object {
-      [string] $_.name -eq [string] $current.Name -and
-      [string] $_.automationId -eq [string] $current.AutomationId -and
-      [Math]::Abs($_.x - $bounds.X) -le 2 -and [Math]::Abs($_.y - $bounds.Y) -le 2 -and
-      [Math]::Abs($_.width - $bounds.Width) -le 2 -and [Math]::Abs($_.height - $bounds.Height) -le 2
-    })
-  if ($same.Count -ne 1) {
-    throw "winapp found $($same.Count) $type element(s) '$query' at $bounds, where exactly one was wanted"
+  $x = [int] [Math]::Floor($bounds.X + $bounds.Width / 2)
+  $y = [int] [Math]::Floor($bounds.Y + $bounds.Height / 2)
+  $hit = [System.Windows.Automation.AutomationElement]::FromPoint([System.Windows.Point]::new($x, $y))
+  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+  for ($node = $hit; $node; $node = $walker.GetParent($node)) {
+    if ($node -eq $Element) { return @($x, $y) }
   }
-  $same[0].selector
+  # From this process, FromPoint stops at the native window a WinUI island draws in and does not
+  # descend into its content, so a hit on one of the element's own island windows (the site bridge
+  # and its input site, never the top-level window, whose own surface is the title bar) is a hit on
+  # the element. A flyout draws in a top-level window of its own, so one over the element answers
+  # with its own island and is refused.
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $hitWindow = $hit.Current.NativeWindowHandle
+  for ($node = $walker.GetParent($Element); $hitWindow -and $node; $node = $walker.GetParent($node)) {
+    if ($walker.GetParent($node) -eq $root) { break }
+    if ($node.Current.NativeWindowHandle -eq $hitWindow) { return @($x, $y) }
+  }
+  $over = "$($hit.Current.ControlType.ProgrammaticName -replace '^ControlType\.', '') '$($hit.Current.Name)'"
+  throw "the middle of '$($current.Name)' ($x,$y) is covered by $over, which a press there would land on"
 }
 
 <#
@@ -217,31 +183,30 @@ Clicks the middle of -Element with the mouse: a left click, a right click, or a 
 #>
 function Invoke-WinappClick {
   param([Parameter(Mandatory, Position = 0)] [object] $Element, [switch] $Right, [switch] $Double)
-  $arguments = @(Get-WinappSelector $Element)
-  if ($Right) { $arguments += '--right' }
-  if ($Double) { $arguments += '--double' }
-  $window = Get-UiaWindowHandle $Element
-  Show-WinappWindow $window
-  [void](Invoke-Winapp click $arguments -Window $window)
+  Invoke-WinappPress -Point (Get-WinappPoint $Element) -Window (Get-UiaWindowHandle $Element) -Right:$Right -Double:$Double
 }
 
 <#
 .SYNOPSIS
-Presses and releases the mouse at -Point (physical screen pixels) in -Window: a click, or with
--Right a right-click.
+Clicks the mouse at -Point (physical screen pixels) in -Window: a left click, a right click, or a
+double click.
 .DESCRIPTION
 For a press that has to land on a part of a control rather than its middle, the header line of an
-open folder row whose bounds take in its subfolders, or inside the composer's body, where winapp
-cannot look an element up. winapp's `click` takes no point, so this is its `drag` with nowhere to
-go: the button goes down and comes up on the same spot, which is what a click is.
+open folder row whose bounds take in its subfolders, or inside the composer's page, where winapp
+cannot press an element by selector. Nothing is hit-tested: the caller chose the point.
 #>
 function Invoke-WinappPress {
-  param([Parameter(Mandatory)] [int[]] $Point, [Parameter(Mandatory)] [long] $Window, [switch] $Right)
-  $at = "$($Point[0]),$($Point[1])"
-  $arguments = @($at, $at)
+  param(
+    [Parameter(Mandatory)] [int[]] $Point,
+    [Parameter(Mandatory)] [long] $Window,
+    [switch] $Right,
+    [switch] $Double
+  )
+  $arguments = @('--at', "$($Point[0]),$($Point[1])")
   if ($Right) { $arguments += '--right' }
+  if ($Double) { $arguments += '--double' }
   Show-WinappWindow $Window
-  [void](Invoke-Winapp drag $arguments -Window $Window)
+  [void](Invoke-Winapp click $arguments -Window $Window)
 }
 
 <#
@@ -253,10 +218,10 @@ raises the tooltip. A cursor warp does not, which is why a hover is never a SetC
 #>
 function Invoke-WinappHover {
   param([Parameter(Mandatory, Position = 0)] [object] $Element, [int] $DwellMs = 800)
-  $arguments = @(Get-WinappSelector $Element) + @('--dwell-time', "$DwellMs")
+  $point = Get-WinappPoint $Element
   $window = Get-UiaWindowHandle $Element
   Show-WinappWindow $window
-  [void](Invoke-Winapp hover $arguments -Window $window)
+  [void](Invoke-Winapp hover @('--at', "$($point[0]),$($point[1])", '--dwell-time', "$DwellMs") -Window $window)
 }
 
 <#
@@ -272,7 +237,8 @@ function Invoke-WinappDrag {
     [Parameter(Mandatory)] [int[]] $ToPoint,
     [int] $DwellMs = 400
   )
-  $arguments = @((Get-WinappSelector $From), "$($ToPoint[0]),$($ToPoint[1])", '--dwell-ms', "$DwellMs")
+  $point = Get-WinappPoint $From
+  $arguments = @("$($point[0]),$($point[1])", "$($ToPoint[0]),$($ToPoint[1])", '--dwell-ms', "$DwellMs")
   $window = Get-UiaWindowHandle $From
   Show-WinappWindow $window
   [void](Invoke-Winapp drag $arguments -Window $window)
@@ -280,18 +246,27 @@ function Invoke-WinappDrag {
 
 <#
 .SYNOPSIS
-Turns the mouse wheel over -Element by -Notches: positive is up, negative is down.
+Turns the mouse wheel over -Element by -Notches: positive is up, negative is down. With
+-Horizontal, the tilt wheel: positive is right, negative is left.
 .DESCRIPTION
-A caller that wheels one notch at a time and reads the result in between passes the -Selector it
-looked up once, rather than paying for the lookup on every notch.
+`scroll` takes no point, so the element goes to winapp as its AutomationId, or its name when it has
+none, with its control type and class, and winapp refuses when that answers for more than one
+element.
 #>
 function Invoke-WinappWheel {
   param(
     [Parameter(Mandatory, Position = 0)] [object] $Element,
     [Parameter(Mandatory)] [int] $Notches,
-    [string] $Selector = (Get-WinappSelector $Element)
+    [switch] $Horizontal
   )
-  $arguments = @($Selector, '--wheel', "$Notches")
+  $current = $Element.Current
+  $query = if ($current.AutomationId) { $current.AutomationId } else { $current.Name }
+  if (-not $query) {
+    throw "an element with neither an AutomationId nor a name cannot be handed to winapp ($($current.ControlType.ProgrammaticName)); wheel over its named parent instead"
+  }
+  $arguments = @($query, '--type', ($current.ControlType.ProgrammaticName -replace '^ControlType\.', ''))
+  if ($current.ClassName) { $arguments += @('--class-name', $current.ClassName) }
+  $arguments += @($(if ($Horizontal) { '--wheel-horizontal' } else { '--wheel' }), "$Notches")
   $window = Get-UiaWindowHandle $Element
   Show-WinappWindow $window
   [void](Invoke-Winapp scroll $arguments -Window $window)

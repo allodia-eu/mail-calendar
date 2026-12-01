@@ -238,8 +238,8 @@ Write-Host "==> Running the app-log reader tests" -ForegroundColor Cyan
 & (Join-Path $here 'applog.tests.ps1')
 if ($LASTEXITCODE -ne 0) { throw "app-log reader tests failed" }
 
-# 5d. What the UI suites do when winapp's walk meets an element that went away under it. Here for
-#     5c's reason: the race cannot be timed against a running app, so winapp is replaced by a stub.
+# 5d. What winapp.ps1 hands to winapp for a press, and how it reads a refusal. Here for 5c's reason:
+#     a press needs a running app and a desktop, so winapp is replaced by a stub.
 Write-Host "==> Running the winapp driver tests" -ForegroundColor Cyan
 & (Join-Path $here 'winapp.tests.ps1')
 if ($LASTEXITCODE -ne 0) { throw "winapp driver tests failed" }
