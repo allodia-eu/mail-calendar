@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +54,9 @@ import uniffi.mailcal_bindings.ReadingSnapshot
 internal const val READING_DETAILS_TOGGLE_TAG = "reading-details-toggle"
 internal const val READING_DETAILS_TAG = "reading-details"
 
+// The recipients line: a touch target tall, and kept at that height while the header loads.
+private val DETAILS_TOGGLE_HEIGHT = 48.dp
+
 /** The snapshot that describes `message`, once it carries a header: not a stale or pending one. */
 internal fun loadedHeader(message: OpenedMessage, reading: ReadingSnapshot?): ReadingSnapshot? =
     reading?.takeIf { it.key == message.key && !it.pending && !it.loadError }
@@ -64,6 +68,19 @@ internal fun readingSenderName(message: OpenedMessage, header: ReadingSnapshot?)
 /** The sender's address, when the name line is not already it. */
 internal fun readingSenderAddress(header: ReadingSnapshot?): String? =
     header?.takeIf { it.fromName.isNotEmpty() && it.fromAddress.isNotEmpty() }?.fromAddress
+
+/**
+ * Whether `message`'s header is still on its way: nothing for it yet, or only the announcement that
+ * it is taking a while. A load error is an answer, not a wait.
+ */
+internal fun headerLoading(message: OpenedMessage, reading: ReadingSnapshot?): Boolean =
+    reading?.takeIf { it.key == message.key }?.pending ?: true
+
+/**
+ * Whether the header will have an address line under the name. The row names a sender by their
+ * address only when they have no name, and such a sender's name line is that address already.
+ */
+internal fun expectsSenderAddress(message: OpenedMessage): Boolean = '@' !in message.from
 
 /** "To: Ada, Bob   Cc: Carol": names only, a person's address where they have none. */
 internal fun recipientSummary(ctx: Context, header: ReadingSnapshot): String =
@@ -130,7 +147,11 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                readingSenderAddress(header)?.let { address ->
+                // While the header loads, the lines it will fill are kept empty at their height, so
+                // the page does not move down when it lands.
+                val loading = headerLoading(message, reading)
+                val address = readingSenderAddress(header)
+                if (address != null) {
                     SelectionContainer {
                         Text(
                             text = address,
@@ -138,6 +159,13 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                } else if (loading && expectsSenderAddress(message)) {
+                    // A space, as an empty text is no line tall.
+                    Text(
+                        text = " ",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
                 }
                 if (header != null) {
                     DetailsToggle(
@@ -145,6 +173,8 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
                         open = detailsOpen,
                         onToggle = { detailsOpen = !detailsOpen },
                     )
+                } else if (loading) {
+                    Spacer(modifier = Modifier.height(DETAILS_TOGGLE_HEIGHT))
                 }
             }
         }
@@ -167,7 +197,7 @@ private fun DetailsToggle(summary: String, open: Boolean, onToggle: () -> Unit) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = DETAILS_TOGGLE_HEIGHT)
             .clickable(onClickLabel = hint, role = Role.Button, onClick = onToggle)
             .semantics { contentDescription = summary.ifEmpty { hint } }
             .testTag(READING_DETAILS_TOGGLE_TAG),

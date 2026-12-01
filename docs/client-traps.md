@@ -51,6 +51,16 @@ that same file.
   its `scrollY` and scroll listeners read zero, a nested-scroll hand-off from it has nothing to hand
   off, and the reader's place is the page's `ScrollState`. A WebView in a scroll of its own stops
   every fling at the message's top.
+- **Compose draws an `AndroidView` unclipped, and a WebView paints past its bounds.** Until
+  it has a frame of its document, a WebView fills its whole canvas clip with its background colour.
+  In the reading page that clip is the page's, so unclipped, the header blanks as a message opens.
+  Draw every WebView through `hostedWebView()`
+  ([`HostedWebView.kt`](../clients/android/app/src/main/java/eu/allodia/mailcal/HostedWebView.kt)).
+- **`rememberSaveable(key)` restores by its place in the composition and ignores its key.** Under a
+  `SaveableStateProvider` with one fixed key, the state saved when the Android reader leaves one
+  message is handed to the next one opened: its scroll position, its remote-images choice. Key the
+  provider by the message
+  ([`ReadingTabState.kt`](../clients/android/app/src/main/java/eu/allodia/mailcal/ReadingTabState.kt)).
 - **An Android screen with a text field pads for the keyboard itself.** The app is edge-to-edge, so
   the keyboard covers what is below the field and the page cannot scroll to the button under it.
   Put `imePadding()` on the screen's column, after any `systemBarsPadding()` and before its

@@ -326,7 +326,12 @@ internal fun ReadingScreen(
                             }
                         }
                         !body.html.isNullOrEmpty() ->
-                            HtmlBody(fragment = body.html!!, loadRemoteImages = loadRemoteImages, scheme = scheme)
+                            HtmlBody(
+                                fragment = body.html!!,
+                                loadRemoteImages = loadRemoteImages,
+                                scheme = scheme,
+                                page = page,
+                            )
                         !body.plain.isNullOrEmpty() -> LinkifiedText(
                             text = body.plain!!,
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
