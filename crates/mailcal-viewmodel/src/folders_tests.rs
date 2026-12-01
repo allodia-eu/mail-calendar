@@ -294,3 +294,72 @@ fn a_row_crosses_json_and_comes_back_equal() {
     assert_eq!(back, rows);
     assert!(json.contains("\"role\":\"inbox\""), "{json}");
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_row_serialises_to_exactly_these_fields() {
+    let row = FolderRow {
+        key: "Clients".to_owned(),
+        name: "Clients".to_owned(),
+        role: None,
+        unread: 3,
+        parent: None,
+        depth: 0,
+        has_children: true,
+        expanded: true,
+        visible: true,
+        pending: false,
+        in_trash: false,
+        editable: false,
+        accepts_folders: true,
+        accepts_messages: false,
+    };
+
+    assert_eq!(
+        serde_json::to_string(&row).unwrap(),
+        concat!(
+            r#"{"key":"Clients","name":"Clients","role":null,"unread":3,"parent":null,"#,
+            r#""depth":0,"has_children":true,"expanded":true,"visible":true,"pending":false,"#,
+            r#""in_trash":false,"editable":false,"accepts_folders":true,"accepts_messages":false}"#,
+        )
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn every_role_has_a_fixed_wire_name() {
+    let names: Vec<String> = [
+        FolderRole::Inbox,
+        FolderRole::Drafts,
+        FolderRole::Sent,
+        FolderRole::Archive,
+        FolderRole::Junk,
+        FolderRole::Trash,
+        FolderRole::Important,
+        FolderRole::Other,
+    ]
+    .iter()
+    .map(|role| serde_json::to_string(role).unwrap())
+    .collect();
+
+    assert_eq!(
+        names,
+        [
+            r#""inbox""#,
+            r#""drafts""#,
+            r#""sent""#,
+            r#""archive""#,
+            r#""junk""#,
+            r#""trash""#,
+            r#""important""#,
+            r#""other""#,
+        ]
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_role_this_build_does_not_know_reads_as_other() {
+    let role: FolderRole = serde_json::from_str(r#""snoozed""#).unwrap();
+    assert_eq!(role, FolderRole::Other);
+}

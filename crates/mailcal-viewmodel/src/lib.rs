@@ -1,11 +1,11 @@
 //! `mailcal-viewmodel`: the pure view-models for Allodia Mail & Calendar.
 //!
 //! Immutable snapshots a host renders, projected from the engine's domain types
-//! ([`engine_api::Message`]/[`engine_api::Mailbox`]/[`engine_api::Event`]). They carry no
+//! (`engine_api::Message`/`Mailbox`/`Event`). They carry no
 //! runtime, no engine handle, and no FFI; state lives in the engine, grouping and
 //! ordering live here, so both native renderers (SwiftUI/Compose) share one
 //! definition. [`mailcal_app`](../mailcal_app/index.html) drives the
-//! engine and calls [`view::build`]/[`calendar::build`] to refresh these.
+//! engine and calls `view::build`/`calendar::build` to refresh these.
 //!
 //! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
 //! it the crate is the folder projection ([`sorted_folder_rows`]) and the modules beside it,

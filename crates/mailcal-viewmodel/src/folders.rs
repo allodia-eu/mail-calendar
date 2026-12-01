@@ -33,12 +33,19 @@ pub enum FolderRole {
     Trash,
     /// Mail the provider judged important: Gmail's `IMPORTANT`, IMAP `\Important` (RFC 8457).
     Important,
-    /// Other role-bearing special folder: flagged, or a role this app has no word for.
+    /// Other role-bearing special folder: flagged, or a role this app has no word for. With the
+    /// `serde` feature, a role string this build does not know reads back as this.
+    #[cfg_attr(feature = "serde", serde(other))]
     Other,
 }
 
 /// One sidebar folder: its key, display name, optional special role, unread count, and where
 /// it sits in the account's folder tree.
+///
+/// With the `serde` feature the row serialises as JSON for a host. `Deserialize` does **not**
+/// re-check what [`sorted_folder_rows`] guarantees (the parent exists, `depth`, `has_children`,
+/// `visible`). A host that receives rows across a trust boundary rebuilds them with
+/// [`sorted_folder_rows`] from mailboxes and never trusts deserialised ones.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent facts a pane reads one at a time, not the states of one machine"

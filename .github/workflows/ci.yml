@@ -363,6 +363,9 @@ jobs:
       - name: Folder projection builds for the browser
         run: cargo check -p mailcal-viewmodel --no-default-features --features serde --target wasm32-unknown-unknown
 
+      - name: Folder projection tests, as the browser host builds it
+        run: cargo test -p mailcal-viewmodel --no-default-features --features serde
+
   jmap-stalwart:
     name: Workspace tests + JMAP live (Stalwart)
     needs: changes
