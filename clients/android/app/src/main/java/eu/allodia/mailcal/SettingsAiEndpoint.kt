@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.AiEndpointForm
 import uniffi.mailcal_bindings.AiEndpointIntent
@@ -111,17 +111,15 @@ internal fun AiEndpointCard(ui: AiEndpointUi) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().testTag(AI_ENDPOINT_ADDRESS_TAG),
                 )
-                OutlinedTextField(
-                    value = fields.key,
-                    onValueChange = {
-                        fields.key = it
-                        keyRefused = false
-                    },
+                val key = rememberOwnedText(fields.key, {
+                    fields.key = it
+                    keyRefused = false
+                })
+                OutlinedSecureTextField(
+                    state = key.state,
                     enabled = enabled,
-                    singleLine = true,
                     isError = keyRefused,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    inputTransformation = key.edits,
                     label = { Text(L10n.ai_endpoint_key(ctx)) },
                     supportingText = {
                         Text(

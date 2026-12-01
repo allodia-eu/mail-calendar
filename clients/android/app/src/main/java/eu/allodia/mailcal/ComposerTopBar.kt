@@ -19,7 +19,6 @@ package eu.allodia.mailcal
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -42,7 +41,6 @@ internal const val COMPOSER_OVERFLOW_TAG = "composer-overflow"
 /** Attach, whose spinner is `composer-attach-running` while it runs. */
 internal const val COMPOSER_ATTACH_TAG = "composer-attach"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerTopBar(
     title: String,

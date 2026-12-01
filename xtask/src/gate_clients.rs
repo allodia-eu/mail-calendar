@@ -132,7 +132,7 @@ fn apple(plan: &mut Plan) {
     }
 }
 
-/// Android: JDK 17 is pinned in the module, so this matches the pipeline's locale data.
+/// Android: the module pins the JDK the tests run on, so this matches the pipeline's locale data.
 ///
 /// Gated on the SDK as well as on the wrapper, and in the order Gradle resolves it. Without one,
 /// `:app:test` dies at configuration with "SDK location not found": a failure that says nothing

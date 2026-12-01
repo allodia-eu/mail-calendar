@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -117,7 +119,8 @@ private val UNREACHABLE = RulesResult.Refused(RulesFailure.UNREACHABLE)
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsRulesTest {
-    @get:Rule val compose = createComposeRule()
+    // Where focus returns is for someone on a keyboard: in touch mode a button or switch takes none.
+    @get:Rule val compose = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
 
     private val ctx = RuntimeEnvironment.getApplication()
     private val sent = mutableListOf<RulesIntent>()

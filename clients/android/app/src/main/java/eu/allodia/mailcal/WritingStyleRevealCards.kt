@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,7 +77,6 @@ private fun StyleCard(card: WritingStyleCard, modifier: Modifier) {
 }
 
 /** The phrases the person uses, then those they avoid. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StylePhrasesView(phrases: WritingStylePhrases, shown: Boolean) {
     val ctx = LocalContext.current

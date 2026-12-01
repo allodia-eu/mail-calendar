@@ -43,9 +43,8 @@ class CalendarFormatTest {
         // The exact abbreviation is the *platform's* to choose, and it moves under us. Dutch July is
         // `jul.` on JDK 17 and `jul` on JDK 21, a newer CLDR dropped the full stop, and under
         // Robolectric `java.time` reads the locale data of the **host JDK**, which is not the ICU data
-        // the device uses at all. (On a real phone the header renders `jul 2026`, no stop; CI's JDK 17
-        // renders `jul.`.) So pinning the glyphs tests the JDK the test happens to run on, and it
-        // failed in CI while passing locally for no better reason than a version gap.
+        // the device uses at all. So pinning the glyphs tests the JDK the test happens to run on, not
+        // the phone, and a JDK bump would break it for no better reason than a newer CLDR.
         //
         // What the client actually promises (§1: all localised copy is assembled client-side) is that
         // the title names the right month, in the user's language, with the year. That is what this

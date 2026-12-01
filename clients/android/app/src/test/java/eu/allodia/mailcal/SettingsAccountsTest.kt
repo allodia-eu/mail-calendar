@@ -7,10 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -357,8 +361,11 @@ class SettingsAccountsTest {
         state.page = entry.id
         show(entry, page = pageOf(entry, servers = AccountServers(imapEndpoints(), FREE)))
 
-        compose.onNodeWithText("New password").performScrollTo().performTextInput("hunter2")
-        compose.onNodeWithText("•••••••", substring = true).assertExists()
+        val password = compose.onNodeWithText("New password")
+        password.performScrollTo().performTextInput("hunter2")
+        // Drawn masked; assistive technology is told it is a password.
+        password.assert(hasText("hunter2"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.IsPasswordObfuscated, true))
         // While it is tried the page draws the edit; once kept, what was saved, which holds no
         // password.
         val stored = imapEndpoints()
@@ -370,7 +377,7 @@ class SettingsAccountsTest {
         compose.onNodeWithTag("account-servers-save-running").assertExists()
         state.accountPage = pageOf(entry, servers = AccountServers(stored, FREE))
         compose.waitForIdle()
-        compose.onNodeWithText("•••••••", substring = true).assertDoesNotExist()
+        password.assert(hasText("hunter2").not())
     }
 
     @Test

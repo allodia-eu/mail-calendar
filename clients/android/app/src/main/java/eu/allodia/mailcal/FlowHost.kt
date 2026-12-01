@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -83,7 +82,6 @@ internal class FlowChrome(
 /** What system back does: Back while there is one, Close while there is not. */
 internal fun FlowChrome.systemBack(): FlowAction = back ?: close
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FlowHost(chrome: FlowChrome, content: @Composable (PaddingValues) -> Unit) {
     val reduced = rememberReducedMotion()

@@ -104,8 +104,7 @@ internal fun ComposerHeaderFields(
         // editing it: the field's value is what gets sent.
         ComposerHeaderRow(label = null) {
             HeaderTextField(
-                value = subject,
-                onValueChange = onSubject,
+                text = rememberOwnedText(subject, onSubject),
                 modifier = Modifier.weight(1f),
                 placeholder = L10n.compose_subject(ctx),
             )

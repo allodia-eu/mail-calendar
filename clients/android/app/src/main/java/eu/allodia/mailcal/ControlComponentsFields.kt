@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -129,7 +128,6 @@ internal fun ControlLiveTextField(
  * while a day is set, sends none. Assistive technology hears it as [label] and what it shows. Held
  * while [control] is: the picker does not open then, and a hold closes it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ControlDayButton(
     day: String?,
@@ -197,7 +195,6 @@ internal fun pickedDay(millis: Long?, day: String?): String? = millis?.let { mil
  * PM where not. Done sends the time picked, `HH:MM`, where it differs from [time]. Assistive
  * technology hears it as [label] and what it shows. Held while [control] is, as [ControlDayButton].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ControlTimeButton(
     time: String,

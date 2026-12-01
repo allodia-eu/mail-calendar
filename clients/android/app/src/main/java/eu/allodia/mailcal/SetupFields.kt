@@ -3,12 +3,12 @@
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -52,7 +52,8 @@ internal fun SetupField(
     )
 }
 
-// A single-line, masked field for a password or API token in the setup form.
+// A masked field for a password or API token in the setup form. Whether the last character typed
+// shows for a moment is the system's "Show passwords" setting.
 @androidx.compose.runtime.Composable
 internal fun PasswordField(
     value: String,
@@ -60,14 +61,12 @@ internal fun PasswordField(
     label: String,
     enabled: Boolean = true,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+    val text = rememberOwnedText(value, onValueChange)
+    OutlinedSecureTextField(
+        state = text.state,
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
-        singleLine = true,
         label = { Text(label) },
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        inputTransformation = text.edits,
     )
 }

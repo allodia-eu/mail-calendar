@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import uniffi.mailcal_bindings.CalendarGroup
 import uniffi.mailcal_bindings.CalendarRow
 
@@ -184,7 +183,6 @@ private fun CalendarManagerRow(
 
 // The palette, as swatches. The colours come from the core, a client cannot invent one, and Allodia
 // Orange is deliberately absent from the list because it means "action" in this product.
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorPickerDialog(
     calendar: CalendarRow,

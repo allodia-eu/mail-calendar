@@ -3,7 +3,6 @@
 // screen, within a thumb's reach (ReadingAnswers.kt).
 package eu.allodia.mailcal
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -13,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 
 /** The bar over an open message. [overflow] is the menu drawn last of all. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReadingTopBar(
     onBack: () -> Unit,
