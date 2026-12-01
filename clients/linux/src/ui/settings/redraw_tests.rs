@@ -160,12 +160,15 @@ fn a_field_that_sends_itself_holds_a_redraw_only_until_it_has() {
         sending.borrow_mut().push(name);
     });
     let button = gtk::Button::with_label("Other");
-    content.append(&row);
+    let list = gtk::ListBox::new();
+    list.append(&row);
+    content.append(&list);
     content.append(&button);
     window.set_child(Some(&content));
     let edited = Rc::new(Cell::new(false));
     watch_edits(content.upcast_ref(), &edited);
     window.present();
+    crate::ui::mailbox::tests::every_row_belongs_to_a_list(content.upcast_ref());
     let entry = find_entry(row.upcast_ref()).expect("the row holds its field");
     entry.grab_focus();
     assert!(

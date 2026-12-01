@@ -757,3 +757,25 @@ notify_marks_of() { # <preferences.toml path>
   [[ -f "$1" ]] || return 0
   awk '/^\[notify_marks\]/{f=1;next} /^\[/{f=0} f && NF{print}' "$1" | tr '\n' ' '
 }
+
+# The toolkit settings a headless widget-test session needs, one NAME=VALUE per line, so the
+# session wrapper and the Flatpak run take them from one place. A caller's own value is kept:
+# GDK_DEBUG gains `no-portals` beside its flags, the others stay as set.
+#
+#   GDK_DEBUG=no-portals     GDK asks no desktop portal for settings, a registry or inhibition
+#   ADW_DISABLE_PORTAL=1     libadwaita builds no settings proxy to the portal
+#   GTK_A11Y=none            no accessibility bus: a session has none, and CI runs the same
+#
+# Where a portal is activatable but does not answer, each lookup waits out GIO's 25 s D-Bus
+# timeout. Set `MAILCAL_HEADLESS_PORTALS=1` to leave the portals on, which is what finding such a
+# wait needs (`gtk-trace.sh dbus`).
+headless_toolkit_env() {
+  if [[ -z "${MAILCAL_HEADLESS_PORTALS:-}" ]]; then
+    case ",${GDK_DEBUG:-}," in
+      *,no-portals,*) printf 'GDK_DEBUG=%s\n' "$GDK_DEBUG" ;;
+      *) printf 'GDK_DEBUG=%s\n' "${GDK_DEBUG:+$GDK_DEBUG,}no-portals" ;;
+    esac
+    printf 'ADW_DISABLE_PORTAL=%s\n' "${ADW_DISABLE_PORTAL:-1}"
+  fi
+  printf 'GTK_A11Y=%s\n' "${GTK_A11Y:-none}"
+}

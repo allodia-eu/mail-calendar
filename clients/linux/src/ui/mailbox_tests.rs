@@ -422,4 +422,5 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
 
     crate::ui::setup_widget_tests::the_setup_window_offers_each_route_its_own_surface();
     crate::ui::setup_onboarding_tests::the_first_account_screen_offers_an_allodia_account(&window);
+    crate::ui::gtk_test_display::assert_no_criticals();
 }

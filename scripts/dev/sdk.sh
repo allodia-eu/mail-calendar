@@ -175,12 +175,17 @@ sdk_test() {
   # No --env=WAYLAND_DISPLAY: --socket=wayland already binds whatever the host's $WAYLAND_DISPLAY
   # names to `wayland-0` inside the sandbox, and naming the host's socket in there would name one
   # that does not exist.
+  # The portal and accessibility settings are named here, not left to the caller's environment
+  # that `flatpak run` happens to pass on: inside Flatpak GTK uses the host session's portals
+  # unless told otherwise.
+  local setting
   SDK_CARGO_EXTRA=(
     --share=ipc
     --socket=wayland
     --socket=session-bus
     --env=LIBGL_ALWAYS_SOFTWARE=1
   )
+  while IFS= read -r setting; do SDK_CARGO_EXTRA+=("--env=$setting"); done < <(headless_toolkit_env)
   sdk_cargo test "$@"
 }
 
