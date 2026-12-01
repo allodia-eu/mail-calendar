@@ -16,7 +16,7 @@
 //! [`super::notifications`].
 
 use adw::prelude::*;
-use ashpd::{desktop::notification::NotificationProxy, zvariant::OwnedValue};
+use ashpd::{desktop::notification::NotificationProxy, zbus::OwnedVariant};
 use futures::StreamExt;
 use gtk::{gio, glib};
 
@@ -99,7 +99,7 @@ async fn listen(deliver: fn(AppInput)) -> ashpd::Result<()> {
 
 /// What a signalled click means, or `None` for a notification or an action this app never posts.
 /// The portal signals a click to every listener, whichever application posted it.
-fn input_for_signal(id: &str, action: &str, parameter: &[OwnedValue]) -> Option<AppInput> {
+fn input_for_signal(id: &str, action: &str, parameter: &[OwnedVariant]) -> Option<AppInput> {
     if !id.starts_with(ID_PREFIX) {
         return None;
     }
@@ -136,7 +136,7 @@ fn target_of(pair: Vec<String>) -> Option<NotificationTarget> {
 
 #[cfg(test)]
 mod tests {
-    use ashpd::zvariant::{OwnedValue, Value};
+    use ashpd::zbus::{OwnedVariant, Variant};
     use gtk::glib::{Variant, prelude::ToVariant};
 
     use super::{
@@ -144,21 +144,21 @@ mod tests {
     };
     use crate::ui::notifications::NotificationTarget;
 
-    fn signalled(action: &str, parameter: Vec<Value<'static>>) -> Option<AppInput> {
+    fn signalled(action: &str, parameter: Vec<Variant<'static>>) -> Option<AppInput> {
         signalled_on("mailcal-4:work:m1", action, parameter)
     }
 
-    fn signalled_on(id: &str, action: &str, parameter: Vec<Value<'static>>) -> Option<AppInput> {
+    fn signalled_on(id: &str, action: &str, parameter: Vec<Variant<'static>>) -> Option<AppInput> {
         let parameter = parameter
             .into_iter()
-            .map(|value| OwnedValue::try_from(value).expect("a value with no file descriptor"))
+            .map(|value| OwnedVariant::try_from(value).expect("a value with no file descriptor"))
             .collect::<Vec<_>>();
         input_for_signal(id, action, &parameter)
     }
 
     #[test]
     fn a_signalled_click_opens_the_message_its_notification_named() {
-        let carried = Value::from(vec!["work".to_owned(), "m1".to_owned()]);
+        let carried = Variant::from(vec!["work".to_owned(), "m1".to_owned()]);
         let Some(AppInput::OpenNotifiedMessage(target)) =
             signalled(&open_message_action(), vec![carried])
         else {
@@ -180,7 +180,7 @@ mod tests {
             Some(AppInput::ShowFromNotification)
         ));
         assert!(matches!(
-            signalled(&open_message_action(), vec![Value::from("work")]),
+            signalled(&open_message_action(), vec![Variant::from("work")]),
             Some(AppInput::ShowFromNotification)
         ));
     }
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn a_click_on_another_applications_notification_is_ignored() {
-        let carried = Value::from(vec!["work".to_owned(), "m1".to_owned()]);
+        let carried = Variant::from(vec!["work".to_owned(), "m1".to_owned()]);
         assert!(
             signalled_on("their-notification", &open_message_action(), vec![carried]).is_none()
         );
