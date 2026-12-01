@@ -22,6 +22,9 @@ final class ComposerStaging: @unchecked Sendable {
     private let lock = NSLock()
     private var own: (url: URL, descriptor: Int32)?
     private var byComposition: [String: [URL]] = [:]
+    /// Called between making a hidden directory and locking it, so a test can play the sweep that
+    /// takes it in that window.
+    var beforeLocking: ((URL) -> Void)?
 
     init(root: URL) { self.root = root }
 
@@ -29,11 +32,11 @@ final class ComposerStaging: @unchecked Sendable {
         if let own, own.descriptor >= 0 { close(own.descriptor) }
     }
 
-    /// How many descriptors this process keeps open for staging: one, however many composers.
-    var descriptorsHeld: Int {
+    /// Whether this process holds the lock on its own directory.
+    var isLocked: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return (own?.descriptor ?? -1) >= 0 ? 1 : 0
+        return (own?.descriptor ?? -1) >= 0
     }
 
     /// The app's own root.
@@ -107,39 +110,61 @@ final class ComposerStaging: @unchecked Sendable {
     }
 
     /// This process's own directory, made and locked the first time a composer needs it. Should
-    /// the lock not take, the directory is used unlocked: Discard still deletes from it, and only
-    /// another copy's launch sweep could take it early.
+    /// the lock not take, the directory is used unlocked, and the next composer tries again:
+    /// Discard still deletes from it meanwhile, and only another copy's launch sweep could take it
+    /// early.
     private func processDirectory() -> URL {
         lock.lock()
         defer { lock.unlock() }
-        if let own { return own.url }
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for _ in 0..<3 {
-            let name = UUID().uuidString
-            let hidden = root.appendingPathComponent(".\(name)", isDirectory: true)
-            let final = root.appendingPathComponent(name, isDirectory: true)
-            guard mkdir(hidden.path, 0o700) == 0 else { continue }
-            let descriptor = Self.lockedDescriptor(hidden)
-            // A sweep can take a hidden directory between its making and its lock; the rename
-            // then fails, and a new name is tried.
-            guard descriptor >= 0, rename(hidden.path, final.path) == 0 else {
-                if descriptor >= 0 { close(descriptor) }
-                try? FileManager.default.removeItem(at: hidden)
-                continue
+        if let own, own.descriptor >= 0 { return own.url }
+        if let own {
+            let descriptor = Self.lockedDescriptor(own.url)
+            if descriptor >= 0 {
+                self.own = (own.url, descriptor)
+                return own.url
             }
-            own = (final, descriptor)
-            return final
         }
+        if let locked = makeLockedDirectory() {
+            own = locked
+            return locked.url
+        }
+        FileLog.shared.append(
+            level: "WARN", target: "apple-ui",
+            message: "composer staging: could not lock this process's own directory; trying again"
+                + " at the next composer")
+        if let own { return own.url }
         let unlocked = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: unlocked, withIntermediateDirectories: true)
         own = (unlocked, -1)
         return unlocked
     }
 
+    /// A new directory under a hidden name, locked and only then renamed into place, or `nil`
+    /// after three attempts. A sweep can take a hidden directory between its making and its lock;
+    /// the lock or the rename then fails, and a new name is tried.
+    private func makeLockedDirectory() -> (url: URL, descriptor: Int32)? {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for _ in 0..<3 {
+            let name = UUID().uuidString
+            let hidden = root.appendingPathComponent(".\(name)", isDirectory: true)
+            let final = root.appendingPathComponent(name, isDirectory: true)
+            guard mkdir(hidden.path, 0o700) == 0 else { continue }
+            beforeLocking?(hidden)
+            let descriptor = Self.lockedDescriptor(hidden)
+            guard descriptor >= 0, rename(hidden.path, final.path) == 0 else {
+                if descriptor >= 0 { close(descriptor) }
+                try? FileManager.default.removeItem(at: hidden)
+                continue
+            }
+            return (final, descriptor)
+        }
+        return nil
+    }
+
     /// A descriptor on `directory` holding its exclusive lock, or -1 when it cannot be opened or
     /// somebody else holds it.
     private static func lockedDescriptor(_ directory: URL) -> Int32 {
-        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { return -1 }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             close(descriptor)

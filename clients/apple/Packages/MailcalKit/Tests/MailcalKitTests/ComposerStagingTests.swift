@@ -80,12 +80,71 @@ import Testing
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let staging = ComposerStaging(root: root)
+        let before = openDescriptors()
         var last = root
         for index in 0..<300 { last = staging.newDirectory(for: "c\(index)") }
-        #expect(staging.descriptorsHeld == 1)
+        // Other suites run beside this one and open files of their own; a descriptor per composer
+        // would be 300.
+        #expect(openDescriptors() - before < 50)
+        #expect(staging.isLocked)
         try stage(last)
         staging.discard(composition: "c299")
         #expect(!exists(last))
+    }
+
+    /// A sweep that takes the hidden directory before it is locked, by deleting it or by holding
+    /// its lock, costs a name: the next one is tried and locked.
+    @Test func aHiddenDirectoryTakenBeforeItsLockIsReplaced() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for take in [Self.delete, Self.hold] {
+            let staging = ComposerStaging(root: root)
+            var tried: [URL] = []
+            var held: Int32 = -1
+            staging.beforeLocking = { hidden in
+                tried.append(hidden)
+                if tried.count == 1 { held = take(hidden) }
+            }
+            let directory = staging.newDirectory(for: "one")
+            if held >= 0 { close(held) }
+            #expect(tried.count == 2)
+            #expect(tried[0] != tried[1])
+            #expect(staging.isLocked)
+            #expect(directory.deletingLastPathComponent().lastPathComponent
+                == tried[1].lastPathComponent.dropFirst())
+        }
+    }
+
+    /// Should every attempt fail, the composer still gets a directory, and the next one locks it.
+    @Test func aLockThatDidNotTakeIsTriedAgainAtTheNextComposer() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let staging = ComposerStaging(root: root)
+        staging.beforeLocking = { _ = Self.delete($0) }
+        let first = staging.newDirectory(for: "one")
+        #expect(!staging.isLocked)
+        staging.beforeLocking = nil
+        let second = staging.newDirectory(for: "two")
+        #expect(staging.isLocked)
+        #expect(first.deletingLastPathComponent() == second.deletingLastPathComponent())
+        try stage(first)
+        staging.discard(composition: "one")
+        #expect(!exists(first))
+    }
+
+    private static func delete(_ directory: URL) -> Int32 {
+        try? FileManager.default.removeItem(at: directory)
+        return -1
+    }
+
+    private static func hold(_ directory: URL) -> Int32 {
+        let descriptor = open(directory.path, O_RDONLY)
+        _ = flock(descriptor, LOCK_EX | LOCK_NB)
+        return descriptor
+    }
+
+    private func openDescriptors() -> Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0
     }
 
     /// An Outbox edit's directory belongs to no composition, so no Discard can take another
