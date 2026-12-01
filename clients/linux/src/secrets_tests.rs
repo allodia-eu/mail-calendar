@@ -1,8 +1,8 @@
 use std::{fs, sync::Arc};
 
 use mailcal_bindings::AccountCredentialStore;
-use oo7::{Keyring, Secret, file};
-use tokio::{runtime::Builder, sync::RwLock};
+use oo7::{Keyring, Secret};
+use tokio::runtime::Builder;
 
 use super::{ACCOUNT_KIND, APPLICATION, SecretSink, SecretStore, block_on_runtime};
 
@@ -23,15 +23,12 @@ fn namespaced_file_store(
     namespace: Option<&str>,
 ) -> SecretStore {
     let runtime = crate::host_runtime::shared().expect("a host runtime");
-    let unlocked = runtime
-        .block_on(file::UnlockedKeyring::load(
+    let keyring = runtime
+        .block_on(Keyring::sandboxed_with_path(
             path,
             Secret::from(key.to_vec()),
         ))
         .expect("open encrypted file backend");
-    let keyring = Keyring::File(Arc::new(RwLock::new(Some(file::Keyring::Unlocked(
-        unlocked,
-    )))));
     SecretStore {
         runtime,
         keyring,
