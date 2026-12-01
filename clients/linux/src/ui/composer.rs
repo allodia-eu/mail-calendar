@@ -161,9 +161,9 @@ impl ComposerPane {
         add_from_row(&form, 0, &from);
         let RecipientRows { to, cc, bcc } = recipient_rows(&form, request, app);
         to.focus_on_activate();
-        // The caret opens where the work starts. The body's half of this is in `seed_editor`, and
-        // has to wait for the bundle; To can take it now.
-        if !request.opens_in_body() {
+        // The body's half of the caret's placement is in `seed_editor`, and has to wait for the
+        // bundle; To can take it now.
+        if !request.opens_in_body {
             to.focus_entry();
         }
         self.fields

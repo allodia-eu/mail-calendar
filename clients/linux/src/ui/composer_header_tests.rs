@@ -26,36 +26,6 @@ fn a_pre_filled_cc_or_bcc_opens_the_collapsed_row() {
     assert!(!reveals_cc_bcc("  ", " "));
 }
 
-#[test]
-fn the_caret_opens_in_the_body_only_for_a_composer_that_is_already_addressed() {
-    // One predicate, because exactly one of To and the body may take the caret and two flags can
-    // disagree (docs/contacts.md §4).
-    let new_message = |to: &str| ComposeContext {
-        initial_to: to.to_owned(),
-        ..request("")
-    };
-    assert!(!new_message("").opens_in_body());
-    assert!(
-        !new_message("  ").opens_in_body(),
-        "whitespace is not an address"
-    );
-    // A mail link, or an assistant's draft: a new message that arrived addressed.
-    assert!(new_message("bob@example.test").opens_in_body());
-    for kind in [
-        ComposeKind::Reply,
-        ComposeKind::ReplyAll,
-        ComposeKind::Forward,
-    ] {
-        assert!(
-            ComposeContext {
-                kind,
-                ..request("")
-            }
-            .opens_in_body()
-        );
-    }
-}
-
 /// A new message opens on From, To, Subject, and the chevron is the only way to the other two.
 pub(crate) fn a_new_message_keeps_cc_and_bcc_behind_the_chevron() {
     let form = gtk::Grid::new();
@@ -125,6 +95,7 @@ pub(crate) fn request(initial_cc: &str) -> ComposeContext {
         has_quote: false,
         initial_from: None,
         seeds_signature: true,
+        opens_in_body: false,
         composition: new_composition(),
         attachments_failed: false,
         moved: None,

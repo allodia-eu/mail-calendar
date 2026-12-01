@@ -125,19 +125,23 @@ import Testing
         #expect(!revealsCcBcc(cc: "  ", bcc: " "))
     }
 
-    @Test func theCaretOpensInTheBodyOnlyForAComposerThatIsAlreadyAddressed() {
-        // One predicate, because exactly one of To and the body may take the caret and two flags
-        // can disagree (docs/contacts.md §4).
-        #expect(!RichComposeView.opensInBody(mode: .new, to: ""))
-        #expect(!RichComposeView.opensInBody(mode: .new, to: "  "), "whitespace is not an address")
-        // A mail link, or an assistant's draft: a new message that arrived addressed.
-        #expect(RichComposeView.opensInBody(mode: .new, to: "bob@example.test"))
-        #expect(RichComposeView.opensInBody(mode: .reply, to: "bob@example.test"))
-        #expect(RichComposeView.opensInBody(mode: .replyAll, to: "bob@example.test"))
-        // A forward carries the quoted original and no recipient. The body still takes the caret:
-        // the note above the quote is what the user came to write, and Send already says the
-        // message is unaddressed.
-        #expect(RichComposeView.opensInBody(mode: .forward, to: ""))
+    @MainActor @Test func theCaretFollowsTheCoresChoiceBetweenToAndTheBody() {
+        let noFiles = ComposerFileVerbs(
+            read: { _ in MailboxModel.noComposerFiles },
+            begin: { _ in MailboxModel.noComposerFiles },
+            finish: { @MainActor _, _ in MailboxModel.noComposerFiles },
+            remove: { _, _ in MailboxModel.noComposerFiles }
+        )
+        // Exactly one of To and the body takes the caret; the core decides which
+        // (`ComposeOpening.opensInBody`, docs/contacts.md §4).
+        for opensInBody in [false, true] {
+            let view = RichComposeView(
+                title: "New Message", opensInBody: opensInBody, composition: "c-caret",
+                files: noFiles, send: { _ in true }, cancel: {}
+            )
+            #expect(view.focusesTo == !opensInBody)
+            #expect(view.editor.focusBodyOnLoad == opensInBody)
+        }
     }
 
     @Test func theListClosesOnceTheTypedAddressIsTheSuggestion() {

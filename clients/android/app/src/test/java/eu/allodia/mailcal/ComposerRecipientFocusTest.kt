@@ -24,8 +24,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,21 +93,6 @@ class ComposerRecipientFocusTest {
         header(to = "bob@test.local, ", focusesTo = false)
 
         compose.onNodeWithTag("recipient-input-To").assertIsNotFocused()
-    }
-
-    @Test
-    fun the_caret_opens_in_the_body_only_for_a_composer_that_is_already_addressed() {
-        // The predicate both halves read, so a client cannot focus two places or neither.
-        assertFalse(composerOpensInBody(RichComposeMode.New, ""))
-        assertFalse("whitespace is not an address", composerOpensInBody(RichComposeMode.New, "  "))
-        // A mail link, or an assistant's draft: a new message that arrived addressed.
-        assertTrue(composerOpensInBody(RichComposeMode.New, "bob@test.local"))
-        assertTrue(composerOpensInBody(RichComposeMode.Reply, "bob@test.local"))
-        assertTrue(composerOpensInBody(RichComposeMode.ReplyAll, "bob@test.local"))
-        // A forward carries the quoted original and no recipient. The body still takes the caret:
-        // the note above the quote is what the user came to write, and the Send button already
-        // says the message is unaddressed.
-        assertTrue(composerOpensInBody(RichComposeMode.Forward, ""))
     }
 
     @Test

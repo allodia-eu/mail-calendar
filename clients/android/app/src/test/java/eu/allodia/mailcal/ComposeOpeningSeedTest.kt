@@ -108,7 +108,12 @@ class ComposeOpeningSeedTest {
 
         assertNull(request.quote)
         assertEquals("Order #123", request.initialBody)
-        assertTrue("the link supplied the recipient, so the body takes the caret", request.opensInBody)
+    }
+
+    @Test
+    fun `the caret opens where the core says`() {
+        assertTrue(contextFor(testOpening(opensInBody = true)).opensInBody)
+        assertFalse(contextFor(testOpening(kind = ComposeKind.FORWARD, opensInBody = false)).opensInBody)
     }
 
     @Test

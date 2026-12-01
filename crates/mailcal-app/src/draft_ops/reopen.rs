@@ -116,6 +116,7 @@ impl<P: Provider> App<P> {
         ComposeOpening {
             composition: composition.as_str().to_owned(),
             kind,
+            opens_in_body: crate::compose_request::opens_in_body(&to),
             account: account.as_str().to_owned(),
             to,
             cc,

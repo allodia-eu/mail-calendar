@@ -22,12 +22,3 @@ internal enum class RichComposeMode {
 // you cannot see is one you cannot remove. Extracted so the JVM suite can hold it (a check that
 // lives only inside a composable is one nothing can fail).
 internal fun revealsCcBcc(cc: String, bcc: String): Boolean = cc.isNotBlank() || bcc.isNotBlank()
-
-// Where the caret opens. A reply/forward is already addressed, so writing is the only thing left to
-// do and the body takes it; a new message's To is empty and is where the user has to begin. A mail
-// link is the exception among new messages, it supplied the recipient, so the body is the place
-// there too. One predicate rather than two flags, because exactly one of the two may be focused
-// and two flags can disagree. Extracted so the JVM suite can hold it.
-internal fun composerOpensInBody(mode: RichComposeMode, to: String): Boolean =
-    mode != RichComposeMode.New || to.isNotBlank()
-

@@ -442,14 +442,14 @@ public sealed partial class ComposerView : UserControl
             }
             _seedDocument = await ReadDocumentAsync();
             ReflectQuoteStyle(_seedDocument);
-            // The caret opens where the work starts, and here rather than earlier: after the seed
-            // snapshot, never before, moving it must not be mistaken for the user having typed, or
-            // the composer opens already dirty and prompts to discard on close.
-            if (_request?.FocusesBody == true)
+            // The core decides where the caret opens (ComposeOpening.OpensInBody). It is placed
+            // here rather than earlier: after the seed snapshot, never before, moving it must not
+            // be mistaken for the user having typed, or the composer opens already dirty and
+            // prompts to discard on close.
+            if (_request?.Opening.OpensInBody == true)
             {
-                // A reply/forward already has its From/To/Subject filled in, so writing is the only
-                // thing left to do. The WebView2 has to take focus itself as well as the DOM
-                // element, or the caret sits in the editor while keystrokes go to the shell.
+                // The WebView2 has to take focus itself as well as the DOM element, or the caret
+                // sits in the editor while keystrokes go to the shell.
                 Editor.Focus(FocusState.Programmatic);
                 await _editor.RunAsync("window.focusComposerBody()");
             }

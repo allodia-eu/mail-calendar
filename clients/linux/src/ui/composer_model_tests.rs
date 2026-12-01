@@ -29,6 +29,7 @@ fn opening(kind: ComposeKind) -> ComposeOpening {
         quote: None,
         attachments_failed: false,
         seeds_signature: true,
+        opens_in_body: true,
         moved: None,
     }
 }
@@ -305,6 +306,20 @@ fn only_a_message_carrying_a_quote_offers_the_style_picker() {
         "a reopened reply whose original is still here can switch its quote's style"
     );
     assert!(!context(opening(ComposeKind::New)).has_quote);
+}
+
+/// The caret opens where the core says, whatever the composer is doing.
+#[test]
+fn the_caret_follows_the_cores_choice_between_to_and_the_body() {
+    for opens_in_body in [false, true] {
+        for kind in [ComposeKind::New, ComposeKind::Reply, ComposeKind::Forward] {
+            let request = context(ComposeOpening {
+                opens_in_body,
+                ..opening(kind)
+            });
+            assert_eq!(request.opens_in_body, opens_in_body);
+        }
+    }
 }
 
 const MOVED_DOCUMENT: &str = r#"{"blocks":[{"Quote":{"style":"LineAndHeader","attribution":{"line":"Bob wrote:","headers":[]},"body_html":"<p>Hi</p>","body_plain":"Hi"}}],"attachments":[]}"#;

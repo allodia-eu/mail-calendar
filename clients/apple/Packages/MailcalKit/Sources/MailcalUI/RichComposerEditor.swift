@@ -287,9 +287,9 @@ final class RichComposerEditor: NSObject {
     }
 
     // Snapshot the document and the change count as the "nothing written yet" baselines, then, for
-    // a reply/forward: put the caret in the body. Focusing after both, never before: moving the
-    // caret must not be mistaken for the user having typed, or a reply would open already dirty,
-    // prompt to discard on close and be saved by the idle timer.
+    // a composer that opens in the body, put the caret there. Focusing after both, never before:
+    // moving the caret must not be mistaken for the user having typed, or a reply would open
+    // already dirty, prompt to discard on close and be saved by the idle timer.
     private func captureSeed() {
         documentJSON { [weak self] result in
             if case let .success(document) = result {

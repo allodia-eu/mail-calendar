@@ -56,7 +56,7 @@ internal data class ComposeContext(
     val showsStylePicker: Boolean
         get() = ComposerQuote.showsStylePicker(opening.quote != null, quoteStylePerMessage)
 
-    val opensInBody: Boolean get() = composerOpensInBody(mode, opening.to)
+    val opensInBody: Boolean get() = opening.opensInBody
 }
 
 /**

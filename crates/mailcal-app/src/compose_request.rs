@@ -101,7 +101,18 @@ pub struct ComposeOpening {
     /// Whether the composer seeds the account's signature. A stored message already carries the
     /// one it was written with, and a second under it would be stored by the next save.
     pub seeds_signature: bool,
+    /// Whether the caret opens in the body: when `to` holds a recipient. Otherwise it opens in
+    /// `To`. Exactly one of the two is focused, whatever the composer is doing
+    /// (`docs/contacts.md`).
+    pub opens_in_body: bool,
     /// What a composer moved from another view opens with besides the fields above; `None` for
     /// every other opening. Its body is this, never `body_html`, `body_text` or `quote`.
     pub moved: Option<crate::MovedComposer>,
+}
+
+/// Whether a composer whose `To` field is `to` opens with the caret in the body: when the field
+/// holds a recipient, as the send does. The recipient is required and the note is not, so an
+/// unaddressed composer starts where it cannot send from (`docs/contacts.md`).
+pub(crate) fn opens_in_body(to: &str) -> bool {
+    !crate::mail_compose::parse_addresses(to).is_empty()
 }

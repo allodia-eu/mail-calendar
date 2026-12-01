@@ -212,6 +212,9 @@ pub struct ComposeOpening {
     pub attachments_failed: bool,
     /// Whether to seed the account's signature. A stored message already carries its own.
     pub seeds_signature: bool,
+    /// Whether the caret opens in the body, when `to` holds a recipient; otherwise it opens in
+    /// `To`. Exactly one of the two is focused, whatever the composer is doing.
+    pub opens_in_body: bool,
     /// A moved composer's document, written state and signature choice; `None` for every other
     /// opening. When set, the editor is seeded from it alone, through `setComposerDocument`, and
     /// nothing else is seeded: not the body, not the quote, not a signature.
@@ -386,6 +389,7 @@ impl From<AppComposeOpening> for ComposeOpening {
             quote: opening.quote.map(QuoteSource::from),
             attachments_failed: opening.attachments_failed,
             seeds_signature: opening.seeds_signature,
+            opens_in_body: opening.opens_in_body,
             moved: opening.moved.map(|moved| MovedComposer {
                 document_json: moved.document,
                 written: moved.written,

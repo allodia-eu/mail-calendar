@@ -42,7 +42,8 @@ public class ComposeOpeningSeedTests
             BodyText: bodyText,
             Quote: quote,
             AttachmentsFailed: false,
-            SeedsSignature: bodyHtml.Length == 0);
+            SeedsSignature: bodyHtml.Length == 0,
+            OpensInBody: true);
 
     [Fact]
     public void Each_kind_the_core_names_opens_the_composer_of_that_kind()

@@ -382,9 +382,9 @@ internal fun RichComposeMessageDialog(
                         storedHtml = request.storedHtml,
                         quoteAttribution = request.quoteAttribution,
                         labelsJson = labelsJson,
-                        // The caret opens where the work starts, the body here, the To field
-                        // otherwise (`composerOpensInBody`). Raising the keyboard is part of it,
-                        // rather than making the user tap first.
+                        // The core decides where the caret opens (`ComposeOpening.opensInBody`).
+                        // Raising the keyboard is part of it, rather than making the user tap
+                        // first.
                         focusBody = request.opensInBody,
                         // Read at page-finished time, not captured now: the header has been
                         // measured by then, so the editor gets its real inset.

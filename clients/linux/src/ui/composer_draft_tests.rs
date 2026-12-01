@@ -194,6 +194,7 @@ pub(crate) fn reply(host: ComposerHost) -> ComposeContext {
         has_quote: false,
         initial_from: Some("fixture".to_owned()),
         seeds_signature: true,
+        opens_in_body: true,
         composition: new_composition(),
         attachments_failed: false,
         moved: None,
