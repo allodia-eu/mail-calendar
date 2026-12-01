@@ -22,7 +22,7 @@ ashpd = { version = "0.14.3", features = ["notification"] }
 base64.workspace = true
 futures.workspace = true
 gtk = { package = "gtk4", version = "0.11.4", features = ["gnome_50"] }
-jiff = "0.2.29"
+jiff = "1.0.0"
 # The client logs through the facade the core emits on: `mailcal-bindings` registers a
 # process-global `log` bridge onto the injected host `Logger`, so a `log::error!` here reaches the
 # same diagnostic file without a second sink threaded through boot (docs/logging.md).
