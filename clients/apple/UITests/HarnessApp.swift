@@ -11,15 +11,19 @@ enum HarnessApp {
     /// every port in `ports`.
     static func launch(_ account: String, ports: [UInt16]) throws -> App {
         guard let ca = ProcessInfo.processInfo.environment["MAILCAL_EXTRA_CA"] else {
-            throw XCTSkip("no harness certificate: run this through clients/apple/Scripts/test-ui.sh")
+            throw XCTSkip(
+                "no harness certificate: scripts/dev/harness.sh certs writes it, and "
+                    + "clients/apple/Scripts/test-ui.sh hands it to the app")
         }
         for port in ports where !listening(on: port) {
             throw XCTSkip("the harness is not up on port \(port): scripts/dev/harness.sh up")
         }
         let app = try ShowcaseApp.launch(
             ["MAILCAL_DEV_ACCOUNT": account, "MAILCAL_EXTRA_CA": ca], args: [])
-        // A simulator that has never opened this store starts on the welcome screen.
-        try app.settle()
+        // A simulator that has never opened this store starts on the welcome screen. The launch
+        // screen holds no button while the core opens, so the first button drawn is the welcome
+        // screen's or the mailbox's.
+        try app.wait(.role("AXButton"), "the app did not get past its launch screen")
         if try app.exists(.button("Get started")) {
             try app.press(.button("Get started"))
         }
