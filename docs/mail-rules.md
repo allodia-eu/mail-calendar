@@ -28,9 +28,11 @@ opens.
 2. **What offers rules.** A JMAP account whose session lists Sieve for it (a shared JMAP account is
    asked on its own); an IMAP account whose server answers ManageSieve (RFC 5804) on the IMAP
    server's own host at port 4190, over STARTTLS, unless the account stores another address beside
-   its IMAP server; and every Gmail account, whose filters are kept over the API. A **shared IMAP
-   mailbox offers none**: it opens with its owner's sign-in, and ManageSieve would show the owner's
-   script. A Microsoft account offers none: its rules need a permission existing grants lack.
+   its IMAP server; and every Gmail and Microsoft account, whose rules are kept over the API. A
+   **shared IMAP mailbox offers none**: it opens with its owner's sign-in, and ManageSieve would
+   show the owner's script. A Microsoft account keeps rules on its Inbox only, and its read needs
+   `MailboxSettings.ReadWrite` ([`provider-oauth.md`](provider-oauth.md) rule 10), which a sign-in
+   from before it was asked for lacks: its read is refused and rule 4 offers **Sign in again**. A mailbox shared with a Microsoft account offers none either: Graph refuses a delegated `mailboxSettings` read for another person's mailbox, even with Full Access, and Sign in again could not change that.
 3. **The core keeps the selection.** The picker names an account whenever one is used for mail: the
    first such account at once, then, once the accounts have answered, the first that offers rules,
    else the first. Until the person chooses one, the page follows that rule as the answers change,
@@ -49,9 +51,10 @@ opens.
    it opens again. **A permission only a
    sign-in can give**: where the read was refused for want of a permission
    (`NotPermitted`) on an account that signs in through its provider (a Google grant from which the
-   person unticked the filters), the page offers **Sign in again** (`remedy`): the account page's
+   person unticked the filters, a Microsoft grant from before `MailboxSettings.ReadWrite` was asked
+   for), the page offers **Sign in again** (`remedy`): the account page's
    own sign-in (`AccountPageIntent::SignIn`), never a second one. The rules are read again once the
-   account connects.
+   account connects. A sign-in again that still leaves the read refused (a tenant policy that blocks `mailboxSettings`, or a consent screen on which the permission was left out) gets the same offer again: the core cannot tell those apart from a grant that predates the permission.
 
 ## The rules on the page
 

@@ -26,6 +26,10 @@ const MS_AUTHORITY: &str = "https://login.microsoftonline.com";
 /// for `offline_access` alone, so `openid`, `profile` and `email` would each be a line on the
 /// consent screen with no feature behind it.
 ///
+/// `MailboxSettings.ReadWrite` (the inbox rules and the automatic reply) is asked beside mail but
+/// does not gate it: a grant from before it was asked for reads mail, and Graph answers `403` to
+/// the Rules and Automatic replies pages, which offer to sign in again.
+///
 /// A widened set reaches an existing account only when it signs in again: a refresh re-uses the
 /// original grant. Each scope must also be a delegated permission on the app registration, or
 /// consent fails.
@@ -45,6 +49,7 @@ pub const MICROSOFT_GRAPH_SCOPES: &[&str] = &[
     "offline_access",
     "https://graph.microsoft.com/Mail.ReadWrite",
     "https://graph.microsoft.com/Mail.Send",
+    "https://graph.microsoft.com/MailboxSettings.ReadWrite",
     "https://graph.microsoft.com/Calendars.ReadWrite",
     "https://graph.microsoft.com/User.Read",
     "https://graph.microsoft.com/Contacts.ReadWrite",

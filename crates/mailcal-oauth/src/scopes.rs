@@ -57,6 +57,7 @@ pub const MICROSOFT: ProviderScopes = ProviderScopes {
         requested: &[
             "https://graph.microsoft.com/Mail.ReadWrite",
             "https://graph.microsoft.com/Mail.Send",
+            "https://graph.microsoft.com/MailboxSettings.ReadWrite",
         ],
         needed: "https://graph.microsoft.com/Mail.ReadWrite",
     },
