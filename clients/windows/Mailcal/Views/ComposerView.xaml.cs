@@ -455,7 +455,7 @@ public sealed partial class ComposerView : UserControl
             }
             else
             {
-                // A new message the caller did not address: To is empty and is where the user has
+                // Nothing addresses it yet (a new message or a forward): To is where the user has
                 // to begin.
                 ToField.FocusInput();
             }
