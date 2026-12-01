@@ -2546,6 +2546,8 @@ version = "0.21.0"
 dependencies = [
  "engine-api",
  "engine-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -228,6 +228,25 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
         commands(vec![clippy]),
     );
 
+    // The folder projection in the configuration a browser host uses: no engine facade, serde on.
+    // The workspace builds never select it, so it is checked for wasm32 and tested here.
+    let browser = vec![
+        Cmd::new("cargo")
+            .args(["check", "-p", "mailcal-viewmodel", "--no-default-features"])
+            .args(["--features", "serde", "--target", "wasm32-unknown-unknown"])
+            .env("CARGO_TARGET_DIR", &check_dir),
+        Cmd::new("cargo")
+            .args(["test", "-p", "mailcal-viewmodel", "--no-default-features"])
+            .args(["--features", "serde"])
+            .env("CARGO_TARGET_DIR", &check_dir),
+    ];
+    plan.add(
+        "folder projection for the browser (wasm32 check, serde tests)",
+        &[],
+        lint_dir,
+        commands(browser),
+    );
+
     // The test builds. `cargo test --workspace` runs the default feature set, and the second build
     // is what runs a test that only exists behind a feature; without it such a test passes when its
     // author runs it by hand and is never run again.

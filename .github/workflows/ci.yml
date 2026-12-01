@@ -345,6 +345,7 @@ jobs:
         with:
           toolchain: ${{ needs.changes.outputs.toolchain }}
           components: clippy
+          targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -356,6 +357,14 @@ jobs:
 
       - name: Clippy (warnings as errors)
         run: cargo clippy --workspace --exclude mailcal-linux --all-targets --all-features -- -D warnings
+
+      # The folder projection runs in a browser for a web host: it must not regain a dependency
+      # on the engine facade (tokio's multi-thread runtime, SQLite, rustls).
+      - name: Folder projection builds for the browser
+        run: cargo check -p mailcal-viewmodel --no-default-features --features serde --target wasm32-unknown-unknown
+
+      - name: Folder projection tests, as the browser host builds it
+        run: cargo test -p mailcal-viewmodel --no-default-features --features serde
 
   jmap-stalwart:
     name: Workspace tests + JMAP live (Stalwart)

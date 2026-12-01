@@ -1,28 +1,44 @@
 //! `mailcal-viewmodel`: the pure view-models for Allodia Mail & Calendar.
 //!
 //! Immutable snapshots a host renders, projected from the engine's domain types
-//! ([`engine_api::Message`]/[`engine_api::Mailbox`]/[`engine_api::Event`]). They carry no
+//! (`engine_api::Message`/`Mailbox`/`Event`). They carry no
 //! runtime, no engine handle, and no FFI; state lives in the engine, grouping and
 //! ordering live here, so both native renderers (SwiftUI/Compose) share one
 //! definition. [`mailcal_app`](../mailcal_app/index.html) drives the
-//! engine and calls [`view::build`]/[`calendar::build`] to refresh these.
+//! engine and calls `view::build`/`calendar::build` to refresh these.
+//!
+//! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
+//! it the crate is the folder projection ([`sorted_folder_rows`]) and the modules beside it,
+//! over `engine-core` types alone, which builds for `wasm32-unknown-unknown`. `serde` derives
+//! `Serialize` and `Deserialize` on the folder rows.
 
+#[cfg(feature = "engine")]
 pub mod attendee;
 pub mod automatic_replies;
 pub mod avatar;
+#[cfg(feature = "engine")]
 pub mod calendar;
 pub mod color;
+#[cfg(feature = "engine")]
 mod command_bar;
 pub mod connectivity;
+#[cfg(feature = "engine")]
 pub mod contacts;
+#[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
+#[cfg(feature = "engine")]
 pub mod invitation;
 mod more_on_server;
+#[cfg(feature = "engine")]
 mod outbox;
+#[cfg(feature = "engine")]
 pub mod reading;
+#[cfg(feature = "engine")]
 mod reading_stop;
+#[cfg(feature = "engine")]
 mod row_menu;
+#[cfg(feature = "engine")]
 mod row_reach;
 pub mod rules;
 pub mod sender;
@@ -30,18 +46,26 @@ pub mod settings;
 pub mod signatures;
 pub mod sync_progress;
 pub mod text;
+#[cfg(feature = "engine")]
 pub mod view;
+#[cfg(feature = "engine")]
 mod view_rows;
 pub mod writing_style;
 
+#[cfg(feature = "engine")]
 pub use attendee::{EventAttendee, EventAttendeeRole, effective_response, event_attendees};
 pub use avatar::Avatar;
+#[cfg(feature = "engine")]
 pub use calendar::{CalendarSnapshot, EventRow};
+#[cfg(feature = "engine")]
 pub use command_bar::{Command, CommandBar, CommandItem, command_bar};
 pub use connectivity::ConnectivitySnapshot;
+#[cfg(feature = "engine")]
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
 /// The importance a row and an open message carry; the engine's, as it reads it.
+#[cfg(feature = "engine")]
 pub use engine_api::Importance;
+#[cfg(feature = "engine")]
 pub use folder_changes::{
     FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
     check_folder_name, pending_folder_key, stamp_folder_actions, with_folder_changes,
@@ -50,12 +74,18 @@ pub use folders::{
     AccountFolderRow, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
     mailbox_role_to_folder_role, sorted_folder_rows,
 };
+#[cfg(feature = "engine")]
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
+#[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
+#[cfg(feature = "engine")]
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
+#[cfg(feature = "engine")]
 pub use reading_stop::{conversation_opens, stop_after_removing};
+#[cfg(feature = "engine")]
 pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu};
+#[cfg(feature = "engine")]
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target, stays_put,
 };
@@ -73,6 +103,7 @@ pub use signatures::{
 };
 pub use sync_progress::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAccount};
 pub use text::{plain_text, preview_line};
+#[cfg(feature = "engine")]
 pub use view::{
     AccountMessage, AccountRow, EmptyReason, FlatRow, MailboxListSnapshot, SearchHorizon,
     SnapshotRow, ThreadMessage, ThreadRow, ViewMode, unified_unread,

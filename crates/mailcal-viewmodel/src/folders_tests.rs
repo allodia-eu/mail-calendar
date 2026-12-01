@@ -1,10 +1,22 @@
 //! The folder **tree**: which row a folder is drawn under, in what order, and how deep.
 //!
-//! Split from `folders_and_accounts`, which covers the ordering of one flat level and the
-//! account switcher beside it. The rules are `docs/folder-pane.md`.
+//! Pure over `engine-core` mailboxes, so it runs without the `engine` feature. The ordering of
+//! one flat level and the account switcher beside it are covered by `view_tests`. The rules are
+//! `docs/folder-pane.md`.
 
-use super::*;
-use crate::folders::folder_paths;
+use engine_core::{
+    ids::MailboxId,
+    mail::{Mailbox, MailboxRole},
+};
+
+use super::{FolderRole, FolderRow, folder_paths, sorted_folder_rows};
+
+/// A mailbox with a role.
+fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
+    let mut mailbox = Mailbox::new(MailboxId::try_from(key).unwrap(), name);
+    mailbox.role = Some(role);
+    mailbox
+}
 
 /// A folder filed inside another one, the way every adapter reports it: its own name, and the
 /// parent's id.
@@ -240,4 +252,124 @@ fn the_projection_leaves_expansion_open_for_the_core_to_stamp() {
     assert!(rows.iter().all(|row| row.visible));
     // Never "expanded" with nothing inside: there would be no tree to open.
     assert!(!rows[1].expanded);
+}
+
+#[test]
+fn a_hidden_folder_does_not_leave_its_children_without_a_row() {
+    // The all-mail folder is dropped, so what is filed inside it has no parent to be drawn
+    // under and goes to the top rather than vanishing.
+    let all = roled("All", "All Mail", MailboxRole::All);
+    let rows = sorted_folder_rows(&[all, nested("All/Kept", "Kept", "All")]);
+
+    assert_eq!(shape(&rows), vec![("All/Kept", 0, None)]);
+}
+
+#[test]
+fn a_folder_listed_twice_is_its_first_listing() {
+    // An id names one folder. Listed twice, it gets one row, and that row is the first listing,
+    // although the second sorts first by name.
+    let rows = sorted_folder_rows(&[plain("Work", "Zeta"), plain("Work", "Alpha")]);
+
+    assert_eq!(shape(&rows), vec![("Work", 0, None)]);
+    assert_eq!(rows[0].name, "Zeta");
+}
+
+#[test]
+fn a_hoisted_folder_keeps_its_role_and_leaves_its_container_childless() {
+    let mut sent = roled("[Gmail]/Sent Mail", "Sent Mail", MailboxRole::Sent);
+    sent.parent = Some(MailboxId::try_from("[Gmail]").unwrap());
+    let rows = sorted_folder_rows(&[plain("[Gmail]", "[Gmail]"), sent]);
+
+    let sent = rows
+        .iter()
+        .find(|row| row.key.ends_with("Sent Mail"))
+        .unwrap();
+    assert_eq!(sent.role, Some(FolderRole::Sent));
+    assert_eq!(sent.parent, None);
+    let container = rows.iter().find(|row| row.key == "[Gmail]").unwrap();
+    assert!(!container.has_children);
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_row_crosses_json_and_comes_back_equal() {
+    let rows = sorted_folder_rows(&[
+        roled("INBOX", "Inbox", MailboxRole::Inbox),
+        plain("Clients", "Clients"),
+        nested("Clients/Acme", "Acme", "Clients"),
+    ]);
+
+    let json = serde_json::to_string(&rows).unwrap();
+    let back: Vec<FolderRow> = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, rows);
+    assert!(json.contains("\"role\":\"inbox\""), "{json}");
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_row_serialises_to_exactly_these_fields() {
+    let row = FolderRow {
+        key: "Clients".to_owned(),
+        name: "Clients".to_owned(),
+        role: None,
+        unread: 3,
+        parent: None,
+        depth: 0,
+        has_children: true,
+        expanded: true,
+        visible: true,
+        pending: false,
+        in_trash: false,
+        editable: false,
+        accepts_folders: true,
+        accepts_messages: false,
+    };
+
+    assert_eq!(
+        serde_json::to_string(&row).unwrap(),
+        concat!(
+            r#"{"key":"Clients","name":"Clients","role":null,"unread":3,"parent":null,"#,
+            r#""depth":0,"has_children":true,"expanded":true,"visible":true,"pending":false,"#,
+            r#""in_trash":false,"editable":false,"accepts_folders":true,"accepts_messages":false}"#,
+        )
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn every_role_has_a_fixed_wire_name() {
+    let names: Vec<String> = [
+        FolderRole::Inbox,
+        FolderRole::Drafts,
+        FolderRole::Sent,
+        FolderRole::Archive,
+        FolderRole::Junk,
+        FolderRole::Trash,
+        FolderRole::Important,
+        FolderRole::Other,
+    ]
+    .iter()
+    .map(|role| serde_json::to_string(role).unwrap())
+    .collect();
+
+    assert_eq!(
+        names,
+        [
+            r#""inbox""#,
+            r#""drafts""#,
+            r#""sent""#,
+            r#""archive""#,
+            r#""junk""#,
+            r#""trash""#,
+            r#""important""#,
+            r#""other""#,
+        ]
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_role_this_build_does_not_know_reads_as_other() {
+    let role: FolderRole = serde_json::from_str(r#""snoozed""#).unwrap();
+    assert_eq!(role, FolderRole::Other);
 }

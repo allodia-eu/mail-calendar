@@ -96,7 +96,7 @@ pub fn initials(display_name: &str) -> String {
 /// recolour every sender in the user's mailbox: a change nobody could explain and no test
 /// would catch, because within one build it is perfectly consistent.
 ///
-/// The address is lowercased first. [`engine_api::CanonicalEmail`] deliberately case-folds
+/// The address is lowercased first. `engine_api::CanonicalEmail` deliberately case-folds
 /// only the *domain*, since two mailboxes differing in local-part case may be two people;
 /// correct for identity, wrong for colour, where `Ada@example.com` and `ada@example.com`
 /// appearing in different colours would just look broken.

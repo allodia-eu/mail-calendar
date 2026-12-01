@@ -7,13 +7,25 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = ["engine"]
+# Everything that projects from `engine-api` items (messages, events, queued writes, the
+# calendar and the mailbox list). Without it the crate is the folder projection alone, over
+# `engine-core` types, which builds for `wasm32-unknown-unknown`.
+engine = ["dep:engine-api"]
+# `Serialize` and `Deserialize` on the folder rows, so a host can send them as JSON.
+serde = ["dep:serde"]
+
 [dependencies]
-# The engine domain types the snapshots project from (Message/Mailbox/Event).
-engine-api = { workspace = true }
+# Deliberate exception to "engine-api only": the I/O-free model, without the facade's runtime, so
+# the folder projection builds for wasm32-unknown-unknown (Mailbox, MailboxRole).
+engine-core = { workspace = true }
+# The engine facade the snapshots project from (Message/Event/queued writes).
+engine-api = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
-# Domain constructors (ids/membership/time) build the fixtures the projections run over.
-engine-core = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

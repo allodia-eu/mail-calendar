@@ -136,8 +136,10 @@ Reading the map:
 
 - **`mailcal-app`** owns one `engine_api::Engine` shared across accounts and is the only place
   behaviour "happens". Everything it exposes is a snapshot; everything it accepts is an `Intent`.
-- **`mailcal-viewmodel`** is pure projection: no runtime, no FFI, and the one crate that
-  consumes the engine strictly through `engine-api`. `mailcal-account` deliberately reaches the
+- **`mailcal-viewmodel`** is pure projection: no runtime, no FFI, and it consumes the engine through
+  `engine-api`, with one deliberate exception: it reads `engine-core` (the I/O-free model) directly,
+  because the folder projection must build without the facade's runtime, for `wasm32-unknown-unknown`
+  (`engine-api` stays behind its default `engine` feature). `mailcal-account` deliberately reaches the
   concrete `provider-*` crates: the engine's facade design has the *host* construct providers and
   hand them in.
 - **`mailcal-bindings`** may be called from any thread a client has. A blocking method builds

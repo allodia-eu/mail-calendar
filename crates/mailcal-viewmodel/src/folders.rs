@@ -10,12 +10,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine_api::{Mailbox, MailboxRole};
+use engine_core::mail::{Mailbox, MailboxRole};
 
 /// The special role a folder plays, mirroring RFC 6154 SPECIAL-USE and JMAP equivalents.
 /// Exposed on [`FolderRow`] so clients can badge or group well-known folders without
 /// hard-coding name heuristics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FolderRole {
     /// The primary inbox.
     Inbox,
@@ -31,17 +33,25 @@ pub enum FolderRole {
     Trash,
     /// Mail the provider judged important: Gmail's `IMPORTANT`, IMAP `\Important` (RFC 8457).
     Important,
-    /// Other role-bearing special folder: flagged, or a role this app has no word for.
+    /// Other role-bearing special folder: flagged, or a role this app has no word for. With the
+    /// `serde` feature, a role string this build does not know reads back as this.
+    #[cfg_attr(feature = "serde", serde(other))]
     Other,
 }
 
 /// One sidebar folder: its key, display name, optional special role, unread count, and where
 /// it sits in the account's folder tree.
+///
+/// With the `serde` feature the row serialises as JSON for a host. `Deserialize` does **not**
+/// re-check what [`sorted_folder_rows`] guarantees (the parent exists, `depth`, `has_children`,
+/// `visible`). A host that receives rows across a trust boundary rebuilds them with
+/// [`sorted_folder_rows`] from mailboxes and never trusts deserialised ones.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent facts a pane reads one at a time, not the states of one machine"
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FolderRow {
     /// The mailbox's provider key (stable identity, used to select it).
     pub key: String,
@@ -110,6 +120,7 @@ pub struct FolderRow {
 /// One account's sorted folder list; used by the folder pane to show every
 /// account's folders at once, with each account as an expandable group.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AccountFolderRow {
     /// The account's stable id, matching `AccountRow::id`.
     pub account_id: String,
@@ -209,10 +220,15 @@ pub fn mailbox_role_to_folder_role(role: &MailboxRole) -> FolderRole {
 /// destination, so a row for it would be a second All Mail (`docs/folder-pane.md`, rule 30).
 /// Nor does a folder the service keeps for its own records, which holds no mail anyone filed
 /// (rule 35).
+///
+/// A folder is its id: a provider that lists one id twice gets one row, from the first listing,
+/// whatever the order below would have put first (rule 38).
 #[must_use]
 pub fn sorted_folder_rows(folders: &[Mailbox]) -> Vec<FolderRow> {
+    let mut listed: BTreeSet<&str> = BTreeSet::new();
     let folders: Vec<&Mailbox> = folders
         .iter()
+        .filter(|mailbox| listed.insert(mailbox.id.as_str()))
         .filter(|mailbox| {
             !matches!(
                 mailbox.role,
@@ -357,3 +373,7 @@ fn role_rank(role: &MailboxRole) -> Option<u8> {
         MailboxRole::ChatHistory | MailboxRole::Other(_) => return None,
     })
 }
+
+#[cfg(test)]
+#[path = "folders_tests.rs"]
+mod tests;
