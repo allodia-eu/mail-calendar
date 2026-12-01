@@ -120,7 +120,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <!-- SystemEvents.TimeChanged: the live OS time-zone-change signal (WinUI doesn't pull
-         in the WindowsDesktop framework, so this comes as its own package). -->
+         in the WindowsDesktop framework, so this comes as its own package). Its major moves with
+         TargetFramework, by hand; renovate.json holds it back. -->
     <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.15" />
     <!-- Win2D: the immediate-mode canvas the calendar grid is DRAWN on.
          WinUI has no such thing of its own, and the grid may not be composed out of XAML elements,

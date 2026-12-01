@@ -98,6 +98,12 @@
       "groupName": "Windows client dependencies"
     },
     {
+      "description": "Microsoft.Win32.SystemEvents is a .NET runtime package: its major follows the Windows client's TargetFramework, and each runtime line gets its own security fixes as patches. A newer major brings nothing to an app on the older runtime, so Renovate proposes only patches; raise the major by hand together with the TargetFramework.",
+      "matchPackageNames": ["Microsoft.Win32.SystemEvents"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "matchFileNames": ["clients/composer/**"],
       "labels": ["dependencies", "composer"]
     },
