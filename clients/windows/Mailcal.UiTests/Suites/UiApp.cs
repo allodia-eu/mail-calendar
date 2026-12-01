@@ -82,27 +82,41 @@ public abstract class UiApp : IDisposable
 
     private void SaveFailure(string name, Exception failure)
     {
-        var dir = Path.Combine(App.Repo, "clients", "windows", "Mailcal.UiTests", "failures");
-        Directory.CreateDirectory(dir);
-        var stem = Path.Combine(dir, string.Concat(name.Select(c => char.IsLetterOrDigit(c) ? c : '-')));
+        var stem = FailureStem(name);
         try
         {
             File.WriteAllText(stem + ".error.txt", failure.ToString());
             // What the app did, which on a runner nobody can attach to is the only account of it.
             File.WriteAllText(stem + ".log.txt", AppLog.NewestSession());
-            var screen = SystemInformation.VirtualScreen;
-            using var shot = new Bitmap(screen.Width, screen.Height);
-            using (var graphics = Graphics.FromImage(shot))
-            {
-                graphics.CopyFromScreen(screen.Left, screen.Top, 0, 0, shot.Size);
-            }
-            shot.Save(stem + ".png", ImageFormat.Png);
+            SaveScreen(stem + ".png");
             File.WriteAllLines(stem + ".tree.txt", App.Agent.Dump());
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             // The failure being reported matters more than its picture.
         }
+    }
+
+    /// <summary>The path, less its extension, that a failure of <paramref name="name"/> is saved
+    /// under in failures/, which CI uploads.</summary>
+    internal static string FailureStem(string name)
+    {
+        var dir = Path.Combine(App.Repo, "clients", "windows", "Mailcal.UiTests", "failures");
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, string.Concat(name.Select(c => char.IsLetterOrDigit(c) ? c : '-')));
+    }
+
+    /// <summary>Saves the whole desktop as it is now to <paramref name="path"/>, for a case whose
+    /// failure is a moment that will have passed by the time the case throws.</summary>
+    internal static void SaveScreen(string path)
+    {
+        var screen = SystemInformation.VirtualScreen;
+        using var shot = new Bitmap(screen.Width, screen.Height);
+        using (var graphics = Graphics.FromImage(shot))
+        {
+            graphics.CopyFromScreen(screen.Left, screen.Top, 0, 0, shot.Size);
+        }
+        shot.Save(path, ImageFormat.Png);
     }
 
     public void Dispose()

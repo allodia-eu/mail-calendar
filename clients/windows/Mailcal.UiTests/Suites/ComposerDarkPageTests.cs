@@ -122,24 +122,39 @@ public sealed class ComposerDarkPageTests(DarkShowcaseApp showcase) : IClassFixt
         {
             var compose = app.Agent.Wait(Filter.ById("ComposeButton"), App.Patience)
                 ?? throw new InvalidOperationException("no ComposeButton within 30 s");
+            var pressed = DateTime.UtcNow;
             app.Agent.Invoke(compose);
             // Every frame that can be caught from the press until the editor has seeded and drawn
             // a while after: a page named only once the document has run paints it light first.
+            // A light frame is gone by the time the case throws, so the desktop is saved as it is
+            // seen, and the message says when and where.
             var lightest = 0d;
+            var lightestWhen = "";
             var samples = 0;
+            var saved = false;
             var until = DateTime.UtcNow + TimeSpan.FromSeconds(4);
             while (DateTime.UtcNow < until)
             {
                 if (app.Agent.Find(Filter.ById("Editor") with { OnScreen = true }) is { Width: > 100, Height: > 100 } editor)
                 {
-                    lightest = Math.Max(lightest, Page(editor));
+                    var page = Page(editor);
                     samples++;
+                    if (page > lightest)
+                    {
+                        lightest = page;
+                        lightestWhen = $"{(DateTime.UtcNow - pressed).TotalMilliseconds:F0} ms after the press, sample {samples}, editor at ({editor.X}, {editor.Y}) {editor.Width}x{editor.Height}";
+                    }
+                    if (page >= Mid && !saved)
+                    {
+                        UiApp.SaveScreen(UiApp.FailureStem(nameof(TheMessageIsOnTheDarkPageFromTheEditorsFirstFrame)) + "-light-frame.png");
+                        saved = true;
+                    }
                 }
             }
             new DraftsFlow(app).WaitEditorSeeded();
             Assert.True(samples > 5, $"only {samples} samples of the editor while it opened; the case saw nothing");
             Assert.True(lightest < Mid,
-                $"the page sampled as light as {lightest} while the composer opened in a dark app: the editor drew a frame before it was on the page it was handed");
+                $"the page sampled as light as {lightest} while the composer opened in a dark app ({lightestWhen}; the desktop at that frame is saved as -light-frame.png): the editor drew a frame before it was on the page it was handed");
             AssertPage(app, dark: true, "it stays on the dark page once seeded");
         });
 

@@ -24,8 +24,10 @@ A case **skips**, naming why, when the harness is down or there is no Debug buil
 `MAILCAL_UITESTS_REQUIRE_HARNESS=1` and it fails instead, so a host meant to have both cannot pass
 by having neither. `MAILCAL_UITESTS_TRACE=1` writes every agent call and its answer, timed, to
 `%TEMP%\mailcal-uitests-trace.log`; lined up against the app's own log, it says which step a server
-write followed. A failing case leaves a screenshot, the element tree the agent saw and the exception
-in `failures/`, which `run-ui-tests.ps1` empties as it starts.
+write followed. A failing case leaves a screenshot, the element tree the agent saw, the app's log and
+the exception in `failures/`, which `run-ui-tests.ps1` empties as it starts. A case whose failure is
+a moment rather than a state saves the desktop as it saw it (`UiApp.SaveScreen`). On CI, a crash of
+the app also leaves a full dump, uploaded with them.
 
 ## Launches
 

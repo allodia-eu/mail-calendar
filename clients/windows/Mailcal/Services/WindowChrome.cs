@@ -58,6 +58,7 @@ internal static class WindowChrome
         }
         void OnClosed(object sender, WindowEventArgs args)
         {
+            Withdraw(window);
             try
             {
                 closed();
@@ -84,6 +85,21 @@ internal static class WindowChrome
         // Last: the caption is handed over only once the window has content to hand over.
         WindowCaption.Extend(window, root.DragRegion);
     }
+
+    /// <summary>
+    /// Takes a closing <paramref name="window"/> off the screen, and so out of the active state,
+    /// before anything of it is torn down. Every window with a <c>TitleBar</c> in its caption calls
+    /// it first thing in its <c>Closed</c> handler.
+    /// </summary>
+    /// <remarks>
+    /// A window still active when it is destroyed is deactivated inside the destroy. The
+    /// <c>TitleBar</c> control answers a deactivation by asking for its window's id, finds the
+    /// content already detached, and drops its non-client input source, whose release destroys a
+    /// window of its own from within the input layer's message handling. The input layer ends the
+    /// process over that (docs/client-traps.md). Hidden first, the window is deactivated while
+    /// everything is intact, and the destroy has no activation left to change.
+    /// </remarks>
+    internal static void Withdraw(Window window) => window.AppWindow.Hide();
 
     /// <summary>
     /// Puts the brand icon in <paramref name="window"/>'s title bar and taskbar button.
