@@ -210,18 +210,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Pin the JVM the unit tests RUN on, not just the bytecode they compile to.
+    // Pin the JDK that compiles Kotlin and RUNS the unit tests; the bytecode stays at 17 above.
     //
-    // Without this, Gradle runs them on whatever JDK the daemon happens to be, 21 on a machine with
-    // 21 installed, while CI's `setup-java` gives 17, and that is not a cosmetic difference. Under
-    // Robolectric, `java.time` reads the locale data of the **host JDK**, so a Dutch abbreviated month
-    // is `jul` on 21 and `jul.` on 17 (a newer CLDR dropped the full stop). A localisation test then
-    // passes locally and fails in CI for no reason a reader could ever guess.
+    // Unpinned, the tests run on whatever JDK the machine offers, and that is not a cosmetic
+    // difference. Under Robolectric, `java.time` reads the locale data of the **host JDK**, so a
+    // Dutch abbreviated month is `jul` on 21 and `jul.` on 17 (a newer CLDR dropped the full stop).
+    // A localisation test then passes on one machine and fails on another for no reason a reader
+    // could guess. CI's `setup-java` gives the same version, and so does the Gradle daemon
+    // (gradle/gradle-daemon-jvm.properties). Robolectric's images for SDK 36 and later need 21.
     //
     // Same principle as the pinned Rust toolchain (AGENTS.md): local and CI run the same thing, or
     // "green on my machine" means nothing.
     kotlin {
-        jvmToolchain(17)
+        jvmToolchain(21)
         // Every Kotlin warning is an error, in the app and its tests alike, as Swift's are
         // (clients/apple/project.yml). A deprecation that has to stay, such as a fallback for a
         // device too old for its replacement, is suppressed where it is used, with the reason.

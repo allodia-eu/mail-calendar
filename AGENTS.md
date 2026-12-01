@@ -295,7 +295,7 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `mailcal-l10n` generator; C#: `cargo run -p mailcal-bindgen-cs -- --library <cdylib> --out-dir <…>`.
   Both are crates of their own outside `default-members`, so `-p` is required; a generator inside
   `mailcal-bindings` would drag the engine into its build.
-- **Android tests run on JDK 17** (`jvmToolchain(17)`); locale data differs by JDK, so assert copy
+- **Android tests run on JDK 21** (`jvmToolchain(21)`, CI alike); locale data differs by JDK, so assert copy
   is *Dutch*, not *which* Dutch.
 - **`swift build` is not the app build**: it hides a missing `import` that xcodebuild's batch mode
   fails on (`cannot find 'X' in scope`). Verify with
