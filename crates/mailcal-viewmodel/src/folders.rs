@@ -10,12 +10,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine_api::{Mailbox, MailboxRole};
+use engine_core::mail::{Mailbox, MailboxRole};
 
 /// The special role a folder plays, mirroring RFC 6154 SPECIAL-USE and JMAP equivalents.
 /// Exposed on [`FolderRow`] so clients can badge or group well-known folders without
 /// hard-coding name heuristics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FolderRole {
     /// The primary inbox.
     Inbox,
@@ -42,6 +44,7 @@ pub enum FolderRole {
     reason = "independent facts a pane reads one at a time, not the states of one machine"
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FolderRow {
     /// The mailbox's provider key (stable identity, used to select it).
     pub key: String,
@@ -110,6 +113,7 @@ pub struct FolderRow {
 /// One account's sorted folder list; used by the folder pane to show every
 /// account's folders at once, with each account as an expandable group.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AccountFolderRow {
     /// The account's stable id, matching `AccountRow::id`.
     pub account_id: String,
@@ -357,3 +361,7 @@ fn role_rank(role: &MailboxRole) -> Option<u8> {
         MailboxRole::ChatHistory | MailboxRole::Other(_) => return None,
     })
 }
+
+#[cfg(test)]
+#[path = "folders_tests.rs"]
+mod tests;
