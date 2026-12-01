@@ -312,17 +312,19 @@ things this binds:
   own width. The event editor's invitee field is that case again: it is the sheet's last field, so
   its list opens above it.
 
-**The caret opens where the work starts.** A composer that is already addressed (a reply, a
-reply-all, a forward's quoted original, a mail link, an assistant's draft) opens with the caret in
-the **body**, and raises the keyboard there. Anything else opens with the caret in **To**: on a new
-message that is the empty field the user has to fill, and leaving it unfocused costs a tap on every
-message they write. Exactly one of the two is focused, so a client decides it with **one
-predicate** over (mode, To) rather than two flags that can disagree: `opensInBody` /
-`composerOpensInBody` / `opens_in_body` / `FocusesBody`. Two traps, both silent: the focus must be
-taken **after** the editor's seed snapshot, or moving the caret reads as the user having typed and
-the composer opens dirty; and a toolkit that has not finished presenting or mapping the field
-**drops** the request without complaining, leaving a field that looks ready and a keyboard that
-never came.
+**The caret opens where the work starts.** The core decides it, once, from To alone
+(`ComposeOpening.opens_in_body`, exposed as `opensInBody` / `OpensInBody`): a composer whose To
+holds a recipient (a reply, a reply-all, a mail link, an assistant's draft) opens with the caret in
+the **body** and raises the keyboard there; one whose To is empty (a new message, a forward) opens
+with it in **To**. The mode does not matter: a reply that came out with no recipient opens in To.
+The recipient is required and the note is not, and on a phone reaching To from the body is a tap
+back up. A blank entry, or only commas, is not a recipient. Exactly one of the two is focused, and
+a client reads the one flag rather than deriving two that can disagree. Three traps, all silent: the
+focus must be taken **after** the editor's seed snapshot, or moving the caret reads as the user
+having typed and the composer opens dirty; a toolkit that has not finished presenting or mapping
+the field **drops** the request without complaining, leaving a field that looks ready and a
+keyboard that never came; and a caret placed inside the editor's page takes no keys until the web
+view itself holds the toolkit's focus, so typing goes to whatever does.
 
 ---
 
@@ -364,7 +366,7 @@ change updates in every catalog locale.
 | Suggestions stay **clear of the on-screen keyboard**, full width | — | — | ✅ | — | ✅ | — |
 | On a desktop, suggestions stay **on screen**, never under the window's own bars | — | ✅ | — | ✅ | — | ✅ |
 | Address fields ask for the **email keyboard**, uncorrected | — | ✅ | ✅ | ✅ | ✅ | ✅ |
-| The caret opens in **To**, or in the body when already addressed | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The caret opens in **To**, or in the body when To holds a recipient | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | CardDAV contact sources (one adapter per address book) | ✅ | — | — | — | — | ✅ |
 | JMAP contact sources (account-global adapter) | ✅ | — | — | — | — | — |
 | Google People contact sources (one adapter per source: connections, Other Contacts, directory) | ✅ | — | — | — | — | — |

@@ -1,9 +1,8 @@
 // Where the composer's caret opens, and that the suggestion list floats rather than displaces
 // (docs/contacts.md §4).
 //
-// WHY HERE. FocusesBody, the predicate the contract binds every client to, lives on ComposeRequest,
-// which builds its title from L10n and cannot be linked into Mailcal.Tests; and the predicate
-// answering correctly proves nothing about whether anything acted on it.
+// WHY HERE. The core decides where the caret opens (ComposeOpening.OpensInBody); whether the
+// composer acted on it, and moved the keyboard to the WebView2, is only visible in the running app.
 //
 // WHY THE HARNESS. The list has to be long enough to reach the editor, §4 says so, because a list
 // that stops above the web view passes while the bug is still there. The showcase indexes two
@@ -78,6 +77,23 @@ public sealed class ComposerFocusTests(HarnessApp harness)
         // The other half of "exactly one of the two": a client that focused both in turn would pass
         // the assertion above.
         Assert.False(Focused(app, "ToField"), "a reply put the caret in To as well as the body");
+    });
+
+    [HarnessFact]
+    public void AForwardOpensWithTheCaretInTo() => Case(nameof(AForwardOpensWithTheCaretInTo), (app, flow) =>
+    {
+        var row = app.Rows().FirstOrDefault() ?? throw new InvalidOperationException("the message list is empty, so there is nothing to forward");
+        app.Agent.Invoke(row);
+        app.Agent.Invoke(app.Agent.Wait(Filter.ById("ReadingForward") with { OnScreen = true }, App.Patience)
+            ?? throw new InvalidOperationException("the reading pane never offered Forward"));
+        if (app.Agent.Wait(Filter.ById("SendButton"), App.Patience) is null)
+        {
+            throw new InvalidOperationException("no composer within 30 s of pressing Forward");
+        }
+        flow.WaitEditorSeeded();
+        Assert.True(WaitFocused(app, "ToField"),
+            "a forward opened without the caret in To: it has no recipient yet, so the first thing to do is address it (docs/contacts.md §4)");
+        Assert.False(Focused(app, "Editor"), "a forward put the caret in the body as well as To");
     });
 
     [HarnessFact]

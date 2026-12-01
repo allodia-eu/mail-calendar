@@ -19,7 +19,8 @@ func composeOpening(
     bodyHtml: String = "",
     bodyText: String = "",
     quote: QuoteSource? = nil,
-    seedsSignature: Bool = true
+    seedsSignature: Bool = true,
+    opensInBody: Bool = false
 ) -> ComposeOpening {
     ComposeOpening(
         composition: composition,
@@ -33,7 +34,8 @@ func composeOpening(
         bodyText: bodyText,
         quote: quote,
         attachmentsFailed: false,
-        seedsSignature: seedsSignature
+        seedsSignature: seedsSignature,
+        opensInBody: opensInBody
     )
 }
 

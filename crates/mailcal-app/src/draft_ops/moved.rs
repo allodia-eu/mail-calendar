@@ -103,6 +103,7 @@ impl<P: Provider> App<P> {
         Ok(ComposeOpening {
             composition: composition.as_str().to_owned(),
             kind: open.kind,
+            opens_in_body: crate::compose_request::opens_in_body(&to),
             account: from
                 .unwrap_or_else(|| open.account.clone())
                 .as_str()

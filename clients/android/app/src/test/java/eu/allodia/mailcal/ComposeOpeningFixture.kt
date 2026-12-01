@@ -19,6 +19,7 @@ internal fun testOpening(
     quote: QuoteSource? = null,
     attachmentsFailed: Boolean = false,
     seedsSignature: Boolean = bodyHtml.isEmpty(),
+    opensInBody: Boolean = false,
 ) = ComposeOpening(
     composition = composition,
     kind = kind,
@@ -32,6 +33,7 @@ internal fun testOpening(
     quote = quote,
     attachmentsFailed = attachmentsFailed,
     seedsSignature = seedsSignature,
+    opensInBody = opensInBody,
 )
 
 internal fun testQuote(

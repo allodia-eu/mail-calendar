@@ -139,6 +139,48 @@ async fn a_reply_opens_addressed_with_its_subject() {
     assert!(opening.body_html.is_empty(), "a reply holds no stored body");
 }
 
+/// Opens `origin` as composition `name`, laying `to` over it when it is not empty, and says
+/// whether its caret opens in the body.
+async fn opens_in_body(name: &str, origin: ComposeOrigin, to: &str) -> bool {
+    let scratch = tempfile::tempdir().expect("a staging directory");
+    let (app, _logs) = app_and_logs(ThreadProvider::with(vec![original_message("m1")]));
+    app.dispatch(Intent::RefreshMail).await;
+    let prefill = (!to.is_empty()).then(|| ComposePrefill {
+        to: to.to_owned(),
+        ..ComposePrefill::default()
+    });
+    app.open_composer(
+        composition(name),
+        origin,
+        prefill,
+        &staging_dir(&scratch, name),
+    )
+    .await
+    .expect("the composer opens")
+    .opens_in_body
+}
+
+/// The caret opens in the body when To holds a recipient and in To otherwise, whatever the
+/// composer is doing: a forward arrives unaddressed, a reply addressed.
+#[tokio::test]
+async fn the_caret_opens_in_the_body_only_when_to_holds_a_recipient() {
+    let new = || ComposeOrigin::New { account: None };
+    let reply = |all| ComposeOrigin::Reply {
+        message: original(),
+        all,
+    };
+    let forward = ComposeOrigin::Forward {
+        message: original(),
+    };
+
+    assert!(!opens_in_body("forward", forward, "").await);
+    assert!(opens_in_body("reply", reply(false), "").await);
+    assert!(opens_in_body("reply-all", reply(true), "").await);
+    assert!(opens_in_body("link", new(), "ada@remote.test").await);
+    assert!(!opens_in_body("blank", new(), "").await);
+    assert!(!opens_in_body("commas", new(), " , ").await);
+}
+
 /// What a link, a share or an assistant puts in a composer is laid over what its origin opens
 /// with, field by field.
 #[tokio::test]

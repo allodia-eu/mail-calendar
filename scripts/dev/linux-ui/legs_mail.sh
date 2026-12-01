@@ -23,6 +23,19 @@ reading_header() {
   ui_one type=AdwHeaderBar has='{"text":"Forward","role":"button"}'
 }
 
+# A forward's caret opens in To (docs/contacts.md §4): <text> typed as real keystrokes lands there.
+typing_reaches_to() { # <text>
+  ui_wait id=composer-editor timeoutMs=30000
+  linux_session_type "$1"
+  ui_one id=compose-to
+  for _ in {1..20}; do
+    ui read h="$UI_H"
+    [[ "$UI_REPLY" == *"\"value\": \"$1\""* ]] && return 0
+    sleep 0.1
+  done
+  die "typing in a new forward did not reach To"
+}
+
 # Opened by searching the Inboxes alone: each run's reply to this fixture is filed in Sent and
 # shares its thread, so across all mail the match is one conversation named after the newest reply.
 # Within the Inboxes the fixture is the newest match, so the row is named after it. Until a run has
@@ -82,6 +95,10 @@ leg_reply() {
   # thing that can see it.
   atspi wait --name "Subject" --role text --enabled --showing --timeout 20
   capture reply-recipients
+  # A reply is addressed, so its caret opens in the body.
+  ui_one id=composer-editor timeoutMs=30000
+  ui_one type=WebKitWebView under="$UI_H"
+  typing_reaches_page "$UI_H" "Typed straight into the reply"
 
   # The core owns a 2.5-second terminal status; the wait is asked on the open connection straight
   # after the press.
@@ -120,6 +137,10 @@ leg_forward() {
   # the first alone passes just as well with the save switched off entirely.
   open_mail_message "$ATTACHMENT_SUBJECT"
   ui_press text=Forward role=button
+  # A forward has no recipient yet, so its caret opens in To. Emptied again, so the attachment
+  # below stays the only change.
+  typing_reaches_to "caretcheck"
+  ui set-text h="$UI_H" text=""
   ui_within press id=composer-file text="$ATTACHMENT_FILE" enabled=true timeoutMs=30000 -- \
     text=Remove role=button
   ui_gone id=composer-file text="$ATTACHMENT_FILE"

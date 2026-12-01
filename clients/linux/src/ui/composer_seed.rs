@@ -10,7 +10,7 @@ use webkit6::prelude::WebViewExt;
 
 use super::{
     composer_labels::editor_labels,
-    composer_model::{ComposeContext, attribution_script, body_seed_script},
+    composer_model::{Caret, ComposeContext, attribution_script, body_seed_script},
     composer_quote_style::QuoteStylePicker,
     composer_revision::EditorRevision,
     composer_signature::SignatureControl,
@@ -39,7 +39,7 @@ pub(super) fn seed_editor(
     let body = body_seed_script(request);
     let attribution = attribution_script(request);
     // Read here, not in the closure: the request is borrowed, the closure outlives this call.
-    let opens_in_body = request.opens_in_body();
+    let opens_in_body = request.caret == Caret::Body;
     let moved_signature = request.moved.as_ref().map(|moved| moved.signature.clone());
     // Weak: the host holds the view this closure is attached to, so a strong reference would keep
     // the view, and its web process, alive after the composer is gone.
@@ -72,6 +72,9 @@ pub(super) fn seed_editor(
             script.push_str(attribution);
         }
         if opens_in_body {
+            // The page's caret takes typing only while the view holds GTK's focus; without it the
+            // keys go to the window's search bar.
+            view.grab_focus();
             script.push_str("window.focusComposerBody();");
         }
         let seed = Rc::clone(&seed);

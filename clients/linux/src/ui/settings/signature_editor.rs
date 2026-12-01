@@ -332,6 +332,8 @@ fn seed_body(web: &SecureWebView, body_html: &str, host: &gtk::Frame) {
             "window.setComposerLabels({labels});{scheme}{announce}\
              window.setSignatureBody({body}, {placeholder});window.focusComposerBody();"
         );
+        // The page's caret takes typing only while the view holds GTK's focus.
+        view.grab_focus();
         view.evaluate_javascript(&script, None, None, None::<&gio::Cancellable>, |_| {});
     });
 }

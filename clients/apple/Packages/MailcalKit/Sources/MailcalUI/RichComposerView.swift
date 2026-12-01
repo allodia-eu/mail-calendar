@@ -126,9 +126,9 @@ struct RichComposeView: View {
     /// Draft a reply's core verbs (RichComposerView.ReplyDraft.swift), and what it draws of them.
     let replyDrafts: ComposerReplyDrafts?
     @State var replyDraft = ReplyDraftUI()
-    /// Whether the To field takes the caret when the composer appears, the other half of
-    /// `opensInBody`, so exactly one of the two is focused.
-    private let focusesTo: Bool
+    /// Whether the To field takes the caret when the composer appears: the other half of
+    /// `ComposeOpening.opensInBody`, so exactly one of the two is focused.
+    let focusesTo: Bool
     /// The height of everything above the editor in the column, so the editor can take what is
     /// left of the visible part.
     @State var aboveEditorHeight: CGFloat = 0
@@ -143,6 +143,9 @@ struct RichComposeView: View {
         accounts: [AccountRow] = [],
         initialFrom: String? = nil,
         initialTo: String = "",
+        /// Whether the caret opens in the body rather than in To (`ComposeOpening.opensInBody`),
+        /// which the core decides.
+        opensInBody: Bool = false,
         initialCc: String = "",
         initialBcc: String = "",
         initialSubject: String = "",
@@ -192,7 +195,7 @@ struct RichComposeView: View {
             hasQuote: quote != nil || quoteAttribution != nil || movedQuoteStyle != nil,
             perMessage: quoteStylePerMessage
         )
-        self.focusesTo = !Self.opensInBody(mode: mode, to: initialTo)
+        self.focusesTo = !opensInBody
         let editor = RichComposerEditor()
         editor.pendingQuote = quote
         editor.pendingPlainBody = initialBody.isEmpty ? nil : initialBody
@@ -209,11 +212,7 @@ struct RichComposeView: View {
             .flatMap { signatures?.forAccount($0, signatureSlot(for: mode)) }
             .flatMap(Self.signatureSeed)
         _signatureChoice = State(initialValue: moved.flatMap { Self.signatureChoice($0.signature) })
-        // The caret opens where the work starts. A reply/forward is already addressed, so writing
-        // is the only thing left to do and the body takes it; a new message's To is empty and is
-        // where the user has to begin. An assistant's draft is the exception among new messages:
-        // it supplied the recipients, so the body is the place there too.
-        editor.focusBodyOnLoad = Self.opensInBody(mode: mode, to: initialTo)
+        editor.focusBodyOnLoad = opensInBody
         _editor = State(initialValue: editor)
         _from = State(initialValue: initialFrom)
         // Every address the caller pre-filled is finished, nothing here is being typed, so the
@@ -250,16 +249,6 @@ struct RichComposeView: View {
         importanceVerbs = importance
         _importance = State(initialValue: openedImportance)
         _composerError = State(initialValue: initialError)
-    }
-
-    /// Whether this composer opens with the caret in the message body rather than in To.
-    ///
-    /// The two are exclusive, and every client decides it the same way (docs/contacts.md §4).
-    ///
-    /// `nonisolated` because the rule is a pure function of its arguments; it inherits the main
-    /// actor from `View` otherwise, which its unit tests would then have to pretend to be.
-    nonisolated static func opensInBody(mode: RichComposeMode, to: String) -> Bool {
-        mode != .new || !to.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var sendDisabled: Bool {

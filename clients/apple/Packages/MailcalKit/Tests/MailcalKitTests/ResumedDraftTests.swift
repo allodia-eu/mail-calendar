@@ -31,7 +31,7 @@ import Testing
         let opening = ComposeOpening(
             composition: "c-1", kind: .forward, account: "acct-1", to: "", cc: "", bcc: "",
             subject: "Fwd: Terms", bodyHtml: "", bodyText: "", quote: nil,
-            attachmentsFailed: true, seedsSignature: true
+            attachmentsFailed: true, seedsSignature: true, opensInBody: false
         )
         #expect(composeContext(opening).initialError == L10n.compose_forward_attachments_failed())
     }

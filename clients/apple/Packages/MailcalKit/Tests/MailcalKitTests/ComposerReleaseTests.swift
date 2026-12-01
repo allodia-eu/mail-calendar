@@ -204,6 +204,7 @@ struct ComposerOnScreen: View {
                 ],
                 initialFrom: "work",
                 initialTo: kind == .reply ? "sender@example.test" : "",
+                opensInBody: kind == .reply,
                 composition: "c-release",
                 quote: kind == .reply ? "<p>Earlier</p>" : nil,
                 quoteStylePerMessage: kind == .reply,

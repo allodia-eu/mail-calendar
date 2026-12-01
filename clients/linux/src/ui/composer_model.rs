@@ -13,6 +13,13 @@ use super::{
 };
 use crate::l10n;
 
+/// The one field a composer opens with the caret in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caret {
+    To,
+    Body,
+}
+
 /// Everything fixed when a single composer session opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ComposeContext {
@@ -43,6 +50,8 @@ pub(crate) struct ComposeContext {
     /// Whether this composer seeds and offers the account's signature. A stored message, and an
     /// assistant's draft, already carry their own.
     pub(crate) seeds_signature: bool,
+    /// Where the caret opens, as the core decided (`ComposeOpening::opens_in_body`).
+    pub(crate) caret: Caret,
     /// The composition the core joined to this composer as it opened: what every save, the
     /// discard, the close and the send name (`docs/drafts.md`).
     pub(crate) composition: String,
@@ -98,6 +107,7 @@ impl ComposeContext {
             body_text,
             attachments_failed,
             seeds_signature,
+            opens_in_body,
             moved,
             ..
         } = opening;
@@ -115,6 +125,11 @@ impl ComposeContext {
             has_quote,
             initial_from: Some(account).filter(|account| !account.is_empty()),
             seeds_signature,
+            caret: if opens_in_body {
+                Caret::Body
+            } else {
+                Caret::To
+            },
             composition,
             attachments_failed,
             moved,
@@ -136,17 +151,6 @@ impl ComposeContext {
     /// been written in too, whatever it opened holding.
     pub(crate) fn opened_written(&self) -> bool {
         self.moved.as_ref().is_some_and(|moved| moved.written)
-    }
-
-    /// Whether this composer opens with the caret in the message body rather than in To.
-    ///
-    /// A reply/forward is already addressed, so writing is the only thing left to do and the body
-    /// takes it; a new message's To is empty and is where the user has to begin. A mail link is the
-    /// exception among new messages; it supplied the recipient, so the body is the place there
-    /// too. One predicate rather than two flags, because exactly one of the two may be focused
-    /// (docs/contacts.md §4).
-    pub(crate) fn opens_in_body(&self) -> bool {
-        self.kind != ComposeKind::New || !self.initial_to.trim().is_empty()
     }
 }
 

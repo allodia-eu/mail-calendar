@@ -96,6 +96,7 @@ struct ComposeHost: View {
             accounts: model.accounts,
             initialFrom: context.initialFrom,
             initialTo: opening.to,
+            opensInBody: opening.opensInBody,
             initialCc: opening.cc,
             initialBcc: opening.bcc,
             initialSubject: opening.subject,

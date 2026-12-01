@@ -101,6 +101,9 @@ leg_signatures() {
   # so its host carries the name, and this is the signature placeholder rather than the composer's
   # "Write your message": the bundle has parsed and been told what surface it is.
   atspi wait --name "Write your signature" --showing --timeout 30
+  # The caret opens in the signature, the one thing this editor is for.
+  ui_one type=WebKitWebView window=Settings
+  typing_reaches_page "$UI_H" "Typed straight into the signature"
   capture signature-editor
   ui_press text=Save role=button window=Settings
   # The row is the core's answer, not the editor's: the page (`signatures_page`) is read again once

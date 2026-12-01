@@ -99,11 +99,4 @@ internal sealed record ComposeContext(
         ComposerQuote.ShowsStylePicker(
             Opening.Quote is not null || ComposeOpeningSeed.QuoteStyleOf(Moved?.DocumentJson) is not null,
             QuoteStylePerMessage);
-
-    /// <summary>Whether the composer opens with the caret in the message body. A reply/forward
-    /// already has its From/To/Subject filled in, so writing is the only thing left to do; a new
-    /// message starts in its empty To field instead, unless something already filled it in, which
-    /// is a mail link or an assistant's draft, and then the body is where the user has to start
-    /// there too.</summary>
-    public bool FocusesBody => Kind != RichComposeKind.New || !string.IsNullOrWhiteSpace(InitialTo);
 }
