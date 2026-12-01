@@ -834,14 +834,26 @@ jobs:
       # No `continue-on-error`. A suite that is allowed to fail is a suite nobody fixes, and this
       # one has already caught a shipped bug (an unread row that bolded nothing) that every
       # headless gate passed.
+      # A fault the framework raises from native code reaches the app's log as one line with no
+      # frames, and the process is gone before any step can look at it. Windows Error Reporting
+      # writes the dying process's memory, which holds the stowed exception and every thread's
+      # stack. The runner is elevated, so the machine-wide key is writable.
+      - name: Keep a dump of any crash of the app
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Mailcal.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value '${{ runner.temp }}\mailcal-crash-dumps' -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
+
       - name: UI suites (showcase + first-run)
         run: ./clients/windows/uitests/run-ui-tests.ps1 -Dataset showcase,first-run
 
       # The suite shoots the desktop at the moment a case throws, which is the only time the app is
       # both up and in the state that failed: it stops the app on the way out, so a screenshot
       # taken by a later step photographs an empty desktop. Nobody can attach a debugger to a
-      # runner, so this picture and the app's log beside it are the whole of the diagnosis that the
-      # failure text does not carry.
+      # runner, so this picture, the app's log beside it and the dump of a crash are the whole of
+      # the diagnosis that the failure text does not carry.
       - name: Upload what the screen looked like when a case failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -849,7 +861,9 @@ jobs:
           name: windows-ui-suite-failures
           path: |
             clients/windows/Mailcal.UiTests/failures/
+            ${{ runner.temp }}/mailcal-crash-dumps/
           if-no-files-found: ignore
+          retention-days: 7
 
   android:
     # The Android client's unit suite: Robolectric supplies the Android framework and Compose's

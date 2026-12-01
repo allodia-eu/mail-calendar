@@ -94,6 +94,7 @@ public sealed partial class MainWindow
     private void OnClosed(object sender, WindowEventArgs args)
     {
         Log.Info("window closed");
+        WindowChrome.Withdraw(this);
         // The reading and composer windows were opened out of this mailbox, and leaving them
         // behind leaves the app running as a scatter of message windows with no way back to the
         // list (docs/reading-window.md). Before the showcase return below: a capture run is still

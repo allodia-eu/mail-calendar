@@ -262,6 +262,18 @@ that same file.
   collection. Unsubscribe inside `Closed` (`WindowChrome.Dress` does for every window it dresses) or
   take the window from the handler's `sender` rather than capturing it;
   `Mailcal.UiTests/Suites/ReleaseProbeTests.cs` counts what a close leaves held.
+- **A window with a WinUI `TitleBar` that is destroyed while active can end the process.** The
+  destroy deactivates it, and `TitleBar::OnInputActivationChanged` runs inside the destroy: it asks
+  for the window's id, finds the content detached, and drops its `InputNonClientPointerSource`,
+  whose release calls `DestroyWindow` from within `Microsoft.UI.Input`'s message handling, which
+  fails fast (`0xC0000602`, `WindowsMessageDeliveryAdapter`): no line in the log at all. With `cdb`
+  attached and `ExtendsContentIntoTitleBar` off on the Settings window, that ends the app within a
+  few closes. On CI the Settings window's close ended the app a few runs in a hundred with
+  `unhandled on the XAML thread: COMException (0x80004005)` and no frames as the log's last line,
+  the same close with no frame of ours; the job keeps a dump of the next one. It needs the
+  window active at the close, which a click on ✕, Alt+F4 and the UI suites' `WM_CLOSE` all leave it.
+  `WindowChrome.Withdraw` hides every such window first thing in `Closed`, so it is deactivated
+  while intact.
 - **A closed WinUI tree is given back on a rendered frame, and an idle window draws none.** A wrapper
   finalised off the UI thread queues its release, and XAML drains that queue
   (`UIAffinityReleaseQueue`) only inside a frame. Event arguments are such wrappers, and focus
