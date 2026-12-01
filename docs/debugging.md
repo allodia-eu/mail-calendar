@@ -553,7 +553,9 @@ clients/apple/Scripts/test-ui.sh                           # the booted iPhone s
 clients/apple/Scripts/test-ui.sh --only CalendarPinchTests # one class, or one test
 ```
 
-Every test but `AccountPageTests` uses the in-memory showcase (no harness, account or network).
+Every test but the harness classes (those launched through `HarnessApp`) uses the in-memory showcase
+(no harness, account or network). Those need `scripts/dev/harness.sh up`, and the script stops
+before building when the harness's certificate is missing: `scripts/dev/harness.sh certs`.
 Simulator only: a physical device cannot reach the agent's socket on the Mac.
 
 ### WinUI touch can be injected

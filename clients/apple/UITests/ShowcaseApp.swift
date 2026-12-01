@@ -1,8 +1,8 @@
 // Launching and steering the app under test.
 //
-// Every test in this bundle but `AccountPageTests` drives the in-memory **showcase** dataset. It
-// needs no network, no Docker harness and no stored account. `AccountPageTests` says why it is the
-// exception.
+// Every test in this bundle but the harness classes (`HarnessApp`) drives the in-memory
+// **showcase** dataset. It needs no network, no Docker harness and no stored account. Each harness
+// class says why it is an exception.
 //
 // The language is pinned with `-AppleLanguages`, the argument the screenshot runs already use
 // (`scripts/dev/showcase.sh`), so a Dutch Mac and a CI runner drive the same English chrome. The

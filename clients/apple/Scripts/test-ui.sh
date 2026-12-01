@@ -27,9 +27,9 @@
 # device's data (4 to 5 GB for one in daily use). On an eight-core Mac two workers took as long as
 # one, and three saved a tenth of the time and made a timing test fail.
 #
-# Every test but one drives the in-memory showcase dataset, so it needs no Docker harness, no stored
-# account and no network. The one is `AccountPageTests`, which drives the harness's linked accounts
-# and skips, saying why, without `scripts/dev/harness.sh up`.
+# Most classes drive the in-memory showcase dataset: no Docker harness, stored account or network.
+# The harness classes (`HarnessApp.launch`) need `scripts/dev/harness.sh up`; a run that selects
+# one stops before building when the harness's certificate is missing (`harness.sh certs`).
 #
 # Simulators only: the agent's socket is on the Mac, and an app on a physical device cannot reach
 # it. Background delivery and notifications on a device are scripts/dev/device.sh's.
@@ -67,6 +67,28 @@ while [[ $# -gt 0 ]]; do
 done
 
 is_macos || die "the Apple UI suite needs macOS (Xcode + a simulator)"
+
+# A harness class (one that launches through `HarnessApp.launch`, in a file named after it) skips
+# without the harness's certificate, and a run of skips ends green. A run that selects one stops
+# here instead, before anything is built.
+if [[ "$BUILD_ONLY" -eq 0 && ! -f "$HARNESS_CA" ]]; then
+  mapfile -t HARNESS_CLASSES < <(grep -l 'HarnessApp\.launch(' "$HERE"/UITests/*.swift |
+    xargs -n1 basename | sed 's/\.swift$//')
+  SELECTED=()
+  if [[ "${#ONLY[@]}" -eq 0 ]]; then
+    SELECTED=("${HARNESS_CLASSES[@]}")
+  else
+    for test in "${ONLY[@]}"; do
+      for class in "${HARNESS_CLASSES[@]}"; do
+        if [[ "${test%%/*}" == "$class" ]]; then SELECTED+=("$class"); fi
+      done
+    done
+  fi
+  [[ "${#SELECTED[@]}" -eq 0 ]] ||
+    die "no harness certificate at $HARNESS_CA, which these classes need: ${SELECTED[*]}." \
+      "Run scripts/dev/harness.sh certs (scripts/dev/harness.sh up if the harness is not" \
+      "running), or leave them out with --only"
+fi
 
 if [[ -n "$SIMULATOR" ]]; then
   UDID="$(sim_udid_by_name "$SIMULATOR")" || die "no available simulator named '$SIMULATOR'"
@@ -145,11 +167,10 @@ t0=$SECONDS
 "$KEYBOARD_TOOL" "$UDID" off >/dev/null ||
   echo "warning: could not switch the simulated hardware keyboard off; tests run as the simulator is" >&2
 info "hardware keyboard off after $((SECONDS - t0))s"
-# The harness's certificate, for the one class that drives the harness rather than the
-# showcase (UITests/AccountPageTests.swift). xcodebuild hands a `TEST_RUNNER_` variable to the
-# runner without its prefix, and the runner passes it on to the app it launches.
-# Named only when the file is there: a missing one would let detection fail quietly and fall back
-# to the manual form, where the harness classes skip, saying why, without it.
+# The harness's certificate, for the classes that drive the harness rather than the showcase
+# (UITests/HarnessApp.swift). xcodebuild hands a `TEST_RUNNER_` variable to the runner without
+# its prefix, and the runner passes it on to the app it launches. Named only when the file is
+# there: a run without it selects no harness class (checked above).
 if [[ -f "$HARNESS_CA" ]]; then
   export TEST_RUNNER_MAILCAL_EXTRA_CA="$HARNESS_CA"
 fi
