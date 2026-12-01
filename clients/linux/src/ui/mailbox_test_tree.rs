@@ -56,7 +56,9 @@ pub(crate) fn every_row_belongs_to_a_list(root: &gtk::Widget) {
     }
 }
 
-/// Runs `build`, returning every GLib log record it emitted.
+/// Runs `build`, returning every GLib log record it emitted. Each is passed on to GLib's default
+/// handler as well, so a critical among them still fails the widget test at its end
+/// ([`super::gtk_test_display::assert_no_criticals`]).
 ///
 /// The rendering assertions below cannot see the defect this guards: a row built as
 /// `.subtitle(…).use_markup(false)` still *reads* correctly, because libadwaita re-applies
@@ -73,8 +75,9 @@ pub(crate) fn every_row_belongs_to_a_list(root: &gtk::Widget) {
 pub(crate) fn glib_records<T>(build: impl FnOnce() -> T) -> (T, Vec<String>) {
     let records = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = std::sync::Arc::clone(&records);
-    gtk::glib::log_set_default_handler(move |_domain, _level, message| {
+    gtk::glib::log_set_default_handler(move |domain, level, message| {
         sink.lock().expect("log sink").push(message.to_owned());
+        gtk::glib::log_default_handler(domain, level, Some(message));
     });
     let value = build();
     gtk::glib::log_unset_default_handler();

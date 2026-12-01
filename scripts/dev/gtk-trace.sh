@@ -59,7 +59,8 @@ mode_dbus() {
   info "tracing every D-Bus call; the last one before a stall is the one that hung"
   # A call that fails after exactly 25 s has hit GIO's default timeout, which is a peer that never
   # answered; not a bus that is missing.
-  G_DBUS_DEBUG=call in_session cargo test -p "$CRATE" --all-features ${filter:+-- "$filter"}
+  # Portals stay on: switched off, a call that waits on one could not show.
+  MAILCAL_HEADLESS_PORTALS=1 G_DBUS_DEBUG=call in_session cargo test -p "$CRATE" --all-features ${filter:+-- "$filter"}
 }
 
 mode_probe() {

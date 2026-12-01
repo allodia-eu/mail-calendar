@@ -19,6 +19,53 @@ pub(crate) fn init() {
     }
     use_simple_input_method();
     name_a_text_dpi();
+    watch_criticals();
+}
+
+/// The criticals seen since the last [`assert_no_criticals`].
+static CRITICALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Remembers each critical GLib logs, for [`assert_no_criticals`], and still prints it.
+///
+/// It stands as GLib's log writer, which every record reaches: `g_critical` and
+/// `g_return_if_fail` (what GTK and libadwaita use) through the default handler, structured
+/// records directly. Both were checked to arrive. A handler set with `log_set_default_handler`
+/// that does not pass a record on to `log_default_handler` keeps it from the writer, so one that
+/// is meant to hide a critical from this check can.
+///
+/// A critical is a failed precondition the toolkit survives, so nothing the widgets draw shows it
+/// and a test would stay green over it. GLib takes one writer per process, so this runs once.
+fn watch_criticals() {
+    use gtk::glib::LogLevel;
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        gtk::glib::log_set_writer_func(|level, fields| {
+            if level == LogLevel::Critical {
+                let field = |key: &str| {
+                    fields
+                        .iter()
+                        .find(|field| field.key() == key)
+                        .and_then(gtk::glib::LogField::value_str)
+                };
+                CRITICALS.lock().expect("critical sink").push(format!(
+                    "{}: {}",
+                    field("GLIB_DOMAIN").unwrap_or("GLib"),
+                    field("MESSAGE").unwrap_or_default()
+                ));
+            }
+            gtk::glib::log_writer_default(level, fields)
+        });
+    });
+}
+
+/// Fails the test when a critical was seen since the last call.
+pub(crate) fn assert_no_criticals() {
+    let seen = std::mem::take(&mut *CRITICALS.lock().expect("critical sink"));
+    assert!(
+        seen.is_empty(),
+        "the toolkit raised {} critical(s); find the caller with scripts/dev/gtk-trace.sh: {seen:#?}",
+        seen.len()
+    );
 }
 
 /// Gives a session that names no text DPI the one every desktop names.

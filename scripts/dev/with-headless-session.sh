@@ -45,8 +45,12 @@ while IFS= read -r name; do
   [[ -v caller_set[$name] ]] || unbrand+=(-u "$name")
 done < <(brand_keys)
 
+# The toolkit's portal and accessibility settings come from `headless_toolkit_env` (lib.sh), which
+# says what each does. GTK and libadwaita read them from the environment, so a test cannot set
+# them itself; a caller's own values win.
+mapfile -t toolkit < <(headless_toolkit_env)
 status=0
-WAYLAND_DISPLAY="$LINUX_SESSION_DISPLAY" env -u DISPLAY "${unbrand[@]}" "$@" || status=$?
+WAYLAND_DISPLAY="$LINUX_SESSION_DISPLAY" env -u DISPLAY "${unbrand[@]}" "${toolkit[@]}" "$@" || status=$?
 if [[ "$status" -ne 0 ]]; then
   runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   state="$(linux_session_exit_report)"
