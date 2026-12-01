@@ -49,6 +49,10 @@ services:
       # Fixed fallback-admin credential so the management API has a known login
       # from first boot (no random password, no wizard).
       STALWART_RECOVERY_ADMIN: "admin:harness-admin-pw"
+      # Default roles are written at bootstrap only, so a volume first started on an older
+      # Stalwart lacks the permissions later releases add, and refuses what a fresh one allows.
+      # This adds them at every start; on a fresh volume it changes nothing.
+      STALWART_UPDATE_ROLE_PERMISSIONS: "true"
       STALWART_HOSTNAME: "mail.test.local"
       HARNESS_ADMIN_PW: "harness-admin-pw"
       # Dev-only bulk seed: SEED_BULK=1 (e.g. `scripts/dev/harness.sh up --bulk`) seeds
@@ -118,6 +122,7 @@ services:
     entrypoint: ["/bin/sh", "/harness/entrypoint.sh"]
     environment:
       STALWART_RECOVERY_ADMIN: "admin:harness-admin-pw"
+      STALWART_UPDATE_ROLE_PERMISSIONS: "true"
       STALWART_HOSTNAME: "localhost"
       STALWART_PUBLIC_URL: "http://localhost:28081"
       HARNESS_ADMIN_PW: "harness-admin-pw"
@@ -162,12 +167,17 @@ services:
   stalwart-oauth-front:
     # Pinned by multi-arch index digest, like ./Dockerfile's images.
     image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    # nginx resolves both servers' names once, when it starts. An `up` that recreates a server (a
+    # bumped image) gives it a new address, which an nginx left running would still dial, and the
+    # two servers can swap addresses, so the front serves the wrong one's metadata. `restart`
+    # restarts the front whenever either server is recreated.
     depends_on:
       stalwart-oauth:
         condition: service_healthy
-      # nginx resolves the seeded server's name when it starts, for the DAV listener.
+        restart: true
       stalwart:
         condition: service_healthy
+        restart: true
     volumes:
       - ./front/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./front/autoconfig.xml:/usr/share/harness/autoconfig.xml:ro

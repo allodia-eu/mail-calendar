@@ -6,9 +6,9 @@
 #
 # The two move together (renovate.json): the CLI reads the server's own schema, and one too old to
 # parse it fails before the entrypoint has bootstrapped anything.
-FROM ghcr.io/stalwartlabs/cli:1.0.14@sha256:5b70732cb69cdab3ff0894c501544cf0bfa180fa75bcd0eeba4eebe04c1064e1 AS cli
+FROM ghcr.io/stalwartlabs/cli:2.0.1@sha256:4380a49b2bcd46094b8e2aa022d9ed94dc36b9dee004d74e9fb94d0668d7360b AS cli
 
-FROM stalwartlabs/stalwart:v1.0.2@sha256:154e55adecadfcc4a67044b9b94d482a20286e1101c97a2b322224bb596053d5
+FROM stalwartlabs/stalwart:v1.2.1@sha256:ed3153af935f0125ed0424b2a6d7d5891915a9249189dda76860a27f906b64ea
 
 COPY --from=cli /usr/local/bin/stalwart-cli /usr/local/bin/stalwart-cli
 
