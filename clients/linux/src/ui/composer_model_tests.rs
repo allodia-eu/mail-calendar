@@ -7,7 +7,7 @@ use mailcal_bindings::{
 };
 use serde_json::Value;
 
-use super::{ComposeContext, attribution_script, body_seed_script};
+use super::{Caret, ComposeContext, attribution_script, body_seed_script};
 use crate::{
     l10n,
     ui::{composer_quote::quote_style_of, reader::ComposerHost, timestamps::MailClock},
@@ -311,13 +311,13 @@ fn only_a_message_carrying_a_quote_offers_the_style_picker() {
 /// The caret opens where the core says, whatever the composer is doing.
 #[test]
 fn the_caret_follows_the_cores_choice_between_to_and_the_body() {
-    for opens_in_body in [false, true] {
+    for (opens_in_body, caret) in [(false, Caret::To), (true, Caret::Body)] {
         for kind in [ComposeKind::New, ComposeKind::Reply, ComposeKind::Forward] {
             let request = context(ComposeOpening {
                 opens_in_body,
                 ..opening(kind)
             });
-            assert_eq!(request.opens_in_body, opens_in_body);
+            assert_eq!(request.caret, caret);
         }
     }
 }

@@ -22,7 +22,7 @@ use super::{
     composer_header::{RecipientRows, add_from_row, entry_row, from_picker, recipient_rows},
     composer_importance::{ImportanceControl, ImportanceStore},
     composer_layout::ComposerColumn,
-    composer_model::{ComposeContext, compose_title},
+    composer_model::{Caret, ComposeContext, compose_title},
     composer_pop_out::{connect_pop_out, pop_out_button},
     composer_quote_style::QuoteStylePicker,
     composer_reply_draft::{ReplyDraft, ReplyDraftCore},
@@ -163,7 +163,7 @@ impl ComposerPane {
         to.focus_on_activate();
         // The body's half of the caret's placement is in `seed_editor`, and has to wait for the
         // bundle; To can take it now.
-        if !request.opens_in_body {
+        if request.caret == Caret::To {
             to.focus_entry();
         }
         self.fields

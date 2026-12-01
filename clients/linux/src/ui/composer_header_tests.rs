@@ -9,7 +9,7 @@ use super::{recipient_rows, reveals_cc_bcc};
 use crate::{
     l10n,
     ui::{
-        composer_model::{ComposeContext, ComposeKind, new_composition},
+        composer_model::{Caret, ComposeContext, ComposeKind, new_composition},
         recipients::RecipientField,
     },
 };
@@ -95,7 +95,7 @@ pub(crate) fn request(initial_cc: &str) -> ComposeContext {
         has_quote: false,
         initial_from: None,
         seeds_signature: true,
-        opens_in_body: false,
+        caret: Caret::To,
         composition: new_composition(),
         attachments_failed: false,
         moved: None,

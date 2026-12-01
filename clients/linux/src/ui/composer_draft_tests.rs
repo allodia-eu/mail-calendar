@@ -9,7 +9,7 @@ use webkit6::prelude::WebViewExt;
 use super::super::{
     AppInput,
     composer::ComposerPane,
-    composer_model::{ComposeContext, ComposeKind, new_composition},
+    composer_model::{Caret, ComposeContext, ComposeKind, new_composition},
     icons,
     reader::ComposerHost,
     setup_widget_tests::descendants,
@@ -194,7 +194,7 @@ pub(crate) fn reply(host: ComposerHost) -> ComposeContext {
         has_quote: false,
         initial_from: Some("fixture".to_owned()),
         seeds_signature: true,
-        opens_in_body: true,
+        caret: Caret::Body,
         composition: new_composition(),
         attachments_failed: false,
         moved: None,

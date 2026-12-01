@@ -13,6 +13,13 @@ use super::{
 };
 use crate::l10n;
 
+/// The one field a composer opens with the caret in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caret {
+    To,
+    Body,
+}
+
 /// Everything fixed when a single composer session opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ComposeContext {
@@ -43,9 +50,8 @@ pub(crate) struct ComposeContext {
     /// Whether this composer seeds and offers the account's signature. A stored message, and an
     /// assistant's draft, already carry their own.
     pub(crate) seeds_signature: bool,
-    /// Whether the caret opens in the body rather than in To, as the core decided
-    /// (`ComposeOpening::opens_in_body`).
-    pub(crate) opens_in_body: bool,
+    /// Where the caret opens, as the core decided (`ComposeOpening::opens_in_body`).
+    pub(crate) caret: Caret,
     /// The composition the core joined to this composer as it opened: what every save, the
     /// discard, the close and the send name (`docs/drafts.md`).
     pub(crate) composition: String,
@@ -119,7 +125,11 @@ impl ComposeContext {
             has_quote,
             initial_from: Some(account).filter(|account| !account.is_empty()),
             seeds_signature,
-            opens_in_body,
+            caret: if opens_in_body {
+                Caret::Body
+            } else {
+                Caret::To
+            },
             composition,
             attachments_failed,
             moved,
