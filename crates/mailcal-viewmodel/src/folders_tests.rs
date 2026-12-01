@@ -265,6 +265,16 @@ fn a_hidden_folder_does_not_leave_its_children_without_a_row() {
 }
 
 #[test]
+fn a_folder_listed_twice_is_its_first_listing() {
+    // An id names one folder. Listed twice, it gets one row, and that row is the first listing,
+    // although the second sorts first by name.
+    let rows = sorted_folder_rows(&[plain("Work", "Zeta"), plain("Work", "Alpha")]);
+
+    assert_eq!(shape(&rows), vec![("Work", 0, None)]);
+    assert_eq!(rows[0].name, "Zeta");
+}
+
+#[test]
 fn a_hoisted_folder_keeps_its_role_and_leaves_its_container_childless() {
     let mut sent = roled("[Gmail]/Sent Mail", "Sent Mail", MailboxRole::Sent);
     sent.parent = Some(MailboxId::try_from("[Gmail]").unwrap());

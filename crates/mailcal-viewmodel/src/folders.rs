@@ -220,10 +220,15 @@ pub fn mailbox_role_to_folder_role(role: &MailboxRole) -> FolderRole {
 /// destination, so a row for it would be a second All Mail (`docs/folder-pane.md`, rule 30).
 /// Nor does a folder the service keeps for its own records, which holds no mail anyone filed
 /// (rule 35).
+///
+/// A folder is its id: a provider that lists one id twice gets one row, from the first listing,
+/// whatever the order below would have put first (rule 38).
 #[must_use]
 pub fn sorted_folder_rows(folders: &[Mailbox]) -> Vec<FolderRow> {
+    let mut listed: BTreeSet<&str> = BTreeSet::new();
     let folders: Vec<&Mailbox> = folders
         .iter()
+        .filter(|mailbox| listed.insert(mailbox.id.as_str()))
         .filter(|mailbox| {
             !matches!(
                 mailbox.role,
