@@ -554,7 +554,7 @@ androidComponents {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
 
@@ -613,7 +613,7 @@ dependencies {
     // are plain Kotlin, and no test touches `MailcalApp` (that surface is covered by the core's own
     // Rust tests). Keeping the suite emulator-free is what lets it gate every PR in CI.
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Supplies the empty ComponentActivity that `createComposeRule()` hosts its content in.
