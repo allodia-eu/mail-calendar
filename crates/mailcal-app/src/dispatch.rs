@@ -34,6 +34,12 @@ impl<P: Provider> App<P> {
     /// Handles one inbound [`Intent`]. On completion the changed surface is signalled
     /// and the host pulls the new snapshot.
     pub async fn dispatch(&self, intent: Intent) {
+        // Boxed: the match spans every use case, so its future runs to several kilobytes, and a
+        // caller awaiting it beside an `App` it holds would carry both.
+        Box::pin(self.dispatch_intent(intent)).await;
+    }
+
+    async fn dispatch_intent(&self, intent: Intent) {
         // Feature-adoption counting, gated on consent inside. One classifier over the intent
         // variant; see `telemetry::track_intent` for why that keeps it content-free.
         self.track_intent(&intent);
