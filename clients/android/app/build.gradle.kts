@@ -77,7 +77,11 @@ val googleRedirectScheme: String = credentialValue("MAILCAL_GOOGLE_ANDROID_CLIEN
 
 android {
     namespace = "eu.allodia.mailcal"
-    compileSdk = 37
+    // Compose 1.13 requires 37.1 (checkAarMetadata fails below it). A minor level adds APIs only;
+    // minSdk and targetSdk stay where they are.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         // The identity, injected rather than written here (docs/branding.md). `namespace` above is

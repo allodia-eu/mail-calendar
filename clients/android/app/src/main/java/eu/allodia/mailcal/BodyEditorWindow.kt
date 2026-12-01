@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -81,7 +80,6 @@ internal class BodyEditorHandle {
  * is told the key before each load, and [onSeeded] after it the key and the editor's change count
  * (`composerRevision()`, -1 where it could not be read), the baseline an edit is measured from.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <K> BodyEditorWindow(
     title: String,

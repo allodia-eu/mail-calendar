@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +47,6 @@ import uniffi.mailcal_bindings.RecipientMatch
 import uniffi.mailcal_bindings.Recipients
 import uniffi.mailcal_bindings.senderLabel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RichComposeMessageDialog(
     // What the core opened this composer with, and what the host derived from it

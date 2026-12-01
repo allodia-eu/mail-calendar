@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +73,6 @@ internal fun forgetMessage(ctx: Context, detail: WritingStyleDetail): String =
             ?.let { L10n.writing_style_forget_accounts(ctx, it.joinToString(", ")) },
     ).joinToString("\n\n")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WritingStyleDetailDialog(id: String, ui: WritingStyleUi, onClose: () -> Unit) {
     val ctx = LocalContext.current

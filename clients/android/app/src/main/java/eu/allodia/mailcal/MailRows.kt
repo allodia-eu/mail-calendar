@@ -4,7 +4,6 @@
 // in MailRowsSwipe.kt.
 package eu.allodia.mailcal
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ internal val FlaggedAmber = Color(0xFFFFB300)
 
 
 // Widened from private: called from MailRowsSwipe.kt's SwipeableFlatMessageRow.
-@OptIn(ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
 internal fun FlatMessageRow(
     message: FlatRow,

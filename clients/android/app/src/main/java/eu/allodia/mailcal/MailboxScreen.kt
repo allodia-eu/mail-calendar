@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DrawerState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,7 +56,6 @@ import uniffi.mailcal_bindings.SyncProgressSnapshot
 import uniffi.mailcal_bindings.ThreadRow
 import uniffi.mailcal_bindings.TimeZoneSnapshot
 
-@OptIn(ExperimentalMaterial3Api::class)
 @androidx.compose.runtime.Composable
 internal fun MailboxScreen(
     rows: List<SnapshotRow>,

@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 
 /** One header line: Material's minimum touch target. */
@@ -98,42 +98,22 @@ internal fun headerTextStyle(): TextStyle =
  */
 @Composable
 internal fun HeaderTextField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    text: OwnedText,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = text.state,
         modifier = modifier.heightIn(min = HEADER_ROW_HEIGHT).namedBy(placeholder),
-        singleLine = true,
+        inputTransformation = text.edits,
         textStyle = headerTextStyle(),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        decorationBox = { inner -> HeaderFieldDecoration(placeholder, value.text.isEmpty(), inner) },
-    )
-}
-
-/** [HeaderTextField] over a plain string, for a field nothing rewrites from outside (Subject). */
-@Composable
-internal fun HeaderTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String? = null,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.heightIn(min = HEADER_ROW_HEIGHT).namedBy(placeholder),
-        singleLine = true,
-        textStyle = headerTextStyle(),
+        onKeyboardAction = onKeyboardAction,
+        lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        decorationBox = { inner -> HeaderFieldDecoration(placeholder, value.isEmpty(), inner) },
+        decorator = { inner -> HeaderFieldDecoration(placeholder, text.state.text.isEmpty(), inner) },
     )
 }
 

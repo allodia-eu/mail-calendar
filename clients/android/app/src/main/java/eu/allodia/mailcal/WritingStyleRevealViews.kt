@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -118,7 +117,6 @@ private fun Stat(label: String, target: Int, shown: Boolean, delayMillis: Int) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LanguageChips(codes: List<String>, shown: Boolean) {
     val locale = catalogLocale(LocalContext.current)
@@ -300,7 +298,6 @@ private fun HabitBar(habit: WritingStyleHabit, top: Boolean, shown: Boolean, del
 }
 
 /** A greeting or sign-off, a placeholder such as Name drawn as a small pill in the accent. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpansText(spans: List<WritingStyleSpan>, style: TextStyle, modifier: Modifier = Modifier) {
     if (spans.none { it.placeholder }) {

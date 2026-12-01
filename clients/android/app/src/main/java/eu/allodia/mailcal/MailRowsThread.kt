@@ -4,7 +4,6 @@
 
 package eu.allodia.mailcal
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -34,7 +33,6 @@ import uniffi.mailcal_bindings.ThreadRow
 // that opens each on tap (Gmail/Outlook-mobile style), rather than expanding inline in the list.
 // Its ⋮ menu offers what a message's does (docs/row-actions.md). Only real multi-message
 // conversations reach here: the core projects a lone message as a flat row.
-@OptIn(ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
 internal fun ThreadConversationRow(
     thread: ThreadRow,

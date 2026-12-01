@@ -14,20 +14,20 @@
 //     duplicated address is easy to miss, and there is nothing to tap to remove one.
 //   * **The caret lands where you would put it.** Accepting a suggestion rewrites the text; with a
 //     `String`-valued field Compose keeps whatever offset it had, so the caret sat mid-text and the
-//     next keystroke landed inside the address just inserted. This drives a `TextFieldValue` and
-//     puts the selection at the end on every programmatic change.
+//     next keystroke landed inside the address just inserted. Every programmatic change here puts
+//     the caret at the end.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.OutlinedTextField
@@ -59,11 +59,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -91,7 +89,6 @@ private val RECIPIENT_INPUT_MIN_WIDTH = 96.dp
  * field). Without one, Return and leaving the field finish it here, as a comma would
  * (`docs/contacts.md`).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RecipientField(
     label: String,
@@ -129,21 +126,21 @@ internal fun RecipientField(
         token.isNotEmpty().also { if (it) change(seededRecipientField(value), false) }
     }
 
-    // The caret. Held as a `TextFieldValue` so a programmatic rewrite can place it; re-seeded
-    // whenever the token changes underneath us (a suggestion was accepted, a pill was removed, a
-    // reply prefilled the field), always with the selection collapsed at the end.
+    // The address being typed. Re-seeded whenever the token changes underneath us (a suggestion was
+    // accepted, a pill was removed, a reply prefilled the field), with the caret at the end.
     //
-    // The guard compares TRIMMED, and that is the whole point of it. `currentRecipientToken`
+    // The comparison is TRIMMED, and that is the whole point of it. `currentRecipientToken`
     // trims, so the value that comes back from the parent has lost any space the user just
-    // typed: comparing raw, typing "John " round-trips to the token "John", the guard fires,
+    // typed: comparing raw, typing "John " round-trips to the token "John", it differs,
     // and the field is rewritten without the space. Every space is silently eaten, "John Smith"
     // becomes "JohnSmith", and a name-based autosuggest query can never match. Trimming both
     // sides means only a *real* change of token (a suggestion accepted, a pill removed) resets,
     // and the user's own whitespace and caret placement are left alone.
-    var input by remember { mutableStateOf(TextFieldValue(token, TextRange(token.length))) }
-    if (input.text.trim() != token) {
-        input = TextFieldValue(token, TextRange(token.length))
-    }
+    val input = rememberOwnedText(
+        text = token,
+        onEdit = { typed -> change(recipientFieldText(committed, typed), true) },
+        matches = { shown, owned -> shown.trim() == owned },
+    )
 
     val pills: @Composable () -> Unit = {
         committed.forEachIndexed { index, recipient ->
@@ -170,10 +167,6 @@ internal fun RecipientField(
                 modifier = Modifier.padding(end = 6.dp),
             )
         }
-    }
-    val onInput: (TextFieldValue) -> Unit = { typed ->
-        input = typed
-        change(recipientFieldText(committed, typed.text), true)
     }
     val inputModifier = Modifier
         .testTag("recipient-input-$label")
@@ -205,14 +198,14 @@ internal fun RecipientField(
     )
     // Taken, the keyboard stays up for the next address; left, Done puts it away. In an empty
     // field Done is the platform's, whoever finishes the address.
-    val keyboardActions = KeyboardActions(onDone = {
+    val onKeyboardAction = KeyboardActionHandler { performDefaultAction ->
         val taken = when {
             onSubmit == null -> finishTyped()
             token.isEmpty() -> false
             else -> { onSubmit(); true }
         }
-        if (!taken) defaultKeyboardAction(ImeAction.Done)
-    })
+        if (!taken) performDefaultAction()
+    }
 
     Column(
         modifier = modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
@@ -230,8 +223,7 @@ internal fun RecipientField(
                 ) {
                     pills()
                     HeaderTextField(
-                        value = input,
-                        onValueChange = onInput,
+                        text = input,
                         modifier = inputModifier
                             .weight(1f)
                             .widthIn(min = RECIPIENT_INPUT_MIN_WIDTH)
@@ -239,7 +231,7 @@ internal fun RecipientField(
                             // field it is.
                             .semantics { contentDescription = label },
                         keyboardOptions = keyboardOptions,
-                        keyboardActions = keyboardActions,
+                        onKeyboardAction = onKeyboardAction,
                     )
                 }
             }
@@ -248,14 +240,14 @@ internal fun RecipientField(
                 FlowRow(modifier = Modifier.fillMaxWidth().testTag("recipient-pills")) { pills() }
             }
             OutlinedTextField(
-                value = input,
-                onValueChange = onInput,
+                state = input.state,
                 modifier = inputModifier.fillMaxWidth(),
-                singleLine = true,
+                inputTransformation = input.edits,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(label) },
                 trailingIcon = trailing,
                 keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                onKeyboardAction = onKeyboardAction,
             )
         }
 

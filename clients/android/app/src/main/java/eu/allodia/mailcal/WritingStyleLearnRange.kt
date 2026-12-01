@@ -6,13 +6,11 @@ package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SelectableDates
@@ -48,7 +46,6 @@ internal fun dayMillis(day: String): Long? =
 internal fun millisDay(millis: Long): String = Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate().toString()
 
 /** The days a range of one's own may take: any day up to [latest]. */
-@OptIn(ExperimentalMaterial3Api::class)
 internal fun learnRangeDays(latest: String): SelectableDates {
     val last = dayMillis(latest)
     return object : SelectableDates {
@@ -93,7 +90,6 @@ internal fun LearnRangeChoice(stage: StyleLearningStage.ChooseRange, send: (Styl
 // A day's label and a button showing it, which opens the date picker bounded by the core's days.
 // Side by side while both fit; otherwise the button goes under its label, which is never squeezed
 // into breaking inside a word.
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DayButton(label: String, day: String, stage: StyleLearningStage.ChooseRange, tag: String, onPick: (String) -> Unit) {
     val ctx = LocalContext.current

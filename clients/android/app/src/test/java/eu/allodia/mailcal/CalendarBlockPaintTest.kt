@@ -11,6 +11,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
@@ -55,7 +56,7 @@ private val ONE = Density(1f)
 class CalendarBlockPaintTest {
 
     private val ctx = RuntimeEnvironment.getApplication()
-    private val measurer = TextMeasurer(createFontFamilyResolver(ctx), ONE, LayoutDirection.Ltr)
+    private val measurer = TextMeasurer(createFontFamilyResolver(ctx), LocaleList(Locale.UK.toLanguageTag()), ONE, LayoutDirection.Ltr)
 
     private fun blocks(vararg segments: uniffi.mailcal_bindings.TimedSegment) =
         gridPage(timed = segments.toList())
