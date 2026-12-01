@@ -137,8 +137,11 @@ public sealed class WritingStyleHarnessTests(WritingStyleHarnessApp harness) : I
             Press(app, dialog, "WritingStyleFlowPrimary");
 
             Assert.True(App.Eventually(() => Row(app, dialog, Learned) is not null, TimeSpan.FromSeconds(15)), "the saved style is a row in the library");
-            var slot = app.Agent.FindAll(new Filter { Type = "ComboBox", Under = dialog }).FirstOrDefault(e => e.Id.StartsWith("WritingStyleSlot_", StringComparison.Ordinal))
-                ?? throw new InvalidOperationException("the page draws no slot for alice's account");
+            // The library's row is drawn before the slots below it, so the slot is waited for too.
+            Element? Slot() => app.Agent.FindAll(new Filter { Type = "ComboBox", Under = dialog })
+                .FirstOrDefault(e => e.Id.StartsWith("WritingStyleSlot_", StringComparison.Ordinal));
+            Assert.True(App.Eventually(() => Slot() is not null, TimeSpan.FromSeconds(10)), "the page draws no slot for alice's account");
+            var slot = Slot() ?? throw new InvalidOperationException("alice's slot went away again");
             Assert.Equal(Learned, app.Agent.Read(slot).Selection);
         }, app => app.CloseDialogs());
 
