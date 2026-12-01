@@ -45,11 +45,25 @@ pub(super) fn claim() {
 
 fn claim_in(root: &Path) {
     let mut held = HELD.lock().expect("the staging lock");
-    if held.is_none() {
-        let _ = fs::create_dir_all(root);
-        *held = locked(&process_lock(root, std::process::id()));
+    if held.is_some() {
+        return;
     }
+    let _ = fs::create_dir_all(root);
+    let lock = process_lock(root, std::process::id());
+    // Another launch's sweep holds it only while it deletes what an earlier process of this pid
+    // left, which takes moments; then the file is gone and a new one locks.
+    for _ in 0..CLAIM_ATTEMPTS {
+        *held = locked(&lock);
+        if held.is_some() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    log::warn!("staging: this process's lock could not be taken; trying again at the next claim");
 }
+
+/// About a second of attempts at a claim.
+const CLAIM_ATTEMPTS: u32 = 40;
 
 /// The lock this process holds, for as long as it runs. Taken again at the next claim if it could
 /// not be the first time.
@@ -99,8 +113,13 @@ pub(crate) fn sweep() {
 
 /// Only directories named the way the app names them are touched, and only those whose process
 /// lock this process can take: a process still running holds its own. A lock file goes once no
-/// directory of its pid is left.
+/// directory of its pid is left. This process's own pid is left alone, so its composers need not
+/// wait for the sweep.
 fn sweep_in(root: &Path) {
+    sweep_except(root, std::process::id());
+}
+
+fn sweep_except(root: &Path, own: u32) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -118,6 +137,7 @@ fn sweep_in(root: &Path) {
             pids.insert(pid);
         }
     }
+    pids.remove(&own);
     for pid in pids {
         let lock = process_lock(root, pid);
         let Some(_held) = locked(&lock) else {
@@ -158,6 +178,17 @@ fn staged_by(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The claim tests share this process's one held lock, so they run one at a time, each from
+    /// nothing held.
+    fn alone() -> std::sync::MutexGuard<'static, ()> {
+        static ALONE: Mutex<()> = Mutex::new(());
+        let guard = ALONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *HELD.lock().expect("the staging lock") = None;
+        guard
+    }
 
     fn hold(root: &Path, pid: u32) -> Option<fs::File> {
         locked(&process_lock(root, pid))
@@ -244,6 +275,7 @@ mod tests {
     /// One lock for the process, however many staging directories it names, and it stays taken.
     #[test]
     fn a_process_claims_one_lock_and_keeps_it() {
+        let _alone = alone();
         let root = tempfile::tempdir().expect("a root");
         let pid = std::process::id();
         for _ in 0..3 {
@@ -271,6 +303,38 @@ mod tests {
         assert!(!still_named(&file, &path), "replaced");
         drop(file);
         assert!(locked(&path).is_some(), "the new file locks");
+    }
+
+    /// A claim made while a sweep holds the lock waits for it, and then holds its own.
+    #[test]
+    fn a_claim_outlasts_a_sweep_holding_its_lock() {
+        let _alone = alone();
+        let root = tempfile::tempdir().expect("a root");
+        let lock = process_lock(root.path(), std::process::id());
+        let sweeping = locked(&lock).expect("the sweep's hold");
+        let sweep = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            fs::remove_file(&lock).expect("the sweep deletes the file");
+            drop(sweeping);
+        });
+        claim_in(root.path());
+        sweep.join().expect("the sweep");
+        let mut held = HELD.lock().expect("the staging lock");
+        let file = held.take().expect("the claim holds a lock");
+        assert!(still_named(
+            &file,
+            &process_lock(root.path(), std::process::id())
+        ));
+    }
+
+    #[test]
+    fn the_sweep_leaves_this_processs_own_pid_alone() {
+        let root = tempfile::tempdir().expect("a root");
+        let own = dir(root.path(), "composer-5-a");
+        let other = dir(root.path(), "composer-6-a");
+        sweep_except(root.path(), 5);
+        assert!(own.exists());
+        assert!(!other.exists());
     }
 
     #[test]
