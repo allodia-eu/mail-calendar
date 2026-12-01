@@ -160,3 +160,18 @@ ui_first_text() {
   [[ "$UI_REPLY" =~ \"text\":\ \[\"(([^\"\\]|\\.)*)\" ]] || return 1
   printf '%b' "${BASH_REMATCH[1]//\\\"/\"}"
 }
+
+# Types <text> as real keystrokes and checks the web view <handle> took them. Typed rather than read
+# from a focus state: a caret the editor's page placed takes no keys until the view holds GTK's
+# focus, and the keys then go to the window's search bar. Read back from the text widget WebKit
+# keeps inside the view, since under the suite's accessibility bus the page's own text is not
+# readable from a script.
+typing_reaches_page() { # <handle> <text>
+  linux_session_type "$2"
+  for _ in {1..20}; do
+    ui dump under="$1" hidden=true
+    [[ "$UI_REPLY" == *"value=\\\"$2\\\""* ]] && return 0
+    sleep 0.1
+  done
+  die "'$2', typed as the editor opened, did not reach it"
+}

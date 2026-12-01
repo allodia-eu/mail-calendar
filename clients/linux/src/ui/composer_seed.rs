@@ -72,6 +72,9 @@ pub(super) fn seed_editor(
             script.push_str(attribution);
         }
         if opens_in_body {
+            // The page's caret takes typing only while the view holds GTK's focus; without it the
+            // keys go to the window's search bar.
+            view.grab_focus();
             script.push_str("window.focusComposerBody();");
         }
         let seed = Rc::clone(&seed);
