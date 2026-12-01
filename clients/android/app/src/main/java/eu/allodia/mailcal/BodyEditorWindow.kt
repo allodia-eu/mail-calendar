@@ -166,7 +166,7 @@ internal fun <K> BodyEditorWindow(
                         val page = LocalComposerPage.current
                         val currentPage = rememberUpdatedState(page)
                         AndroidView(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().hostedWebView(),
                             factory = { context ->
                                 WebView(context).apply {
                                     drawNoCanvasOfItsOwn()

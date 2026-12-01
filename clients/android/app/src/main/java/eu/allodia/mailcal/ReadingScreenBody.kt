@@ -31,7 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -147,7 +148,13 @@ internal fun blockRemoteLoad(request: WebResourceRequest?, allowRemote: Boolean)
 // page measures it with no limit, and a WebView measured that way answers with its content's
 // height and lays itself out again whenever that changes.
 @Composable
-internal fun HtmlBody(fragment: String, loadRemoteImages: Boolean, scheme: MessageScheme) {
+internal fun HtmlBody(
+    fragment: String,
+    loadRemoteImages: Boolean,
+    scheme: MessageScheme,
+    // The colour of the page the message is drawn on (ReadingScreen.kt).
+    page: Color,
+) {
     val policy = remember { RemotePolicy() }
     policy.allowRemote = loadRemoteImages
     // The height the message last had, kept while another tab is up: the view is built anew on the
@@ -157,21 +164,17 @@ internal fun HtmlBody(fragment: String, loadRemoteImages: Boolean, scheme: Messa
     val held = remember { HeldHeight(initial = lastHeight) }
     // The Compose owner view, invalidated when the WebView commits its first frame.
     val hostView = LocalView.current
-    // The WebView's very first paint momentarily blanks the sibling Compose header (the "flicker"
-    // on open): on that one frame the parent draws the WebView but not the Compose layers above
-    // it. Two things prevent it from ever being visible: the WebView always draws into its own
-    // graphics layer (`graphicsLayer` below), which decouples its paints from the parent's Compose
-    // draw; and it is drawn only once it has painted, so that first frame happens while it's
-    // invisible. A spinner stands in for the body until then. Shown at once rather than faded in:
-    // a layer partly transparent is drawn off screen at its full size, and this one is the whole
-    // message tall.
+    // Hidden, with a spinner in its place, until its document has committed. Shown at once rather
+    // than faded in: a layer partly transparent is drawn off screen at its full size, and this one
+    // is the whole message tall.
     var painted by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     Box(modifier = Modifier.fillMaxWidth().heightIn(min = with(density) { held.px.toDp() })) {
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { alpha = if (painted) 1f else 0f },
+                // Unclipped, its first frames cover the whole reading page, header and all.
+                .hostedWebView(alpha = { if (painted) 1f else 0f }),
             factory = { context ->
             ReadingWebView(context).apply {
                 settings.applyReadingPolicy()
@@ -227,6 +230,9 @@ internal fun HtmlBody(fragment: String, loadRemoteImages: Boolean, scheme: Messa
             // scheme), so unrelated recompositions don't rebuild the document (an FFI call) or
             // reload. A change of scheme alone keeps the reader's place.
             update = { webView ->
+                // What it draws before its document has a frame, and wherever the document leaves
+                // the page undrawn: the page itself, never a white sheet on a dark page.
+                webView.setBackgroundColor(page.toArgb())
                 val inputs = DocumentInputs(fragment, loadRemoteImages, scheme)
                 val last = webView.tag as? DocumentInputs
                 if (last != inputs) {

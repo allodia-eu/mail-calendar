@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -261,11 +260,10 @@ internal fun ComposerEditorView(
     AndroidView(
         modifier = Modifier
             .fillMaxSize()
-            // The WebView must draw into a layer of its own. Without one its first paint washes
-            // over the header overlay above it, which stays laid out and tappable while invisible,
-            // so a tap on what looks like the body lands in a hidden address field, and the typing
-            // never reaches the editor.
-            .graphicsLayer { clip = true },
+            // Unclipped, the editor's first paint washes over the header overlay above it, so a tap
+            // on what looks like the body lands in a hidden address field and the typing never
+            // reaches the editor.
+            .hostedWebView(),
         factory = { context ->
             makeEditor(context).apply {
                 drawNoCanvasOfItsOwn()

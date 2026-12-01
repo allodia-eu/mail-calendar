@@ -28,9 +28,6 @@ import uniffi.mailcal_bindings.PreferenceIntent
 
 private const val TAG = "Mailcal"
 
-// One key: the reading screen keys its own state by the message it shows.
-private const val READING_STATE_KEY = "reading"
-
 @Composable
 internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
     // Pulled in the same step that sets the core, so neither is null here.
@@ -49,8 +46,10 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
     val noticeCard: @Composable () -> Unit = {
         NoticeArea(notices.notices, NoticeRules.screenOf(destination), noticeHandlers)
     }
-    // Outlives the reading screen leaving the composition while another tab is up.
+    // Outlives the reading screen leaving the composition while another tab is up, one entry per
+    // message (ReadingTabState.kt).
     val readingTabState = rememberSaveableStateHolder()
+    ForgetLeftReadingState(readingTabState, openedMessage?.let(::readingStateKey))
     Column(modifier = Modifier.fillMaxSize()) {
                           NoticeAnnouncer(notices.announcement)
                           // A launch outage no longer shows a raw error dump here (it overflowed the
@@ -295,8 +294,10 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             // Under the navigation bar, and still open after a visit to another
                             // tab. Its saveable state (the remote-images choice, the details, the
                             // place in the body) is kept for that visit too.
-                            readingTabState.SaveableStateProvider(READING_STATE_KEY) {
-                                openedMessage?.let { ReadingTabContent(instance, it) }
+                            openedMessage?.let { opened ->
+                                readingTabState.SaveableStateProvider(readingStateKey(opened)) {
+                                    ReadingTabContent(instance, opened)
+                                }
                             }
                           } else {
                             // The folder navigation drawer wraps the mailbox screen so it can
