@@ -21,6 +21,7 @@ mod l10n {
 mod logger;
 mod mail_link;
 mod observer;
+mod outside_request;
 mod preferences;
 mod secret_encoding;
 mod secrets;
@@ -105,28 +106,9 @@ fn main() {
         std::thread::spawn(ui::staging::sweep);
     });
     application.connect_command_line(|application, command_line| {
-        let arguments = command_line.arguments();
-        // A mail link first: it is the narrower question, and a `mailto:` argument is not a file,
-        // so asking the other way round would let a link fall through to the share parser.
-        if let Some(prefill) = mail_link::prefill_arguments(&arguments) {
-            log::info!("mail link received");
-            APP_BROKER.send(ui::AppInput::OpenMailto(Box::new(prefill)));
-        } else if let Some(prefill) = share::prefill_arguments(&arguments) {
-            log::info!(
-                "share received: {} file(s), {} refused",
-                prefill.attachments.len(),
-                prefill.rejected.len()
-            );
-            APP_BROKER.send(ui::AppInput::OpenShare(Box::new(prefill)));
-        }
-        application.activate();
-        // Activating only makes the window visible. On Wayland a window comes to the front only
-        // when presented, and presenting here spends the activation token the launching app
-        // (a browser following a mail link) passed along with this command line.
-        if let Some(window) = application.active_window() {
-            window.present();
-        }
-        gtk::glib::ExitCode::SUCCESS
+        outside_request::answer_command_line(application, command_line, |input| {
+            APP_BROKER.send(input);
+        })
     });
     // A launch while the app is running hands its command line to that process and is done, but
     // `RelmApp::run` ends with a blocking `MainContext::iteration(true)` that nothing wakes in a

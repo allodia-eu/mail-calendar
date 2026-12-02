@@ -45,15 +45,15 @@ pub(super) fn open_app_action() -> String {
 ///
 /// Installed before the application runs, because a click that starts the app arrives as the
 /// first thing it is asked to do: GApplication runs it straight after startup, with no
-/// `activate` before it. That is also why each handler activates the application itself, which
-/// builds the window the first time and only brings it forward after that.
+/// `activate` before it. That is also why each handler brings the window forward itself, while the
+/// click still carries the shell's activation token ([`crate::outside_request`]).
 pub(crate) fn install(application: &adw::Application, deliver: fn(AppInput)) {
     let open_message = gio::SimpleAction::new(OPEN_MESSAGE, Some(glib::VariantTy::STRING_ARRAY));
     let app = application.downgrade();
     open_message.connect_activate(move |_, parameter| {
         deliver(input_for_message(parameter));
         if let Some(app) = app.upgrade() {
-            app.activate();
+            crate::outside_request::bring_forward(&app);
         }
     });
     let open_app = gio::SimpleAction::new(OPEN_APP, None);
@@ -61,7 +61,7 @@ pub(crate) fn install(application: &adw::Application, deliver: fn(AppInput)) {
     open_app.connect_activate(move |_, _| {
         deliver(AppInput::ShowFromNotification);
         if let Some(app) = app.upgrade() {
-            app.activate();
+            crate::outside_request::bring_forward(&app);
         }
     });
     application.add_action(&open_message);

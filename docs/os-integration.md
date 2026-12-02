@@ -108,9 +108,12 @@ The launch that delivered it **exits**: a process left behind for every link cli
 person never sees until the machine slows.
 
 - **Linux:** the second launch forwards its command line over D-Bus (`HANDLES_COMMAND_LINE`); the
-  running app presents its window, which on Wayland spends the activation token the launching
-  app passed along, and the forwarding process exits once registration has said it is the remote
-  one. It exits 0 whatever the running app answered: relm4's `run` discards the status
+  running app presents its window while it answers that command line, which spends the activation
+  token the launching app passed along, and the forwarding process exits once registration has
+  said it is the remote one. ⚠️ It never activates the application on the way: GLib hands a local
+  activation this process's own platform data, which carries no token, and GNOME then only
+  announces the window ("is ready"). A click on a new-mail notification is answered the same way
+  ([`outside_request.rs`](../clients/linux/src/outside_request.rs)). It exits 0 whatever the running app answered: relm4's `run` discards the status
   `g_application_run` returns. `scripts/dev/test-linux-ui.sh` fails a forwarding launch that does
   not exit by itself, or exits non-zero.
 - **Windows:** the redirected activation takes foreground rights itself (`MainWindow.MailLink.cs`),
@@ -118,6 +121,31 @@ person never sees until the machine slows.
 - **macOS and iOS:** the system activates the app that opens the URL.
 - **Android:** the activity is `singleTask`, so the intent brings the running task forward and
   arrives through `onNewIntent`.
+
+### Checking the Linux raise by hand
+
+No test can see whether the desktop raised a window: a token is valid only when minted from a
+person's own click, and the headless compositor's focus policy is not GNOME's. Check each package
+(native, Flatpak, snap) on GNOME on Wayland after a change to this path:
+
+1. Make the app the default mail handler:
+   `xdg-mime default <desktop id> x-scheme-handler/mailto`, where the desktop id is
+   `<app id>.desktop` for the native build and the Flatpak and `<snap>_<app>.desktop` for a snap.
+   ⚠️ Keep it pointed at the app, never at a browser: a browser whose own mail setting is "Use
+   system default" then hands every link back to itself and opens windows without end. Check one
+   package at a time, with its own entry as the handler: all three claim the same bus name, and a
+   snap's launch cannot reach an instance outside the snap (AppArmor refuses the call).
+2. Start the app, then bring a browser window in front of it.
+3. Click a `mailto:` link to a `@test.local` address in the browser, a Flatpak one included. The
+   mailbox window comes to the front with the composer open. A "… is ready" notice instead is the
+   failure.
+
+A launch from a terminal (`<command> mailto:…`) proves nothing here: a terminal passes no token,
+so GNOME is right to only announce the window, and the diagnostic log says the launch came
+"without permission to bring the window to the front". The same line after a click means the
+browser or the portal passed no token. To see what the running app did with one, start it with
+`WAYLAND_DEBUG=1`: answering a link must send `xdg_activation_v1.activate` with the token the
+launch carried, never one it has just asked for (`get_activation_token` with `set_serial(0, …)`).
 
 ## Offering to become the default mail app
 
