@@ -250,3 +250,49 @@ async fn an_srv_target_that_does_not_speak_jmap_is_nothing() {
         "got {outcome:?}"
     );
 }
+
+#[tokio::test]
+async fn an_srv_target_is_probed_when_the_apex_fails_on_transport() {
+    // A domain whose apex runs no web server, or serves a certificate for another host,
+    // fails on transport there while its `_jmap._tcp` target speaks JMAP. One host failing
+    // is not the device being offline, so the SRV record is still followed.
+    let fetcher = FakeFetch::new()
+        .default_reply(Reply::Net)
+        .on(SRV_TARGET_URL, Reply::json(r#"{"capabilities":{}}"#, true));
+    let resolver = FakeResolver::with(vec![], false).srv(
+        SRV_NAME,
+        vec![(0, 1, 443, "api.fastmail.example.")],
+        false,
+    );
+    let StrategyOutcome::Jmap(jmap) = probe_with(fetcher, resolver, &DetectConfig::default()).await
+    else {
+        panic!("expected jmap via SRV");
+    };
+    assert_eq!(jmap.base_url, "https://api.fastmail.example");
+    assert_eq!(jmap.source.kind, SourceKind::JmapSrv);
+}
+
+#[tokio::test]
+async fn an_apex_transport_failure_without_an_srv_hit_stays_a_network_error() {
+    // Offline, the SRV lookup fails too, and the apex's transport failure is what is reported.
+    let fetcher = FakeFetch::new().default_reply(Reply::Net);
+    let resolver = FakeResolver::with(vec![], false).srv_failing(SRV_NAME);
+    let outcome = probe_with(fetcher, resolver, &DetectConfig::default()).await;
+    assert!(
+        matches!(outcome, StrategyOutcome::NetworkError),
+        "got {outcome:?}"
+    );
+
+    // A target that does not answer as JMAP does not turn the failure into a clean miss.
+    let fetcher = FakeFetch::new().default_reply(Reply::Net);
+    let resolver = FakeResolver::with(vec![], false).srv(
+        SRV_NAME,
+        vec![(0, 1, 443, "api.fastmail.example.")],
+        false,
+    );
+    let outcome = probe_with(fetcher, resolver, &DetectConfig::default()).await;
+    assert!(
+        matches!(outcome, StrategyOutcome::NetworkError),
+        "got {outcome:?}"
+    );
+}

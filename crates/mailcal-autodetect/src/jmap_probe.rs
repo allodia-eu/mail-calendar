@@ -8,9 +8,10 @@
 //! endpoint exists, so an HTTP hop is disqualifying (the dev-harness override waives
 //! this to reach the local plaintext server).
 //!
-//! When the apex misses cleanly, the `_jmap._tcp.{domain}` SRV record is consulted; the
-//! autodiscovery Fastmail publishes *instead* of an apex well-known (its apex `302`s to a
-//! `404`, while `_jmap._tcp.fastmail.com` points at `api.fastmail.com`). Each SRV target
+//! When the apex misses or fails on transport, the `_jmap._tcp.{domain}` SRV record is
+//! consulted; the autodiscovery Fastmail publishes *instead* of an apex well-known (its
+//! apex `302`s to a `404`, while `_jmap._tcp.fastmail.com` points at `api.fastmail.com`),
+//! and the way to a domain whose apex runs no web server at all. Each SRV target
 //! is probed the same way; a hit is trusted on the CA-validated TLS handshake alone (the
 //! resolved host is pinned and re-validated on every connect), DNSSEC not required.
 //!
@@ -28,28 +29,33 @@ use crate::{
     urls,
 };
 
-/// Runs the probe for `email`'s domain: the apex well-known, then: only when that misses
-/// cleanly and a resolver is available: the `_jmap._tcp` SRV target.
+/// Runs the probe for `email`'s domain: the apex well-known, then, when that finds nothing
+/// and a resolver is available, the `_jmap._tcp` SRV target.
 pub(crate) async fn run(
     fetcher: &dyn Fetch,
     email: &EmailParts,
     resolver: Option<&Arc<dyn mx::MxResolver>>,
     config: &DetectConfig,
 ) -> StrategyOutcome {
-    match probe_apex(fetcher, email, config).await {
-        // A clean apex miss is the only case worth an SRV lookup; a hit or a transport
-        // failure is returned as-is: so offline detection stays correct (we never reach
-        // the SRV path after a network error).
-        StrategyOutcome::Nothing => {}
-        found_or_error => return found_or_error,
+    let apex = probe_apex(fetcher, email, config).await;
+    if matches!(apex, StrategyOutcome::Jmap(_)) {
+        return apex;
     }
     // The harness override rebases the probe onto a fixed local server; an SRV lookup is
     // meaningless there (and the typed domain can't be resolved anyway).
-    match resolver {
+    let srv = match resolver {
         Some(resolver) if config.well_known_base_override.is_none() => {
             probe_via_srv(fetcher, email, resolver, config).await
         }
         _ => StrategyOutcome::Nothing,
+    };
+    // A transport failure at the apex is one host failing (no web server there, or a
+    // certificate for another host), not proof the device is offline, so the SRV record is
+    // still followed. Without an SRV hit the apex's outcome stands, so offline detection
+    // still reports a network error.
+    match srv {
+        StrategyOutcome::Jmap(_) => srv,
+        _ => apex,
     }
 }
 
