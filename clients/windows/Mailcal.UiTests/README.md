@@ -89,9 +89,6 @@ an obvious reimplementation finds nothing:
   place. UI Automation makes the ComboBox's peers anew between two lookups, so it and its own items
   return under new handles. Read the open list with `App.OpenList`, which finds the popup by its
   parent.
-- **One Expand is not enough.** A list or menu is now and then found closed before what it offers
-  has been read, and nothing opens it again. Open a picker with `App.OpenList` and a menu button
-  with `App.Open`, which expand again whenever it reads closed.
 - **A text box's placeholder is a text under it.** The agent sees the box's template, so an empty
   box with a placeholder holds one Text element and one with a header holds another; count against
   a box known to have the one being asked about.
@@ -106,6 +103,8 @@ an obvious reimplementation finds nothing:
 
 ## Writing a case
 
+- **Open a picker with `App.OpenList` and a menu button with `App.Open`**, never one `Expand`:
+  either may be found closed before its items are read, and these open it again (`App.Pickers.cs`).
 - **Wait for the thing, never for a time.** `Agent.Wait` checks on every turn of the app's UI
   thread; a sleep is a guess that is either too long or occasionally too short. `Agent.Settle` is
   for the one question a condition cannot ask: that something did *not* happen, such as a dialog

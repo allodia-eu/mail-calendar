@@ -62,7 +62,7 @@ internal sealed class RulesFlow(App app)
         Agent.ScrollIntoView(Find(under, id)!);
         Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
         Element? item = null;
-        if (!app.Open(Find(under, id)!, () => (item = Agent.Find(new Filter { Name = label, Type = "MenuItem" })) is not null))
+        if (!app.Open(() => Find(under, id), () => (item = Agent.Find(new Filter { Name = label, Type = "MenuItem" })) is not null))
         {
             throw new InvalidOperationException($"#{id} offers no '{label}'");
         }

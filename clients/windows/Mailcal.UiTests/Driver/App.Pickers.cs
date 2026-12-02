@@ -1,4 +1,5 @@
-// A picker's open list: the items a person sees once a ComboBox is open, and presses.
+// Opening a picker or a menu button, and a picker's open list: the items a person sees once a
+// ComboBox is open, and presses.
 
 namespace Allodia.Mailcal.UiTests.Driver;
 
@@ -33,23 +34,42 @@ internal sealed partial class App
         return items;
     }
 
+    /// <summary>Opens <paramref name="expander"/>, one a page does not draw again while it opens, until
+    /// <paramref name="open"/> holds (see the overload that finds it afresh).</summary>
+    internal bool Open(Element expander, Func<bool> open) => Open(() => expander, open);
+
     /// <summary>
-    /// Expands <paramref name="expander"/> (a picker, a menu button) until <paramref name="open"/>
-    /// holds, and answers whether it did within <see cref="Patience"/>.
+    /// Expands a picker or a menu button until <paramref name="open"/> holds, and answers whether it
+    /// did within <see cref="Patience"/>. <paramref name="expander"/> finds it afresh on every turn,
+    /// for a page that draws it again while it opens.
     /// </summary>
     /// <remarks>
     /// One Expand is not enough: a list or menu is now and then found closed before what it offers
-    /// has been read, and nothing opens it again. So it is expanded again whenever it reads closed.
+    /// has been read, and nothing opens it again. So whenever it reads closed it is expanded again,
+    /// but no sooner than a second after the last Expand: a menu may read closed while it is still
+    /// opening, and showing it again would replace items already found. A read refused mid-layout
+    /// counts as not open yet.
     /// </remarks>
-    internal bool Open(Element expander, Func<bool> open) =>
-        Eventually(() =>
+    internal bool Open(Func<Element?> expander, Func<bool> open)
+    {
+        var expanded = DateTime.MinValue;
+        return Eventually(() =>
         {
-            if (Agent.Read(expander).Expanded != true)
+            try
             {
-                Agent.Expand(expander);
+                if (expander() is { } found && Agent.Read(found).Expanded != true && DateTime.UtcNow - expanded > TimeSpan.FromSeconds(1))
+                {
+                    Agent.Expand(found);
+                    expanded = DateTime.UtcNow;
+                }
+                return open();
             }
-            return open();
+            catch (AgentRefusal)
+            {
+                return false;
+            }
         }, Patience);
+    }
 
     /// <summary>The items <paramref name="picker"/>'s open list draws now; none while it is closed.
     /// For a caller that opens the picker itself (see <see cref="OpenList"/>).</summary>
