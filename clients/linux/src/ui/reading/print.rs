@@ -2,7 +2,11 @@
 //! is built in shared Rust; what is native is the web view it is laid out in, which is the reading
 //! view's own `SecureWebView`, and the toolkit's print dialog.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::glib;
@@ -72,9 +76,11 @@ impl MessagePrint {
 }
 
 thread_local! {
-    /// The web view of the print in flight. The print operation borrows it, so something has to
-    /// hold it until the operation says it is done.
-    static PRINTING: RefCell<Option<SecureWebView>> = const { RefCell::new(None) };
+    /// The web view of each print in flight, by its serial. The print operation borrows it, so
+    /// something has to hold it until the operation says it is done; and a second print can start
+    /// before the first is done, so each print releases its own view and no other.
+    static PRINTING: RefCell<HashMap<u64, SecureWebView>> = RefCell::new(HashMap::new());
+    static NEXT_PRINT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// The "Print" item: closes the menu, then prints the message [`PrintSource`] holds.
@@ -107,9 +113,10 @@ pub(super) fn print_item(
 /// Lays the message out in a reading web view nobody sees, then hands it to the print dialog.
 fn print(window: &gtk::Window, message: &MessagePrint, sender: &relm4::Sender<AppInput>) {
     let web = SecureWebView::new(DocumentKind::Reading, sender.clone());
+    let serial = NEXT_PRINT.with(|next| next.replace(next.get().wrapping_add(1)));
     let parent = window.clone();
     let sender = sender.clone();
-    let asked = std::cell::Cell::new(false);
+    let asked = Cell::new(false);
     web.connect_finished(move |view| {
         if asked.replace(true) {
             return;
@@ -120,22 +127,25 @@ fn print(window: &gtk::Window, message: &MessagePrint, sender: &relm4::Sender<Ap
         // Out of the load signal before the dialog runs its own main loop.
         glib::idle_add_local_once(move || {
             let operation = webkit6::PrintOperation::new(&view);
-            operation.connect_finished(|_| release());
+            operation.connect_finished(move |_| release(serial));
             operation.connect_failed(move |_, _| {
-                release();
+                release(serial);
                 sender.emit(AppInput::PrintFailed);
             });
             if operation.run_dialog(Some(&parent)) == webkit6::PrintOperationResponse::Cancel {
-                release();
+                release(serial);
             }
         });
     });
     web.load(&message.document(), message.load_remote_images);
-    PRINTING.with(|printing| *printing.borrow_mut() = Some(web));
+    PRINTING.with(|printing| printing.borrow_mut().insert(serial, web));
 }
 
-fn release() {
-    PRINTING.with(|printing| *printing.borrow_mut() = None);
+fn release(serial: u64) {
+    // Taken out before it drops: a web view's teardown can run a signal handler, which must not
+    // find the map still borrowed.
+    let done = PRINTING.with(|printing| printing.borrow_mut().remove(&serial));
+    drop(done);
 }
 
 #[cfg(test)]
