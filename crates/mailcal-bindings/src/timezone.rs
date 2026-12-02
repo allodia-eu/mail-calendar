@@ -25,10 +25,12 @@ pub fn device_time_zone() -> String {
         .unwrap_or_else(|| TimeZoneId::utc().as_str().to_owned())
 }
 
-/// Every IANA time-zone id the engine's bundled tzdb can resolve, sorted: the list a host
+/// Every primary IANA time-zone id in the engine's bundled tzdb, sorted: the list a host
 /// fills its time-zone picker with, so it only ever offers a zone the engine can localise
-/// against. One authoritative list shared by every client, instead of each host's OS zone
-/// set (which on Windows collapses cities like `Europe/Amsterdam` into a single zone).
+/// against, and each zone once (`Asia/Kolkata`, not also its alias `Asia/Calcutta`). One
+/// authoritative list shared by every client, instead of each host's OS zone set (which on
+/// Windows collapses cities like `Europe/Amsterdam` into a single zone). The core holds the
+/// active zone as one of these ids even when the OS reports an alias.
 #[uniffi::export]
 pub fn available_time_zones() -> Vec<String> {
     mailcal_app::available_time_zones()

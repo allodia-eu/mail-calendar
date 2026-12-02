@@ -5,17 +5,29 @@
 //! the OS zone natively and reports it; this adopts it on first boot, persists the
 //! user's choice via [`mailcal_account`], and, when the device later reports a
 //! *different* supported zone; raises a pending change the host prompts on. Every
-//! adopted zone is validated against the engine ([`is_supported_zone`]) so an
-//! unresolvable zone is never stored.
+//! adopted zone goes through the engine ([`primary_zone`]): an unresolvable zone is never
+//! stored, and an alias the OS reports (`Etc/UTC`, `Asia/Calcutta`) is held as the primary id
+//! the picker lists (`UTC`, `Asia/Kolkata`), so the picker always finds the active zone.
 
-use engine_api::{Provider, TimeZoneId, is_supported_zone};
+use engine_api::{Provider, TimeZoneId, primary_zone};
 use mailcal_viewmodel::TimeZoneSnapshot;
 
 use crate::{App, Surface, preferences_file::PreferencesFile};
 
-/// Parses an IANA id into a [`TimeZoneId`] the bundled tzdb can resolve, or `None`.
+/// Parses an IANA id into the primary [`TimeZoneId`] of a zone the bundled tzdb can resolve,
+/// or `None`.
 pub(crate) fn supported_zone(id: &str) -> Option<TimeZoneId> {
-    TimeZoneId::iana(id).ok().filter(is_supported_zone)
+    TimeZoneId::iana(id).ok().as_ref().and_then(primary)
+}
+
+/// The primary id of `zone`, or `None` when the bundled tzdb cannot resolve it.
+fn primary(zone: &TimeZoneId) -> Option<TimeZoneId> {
+    primary_zone(zone).ok()
+}
+
+/// UTC as the picker lists it (`UTC`, where the engine's own constant spells `Etc/UTC`).
+fn utc() -> TimeZoneId {
+    primary(&TimeZoneId::utc()).unwrap_or_else(TimeZoneId::utc)
 }
 
 /// The active display zone, any pending device-zone change, and where to persist.
@@ -32,13 +44,10 @@ impl TimeZoneState {
     /// starts with the stored zone and a pending change for the host to prompt on. An
     /// unsupported device zone falls back to UTC; an unsupported/absent stored zone is
     /// treated as first boot.
-    pub(crate) fn new(device: TimeZoneId, file: PreferencesFile) -> Self {
-        let device_supported = is_supported_zone(&device);
-        let device = if device_supported {
-            device
-        } else {
-            TimeZoneId::utc()
-        };
+    pub(crate) fn new(device: &TimeZoneId, file: PreferencesFile) -> Self {
+        let device = primary(device);
+        let device_supported = device.is_some();
+        let device = device.unwrap_or_else(utc);
         // First boot is a genuinely *absent* prefs file. A present-but-unreadable file
         // (a transient IO/permission hiccup, or a corrupt one) must NOT be treated as
         // first boot: doing so would overwrite the user's stored zone with the device
@@ -59,7 +68,7 @@ impl TimeZoneState {
             None if !file_present => state.persist(),
             // Launched in a different *supported* device zone: prompt to update. An
             // unsupported device (coerced to UTC above) must not raise a spurious
-            // "switch to Etc/UTC" prompt; matching how runtime reports ignore it.
+            // "switch to UTC" prompt; matching how runtime reports ignore it.
             Some(stored) if device_supported && stored != device => {
                 state.pending_device = Some(device);
             }
@@ -91,10 +100,10 @@ impl TimeZoneState {
     /// (a new pending change raised, or a stale one cleared because the device returned
     /// to the active zone). An unsupported zone is ignored. The active zone never
     /// changes here: only the user accepting does that.
-    pub(crate) fn report_device(&mut self, device: TimeZoneId) -> bool {
-        if !is_supported_zone(&device) {
+    pub(crate) fn report_device(&mut self, device: &TimeZoneId) -> bool {
+        let Some(device) = primary(device) else {
             return false;
-        }
+        };
         if device == self.active {
             self.pending_device.take().is_some()
         } else if self.pending_device.as_ref() == Some(&device) {
@@ -126,10 +135,10 @@ impl TimeZoneState {
 
     /// Sets the active zone explicitly via the selector. Returns `true` if the active
     /// zone changed. Always clears any pending change. An unsupported zone is ignored.
-    pub(crate) fn set(&mut self, zone: TimeZoneId) -> bool {
-        if !is_supported_zone(&zone) {
+    pub(crate) fn set(&mut self, zone: &TimeZoneId) -> bool {
+        let Some(zone) = primary(zone) else {
             return false;
-        }
+        };
         self.pending_device = None;
         if zone == self.active {
             return false;
@@ -168,7 +177,7 @@ impl<P: Provider> App<P> {
             .timezone
             .lock()
             .expect("timezone mutex poisoned")
-            .report_device(zone);
+            .report_device(&zone);
         if raised {
             self.observer.surface_changed(Surface::Settings);
             self.observer.surface_changed(Surface::Notices);
@@ -186,7 +195,7 @@ impl<P: Provider> App<P> {
             .timezone
             .lock()
             .expect("timezone mutex poisoned")
-            .set(zone);
+            .set(&zone);
         self.observer.surface_changed(Surface::Settings);
         self.observer.surface_changed(Surface::Notices);
         if changed {

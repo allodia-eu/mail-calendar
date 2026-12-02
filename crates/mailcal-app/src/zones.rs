@@ -1,8 +1,9 @@
 //! The host-facing time-zone list ([`available_time_zones`]). Split out of `lib.rs` to
 //! keep it under the 500-line limit; a thin forward to the engine's bundled tzdb.
 
-/// Every IANA time-zone id the engine can localise against, sorted: the authoritative
-/// list a host fills its time-zone picker from.
+/// Every primary IANA time-zone id the engine can localise against, sorted: the authoritative
+/// list a host fills its time-zone picker from. Aliases are left out, and the active zone is
+/// always held as one of these ids, so the picker finds it.
 ///
 /// Delegates to the engine ([`engine_api::available_zones`]) so the list comes from the
 /// exact bundled tzdb the engine resolves and migrates the store against (the recorded
@@ -21,7 +22,7 @@ mod tests {
     use super::available_time_zones;
 
     #[test]
-    fn lists_the_full_resolvable_tzdb_sorted() {
+    fn lists_the_primary_zones_sorted() {
         let zones = available_time_zones();
         // The bundled tzdb has hundreds of zones, far more than a Windows host's ~140.
         assert!(
@@ -34,12 +35,16 @@ mod tests {
             "Europe/Amsterdam",
             "Europe/Berlin",
             "America/New_York",
-            "Etc/UTC",
+            "UTC",
         ] {
             assert!(
                 zones.iter().any(|zone| zone == expected),
                 "missing {expected}"
             );
+        }
+        // Each zone once: an alias the OS may report is not listed beside its primary.
+        for alias in ["Etc/UTC", "Asia/Calcutta"] {
+            assert!(!zones.iter().any(|zone| zone == alias), "lists {alias}");
         }
         // Sorted and de-duplicated.
         assert!(

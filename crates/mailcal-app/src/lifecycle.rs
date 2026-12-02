@@ -106,7 +106,7 @@ impl<P: Provider> App<P> {
 
             visible_limit: Mutex::new(PAGE),
             search: Mutex::new(crate::snapshot_search::SearchState::default()),
-            timezone: Mutex::new(TimeZoneState::new(timezone.device_zone, prefs.clone())),
+            timezone: Mutex::new(TimeZoneState::new(&timezone.device_zone, prefs.clone())),
             quote_settings: Mutex::new(QuoteSettingsState::new(prefs.clone())),
             display_settings: Mutex::new(DisplaySettingsState::new(prefs.clone())),
             send_settings: Mutex::new(SendSettingsState::new(prefs.clone())),
