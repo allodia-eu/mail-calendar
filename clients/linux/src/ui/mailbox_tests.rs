@@ -118,7 +118,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::side_pane_widget_tests::
         a_calendar_group_heading_carries_its_accounts_notice_mark();
     crate::ui::calendar::side_pane_widget_tests::
-        the_folder_column_holds_the_calendar_pane_beside_the_calendar_only();
+        the_folder_column_holds_the_pane_of_the_destination_showing();
     crate::ui::calendar::views_tests::
         an_unchanged_agenda_keeps_its_rows_and_a_changed_one_is_drawn_again();
     crate::ui::calendar::views_tests::
@@ -355,6 +355,11 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     contacts::the_pane_swaps_between_people_an_empty_state_and_the_placeholder();
     contacts::activating_a_person_opens_them_by_id();
     contacts::the_write_affordances_appear_only_where_a_write_could_land();
+    crate::ui::contacts::pane::side_tests::the_pane_lists_the_books_under_their_accounts();
+    crate::ui::contacts::pane::side_tests::choosing_a_row_and_opening_a_group_go_through_the_core();
+    crate::ui::contacts::pane::side_tests::a_chosen_book_titles_the_list_and_words_its_empty_states(
+    );
+    crate::ui::contacts::pane::side_tests::a_book_group_heading_carries_its_accounts_notice_mark();
 
     composer_header::a_new_message_keeps_cc_and_bcc_behind_the_chevron();
     composer_header::a_reply_all_opens_with_its_cc_on_screen();

@@ -9,20 +9,31 @@
 //! create button only where there is a writable address book to file one in, the edit button
 //! only where this person has a card that can be written. A person whose every source is
 //! read-only says so in as many words rather than offering a button that fails on press (§3).
+//!
+//! The address books beside the list (`docs/contacts-pane.md`) are built here and placed by the
+//! shell in the folder pane's column; the list's title names the book it is narrowed to.
+
+use std::collections::HashMap;
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
 use mailcal_bindings::ContactWriteStatus;
 
 use super::{
-    super::{AppInput, avatar, icons, mailbox},
+    super::{AppInput, avatar, icons, mailbox, notice_rules::AccountMark},
+    books::BookInput,
     dialog,
     model::{ContactsModel, ListState, PersonDetail, PersonRow, ValueGroup},
+    side_pane::AddressBookList,
 };
 use crate::l10n;
 
 pub(crate) struct ContactsPane {
     root: gtk::Paned,
+    /// The list's title: Contacts, or the name of the address book it is narrowed to.
+    title: adw::WindowTitle,
+    /// The pane beside the list, which the shell places in the folder pane's column.
+    books: AddressBookList,
     create: gtk::Button,
     status: gtk::Box,
     status_spinner: gtk::Spinner,
@@ -36,6 +47,8 @@ pub(crate) struct ContactsPane {
     list: gtk::ListBox,
     list_stack: gtk::Stack,
     empty: adw::StatusPage,
+    /// Under a search that found nobody in the chosen book: choose All contacts, keep the search.
+    search_everywhere: gtk::Button,
     detail: gtk::Box,
     detail_stack: gtk::Stack,
     parent: adw::ApplicationWindow,
@@ -53,7 +66,8 @@ impl ContactsPane {
         let header = adw::HeaderBar::new();
         header.set_show_start_title_buttons(false);
         header.set_show_end_title_buttons(false);
-        header.set_title_widget(Some(&adw::WindowTitle::new(l10n::contacts_title(), "")));
+        let title = adw::WindowTitle::new(l10n::contacts_title(), "");
+        header.set_title_widget(Some(&title));
         let refresh = gtk::Button::from_icon_name(icons::SYNC);
         refresh.set_tooltip_text(Some(l10n::action_refresh()));
         refresh.update_property(&[AccessibleProperty::Label(l10n::action_refresh())]);
@@ -80,9 +94,8 @@ impl ContactsPane {
         status.append(&status_label);
         header.pack_end(&status);
 
-        // The narrowing runs in the **core**, over name, email, phone, organisation and title, so
-        // every client narrows identically; and a person beyond the loaded page is still
-        // findable, which filtering the rows already on screen could never manage.
+        // The narrowing runs in the **core**, over name, email, phone, organisation and title,
+        // within the address book chosen beside the list, so every client narrows identically.
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some(l10n::contacts_search_placeholder()));
         search.update_property(&[AccessibleProperty::Label(
@@ -105,6 +118,14 @@ impl ContactsPane {
         list_scroll.set_child(Some(&list));
         let empty = adw::StatusPage::new();
         empty.set_icon_name(Some(icons::CONTACTS));
+        let search_everywhere = gtk::Button::with_label(l10n::contacts_search_everywhere());
+        search_everywhere.add_css_class("pill");
+        search_everywhere.set_halign(gtk::Align::Center);
+        let input = sender.clone();
+        search_everywhere.connect_clicked(move |_| {
+            input.emit(AppInput::ContactsPane(BookInput::Choose(None)));
+        });
+        empty.set_child(Some(&search_everywhere));
         let list_stack = gtk::Stack::new();
         list_stack.add_named(&list_scroll, Some("rows"));
         list_stack.add_named(&empty, Some("empty"));
@@ -159,6 +180,8 @@ impl ContactsPane {
 
         Self {
             root,
+            title,
+            books: AddressBookList::new(&sender),
             create,
             status,
             status_spinner,
@@ -169,6 +192,7 @@ impl ContactsPane {
             list,
             list_stack,
             empty,
+            search_everywhere,
             detail,
             detail_stack,
             parent: parent.clone(),
@@ -184,7 +208,20 @@ impl ContactsPane {
         &self.root
     }
 
-    pub(crate) fn render(&mut self, model: &ContactsModel) {
+    /// The address books, for the shell to place in the folder pane's column.
+    pub(crate) fn side(&self) -> &gtk::ScrolledWindow {
+        self.books.widget()
+    }
+
+    /// Draws the list, its detail and the address books beside it, each account's heading
+    /// wearing its mark from `marks`.
+    pub(crate) fn render(&mut self, model: &ContactsModel, marks: &HashMap<String, AccountMark>) {
+        self.books.render(model.books(), marks);
+        // The book's name, so a narrowed list never passes for the whole one; the header
+        // ellipsises a long one, and the tooltip holds it whole.
+        let book = model.chosen_book().map(|book| book.name.as_str());
+        self.title.set_title(book.unwrap_or(l10n::contacts_title()));
+        self.title.set_tooltip_text(book);
         if self.search.text() != model.query() {
             self.search.block_signal(&self.search_handler);
             self.search.set_text(model.query());
@@ -249,20 +286,26 @@ impl ContactsPane {
     fn render_state(&self, state: ListState) {
         match state {
             ListState::Rows => self.list_stack.set_visible_child_name("rows"),
-            ListState::NoContacts => {
-                self.empty.set_title(l10n::contacts_empty());
-                self.empty
-                    .set_description(Some(l10n::contacts_empty_body()));
-                self.list_stack.set_visible_child_name("empty");
+            ListState::NoContacts => self.show_empty(
+                l10n::contacts_empty(),
+                Some(l10n::contacts_empty_body()),
+                false,
+            ),
+            // Nothing under a no-results headline: "they appear here once they have synced"
+            // answers a question this user did not ask.
+            ListState::NoResults => self.show_empty(l10n::contacts_no_results(), None, false),
+            ListState::NoResultsInBook => {
+                self.show_empty(l10n::contacts_no_results(), None, true);
             }
-            ListState::NoResults => {
-                self.empty.set_title(l10n::contacts_no_results());
-                // Nothing under a no-results headline: "they appear here once they have synced"
-                // answers a question this user did not ask.
-                self.empty.set_description(None);
-                self.list_stack.set_visible_child_name("empty");
-            }
+            ListState::BookEmpty => self.show_empty(l10n::contacts_book_empty(), None, false),
         }
+    }
+
+    fn show_empty(&self, title: &str, description: Option<&str>, search_everywhere: bool) {
+        self.empty.set_title(title);
+        self.empty.set_description(description);
+        self.search_everywhere.set_visible(search_everywhere);
+        self.list_stack.set_visible_child_name("empty");
     }
 }
 
@@ -391,3 +434,7 @@ pub(super) fn status_text(status: ContactWriteStatus) -> Option<&'static str> {
 #[cfg(test)]
 #[path = "pane_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "side_pane_tests.rs"]
+pub(crate) mod side_tests;

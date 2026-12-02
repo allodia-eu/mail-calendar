@@ -47,7 +47,7 @@ address book (the engine offers none); dragging a contact between books.
 |---|---|---|---|---|---|---|
 | macOS | ✅ `sidebarColumn` → `ContactsPane.swift` | ✅ | ✅ `chooseAddressBook`; `ContactsListView.book` | ✅ | ✅ targets re-read on a change of book | ✅ `AccountNoticeLine` |
 | Windows | ✅ `MainWindow.DestinationPanes.cs` → `Views/ContactsPane.xaml` | ✅ | ✅ `MailboxModel.ChooseAddressBook`; `ContactsListTitle` | ✅ `ContactSections.ListState` | ✅ targets re-read on a change of book (`ApplyAddressBooks`) | ✅ `AccountMarkLine` |
-| Linux | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Linux | ✅ `Sidebar::show` → `contacts/side_pane.rs` | ✅ | ✅ `BookInput::Choose`; the list's `AdwWindowTitle` | ✅ `ListState::BookEmpty`, `NoResultsInBook` | ✅ targets re-read on a change of book (`contacts_signalled`) | ✅ `wear_mark` |
 | iPadOS | — | — | — | — | — | — |
 | iOS (iPhone) | — | — | — | — | — | — |
 | Android | — | — | — | — | — | — |

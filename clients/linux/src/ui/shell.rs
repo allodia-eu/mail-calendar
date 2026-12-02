@@ -99,7 +99,13 @@ impl AppWidgets {
         sidebar_scroll.set_child(Some(&sidebar));
         let destinations = DestinationBar::new(&sender);
         let calendar = CalendarPane::new(&root, sender.clone());
-        let sidebar_column = sidebar_pane(&sidebar_scroll, calendar.side(), &destinations);
+        let contacts = ContactsPane::new(&root, sender.clone());
+        let sidebar_column = sidebar_pane(
+            &sidebar_scroll,
+            calendar.side(),
+            contacts.side(),
+            &destinations,
+        );
 
         let command_bar = CommandBarRow::new(&sender);
         let message_pane = MessagePane::new(&sender);
@@ -181,7 +187,6 @@ impl AppWidgets {
         inner.set_shrink_start_child(false);
         inner.set_vexpand(true);
         let mail_header = MailToolbar::new(search.entry()).widget().clone();
-        let contacts = ContactsPane::new(&root, sender.clone());
         let primary = gtk::Stack::new();
         primary.set_transition_type(gtk::StackTransitionType::Crossfade);
         primary.add_named(&inner, Some("mail"));
@@ -276,7 +281,7 @@ impl AppWidgets {
                 }
             }
             PrimaryView::Contacts => {
-                self.contacts.render(&model.contacts);
+                self.contacts.render(&model.contacts, &model.notices.marks);
                 self.primary.set_visible_child_name("contacts");
             }
         }

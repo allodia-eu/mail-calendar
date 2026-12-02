@@ -1,6 +1,6 @@
 # The address books beside contacts on a desktop
 
-Platforms: macos, windows
+Platforms: macos, windows, linux
 Bump: minor
 
 > On a desktop, the column beside contacts lists every account's address books, grouped by

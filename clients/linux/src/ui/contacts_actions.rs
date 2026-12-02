@@ -2,9 +2,14 @@
 
 use std::sync::Arc;
 
-use mailcal_bindings::{ContactDetail, ContactEdit, ContactTarget, Intent};
+use mailcal_bindings::{
+    AddressBookRef, ContactDetail, ContactEdit, ContactTarget, Intent, PreferenceIntent,
+};
 
-use super::{AppInput, AppModel, PrimaryView, contacts::EditTarget};
+use super::{
+    AppInput, AppModel, PrimaryView,
+    contacts::{BookInput, EditTarget},
+};
 
 impl AppModel {
     /// Enters the contacts surface: drop any stale narrowing, paint what is already cached, then
@@ -26,6 +31,8 @@ impl AppModel {
         if let Some(app) = &self.app {
             self.contacts.refresh(app);
         }
+        // Read just below, for whichever book is chosen now.
+        self.contacts.take_book_change();
         self.load_contact_targets(sender);
         self.dispatch(Intent::RefreshContacts);
     }
@@ -34,6 +41,32 @@ impl AppModel {
     pub(super) fn search_contacts(&mut self, query: String) {
         self.contacts.set_query(query.clone());
         self.dispatch(Intent::SearchContacts { query });
+    }
+
+    /// A row of the contacts pane (`docs/contacts-pane.md`). The core narrows the list, or opens
+    /// or shuts the group, and answers with `Surface::Contacts`.
+    pub(super) fn contacts_pane(&mut self, input: BookInput) {
+        match input {
+            BookInput::Choose(book) => self.dispatch(Intent::SelectAddressBook {
+                book: book.map(|(account, address_book)| AddressBookRef {
+                    account,
+                    address_book,
+                }),
+            }),
+            BookInput::Expand { account, expanded } => self.dispatch(Intent::Preferences {
+                intent: PreferenceIntent::SetAddressBookGroupExpanded { account, expanded },
+            }),
+        }
+    }
+
+    /// The core published the contacts again: re-read the person open beside the list, and the
+    /// new-contact targets when the chosen book changed, since the core preselects it
+    /// (`docs/contacts-pane.md`, rule 8).
+    pub(super) fn contacts_signalled(&mut self, sender: &relm4::Sender<AppInput>) {
+        self.reopen_contact(sender.clone());
+        if self.contacts.take_book_change() {
+            self.load_contact_targets(sender.clone());
+        }
     }
 
     /// Opens one person's detail, off the UI thread.
@@ -58,7 +91,7 @@ impl AppModel {
     /// The lookup generation `open_contact` mints is what makes this safe to fire on every
     /// contacts signal: an answer that arrives after the user has moved on is dropped rather
     /// than drawn over whoever they moved to.
-    pub(super) fn reopen_contact(&mut self, sender: relm4::Sender<AppInput>) {
+    fn reopen_contact(&mut self, sender: relm4::Sender<AppInput>) {
         let Some((person, _)) = self.contacts.open_person() else {
             return;
         };

@@ -233,9 +233,9 @@ noted beside it, and the two without one are this app's own drawings.
 | Remove a value | `minus.circle.fill` | `ic_close` | `E74D` Delete | `user-trash-symbolic` |
 | Nobody picked, and a person with no photo, name or address | `person.crop.circle` | `ic_account_circle` | `E77B` Contact | `avatar-default-symbolic` |
 | No contacts | — | — | — | `x-office-address-book-symbolic` |
-| All contacts, in the contacts pane ([`contacts-pane.md`](contacts-pane.md)) | `person.2` | — | `E716` People | — |
-| An address book, in the contacts pane | `book.closed` | — | `E82D` Dictionary | — |
-| An address book that cannot be written: the lock on its row in the contacts pane ([`contacts-pane.md`](contacts-pane.md), rule 4) | `lock` | — | `E72E` Lock | — |
+| All contacts, in the contacts pane ([`contacts-pane.md`](contacts-pane.md)) | `person.2` | — | `E716` People | `system-users-symbolic` |
+| An address book, in the contacts pane | `book.closed` | — | `E82D` Dictionary | `x-office-address-book-symbolic` |
+| An address book that cannot be written: the lock on its row in the contacts pane ([`contacts-pane.md`](contacts-pane.md), rule 4) | `lock` | — | `E72E` Lock | `changes-prevent-symbolic` |
 
 ### Settings categories
 

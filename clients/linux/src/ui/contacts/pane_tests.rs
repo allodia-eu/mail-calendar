@@ -6,6 +6,8 @@
 //!
 //! Called from the crate's single `gtk::init` test (see [`crate::ui::mailbox::tests`]).
 
+use std::collections::HashMap;
+
 use adw::prelude::*;
 use mailcal_bindings::{
     AccountRow, ContactCardRef, ContactDetail, ContactRow, ContactTarget, ContactValue,
@@ -45,6 +47,11 @@ fn pane() -> (ContactsPane, relm4::Receiver<AppInput>) {
     )
 }
 
+/// Draws `model` with no account wearing a notice mark.
+fn render(pane: &mut ContactsPane, model: &ContactsModel) {
+    pane.render(model, &HashMap::new());
+}
+
 fn card(account: &str, card: &str) -> ContactCardRef {
     ContactCardRef {
         account: account.to_owned(),
@@ -82,7 +89,7 @@ pub(crate) fn the_list_draws_a_letter_per_section_and_a_badge_only_for_a_merge()
         &[],
     );
     assert_eq!(model.rows()[0].avatar.initials, "AL");
-    pane.render(&model);
+    render(&mut pane, &model);
 
     let labels = shown(&pane);
     assert!(index_of(&labels, "A") < index_of(&labels, "Ada Lovelace"));
@@ -143,12 +150,15 @@ pub(crate) fn a_contacts_own_text_is_never_parsed_as_markup() {
     ];
 
     let ((), records) = glib_records(|| {
-        pane.render(&ContactsModel::fixture(
-            &[row("ben", "Ben & Jerry", "B", "BJ", 2)],
-            "",
-            Some(&merged),
-            &accounts,
-        ));
+        render(
+            &mut pane,
+            &ContactsModel::fixture(
+                &[row("ben", "Ben & Jerry", "B", "BJ", 2)],
+                "",
+                Some(&merged),
+                &accounts,
+            ),
+        );
     });
 
     assert!(
@@ -201,7 +211,10 @@ pub(crate) fn the_detail_names_the_accounts_only_for_a_merge_and_says_it_is_read
         editable_cards: Vec::new(),
     };
 
-    pane.render(&ContactsModel::fixture(&[], "", Some(&alone), &accounts));
+    render(
+        &mut pane,
+        &ContactsModel::fixture(&[], "", Some(&alone), &accounts),
+    );
     let detail = detail_text(&pane);
     assert_eq!(
         pane.detail_stack.visible_child_name().as_deref(),
@@ -238,7 +251,10 @@ pub(crate) fn the_detail_names_the_accounts_only_for_a_merge_and_says_it_is_read
             expanded: true,
         },
     ];
-    pane.render(&ContactsModel::fixture(&[], "", Some(&merged), &accounts));
+    render(
+        &mut pane,
+        &ContactsModel::fixture(&[], "", Some(&merged), &accounts),
+    );
     let detail = detail_text(&pane);
     assert!(
         detail.iter().any(|label| label == "Also in"),
@@ -258,7 +274,7 @@ pub(crate) fn the_detail_names_the_accounts_only_for_a_merge_and_says_it_is_read
 pub(crate) fn the_pane_swaps_between_people_an_empty_state_and_the_placeholder() {
     let (mut pane, _receiver) = pane();
 
-    pane.render(&ContactsModel::fixture(&[], "", None, &[]));
+    render(&mut pane, &ContactsModel::fixture(&[], "", None, &[]));
     assert_eq!(
         pane.list_stack.visible_child_name().as_deref(),
         Some("empty")
@@ -273,7 +289,7 @@ pub(crate) fn the_pane_swaps_between_people_an_empty_state_and_the_placeholder()
         Some("placeholder")
     );
 
-    pane.render(&ContactsModel::fixture(&[], "zz", None, &[]));
+    render(&mut pane, &ContactsModel::fixture(&[], "zz", None, &[]));
     assert_eq!(pane.empty.title(), "No contacts match your search");
     assert_eq!(
         pane.empty.description().unwrap_or_default(),
@@ -282,12 +298,10 @@ pub(crate) fn the_pane_swaps_between_people_an_empty_state_and_the_placeholder()
     );
     assert_eq!(pane.search.text(), "zz");
 
-    pane.render(&ContactsModel::fixture(
-        &[row("ada", "Ada Lovelace", "A", "AL", 1)],
-        "",
-        None,
-        &[],
-    ));
+    render(
+        &mut pane,
+        &ContactsModel::fixture(&[row("ada", "Ada Lovelace", "A", "AL", 1)], "", None, &[]),
+    );
     assert_eq!(
         pane.list_stack.visible_child_name().as_deref(),
         Some("rows")
@@ -299,15 +313,18 @@ pub(crate) fn the_pane_swaps_between_people_an_empty_state_and_the_placeholder()
 /// section headers between the people, so an index would resolve against the wrong row.
 pub(crate) fn activating_a_person_opens_them_by_id() {
     let (mut pane, receiver) = pane();
-    pane.render(&ContactsModel::fixture(
-        &[
-            row("ada", "Ada Lovelace", "A", "AL", 1),
-            row("bram", "Bram de Vries", "B", "BV", 1),
-        ],
-        "",
-        None,
-        &[],
-    ));
+    render(
+        &mut pane,
+        &ContactsModel::fixture(
+            &[
+                row("ada", "Ada Lovelace", "A", "AL", 1),
+                row("bram", "Bram de Vries", "B", "BV", 1),
+            ],
+            "",
+            None,
+            &[],
+        ),
+    );
 
     let second_person = (0..)
         .map_while(|index| pane.list.row_at_index(index))
@@ -347,7 +364,10 @@ pub(crate) fn the_write_affordances_appear_only_where_a_write_could_land() {
     };
 
     // Nowhere to save, and nothing to edit.
-    pane.render(&ContactsModel::fixture(&[], "", Some(&person), &accounts));
+    render(
+        &mut pane,
+        &ContactsModel::fixture(&[], "", Some(&person), &accounts),
+    );
     assert!(
         !pane.create.is_visible(),
         "a create with nowhere to file it"
@@ -363,7 +383,8 @@ pub(crate) fn the_write_affordances_appear_only_where_a_write_could_land() {
 
     // A writable book, and a card this person can be edited through.
     person.editable_cards = vec![card("work", "c-work")];
-    pane.render(
+    render(
+        &mut pane,
         &ContactsModel::fixture(&[], "", Some(&person), &accounts).with_targets(
             &[ContactTarget {
                 account: "work".to_owned(),

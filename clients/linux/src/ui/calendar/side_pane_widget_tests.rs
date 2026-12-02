@@ -373,18 +373,19 @@ pub(crate) fn a_calendar_group_heading_carries_its_accounts_notice_mark() {
     );
 }
 
-pub(crate) fn the_folder_column_holds_the_calendar_pane_beside_the_calendar_only() {
+pub(crate) fn the_folder_column_holds_the_pane_of_the_destination_showing() {
     let (sender, _receiver) = relm4::channel::<AppInput>();
     let calendar = SidePane::new(&sender);
     let sidebar = shell_sidebar::sidebar_pane(
         &gtk::ScrolledWindow::new(),
         calendar.widget(),
+        &gtk::ScrolledWindow::new(),
         &DestinationBar::new(&sender),
     );
     for (view, shown) in [
         (PrimaryView::Calendar, "calendar"),
         (PrimaryView::Mail, "folders"),
-        (PrimaryView::Contacts, "folders"),
+        (PrimaryView::Contacts, "contacts"),
     ] {
         sidebar.show(view);
         assert_eq!(sidebar.showing().as_deref(), Some(shown), "{view:?}");

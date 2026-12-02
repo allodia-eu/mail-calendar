@@ -355,7 +355,7 @@ change updates in every catalog locale.
 | Contact detail: emails / phones / org / title, with per-value provenance | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Contacts search (matched in the core) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Every contact listed, however many | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| The address book pane on a desktop ([`contacts-pane.md`](contacts-pane.md)) | ✅ | ✅ | — | ✅ | — | ⬜ |
+| The address book pane on a desktop ([`contacts-pane.md`](contacts-pane.md)) | ✅ | ✅ | — | ✅ | — | ✅ |
 | Create a contact, into a chosen writable address book | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit one **source card** of a person, chosen when there are several | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Both write affordances hidden where no write could land | — | ✅ | ✅ | ✅ | ✅ | ✅ |
