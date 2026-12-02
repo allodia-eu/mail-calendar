@@ -119,8 +119,11 @@ fn main() {
     // that last iteration finds.
     // It exits 0: relm4's `run` discards the status `g_application_run` returns, so the running
     // app's answer is not this process's to report.
-    application.connect_notify_local(Some("is-registered"), |application, _| {
+    let handed_over = std::rc::Rc::new(std::cell::Cell::new(false));
+    let handing = std::rc::Rc::clone(&handed_over);
+    application.connect_notify_local(Some("is-registered"), move |application, _| {
         if application.is_registered() && application.is_remote() {
+            handing.set(true);
             gtk::glib::idle_add_local_once(|| std::process::exit(0));
         }
     });
@@ -129,9 +132,11 @@ fn main() {
     // main loop and no window, into the same last iteration. This idle, queued before `run`, is
     // what that iteration finds. In a process that did register it runs once the main loop
     // starts, and does nothing. GLib has already said why on stderr ("Failed to register").
+    // ⚠️ A launch that handed over finds this idle first too, queued ahead of its own exit, and by
+    // then GLib has dropped the remote registration: `is_registered` alone reads as a refusal.
     let registering = application.clone();
     gtk::glib::idle_add_local_once(move || {
-        if !registering.is_registered() {
+        if !handed_over.get() && !registering.is_registered() {
             std::process::exit(1);
         }
     });
