@@ -225,14 +225,13 @@ notified_for() { # <subject>
   return 1
 }
 
-# Open Settings → Notifications, flip the switch, and wait for the host preferences file to say so.
-# Reading it back matters: an activation that missed leaves the switch where it was, and every
+# Open Settings → Notifications, flip the switch, and wait for the core's preferences file to say
+# so. Reading it back matters: an activation that missed leaves the switch where it was, and every
 # assertion after it would then be testing the opposite of what it names.
 set_notifications() { # <true|false>
   open_settings Notifications
   ui_switch "$1" text="New-mail notifications" role=switch
-  local wanted="\"notifications_enabled\": $1"
-  eventually grep -Fq "$wanted" "$HOST_PREFERENCES" ||
+  eventually grep -qx "new_mail_notifications = $1" "$CORE_PREFERENCES" ||
     die "the new-mail notification switch did not persist $1"
   close_settings
 }
