@@ -191,7 +191,7 @@ async fn archive_optimistically_removes_the_row_even_when_the_resync_still_repor
 async fn timezone_intents_drive_the_settings_surface_and_reorder_the_agenda() {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(vec![account("acct-1", FakeProvider::new())], &surfaces);
-    assert_eq!(app.timezone_settings().active, "Etc/UTC");
+    assert_eq!(app.timezone_settings().active, "UTC");
     assert_eq!(app.timezone_settings().pending_device, None);
 
     // The OS reports a move to Amsterdam: a pending change is raised, with a Settings signal and
@@ -203,7 +203,7 @@ async fn timezone_intents_drive_the_settings_surface_and_reorder_the_agenda() {
         app.timezone_settings().pending_device.as_deref(),
         Some("Europe/Amsterdam")
     );
-    assert_eq!(app.timezone_settings().active, "Etc/UTC");
+    assert_eq!(app.timezone_settings().active, "UTC");
     assert_eq!(
         *surfaces.lock().unwrap(),
         vec![Surface::Settings, Surface::Notices]
