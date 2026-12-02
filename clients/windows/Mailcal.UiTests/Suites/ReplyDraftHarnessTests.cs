@@ -91,7 +91,7 @@ public sealed class ReplyDraftHarnessTests(WritingStyleHarnessApp harness) : ICl
             app.Agent.Invoke(app.Agent.Find(Filter.ById("SendButton", "Button"))!);
             if (app.Agent.Wait(Filter.Named(Catalog.English("composer_send_open_title")), TimeSpan.FromSeconds(10)) is not null)
             {
-                app.Agent.Invoke(app.Agent.Find(Filter.Named(Catalog.English("composer_send_anyway"), "Button"))!);
+                app.Agent.Invoke(ReplyDraftShowcaseTests.Pressable(app, Filter.Named(Catalog.English("composer_send_anyway"), "Button"), "the question offers no Send anyway"));
             }
             Assert.True(app.Agent.WaitGone(Filter.ById("SendButton", "Button"), TimeSpan.FromSeconds(15)), "the reply is sent");
             Assert.True(App.Eventually(() => Harness.Keywords(Harness.Alice, Subject).Any(keywords => keywords.Contains("writing-assistant")),

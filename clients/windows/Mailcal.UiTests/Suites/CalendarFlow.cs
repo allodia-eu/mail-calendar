@@ -32,14 +32,21 @@ internal sealed class CalendarFlow(App app)
     internal void SetShape(Filter item)
     {
         ShowCalendar();
-        Agent.Invoke(Agent.Find(Filter.ById("CalendarViewMenu", "Button"))!);
-        Agent.Invoke(Agent.Wait(item, TimeSpan.FromSeconds(10)) ?? throw new InvalidOperationException($"the view menu offers no #{item.Id}"));
+        Agent.Invoke(ViewMenuItem(item) ?? throw new InvalidOperationException($"the view menu offers no #{item.Id}"));
         Agent.WaitGone(item, TimeSpan.FromSeconds(5));
         if (Agent.Find(Filter.ById("CalendarToday", "Button")) is { } today)
         {
             Agent.Invoke(today);
         }
         Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+    }
+
+    /// <summary>Opens the calendar's view menu and answers its item <paramref name="item"/>, or none.</summary>
+    internal Element? ViewMenuItem(Filter item)
+    {
+        Element? found = null;
+        app.Open(() => Agent.Find(Filter.ById("CalendarViewMenu", "Button")), () => (found = Agent.Find(item)) is not null);
+        return found;
     }
 
     /// <summary>
@@ -54,10 +61,7 @@ internal sealed class CalendarFlow(App app)
         {
             return existing;
         }
-        Agent.Invoke(Agent.Find(Filter.ById("CalendarViewMenu", "Button"))!);
-        var item = Agent.Wait(Filter.ById("CalendarViewAgenda", "MenuItem"), TimeSpan.FromSeconds(10))
-            ?? throw new InvalidOperationException("the view menu offers no agenda");
-        Agent.Invoke(item);
+        Agent.Invoke(ViewMenuItem(Filter.ById("CalendarViewAgenda", "MenuItem")) ?? throw new InvalidOperationException("the view menu offers no agenda"));
         return Agent.Wait(Filter.ById("CalendarAgenda"), App.Patience) ?? throw new InvalidOperationException("the agenda list did not come up");
     }
 

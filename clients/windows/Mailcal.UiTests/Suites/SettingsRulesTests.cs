@@ -223,7 +223,8 @@ public abstract class RulesCases(HarnessApp harness)
             ?? throw new InvalidOperationException("Move to folder draws no folder picker");
         app.Agent.ScrollIntoView(picker);
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
-        app.Agent.Expand(picker);
+        Assert.True(app.Open(() => app.Agent.Find(new Filter { Id = "RuleAction_0_Folder", Under = dialog }), () => app.Agent.Find(new Filter { Name = "Acme", Type = "MenuItem" }) is not null),
+            "the folder picker opens on the harness's folders");
         // The harness's Projects/Clients/Acme, each a level deeper than the one it sits in, as the
         // folder pane draws them; the picker's indent is drawn with the same depth.
         int? Level(string folder) =>

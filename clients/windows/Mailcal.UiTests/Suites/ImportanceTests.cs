@@ -126,11 +126,14 @@ public sealed class ImportanceTests(HarnessApp harness)
     /// <summary>Opens the composer's Importance menu and answers its entry <paramref name="label"/>.</summary>
     private static Element OpenMenu(App app, string label)
     {
-        var button = app.Agent.Wait(Filter.ById("ComposerImportance", "Button"), App.Patience)
-            ?? throw new InvalidOperationException("the composer draws no Importance button");
-        app.Agent.Invoke(button);
-        return app.Agent.Wait(MenuItem(label), TimeSpan.FromSeconds(10))
-            ?? throw new InvalidOperationException($"the Importance menu offers no '{label}'");
+        if (app.Agent.Wait(Filter.ById("ComposerImportance", "Button"), App.Patience) is null)
+        {
+            throw new InvalidOperationException("the composer draws no Importance button");
+        }
+        Element? item = null;
+        return app.Open(() => app.Agent.Find(Filter.ById("ComposerImportance", "Button")), () => (item = app.Agent.Find(MenuItem(label))) is not null)
+            ? item!
+            : throw new InvalidOperationException($"the Importance menu offers no '{label}'");
     }
 
     /// <summary>Picks <paramref name="label"/>. A <c>RadioMenuFlyoutItem</c> offers UI Automation a

@@ -81,9 +81,7 @@ public sealed partial class CalendarFocusTests(CalendarShowcaseApp showcase) : I
     private static void Pick(App app, string id)
     {
         var item = Filter.ById(id, "MenuItem");
-        app.Agent.Invoke(app.Agent.Find(Filter.ById("CalendarViewMenu", "Button"))
-            ?? throw new InvalidOperationException("the calendar has no view menu"));
-        app.Agent.Invoke(app.Agent.Wait(item, TimeSpan.FromSeconds(10)) ?? throw new InvalidOperationException($"the view menu offers no #{id}"));
+        app.Agent.Invoke(new CalendarFlow(app).ViewMenuItem(item) ?? throw new InvalidOperationException($"the view menu offers no #{id}"));
         app.Agent.WaitGone(item, TimeSpan.FromSeconds(5));
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(500), floor: TimeSpan.FromMilliseconds(800));
     }

@@ -103,6 +103,8 @@ an obvious reimplementation finds nothing:
 
 ## Writing a case
 
+- **Open a picker with `App.OpenList` and a menu button with `App.Open`**, never one `Expand`:
+  either may be found closed before its items are read, and these open it again (`App.Pickers.cs`).
 - **Wait for the thing, never for a time.** `Agent.Wait` checks on every turn of the app's UI
   thread; a sleep is a guess that is either too long or occasionally too short. `Agent.Settle` is
   for the one question a condition cannot ask: that something did *not* happen, such as a dialog

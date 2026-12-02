@@ -144,23 +144,10 @@ public sealed class ImapSignInTests(HarnessApp harness)
     {
         var picker = app.Agent.Find(Filter.ById("ImapSecurityPicker", "ComboBox")) ?? throw new InvalidOperationException("the manual form has no IMAP security picker");
         // Neither the combo's items nor its open list's take a selection through their peers, so the
-        // choice is a click, as a person makes it. A combo's list closes when its window loses the
-        // foreground, and its items are exposed a moment after it opens, so it is opened again
-        // whenever it is found closed.
-        Element? item = null;
-        if (!App.Eventually(() =>
-            {
-                if (app.Agent.Read(picker).Expanded != true)
-                {
-                    Input.BringToFront(picker.Window);
-                    app.Agent.Expand(picker);
-                }
-                return (item = app.Drawn(picker).FirstOrDefault(e => e.Name == label)) is not null;
-            }, App.Patience))
-        {
-            throw new InvalidOperationException($"the IMAP security picker offers no '{label}'");
-        }
-        Input.Click(app.Steady(item!));
+        // choice is a click, as a person makes it.
+        var item = app.OpenList(picker).FirstOrDefault(e => e.Name == label)
+            ?? throw new InvalidOperationException($"the IMAP security picker offers no '{label}'");
+        Input.Click(app.Steady(item));
         App.Eventually(() => app.Drawn(picker).Count == 0, TimeSpan.FromSeconds(3));
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
     }
