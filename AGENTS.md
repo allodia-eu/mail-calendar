@@ -146,6 +146,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`reading-dark-mode.md`](docs/reading-dark-mode.md) | Messages, composer and signature editor in a dark app |
 | [`calendar.md`](docs/calendar.md) | Calendar grid: unit-free geometry, week pages, zoom levels, `is_materialized` |
 | [`calendar-pane.md`](docs/calendar-pane.md) | Desktop calendar side pane: mini month, calendar list |
+| [`contacts-pane.md`](docs/contacts-pane.md) | Desktop contacts side pane: address books, narrowing the list |
 | [`conferencing.md`](docs/conferencing.md) | Video meetings on an event |
 | [`sending.md`](docs/sending.md) | Sending and filing the Sent copy; a send is never repeated |
 | [`drafts.md`](docs/drafts.md) | Saving, resuming and discarding drafts |

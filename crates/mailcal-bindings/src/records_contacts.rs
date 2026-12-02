@@ -131,8 +131,9 @@ pub struct ContactTarget {
     pub address_book: String,
     /// The book's display name, empty when the server gave none.
     pub name: String,
-    /// Whether the provider calls this the account's default book. Preselect the first default
-    /// on offer, else the first target.
+    /// Whether a new contact files here unless the user picks another: the book the contacts pane
+    /// narrows to when it can be written, else each account's default book. Preselect the first
+    /// such target on offer, else the first target.
     pub is_default: bool,
 }
 

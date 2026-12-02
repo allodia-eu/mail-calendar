@@ -7,14 +7,26 @@ import SwiftUI
 
 extension ContentView {
     /// What the pane's column draws above the pinned destinations: the calendar's own pane while
-    /// the calendar is showing in a column that has one, the folder tree otherwise.
+    /// the calendar is showing in a column that has one, the address books while contacts are
+    /// showing on the Mac (`docs/contacts-pane.md`: a desktop's pane only), the folder tree
+    /// otherwise.
     @ViewBuilder
     func sidebarColumn(showsPane: Bool) -> some View {
         if showsPane, model.destination == .calendar {
             calendarPane
+        } else if showsMacContactsPane(showsPane) {
+            ContactsPane(model: model, toggleChevron: { AnyView(sidebarChevron(expanded: $0)) })
         } else {
             sidebarTree
         }
+    }
+
+    private func showsMacContactsPane(_ showsPane: Bool) -> Bool {
+        #if os(macOS)
+        return showsPane && model.destination == .contacts
+        #else
+        return false
+        #endif
     }
 
     private var calendarPane: some View {

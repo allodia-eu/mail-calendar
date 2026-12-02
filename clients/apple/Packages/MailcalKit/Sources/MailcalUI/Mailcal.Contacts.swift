@@ -10,11 +10,15 @@ import SwiftUI
 extension ContentView {
     /// The contacts list column. Search goes into the **core**, not a filter over the rows already
     /// loaded: the core matches name, email, phone, organisation and title, so every client narrows
-    /// identically, and a person beyond the page cap is still findable (docs/contacts.md §2).
+    /// identically (docs/contacts.md §2). The address book chosen in the pane narrows it in the
+    /// core as well (docs/contacts-pane.md).
     var contactsList: some View {
-        ContactsListView(
+        let book = model.chosenAddressBook
+        return ContactsListView(
             rows: model.contacts,
+            book: book.map { $0.name.isEmpty ? L10n.contacts_address_book() : $0.name },
             onSearch: { query in model.searchContacts(query) },
+            onWiden: { model.chooseAddressBook(nil) },
             onOpen: { row in openContact(row) },
             // No row is highlighted on iPhone: opening pushes a screen rather than filling a
             // second column, so there is nothing beside the list to point at.
@@ -27,6 +31,8 @@ extension ContentView {
             writeLine: model.contactWriteLine
         )
         .task { await loadContactTargets() }
+        // The core preselects the chosen book for a new contact, so the targets follow the choice.
+        .onChange(of: book.map { [$0.account, $0.id] }) { _, _ in Task { await loadContactTargets() } }
         // The list is a snapshot and the detail is a pull, so refreshing the rows leaves the pane
         // beside them showing what the person held before the save that published them.
         .onChange(of: model.contacts) { _, _ in reopenContact() }

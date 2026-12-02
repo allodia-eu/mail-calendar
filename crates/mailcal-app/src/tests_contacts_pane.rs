@@ -218,3 +218,32 @@ async fn shutting_a_group_redraws_it_shut_and_is_remembered() {
         .await;
     assert!(!app.contacts().address_books[0].expanded);
 }
+
+#[tokio::test]
+async fn a_new_contact_files_into_the_chosen_book_when_it_can_be_written() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = two_accounts(&surfaces);
+    app.dispatch(crate::Intent::Contacts(ContactsIntent::RefreshContacts))
+        .await;
+    let preselected = |targets: Vec<crate::ContactTarget>| -> Vec<String> {
+        targets
+            .into_iter()
+            .filter(|target| target.is_default)
+            .map(|target| target.address_book)
+            .collect()
+    };
+    assert_eq!(
+        preselected(app.contact_targets().await),
+        Vec::<String>::new()
+    );
+
+    select(&app, book("home", "home-book")).await;
+    assert_eq!(preselected(app.contact_targets().await), ["home-book"]);
+
+    // A book that cannot be written leaves the choice where it was.
+    select(&app, book("work", "family")).await;
+    assert_eq!(
+        preselected(app.contact_targets().await),
+        Vec::<String>::new()
+    );
+}

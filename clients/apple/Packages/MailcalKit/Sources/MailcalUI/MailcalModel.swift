@@ -106,10 +106,10 @@ final class MailboxModel {
     var emptyReason: EmptyReason?
     var moreOnServer: MoreOnServer?
     var events: [EventRow] = []
-    /// The contacts list, one row per unified **person**, not per provider card: the engine has
-    /// already merged the cards that share an address, across accounts. Pulled on a
-    /// `Surface::Contacts` signal and when switching to the tab.
+    /// The contacts list, one row per unified **person** (cards sharing an address are merged), and
+    /// the pane's address books. Pulled on `Surface::Contacts` and when switching to the tab.
     var contacts: [ContactRow] = []
+    var addressBooks: [AddressBookGroup] = []
     /// Which top-level surface is showing. See AppDestination.swift for why this is an enum.
     var destination: AppDestination = .mail
     /// The calendar GRID is not a snapshot, it is a pull with an argument, because a pager renders

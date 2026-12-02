@@ -61,9 +61,11 @@ means the person is genuinely gone, never merely renumbered.
 - **The join** (§1), and the account count behind it.
 - **Ordering.** Alphabetical by display name, case-insensitively, with the id as a tiebreak so the
   order is total: two people with the same name never swap places between rebuilds.
-- **Matching.** The search query runs in the core over name, email, phone, organisation and title.
-  A client passing the query down rather than filtering its loaded rows is what lets a person
-  *beyond the page cap* still be found.
+- **The whole list.** Every person, however many: one read of the engine's index
+  (`Engine::people`), never a page of it.
+- **Matching.** The search query runs in the core over name, email, phone, organisation and title,
+  and so does the address book a desktop's pane narrows to ([`contacts-pane.md`](contacts-pane.md)).
+  A client passes both down rather than filtering its rows, so every client narrows alike.
 - **The section letter** each row files under, and the `#` bucket for anything not starting with a
   letter, so digits and symbols collect in one section rather than each minting their own.
   **An accented letter is a letter.** "Émile" files under **E** and sorts between "Emil" and
@@ -352,6 +354,8 @@ change updates in every catalog locale.
 | Cross-account dedup + the "In N accounts" disclosure | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Contact detail: emails / phones / org / title, with per-value provenance | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Contacts search (matched in the core) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Every contact listed, however many | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The address book pane on a desktop ([`contacts-pane.md`](contacts-pane.md)) | ✅ | ✅ | — | ⬜ | — | ⬜ |
 | Create a contact, into a chosen writable address book | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit one **source card** of a person, chosen when there are several | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Both write affordances hidden where no write could land | — | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -524,7 +528,3 @@ change updates in every catalog locale.
   CJK name files under `#`, alongside the digits and symbols. Folding those to a Latin letter would
   be worse than saying nothing; giving each script its own sections (and ordering them) is a
   feature, not a wider table.
-- **The list is capped at 200 people** with no "show more". Search narrows in the core, so a person
-  beyond the cap is findable, but not scrollable-to. A directory-sized address book needs paging.
-- **No per-account or per-address-book filter.** The engine's `PeopleQuery` supports both; no client
-  surfaces them yet.
