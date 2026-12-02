@@ -94,8 +94,7 @@ public sealed class SettingsSharedMailboxesTests(HarnessApp harness)
 
         new DraftsFlow(app).OpenNewComposer();
         var from = app.Agent.Find(Filter.ById("FromBox", "ComboBox")) ?? throw new InvalidOperationException("the composer has no From picker (#FromBox)");
-        app.Agent.Expand(from);
-        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        app.OpenList(from);
         var selected = app.Agent.Read(from).Selection ?? "";
         app.Agent.Collapse(from);
         Assert.True(selected.Contains(Support, StringComparison.Ordinal),

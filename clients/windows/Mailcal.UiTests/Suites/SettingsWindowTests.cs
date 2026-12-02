@@ -119,7 +119,7 @@ public sealed class SettingsWindowTests(ShowcaseApp showcase)
         var content = OpenAccountPage(app, settings);
         var list = app.Agent.FindAll(new Filter { Type = "ComboBox", Under = content }).FirstOrDefault()
             ?? throw new InvalidOperationException("the account's page has no list to open");
-        app.Agent.Expand(list);
+        app.OpenList(list);
         Input.BringToFront(app.SettingsWindow()!.Hwnd);
         Input.Press(Input.Escape);
         Assert.True(App.Eventually(() => app.Agent.Read(list).Expanded != true, TimeSpan.FromSeconds(5)), "Escape closes the open list");

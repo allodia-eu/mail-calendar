@@ -212,13 +212,12 @@ public sealed partial class SenderNameTests(ShowcaseApp showcase)
         var from = app.Agent.Find(Filter.ById("FromBox", "ComboBox")) ?? throw new InvalidOperationException("the composer has no From picker (#FromBox)");
         // Open, because a closed picker's items are drawn by nothing yet, so its selection can only
         // be told by the bound object rather than by the label it is drawn with.
-        app.Agent.Expand(from);
-        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        var opened = app.OpenList(from);
         var selected = app.Agent.Read(from).Selection ?? "";
         Assert.True(NameAndAddress().IsMatch(selected), $"the From label is `Name <address>`; it reads: {selected}");
         // Every item, not only the selected one: a label from the right property in one place and
         // the wrong one in the other misnames every other account.
-        var items = app.Agent.FindAll(new Filter { Type = "ListItem", Under = from }).Select(i => i.Name).Distinct().ToList();
+        var items = opened.Select(i => i.Name).Distinct().ToList();
         app.Agent.Collapse(from);
         Assert.True(items.Count >= 2, $"the showcase holds two accounts, so the picker offers both; it offers {string.Join(" | ", items)}");
         foreach (var item in items)

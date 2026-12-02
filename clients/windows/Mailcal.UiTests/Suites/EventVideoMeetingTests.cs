@@ -60,9 +60,7 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
     /// <summary>The entries the row offers, read off the open list.</summary>
     private static List<string> Entries(App app, Element box)
     {
-        app.Agent.Expand(box);
-        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
-        var items = app.Agent.FindAll(new Filter { Type = "ListItem", Under = box }).Select(i => i.Name).Distinct().ToList();
+        var items = app.OpenList(box).Select(i => i.Name).Distinct().ToList();
         app.Agent.Collapse(box);
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
         return items;

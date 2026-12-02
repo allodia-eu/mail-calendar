@@ -61,10 +61,12 @@ internal sealed class RulesFlow(App app)
         Assert.True(App.Eventually(() => Find(under, id) is { Enabled: true }, Write), $"#{id} can be pressed");
         Agent.ScrollIntoView(Find(under, id)!);
         Agent.Settle(quiet: TimeSpan.FromMilliseconds(200));
-        Agent.Expand(Find(under, id)!);
-        var item = Agent.Wait(new Filter { Name = label, Type = "MenuItem" }, TimeSpan.FromSeconds(5))
-            ?? throw new InvalidOperationException($"#{id} offers no '{label}'");
-        Agent.Invoke(item);
+        Element? item = null;
+        if (!app.Open(Find(under, id)!, () => (item = Agent.Find(new Filter { Name = label, Type = "MenuItem" })) is not null))
+        {
+            throw new InvalidOperationException($"#{id} offers no '{label}'");
+        }
+        Agent.Invoke(item!);
         Assert.True(App.Eventually(() => Find(under, id)?.Name.EndsWith(label, StringComparison.Ordinal) == true, Write),
             $"#{id} shows '{label}' once picked; it reads '{Find(under, id)?.Name}'");
     }

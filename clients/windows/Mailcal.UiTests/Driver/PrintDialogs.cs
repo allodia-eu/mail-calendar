@@ -37,12 +37,20 @@ internal static class PrintDialogs
     internal static AutomationElement ChoosePdfPrinter(AutomationElement dialog)
     {
         var picker = Desktop.ById("printerSelector", dialog) ?? throw new InvalidOperationException("the print dialog has no printer picker");
-        ((ExpandCollapsePattern)picker.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        var expand = (ExpandCollapsePattern)picker.GetCurrentPattern(ExpandCollapsePattern.Pattern);
         var named = new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
             new PropertyCondition(AutomationElement.NameProperty, PdfPrinter));
         AutomationElement? choice = null;
-        if (!App.Eventually(() => (choice = dialog.FindFirst(TreeScope.Descendants, named)) is not null, TimeSpan.FromSeconds(10)))
+        // Expanded again whenever it reads closed, as App.Open does for the app's own pickers.
+        if (!App.Eventually(() =>
+            {
+                if (expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed)
+                {
+                    expand.Expand();
+                }
+                return (choice = dialog.FindFirst(TreeScope.Descendants, named)) is not null;
+            }, TimeSpan.FromSeconds(10)))
         {
             throw new InvalidOperationException($"the print dialog does not offer '{PdfPrinter}', which this suite prints through");
         }

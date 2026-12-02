@@ -17,22 +17,39 @@ internal sealed partial class App
     /// </remarks>
     internal List<Element> OpenList(Element picker)
     {
-        Agent.Expand(picker);
         List<Element> items = [];
         var previous = "";
-        if (!Eventually(() =>
+        if (!Open(picker, () =>
             {
                 items = Drawn(picker);
                 var read = string.Join("\n", items.Select(item => $"{item.Name} {item.X},{item.Y}"));
                 var agreed = items.Count > 0 && read == previous;
                 previous = read;
                 return agreed;
-            }, TimeSpan.FromSeconds(5)))
+            }))
         {
             throw new InvalidOperationException($"'{picker.Name}' (#{picker.Id}) opened no list");
         }
         return items;
     }
+
+    /// <summary>
+    /// Expands <paramref name="expander"/> (a picker, a menu button) until <paramref name="open"/>
+    /// holds, and answers whether it did within <see cref="Patience"/>.
+    /// </summary>
+    /// <remarks>
+    /// One Expand is not enough: a list or menu is now and then found closed before what it offers
+    /// has been read, and nothing opens it again. So it is expanded again whenever it reads closed.
+    /// </remarks>
+    internal bool Open(Element expander, Func<bool> open) =>
+        Eventually(() =>
+        {
+            if (Agent.Read(expander).Expanded != true)
+            {
+                Agent.Expand(expander);
+            }
+            return open();
+        }, Patience);
 
     /// <summary>The items <paramref name="picker"/>'s open list draws now; none while it is closed.
     /// For a caller that opens the picker itself (see <see cref="OpenList"/>).</summary>

@@ -180,10 +180,9 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
         // name from an icon-only content, and the fallback reads as the id to a screen reader.
         Assert.True(overflow.Name.Length > 0 && overflow.Name != "ReadingOverflow",
             $"the overflow carries no label at any width, so its accessible name is all a screen reader has; it announced '{overflow.Name}'");
-        app.Agent.Expand(overflow);
         try
         {
-            Assert.True(app.Agent.Wait(Filter.ById("ReadingExportEml"), TimeSpan.FromSeconds(10)) is not null, "the overflow offers the .eml export");
+            Assert.True(app.Open(overflow, () => app.Agent.Find(Filter.ById("ReadingExportEml")) is not null), "the overflow offers the .eml export");
         }
         finally
         {
@@ -198,9 +197,12 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
         harness.Case(nameof(ExportingWritesTheBytesThatWereDeliveredAtThePathThePickerWasGiven), app =>
         {
             var overflow = Buttons(app)["ReadingOverflow"];
-            app.Agent.Expand(overflow);
-            app.Agent.Invoke(app.Agent.Wait(Filter.ById("ReadingExportEml"), TimeSpan.FromSeconds(10))
-                ?? throw new InvalidOperationException("the overflow offered no export item"));
+            Element? export = null;
+            if (!app.Open(overflow, () => (export = app.Agent.Find(Filter.ById("ReadingExportEml"))) is not null))
+            {
+                throw new InvalidOperationException("the overflow offered no export item");
+            }
+            app.Agent.Invoke(export!);
             var suggested = SaveDialogs.Save(app.ProcessId, destination);
             // The name the picker opened on is the only evidence of which string the client handed
             // the core: the wrong field compiles, saves the right bytes and files them under a name
