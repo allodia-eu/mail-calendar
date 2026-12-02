@@ -29,7 +29,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
     let messages: Vec<Message> = vec![
         msg("p-welcome", "inbox").from("Allodia", "hello@allodia.eu").to(me.0, me.1)
             .subject("Welkom bij Allodia Mail & Calendar")
-            .preview("Je bent klaar om te beginnen. Zo maak je Allodia Mail & Calendar van jezelf — koppel een account, kies hoe ver terug je synchroniseert, en houd de regie.")
+            .preview("Je bent klaar om te beginnen. Allodia Mail & Calendar werkt met de mail en agenda die je al hebt: je berichten blijven bij je eigen provider en gaan nooit via ons.")
             .at(ago(now, 35)).id("welcome-1@allodia.eu").done(),
         // A three-message conversation: Tom's request, Eva's Sent reply, Tom's follow-up.
         msg("p-launch-1", "inbox").from("Tom de Vries", "tom.devries@northwind.example").to(me.0, me.1)
@@ -125,7 +125,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "Teamstandup",
             Cal::Work,
             zoned_wd(now, MON, 9, 30),
-            15,
+            30,
         ),
         event(
             "ev-mon-sprint",
@@ -164,7 +164,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "Teamstandup",
             Cal::Work,
             zoned_wd(now, TUE, 9, 30),
-            15,
+            30,
         ),
         event(
             "ev-tue-triage",
@@ -221,7 +221,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "Teamstandup",
             Cal::Work,
             zoned_wd(now, WED, 9, 30),
-            15,
+            30,
         ),
         event(
             "ev-wed-review",
@@ -250,7 +250,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "Teamstandup",
             Cal::Work,
             zoned_wd(now, THU, 9, 30),
-            15,
+            30,
         ),
         event(
             "ev-thu-roadmap",
@@ -286,7 +286,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "Teamstandup",
             Cal::Work,
             zoned_wd(now, FRI, 9, 30),
-            15,
+            30,
         ),
         event(
             "ev-fri-lunchlearn",
