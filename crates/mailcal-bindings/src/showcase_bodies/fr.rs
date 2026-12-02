@@ -72,7 +72,7 @@ const CONTRACT: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;colo
 <p>Bonjour Madame Jansen,</p>
 <p>La version définitive du contrat de partenariat est prête pour votre signature. Rien n&rsquo;a changé depuis la dernière relecture, hormis la date d&rsquo;entrée en vigueur.</p>
 <p>Dites-nous si quelque chose doit encore être modifié.</p>
-<p>Cordialement,<br>Northwind Legal</p>
+<p>Cordialement,<br>Daniel Owusu<br>Northwind Legal</p>
 </div>"#;
 
 const NEWSLETTER: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;max-width:640px;">
@@ -94,7 +94,7 @@ const WORK_WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;
 <h2 style="color:#16598D;margin:0 0 12px;">Bienvenue pour votre première semaine</h2>
 <p>Bonjour Eva,</p>
 <p>Nous sommes ravis de vous accueillir ! Tout ce qu&rsquo;il faut pour bien démarrer se trouve dans l&rsquo;espace d&rsquo;intégration, et Sofia, votre marraine, vous contacte aujourd&rsquo;hui.</p>
-<p>À très vite au point d&rsquo;équipe,<br>L&rsquo;équipe Northwind People</p>
+<p>À très vite au point d&rsquo;équipe,<br>Amara Mensah<br>L&rsquo;équipe Northwind People</p>
 </div>"#;
 
 const WORK_2FA: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">

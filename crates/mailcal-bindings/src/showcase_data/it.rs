@@ -55,7 +55,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
             .subject("Questa settimana nel tech europeo")
             .preview("Le regole sulla sovranità fanno un passo avanti, più tre strumenti che stiamo seguendo questo mese.")
             .at(ago(now, 1445)).seen().id("news-1@europeandigital.example").done(),
-        msg("p-contract", "inbox").from("Northwind Legal", "legal@northwind.example").to(me.0, me.1)
+        msg("p-contract", "inbox").from("Daniel Owusu", "daniel.owusu@northwind.example").to(me.0, me.1)
             .subject("Da firmare: accordo di partnership")
             .preview("La versione definitiva è pronta per la tua firma. Facci sapere se c’è ancora qualcosa da modificare.")
             .at(ago(now, 1600)).seen().flagged().id("contract-1@northwind.example").done(),
@@ -93,7 +93,7 @@ pub(super) fn secondary(now: OffsetDateTime) -> AccountSeed {
         mailbox("trash", "Cestino", MailboxRole::Trash),
     ];
     let messages: Vec<Message> = vec![
-        msg("w-welcome", "inbox").from("Northwind People", "hr@northwind.example").to(me.0, me.1)
+        msg("w-welcome", "inbox").from("Amara Mensah", "amara.mensah@northwind.example").to(me.0, me.1)
             .subject("Benvenuta nella tua prima settimana")
             .preview("Siamo felici di averti con noi. Tutto ciò che ti serve per partire bene è nello spazio di onboarding.")
             .at(ago(now, 240)).seen().id("hr-1@northwind.example").done(),

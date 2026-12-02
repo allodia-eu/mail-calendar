@@ -6,6 +6,9 @@
 //! showcase rather than only against the live harness. A screenshot that never shows the merge
 //! cannot catch the merge rendering wrong.
 //!
+//! Every person has a face ([`crate::showcase_people`]), served the way a CardDAV source serves a
+//! card's `PHOTO`: the card names a photo resource and the provider fetches its bytes on request.
+//!
 //! Names are proper nouns and are **not** localised: the same people appear in every locale, so
 //! this needs no `en`/`nl` split (unlike the mail and calendar seeds, whose subjects are prose).
 
@@ -14,16 +17,16 @@ use std::collections::BTreeMap;
 use engine_api::{AccountId, CalendarWrites, ContactCard, ContactSourceClass, SyncScope};
 use engine_core::{
     contact::{
-        AddressBook, ContactEmail, ContactName, ContactPhone, ContactProperty, Organization,
-        PropertyId, Title,
+        AddressBook, ContactEmail, ContactName, ContactPhone, ContactProperty, ContactResource,
+        Organization, PropertyId, Title,
     },
     ids::{AddressBookId, ContactId},
     membership::Memberships,
     sync::{SyncState, SyncUpdate},
 };
 use engine_provider::{
-    Capabilities, ConnectionInfo, ContactSourceSync, ContactsProvider, Provider, ProviderResult,
-    ScopeSync,
+    Capabilities, ConnectionInfo, ContactPhoto, ContactSourceSync, ContactsProvider, Provider,
+    ProviderResult, ScopeSync,
 };
 
 /// The single address book every showcase account exposes.
@@ -38,7 +41,7 @@ pub(crate) struct ShowcaseContactsProvider {
 impl ShowcaseContactsProvider {
     pub(crate) fn new(cards: Vec<ContactCard>) -> Self {
         Self {
-            caps: Capabilities::none().with_contacts(),
+            caps: Capabilities::none().with_contacts().with_contact_photos(),
             cards,
         }
     }
@@ -136,6 +139,25 @@ impl ContactsProvider for ShowcaseContactsProvider {
             cursor_recovered: false,
         })
     }
+
+    async fn fetch_contact_photo(
+        &self,
+        _account: &AccountId,
+        card: &ContactCard,
+        _media: &ContactResource,
+    ) -> ProviderResult<Option<ContactPhoto>> {
+        Ok(card
+            .emails
+            .values()
+            .find_map(|email| crate::showcase_people::portrait(&email.value.address))
+            .map(|portrait| {
+                ContactPhoto::new(
+                    portrait.jpeg.to_vec(),
+                    Some("image/jpeg".into()),
+                    portrait.slug,
+                )
+            }))
+    }
 }
 
 /// One seeded card. `organization`/`title`/`phone` are optional so the list shows a realistic
@@ -158,6 +180,15 @@ fn card(
         ..ContactName::default()
     });
     card.emails = one(ContactEmail::new(email));
+    if let Some(portrait) = crate::showcase_people::portrait(email) {
+        card.media = one(ContactResource {
+            uri: format!("showcase:people/{}", portrait.slug),
+            kind: Some("photo".into()),
+            media_type: Some("image/jpeg".into()),
+            fingerprint: Some(portrait.slug.into()),
+            ..ContactResource::default()
+        });
+    }
     if let Some(phone) = phone {
         card.phones = one(ContactPhone {
             number: phone.to_owned(),
@@ -216,11 +247,12 @@ pub(crate) fn primary_contacts() -> Vec<ContactCard> {
     ]
 }
 
-/// The secondary showcase account's contacts.
+/// The secondary (work) showcase account's contacts: Eva's colleagues, who write to her in the
+/// seeded mail, so their rows carry faces too.
 ///
 /// `sc-6` is **Iris Jansen again, at the same address**: a different card id in a different
-/// account. The engine joins the two on that shared address, so the showcase list shows five
-/// people rather than seven, with Iris marked as being in two accounts.
+/// account. The engine joins the two on that shared address, so the showcase list shows Iris once,
+/// marked as being in two accounts.
 pub(crate) fn secondary_contacts() -> Vec<ContactCard> {
     vec![
         card(
@@ -236,6 +268,34 @@ pub(crate) fn secondary_contacts() -> Vec<ContactCard> {
             "pieter.degroot@example.eu",
             Some("+31 10 555 0199"),
             Some(("Havenbedrijf", "Planner")),
+        ),
+        card(
+            "sc-8",
+            "Sofia Ruiz",
+            "sofia.ruiz@northwind.example",
+            Some("+31 20 555 0142"),
+            Some(("Northwind", "Partnerships Lead")),
+        ),
+        card(
+            "sc-9",
+            "Tom de Vries",
+            "tom.devries@northwind.example",
+            None,
+            Some(("Northwind", "Release Manager")),
+        ),
+        card(
+            "sc-10",
+            "Amara Mensah",
+            "amara.mensah@northwind.example",
+            None,
+            Some(("Northwind", "People Partner")),
+        ),
+        card(
+            "sc-11",
+            "Daniel Owusu",
+            "daniel.owusu@northwind.example",
+            None,
+            Some(("Northwind", "Legal Counsel")),
         ),
     ]
 }

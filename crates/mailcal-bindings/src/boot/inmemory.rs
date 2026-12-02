@@ -235,6 +235,13 @@ pub(crate) fn build_showcase_with(
     app.adopt_device_defaults(device_class);
     let runtime = runtime();
     let app = Arc::new(app);
+    // The address books first, so the inbox below is built with its senders' faces: a row's
+    // photo comes from a synced card, and a real boot has its cards in the store already.
+    runtime.block_on(|| {
+        app.dispatch(AppIntent::Contacts(
+            mailcal_app::ContactsIntent::RefreshContacts,
+        ))
+    });
     // Prime the seeded inbox synchronously (like the real path's prime_snapshot) so the host
     // paints rows on connect, not racing a post-boot RefreshMail; Android came up blank.
     runtime.block_on(|| app.dispatch(AppIntent::RefreshMail));
