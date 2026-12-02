@@ -128,10 +128,12 @@ feeds the *existing* connect path (`account_config_toml` / `jmap_account_config_
    person's address banned ([`nextcloud-sign-in.md`](nextcloud-sign-in.md) rule 1).
 
 9. **SRV autodiscovery covers providers that publish services in DNS, not on the apex.** Two
-   strategies use the host resolver's SRV lookup (rule 6). The **JMAP probe**, on an apex
-   miss, resolves `_jmap._tcp.{domain}` and probes each target's `.well-known/jmap`: the
-   Fastmail shape, whose apex `.well-known/jmap` `302`s to a `404` while `_jmap._tcp` points
-   at `api.fastmail.com`. A separate **IMAP/SMTP SRV** strategy resolves both the
+   strategies use the host resolver's SRV lookup (rule 6). The **JMAP probe**, when the apex
+   misses **or fails on transport**, resolves `_jmap._tcp.{domain}` and probes each target's
+   `.well-known/jmap`: the Fastmail shape, whose apex `.well-known/jmap` `302`s to a `404`
+   while `_jmap._tcp` points at `api.fastmail.com`, and a domain whose apex runs no web server
+   or serves a certificate for another host. One host failing is not the device being
+   offline; without an SRV hit the apex's network error stands. A separate **IMAP/SMTP SRV** strategy resolves both the
    implicit-TLS (`_imaps._tcp` 993 / `_submissions._tcp` 465) **and** the STARTTLS
    (`_imap._tcp` 143 / `_submission._tcp` 587) service labels (RFC 6186/8314), **preferring
    implicit TLS** and falling back to the STARTTLS label only when the implicit-TLS one is
