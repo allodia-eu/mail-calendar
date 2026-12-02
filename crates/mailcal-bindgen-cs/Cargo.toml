@@ -19,16 +19,16 @@ path = "src/main.rs"
 
 [dependencies]
 # Pinned to the core's UniFFI: a generator built against a different UniFFI can't read the
-# cdylib's metadata. This tag and the workspace's `uniffi` move together, never one alone; the
-# generator's tag names the UniFFI release it builds against, and it trails upstream by months.
+# cdylib's metadata. The generator and the workspace's `uniffi` move together, never one alone; the
+# generator's version names the UniFFI release it builds against, and it trails upstream by months.
 #
-# ⚠️ `Cargo.lock` points `uniffi_bindgen`'s `toml` at 0.9, by hand. The generator asks for
-# `toml <0.10` and hands its values to `uniffi_bindgen`, which accepts `>=0.9, <2` and so resolves
-# to the 1.x this workspace uses; the two `toml::Value`s then differ and the generator does not
-# compile. A bare `cargo update` re-resolves that edge; restore it by editing the `toml` line under
-# `name = "uniffi_bindgen"` in `Cargo.lock`. It stops mattering once the generator's `toml` range
-# matches `uniffi_bindgen`'s.
-uniffi-bindgen-cs = { git = "https://github.com/NordSecurity/uniffi-bindgen-cs", tag = "v0.12.0+v0.32.0" }
+# The generator comes from a fork until NordSecurity/uniffi-bindgen-cs#196 lands: the fork's rev
+# (its `toml-1` branch) is the `v0.12.0+v0.32.0` tag plus that one commit, which widens the generator's `toml` to
+# `uniffi_bindgen`'s own `>=0.9, <2`. The generator hands `toml` values to `uniffi_bindgen`, so both
+# must resolve to one `toml`; upstream's `<0.10` split them whenever this workspace's `toml` 1.x
+# reached `uniffi_bindgen`, and the generator failed to compile. Move back to an upstream tag that
+# carries the fix; Renovate does not report new upstream tags while the dependency points here.
+uniffi-bindgen-cs = { git = "https://github.com/allodia-eu/uniffi-bindgen-cs", rev = "370010a01a64560442ede007ebbcf185b6adce54" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
