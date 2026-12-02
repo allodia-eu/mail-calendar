@@ -198,7 +198,13 @@ impl CalendarPane {
         if model.dialog_generation != self.shown_dialog_generation {
             self.shown_dialog_generation = model.dialog_generation;
             self.detail = model.dialog.as_ref().and_then(|dialog| {
-                dialogs::present(&self.parent, dialog, self.sender.clone(), app)
+                dialogs::present(
+                    &self.parent,
+                    dialog,
+                    self.sender.clone(),
+                    app,
+                    model.uses_24_hour(),
+                )
             });
         }
         match (&model.dialog, &self.detail) {

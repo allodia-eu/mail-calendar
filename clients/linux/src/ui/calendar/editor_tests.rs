@@ -109,10 +109,6 @@ fn toggling_a_new_timed_form_to_all_day_accepts_its_default_values() {
     );
     let mut toggled = form(false);
     toggled.all_day = true;
-    assert_eq!(
-        EventEditor::values_for_mode(&toggled.start, &toggled.end, true),
-        ("2026-07-21".to_owned(), "2026-07-21".to_owned())
-    );
     match editor
         .intent(&toggled, false)
         .expect("timed defaults become dates")

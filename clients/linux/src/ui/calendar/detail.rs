@@ -19,7 +19,7 @@ use super::{
     answer,
     attendees::attendee_group,
     conference::conference_group,
-    dialogs::{connect_dismiss, detail_row, detail_time, modal, reminder, title},
+    dialogs::{connect_dismiss, detail_row, detail_times, modal, reminder, title},
     editor::EventDetails,
     model::EventIdentity,
     repeat,
@@ -33,12 +33,14 @@ pub(super) struct DetailView {
     replacing: Rc<Cell<bool>>,
     sender: relm4::Sender<AppInput>,
     shown: RefCell<Option<(EventDetails, bool)>>,
+    use_24_hour: bool,
 }
 
 pub(super) fn present_detail(
     parent: &adw::ApplicationWindow,
     detail: &EventDetails,
     sender: &relm4::Sender<AppInput>,
+    use_24_hour: bool,
 ) -> DetailView {
     let (window, header) = modal(parent, &title(&detail.title), 520, 560);
     let replacing = Rc::new(Cell::new(false));
@@ -82,6 +84,7 @@ pub(super) fn present_detail(
         replacing,
         sender: sender.clone(),
         shown: RefCell::new(None),
+        use_24_hour,
     };
     view.show(detail, false);
     view.window.present();
@@ -103,7 +106,7 @@ impl DetailView {
         while let Some(child) = self.body.first_child() {
             self.body.remove(&child);
         }
-        self.body.append(&facts(detail));
+        self.body.append(&facts(detail, self.use_24_hour));
         // Join comes before everything else a person reads: it is what they opened the event to
         // do (`docs/conferencing.md`). In the core's order.
         for (index, conference) in detail.conferences.iter().enumerate() {
@@ -160,13 +163,14 @@ impl DetailView {
     }
 }
 
-fn facts(detail: &EventDetails) -> adw::PreferencesGroup {
+fn facts(detail: &EventDetails, use_24_hour: bool) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_margin_start(18);
     group.set_margin_end(18);
     group.set_margin_top(18);
-    group.add(&detail_row(l10n::event_start(), &detail_time(detail, true)));
-    group.add(&detail_row(l10n::event_end(), &detail_time(detail, false)));
+    let (start, end) = detail_times(&detail.start, &detail.end, detail.all_day, use_24_hour);
+    group.add(&detail_row(l10n::event_start(), &start));
+    group.add(&detail_row(l10n::event_end(), &end));
     group.add(&detail_row(l10n::event_calendar(), &detail.calendar_name));
     group
 }

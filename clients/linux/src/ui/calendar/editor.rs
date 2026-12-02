@@ -8,7 +8,7 @@ use mailcal_bindings::{
 use time::{Duration, PrimitiveDateTime, Time};
 
 use super::{
-    date::{date_from_wall, now_wall, parse_date, parse_wall, wall_string},
+    date::{date_from_wall, now_wall, parse_wall, wall_string},
     drag::CreateSlot,
     editor_meeting::MeetingSelection,
 };
@@ -450,24 +450,6 @@ impl EventEditor {
                 meeting: self.meeting_change(form),
             },
         })
-    }
-
-    pub(super) fn values_for_mode(start: &str, end: &str, all_day: bool) -> (String, String) {
-        if all_day {
-            return (
-                date_from_wall(start).map_or_else(|| start.to_owned(), |date| date.to_string()),
-                date_from_wall(end).map_or_else(|| end.to_owned(), |date| date.to_string()),
-            );
-        }
-        let start_date = parse_date(start);
-        let end_date = parse_date(end);
-        let start = start_date.map_or_else(|| start.to_owned(), |date| format!("{date}T09:00:00"));
-        let end_hour = if start_date == end_date { 10 } else { 9 };
-        let end = end_date.map_or_else(
-            || end.to_owned(),
-            |date| format!("{date}T{end_hour:02}:00:00"),
-        );
-        (start, end)
     }
 }
 

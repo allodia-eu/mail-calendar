@@ -38,14 +38,20 @@ pub(super) fn append_meeting_row(
     let pick = Rc::new(RefCell::new(editor.opened_meeting()));
     let chosen = Rc::new(Cell::new(false));
     let invited = Rc::new(Cell::new(false));
-    let section = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let heading = gtk::Label::new(Some(l10n::event_video_meeting()));
-    heading.set_xalign(0.0);
-    heading.add_css_class("heading");
-    section.append(&heading);
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let choices = gtk::DropDown::from_strings(&[]);
+    choices.set_valign(gtk::Align::Center);
     choices.update_property(&[AccessibleProperty::Label(l10n::event_video_meeting())]);
-    section.append(&choices);
+    let row = adw::ActionRow::builder()
+        .title(l10n::event_video_meeting())
+        .build();
+    row.add_suffix(&choices);
+    row.set_activatable_widget(Some(&choices));
+    let list = gtk::ListBox::new();
+    list.set_selection_mode(gtk::SelectionMode::None);
+    list.add_css_class("boxed-list");
+    list.append(&row);
+    section.append(&list);
     let on_save = gtk::Label::new(Some(l10n::event_meeting_added_on_save()));
     on_save.set_xalign(0.0);
     on_save.set_wrap(true);

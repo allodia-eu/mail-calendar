@@ -8,10 +8,11 @@ use mailcal_bindings::MailcalApp;
 
 use super::{
     super::AppInput,
-    date::date_from_wall,
+    date::{clock, date_from_wall, long_date, parse_wall},
     detail::{DetailView, present_detail},
     dialogs_series,
-    editor::{EventDetails, EventEditor, EventForm},
+    editor::{EventEditor, EventForm},
+    editor_fields::{append_fields, append_notes},
     invitees_editor, meeting_row,
     model::{CalendarDialog, DeleteRequest},
     repeat_editor,
@@ -24,10 +25,15 @@ pub(super) fn present(
     dialog: &CalendarDialog,
     sender: relm4::Sender<AppInput>,
     app: Option<&Arc<MailcalApp>>,
+    use_24_hour: bool,
 ) -> Option<DetailView> {
     match dialog {
-        CalendarDialog::Detail(detail) => return Some(present_detail(parent, detail, &sender)),
-        CalendarDialog::Editor(editor) => present_editor(parent, editor, sender, app),
+        CalendarDialog::Detail(detail) => {
+            return Some(present_detail(parent, detail, &sender, use_24_hour));
+        }
+        CalendarDialog::Editor(editor) => {
+            present_editor(parent, editor, sender, app, use_24_hour);
+        }
         CalendarDialog::ConfirmDelete(request) => {
             present_delete(parent, request, sender);
         }
@@ -40,6 +46,7 @@ fn present_editor(
     editor: &EventEditor,
     sender: relm4::Sender<AppInput>,
     app: Option<&Arc<MailcalApp>>,
+    use_24_hour: bool,
 ) {
     let app = app.cloned();
     let window_title = if editor.editing.is_some() {
@@ -72,70 +79,10 @@ fn present_editor(
     form.set_margin_end(24);
     form.set_margin_top(18);
     form.set_margin_bottom(24);
-    let title = entry(l10n::event_title_label(), &editor.title);
-    title.set_widget_name("event-title");
-    form.append(&title);
-    // The caret opens where the work starts; the empty title on a new event, the same rule the
-    // composer's To follows (docs/calendar.md, docs/contacts.md §4). Not on edit: the event already
-    // has a title, and the dates are usually what the user came to change.
-    //
-    // Deferred to the entry's `map`: the window is still being assembled, and `grab_focus` on a
-    // widget with no window to take focus in answers `false` and does nothing: silently.
-    if editor.editing.is_none() {
-        title.connect_map(|entry| {
-            entry.grab_focus();
-        });
-    }
-    let all_day = gtk::CheckButton::with_label(l10n::calendar_all_day());
-    all_day.set_active(editor.all_day);
-    all_day.set_sensitive(editor.can_edit_form());
-    form.append(&all_day);
-    let start = entry(l10n::event_start(), &editor.start);
-    let end = entry(l10n::event_end(), &editor.end);
-    let toggle_start = start.clone();
-    let toggle_end = end.clone();
-    all_day.connect_toggled(move |toggle| {
-        let (start, end) = EventEditor::values_for_mode(
-            toggle_start.text().as_str(),
-            toggle_end.text().as_str(),
-            toggle.is_active(),
-        );
-        toggle_start.set_text(&start);
-        toggle_end.set_text(&end);
-    });
-    form.append(&start);
-    form.append(&end);
-    let hint = gtk::Label::new(Some(l10n::event_editor_format_hint()));
-    hint.add_css_class("dim-label");
-    hint.set_xalign(0.0);
-    form.append(&hint);
-    let labels = editor
-        .choices
-        .iter()
-        .map(|choice| choice.label.as_str())
-        .collect::<Vec<_>>();
-    let calendar = gtk::DropDown::from_strings(&labels);
-    calendar.set_selected(editor.selected);
-    calendar.set_sensitive(editor.can_edit_form());
-    calendar.update_property(&[AccessibleProperty::Label(l10n::event_pick_calendar())]);
-    form.append(&field_label(l10n::event_calendar()));
-    form.append(&calendar);
+    let fields = append_fields(&form, editor, use_24_hour);
+    let calendar = fields.calendar.clone();
     let meeting = meeting_row::append_meeting_row(&form, editor, &calendar);
-    let location = entry(l10n::event_location(), &editor.location);
-    form.append(&location);
-    let notes_label = field_label(l10n::event_notes());
-    form.append(&notes_label);
-    let notes = gtk::TextView::new();
-    notes.set_wrap_mode(gtk::WrapMode::WordChar);
-    notes.set_top_margin(8);
-    notes.set_bottom_margin(8);
-    notes.set_left_margin(8);
-    notes.set_right_margin(8);
-    notes.buffer().set_text(&editor.notes);
-    notes.update_property(&[AccessibleProperty::Label(l10n::event_notes())]);
-    let notes_frame = gtk::Frame::new(None);
-    notes_frame.set_child(Some(&notes));
-    form.append(&notes_frame);
+    let notes = append_notes(&form, editor);
     let repeat_draft = repeat_editor::append_repeat_section(&form, editor);
     // Only when the answer is settled. An editor opened on one occurrence asks at Save which
     // occurrences were meant, so stating the answer up here would tell the user something the
@@ -181,11 +128,11 @@ fn present_editor(
         }
         let buffer = notes.buffer();
         let form = EventForm {
-            title: title.text().to_string(),
-            start: start.text().to_string(),
-            end: end.text().to_string(),
-            all_day: all_day.is_active(),
-            location: location.text().to_string(),
+            title: fields.title.text().to_string(),
+            start: fields.start(),
+            end: fields.end(),
+            all_day: fields.all_day.is_active(),
+            location: fields.location.text().to_string(),
             notes: buffer
                 .text(&buffer.start_iter(), &buffer.end_iter(), true)
                 .to_string(),
@@ -338,21 +285,6 @@ pub(super) fn connect_dismiss(
     });
 }
 
-fn entry(label: &str, value: &str) -> gtk::Entry {
-    let entry = gtk::Entry::new();
-    entry.set_text(value);
-    entry.set_placeholder_text(Some(label));
-    entry.update_property(&[AccessibleProperty::Label(label)]);
-    entry
-}
-
-fn field_label(label: &str) -> gtk::Label {
-    let value = gtk::Label::new(Some(label));
-    value.set_xalign(0.0);
-    value.add_css_class("heading");
-    value
-}
-
 pub(super) fn detail_row(label: &str, value: &str) -> adw::ActionRow {
     adw::ActionRow::builder()
         .title(label)
@@ -369,16 +301,41 @@ pub(super) fn title(value: &str) -> String {
     }
 }
 
-pub(super) fn detail_time(detail: &EventDetails, start: bool) -> String {
-    if start {
-        return detail.start.clone();
-    }
-    if detail.all_day {
-        return date_from_wall(&detail.end)
+/// An event's start and end as a person reads them: "Thursday 3 December 2026, 14:30", and an
+/// end on the start's day as its time alone. An all-day event says its first and last day, where
+/// the stored end is the exclusive day after. A value that will not parse is drawn as it came.
+pub(super) fn detail_times(
+    start: &str,
+    end: &str,
+    all_day: bool,
+    use_24_hour: bool,
+) -> (String, String) {
+    if all_day {
+        let first = date_from_wall(start).map_or_else(|| start.to_owned(), long_date);
+        let last = date_from_wall(end)
             .and_then(time::Date::previous_day)
-            .map_or_else(|| detail.end.clone(), |date| date.to_string());
+            .map_or_else(|| end.to_owned(), long_date);
+        return (first, last);
     }
-    detail.end.clone()
+    let (from, to) = (parse_wall(start), parse_wall(end));
+    let said = |at: Option<time::PrimitiveDateTime>, raw: &str, with_day: bool| {
+        let Some(at) = at else {
+            return raw.to_owned();
+        };
+        let time = clock(
+            u32::from(at.hour()) * 60 + u32::from(at.minute()),
+            use_24_hour,
+        );
+        if with_day {
+            format!("{}, {time}", long_date(at.date()))
+        } else {
+            time
+        }
+    };
+    let same_day = from
+        .zip(to)
+        .is_some_and(|(from, to)| from.date() == to.date());
+    (said(from, start, true), said(to, end, !same_day))
 }
 
 pub(super) fn reminder(minutes: Option<i32>) -> String {
@@ -402,7 +359,33 @@ impl super::model::CalendarModel {
 
 #[cfg(test)]
 mod tests {
-    use super::reminder;
+    use super::{detail_times, reminder};
+    use crate::ui::calendar::date::{long_date, parse_date};
+
+    fn day(value: &str) -> String {
+        long_date(parse_date(value).unwrap())
+    }
+
+    #[test]
+    fn detail_times_are_words_not_wall_clock_strings() {
+        let monday = day("2026-11-30");
+        assert_eq!(
+            detail_times("2026-11-30T16:00:00", "2026-11-30T16:45:00", false, true),
+            (format!("{monday}, 16:00"), "16:45".to_owned())
+        );
+        assert_eq!(
+            detail_times("2026-11-30T23:00:00", "2026-12-01T01:00:00", false, false),
+            (
+                format!("{monday}, 11 PM"),
+                format!("{}, 1 AM", day("2026-12-01"))
+            )
+        );
+        // The stored all-day end is the day after the last.
+        assert_eq!(
+            detail_times("2026-11-30", "2026-12-01", true, true),
+            (monday.clone(), monday)
+        );
+    }
 
     #[test]
     fn reminder_uses_the_coarsest_exact_unit() {

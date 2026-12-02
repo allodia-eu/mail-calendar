@@ -265,6 +265,14 @@ pub(in crate::ui) fn long_date(date: Date) -> String {
     )
 }
 
+/// A day as a button says it, in the desktop locale's words: "Thu 3 Dec 2026".
+pub(super) fn medium_date(date: Date) -> String {
+    native_format(date, "%a %e %b %Y").map_or_else(
+        || date.to_string(),
+        |value| value.split_whitespace().collect::<Vec<_>>().join(" "),
+    )
+}
+
 pub(super) fn date_from_wall(value: &str) -> Option<Date> {
     value
         .split_once('T')

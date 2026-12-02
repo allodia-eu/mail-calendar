@@ -29,6 +29,25 @@ fn option(id: &str, name: &str) -> MeetingOption {
     }
 }
 
+/// The row's picker, in the boxed list above the line about the save.
+fn picker_in(section: &gtk::Widget) -> gtk::DropDown {
+    let mut widget = section.first_child();
+    while let Some(current) = widget {
+        if let Ok(dropdown) = current.clone().downcast::<gtk::DropDown>() {
+            return dropdown;
+        }
+        widget = current
+            .first_child()
+            .or_else(|| current.next_sibling())
+            .or_else(|| {
+                std::iter::successors(current.parent(), gtk::Widget::parent)
+                    .take_while(|parent| parent != section)
+                    .find_map(|parent| parent.next_sibling())
+            });
+    }
+    panic!("the row holds a picker");
+}
+
 fn entries(dropdown: &gtk::DropDown) -> Vec<String> {
     let model = dropdown
         .model()
@@ -64,10 +83,7 @@ pub(crate) fn the_meeting_row_follows_the_calendar_and_holds_the_pick() {
         .last_child()
         .and_downcast::<gtk::Label>()
         .expect("the row ends in the line about the save");
-    let dropdown = on_save
-        .prev_sibling()
-        .and_downcast::<gtk::DropDown>()
-        .expect("the picker is above that line");
+    let dropdown = picker_in(&section);
 
     assert!(section.is_visible());
     assert_eq!(
@@ -133,12 +149,7 @@ pub(crate) fn a_new_events_row_takes_the_default_while_somebody_is_invited_until
     let editor = EventEditor::create(vec![work], String::new());
     let picker = gtk::DropDown::from_strings(&["work"]);
     let row = append_meeting_row(&form, &editor, &picker);
-    let dropdown = form
-        .last_child()
-        .and_then(|section| section.last_child())
-        .and_then(|on_save| on_save.prev_sibling())
-        .and_downcast::<gtk::DropDown>()
-        .expect("the picker is above the line about the save");
+    let dropdown = picker_in(&form.last_child().expect("the row is appended"));
     assert_eq!(dropdown.selected(), 0, "nobody is invited yet");
 
     (row.invited)(true);
