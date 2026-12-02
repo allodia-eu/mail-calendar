@@ -272,8 +272,29 @@ that same file.
   `unhandled on the XAML thread: COMException (0x80004005)` and no frames as the log's last line,
   the same close with no frame of ours; the job keeps a dump of the next one. It needs the
   window active at the close, which a click on ✕, Alt+F4 and the UI suites' `WM_CLOSE` all leave it.
-  `WindowChrome.Withdraw` hides every such window first thing in `Closed`, so it is deactivated
+  `WindowChrome.Withdraw` hides every window first thing in `Closed`, so it is deactivated
   while intact.
+- **A window extended into its title bar leaves about fifty GDI objects behind when it is
+  destroyed**, and a process may hold 10,000: the 239th Settings window failed with
+  `OutOfMemoryException` in `set_ExtendsContentIntoTitleBar`. It is the Windows App SDK's
+  windowing, not XAML: a bare `AppWindow` with `TitleBar.ExtendsContentIntoTitleBar` leaks about
+  forty, the same window not extended none
+  ([microsoft/WindowsAppSDK#7018](https://github.com/microsoft/WindowsAppSDK/issues/7018)). Removing the `TitleBar` control,
+  skipping `SetTitleBar`, hiding first, clearing the non-client regions or un-extending in
+  `Closed` changes nothing. So the Settings, reading and composer windows are never destroyed
+  before the app exits: a close hides the window and it is shown again for the next open
+  ([`ReusableWindow.cs`](../clients/windows/Mailcal/Services/ReusableWindow.cs)). A kept window
+  meets a trap a destroyed one never did: a WebView2 closed while it is still being created or
+  still loading posts itself a message (`WM_USER+1`) that arrives after the close, and its window
+  procedure reads freed memory, an access violation in `EmbeddedBrowserWebView` with no frame of
+  ours and no line in the log. Destroying the window took that message with it. Every WebView2 in
+  these windows is closed through
+  [`WebViewRelease`](../clients/windows/Mailcal/Services/WebViewRelease.cs), which waits for the
+  creation and the load in flight; a reading window closed as soon as it opened ended the app
+  within five reuses without it.
+  `AppWindow.SetIcon(path)` also loads an icon per call and never frees it (three GDI objects and
+  one USER object), so `WindowChrome.SetAppIcon` loads the brand icon once. The tell is
+  `GetGuiResources` on the app's process climbing with every window opened and closed.
 - **A closed WinUI tree is given back on a rendered frame, and an idle window draws none.** A wrapper
   finalised off the UI thread queues its release, and XAML drains that queue
   (`UIAffinityReleaseQueue`) only inside a frame. Event arguments are such wrappers, and focus

@@ -140,6 +140,22 @@ public sealed partial class ReadingView
 
     private Task EnsureCoreAsync() => _coreInit ??= InitCoreAsync();
 
+    // From the body's creation on, so a close waits for the load in flight (Services/WebViewRelease.cs).
+    private WebViewRelease? _bodyRelease;
+
+    /// <summary>Releases the body's WebView2, once nothing of it is in flight.</summary>
+    private void CloseBody()
+    {
+        if (_bodyRelease is { } release)
+        {
+            release.Close(_coreInit);
+        }
+        else
+        {
+            Body.Close();
+        }
+    }
+
     /// <summary>
     /// The page's scroll position, read by script the app runs: WebView2 offers no native one, and
     /// <c>IsScriptEnabled = false</c> stops only the document's own script, never
@@ -184,6 +200,7 @@ public sealed partial class ReadingView
     private async Task InitCoreAsync()
     {
         Log.Debug("reading: creating the web view");
+        _bodyRelease = new WebViewRelease(Body);
         await Body.EnsureCoreWebView2Async();
         Log.Debug("reading: web view created");
         var core = Body.CoreWebView2;

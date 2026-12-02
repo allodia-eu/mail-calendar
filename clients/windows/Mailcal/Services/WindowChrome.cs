@@ -16,6 +16,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Allodia.Mailcal.Views;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -41,6 +42,10 @@ internal static class WindowChrome
     /// window's own <c>Closed</c> or on its <c>AppWindow</c> keeps the closed window alive, with
     /// everything it held, for as long as the app runs (docs/client-traps.md).
     /// <paramref name="closing"/> is for a window that holds its close while it finishes something.
+    /// </para>
+    /// <para>
+    /// A window kept for reuse is dressed once, at its first open; later opens swap the view in
+    /// (ReusableWindow).
     /// </para>
     /// </remarks>
     internal static void Dress(
@@ -106,20 +111,39 @@ internal static class WindowChrome
     /// </summary>
     /// <remarks>
     /// WinUI 3 does not surface the exe's embedded <c>ApplicationIcon</c> on a window by itself, so
-    /// every window points its AppWindow at the same app.ico, laid down next to the exe (and under
-    /// Images\ in the MSIX) by the csproj Content item. Best-effort: a missing file leaves the
-    /// system default, which is cosmetic and never worth failing window creation over.
-    /// AppContext.BaseDirectory is the exe directory unpackaged and the package install root
-    /// packaged, so the one path fits both.
+    /// every window is given app.ico, laid down next to the exe (and under Images\ in the MSIX) by
+    /// the csproj Content item. AppContext.BaseDirectory is the exe directory unpackaged and the
+    /// package install root packaged, so the one path fits both.
+    /// <para>
+    /// Loaded once and shared, at the two sizes Windows draws a window's icon at:
+    /// <c>SetIcon(path)</c> loads a copy for every window and never gives it back (three GDI
+    /// objects and one USER object). Best-effort: a missing or unreadable file leaves the system
+    /// default, which is cosmetic and never worth failing window creation over.
+    /// </para>
     /// </remarks>
     internal static void SetAppIcon(AppWindow window)
     {
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Images", "app.ico");
-        if (File.Exists(iconPath))
+        if (BrandIcon.Value is not { } icon)
         {
-            window.SetIcon(iconPath);
+            return;
         }
+        window.SetTitleBarIcon(icon.Small);
+        window.SetTaskbarIcon(icon.Large);
     }
+
+    // Never destroyed: every window this app opens until it exits shows it.
+    private static readonly Lazy<(IconId Small, IconId Large)?> BrandIcon = new(() =>
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Images", "app.ico");
+        var small = LoadImage(IntPtr.Zero, path, ImageIcon, GetSystemMetrics(SmCxSmIcon), GetSystemMetrics(SmCySmIcon), LrLoadFromFile);
+        var large = LoadImage(IntPtr.Zero, path, ImageIcon, GetSystemMetrics(SmCxIcon), GetSystemMetrics(SmCyIcon), LrLoadFromFile);
+        if (small == IntPtr.Zero || large == IntPtr.Zero)
+        {
+            Log.Warn("window: the app icon could not be loaded");
+            return null;
+        }
+        return (Win32Interop.GetIconIdFromIcon(small), Win32Interop.GetIconIdFromIcon(large));
+    });
 
     /// <summary>
     /// Makes <paramref name="window"/> the window in front, restoring it first if it is minimised.
@@ -245,7 +269,16 @@ internal static class WindowChrome
     }
 
     private const int SwRestore = 9;
+    private const int SmCxIcon = 11;
+    private const int SmCyIcon = 12;
+    private const int SmCxSmIcon = 49;
+    private const int SmCySmIcon = 50;
+    private const uint ImageIcon = 1;
+    private const uint LrLoadFromFile = 0x10;
 
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int cx, int cy, uint load);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmdShow);

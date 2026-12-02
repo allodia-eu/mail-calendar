@@ -278,21 +278,25 @@ public sealed partial class MainWindow
         }
         else
         {
-            _settingsWindow = new SettingsWindow(Model, this, category, account, notice);
-            _settingsWindow.Present();
+            var window = _spareSettingsWindow ?? new SettingsWindow(this);
+            _spareSettingsWindow = null;
+            window.Open(Model, category, account, notice);
+            _settingsWindow = window;
+            window.Present();
         }
         // After the NavigationView has finished with the gear press: it selects the gear once the
         // invoked event returns, which would undo a restore made inside it.
         _ = DispatcherQueue.TryEnqueue(RestoreSelection);
     }
 
-    /// <summary>The Settings window has closed.</summary>
+    /// <summary>The Settings window has closed, and is kept for the next open.</summary>
     internal void ForgetSettingsWindow(SettingsWindow window)
     {
         if (_settingsWindow == window)
         {
             _settingsWindow = null;
         }
+        _spareSettingsWindow = window;
     }
 
     /// <summary>

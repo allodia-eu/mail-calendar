@@ -1,6 +1,10 @@
 // The shell's half of the desktop's extra windows (docs/reading-window.md): opening them, keeping
 // the list of them, and sweeping them when the mailbox closes.
 //
+// A closed window is kept, hidden, and shown again for the next open of its kind
+// (Services/ReusableWindow.cs): the open lists below hold what is on screen, the spare ones what
+// waits.
+//
 // They are the shell's rather than the model's because a window is host state: the model holds one
 // reader per open window, which is what the core needs, and nothing more. The shell holds the
 // windows themselves, because it is what owns them and what has to take them with it when it goes.
@@ -20,9 +24,12 @@ public sealed partial class MainWindow
 {
     private readonly List<ReadingWindow> _readingWindows = new();
     private readonly List<ComposerWindow> _composerWindows = new();
+    private readonly Stack<ReadingWindow> _spareReadingWindows = new();
+    private readonly Stack<ComposerWindow> _spareComposerWindows = new();
 
-    // The one Settings window, while it is open.
+    // The one Settings window, while it is open, and the same window while it waits for the next.
     private SettingsWindow? _settingsWindow;
+    private SettingsWindow? _spareSettingsWindow;
 
     /// <summary>
     /// Opens <paramref name="opened"/> in a window of its own, or brings the window already
@@ -45,7 +52,8 @@ public sealed partial class MainWindow
             var window = _readingWindows.Find(w => w.ReaderId == reader.Id);
             if (window is null)
             {
-                window = new ReadingWindow(Model, reader);
+                window = _spareReadingWindows.TryPop(out var spare) ? spare : new ReadingWindow();
+                window.Open(Model, reader);
                 _readingWindows.Add(window);
                 Log.Info("reading window: opened");
             }
@@ -171,23 +179,30 @@ public sealed partial class MainWindow
     internal void OpenComposerWindow(ComposeContext context) =>
         ShowWindow(() =>
         {
-            var window = new ComposerWindow(Model, context);
+            var window = _spareComposerWindows.TryPop(out var spare) ? spare : new ComposerWindow();
+            window.Open(Model, context);
             _composerWindows.Add(window);
             Log.Info("composer window: opened");
             return window;
         });
 
-    /// <summary>A reading window has closed and is no longer the shell's to sweep.</summary>
+    /// <summary>A reading window has closed, and is kept for the next open.</summary>
     internal void ForgetReadingWindow(ReadingWindow window)
     {
-        _readingWindows.Remove(window);
+        if (_readingWindows.Remove(window))
+        {
+            _spareReadingWindows.Push(window);
+        }
         ForgetPresented(window);
     }
 
-    /// <summary>A composer window has closed and is no longer the shell's to sweep.</summary>
+    /// <summary>A composer window has closed, and is kept for the next open.</summary>
     internal void ForgetComposerWindow(ComposerWindow window)
     {
-        _composerWindows.Remove(window);
+        if (_composerWindows.Remove(window))
+        {
+            _spareComposerWindows.Push(window);
+        }
         ForgetPresented(window);
     }
 
@@ -202,25 +217,33 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Closes every reading and composer window this mailbox opened.
+    /// Destroys every reading, composer and Settings window this mailbox opened, open or kept.
     /// </summary>
     /// <remarks>
     /// They were opened out of the mailbox, and leaving them behind leaves the app running as a
-    /// scatter of message windows with no way back to the list (docs/reading-window.md). Iterated
-    /// over a copy, because each Close raises Closed, which removes that window from the list it
-    /// is being iterated over.
+    /// scatter of message windows with no way back to the list (docs/reading-window.md); a kept
+    /// window, hidden, would keep the process running with nothing on screen. Iterated over a
+    /// copy, because each close moves that window from the open list to the spare one.
     /// </remarks>
     private void CloseChildWindows()
     {
-        foreach (var window in _readingWindows.ToArray())
+        var all = new List<ReusableWindow>();
+        all.AddRange(_readingWindows);
+        all.AddRange(_composerWindows);
+        all.AddRange(_spareReadingWindows);
+        all.AddRange(_spareComposerWindows);
+        if (_settingsWindow is { } settings)
         {
-            window.Close();
+            all.Add(settings);
         }
-        foreach (var window in _composerWindows.ToArray())
+        if (_spareSettingsWindow is { } spare && spare != _settingsWindow)
         {
-            window.Close();
+            all.Add(spare);
         }
-        _settingsWindow?.Close();
+        foreach (var window in all)
+        {
+            window.End();
+        }
         // Belt as well as braces: each window's own close frees its slot, but a window torn down
         // without its Closed event would leave a body in the core with nobody left to read it.
         Model.CloseAllReadingWindows();

@@ -32,7 +32,8 @@ internal static partial class TestAgent
         Tracked.RemoveAll(reference => !reference.TryGetTarget(out _));
         foreach (var reference in Tracked.ToList())
         {
-            if (!reference.TryGetTarget(out var window))
+            // A window put away is closed as far as anything outside the app can tell.
+            if (!reference.TryGetTarget(out var window) || window is ReusableWindow { IsParked: true })
             {
                 continue;
             }

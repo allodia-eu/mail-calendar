@@ -2,7 +2,8 @@
 // restores with it, and modeless, so the mailbox stays usable beside it. Everything the window
 // draws is SettingsView; what this file adds is what only a window has: where it opens and that it
 // remembers where it was left, the owner link, the appearance, and ending the view's subscriptions
-// once it has closed.
+// once it has closed. The window itself is kept when it closes and shown again for the next open
+// (Services/ReusableWindow.cs); the view is built fresh each time.
 
 using System;
 using System.Runtime.InteropServices;
@@ -18,7 +19,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Settings;
 
 /// <summary>The one Settings window of the running app.</summary>
-internal sealed class SettingsWindow : Window
+internal sealed class SettingsWindow : ReusableWindow
 {
     // Logical sizes, scaled by the monitor's DPI where they are applied. The first open is wide
     // enough for the pane to stand expanded beside a page, within the share of the display below.
@@ -31,51 +32,55 @@ internal sealed class SettingsWindow : Window
     private const string PlacementName = "settings-window";
 
     private readonly MainWindow _owner;
-    private readonly SettingsView _view;
+
+    // This open's view, or null while the window is put away.
+    private SettingsView? _view;
 
     // The latest restored bounds and maximised flag, kept as the window moves so the close can
     // store whatever it last was.
     private RectInt32 _restoredBounds;
     private bool _maximized;
 
-    // What was typed in Settings → Automatic replies' message has reached the form, so a close goes on.
-    private bool _typingSent;
-
-    internal SettingsWindow(
-        MailboxModel model, MainWindow owner, string category, string? account, (string Title, string Message)? notice)
+    /// <summary>Builds the window, empty until <see cref="Open"/>.</summary>
+    internal SettingsWindow(MainWindow owner)
     {
         _owner = owner;
         SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
-        _view = new SettingsView(model, category, account, notice) { RequestClose = Close };
-        WindowChrome.Dress(this, _view, L10n.SettingsTitle(), DefaultLogicalSize, OnClosed);
-        if (Content is Views.WindowShell shell)
-        {
-            shell.ShowBackdrop();
-        }
-        if (Content is UIElement surface)
-        {
-            _view.WatchStepOut(surface);
-        }
-        AppearanceApplied(model.CurrentAppearance);
         OwnedBy(owner);
         LimitSize();
-        RestorePlacement();
         AppWindow.Changed += OnAppWindowChanged;
-        AppWindow.Closing += OnClosing;
+    }
+
+    /// <summary>Fills the window with a new view on <paramref name="category"/>, and within
+    /// Accounts on <paramref name="account"/>'s page with <paramref name="notice"/> said over it,
+    /// where it was last left.</summary>
+    internal void Open(MailboxModel model, string category, string? account, (string Title, string Message)? notice)
+    {
+        var view = new SettingsView(model, category, account, notice) { RequestClose = Park };
+        _view = view;
+        var first = Content is null;
+        Fill(view, L10n.SettingsTitle(), DefaultLogicalSize, keepPlace: true);
+        if (first && Content is Views.WindowShell shell)
+        {
+            shell.ShowBackdrop();
+            SettingsView.WatchStepOut(shell, () => _view);
+        }
+        AppearanceApplied(model.CurrentAppearance);
+        RestorePlacement();
         // Coming back to either window is what tells the subscription card to look again. The
         // subscription is changed in places this app is not: a checkout finishes in a browser, and
         // a purchase, a cancellation or a failed renewal can happen on another device entirely, so
         // what the card last read can be out of date without anything here having happened. The
         // view decides whether the question applies; the windows only say when.
         Activated += OnActivated;
-        owner.Activated += OnActivated;
+        _owner.Activated += OnActivated;
     }
 
     /// <summary>Shows this window in front, on <paramref name="category"/> and within Accounts on
     /// <paramref name="account"/>'s page with <paramref name="notice"/> said over it.</summary>
     internal void Show(string category, string? account, (string Title, string Message)? notice)
     {
-        _view.Navigate(category, account, notice);
+        _view?.Navigate(category, account, notice);
         WindowChrome.BringToForeground(this);
     }
 
@@ -92,7 +97,7 @@ internal sealed class SettingsWindow : Window
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args) =>
-        _view.OnHostActivated(args.WindowActivationState);
+        _view?.OnHostActivated(args.WindowActivationState);
 
     // The owner link is Win32's: the window is created without one, and the Windows App SDK offers
     // none to set afterwards.
@@ -203,26 +208,19 @@ internal sealed class SettingsWindow : Window
     // Closed by the person while Settings → Automatic replies holds the message's editor: the close
     // waits for what was typed to reach the form, which a WebView2 whose window is gone can no
     // longer be asked.
-    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    protected override async Task LeaveAsync()
     {
-        if (_typingSent || !_view.HoldsReplyEditor)
+        if (_view is { HoldsReplyEditor: true } view)
         {
-            return;
+            // Bounded: an editor whose page stopped answering must not keep the window open.
+            await Task.WhenAny(view.FlushReplyEditorAsync(), Task.Delay(TimeSpan.FromSeconds(3)));
         }
-        args.Cancel = true;
-        // Bounded: an editor whose page stopped answering must not keep the window open.
-        await Task.WhenAny(_view.FlushReplyEditorAsync(), Task.Delay(TimeSpan.FromSeconds(3)));
-        _typingSent = true;
-        Close();
     }
 
-    // The view ends its subscriptions to the model, the placement is stored, and every handler
-    // this window put on something longer-lived than itself comes off, since one left behind keeps
-    // the closed window alive (docs/client-traps.md).
-    private void OnClosed()
+    // The view ends its subscriptions to the model, the placement is stored, and the handlers this
+    // open put on the windows come off, so a window put away calls into no view.
+    protected override void OnParked()
     {
-        AppWindow.Changed -= OnAppWindowChanged;
-        AppWindow.Closing -= OnClosing;
         Activated -= OnActivated;
         _owner.Activated -= OnActivated;
         if (!ShowcaseMode.IsOn)
@@ -232,8 +230,12 @@ internal sealed class SettingsWindow : Window
                 PlacementName);
         }
         _owner.ForgetSettingsWindow(this);
-        _view.RaiseClosed();
-        ReleaseProbe.Watch(this, "settings window");
+        if (_view is { } view)
+        {
+            view.RaiseClosed();
+            ReleaseProbe.Watch(view, "settings window");
+        }
+        _view = null;
     }
 
     private const int GwlpHwndParent = -8;

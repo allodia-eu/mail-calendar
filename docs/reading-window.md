@@ -72,6 +72,11 @@ even a process count stays flat, so only a count of what the app holds can see i
 is `Mailcal.UiTests/Suites/ReleaseProbeTests.cs`, on macOS `ComposerReleaseTests` in MailcalKit's
 suite, on Linux the weak references in `clients/linux/src/ui/detached_tests.rs`.
 
+On Windows the empty window is the one exception: it is hidden and shown again for the next open,
+never destroyed before the app exits, because destroying a window extended into its title bar
+leaks native objects (`docs/client-traps.md`). Its view, web view and body are freed as above, and
+a kept window is closed to anything outside the app.
+
 **A window's reader id is the host's to mint, and cannot name the pane.** The pane's slot is a
 different kind of thing in the core, not a reserved string, so no host bug can empty the pane by
 closing a window.
@@ -215,7 +220,7 @@ capability matrix claims.
 | Reply / forward → composer window | ✅ | ✅ | ✅ | — | — |
 | The pane's composer pops out into a window, holding all it held | ✅ | ✅ | ✅ | — | — |
 | Main window closing sweeps both | ✅ | ✅ | ✅ | — | — |
-| A closed window is freed, with what it held | ✅ | ✅ | ✅ | — | — |
+| A closed window is freed, with what it held | ✅ | ✅ (the empty window is kept) | ✅ | — | — |
 | A window stays in front of the mailbox | ✅ | ✅ | ✅ | — | — |
 | The mailbox can be raised back over it | ✅ | ✅ | ✅ | — | — |
 | The windows are all one application's | ✅ | ✅ | ✅ | — | — |
