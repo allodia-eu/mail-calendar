@@ -10,8 +10,8 @@
 // (Views/RecipientField.xaml.cs) rather than fired per character.
 //
 // Search runs in the CORE, not as a filter over the rows already on screen: the core matches name,
-// email, phone, organisation and title, so every client narrows identically, and a person beyond
-// the 200-row page cap is still findable.
+// email, phone, organisation and title, so every client narrows identically. So does the address
+// book chosen in the pane (MailboxModel.ContactsPane.cs): the core narrows, and marks the chosen row.
 //
 // Nothing here logs contact content. Row counts, id-less durations and a query's *length* are
 // diagnostics; a name, address, phone number or organisation is not (docs/logging.md).
@@ -89,8 +89,12 @@ public sealed partial class MailboxModel
     /// The empty state's headline. The two states are deliberately different sentences: telling
     /// someone who has just searched "No contacts yet" reads as though theirs had vanished.
     /// </summary>
-    public string ContactsEmptyTitle =>
-        ContactsState == ContactsListState.NoResults ? L10n.ContactsNoResults() : L10n.ContactsEmpty();
+    public string ContactsEmptyTitle => ContactsState switch
+    {
+        ContactsListState.NoResults => L10n.ContactsNoResults(),
+        ContactsListState.BookEmpty => L10n.ContactsBookEmpty(),
+        _ => L10n.ContactsEmpty(),
+    };
 
     /// <summary>The "they'll appear here once synced" line, only for the nothing-synced-yet state.</summary>
     public string ContactsEmptyBody => L10n.ContactsEmptyBody();
@@ -99,7 +103,8 @@ public sealed partial class MailboxModel
     public Visibility ContactsEmptyBodyVisibility =>
         ContactsState == ContactsListState.NoContacts ? Visibility.Visible : Visibility.Collapsed;
 
-    private ContactsListState ContactsState => ContactSections.ListState(Contacts.Count, ContactQuery);
+    private ContactsListState ContactsState =>
+        ContactSections.ListState(Contacts.Count, ContactQuery, ChosenAddressBook is not null);
 
     private void RaiseContactsListState()
     {
@@ -107,6 +112,7 @@ public sealed partial class MailboxModel
         Raise(nameof(ContactsEmptyVisibility));
         Raise(nameof(ContactsEmptyTitle));
         Raise(nameof(ContactsEmptyBodyVisibility));
+        Raise(nameof(ContactsSearchEverywhereVisibility));
     }
 
     /// <summary>
@@ -232,7 +238,9 @@ public sealed partial class MailboxModel
         {
             return;
         }
-        var rows = _app.ContactList().Rows;
+        var snapshot = _app.ContactList();
+        var rows = snapshot.Rows;
+        ApplyAddressBooks(snapshot.AddressBooks);
         var items = new List<ContactItem>(rows.Length);
         for (var index = 0; index < rows.Length; index++)
         {

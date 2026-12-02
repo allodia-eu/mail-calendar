@@ -27,9 +27,14 @@ internal enum ContactsListState
 
     /// <summary>A search is active and matched nobody.</summary>
     NoResults,
+
+    /// <summary>The list is narrowed to an address book that holds nobody, and no search is
+    /// narrowing it further (docs/contacts-pane.md, rule 6).</summary>
+    BookEmpty,
 }
 
-/// <summary>The contacts list's pure decisions: section headers, the merge disclosure, provenance labels.</summary>
+/// <summary>The contacts list's pure decisions: section headers, the merge disclosure, provenance labels,
+/// and the address book the list is narrowed to.</summary>
 internal static class ContactSections
 {
     /// <summary>
@@ -93,18 +98,52 @@ internal static class ContactSections
         string.Join(", ", ids.Select(id => AccountLabel(id, labels)));
 
     /// <summary>
-    /// Which of the list column's three states to show.
+    /// Which of the list column's states to show.
     /// </summary>
     /// <remarks>
-    /// The two empty states are deliberately different sentences: telling someone who has just
-    /// searched "No contacts yet" reads as though theirs had vanished.
+    /// The empty states are deliberately different sentences: telling someone who has just
+    /// searched "No contacts yet" reads as though theirs had vanished, and telling someone looking
+    /// at one empty address book the same reads as though every other book had.
     /// </remarks>
-    internal static ContactsListState ListState(int rowCount, string query)
+    internal static ContactsListState ListState(int rowCount, string query, bool narrowed)
     {
         if (rowCount > 0)
         {
             return ContactsListState.Rows;
         }
-        return string.IsNullOrWhiteSpace(query) ? ContactsListState.NoContacts : ContactsListState.NoResults;
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            return ContactsListState.NoResults;
+        }
+        return narrowed ? ContactsListState.BookEmpty : ContactsListState.NoContacts;
     }
+
+    /// <summary>
+    /// Whether the empty list offers to search every contact: a search inside one address book that
+    /// found nobody (docs/contacts-pane.md, rule 6).
+    /// </summary>
+    internal static bool OffersSearchEverywhere(ContactsListState state, bool narrowed) =>
+        narrowed && state == ContactsListState.NoResults;
+
+    /// <summary>The address book the core narrowed the list to, or <c>null</c> for every contact.</summary>
+    internal static AddressBookRow? ChosenBook(IReadOnlyList<AddressBookGroup> groups) =>
+        groups.SelectMany(group => group.Books).FirstOrDefault(book => book.Selected);
+
+    /// <summary>
+    /// Whether two pulls hold the same address books, field by field.
+    /// </summary>
+    /// <remarks>
+    /// The generated records hold arrays, which a record compares by reference, so every pull would
+    /// otherwise differ and the pane would redraw, losing keyboard focus, on each search keystroke.
+    /// </remarks>
+    internal static bool SameGroups(IReadOnlyList<AddressBookGroup> a, IReadOnlyList<AddressBookGroup> b) =>
+        a.Count == b.Count
+        && a.Zip(b).All(pair => pair.First.Account == pair.Second.Account
+            && pair.First.Address == pair.Second.Address
+            && pair.First.Expanded == pair.Second.Expanded
+            && pair.First.Books.SequenceEqual(pair.Second.Books));
+
+    /// <summary>A book's name, or <paramref name="unnamed"/> for one the server gave none.</summary>
+    internal static string BookName(AddressBookRow book, string unnamed) =>
+        string.IsNullOrEmpty(book.Name) ? unnamed : book.Name;
 }

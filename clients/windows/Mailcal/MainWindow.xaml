@@ -350,10 +350,14 @@
                 </views:SidebarItemTemplateSelector>
             </NavigationView.MenuItemTemplateSelector>
 
-            <!-- The calendar pane, in the menu's place while the calendar is showing and above the
-                 destinations (MainWindow.CalendarPane.cs sizes it and hides the menu). -->
+            <!-- The calendar pane while the calendar is showing, the contacts pane while contacts
+                 are, each in the menu's place and above the destinations (MainWindow.DestinationPanes.cs
+                 sizes them and hides the menu). -->
             <NavigationView.PaneFooter>
-                <views:CalendarPane x:Name="CalendarPaneView" Visibility="Collapsed" />
+                <Grid>
+                    <views:CalendarPane x:Name="CalendarPaneView" Visibility="Collapsed" />
+                    <views:ContactsPane x:Name="ContactsPaneView" Visibility="Collapsed" />
+                </Grid>
             </NavigationView.PaneFooter>
 
             <Grid>

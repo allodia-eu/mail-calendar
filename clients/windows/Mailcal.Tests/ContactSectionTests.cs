@@ -111,26 +111,73 @@ public class ContactSectionTests
 
     [Fact]
     public void PeopleOnScreenMeanTheListShows() =>
-        Assert.Equal(ContactsListState.Rows, ContactSections.ListState(3, string.Empty));
+        Assert.Equal(ContactsListState.Rows, ContactSections.ListState(3, string.Empty, narrowed: false));
 
     // A narrowed list is still the list, however few people it holds.
     [Fact]
     public void PeopleOnScreenUnderASearchStillMeanTheListShows() =>
-        Assert.Equal(ContactsListState.Rows, ContactSections.ListState(1, "ada"));
+        Assert.Equal(ContactsListState.Rows, ContactSections.ListState(1, "ada", narrowed: false));
 
     // The two empty states are deliberately different sentences: "No contacts yet" shown to someone
     // who has just searched reads as though theirs had vanished.
     [Fact]
     public void AnEmptyListWithNoSearchMeansNothingHasSyncedYet() =>
-        Assert.Equal(ContactsListState.NoContacts, ContactSections.ListState(0, string.Empty));
+        Assert.Equal(ContactsListState.NoContacts, ContactSections.ListState(0, string.Empty, narrowed: false));
 
     [Fact]
     public void AnEmptyListUnderASearchMeansNoMatches() =>
-        Assert.Equal(ContactsListState.NoResults, ContactSections.ListState(0, "zzz"));
+        Assert.Equal(ContactsListState.NoResults, ContactSections.ListState(0, "zzz", narrowed: false));
 
     // A query of nothing but spaces is not a search, it narrows nothing in the core, so claiming
     // "no contacts match your search" would name a search the user did not make.
     [Fact]
     public void AWhitespaceQueryIsNotASearch() =>
-        Assert.Equal(ContactsListState.NoContacts, ContactSections.ListState(0, "   "));
+        Assert.Equal(ContactsListState.NoContacts, ContactSections.ListState(0, "   ", narrowed: false));
+
+    // Inside one address book, nobody there and no search is its own sentence: "No contacts yet"
+    // would read as though every other book had emptied too (docs/contacts-pane.md, rule 6).
+    [Fact]
+    public void AnEmptyChosenBookSaysTheBookIsEmpty() =>
+        Assert.Equal(ContactsListState.BookEmpty, ContactSections.ListState(0, string.Empty, narrowed: true));
+
+    [Fact]
+    public void ASearchInsideABookThatFindsNobodyIsNoResults() =>
+        Assert.Equal(ContactsListState.NoResults, ContactSections.ListState(0, "zzz", narrowed: true));
+
+    // The way out of the wrong book is on the empty screen, and only there: the whole list has no
+    // wider list to widen to, and a list with people in it needs none.
+    [Fact]
+    public void OnlyASearchThatFindsNobodyInABookOffersEveryContact()
+    {
+        Assert.True(ContactSections.OffersSearchEverywhere(ContactsListState.NoResults, narrowed: true));
+        Assert.False(ContactSections.OffersSearchEverywhere(ContactsListState.NoResults, narrowed: false));
+        Assert.False(ContactSections.OffersSearchEverywhere(ContactsListState.BookEmpty, narrowed: true));
+        Assert.False(ContactSections.OffersSearchEverywhere(ContactsListState.Rows, narrowed: true));
+    }
+
+    private static AddressBookRow Book(string id, string name, bool selected) =>
+        new(Account: "a1", Id: id, Name: name, CanWrite: true, Selected: selected);
+
+    // The core marks the chosen row; the client reads the mark and keeps no choice of its own.
+    [Fact]
+    public void TheChosenBookIsTheOneTheCoreMarked()
+    {
+        AddressBookGroup[] groups =
+        [
+            new(Account: "a1", Address: "a@example.test", Expanded: true, Books: [Book("b1", "Home", false)]),
+            new(Account: "a2", Address: "b@example.test", Expanded: false, Books: [Book("b2", "Work", true)]),
+        ];
+        Assert.Equal("b2", ContactSections.ChosenBook(groups)?.Id);
+    }
+
+    [Fact]
+    public void NoMarkedBookMeansEveryContact() =>
+        Assert.Null(ContactSections.ChosenBook([new(Account: "a1", Address: "a@example.test", Expanded: true, Books: [Book("b1", "Home", false)])]));
+
+    // A server may give a book no name; the client words it rather than drawing a blank title.
+    [Theory]
+    [InlineData("", "Address book")]
+    [InlineData("Family", "Family")]
+    public void AnUnnamedBookIsCalledAnAddressBook(string name, string shown) =>
+        Assert.Equal(shown, ContactSections.BookName(Book("b1", name, false), "Address book"));
 }
