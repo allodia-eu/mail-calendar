@@ -4,11 +4,11 @@ use mailcal_viewmodel::AddressBookRef;
 
 use super::*;
 
-fn book(account: &str, id: &str) -> Option<AddressBookRef> {
-    Some(AddressBookRef {
+fn book(account: &str, id: &str) -> AddressBookRef {
+    AddressBookRef {
         account: account.to_owned(),
         address_book: id.to_owned(),
-    })
+    }
 }
 
 async fn select(app: &crate::App<fake::MailOnly>, chosen: Option<AddressBookRef>) {
@@ -142,7 +142,7 @@ async fn choosing_a_book_narrows_the_list_and_a_search_narrows_within_it() {
     app.dispatch(crate::Intent::Contacts(ContactsIntent::RefreshContacts))
         .await;
 
-    select(&app, book("work", "family")).await;
+    select(&app, Some(book("work", "family"))).await;
     assert_eq!(names(&app), ["Bob Builder"]);
     let selected: Vec<_> = app
         .contacts()
@@ -186,7 +186,7 @@ async fn a_chosen_book_the_pane_no_longer_lists_falls_back_to_every_contact() {
     app.dispatch(crate::Intent::Contacts(ContactsIntent::RefreshContacts))
         .await;
 
-    select(&app, book("gone", "family")).await;
+    select(&app, Some(book("gone", "family"))).await;
 
     assert_eq!(
         names(&app),
@@ -237,11 +237,11 @@ async fn a_new_contact_files_into_the_chosen_book_when_it_can_be_written() {
         Vec::<String>::new()
     );
 
-    select(&app, book("home", "home-book")).await;
+    select(&app, Some(book("home", "home-book"))).await;
     assert_eq!(preselected(app.contact_targets().await), ["home-book"]);
 
     // A book that cannot be written leaves the choice where it was.
-    select(&app, book("work", "family")).await;
+    select(&app, Some(book("work", "family"))).await;
     assert_eq!(
         preselected(app.contact_targets().await),
         Vec::<String>::new()
