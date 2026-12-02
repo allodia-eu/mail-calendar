@@ -2,11 +2,11 @@
 //! keyed identically so every locale renders the same messages: the same attachment on the
 //! usage report, the same remote image on the newsletter.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -37,18 +37,28 @@ const REPORT_CSV: &str = "indicateur,valeur\r\n\
                           Messages envoyés,318\r\n\
                           Stockage utilisé (Go),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Bienvenue dans Allodia Mail &amp; Calendar</h1>
-<p>Bonjour Eva,</p>
-<p>Tout est prêt. Allodia Mail &amp; Calendar est un client <strong>souverain</strong> pour le courrier et le calendrier que vous avez déjà &mdash; vos messages restent chez votre propre fournisseur, jamais chez nous, et aucun cloud américain ne s&rsquo;intercale.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Quelques pistes pour commencer :</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Connectez un autre compte &mdash; tout se retrouve dans une seule boîte de réception.</li>
-<li>Choisissez <em>pour chaque compte</em>, dans les réglages, jusqu&rsquo;où remonter la synchronisation.</li>
-<li>Les images distantes sont bloquées par défaut : les expéditeurs ne voient pas quand vous lisez.</li>
-</ul>
-<p>Bienvenue à bord,<br>L&rsquo;équipe Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Premiers pas",
+    title: "Bienvenue dans Allodia Mail &amp; Calendar",
+    greeting: "Bonjour Eva,",
+    intro: "Tout est pr&ecirc;t. Allodia Mail &amp; Calendar fonctionne avec le courrier et le calendrier que vous avez d&eacute;j&agrave; : vos messages restent chez votre propre fournisseur et ne passent jamais par nous.",
+    features: [
+        (
+            "Une seule bo&icirc;te pour tout",
+            "Ajoutez un autre compte : son courrier rejoint la m&ecirc;me bo&icirc;te de r&eacute;ception unifi&eacute;e.",
+        ),
+        (
+            "Une synchronisation &agrave; votre mesure",
+            "Choisissez dans les r&eacute;glages jusqu&rsquo;o&ugrave; remonte la synchronisation de chaque compte.",
+        ),
+        (
+            "Une lecture qui reste priv&eacute;e",
+            "Les images distantes sont bloqu&eacute;es par d&eacute;faut : les exp&eacute;diteurs ne voient pas quand vous lisez.",
+        ),
+    ],
+    sign_off: "Bienvenue &agrave; bord,<br>L&rsquo;&eacute;quipe Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Salut Eva,</p>

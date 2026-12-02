@@ -27,6 +27,9 @@ dev-harness = ["mailcal-account/dev-harness"]
 allodia-license = ["dep:allodia-license"]
 
 [dependencies]
+# The showcase's inline pictures travel base64-encoded in their message (`showcase_bodies`); the
+# live Nextcloud suite also reads a login page's base64-encoded initial state.
+base64 = { workspace = true }
 # Off by default -- see [features] above.
 allodia-license = { path = "../../allodia_license/crates/allodia-license", optional = true }
 mailcal-app = { workspace = true }
@@ -128,8 +131,6 @@ tokio = { workspace = true, features = ["macros", "test-util"] }
 # "sign in again" prompt is decided from the engine's typed error, so a test that asserts it
 # must present the typed error rather than a stand-in.
 provider-imap = { workspace = true }
-# The live Nextcloud suite reads the login page's initial state, which the server base64-encodes.
-base64 = { workspace = true }
 tempfile = { workspace = true }
 
 # UniFFI's generated scaffolding uses `unsafe` extern "C" fns, so this crate overrides

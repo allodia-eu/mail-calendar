@@ -4,7 +4,8 @@
 //! locale (one module per catalog locale) for the same reason the seeds are.
 //!
 //! Everything here is fictional demo content. Bodies are plain HTML (sanitised like any real
-//! message before display); the "usage report" is a small `multipart/mixed` carrying a CSV
+//! message before display); the welcome mail is a `multipart/related` carrying its pictures
+//! inline (`welcome`), the "usage report" is a small `multipart/mixed` carrying a CSV
 //! attachment, and the newsletter references a remote image so the reading view demonstrates
 //! its remote-image block. A message with no entry here falls back to a preview-only body.
 
@@ -17,6 +18,7 @@ mod fr;
 mod it;
 mod nl;
 mod pt;
+mod welcome;
 
 /// The tailored raw MIME source for `key` (a message's provider key) in `locale`, or `None`
 /// to let the provider synthesize a plain body from the message's preview.

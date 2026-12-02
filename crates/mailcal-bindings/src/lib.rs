@@ -487,12 +487,12 @@ mod tests_showcase;
 #[cfg(test)]
 mod tests_showcase_accounts;
 #[cfg(test)]
-mod tests_showcase_faces;
-#[cfg(test)]
 mod tests_showcase_first_run;
 #[cfg(test)]
 mod tests_showcase_invitation;
 #[cfg(test)]
 mod tests_showcase_meeting;
+#[cfg(test)]
+mod tests_showcase_pictures;
 #[cfg(test)]
 mod tests_showcase_sender_name;

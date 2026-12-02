@@ -2,11 +2,11 @@
 //! keyed identically so every locale renders the same messages: the same attachment on the
 //! usage report, the same remote image on the newsletter.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -37,18 +37,28 @@ const REPORT_CSV: &str = "métrica,valor\r\n\
                           Mensajes enviados,318\r\n\
                           Almacenamiento usado (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Te damos la bienvenida a Allodia Mail &amp; Calendar</h1>
-<p>Hola, Eva:</p>
-<p>Ya está todo listo. Allodia Mail &amp; Calendar es un cliente <strong>soberano</strong> para el correo y el calendario que ya tienes: tus mensajes se quedan en tu propio proveedor, nunca con nosotros, y no hay ninguna nube estadounidense de por medio.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Algunas cosas que puedes probar:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Conecta otra cuenta: todo se reúne en una única bandeja de entrada.</li>
-<li>Elige <em>en cada cuenta</em>, desde los ajustes, hasta dónde quieres sincronizar.</li>
-<li>Las imágenes remotas se bloquean por omisión, así los remitentes no ven cuándo lees.</li>
-</ul>
-<p>Bienvenida a bordo,<br>El equipo de Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Primeros pasos",
+    title: "Te damos la bienvenida a Allodia Mail &amp; Calendar",
+    greeting: "Hola, Eva:",
+    intro: "Ya est&aacute; todo listo. Allodia Mail &amp; Calendar funciona con el correo y el calendario que ya tienes: tus mensajes se quedan en tu propio proveedor y nunca pasan por nosotros.",
+    features: [
+        (
+            "Una bandeja para todo",
+            "A&ntilde;ade otra cuenta y su correo se suma a la misma bandeja de entrada unificada.",
+        ),
+        (
+            "Sincroniza a tu manera",
+            "Elige en los ajustes hasta d&oacute;nde sincroniza cada cuenta.",
+        ),
+        (
+            "Leer sigue siendo privado",
+            "Las im&aacute;genes remotas se bloquean por omisi&oacute;n, as&iacute; los remitentes no ven cu&aacute;ndo lees.",
+        ),
+    ],
+    sign_off: "Bienvenida a bordo,<br>El equipo de Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Hola, Eva:</p>

@@ -1,11 +1,11 @@
 //! The English message bodies of the showcase (screenshot) dataset — see [`super`]. Its Dutch
 //! twin is `super::nl`, keyed identically so both locales render the same messages.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -36,18 +36,28 @@ const REPORT_CSV: &str = "metric,value\r\n\
                           Messages sent,318\r\n\
                           Storage used (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Welcome to Allodia Mail &amp; Calendar</h1>
-<p>Hi Eva,</p>
-<p>You're all set. Allodia Mail &amp; Calendar is a <strong>sovereign</strong> client over the mail and calendar you already own &mdash; your messages stay with your own provider, never with us, and there's no US-cloud in the middle.</p>
-<p style="margin:18px 0 6px;font-weight:600;">A few things worth trying:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Connect another account &mdash; everything lands in one unified inbox.</li>
-<li>Choose how far back to sync, <em>per account</em>, under Settings.</li>
-<li>Remote images are blocked by default, so senders can't track when you read.</li>
-</ul>
-<p>Welcome aboard,<br>The Allodia team</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Getting started",
+    title: "Welcome to Allodia Mail &amp; Calendar",
+    greeting: "Hi Eva,",
+    intro: "You&rsquo;re all set. Allodia Mail &amp; Calendar works on the mail and calendar you already have: your messages stay with your own provider and never pass through us.",
+    features: [
+        (
+            "One inbox for everything",
+            "Add another account and its mail joins the same unified inbox.",
+        ),
+        (
+            "Sync on your terms",
+            "Choose how far back each account syncs, under Settings.",
+        ),
+        (
+            "Reading stays private",
+            "Remote images are blocked by default, so senders can&rsquo;t see when you read.",
+        ),
+    ],
+    sign_off: "Welcome aboard,<br>The Allodia team",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Hi Eva,</p>

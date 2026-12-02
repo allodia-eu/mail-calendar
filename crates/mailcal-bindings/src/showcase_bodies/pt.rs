@@ -3,11 +3,11 @@
 //! attachment on the usage report, the same remote image on the newsletter. European
 //! Portuguese (pt-PT), like the catalog.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -38,18 +38,28 @@ const REPORT_CSV: &str = "métrica,valor\r\n\
                           Mensagens enviadas,318\r\n\
                           Armazenamento usado (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Bem-vinda ao Allodia Mail &amp; Calendar</h1>
-<p>Olá Eva,</p>
-<p>Está tudo pronto. O Allodia Mail &amp; Calendar é um cliente <strong>soberano</strong> para o correio e o calendário que já tem &mdash; as suas mensagens ficam no seu próprio fornecedor, nunca connosco, e não há nenhuma nuvem norte-americana pelo meio.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Algumas coisas para experimentar:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Ligue outra conta &mdash; tudo se junta numa única caixa de entrada.</li>
-<li>Escolha <em>em cada conta</em>, nas definições, até onde quer sincronizar.</li>
-<li>As imagens remotas são bloqueadas por predefinição, para que os remetentes não vejam quando lê.</li>
-</ul>
-<p>Bem-vinda a bordo,<br>A equipa da Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Primeiros passos",
+    title: "Bem-vinda ao Allodia Mail &amp; Calendar",
+    greeting: "Ol&aacute; Eva,",
+    intro: "Est&aacute; tudo pronto. O Allodia Mail &amp; Calendar funciona com o correio e o calend&aacute;rio que j&aacute; tem: as suas mensagens ficam no seu pr&oacute;prio fornecedor e nunca passam por n&oacute;s.",
+    features: [
+        (
+            "Uma caixa para tudo",
+            "Adicione outra conta e o correio dela junta-se &agrave; mesma caixa de entrada unificada.",
+        ),
+        (
+            "Sincronize &agrave; sua maneira",
+            "Escolha nas defini&ccedil;&otilde;es at&eacute; onde cada conta sincroniza.",
+        ),
+        (
+            "A leitura continua privada",
+            "As imagens remotas s&atilde;o bloqueadas por predefini&ccedil;&atilde;o, para que os remetentes n&atilde;o vejam quando l&ecirc;.",
+        ),
+    ],
+    sign_off: "Bem-vinda a bordo,<br>A equipa da Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Olá Eva,</p>
