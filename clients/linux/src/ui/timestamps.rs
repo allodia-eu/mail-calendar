@@ -154,11 +154,11 @@ fn civil_day(raw: &str) -> Option<Date> {
     Date::from_calendar_date(year, month, day).ok()
 }
 
-fn minutes_of(value: &jiff::Zoned) -> u32 {
+fn minutes_of(value: &jiff::ZonedDateTime) -> u32 {
     u32::try_from(value.hour()).unwrap_or(0) * 60 + u32::try_from(value.minute()).unwrap_or(0)
 }
 
-fn date_of(value: &jiff::Zoned) -> Option<Date> {
+fn date_of(value: &jiff::ZonedDateTime) -> Option<Date> {
     Date::from_calendar_date(
         i32::from(value.year()),
         Month::try_from(u8::try_from(value.month()).ok()?).ok()?,
