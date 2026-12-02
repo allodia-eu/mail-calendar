@@ -27,6 +27,7 @@ fn staged() -> (Arc<MailcalApp>, String, Vec<String>) {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let account = app.app.account_ids()[0].as_str().to_owned();
     super::super::offer_ai(&app);
@@ -99,6 +100,7 @@ fn gmail_names_the_keyword_only_once_offered_and_then_for_good() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let naming = app.registry.gmail_keyword_naming();
     super::super::offer_ai_in_production(&app);

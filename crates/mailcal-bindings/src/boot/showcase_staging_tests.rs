@@ -25,7 +25,7 @@ fn in_memory_boots() -> [(&'static str, Arc<MailcalApp>); 3] {
         )
     };
     let (observer, logger, level, zone) = boot();
-    let showcase = MailcalApp::new_showcase(observer, logger, level, zone, ShowcaseLocale::En);
+    let showcase = MailcalApp::new_showcase(observer, logger, level, zone, ShowcaseLocale::En, crate::DeviceClass::Unknown);
     let (observer, logger, level, zone) = boot();
     let first_run =
         MailcalApp::new_showcase_first_run(observer, logger, level, zone, ShowcaseLocale::En);

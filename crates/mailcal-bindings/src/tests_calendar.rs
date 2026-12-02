@@ -34,6 +34,7 @@ fn a_client_pulls_a_drawable_week_straight_through_the_ffi() {
         LogLevel::Info,
         ZONE.to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     // A page always hands back a full set of day columns, so a client can draw the grid's
@@ -120,6 +121,7 @@ fn the_zoom_picks_the_columns() {
         LogLevel::Info,
         ZONE.to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let columns = |n| app.calendar_range(today(), n).days.len();
     assert_eq!(columns(1), 1);
@@ -145,6 +147,7 @@ fn a_junk_anchor_still_returns_a_drawable_page() {
         LogLevel::Info,
         ZONE.to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let page = app.calendar_range("not-a-date".to_owned(), 7);
     assert_eq!(page.days.len(), 7);
@@ -163,6 +166,7 @@ fn a_client_pulls_one_events_detail_through_the_ffi() {
         LogLevel::Info,
         ZONE.to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     app.dispatch(Intent::RefreshCalendar);
     while let Ok(surface) = rx.recv_timeout(Duration::from_secs(5)) {

@@ -115,7 +115,7 @@ and calendar in that language, for this launch only (the developer's stored Sett
 untouched). `MAILCAL_SHOWCASE=1` seeds whichever language the app already renders in. Every seed
 carries the same messages, so each screenshot has its twin in all the others.
 
-It backs `MailcalApp.NewShowcase(…, ShowcaseLocale)` (bindings `new_showcase` →
+It backs `MailcalApp.NewShowcase(…, ShowcaseLocale, DeviceClass)` (bindings `new_showcase` →
 `boot::build_showcase`), kept separate from the four-row `new_demo` fixture the headless gate
 asserts on. `ShowcaseMode.IsOn` is `#if DEBUG`-gated, as on Apple (`#if DEBUG`) and Android
 (`FLAG_DEBUGGABLE`), so a shipped build ignores the flag outright rather than trusting nobody sets

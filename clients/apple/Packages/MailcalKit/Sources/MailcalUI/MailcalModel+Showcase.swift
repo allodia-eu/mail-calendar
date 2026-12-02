@@ -41,7 +41,8 @@ extension MailboxModel {
                 logger: CoreLogger(),
                 logLevel: DiagnosticsPrefs.coreLogLevel,
                 deviceTimezone: deviceTimeZone(),
-                locale: locale
+                locale: locale,
+                deviceClass: DeviceFacts.current().deviceClass
             )
         }
         self.app = app

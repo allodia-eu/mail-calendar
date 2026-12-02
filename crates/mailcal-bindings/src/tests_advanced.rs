@@ -20,6 +20,7 @@ fn showcase() -> (Arc<MailcalApp>, mpsc::Receiver<Surface>) {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     (app, rx)
 }

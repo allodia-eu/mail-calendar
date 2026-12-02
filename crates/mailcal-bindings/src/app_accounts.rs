@@ -48,6 +48,10 @@ impl MailcalApp {
     /// enriching that would break them, so the screenshot dataset lives on its own. `logger`,
     /// `log_level`, and `device_timezone` are as in [`MailcalApp::new_accounts`], nothing is
     /// persisted.
+    ///
+    /// `device_class` is the class the host reports in [`crate::DeviceInfo`]; it picks the shape
+    /// the calendar opens in, as on a real boot, so a phone's screenshot shows the phone's
+    /// calendar.
     #[uniffi::constructor]
     pub fn new_showcase(
         observer: Box<dyn Observer>,
@@ -55,8 +59,16 @@ impl MailcalApp {
         log_level: LogLevel,
         device_timezone: String,
         locale: ShowcaseLocale,
+        device_class: crate::DeviceClass,
     ) -> Arc<Self> {
-        boot::build_showcase(observer, logger, log_level, device_timezone, locale)
+        boot::build_showcase(
+            observer,
+            logger,
+            log_level,
+            device_timezone,
+            locale,
+            device_class.into(),
+        )
     }
 
     /// Builds an in-memory **showcase** app with **no account**, for photographing the screen a

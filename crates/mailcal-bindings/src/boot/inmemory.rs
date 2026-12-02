@@ -127,6 +127,7 @@ pub(crate) fn build_showcase(
     log_level: LogLevel,
     device_timezone: String,
     locale: ShowcaseLocale,
+    device_class: mailcal_app::DeviceClass,
 ) -> Arc<MailcalApp> {
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     let offer_ai = super::showcase_staging::ai_requested();
@@ -138,6 +139,7 @@ pub(crate) fn build_showcase(
         log_level,
         device_timezone,
         locale,
+        device_class,
         offer_ai,
     )
 }
@@ -150,6 +152,7 @@ pub(crate) fn build_showcase_with(
     log_level: LogLevel,
     device_timezone: String,
     locale: ShowcaseLocale,
+    device_class: mailcal_app::DeviceClass,
     offer_ai: bool,
 ) -> Arc<MailcalApp> {
     logging::install_logger(logger, log_level);
@@ -228,6 +231,8 @@ pub(crate) fn build_showcase_with(
         // Screenshot mode: no device, no sink, no preferences file; it cannot phone home.
         Telemetry::off(),
     );
+    // The calendar opens in the device's shape, as `boot::build_accounts` decides it.
+    app.adopt_device_defaults(device_class);
     let runtime = runtime();
     let app = Arc::new(app);
     // Prime the seeded inbox synchronously (like the real path's prime_snapshot) so the host

@@ -27,6 +27,7 @@ fn every_showcase_inbox_offers_delete_to_trash() {
             LogLevel::Info,
             "Europe/Amsterdam".to_owned(),
             locale,
+            crate::DeviceClass::Unknown,
         );
         let rows: Vec<SelectedRow> = app
             .mailbox_list()
