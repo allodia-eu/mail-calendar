@@ -99,6 +99,7 @@ fn save_then_load_round_trips_the_preferences() {
             BTreeSet::from(["Archive".to_owned()]),
         )]),
         collapsed_calendar_groups: BTreeSet::from(["me@imap.example.com".to_owned()]),
+        collapsed_contact_groups: BTreeSet::from(["me@carddav.example.com".to_owned()]),
         deeper_folders: BTreeMap::from([(
             "acct-1".to_owned(),
             BTreeMap::from([("archive".to_owned(), SyncDepth::Months(9))]),

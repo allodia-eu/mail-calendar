@@ -18,6 +18,7 @@ mod ai;
 // The reading/composing choices: message grouping, quote style, swipe actions.
 mod behavior;
 mod calendar_pane;
+mod contacts_pane;
 mod display;
 // Which accounts have their sidebar folder tree shut, and its accessors.
 mod deeper_folders;
@@ -304,6 +305,11 @@ pub struct Preferences {
     /// [`Preferences::calendar_group_expanded`].
     #[serde(default)]
     pub collapsed_calendar_groups: BTreeSet<String>,
+    /// The accounts whose group of address books is **shut** in the contacts pane, by account
+    /// id; stored inverted for the reason `collapsed_accounts` is. Read it through
+    /// [`Preferences::contact_group_expanded`].
+    #[serde(default)]
+    pub collapsed_contact_groups: BTreeSet<String>,
     /// The folders held further back than their account's sync depth, by account id then
     /// folder key. Read and written through [`Preferences::folder_depth`] and
     /// [`Preferences::set_folder_depth`].
@@ -358,6 +364,7 @@ impl Default for Preferences {
             unified_collapsed: false,
             collapsed_folders: BTreeMap::new(),
             collapsed_calendar_groups: BTreeSet::new(),
+            collapsed_contact_groups: BTreeSet::new(),
             deeper_folders: BTreeMap::new(),
             ai: Box::default(),
         }

@@ -7,13 +7,18 @@
 //! **The people index is global, not per-account.** Contacts are deduplicated *across*
 //! accounts (the engine joins source cards on shared canonical email), so there is no
 //! per-account contacts snapshot to assemble and merge the way the mailbox list does. Every
-//! account's cards feed one index, and one `people_page` read returns the finished article.
-//! That is why the rebuild below is a single query after the loop rather than a fold over it.
+//! account's cards feed one index, and one `people` read returns the finished article with the
+//! address books each person is filed in. That is why the rebuild below is a query after the
+//! loop rather than a fold over it.
+//!
+//! **The list is whole.** Every personal contact is in the snapshot, however many there are: the
+//! host draws an A–Z list the person scrolls through, and a list that stops part way down the
+//! alphabet reads as contacts that are gone.
 
-use std::{sync::atomic::Ordering, time::Instant};
+use std::{collections::BTreeSet, sync::atomic::Ordering, time::Instant};
 
-use engine_api::{AccountId, ContactSourceClass, PeopleQuery, Provider};
-use mailcal_viewmodel::{ContactDetail, ContactsSnapshot, contacts};
+use engine_api::{AccountId, ContactSourceClass, PeopleFilter, PeopleList, Provider};
+use mailcal_viewmodel::{AddressBookRef, ContactDetail, ContactsSnapshot, contacts};
 
 use crate::{
     App, Surface,
@@ -21,14 +26,59 @@ use crate::{
     use_problems::refresh::RefreshedUse,
 };
 
-/// How many people one snapshot holds.
-///
-/// The engine caps a page at 200 and the host renders an A–Z list it scrolls, so this is the
-/// ceiling on what a single pull can show rather than a paging window: the list has no
-/// "show more" yet. Sized to cover an ordinary personal address book whole; a directory
-/// larger than this is why [`ContactsSnapshot`] is rebuilt behind a search query rather than
-/// paged (searching narrows in the engine, so a match beyond the cap is still findable).
-const CONTACTS_LIMIT: usize = 200;
+#[path = "contacts_pane.rs"]
+mod pane;
+pub(crate) use pane::ContactsView;
+
+/// The people the list shows: **personal cards only.** A corporate tenant contributes thousands
+/// of directory people; listed, the first Microsoft or Google work account would bury the user's
+/// own contacts in their colleagues. Directory and mail-history entries still do their jobs
+/// elsewhere: they feed recipient autosuggest and the face beside a sender.
+fn personal(query: &str) -> PeopleFilter {
+    PeopleFilter {
+        query: query.to_owned(),
+        source_class: Some(ContactSourceClass::Personal),
+        ..PeopleFilter::default()
+    }
+}
+
+/// The address books holding anybody the list would show.
+fn holding(list: &PeopleList) -> BTreeSet<AddressBookRef> {
+    let listed: BTreeSet<_> = list
+        .people
+        .iter()
+        .filter(|person| contacts::is_listed(person))
+        .map(|person| person.id)
+        .collect();
+    list.address_books
+        .iter()
+        .filter(|book| book.people.iter().any(|id| listed.contains(id)))
+        .map(|book| AddressBookRef {
+            account: book.account.as_str().to_owned(),
+            address_book: book.address_book.as_str().to_owned(),
+        })
+        .collect()
+}
+
+/// `list`'s people, narrowed to those filed in `book` when one is chosen.
+fn narrowed(list: PeopleList, book: Option<&AddressBookRef>) -> Vec<engine_api::Person> {
+    let Some(book) = book else {
+        return list.people;
+    };
+    let held: BTreeSet<_> = list
+        .address_books
+        .iter()
+        .filter(|entry| {
+            entry.account.as_str() == book.account
+                && entry.address_book.as_str() == book.address_book
+        })
+        .flat_map(|entry| entry.people.iter().copied())
+        .collect();
+    list.people
+        .into_iter()
+        .filter(|person| held.contains(&person.id))
+        .collect()
+}
 
 impl<P: Provider> App<P> {
     /// Syncs every account's address books, then rebuilds the contacts snapshot and clears the
@@ -220,45 +270,37 @@ impl<P: Provider> App<P> {
     /// Rebuilds the contacts snapshot from the engine's unified people and signals the host.
     ///
     /// Network-free: it reads the already-derived people index, so a search keystroke costs a
-    /// store read rather than a sync.
+    /// store read rather than a sync. Two reads while a search is active: the pane's books are
+    /// decided by who they hold at all, not by who matches the search, so a book does not leave
+    /// the pane while the person types.
     pub(super) async fn rebuild_contacts(&self) {
         // Read the query generation *before* the store read, and re-check it after; see
         // [`Self::search_contacts`] for what the check is defending against.
         let generation = self.contacts_generation.load(Ordering::SeqCst);
-        let text = self.contacts_query();
+        let text = self.contacts_view().query().to_owned();
         // The query's LENGTH, never the query. A contacts search term is a name or an address
         // the user typed; content, and forbidden. The length still separates the two cases
         // that matter when a list looks wrong: an unfiltered read, and a read filtered by
         // something still in the search field.
         let query_chars = text.chars().count();
-        let query = PeopleQuery {
-            query: text,
-            limit: CONTACTS_LIMIT,
-            // **Personal cards only.** A corporate tenant contributes thousands of directory
-            // people, and this list is capped at a couple of hundred rows; unfiltered, the
-            // first Microsoft or Google work account would push the user's own contacts out
-            // of their own A-Z list. Directory and mail-history entries still do their jobs
-            // elsewhere: they feed recipient autosuggest and the face beside a sender.
-            source_class: Some(ContactSourceClass::Personal),
-            ..PeopleQuery::default()
-        };
         let started = Instant::now();
-        let snapshot = match self.engine.people_page(&query).await {
-            Ok(page) => contacts::build(&page.people),
-            Err(error) => {
-                // Keep the snapshot we already have. Replacing it with an empty one makes the
-                // host draw its "no contacts yet; they appear once they have synced" empty
-                // state, which reads as *your contacts are gone*: the exact misreading the
-                // two distinct empty states on that screen exist to avoid. A transient store
-                // error is not news the user needs; a blanked list is.
-                log::warn!(
-                    "rebuild_contacts: people page read failed in {}ms, keeping the last \
-                     snapshot: {error}",
-                    started.elapsed().as_millis(),
-                );
-                return;
+        let everyone = match self.engine.people(&personal("")).await {
+            Ok(list) => list,
+            Err(error) => return keep_contacts(started, &error),
+        };
+        let total = everyone.people.len();
+        let groups = self.address_book_groups(&holding(&everyone)).await;
+        let matched = if text.trim().is_empty() {
+            everyone
+        } else {
+            match self.engine.people(&personal(&text)).await {
+                Ok(list) => list,
+                Err(error) => return keep_contacts(started, &error),
             }
         };
+        let selected = self.contacts_view().selected().cloned();
+        let mut snapshot = contacts::build(&narrowed(matched, selected.as_ref()));
+        snapshot.address_books = groups;
         if self.contacts_generation.load(Ordering::SeqCst) != generation {
             log::debug!(
                 "rebuild_contacts: superseded by a newer query after {}ms, result dropped",
@@ -267,13 +309,19 @@ impl<P: Provider> App<P> {
             return;
         }
         log::info!(
-            "rebuild_contacts: {} row(s), query_chars={query_chars} in {}ms",
+            "rebuild_contacts: {} row(s) of {total}, {} book(s), one book chosen: {}, \
+             query_chars={query_chars} in {}ms",
             snapshot.rows.len(),
+            snapshot
+                .address_books
+                .iter()
+                .map(|group| group.books.len())
+                .sum::<usize>(),
+            selected.is_some(),
             started.elapsed().as_millis(),
         );
         // Photos already resolved for the mail list serve here too: the same person, the same
         // face. Anything new goes to the same background pass, which republishes both surfaces.
-        let mut snapshot = snapshot;
         let wanted = self.attach_contact_photos(&mut snapshot);
         *self.contacts.lock().expect("contacts mutex poisoned") = snapshot;
         self.observer.surface_changed(Surface::Contacts);
@@ -292,7 +340,7 @@ impl<P: Provider> App<P> {
     ///
     /// The filtering runs in the **engine** (name, email, phone, organisation and title), so
     /// every client inherits the same matching rather than each filtering the visible rows
-    /// its own way, and a match outside the snapshot's cap is still reachable.
+    /// its own way.
     ///
     /// Each keystroke bumps a generation counter, and [`Self::rebuild_contacts`] drops a
     /// result whose generation is stale. Intents are **spawned**, so two fast keystrokes run
@@ -300,20 +348,9 @@ impl<P: Provider> App<P> {
     /// overwrite the narrower results and leave the list disagreeing with the search field
     /// until the next keystroke.
     pub(super) async fn search_contacts(&self, query: String) {
-        *self
-            .contacts_query
-            .lock()
-            .expect("contacts query mutex poisoned") = query;
+        self.contacts_view().set_query(query);
         self.contacts_generation.fetch_add(1, Ordering::SeqCst);
         self.rebuild_contacts().await;
-    }
-
-    /// The active contacts search query.
-    fn contacts_query(&self) -> String {
-        self.contacts_query
-            .lock()
-            .expect("contacts query mutex poisoned")
-            .clone()
     }
 
     /// The detail of one person, by the id a [`ContactRow`] carries.
@@ -386,6 +423,17 @@ impl<P: Provider> App<P> {
             }
         }
     }
+}
+
+/// Keeps the snapshot already held after a failed read. Replacing it with an empty one makes the
+/// host draw its "no contacts yet; they appear once they have synced" empty state, which reads as
+/// *your contacts are gone*: the exact misreading the two distinct empty states on that screen
+/// exist to avoid. A transient store error is not news the user needs; a blanked list is.
+fn keep_contacts(started: Instant, error: &engine_api::ApiError) {
+    log::warn!(
+        "rebuild_contacts: people read failed in {}ms, keeping the last snapshot: {error}",
+        started.elapsed().as_millis(),
+    );
 }
 
 /// The `, cursor recovered` suffix a report earns when an invalid or expired cursor forced a

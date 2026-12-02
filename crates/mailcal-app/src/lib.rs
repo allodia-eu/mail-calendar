@@ -224,9 +224,9 @@ pub struct App<P> {
     /// **every** account, not one per account: the engine deduplicates people across accounts,
     /// so there is nothing per-account to merge here (see [`crate::contacts`]).
     contacts: Mutex<ContactsSnapshot>,
-    /// The active contacts search text. Session state: re-opening Contacts does not inherit how
-    /// the list was last narrowed, the rule mail search follows (`docs/search.md`).
-    contacts_query: Mutex<String>,
+    /// The contacts list's search text and chosen address book, and the pane's shut groups
+    /// (`crate::contacts::ContactsView`).
+    contacts_view: Mutex<contacts::ContactsView>,
     /// Bumped on every contacts search. A rebuild reads it before its store read and re-checks
     /// it after, discarding a result a newer query has already superseded; intents are
     /// spawned, so two keystrokes race and the loser must not win by finishing last.

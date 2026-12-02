@@ -20,12 +20,17 @@ use std::collections::BTreeSet;
 
 use engine_api::{ContactKind, Person, PersonSource, PersonSourceId};
 
+use crate::contacts_pane::AddressBookGroup;
+
 /// An immutable contacts snapshot for a host to render, ordered for an A–Z list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ContactsSnapshot {
     /// The people, ordered by display name (case-insensitively), then by id so the order
     /// is total and stable across rebuilds.
     pub rows: Vec<ContactRow>,
+    /// The address books under their accounts, for a desktop's pane beside the list
+    /// (`docs/contacts-pane.md`).
+    pub address_books: Vec<AddressBookGroup>,
 }
 
 /// One contacts-list row: a unified person reduced to what a list cell shows.
@@ -120,7 +125,7 @@ pub struct ContactValue {
 pub fn build(people: &[Person]) -> ContactsSnapshot {
     let mut rows: Vec<ContactRow> = people
         .iter()
-        .filter(|person| !is_group(person))
+        .filter(|person| is_listed(person))
         .map(row)
         .collect();
     // Case- and diacritic-insensitive by name, then by id: the id tiebreak is what makes the
@@ -130,7 +135,16 @@ pub fn build(people: &[Person]) -> ContactsSnapshot {
             .cmp(&sort_key(&right.display_name))
             .then_with(|| left.id.cmp(&right.id))
     });
-    ContactsSnapshot { rows }
+    ContactsSnapshot {
+        rows,
+        address_books: Vec::new(),
+    }
+}
+
+/// Whether this person is a row of the list: anyone but a person made of group cards alone.
+#[must_use]
+pub fn is_listed(person: &Person) -> bool {
+    !is_group(person)
 }
 
 /// Whether every source card behind this person is a group.
@@ -265,7 +279,7 @@ fn section(display_name: &str) -> String {
 /// numerically greater than `z`: so "Émile" sorts after *every* ASCII name rather than
 /// between "Emil" and "Emma". Non-letters pass through unchanged, so digits and symbols keep
 /// their natural order.
-fn sort_key(display_name: &str) -> String {
+pub(crate) fn sort_key(display_name: &str) -> String {
     display_name
         .chars()
         .map(|character| base_letter(character).unwrap_or(character))

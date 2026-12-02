@@ -15,12 +15,18 @@ pub enum ContactsIntent {
     RefreshContacts,
     /// Narrow the contacts list to people matching `query`, or show all for an empty one.
     ///
-    /// The matching happens in the engine (name, email, phone, organisation, title), so a
-    /// person outside the snapshot's row cap is still findable, which is why this is an
-    /// intent that rebuilds rather than a filter the host applies to the rows it holds.
+    /// The matching happens in the engine (name, email, phone, organisation, title), so every
+    /// client narrows identically, which is why this is an intent that rebuilds rather than a
+    /// filter the host applies to the rows it holds.
     SearchContacts {
         /// The search text; empty clears the filter.
         query: String,
+    },
+    /// Narrow the contacts list to the people filed in one address book, or show every contact
+    /// for `None` (`docs/contacts-pane.md`). A search narrows within it.
+    SelectAddressBook {
+        /// The book, as the pane's row named it.
+        book: Option<mailcal_viewmodel::AddressBookRef>,
     },
     /// Save a new contact into one address book, then refresh the list.
     ///

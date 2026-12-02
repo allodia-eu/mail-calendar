@@ -291,8 +291,8 @@ pub use records_calendar_pane::*;
 pub use records_conference::{ConferenceDialIn, ConferenceState, EventConference};
 pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, TlsVersion};
 pub use records_contacts::{
-    ContactCardRef, ContactDetail, ContactEdit, ContactRow, ContactTarget, ContactValue,
-    ContactWriteStatus, ContactsSnapshot, RecipientMatch,
+    AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
+    ContactRow, ContactTarget, ContactValue, ContactWriteStatus, ContactsSnapshot, RecipientMatch,
 };
 pub use records_event_detail::{EventAttendee, EventDetail};
 pub(crate) use records_folders::FolderNotice;
