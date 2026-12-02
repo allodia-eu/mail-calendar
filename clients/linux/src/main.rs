@@ -124,6 +124,17 @@ fn main() {
             gtk::glib::idle_add_local_once(|| std::process::exit(0));
         }
     });
+    // A launch that fails to register (a sandbox refused its call to the running app, or the bus
+    // refused the name) never gets that notification: `g_application_run` returns at once, with no
+    // main loop and no window, into the same last iteration. This idle, queued before `run`, is
+    // what that iteration finds. In a process that did register it runs once the main loop
+    // starts, and does nothing. GLib has already said why on stderr ("Failed to register").
+    let registering = application.clone();
+    gtk::glib::idle_add_local_once(move || {
+        if !registering.is_registered() {
+            std::process::exit(1);
+        }
+    });
     // What a click on a new-mail notification is delivered through, whether or not this process
     // was running when it came.
     ui::install_notification_actions(&application, |input| APP_BROKER.send(input));

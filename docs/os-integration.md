@@ -107,15 +107,19 @@ whose only visible effect is a composer behind other windows reads as a click th
 The launch that delivered it **exits**: a process left behind for every link clicked is a leak a
 person never sees until the machine slows.
 
-- **Linux:** the second launch forwards its command line over D-Bus (`HANDLES_COMMAND_LINE`); the
-  running app presents its window while it answers that command line, which spends the activation
-  token the launching app passed along, and the forwarding process exits once registration has
-  said it is the remote one. ⚠️ It never activates the application on the way: GLib hands a local
-  activation this process's own platform data, which carries no token, and GNOME then only
-  announces the window ("is ready"). A click on a new-mail notification is answered the same way
-  ([`outside_request.rs`](../clients/linux/src/outside_request.rs)). It exits 0 whatever the running app answered: relm4's `run` discards the status
-  `g_application_run` returns. `scripts/dev/test-linux-ui.sh` fails a forwarding launch that does
-  not exit by itself, or exits non-zero.
+- **Linux:** the second launch forwards its command line over D-Bus (`HANDLES_COMMAND_LINE`).
+  The running app presents its window while it answers that command line, which spends the
+  activation token the launching app passed along. ⚠️ It never activates the application on the
+  way: GLib hands a local activation this process's own platform data, which carries no token, and
+  GNOME then only announces the window ("is ready"). A click on a new-mail notification is answered
+  the same way ([`outside_request.rs`](../clients/linux/src/outside_request.rs)).
+  The forwarding process exits once registration has said it is the remote one, with 0 whatever
+  the running app answered: relm4's `run` discards the status `g_application_run` returns. A
+  launch whose registration fails exits 1: the bus refused it (a snap's launch cannot call a
+  running app outside the snap), so it has nowhere to deliver the link.
+  `scripts/dev/test-linux-ui.sh` fails a forwarding launch that does not exit by itself, or exits
+  non-zero, and [`failed_registration.rs`](../clients/linux/tests/failed_registration.rs) one the
+  bus refused that does not exit.
 - **Windows:** the redirected activation takes foreground rights itself (`MainWindow.MailLink.cs`),
   because a bare `Activate()` from the redirected-to instance is ignored.
 - **macOS and iOS:** the system activates the app that opens the URL.
