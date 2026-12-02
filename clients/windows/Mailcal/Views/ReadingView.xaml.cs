@@ -153,7 +153,7 @@ public sealed partial class ReadingView : UserControl
             model.PropertyChanged -= OnModelChanged;
         }
         _handoverTimer?.Stop();
-        Body.Close();
+        CloseBody();
         ClosePrintPages();
     }
 

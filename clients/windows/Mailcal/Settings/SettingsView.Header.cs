@@ -171,20 +171,21 @@ public sealed partial class SettingsView
     /// <summary>Escape, Alt+Left and the mouse's back button, on <paramref name="surface"/>: the
     /// window's whole content, because a page redrawn under the keyboard leaves it with no focus
     /// inside the view. A key a control handled itself (an open ComboBox, flyout or menu closing on
-    /// Escape) never arrives here.</summary>
-    internal void WatchStepOut(UIElement surface)
+    /// Escape) never arrives here. Once per window: the window outlives its views, so each press
+    /// asks <paramref name="current"/> for the one it shows now.</summary>
+    internal static void WatchStepOut(UIElement surface, Func<SettingsView?> current)
     {
         surface.KeyDown += (_, args) =>
         {
             var alt = args.KeyStatus.IsMenuKeyDown;
-            if (((args.Key == VirtualKey.Escape && !alt) || (args.Key == VirtualKey.Left && alt)) && StepOut())
+            if (((args.Key == VirtualKey.Escape && !alt) || (args.Key == VirtualKey.Left && alt)) && current()?.StepOut() == true)
             {
                 args.Handled = true;
             }
         };
         surface.PointerPressed += (_, args) =>
         {
-            if (args.GetCurrentPoint(surface).Properties.IsXButton1Pressed && StepOut())
+            if (args.GetCurrentPoint(surface).Properties.IsXButton1Pressed && current()?.StepOut() == true)
             {
                 args.Handled = true;
             }

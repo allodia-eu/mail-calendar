@@ -209,14 +209,22 @@ internal sealed class EditorWebViewHost
         _closing.Cancel();
         // The model is the app's and outlives this view.
         Model = null;
-        try
+        // Once nothing of it is in flight (Services/WebViewRelease.cs).
+        if (_release is { } release)
         {
-            _view.Close();
+            release.Close(_init);
         }
-        catch (Exception ex)
+        else
         {
-            // A host torn down before its WebView2 ever initialised has nothing to close.
-            Log.Warn($"editor: teardown ({ex.GetType().Name})");
+            try
+            {
+                _view.Close();
+            }
+            catch (Exception ex)
+            {
+                // A host torn down before its WebView2 ever initialised has nothing to close.
+                Log.Warn($"editor: teardown ({ex.GetType().Name})");
+            }
         }
         ReleaseProbe.Watch(_view, "editor");
     }
@@ -267,8 +275,12 @@ internal sealed class EditorWebViewHost
 
     private Task EnsureAsync() => _init ??= InitAsync();
 
+    // From the view's creation on, so a close waits for the load in flight.
+    private WebViewRelease? _release;
+
     private async Task InitAsync()
     {
+        _release = new WebViewRelease(_view);
         await _view.EnsureCoreWebView2Async();
         var core = _view.CoreWebView2;
         var settings = core.Settings;
