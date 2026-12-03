@@ -122,6 +122,10 @@ impl From<AppContactWriteStatus> for ContactWriteStatus {
             AppContactWriteStatus::NotSaved => Self::NotSaved,
             AppContactWriteStatus::Unconfirmed => Self::Unconfirmed,
             AppContactWriteStatus::Invalid => Self::Invalid,
+            AppContactWriteStatus::Deleting => Self::Deleting,
+            AppContactWriteStatus::Deleted => Self::Deleted,
+            AppContactWriteStatus::NotDeleted => Self::NotDeleted,
+            AppContactWriteStatus::DeleteUnconfirmed => Self::DeleteUnconfirmed,
         }
     }
 }
@@ -251,6 +255,15 @@ impl TryFrom<Intent> for AppIntent {
                 account,
                 card,
                 edit: edit.into(),
+            }),
+            Intent::DeleteContact {
+                person,
+                account,
+                card,
+            } => Self::Contacts(AppContactsIntent::DeleteContact {
+                person,
+                account,
+                card,
             }),
             Intent::MarkRead { account, key, read } => Self::MarkRead {
                 message: message(account, key)?,

@@ -87,7 +87,9 @@ pub use config::{
 pub use config_dav::{CardDavAccount, grant_reaches};
 pub use config_edit::{EditedAccount, EndpointEdit, EndpointGap};
 pub use consent::{requested_scopes, withheld};
-pub use contacts::{connect_carddav_contact_providers, connect_carddav_learning};
+pub use contacts::{
+    connect_carddav_contact_providers, connect_carddav_learning, connect_carddav_shared,
+};
 pub use contacts_edit::{ContactEdit, build_contact_draft, build_contact_patch};
 pub use dav_starts::{DavLearned, DavStarts, DavStartsFile, Learned};
 pub use drafted_keyword::{

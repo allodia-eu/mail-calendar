@@ -149,6 +149,28 @@ put_contact() { # file  uid  collection  credentials  [photo]
     --data-binary @- "$3/$2.vcf"
 }
 
+# Creates an address book with a display name (RFC 5689 extended MKCOL). 201 = created; 405 = it
+# already exists (a re-seed). Anything else is a real failure.
+make_address_book_as() { # user:password  collection  display name
+  _status=$(curl -s -o /dev/null -w '%{http_code}' --user "$1" \
+    -X MKCOL -H 'Content-Type: application/xml; charset=utf-8' \
+    --data-binary "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:mkcol xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\"><D:set><D:prop><D:resourcetype><D:collection/><C:addressbook/></D:resourcetype><D:displayname>$3</D:displayname></D:prop></D:set></D:mkcol>" \
+    "$2/")
+  case "$_status" in
+    201 | 405) : ;;
+    *)
+      log "MKCOL $2/ failed: HTTP $_status"
+      exit 1
+      ;;
+  esac
+}
+
+# One JMAP contacts call as `user:password`, against that user's own session.
+jmap_contacts_as() { # user:password  method-call
+  curl -s --user "$1" -H 'Content-Type: application/json' -X POST "$HTTP/jmap/" \
+    -d "{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:contacts\"],\"methodCalls\":[$2]}"
+}
+
 log "waiting for IMAP to accept a login for $ALICE"
 i=0
 until imap_cmd INBOX "NOOP" >/dev/null 2>&1; do
@@ -442,6 +464,31 @@ put_contact "$CARD_DIR/bob.vcf" bob "$ALICE_CARDS" "$ALICE:$ALICE_PW" "$CARD_DIR
 
 log "putting the shared contact into bob's address book (proves cross-account dedup)"
 put_contact "$CARD_DIR/shared-bob.vcf" shared-iris "$BOB_CARDS" "$BOB:$BOB_PW" "$CARD_DIR/photos/shared-iris.jpg"
+
+# Address books in stores that are not alice's (docs/shared-mailboxes.md), the two shapes the
+# calendars above have: the support group's own book, every right (alice is a member, so she
+# writes its card), and a book dave shares with her read-only, by JMAP's `shareWith` as its owner.
+# Stalwart also lists both in alice's own address-book home, as it does the shared calendars.
+log "putting the support group's contact fixture (written as alice, a member)"
+put_contact "$CARD_DIR/shared/support-contact.vcf" support-contact-3101 \
+  "$HTTP/dav/card/support@test.local/default" "$ALICE:$ALICE_PW"
+log "creating dave's shared address book and sharing it with alice, read-only"
+DAVE_SHARED_BOOK="$HTTP/dav/card/dave@test.local/shared"
+make_address_book_as "$DAVE" "$DAVE_SHARED_BOOK" "Dave Shared Contacts"
+put_contact "$CARD_DIR/shared/dave-contact.vcf" dave-contact-3201 "$DAVE_SHARED_BOOK" "$DAVE"
+DAVE_BOOK_ID=$(jmap_contacts_as "$DAVE" \
+  "[\"AddressBook/get\",{\"accountId\":\"$DAVE_ID\",\"properties\":[\"name\",\"id\"]},\"c0\"]" \
+  | grep -oE '"name":"Dave Shared Contacts","id":"[^"]+"' | cut -d'"' -f8)
+[ -n "$DAVE_BOOK_ID" ] || {
+  log "could not resolve dave's shared address book id"
+  exit 1
+}
+_resp=$(jmap_contacts_as "$DAVE" \
+  "[\"AddressBook/set\",{\"accountId\":\"$DAVE_ID\",\"update\":{\"$DAVE_BOOK_ID\":{\"shareWith\":{\"$ALICE_ID\":{\"mayRead\":true}}}}},\"c0\"]")
+printf '%s' "$_resp" | grep -q '"updated"' || {
+  log "sharing dave's address book failed: $_resp"
+  exit 1
+}
 
 # ---------------------------------------------------------------------------
 # Meeting invitations over the real wire (docs/invitations.md).

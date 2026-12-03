@@ -177,15 +177,24 @@ pub struct AccountSharedStore {
     pub control: ControlState,
 }
 
-/// What a shared store holds that its account opens: what switching it on opens.
+/// What a shared store holds that its account opens: what switching it on opens. One variant per
+/// combination, so each is said as a phrase of its own in every language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SharedStoreHolds {
     /// Mail alone: a mailbox.
     Mail,
     /// Calendars alone, such as a colleague's.
     Calendar,
-    /// Both, such as a group's mailbox and its calendar.
+    /// Address books alone, such as a colleague's.
+    Contacts,
+    /// Mail and calendars, such as a group's mailbox and its calendar.
     MailAndCalendar,
+    /// Mail and address books.
+    MailAndContacts,
+    /// Calendars and address books, such as a colleague's.
+    CalendarAndContacts,
+    /// Every one, such as a group's whole store.
+    MailCalendarAndContacts,
 }
 
 /// The line under an account's shared stores.

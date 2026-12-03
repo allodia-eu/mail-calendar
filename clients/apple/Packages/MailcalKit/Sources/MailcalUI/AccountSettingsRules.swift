@@ -232,7 +232,11 @@ enum AccountSettingsLabels {
         switch holds {
         case .mail: L10n.settings_account_shared_holds_mail()
         case .calendar: L10n.settings_account_shared_holds_calendar()
-        case .mailAndCalendar: L10n.settings_account_shared_holds_both()
+        case .contacts: L10n.settings_account_shared_holds_contacts()
+        case .mailAndCalendar: L10n.settings_account_shared_holds_mail_calendar()
+        case .mailAndContacts: L10n.settings_account_shared_holds_mail_contacts()
+        case .calendarAndContacts: L10n.settings_account_shared_holds_calendar_contacts()
+        case .mailCalendarAndContacts: L10n.settings_account_shared_holds_all()
         }
     }
 

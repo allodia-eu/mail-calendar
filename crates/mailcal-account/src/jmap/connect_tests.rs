@@ -173,9 +173,10 @@ async fn the_contact_book_stays_bound_after_a_replaced_token() {
     let server = FakeJmap::start();
     let (endpoint, _) = ratcheting_token_endpoint("initial-refresh");
     let tokens = source_at(endpoint, None);
-    let providers = connect_jmap_contact_providers(&oauth_account(server.url()), Some(&tokens))
-        .await
-        .unwrap();
+    let providers =
+        connect_jmap_contact_providers(&oauth_account(server.url()), Some(&tokens), None)
+            .await
+            .unwrap();
     let [provider] = providers.as_slice() else {
         panic!("one contacts provider");
     };

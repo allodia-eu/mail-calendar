@@ -1,5 +1,5 @@
-//! Creating and editing a contact: the destinations a client may offer, the card an editor
-//! is seeded from, and the two writes themselves.
+//! Creating, editing and deleting a contact: the destinations a client may offer, the card an
+//! editor is seeded from, and the writes themselves (the delete in `contacts_delete.rs`).
 //!
 //! Split from [`crate::contacts`], which reads. The shape mirrors [`crate::calendar_ops`]'s
 //! writes: await the engine inline, drive a status the host renders, rebuild the surface. Two
@@ -17,6 +17,9 @@
 //! server after the user has typed everything in.
 //!
 //! [`ContactDetail::editable_cards`]: mailcal_viewmodel::ContactDetail::editable_cards
+
+#[path = "contacts_delete.rs"]
+mod delete;
 
 use std::time::Instant;
 
@@ -137,6 +140,23 @@ impl<P: Provider> App<P> {
             };
         }
         sources
+    }
+
+    /// The connected adapter that writes `base`: a card belongs to every book it is a member of,
+    /// and the adapter is the one bound writable to a book it is in. `None` when nothing
+    /// connected now can write it.
+    // The box is what implements `Provider`, which the engine's contact writes take sized.
+    #[allow(clippy::borrowed_box)]
+    fn card_adapter<'a>(
+        &self,
+        account: &'a crate::Account<P>,
+        base: &ContactCard,
+    ) -> Option<&'a Box<dyn ContactsProvider>> {
+        self.connected_contacts(account).iter().find(|provider| {
+            provider.contact_destination().is_some_and(|destination| {
+                destination.writable && base.address_books.contains(&destination.address_book)
+            })
+        })
     }
 
     /// The editable values of one stored card, for seeding an editor.
@@ -283,13 +303,7 @@ impl<P: Provider> App<P> {
             self.set_contact_write_status(ContactWriteStatus::NotSaved);
             return;
         };
-        // A card belongs to every book it is a member of; the adapter is the one bound to a
-        // book it is in.
-        let Some(provider) = self.connected_contacts(&handle).iter().find(|provider| {
-            provider.contact_destination().is_some_and(|destination| {
-                destination.writable && base.address_books.contains(&destination.address_book)
-            })
-        }) else {
+        let Some(provider) = self.card_adapter(&handle, &base) else {
             log::warn!("update_contact: the card's book has no writable adapter connected");
             self.set_contact_write_status(ContactWriteStatus::NotSaved);
             return;

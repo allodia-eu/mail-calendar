@@ -29,6 +29,11 @@ impl<P: Provider> App<P> {
                 card,
                 edit,
             } => self.update_contact(person, account, card, edit).await,
+            ContactsIntent::DeleteContact {
+                person,
+                account,
+                card,
+            } => self.delete_contact(person, account, card).await,
         }
     }
 

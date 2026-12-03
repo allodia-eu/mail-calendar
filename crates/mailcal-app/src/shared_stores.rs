@@ -2,17 +2,18 @@
 //! (`docs/shared-mailboxes.md`). Nothing here is kept: the answer is the server's, read when
 //! Settings asks.
 //!
-//! Each use is asked of the provider that serves it, its mailbox for mail and its calendar for
-//! calendars, because each provider reports the stores it can open: an IMAP sign-in's CalDAV half
-//! finds calendar homes its IMAP half knows nothing of, and a Microsoft calendar is checked by a
-//! calendar probe, not an Inbox one. What they answer is one list: a store both report under one
-//! handle, a JMAP account or a Microsoft address, is one store holding both. Each store's
+//! Each use is asked of the provider that serves it, its mailbox for mail, its calendar for
+//! calendars and its address book for contacts, because each provider reports the stores it can
+//! open: an IMAP sign-in's CalDAV half finds calendar homes its IMAP half knows nothing of, and a
+//! Microsoft calendar is checked by a calendar probe, not an Inbox one. What they answer is one
+//! list: a store several report under one handle, a JMAP account, a Microsoft address or a DAV
+//! principal, is one store holding what each found. Each store's
 //! [`SharedAccount::domains`] says what it holds of what was asked, which is what switching it on
 //! opens.
 
 use engine_api::{
-    AccountId, ApiError, FailureClass, Provider, SharedAccount, SharedAccounts, StoreDomains,
-    SyncError,
+    AccountId, ApiError, ContactsProvider, FailureClass, Provider, SharedAccount, SharedAccounts,
+    StoreDomains, SyncError,
 };
 use mailcal_account::{SharedUse, SharedUses};
 
@@ -59,6 +60,7 @@ impl<P: Provider> App<P> {
             .filter(|kind| match kind {
                 SharedUse::Mail => self.accounts.has_mailbox(account),
                 SharedUse::Calendar => self.accounts.has_calendar(account),
+                SharedUse::Contacts => self.accounts.has_contacts(account),
             })
             .collect()
     }
@@ -92,23 +94,21 @@ impl<P: Provider> App<P> {
                 continue;
             };
             connected = true;
-            match provider.connection_info().capabilities.shared_accounts() {
+            match provider.shared_accounts() {
                 SharedAccounts::Unsupported => {}
                 SharedAccounts::ByAddress => by_address = true,
-                SharedAccounts::Enumerable => {
-                    match self.engine.list_shared_accounts(provider).await {
-                        Ok(found) => {
-                            let all = listed.get_or_insert_with(Vec::new);
-                            for store in found {
-                                merge(all, store, kind);
-                            }
-                        }
-                        Err(err) => {
-                            unanswered = unanswered.with(kind);
-                            failed.get_or_insert(err);
+                SharedAccounts::Enumerable => match self.list_of(provider).await {
+                    Ok(found) => {
+                        let all = listed.get_or_insert_with(Vec::new);
+                        for store in found {
+                            merge(all, store, kind);
                         }
                     }
-                }
+                    Err(err) => {
+                        unanswered = unanswered.with(kind);
+                        failed.get_or_insert(err);
+                    }
+                },
             }
         }
         Ok(match (listed, failed) {
@@ -144,7 +144,7 @@ impl<P: Provider> App<P> {
                 continue;
             };
             connected = true;
-            match self.engine.resolve_shared_account(provider, address).await {
+            match self.resolve_of(provider, address).await {
                 Ok(store) => merge(&mut found, store, kind),
                 Err(ApiError::InvalidInput(_)) => {}
                 Err(ApiError::Sync(SyncError::Provider(err)))
@@ -162,14 +162,65 @@ impl<P: Provider> App<P> {
             (None, None) => SharedStoreLookup::NotConnected,
         })
     }
+
+    async fn list_of(&self, asked: Asked<'_, P>) -> Result<Vec<SharedAccount>, ApiError> {
+        match asked {
+            Asked::Own(provider) => self.engine.list_shared_accounts(provider).await,
+            Asked::Contacts(provider) => self.engine.list_shared_accounts(provider).await,
+        }
+    }
+
+    async fn resolve_of(
+        &self,
+        asked: Asked<'_, P>,
+        address: &str,
+    ) -> Result<SharedAccount, ApiError> {
+        match asked {
+            Asked::Own(provider) => self.engine.resolve_shared_account(provider, address).await,
+            Asked::Contacts(provider) => {
+                self.engine.resolve_shared_account(provider, address).await
+            }
+        }
+    }
+}
+
+/// The provider a use is asked of: the account's own type for mail and calendars, a contacts
+/// adapter for address books.
+enum Asked<'a, P> {
+    Own(&'a P),
+    // The box is what implements `Provider`, which the engine's listing takes sized.
+    #[allow(clippy::borrowed_box)]
+    Contacts(&'a Box<dyn ContactsProvider>),
+}
+
+// By hand: a derive would ask `P: Copy`, and only the references are copied.
+impl<P> Clone for Asked<'_, P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for Asked<'_, P> {}
+
+impl<P: Provider> Asked<'_, P> {
+    fn shared_accounts(self) -> SharedAccounts {
+        match self {
+            Self::Own(provider) => provider.connection_info(),
+            Self::Contacts(provider) => provider.connection_info(),
+        }
+        .capabilities
+        .shared_accounts()
+    }
 }
 
 /// The provider `account` is asked of for `kind`: its mailbox for mail, its calendar for
-/// calendars.
-fn asked_of<P>(account: &crate::Account<P>, kind: SharedUse) -> Option<&P> {
+/// calendars, its first address book for contacts (every one of a sign-in's address books
+/// answers for the same credential).
+fn asked_of<P>(account: &crate::Account<P>, kind: SharedUse) -> Option<Asked<'_, P>> {
     match kind {
-        SharedUse::Mail => account.providers.first(),
-        SharedUse::Calendar => account.calendar_provider.as_ref(),
+        SharedUse::Mail => account.providers.first().map(Asked::Own),
+        SharedUse::Calendar => account.calendar_provider.as_ref().map(Asked::Own),
+        SharedUse::Contacts => account.contact_providers.first().map(Asked::Contacts),
     }
 }
 
@@ -192,229 +243,5 @@ fn merge(into: &mut Vec<SharedAccount>, mut store: SharedAccount, kind: SharedUs
 }
 
 #[cfg(test)]
-mod tests {
-    use engine_api::{SearchDomain, SharedAccountId, StoreDomains};
-
-    use super::*;
-
-    fn store(handle: &str, domains: StoreDomains) -> SharedAccount {
-        SharedAccount::new(SharedAccountId::try_from(handle).unwrap(), handle, domains)
-    }
-
-    fn both() -> StoreDomains {
-        StoreDomains::of(SearchDomain::Mail).with(SearchDomain::Calendar)
-    }
-
-    #[test]
-    fn one_handle_reported_for_mail_and_for_calendars_is_one_store_holding_both() {
-        let mut offered = Vec::new();
-        merge(&mut offered, store("group", both()), SharedUse::Mail);
-        merge(&mut offered, store("group", both()), SharedUse::Calendar);
-        assert_eq!(offered.len(), 1);
-        assert_eq!(
-            SharedUses::held_by(&offered[0]),
-            SharedUses::of(SharedUse::Mail).with(SharedUse::Calendar)
-        );
-    }
-
-    #[test]
-    fn a_store_holds_only_what_the_provider_asked_for_it_found() {
-        let mut offered = Vec::new();
-        // A JMAP mailbox provider lists a colleague's calendar too; it is no mailbox.
-        let colleague = store("colleague", StoreDomains::of(SearchDomain::Calendar));
-        merge(&mut offered, colleague.clone(), SharedUse::Mail);
-        assert_eq!(offered, []);
-        merge(&mut offered, colleague, SharedUse::Calendar);
-        assert_eq!(
-            SharedUses::held_by(&offered[0]),
-            SharedUses::of(SharedUse::Calendar)
-        );
-        // A group asked of the mailbox alone holds mail, whatever else it holds.
-        merge(&mut offered, store("group", both()), SharedUse::Mail);
-        assert_eq!(
-            SharedUses::held_by(&offered[1]),
-            SharedUses::of(SharedUse::Mail)
-        );
-    }
-
-    #[test]
-    fn handles_from_different_servers_stay_different_stores() {
-        // An IMAP account's mail server and calendar server name stores their own way.
-        let mut offered = Vec::new();
-        let folders = store(
-            "Shared Folders/support",
-            StoreDomains::of(SearchDomain::Mail),
-        );
-        let principal = store(
-            "https://dav.example.org/principals/support/",
-            StoreDomains::of(SearchDomain::Calendar),
-        );
-        merge(&mut offered, folders, SharedUse::Mail);
-        merge(&mut offered, principal, SharedUse::Calendar);
-        assert_eq!(offered.len(), 2);
-    }
-
-    /// A server that opens the stores in `domain`, as `shares` says: listing them as a JMAP or
-    /// CalDAV server does, or answering an address as Graph's mailbox and calendar halves do.
-    /// It answers with `refusal` in place of the store when given.
-    #[derive(Debug)]
-    struct Prober {
-        domain: SearchDomain,
-        shares: SharedAccounts,
-        refusal: Option<engine_api::FailureClass>,
-    }
-
-    impl Prober {
-        fn answer(&self, handle: &str) -> engine_provider::ProviderResult<SharedAccount> {
-            match self.refusal {
-                Some(class) => Err(engine_provider::ProviderError::new(class, "refused")),
-                None => Ok(store(handle, StoreDomains::of(self.domain))),
-            }
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl engine_provider::Provider for Prober {
-        fn connection_info(&self) -> engine_provider::ConnectionInfo {
-            engine_provider::ConnectionInfo::new(
-                engine_provider::Capabilities::none()
-                    .with_mail()
-                    .with_calendars()
-                    .with_shared_accounts(self.shares),
-            )
-        }
-
-        async fn list_shared_accounts(
-            &self,
-        ) -> engine_provider::ProviderResult<Vec<SharedAccount>> {
-            self.answer("support").map(|store| vec![store])
-        }
-
-        async fn resolve_shared_account(
-            &self,
-            address: &str,
-        ) -> engine_provider::ProviderResult<SharedAccount> {
-            self.answer(address)
-        }
-    }
-
-    impl engine_api::MailboxWrites for Prober {}
-    impl engine_provider::CalendarSync for Prober {}
-    impl engine_provider::CalendarWrites for Prober {}
-
-    struct Silent;
-
-    impl crate::AppObserver for Silent {
-        fn surface_changed(&self, _surface: crate::Surface) {}
-    }
-
-    fn account_id() -> AccountId {
-        AccountId::try_from("alice@example.org@graph.microsoft.com").unwrap()
-    }
-
-    fn app(shares: SharedAccounts, calendar: Option<engine_api::FailureClass>) -> App<Prober> {
-        let mail = Prober {
-            domain: SearchDomain::Mail,
-            shares,
-            refusal: None,
-        };
-        let calendar = Prober {
-            domain: SearchDomain::Calendar,
-            shares,
-            refusal: calendar,
-        };
-        App::new(
-            engine_api::Engine::open_in_memory().unwrap(),
-            vec![crate::Account {
-                id: account_id(),
-                providers: vec![mail].into(),
-                calendar_provider: Some(calendar),
-                meetings: None,
-                contact_providers: Vec::new(),
-                identity: engine_api::EmailAddress::new("alice@example.org"),
-                dialled: true,
-                uses_mail: true,
-            }],
-            crate::TimeZoneInit {
-                device_zone: engine_api::TimeZoneId::utc(),
-                prefs_path: None,
-            },
-            None,
-            std::sync::Arc::new(Silent),
-            crate::Telemetry::off(),
-        )
-    }
-
-    #[tokio::test]
-    async fn a_calendar_probe_refused_leaves_the_mailbox_another_provider_found() {
-        // A grant from before shared calendars: the calendar half is refused the scope.
-        let both = SharedUses::of(SharedUse::Mail).with(SharedUse::Calendar);
-        let lookup = app(
-            SharedAccounts::ByAddress,
-            Some(engine_api::FailureClass::Authentication),
-        )
-        .resolve_shared_store(&account_id(), both, "support@example.org")
-        .await
-        .expect("the mailbox was found");
-        let SharedStoreLookup::Found(found) = lookup else {
-            panic!("the mailbox was found: {lookup:?}");
-        };
-        assert_eq!(SharedUses::held_by(&found), SharedUses::of(SharedUse::Mail));
-    }
-
-    #[tokio::test]
-    async fn a_refusal_is_said_when_nothing_else_found_the_store() {
-        let calendar = SharedUses::of(SharedUse::Calendar);
-        assert!(
-            app(
-                SharedAccounts::ByAddress,
-                Some(engine_api::FailureClass::Authentication)
-            )
-            .resolve_shared_store(&account_id(), calendar, "support@example.org")
-            .await
-            .is_err()
-        );
-        assert_eq!(
-            app(
-                SharedAccounts::ByAddress,
-                Some(engine_api::FailureClass::Permanent)
-            )
-            .resolve_shared_store(&account_id(), calendar, "support@example.org")
-            .await
-            .unwrap(),
-            SharedStoreLookup::NotOpenable
-        );
-    }
-
-    #[tokio::test]
-    async fn a_listing_refused_leaves_what_another_server_listed() {
-        // An IMAP mailbox lists its shared folders; the CalDAV server beside it did not answer.
-        let both = SharedUses::of(SharedUse::Mail).with(SharedUse::Calendar);
-        let offer = app(
-            SharedAccounts::Enumerable,
-            Some(engine_api::FailureClass::Retryable),
-        )
-        .shared_store_offer(&account_id(), both)
-        .await
-        .expect("the mailbox listed its stores");
-        let SharedStoreOffer::Listed { stores, unanswered } = offer else {
-            panic!("the mailbox listed its stores: {offer:?}");
-        };
-        assert_eq!(stores.len(), 1);
-        assert_eq!(
-            SharedUses::held_by(&stores[0]),
-            SharedUses::of(SharedUse::Mail)
-        );
-        assert_eq!(unanswered, SharedUses::of(SharedUse::Calendar));
-        // With nothing else listed, the refusal is the answer.
-        assert!(
-            app(
-                SharedAccounts::Enumerable,
-                Some(engine_api::FailureClass::Retryable)
-            )
-            .shared_store_offer(&account_id(), SharedUses::of(SharedUse::Calendar))
-            .await
-            .is_err()
-        );
-    }
-}
+#[path = "shared_stores_tests.rs"]
+mod tests;

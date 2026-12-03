@@ -1,0 +1,7 @@
+BEGIN:VCARD
+VERSION:4.0
+UID:dave-contact-3201
+FN:Joris Bakker
+N:Bakker;Joris;;;
+EMAIL:joris@example.org
+END:VCARD

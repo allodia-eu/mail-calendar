@@ -90,6 +90,11 @@ means the person is genuinely gone, never merely renumbered.
   personal Microsoft or Google account is never used for colleagues ([`accounts.md`](accounts.md)
   rule 3).
 - An account **not used for contacts** binds no contact source at all.
+- **A shared store's address books are an account of their own.** A store the server shares with
+  the account (a group's, a colleague's), once the user chooses it, lists its books under the
+  store's own address with the rights its owner gave, over CardDAV and JMAP
+  ([`shared-mailboxes.md`](shared-mailboxes.md)). A book the account may only read is a source
+  like a directory: its cards offer no edit and no delete, and it is not offered for a new contact.
 - **They are fetched because the app has the account, not because the user opened Contacts**, as
   the calendar is ([`calendar.md`](calendar.md) §5): once every account has connected at launch, in
   a new account's first download, and after an account is signed in again. A sender's face comes
@@ -114,7 +119,7 @@ means the person is genuinely gone, never merely renumbered.
 
 ## 3. A write names a card, never a person
 
-Contacts can be **created and edited**. Deleting them is not offered yet ("Known gaps").
+Contacts can be **created, edited and deleted**.
 
 Everything else on this screen is about people, and a write is not: the engine joins several
 accounts' cards into one person (§1), so saving the values on screen without choosing one of those
@@ -129,6 +134,10 @@ would look perfectly right. So:
   them all for saving into one is the same mistake in another form.
 - **The client asks which card when there is more than one**, naming the account. One card opens
   straight into the form.
+- **A delete carries the same `(person, account, card)`** and removes that card from its address
+  book on the server. A person filed in two accounts keeps the card that was not named; the person
+  is gone when its last card is, `contact_detail` then answers `None`, and the client closes the
+  detail.
 
 ### Both affordances are conditional, and each answers a different question
 
@@ -136,6 +145,19 @@ would look perfectly right. So:
 |---|---|---|
 | Create | `contact_targets()` is non-empty | A destination is a **writable** address book. A directory, a suggested-contacts source and a shared book the account may only read are places contacts come *from*; offering one produces a save that fails on the server after the user has typed everything in. |
 | Edit | `editable_cards` is non-empty | Same rule, per person, decided by the adapter **connected now**: a card cached from an address book that no longer connects still says its server lets it be edited, and offering that edit produces a save nothing can carry. |
+| Delete | `editable_cards` is non-empty | Removing a card needs the same right to write its address book as changing it. |
+
+### A delete asks first, naming the account
+
+A delete cannot be undone and reaches every device that uses the account, so it is never one
+press:
+
+1. **Several editable cards: which one** (`contacts_pick_card_delete`), each named by its
+   account's address, as an edit asks. One card skips this step.
+2. **Always: a confirmation that names the account** (`contacts_delete_confirm_title`,
+   `contacts_delete_confirm_message`), whichever way it was reached, because a merged person looks
+   like one contact and the user is deleting one account's copy of it. Cancel is the default
+   button; the action is `action_delete`.
 
 A person with **no** editable card says so ("This contact can't be edited here"), in as many words,
 rather than leaving it to be inferred from an absence or, worse, from a disabled pencil the user
@@ -170,8 +192,10 @@ company contact reads as its company rather than as a blank row.
 
 ### What the status means
 
-`ContactWriteStatus` has the same shape as the calendar's, plus one value. A failure is one of
-three sentences, and each is true:
+`ContactWriteStatus` has the same shape as the calendar's, plus one value, and a delete's four
+values say the same of a delete (`Deleting`, `Deleted`, `NotDeleted` "Couldn't delete this
+contact", `DeleteUnconfirmed` "Couldn't confirm this was deleted"). A failure is one of three
+sentences, and each is true:
 
 - **`NotSaved`: nothing changed on the server** ("Couldn't save this contact",
   `contacts_save_failed`). Nothing was sent (the card's account or address book is not connected,
@@ -362,7 +386,8 @@ change updates in every catalog locale.
 | An address book that is not connected says so, and its cards offer no edit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An address book that stops answering after it connected says so after two refreshes, and clears on the next that reaches it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A save that did not happen says so; one that may have says it is unconfirmed | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete a contact | — | — | — | — | — | — |
+| Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | — | — | — | — | — |
+| A shared store's address books, under the store's own account and with its rights (CardDAV, JMAP) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipients as **pills**, with per-recipient removal | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A comma, **Return** or **leaving the field** finishes an address | — | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -420,7 +445,7 @@ change updates in every catalog locale.
 - **The Linux and Windows UI suites drive the editor up to the write and no further.**
   [`test-linux-ui.sh`](../scripts/dev/test-linux-ui.sh) and
   [`ContactEditorTests.cs`](../clients/windows/Mailcal.UiTests/Suites/ContactEditorTests.cs) run against the
-  shared harness and the app offers no delete, so an actual create would leave a card behind and
+  shared harness and neither client offers a delete, so an actual create would leave a card behind and
   accumulate one per run. They assert the half a screenshot cannot: that the create affordance is
   offered at all (it is hidden unless the core reports a writable address book, so its presence
   *is* the write-destination binding working), that the form opens, and that Save on an empty form
@@ -428,10 +453,6 @@ change updates in every catalog locale.
   editor's row geometry, for the reason its header gives. The write itself is gated in
   `mailcal-app`'s contacts suite against a real engine, and was driven by hand against the harness
   (above).
-- **Contacts cannot be deleted.** The engine supports it through the same outbox the create and the
-  edit ride, so this is scope rather than a missing capability: a delete is the one contacts write
-  a user cannot undo, and it wants a confirmation and an account-naming step of its own, on the
-  same terms the calendar's delete already has.
 - **The write paths were driven on Linux, Android and Windows against the harness on 2026-09-02**,
   over JMAP: create and edit, each read back off the server. The **Apple** half is written to the
   same contract and is unverified against a running client. What is gated on every platform is the

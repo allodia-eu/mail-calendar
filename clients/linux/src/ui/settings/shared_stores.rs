@@ -30,7 +30,13 @@ pub(super) fn holds(holds: SharedStoreHolds) -> &'static str {
     match holds {
         SharedStoreHolds::Mail => l10n::settings_account_shared_holds_mail(),
         SharedStoreHolds::Calendar => l10n::settings_account_shared_holds_calendar(),
-        SharedStoreHolds::MailAndCalendar => l10n::settings_account_shared_holds_both(),
+        SharedStoreHolds::Contacts => l10n::settings_account_shared_holds_contacts(),
+        SharedStoreHolds::MailAndCalendar => l10n::settings_account_shared_holds_mail_calendar(),
+        SharedStoreHolds::MailAndContacts => l10n::settings_account_shared_holds_mail_contacts(),
+        SharedStoreHolds::CalendarAndContacts => {
+            l10n::settings_account_shared_holds_calendar_contacts()
+        }
+        SharedStoreHolds::MailCalendarAndContacts => l10n::settings_account_shared_holds_all(),
     }
 }
 

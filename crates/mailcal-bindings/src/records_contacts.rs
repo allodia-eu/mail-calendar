@@ -201,7 +201,7 @@ pub enum ContactWriteStatus {
     /// No contact write is settling.
     #[default]
     Idle,
-    /// A create or edit is in flight, or its reconcile is being retried.
+    /// A create or edit is in flight.
     Saving,
     /// The most recent write settled and the local view holds the server's copy.
     Saved,
@@ -213,4 +213,12 @@ pub enum ContactWriteStatus {
     /// The form was refused before anything was sent: it names nothing to file the card
     /// under, or carries a value that is not an email address.
     Invalid,
+    /// A delete is in flight.
+    Deleting,
+    /// The most recent delete settled: the card is gone.
+    Deleted,
+    /// The card was not deleted: nothing reached the server, or the server refused it.
+    NotDeleted,
+    /// The delete may have landed and could not be confirmed. The next sync settles which.
+    DeleteUnconfirmed,
 }

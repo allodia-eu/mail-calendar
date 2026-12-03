@@ -38,12 +38,14 @@ pub enum CalendarWriteStatus {
     Unconfirmed,
 }
 
-/// The state of the most recent contact write (create or edit), surfaced via
+/// The state of the most recent contact write (create, edit or delete), surfaced via
 /// [`Surface::ContactsStatus`].
 ///
 /// The same lifecycle as [`CalendarWriteStatus`], and the same line between its two failures:
 /// [`NotSaved`](Self::NotSaved) when nothing reached the server or the server refused it, and
-/// [`Unconfirmed`](Self::Unconfirmed) when the change may have landed. A separate type from the
+/// [`Unconfirmed`](Self::Unconfirmed) when the change may have landed. A delete settles in values
+/// of its own, because each is a different sentence on screen: "Couldn't delete this contact" is
+/// not "Couldn't save this contact". A separate type from the
 /// calendar's because a separate surface signals it: a client on the contacts screen must not
 /// spin because a calendar write is settling somewhere else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -69,6 +71,16 @@ pub enum ContactWriteStatus {
     /// screen: this is "there is something to correct first", and retrying the same form would
     /// fail the same way.
     Invalid,
+    /// A delete is in flight.
+    Deleting,
+    /// The most recent delete settled: the card is gone from the server and from the list.
+    Deleted,
+    /// The card was not deleted: nothing reached the server (its account or address book is not
+    /// connected, the card cannot be written, or it has gone), or the server refused it.
+    NotDeleted,
+    /// The delete may have landed and could not be confirmed. The next sync settles which, and
+    /// the core never sends it again.
+    DeleteUnconfirmed,
 }
 
 /// The state of the most recent outgoing send, surfaced via [`Surface::Sending`] so a host

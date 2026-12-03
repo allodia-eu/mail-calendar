@@ -51,7 +51,11 @@ public sealed partial class SettingsView
     {
         SharedStoreHolds.Mail => L10n.SettingsAccountSharedHoldsMail(),
         SharedStoreHolds.Calendar => L10n.SettingsAccountSharedHoldsCalendar(),
-        _ => L10n.SettingsAccountSharedHoldsBoth(),
+        SharedStoreHolds.Contacts => L10n.SettingsAccountSharedHoldsContacts(),
+        SharedStoreHolds.MailAndCalendar => L10n.SettingsAccountSharedHoldsMailCalendar(),
+        SharedStoreHolds.MailAndContacts => L10n.SettingsAccountSharedHoldsMailContacts(),
+        SharedStoreHolds.CalendarAndContacts => L10n.SettingsAccountSharedHoldsCalendarContacts(),
+        _ => L10n.SettingsAccountSharedHoldsAll(),
     };
 
     /// <summary>What a store's switch says beneath its title: that the server no longer lists it,

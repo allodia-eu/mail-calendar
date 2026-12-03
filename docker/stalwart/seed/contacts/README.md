@@ -21,6 +21,9 @@ set looks redundant at a glance:
   (`board@test.local`, `bob@test.local`). That pairing is what makes a face reach a *mail row*
   at all: the avatar path only runs for a sender the user has a card for, so a card nobody
   writes to exercises the contacts list and nothing else.
+- **`shared/` holds the cards of the address books shared with alice**: the `support` group's
+  and dave's (`docker/stalwart/README.md`, "Shared address books"). Each is in a store that is not
+  alice's: a store opened as alice's own would list her cards under its name.
 - **`shared-alice` and `shared-bob` carry the same photo**, because they are the same person in
   two accounts. The merged row must show one face, not pick one of two.
 - **The photos live in `photos/` and the seeder inlines them** as `PHOTO;…;base64,…` at PUT

@@ -333,6 +333,9 @@ mod outage;
 #[path = "tests_contacts_write.rs"]
 mod write;
 
+#[path = "tests_contacts_delete.rs"]
+mod delete;
+
 #[path = "tests_contacts_write_outcome.rs"]
 mod write_outcome;
 

@@ -428,6 +428,10 @@ pub(super) fn status_text(status: ContactWriteStatus) -> Option<&'static str> {
         ContactWriteStatus::Saved => Some(l10n::contacts_saved()),
         ContactWriteStatus::NotSaved => Some(l10n::contacts_save_failed()),
         ContactWriteStatus::Unconfirmed => Some(l10n::contacts_save_unconfirmed()),
+        ContactWriteStatus::Deleting => Some(l10n::contacts_deleting()),
+        ContactWriteStatus::Deleted => Some(l10n::contacts_deleted()),
+        ContactWriteStatus::NotDeleted => Some(l10n::contacts_delete_failed()),
+        ContactWriteStatus::DeleteUnconfirmed => Some(l10n::contacts_delete_unconfirmed()),
     }
 }
 

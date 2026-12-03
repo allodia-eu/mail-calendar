@@ -68,7 +68,12 @@ internal fun sharedNoteText(ctx: Context, note: SharedStoresNote): String = when
 internal fun sharedHoldsText(ctx: Context, holds: SharedStoreHolds): String = when (holds) {
     SharedStoreHolds.MAIL -> L10n.settings_account_shared_holds_mail(ctx)
     SharedStoreHolds.CALENDAR -> L10n.settings_account_shared_holds_calendar(ctx)
-    SharedStoreHolds.MAIL_AND_CALENDAR -> L10n.settings_account_shared_holds_both(ctx)
+    SharedStoreHolds.CONTACTS -> L10n.settings_account_shared_holds_contacts(ctx)
+    SharedStoreHolds.MAIL_AND_CALENDAR -> L10n.settings_account_shared_holds_mail_calendar(ctx)
+    SharedStoreHolds.MAIL_AND_CONTACTS -> L10n.settings_account_shared_holds_mail_contacts(ctx)
+    SharedStoreHolds.CALENDAR_AND_CONTACTS ->
+        L10n.settings_account_shared_holds_calendar_contacts(ctx)
+    SharedStoreHolds.MAIL_CALENDAR_AND_CONTACTS -> L10n.settings_account_shared_holds_all(ctx)
 }
 
 /** What a switch says beneath its title: that the server no longer lists it, or its label beside what it holds. */
