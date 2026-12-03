@@ -1,5 +1,6 @@
-//! The grid's labels against the real text stack: wrapped by word and never inside one, and laid
-//! out once per page however often the page is drawn (`docs/calendar.md` §4 and §7).
+//! The grid's labels against the real text stack: wrapped by word, a word wider than the block
+//! broken onto the next line, and laid out once per page however often the page is drawn
+//! (`docs/calendar.md` §4 and §7).
 
 use adw::prelude::*;
 
@@ -17,18 +18,16 @@ use crate::ui::{
     },
 };
 
-pub(crate) fn a_title_wraps_by_word_and_a_word_wider_than_the_block_is_one_line() {
+pub(crate) fn a_title_wraps_by_word_and_a_word_wider_than_the_block_breaks() {
     let widget = gtk::Label::new(None);
     let context = widget.pango_context();
     let black = Rgb::new(0.0, 0.0, 0.0);
 
     let mut label = Label::new(&context, "Quarterly planning review", 11.0, black);
     let line = label.line;
-    let wrap = blocks::wrap_width(label.widest + LABEL_STEP);
-    assert!(blocks::wraps(label.widest, wrap));
-    let text = label.wrapped(wrap);
-    // More than one line, none wider than the room it was wrapped to: Pango breaks a word only
-    // when the word alone is wider than the line, which `wraps` rules out.
+    let wrap = blocks::wrap_width(width_of(&context, "Quarterly") + LABEL_STEP);
+    let text = label.wrapped(wrap, 99);
+    // More than one line, none wider than the room it was wrapped to.
     let lines = text.line_bottoms.len();
     assert!(lines >= 2, "{lines} lines");
     assert!(text.width <= wrap, "{} wider than {wrap}", text.width);
@@ -42,12 +41,27 @@ pub(crate) fn a_title_wraps_by_word_and_a_word_wider_than_the_block_is_one_line(
     assert!((text.fitting(99, two) - two).abs() < f64::EPSILON);
     assert!((text.fitting(99, two - 0.5) - text.height_of(1)).abs() < f64::EPSILON);
     assert!((text.fitting(99, 0.0) - text.height_of(1)).abs() < f64::EPSILON);
+    // Held to one line, the title ends in an ellipsis rather than running out of the block.
+    let one = label.wrapped(wrap, 1);
+    assert_eq!(one.line_count(), 1);
+    assert!(one.width <= wrap, "{} wider than {wrap}", one.width);
 
-    let narrow = Label::new(&context, "Onboarding", 11.0, black);
-    assert!(!blocks::wraps(
-        narrow.widest,
-        blocks::wrap_width(narrow.widest - 1.0)
-    ));
+    // A word wider than the block carries on to the next line instead of being cut at its edge.
+    let mut long = Label::new(&context, "Partnership", 11.0, black);
+    let narrow = blocks::wrap_width(width_of(&context, "Partnership") / 2.0);
+    let broken = long.wrapped(narrow, 99);
+    assert!(broken.line_count() >= 2, "{} lines", broken.line_count());
+    assert!(
+        broken.width <= narrow,
+        "{} wider than {narrow}",
+        broken.width
+    );
+}
+
+/// The width `text` takes on one line in the grid's title face.
+fn width_of(context: &gtk::pango::Context, text: &str) -> f64 {
+    let mut label = Label::new(context, text, 11.0, Rgb::new(0.0, 0.0, 0.0));
+    label.wrapped(10_000.0, 1).width
 }
 
 pub(crate) fn a_label_is_laid_out_once_per_page_however_often_it_is_drawn() {

@@ -3,6 +3,7 @@
 mod answer;
 pub(super) mod attendees;
 mod blocks;
+mod cldr;
 mod conference;
 pub(in crate::ui) mod date;
 mod detail;

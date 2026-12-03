@@ -22,7 +22,9 @@ ashpd = { version = "0.14.3", features = ["notification"] }
 base64.workspace = true
 futures.workspace = true
 gtk = { package = "gtk4", version = "0.11.4", features = ["gnome_50"] }
+icu_calendar = "2"
 icu_datetime = "2"
+icu_locale_core = "2"
 # Mail timestamps in the display zone, from the tzdb the engine bundles. jiff's defaults would
 # also turn on its system source (`/usr/share/zoneinfo`) for every crate in the build, the
 # engine's included, so a timestamp here and an event in the calendar could disagree.
@@ -41,6 +43,7 @@ time = { workspace = true, features = ["formatting", "local-offset"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 url.workspace = true
 webkit6 = { version = "0.6.1", features = ["v2_52"] }
+writeable = "0.6"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -92,13 +92,6 @@ pub(super) fn wrap_key(width: f64) -> i32 {
     key
 }
 
-/// Whether the title wraps by word: only where its widest word fits a line. A word wider than the
-/// block would be broken across two, which reads as a broken grid, so the title then runs on as one
-/// line and is cut at the block's edge.
-pub(super) fn wraps(widest_word: f64, wrap_width: f64) -> bool {
-    widest_word <= wrap_width
-}
-
 /// The room the title keeps beside the corner glyphs, or `None` where drawing them would leave the
 /// title less than [`MINIMUM_TITLE_WIDTH`]: then the glyphs give way and the title has it all.
 pub(super) fn beside_glyphs(width: f64, glyphs_width: f64) -> Option<f64> {
@@ -127,7 +120,7 @@ pub(super) fn shows_range(range_width: f64, width: f64) -> bool {
 mod tests {
     use super::{
         beside_glyphs, glyphs_width, shows_label, shows_range, shows_time, title_lines, wrap_key,
-        wrap_width, wraps,
+        wrap_width,
     };
 
     #[test]
@@ -152,12 +145,6 @@ mod tests {
         // Half an hour at sixty: 26 px holds one line, so no time and one title line.
         assert!(!shows_time(30, 60.0));
         assert_eq!(title_lines(30, 60.0), 1);
-    }
-
-    #[test]
-    fn a_title_never_breaks_a_word() {
-        assert!(wraps(40.0, 40.0));
-        assert!(!wraps(40.5, 40.0));
     }
 
     #[test]

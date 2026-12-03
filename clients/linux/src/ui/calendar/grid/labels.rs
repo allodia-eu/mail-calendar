@@ -3,8 +3,8 @@
 //! Shaping text is what a frame of the drawn grid costs, and none of it changes while the grid
 //! scrolls; only the wrapping changes with a resize. So each label is laid out once per page and
 //! type size, its fixed widths are kept with it, and a title's wrapping is kept per width on
-//! [`LABEL_STEP`](super::super::blocks::LABEL_STEP)'s grid. What is kept is the render node, so a
-//! frame replays glyphs it already shaped.
+//! [`LABEL_STEP`](super::super::blocks::LABEL_STEP)'s grid and per line count. What is kept is the
+//! render node, so a frame replays glyphs it already shaped.
 
 use std::collections::HashMap;
 
@@ -63,18 +63,31 @@ impl Text {
             .unwrap_or(self.height)
     }
 
-    /// The height of the most whole lines, at most `lines` and never fewer than one, that end
-    /// within `room`: the pitch a block counts its lines in is nominal, and a typeface with taller
-    /// lines must not push the last line, or the time beneath it, through the block's edge.
-    pub(super) fn fitting(&self, lines: u32, room: f64) -> f64 {
+    /// The most whole lines, at most `lines` and never fewer than one, that end within `room`:
+    /// the pitch a block counts its lines in is nominal, and a typeface with taller lines must not
+    /// push the last line, or the time beneath it, through the block's edge.
+    pub(super) fn fitting_lines(&self, lines: u32, room: f64) -> u32 {
         let most = usize::try_from(lines).unwrap_or(usize::MAX).max(1);
-        self.line_bottoms
+        let fit = self
+            .line_bottoms
             .iter()
             .take(most)
-            .copied()
-            .take_while(|bottom| *bottom <= room)
-            .last()
-            .unwrap_or_else(|| self.height_of(1))
+            .take_while(|bottom| **bottom <= room)
+            .count()
+            .max(1);
+        u32::try_from(fit).unwrap_or(1)
+    }
+
+    /// The height of [`Self::fitting_lines`].
+    #[cfg(test)]
+    pub(super) fn fitting(&self, lines: u32, room: f64) -> f64 {
+        self.height_of(self.fitting_lines(lines, room))
+    }
+
+    /// How many lines the text was laid out in.
+    #[cfg(test)]
+    pub(super) fn line_count(&self) -> u32 {
+        u32::try_from(self.line_bottoms.len()).unwrap_or(u32::MAX)
     }
 
     fn draw(&self, context: &cairo::Context, x: f64, y: f64) {
@@ -92,15 +105,13 @@ impl Text {
 pub(super) struct Label {
     layout: pango::Layout,
     color: gdk::RGBA,
-    /// The title on one line, unbounded: what a block too narrow for its widest word draws.
-    single: Text,
     /// The height of one line of the title, which is where a whole line ends.
     pub(super) line: f64,
-    /// The widest word of the title: it wraps only where every word fits its line.
-    pub(super) widest: f64,
     time: Option<Text>,
     range: Option<Text>,
-    wrapped: HashMap<i32, Text>,
+    /// The title by wrapping width and the most lines it may take, the last ending in an ellipsis
+    /// where the title runs on.
+    wrapped: HashMap<(i32, u32), Text>,
 }
 
 impl Label {
@@ -109,19 +120,12 @@ impl Label {
         layout.set_font_description(Some(&font(context, size, pango::Weight::Semibold)));
         #[allow(clippy::cast_possible_truncation)]
         let color = gdk::RGBA::new(color.red as f32, color.green as f32, color.blue as f32, 1.0);
-        let widest = title
-            .split_whitespace()
-            .map(|word| {
-                layout.set_text(word);
-                f64::from(layout.pixel_extents().1.width())
-            })
-            .fold(0.0, f64::max);
         layout.set_text(title);
-        let single = Text::new(&layout, &color);
+        layout.set_wrap(pango::WrapMode::WordChar);
+        layout.set_ellipsize(pango::EllipsizeMode::End);
+        let line = f64::from(layout.pixel_extents().1.height());
         Self {
-            line: single.height,
-            single,
-            widest,
+            line,
             layout,
             color,
             time: None,
@@ -140,18 +144,20 @@ impl Label {
         self
     }
 
-    /// The title wrapped by word to `width`, a multiple of the label step.
-    pub(super) fn wrapped(&mut self, width: f64) -> &Text {
+    /// The title wrapped to `width`, a multiple of the label step, over at most `lines` lines.
+    ///
+    /// By word, and inside a word only where the word alone is wider than the line, so a long
+    /// word carries on to the next line rather than being cut at the block's edge. A title with
+    /// more than `lines` lines ends its last one in an ellipsis (`docs/calendar.md` §4).
+    pub(super) fn wrapped(&mut self, width: f64, lines: u32) -> &Text {
         let (layout, color) = (&self.layout, &self.color);
         self.wrapped
-            .entry(blocks::wrap_key(width))
+            .entry((blocks::wrap_key(width), lines.max(1)))
             .or_insert_with(|| {
                 #[allow(clippy::cast_possible_truncation)]
                 layout.set_width((width * f64::from(pango::SCALE)) as i32);
-                layout.set_wrap(pango::WrapMode::Word);
-                let text = Text::new(layout, color);
-                layout.set_width(-1);
-                text
+                layout.set_height(-i32::try_from(lines.max(1)).unwrap_or(i32::MAX));
+                Text::new(layout, color)
             })
     }
 }
@@ -235,8 +241,9 @@ impl<'a> Ink<'a> {
 }
 
 /// A timed block's label: the title wrapped over every whole line the block has room for, the
-/// time beneath it, and the meeting and repeat glyphs in the top-right corner. A block too short
-/// for one line draws none: a title cut through the middle reads as a broken grid (§4).
+/// last ending in an ellipsis where the title runs on, the time beneath it, and the meeting and
+/// repeat glyphs in the top-right corner. A block too short for one line draws none: a title cut
+/// through the middle reads as a broken grid (§4).
 pub(super) fn draw_event(
     context: &cairo::Context,
     ink: &mut Ink<'_>,
@@ -286,42 +293,25 @@ pub(super) fn draw_event(
         (Some(time), Some(range)) if with_time => time.height.max(range.height),
         _ => 0.0,
     };
-    let title_height = if blocks::wraps(label.widest, wrap) {
-        let text = label.wrapped(wrap);
-        // Cut after the last whole line there is room for, where Pango ended that line, so
-        // nothing of the next line shows beneath it.
-        let height = text.fitting(lines, space - time_height);
-        clipped(
-            context,
-            Rect {
-                x: left,
-                y: top,
-                width: available,
-                height,
-            },
-            |context| {
-                text.draw(context, left, top);
-            },
-        );
-        height
-    } else {
-        // A word wider than the block would be broken across two lines, so the title runs on as
-        // one line and is cut at the block's edge instead.
-        let text = &label.single;
-        clipped(
-            context,
-            Rect {
-                x: left,
-                y: top,
-                width: available,
-                height: line,
-            },
-            |context| {
-                text.draw(context, left, top);
-            },
-        );
-        line
-    };
+    // The lines that end inside the block, from the title laid out over all it may take; then the
+    // title laid out over exactly those, so the last one drawn carries the ellipsis.
+    let fit = label
+        .wrapped(wrap, lines)
+        .fitting_lines(lines, space - time_height);
+    let text = label.wrapped(wrap, fit);
+    let title_height = text.height_of(fit).max(line.min(text.height));
+    clipped(
+        context,
+        Rect {
+            x: left,
+            y: top,
+            width: available,
+            height: title_height,
+        },
+        |context| {
+            text.draw(context, left, top);
+        },
+    );
 
     // Only where it ends inside the block: a time cut through the middle reads as a broken grid.
     if with_time
@@ -370,7 +360,7 @@ pub(super) fn draw_band(
     let camera = band.has_conference && room - reserve >= blocks::MINIMUM_TITLE_WIDTH;
     let title_room = if camera { room - reserve } else { room };
     let top = rect.y + ((rect.height - label.line) / 2.0).max(0.0);
-    let text = &label.single;
+    let text = label.wrapped(blocks::wrap_width(title_room), 1);
     clipped(
         context,
         Rect {

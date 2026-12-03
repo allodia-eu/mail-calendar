@@ -3,6 +3,8 @@
 use jiff::Timestamp;
 use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time};
 
+use super::cldr::{self, Shape};
+
 /// What the calendar means by now: the clock, or a showcase run's pinned morning, so a capture
 /// frames the same hours whatever time it is taken.
 fn now() -> Timestamp {
@@ -94,17 +96,17 @@ pub(super) fn add_days(date: Date, days: i64) -> Date {
 }
 
 pub(super) fn weekday_short(date: Date) -> String {
-    native_format(date, "%a")
+    cldr::format(date, Shape::WeekdayShort)
         .unwrap_or_else(|| (date.weekday().number_days_from_monday() + 1).to_string())
 }
 
 pub(super) fn month_title(date: Date) -> String {
-    native_format(date, "%OB %Y").unwrap_or_else(|| numeric_month(date))
+    cldr::format(date, Shape::MonthYear).unwrap_or_else(|| numeric_month(date))
 }
 
 pub(super) fn period_title(first: Date, last: Date) -> String {
     if first.year() == last.year() && first.month() == last.month() {
-        return native_format(first, "%Ob %Y").unwrap_or_else(|| numeric_month(first));
+        return format!("{} {}", abbreviated_month(first), localized_year(first));
     }
     let first_month = abbreviated_month(first);
     let last_month = abbreviated_month(last);
@@ -118,7 +120,7 @@ pub(super) fn period_title(first: Date, last: Date) -> String {
     )
 }
 
-/// The full name of an ISO weekday (Monday 1 … Sunday 7), in the process locale.
+/// The full name of an ISO weekday (Monday 1 … Sunday 7), in the app's language.
 ///
 /// Stepped from a fixed date rather than looked up in a table, so the platform's own words are
 /// what a repeat sentence reads; and so the anchor's own weekday never has to be asserted here.
@@ -128,65 +130,50 @@ pub(super) fn weekday_full(iso: u8) -> String {
     };
     let from_monday = i64::from(anchor.weekday().number_days_from_monday());
     let date = add_days(anchor, i64::from(iso.saturating_sub(1)) - from_monday);
-    native_format(date, "%A").unwrap_or_else(|| iso.to_string())
+    cldr::format(date, Shape::Weekday).unwrap_or_else(|| iso.to_string())
 }
 
-/// An ISO weekday's own abbreviation in the process locale, the sibling of [`weekday_full`].
+/// An ISO weekday's own abbreviation in the app's language, the sibling of [`weekday_full`].
 ///
 /// The locale's abbreviation rather than the first letter of its name: several languages do not
-/// abbreviate by truncating, so slicing a character off `%A` produces a label that is wrong in a
-/// way nobody reading English would notice.
+/// abbreviate by truncating, so slicing a character off the full name produces a label that is
+/// wrong in a way nobody reading English would notice.
 pub(super) fn weekday_abbrev(iso: u8) -> String {
     let Ok(anchor) = Date::from_calendar_date(2026, Month::January, 5) else {
         return iso.to_string();
     };
     let from_monday = i64::from(anchor.weekday().number_days_from_monday());
     let date = add_days(anchor, i64::from(iso.saturating_sub(1)) - from_monday);
-    native_format(date, "%a").unwrap_or_else(|| iso.to_string())
+    cldr::format(date, Shape::WeekdayShort).unwrap_or_else(|| iso.to_string())
 }
 
-/// The full name of a month number (1–12), in the process locale. Standalone form (`%OB`), the
-/// one a sentence names a month in rather than dates it with.
+/// The full name of a month number (1–12), in the app's language. Standalone form, the one a
+/// sentence names a month in rather than dates it with.
 pub(super) fn month_full(month: u32) -> String {
     let named = u8::try_from(month)
         .ok()
         .and_then(|value| Month::try_from(value).ok())
         .and_then(|value| Date::from_calendar_date(2026, value, 1).ok())
-        .and_then(|date| native_format(date, "%OB"));
+        .and_then(|date| cldr::format(date, Shape::Month));
     named.unwrap_or_else(|| month.to_string())
 }
 
 /// A date in the locale's own short form: what a repeat sentence's "until" clause reads.
-pub(super) fn short_date(date: Date) -> String {
-    native_format(date, "%x").unwrap_or_else(|| date.to_string())
+pub(in crate::ui) fn short_date(date: Date) -> String {
+    cldr::format(date, Shape::Short).unwrap_or_else(|| date.to_string())
 }
 
 fn abbreviated_month(date: Date) -> String {
-    native_format(date, "%Ob").unwrap_or_else(|| format!("{:02}", u8::from(date.month())))
+    cldr::format(date, Shape::MonthShort)
+        .unwrap_or_else(|| format!("{:02}", u8::from(date.month())))
 }
 
 fn localized_year(date: Date) -> String {
-    native_format(date, "%Y").unwrap_or_else(|| date.year().to_string())
+    cldr::format(date, Shape::Year).unwrap_or_else(|| date.year().to_string())
 }
 
 fn numeric_month(date: Date) -> String {
     format!("{:04}-{:02}", date.year(), u8::from(date.month()))
-}
-
-/// GLib delegates these names to the process locale installed by GTK at startup.
-fn native_format(date: Date, pattern: &str) -> Option<String> {
-    gtk::glib::DateTime::from_local(
-        date.year(),
-        i32::from(u8::from(date.month())),
-        i32::from(date.day()),
-        12,
-        0,
-        0.0,
-    )
-    .ok()?
-    .format(pattern)
-    .ok()
-    .map(|value| value.to_string())
 }
 
 pub(super) fn date_heading(date: Date) -> String {
@@ -280,23 +267,17 @@ pub(in crate::ui) fn instant_in(raw: &str, zone: &str) -> Option<(Date, u32)> {
     Some((date, hour * 60 + minute))
 }
 
-/// A date written out the way the desktop's locale writes one: "Thursday 20 August 2026".
+/// A date written out in full in the app's language: "Thursday, 3 December 2026".
 ///
-/// The long form rather than `%x`: this is the line a person reads before agreeing to a meeting,
-/// and `20-08-2026` is the form that gets misread as a different day.
+/// The long form rather than the short one: this is the line a person reads before agreeing to a
+/// meeting, and `20-08-2026` is the form that gets misread as a different day.
 pub(in crate::ui) fn long_date(date: Date) -> String {
-    native_format(date, "%A %e %B %Y").map_or_else(
-        || date.to_string(),
-        |value| value.split_whitespace().collect::<Vec<_>>().join(" "),
-    )
+    cldr::format(date, Shape::Long).unwrap_or_else(|| date.to_string())
 }
 
-/// A day as a button says it, in the desktop locale's words: "Thu 3 Dec 2026".
+/// A day as a button says it, in the app's language: "Thu, 3 Dec 2026".
 pub(super) fn medium_date(date: Date) -> String {
-    native_format(date, "%a %e %b %Y").map_or_else(
-        || date.to_string(),
-        |value| value.split_whitespace().collect::<Vec<_>>().join(" "),
-    )
+    cldr::format(date, Shape::Medium).unwrap_or_else(|| date.to_string())
 }
 
 pub(super) fn date_from_wall(value: &str) -> Option<Date> {
@@ -310,7 +291,7 @@ mod tests {
     use time::{Date, Month};
 
     use super::{
-        add_days, clock, local_date_time, month_full, month_title, parse_date, parse_wall,
+        Shape, add_days, clock, local_date_time, month_full, month_title, parse_date, parse_wall,
         period_title, wall_string, weekday_full, weekday_short,
     };
 
@@ -322,22 +303,22 @@ mod tests {
     }
 
     #[test]
-    fn period_titles_use_the_platforms_native_abbreviated_months() {
+    fn period_titles_use_the_languages_abbreviated_months() {
         let first = Date::from_calendar_date(2026, Month::June, 29).unwrap();
         let last = Date::from_calendar_date(2026, Month::July, 5).unwrap();
         assert_eq!(
             period_title(first, last),
             format!(
                 "{} – {} {}",
-                native(first, "%Ob"),
-                native(last, "%Ob"),
-                native(last, "%Y")
+                cldr(first, Shape::MonthShort),
+                cldr(last, Shape::MonthShort),
+                cldr(last, Shape::Year)
             )
         );
     }
 
     #[test]
-    fn weekday_names_are_the_platforms_own_and_counted_from_monday() {
+    fn weekday_names_are_the_languages_own_and_counted_from_monday() {
         // Indexed from the wrong end this renames every day of the week and still reads like a
         // real sentence, so the whole week is walked rather than one sample: the anchor's own
         // weekday is read from `time` rather than asserted, so no date here has to be trusted.
@@ -345,12 +326,12 @@ mod tests {
         for offset in 0..7 {
             let date = add_days(anchor, offset);
             let iso = date.weekday().number_days_from_monday() + 1;
-            assert_eq!(weekday_full(iso), native(date, "%A"));
+            assert_eq!(weekday_full(iso), cldr(date, Shape::Weekday));
         }
     }
 
     #[test]
-    fn month_names_are_the_platforms_own_standalone_form() {
+    fn month_names_are_the_languages_own_standalone_form() {
         for month in 1..=12u32 {
             let date = Date::from_calendar_date(
                 2026,
@@ -358,15 +339,15 @@ mod tests {
                 1,
             )
             .unwrap();
-            assert_eq!(month_full(month), native(date, "%OB"));
+            assert_eq!(month_full(month), cldr(date, Shape::Month));
         }
     }
 
     #[test]
-    fn headings_and_month_titles_use_the_platform_locale() {
+    fn headings_and_month_titles_use_the_apps_language() {
         let date = Date::from_calendar_date(2026, Month::July, 20).unwrap();
-        assert_eq!(weekday_short(date), native(date, "%a"));
-        assert_eq!(month_title(date), native(date, "%OB %Y"));
+        assert_eq!(weekday_short(date), cldr(date, Shape::WeekdayShort));
+        assert_eq!(month_title(date), cldr(date, Shape::MonthYear));
     }
 
     #[test]
@@ -388,18 +369,7 @@ mod tests {
         );
     }
 
-    fn native(date: Date, pattern: &str) -> String {
-        gtk::glib::DateTime::from_local(
-            date.year(),
-            i32::from(u8::from(date.month())),
-            i32::from(date.day()),
-            12,
-            0,
-            0.0,
-        )
-        .unwrap()
-        .format(pattern)
-        .unwrap()
-        .to_string()
+    fn cldr(date: Date, shape: Shape) -> String {
+        super::cldr::format(date, shape).unwrap()
     }
 }

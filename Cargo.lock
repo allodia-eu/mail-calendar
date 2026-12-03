@@ -2492,7 +2492,9 @@ dependencies = [
  "base64 0.23.1",
  "futures",
  "gtk4",
+ "icu_calendar",
  "icu_datetime",
+ "icu_locale_core",
  "jiff",
  "libadwaita",
  "log",
@@ -2508,6 +2510,7 @@ dependencies = [
  "tokio",
  "url",
  "webkit6",
+ "writeable",
 ]
 
 [[package]]

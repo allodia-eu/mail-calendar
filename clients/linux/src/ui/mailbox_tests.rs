@@ -102,7 +102,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::widget_tests::a_scroll_repaints_the_hours_it_reveals();
     crate::ui::calendar::widget_tests::the_day_names_stay_on_screen_when_the_hours_scroll();
     crate::ui::calendar::labels_widget_tests::
-        a_title_wraps_by_word_and_a_word_wider_than_the_block_is_one_line();
+        a_title_wraps_by_word_and_a_word_wider_than_the_block_breaks();
     crate::ui::calendar::labels_widget_tests::
         a_label_is_laid_out_once_per_page_however_often_it_is_drawn();
     crate::ui::calendar::widget_tests::
