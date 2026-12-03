@@ -366,6 +366,13 @@ jobs:
       - name: Folder projection tests, as the browser host builds it
         run: cargo test -p mailcal-viewmodel --no-default-features --features serde
 
+      # The runtime under the core runs in a browser too: no async runtime, no engine.
+      - name: Core runtime builds for the browser
+        run: cargo check -p mailcal-runtime --all-features --target wasm32-unknown-unknown
+
+      - name: Core runtime wire tests, as the browser host builds it
+        run: cargo test -p mailcal-runtime --features serde tests::wire
+
   jmap-stalwart:
     name: Workspace tests + JMAP live (Stalwart)
     needs: changes
