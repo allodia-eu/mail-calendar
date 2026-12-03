@@ -12,14 +12,19 @@ struct ContactEditorView: View {
     let onSave: (Intent) -> Void
     let onCancel: () -> Void
 
+    @FocusState private var firstNameFocused: Bool
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(L10n.contacts_first_name(), text: $model.givenName)
-                    TextField(L10n.contacts_last_name(), text: $model.surname)
-                    TextField(L10n.contacts_section_organizations(), text: $model.organization)
-                    TextField(L10n.contacts_section_titles(), text: $model.title)
+                    field(L10n.contacts_first_name(), text: $model.givenName)
+                        .focused($firstNameFocused)
+                    field(L10n.contacts_last_name(), text: $model.surname)
+                }
+                Section {
+                    field(L10n.contacts_section_organizations(), text: $model.organization)
+                    field(L10n.contacts_section_titles(), text: $model.title)
                 }
                 valueSection(
                     heading: L10n.contacts_section_emails(),
@@ -55,6 +60,7 @@ struct ContactEditorView: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(model.isEditing ? L10n.contacts_edit() : L10n.contacts_new())
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -73,7 +79,32 @@ struct ContactEditorView: View {
                     }
                 }
             }
+            // The caret opens in the first field of a new contact. Deferred by one turn: focus set
+            // while the sheet is still animating in is dropped.
+            .onAppear {
+                if !model.isEditing {
+                    Task { @MainActor in firstNameFocused = true }
+                }
+            }
         }
+        #if os(macOS)
+        // A macOS sheet takes its size from its content, and a `Form` gives it none.
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 480, idealHeight: 560)
+        #endif
+    }
+
+    /// One text field, named by its placeholder.
+    ///
+    /// On macOS the label is hidden for the reason EventEditorView gives: a labelled field is a
+    /// Form's trailing-aligned value there, and a typed trailing space would not move the caret.
+    /// VoiceOver still reads the label.
+    private func field(_ label: String, text: Binding<String>) -> some View {
+        TextField(label, text: text, prompt: Text(label))
+        #if os(macOS)
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: .infinity)
+        #endif
     }
 
     /// One headed, repeating field: a row per value, plus the button that adds another.
@@ -93,18 +124,33 @@ struct ContactEditorView: View {
                 // would be reading past the end while the focused editor commits its text.
                 if index < values.wrappedValue.count {
                     HStack {
-                        TextField(heading, text: values[index])
+                        field(heading, text: values[index])
                         Button {
                             values.wrappedValue.remove(at: index)
                         } label: {
                             Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                         }
+                        #if os(macOS)
+                        .buttonStyle(.borderless)
+                        #else
                         .buttonStyle(.plain)
+                        #endif
+                        .help(removeLabel)
                         .accessibilityLabel(removeLabel)
                     }
                 }
             }
+            #if os(macOS)
+            // A borderless title alone reads as disabled text in a grouped form; the glyph and the
+            // tint mark it as the action it is, as the rule editor's add buttons are.
+            Button { values.wrappedValue.append("") } label: {
+                Label(addLabel, systemImage: "plus")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.tint)
+            #else
             Button(addLabel) { values.wrappedValue.append("") }
+            #endif
         }
     }
 }
@@ -138,5 +184,8 @@ struct ContactCardChoiceView: View {
                 }
             }
         }
+        #if os(macOS)
+        .frame(minWidth: 340, minHeight: 240)
+        #endif
     }
 }
