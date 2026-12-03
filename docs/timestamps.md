@@ -68,6 +68,15 @@ So: **resolve the language once, and format dates against that same resolution.*
 follows the host on every platform: the host's own locale is then the single source, and there is
 nothing to disagree with.
 
+**A chosen language brings its date order with it.** The catalog's English is British and its
+Portuguese European, but CLDR's bare `en` writes `November 30, 2026` and its bare `pt` the
+Brazilian forms. A client therefore formats a chosen language against its **formatting tag**:
+`en-GB` for `en`, `pt-PT` for `pt`, and the code itself for every other language, whose bare CLDR
+form is already the European one. The table is `FORMATTING_TAGS` in `mailcal-l10n`, emitted to
+every client (`L10n.formattingTag`, `L10n.FormattingTag`, `l10n::formatting_tag`); no client keeps
+its own. Linux formats with ICU4X's CLDR data against that tag, because GLib formats only in the
+process locale, which the app's language does not change.
+
 This binds the **calendar** identically (its period title and weekday headers are the same kind of
 copy). See [`calendar.md`](calendar.md).
 

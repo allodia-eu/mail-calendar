@@ -173,6 +173,10 @@ fn render_locales(_catalog: &Catalog) -> String {
 /// the alternative (a hand-kept locale array beside the catalog's) is exactly the drift this
 /// crate exists to prevent.
 fn render_locales_file(catalog: &Catalog, namespace: &str) -> String {
+    let arms = crate::model::FORMATTING_TAGS
+        .iter()
+        .map(|(locale, tag)| format!("        \"{locale}\" => \"{tag}\",\n"))
+        .collect::<String>();
     let list = catalog
         .locales
         .iter()
@@ -195,6 +199,16 @@ fn render_locales_file(catalog: &Catalog, namespace: &str) -> String {
          \x20   /// truth, so adding one to the catalog adds it to the picker.\n\
          \x20   /// </summary>\n\
          \x20   public static readonly string[] Locales = [{list}];\n\
+         \n\
+         \x20   /// <summary>\n\
+         \x20   /// The tag a catalog locale formats dates in: CLDR's bare \"en\" and \"pt\" are the\n\
+         \x20   /// American and Brazilian forms, the catalog's the British and European.\n\
+         \x20   /// </summary>\n\
+         \x20   public static string FormattingTag(string locale) => locale switch\n\
+         \x20   {{\n\
+         {arms}\
+         \x20       _ => locale,\n\
+         \x20   }};\n\
          }}\n"
     )
 }

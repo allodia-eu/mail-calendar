@@ -151,7 +151,15 @@ fn render_runtime(catalog: &Catalog, out: &mut String) {
     out.push_str("    public static let locales = [");
     out.push_str(&available);
     out.push_str("]\n");
-    out.push_str(&RUNTIME.replace("{ONE_SUFFIX}", ONE_SUFFIX));
+    let cases = crate::model::FORMATTING_TAGS
+        .iter()
+        .map(|(locale, tag)| format!("        case \"{locale}\": return \"{tag}\"\n"))
+        .collect::<String>();
+    out.push_str(
+        &RUNTIME
+            .replace("{ONE_SUFFIX}", ONE_SUFFIX)
+            .replace("{FORMATTING_CASES}", &cases),
+    );
 }
 
 fn swift_type(t: ParamType) -> &'static str {
@@ -203,7 +211,15 @@ const RUNTIME: &str = r#"
     /// is overridden, and a Dutch build listed `Mon` and headed its calendar `Jul 2026`. Resolved
     /// once, which is exact rather than a cache: `AppleLanguages` is read at launch, and changing
     /// the language relaunches the app.
-    public static let appLocale = Locale(identifier: current())
+    public static let appLocale = Locale(identifier: formattingTag(current()))
+
+    /// The tag a catalog locale formats dates in: CLDR's bare `en` and `pt` are the American and
+    /// Brazilian forms, the catalog's the British and European.
+    public static func formattingTag(_ locale: String) -> String {
+        switch locale {
+{FORMATTING_CASES}        default: return locale
+        }
+    }
 
     /// The key to resolve for `count`: a message with a singular partner has two, and this
     /// picks the one the active locale's grammar asks for. Emitted only for the keys that have
