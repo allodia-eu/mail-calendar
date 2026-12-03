@@ -48,6 +48,26 @@ internal static class CalendarFormat
             : time.ToString("h:mm tt", culture);
     }
 
+    /// <summary>
+    /// An event's time as one line, in its own wall clock and on the app's clock: the inclusive
+    /// day(s) of an all-day event (<paramref name="end"/> exclusive), else the date and a start–end
+    /// range, the date said once when both ends share it.
+    /// </summary>
+    internal static string EventWhen(DateTime start, DateTime end, bool allDay, bool use24Hour, CultureInfo culture)
+    {
+        if (allDay)
+        {
+            var lastDay = end.AddDays(-1).Date;
+            return lastDay == start.Date
+                ? start.ToString("D", culture)
+                : $"{start.ToString("D", culture)} – {lastDay.ToString("D", culture)}";
+        }
+        string Clock(DateTime at) => ClockTime((at.Hour * 60) + at.Minute, use24Hour, culture);
+        return start.Date == end.Date
+            ? $"{start.ToString("D", culture)}, {Clock(start)} – {Clock(end)}"
+            : $"{start.ToString("D", culture)} {Clock(start)} – {end.ToString("D", culture)} {Clock(end)}";
+    }
+
     /// <summary>The clock a block carries: its start, and its end.</summary>
     internal static string TimeRange(uint startMinutes, uint endMinutes, bool use24Hour, CultureInfo culture) =>
         ClockTime((int)startMinutes, use24Hour, culture) +
