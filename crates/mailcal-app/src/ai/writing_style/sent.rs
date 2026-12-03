@@ -10,9 +10,10 @@ use std::{cmp::Reverse, collections::HashSet};
 
 use engine_api::{AccountId, Message, Provider, UtcDateTime, find_calendar_part};
 use mailcal_ai::corpus::{SentBody, SentMessage};
+use mailcal_viewmodel::sent_mailboxes;
 
 use super::range::admits;
-use crate::{App, mail_ops::sent_mailboxes};
+use crate::App;
 
 /// The most sent messages one learning run reads. The sampler keeps far fewer; this bounds the
 /// time spent reading bodies on a mailbox with years of sent mail.

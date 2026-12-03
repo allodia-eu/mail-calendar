@@ -225,7 +225,11 @@ impl Found<'_> {
             .iter()
             .filter(|m| {
                 !(self.conversation
-                    && stays_put(m.kind, m.folders.iter().map(String::as_str), kept))
+                    && stays_put(
+                        m.kind == MessageKind::Draft,
+                        m.folders.iter().map(String::as_str),
+                        kept,
+                    ))
             })
             .filter(|m| destination.is_none_or(|folder| !m.filed_in(folder)))
             .collect()

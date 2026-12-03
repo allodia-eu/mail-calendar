@@ -8,9 +8,10 @@
 //! device this is.
 
 use engine_api::{AccountId, Provider};
-use mailcal_viewmodel::{AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu};
+use mailcal_viewmodel::{
+    AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu, account_places,
+};
 
-use super::folders::account_places;
 use crate::{
     App,
     form_factor::FormFactor,

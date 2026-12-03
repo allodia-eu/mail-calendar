@@ -22,14 +22,12 @@ use crate::{
 
 mod bulk;
 mod folder_tree;
-mod folders;
 mod report;
 pub(crate) mod result;
 mod row_menu;
 mod send;
 
-use folders::resolve_move_target;
-pub(crate) use folders::{sent_keys, sent_mailboxes};
+use mailcal_viewmodel::move_target;
 use result::MailActionError;
 
 /// What an optimistic removal actually asks the provider to do.
@@ -119,7 +117,7 @@ impl<P: Provider> App<P> {
             );
             return false;
         }
-        if let Some(trash) = resolve_move_target(&mailboxes, &MailboxRole::Trash) {
+        if let Some(trash) = move_target(&mailboxes, &MailboxRole::Trash) {
             let stored = self
                 .engine
                 .mail_by_keys(&message.account, std::slice::from_ref(&message.key))
@@ -176,10 +174,10 @@ impl<P: Provider> App<P> {
     }
 
     /// Moves `message` to the mailbox with `role` on its owning account (the mechanism behind
-    /// delete-to-Trash and archive). Resolves the destination by the RFC 6154 SPECIAL-USE role,
+    /// delete-to-Trash and archive), resolved by [`move_target`]: the RFC 6154 SPECIAL-USE role,
     /// **falling back to a conventional folder name** when the server doesn't advertise the role
-    /// ; many IMAP servers tag Trash but not Archive, which would otherwise make archive a
-    /// silent no-op. A no-op (logged) only when neither resolves.
+    /// (many IMAP servers tag Trash but not Archive, which would otherwise make archive a
+    /// silent no-op). A no-op (logged) only when neither resolves.
     ///
     /// Returns [`MailActionError::NoTargetFolder`] when no destination resolves and
     /// [`MailActionError::Rejected`] when the move itself did not apply: the two failures the
@@ -195,7 +193,7 @@ impl<P: Provider> App<P> {
             .mailboxes(&message.account)
             .await
             .unwrap_or_default();
-        let Some(destination) = resolve_move_target(&mailboxes, &role) else {
+        let Some(destination) = move_target(&mailboxes, &role) else {
             log::warn!(
                 "move-to-role: account {} has no {role:?} folder (no SPECIAL-USE role and no \
                  conventional name); skipping",
@@ -223,8 +221,9 @@ impl<P: Provider> App<P> {
     /// once) + one refresh. A no-op when the account has no Archive folder or nothing qualifies.
     ///
     /// One conversation is a selection of one, so this runs the batch path in `mail_ops::bulk`
-    /// rather than a second copy of the same rules; what stays put and the single re-sync are
-    /// defined once for both.
+    /// rather than a second copy of the same rules. Which messages move is the view-model's
+    /// [`conversation_moves`](mailcal_viewmodel::conversation_moves), where the folder is
+    /// [`move_target`]'s.
     pub(super) async fn archive_thread(&self, thread: ThreadRef) {
         self.act_on_selection(vec![RowRef::Thread(thread)], BulkAction::Archive)
             .await;

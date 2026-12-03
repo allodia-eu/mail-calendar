@@ -126,9 +126,15 @@ strip of its other messages.
   [`row_reach.rs`](../crates/mailcal-viewmodel/src/row_reach.rs). The menu
   ([`row_menu.rs`](../crates/mailcal-viewmodel/src/row_menu.rs)) and the batch write
   ([`bulk.rs`](../crates/mailcal-app/src/mail_ops/bulk.rs)) both call it; neither restates it.
-- Which folder a move lands in is resolved once per account, by the function the write uses
-  (`account_places` in [`folders.rs`](../crates/mailcal-app/src/mail_ops/folders.rs)), so an item
-  the menu enables is a write that acts.
+- Which folder a move lands in is `move_target` in
+  [`places.rs`](../crates/mailcal-viewmodel/src/places.rs) (the role, else a conventional name,
+  else All Mail for Archive), resolved once per account for the menu by `account_places` beside
+  it, so an item the menu enables is a write that acts.
+- Which of a conversation's messages a move takes (rule 4, and nothing already in the
+  destination) is `conversation_moves` in
+  [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs), which the batch
+  write calls; `conversation_move_to_role` there adds the folder. Both build without the engine
+  facade, for a host that runs the core in a browser.
 - The view-model's [`row_menu_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_tests.rs)
   holds the three conversations the table was written against (the newest received, sent, or a
   draft); `mailcal-app`'s [`row_menu_tests.rs`](../crates/mailcal-app/src/mail_ops/row_menu_tests.rs)

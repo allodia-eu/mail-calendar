@@ -5,11 +5,16 @@
 //! was received. The table lives here, once, because two callers must agree on it: the row menu,
 //! which reads it off the snapshot to label and enable its items, and the batch write, which
 //! reads it off the store's thread index when the action lands. A message row reaches itself.
+//!
+//! Only reading a stored message needs the engine facade; the table itself builds without it.
 
+#[cfg(feature = "engine")]
 use engine_api::{Keyword, MailListRow, SystemKeyword};
 
 /// What a message is to the account holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum MessageKind {
     /// Somebody else's message to this account.
     Received,
@@ -19,16 +24,14 @@ pub enum MessageKind {
     Draft,
 }
 
+#[cfg(feature = "engine")]
 impl MessageKind {
     /// The kind of a stored message: a draft by the engine's draft keyword, which every
     /// transport's own tell is normalised onto; otherwise sent when `outgoing` (its `From` is
     /// the owner's address, which only the app knows), else received.
     #[must_use]
     pub fn of(row: &MailListRow, outgoing: bool) -> Self {
-        if row
-            .keywords
-            .contains(&Keyword::system(SystemKeyword::Draft))
-        {
+        if is_draft(row) {
             Self::Draft
         } else if outgoing {
             Self::Sent
@@ -38,8 +41,17 @@ impl MessageKind {
     }
 }
 
+/// Whether a stored message carries the engine's draft keyword.
+#[cfg(feature = "engine")]
+pub(crate) fn is_draft(row: &MailListRow) -> bool {
+    row.keywords
+        .contains(&Keyword::system(SystemKeyword::Draft))
+}
+
 /// One action a row menu offers, listed in the order every menu lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum RowAction {
     /// Open the message in the reading pane; a draft resumes in a composer.
     Open,
@@ -76,6 +88,7 @@ pub enum RowAction {
 
 /// One message of a conversation, as much of it as deciding an action's reach needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Member {
     /// What the message is to its account.
     pub kind: MessageKind,
@@ -126,17 +139,19 @@ pub fn flag_target(members: &[Member]) -> Option<usize> {
 /// Two kinds of message never leave with the conversation. A copy filed in Sent stays in Sent,
 /// so reopening the conversation from wherever it went still shows both sides; and a draft stays
 /// a draft where its composer will look for it, so deleting a conversation never throws away
-/// unfinished writing. `kept` holds the keys of the account's Sent folders.
+/// unfinished writing. `draft` is whether the member is a draft ([`MessageKind::Draft`]),
+/// `folders` the keys of the folders it is filed in, `kept` the keys of the account's Sent
+/// folders.
 ///
 /// Only a **conversation's** members are judged here. A message row the user picked out by
 /// itself moves wherever they sent it: they named that one message.
 #[must_use]
 pub fn stays_put<'a>(
-    kind: MessageKind,
+    draft: bool,
     folders: impl IntoIterator<Item = &'a str>,
     kept: &[String],
 ) -> bool {
-    kind == MessageKind::Draft
+    draft
         || folders
             .into_iter()
             .any(|folder| kept.iter().any(|kept| kept == folder))
@@ -144,10 +159,11 @@ pub fn stays_put<'a>(
 
 /// Where one account's moves land, and which of its folders a conversation's move leaves alone.
 ///
-/// Resolved by the app with the same rule the write itself uses (RFC 6154 role, then the
-/// conventional name), so a menu item the snapshot enables is one the write will act on. Not a
-/// client concern, and not carried across the FFI.
+/// Resolved by [`account_places`](crate::account_places) with the rule the write itself uses
+/// (RFC 6154 role, then the conventional name), so a menu item the snapshot enables is one the
+/// write will act on. Not a client concern, and not carried across the FFI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AccountPlaces {
     /// The account these folders belong to.
     pub account: String,

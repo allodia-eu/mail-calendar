@@ -9,11 +9,11 @@
 use std::collections::HashMap;
 
 use engine_api::{AccountId, CalendarDate, MailboxId, MailboxWindows, Provider, SyncWindow};
+use mailcal_viewmodel::sent_mailboxes;
 use time::Date;
 
 use crate::{
     App,
-    mail_ops::sent_mailboxes,
     sync::{ACCOUNT_SYNC_BUSY_RETRY_ATTEMPTS, busy_retry_delay, sync_window},
 };
 

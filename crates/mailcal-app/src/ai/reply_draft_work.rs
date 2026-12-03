@@ -10,10 +10,10 @@ use mailcal_account::drafted_reply_keyword;
 use mailcal_ai::{
     DraftRequest, Exemplars, LanguageCode, StyleGuide, ThreadMessage, corpus, draft_reply,
 };
-use mailcal_viewmodel::SignatureSlotKind;
+use mailcal_viewmodel::{SignatureSlotKind, sent_keys};
 
 use super::{AiFailure, AiRun, reply_draft_flow::Made};
-use crate::{App, CompositionId, mail_ops::sent_keys, reference::MessageRef};
+use crate::{App, CompositionId, reference::MessageRef};
 
 /// How many of the person's last messages to the same address a draft reads.
 const RECIPIENT_MESSAGES: usize = 2;
