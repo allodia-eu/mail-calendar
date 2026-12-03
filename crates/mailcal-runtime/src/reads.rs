@@ -49,6 +49,9 @@ struct Entry<C: Core> {
     asking: Option<Id>,
     /// A change came while `asking` was in flight: its answer may predate it.
     stale: bool,
+    /// The first id asked after the latest change that affected it. A value below it may predate
+    /// the change.
+    changed: Id,
     /// Must be asked at the next reconcile.
     due: bool,
     failures: u32,
@@ -114,6 +117,7 @@ impl<C: Core> Reads<C> {
                     status: Status::Loading,
                     asking: None,
                     stale: false,
+                    changed: Id::from_raw(0),
                     due: true,
                     failures: 0,
                     retry_at: None,
@@ -121,8 +125,10 @@ impl<C: Core> Reads<C> {
             };
             self.entries.push(entry);
         }
+        // Only a value no change has overtaken is kept: one that may predate a change (a write
+        // the server applied, say) must never be shown again.
         for gone in old {
-            if let Some(value) = gone.value {
+            if let Some(value) = gone.value.filter(|(id, _)| *id >= gone.changed) {
                 self.recent.insert(0, (gone.query, value));
             }
         }
@@ -165,24 +171,28 @@ impl<C: Core> Reads<C> {
         entry.retry_at = (retryable && !stale).then(|| now.after(backoff(entry.failures)));
     }
 
-    /// Asks every read `change` affects again: at once, or when the request in flight returns.
-    pub(crate) fn changed(&mut self, change: &C::Change) {
-        self.mark_due(|query| C::affects(change, query));
+    /// Asks every read `change` affects again (at once, or when the request in flight returns)
+    /// and forgets the kept answers it affects. `next` is the id the next question will carry.
+    pub(crate) fn changed(&mut self, change: &C::Change, next: Id) {
+        self.recent.retain(|(query, _)| !C::affects(change, query));
+        self.mark_due(|query| C::affects(change, query), next);
     }
 
-    /// Asks every read again.
-    pub(crate) fn reconnected(&mut self) {
-        self.mark_due(|_| true);
+    /// Asks every read again and forgets every kept answer.
+    pub(crate) fn reconnected(&mut self, next: Id) {
+        self.recent.clear();
+        self.mark_due(|_| true, next);
     }
 
-    fn mark_due(&mut self, affected: impl Fn(&C::Query) -> bool) {
+    fn mark_due(&mut self, affected: impl Fn(&C::Query) -> bool, next: Id) {
         for entry in self.entries.iter_mut().filter(|e| affected(&e.query)) {
+            entry.changed = next;
+            entry.failures = 0;
+            entry.retry_at = None;
             if entry.asking.is_some() {
                 entry.stale = true;
             } else {
                 entry.due = true;
-                entry.failures = 0;
-                entry.retry_at = None;
             }
         }
     }

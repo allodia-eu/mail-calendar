@@ -8,7 +8,7 @@ use crate::{
     reads::{Read, Reads},
     tasks::Io,
     timers::Timers,
-    wire::{Asked, Id, NoticeId, Time},
+    wire::{Asked, Id, NoticeId, Time, bump},
     writes::{Notices, Write, Writes},
 };
 
@@ -21,11 +21,7 @@ pub(crate) struct Questions<Q> {
 impl<Q> Questions<Q> {
     /// Queues `question` under a new id.
     pub(crate) fn ask(&mut self, question: Q) -> Id {
-        let id = Id::from_raw(self.next);
-        self.next = self
-            .next
-            .checked_add(1)
-            .expect("question ids run out after 2^64");
+        let id = Id::from_raw(bump(&mut self.next));
         self.outbox.push(Asked { id, question });
         id
     }
@@ -50,6 +46,8 @@ pub(crate) struct Inner<C: Core> {
     pub(crate) notices: Notices<C::Notice>,
     pub(crate) tasks: Tasks<C>,
     pub(crate) timers: Timers<C>,
+    /// The place the next overlay declared takes in the order.
+    overlay_seq: u64,
 }
 
 impl<C: Core> Inner<C> {
@@ -65,7 +63,14 @@ impl<C: Core> Inner<C> {
             notices: Notices::new(first.get()),
             tasks: Tasks::new(),
             timers: Timers::new(),
+            overlay_seq: 0,
         }
+    }
+
+    /// The place of an overlay declared now.
+    pub(crate) fn next_overlay(&mut self) -> u64 {
+        self.overlay_seq += 1;
+        self.overlay_seq
     }
 }
 
@@ -122,7 +127,7 @@ impl<'a, C: Core> Cx<'a, C> {
         Fut: Future<Output = ()> + 'static,
     {
         let id = self.inner.tasks.spawn(key, f);
-        Started::new(&mut self.inner.tasks, id)
+        Started::new(self.inner, id)
     }
 
     /// Aborts the task under `key`: its questions' answers never land and it is never resumed.
@@ -185,13 +190,17 @@ impl<'a, C: Core> Data<'a, C> {
         self.inner.reads.read(query)
     }
 
-    /// The overlays showing: those of the writes not yet settled, oldest first, then those of
-    /// the tasks running, oldest first.
+    /// The overlays showing, of writes not yet settled and of tasks running, in the order they
+    /// were declared. An overlay a write took over from its task keeps the task's place.
     pub fn overlays(&self) -> impl Iterator<Item = &'a C::Overlay> {
-        self.inner
+        let mut all: Vec<(u64, &'a C::Overlay)> = self
+            .inner
             .writes
             .overlays()
             .chain(self.inner.tasks.overlays())
+            .collect();
+        all.sort_by_key(|(seq, _)| *seq);
+        all.into_iter().map(|(_, overlay)| overlay)
     }
 
     /// The notices raised and not dismissed, oldest first.

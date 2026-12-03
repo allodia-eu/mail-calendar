@@ -4,9 +4,9 @@
 //!
 //! A task is polled only inside an event: when it starts, and when a reply or an update result
 //! wakes it. A task that waits with nothing the runtime holds able to wake it (a future from
-//! another crate, a combinator that drops wakers), or that takes more than [`MAX_TURNS`] polls and
-//! updates without waiting on the host, is evicted: listed in the event's output, and a panic in a
-//! debug build.
+//! another crate, a combinator that drops wakers), that wakes itself more than [`MAX_IDLE`] times
+//! without progress, or that runs more than [`MAX_UPDATES`] updates in one event, is evicted:
+//! listed in the event's output, and a panic in a debug build.
 
 use std::{
     cell::RefCell,
@@ -27,10 +27,16 @@ use crate::{
     cx::Inner,
     tasks::{Answer, Io, Shared},
     wire::Id,
+    writes::Outcome,
 };
 
-/// The polls and updates one task may take within one event before it waits on the host.
-pub(crate) const MAX_TURNS: usize = 1_000;
+/// The polls in a row one task may take within one event that neither run an update nor ask a
+/// question.
+pub(crate) const MAX_IDLE: usize = 1_000;
+
+/// The updates one task may run within one event. A loop over a long list stays far below it;
+/// a loop that never ends does not.
+pub(crate) const MAX_UPDATES: usize = 100_000;
 
 /// Set when something wakes the task. `Arc` and atomics because [`Wake`] needs them; the runtime
 /// itself stays on one thread.
@@ -57,8 +63,9 @@ struct Task<C: Core> {
     future: Option<Pin<Box<dyn Future<Output = ()>>>>,
     shared: Rc<RefCell<Shared<C>>>,
     woken: Arc<Flag>,
-    /// What the person sees while it runs, until a write of its own takes over.
-    overlay: Option<C::Overlay>,
+    /// What the person sees while it runs, each with its place in the declaration order, until
+    /// a write of its own takes it over.
+    overlays: Vec<(u64, C::Overlay)>,
 }
 
 /// The live tasks, the questions they await, and which are ready to be polled.
@@ -115,21 +122,39 @@ impl<C: Core> Tasks<C> {
             future: Some(Box::pin(future)),
             shared,
             woken: Arc::default(),
-            overlay: None,
+            overlays: Vec::new(),
         });
         self.ready.push_back(id);
         id
     }
 
-    /// The overlays of the live tasks, oldest first.
-    pub(crate) fn overlays(&self) -> impl Iterator<Item = &C::Overlay> {
-        self.live.iter().filter_map(|t| t.overlay.as_ref())
+    /// The overlays of the live tasks, each with its place in the declaration order.
+    pub(crate) fn overlays(&self) -> impl Iterator<Item = (u64, &C::Overlay)> {
+        self.live
+            .iter()
+            .flat_map(|t| t.overlays.iter().map(|(seq, overlay)| (*seq, overlay)))
     }
 
-    /// Drops the overlay of task `id`: a write of its own took over.
-    pub(crate) fn release(&mut self, id: TaskId) {
-        if let Some(task) = self.get(id) {
-            task.overlay = None;
+    /// Takes the overlay of task `id` equal to `overlay`, for a write of its own; returns its
+    /// place in the order.
+    pub(crate) fn take_overlay(&mut self, id: TaskId, overlay: &C::Overlay) -> Option<u64> {
+        let task = self.get(id)?;
+        let at = task.overlays.iter().position(|(_, o)| o == overlay)?;
+        Some(task.overlays.remove(at).0)
+    }
+
+    /// Resolves the await `token` of task `id` on a write with `outcome`.
+    pub(crate) fn settle(&mut self, id: TaskId, token: u64, outcome: Outcome) {
+        if let Some(live) = self.get(id) {
+            let mut shared = live.shared.borrow_mut();
+            shared.waiting.retain(|t| *t != token);
+            shared.outcomes.push((token, outcome));
+            let waker = shared.waker(token);
+            drop(shared);
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+            self.ready.push_back(id);
         }
     }
 
@@ -210,15 +235,8 @@ fn drive<C: Core>(core: &mut C, inner: &mut Inner<C>, id: TaskId) {
     let shared = Rc::clone(&task.shared);
     let woken = Arc::clone(&task.woken);
     let waker = Waker::from(Arc::clone(&woken));
-    let mut turns = 0;
+    let (mut idle, mut turns) = (0, 0);
     loop {
-        turns += 1;
-        if turns > MAX_TURNS {
-            inner
-                .tasks
-                .evict(id, "it took too many turns without waiting on the host");
-            return;
-        }
         woken.0.store(false, Ordering::Relaxed);
         if future
             .as_mut()
@@ -229,15 +247,16 @@ fn drive<C: Core>(core: &mut C, inner: &mut Inner<C>, id: TaskId) {
             return;
         }
         let updates = std::mem::take(&mut shared.borrow_mut().updates);
+        let progressed = !updates.is_empty();
         for (token, updater) in updates {
             if !inner.tasks.is_live(id) {
                 return; // an earlier update aborted it
             }
             turns += 1;
-            if turns > MAX_TURNS {
+            if turns > MAX_UPDATES {
                 inner
                     .tasks
-                    .evict(id, "it took too many turns without waiting on the host");
+                    .evict(id, "it ran too many updates in one event");
                 return;
             }
             let result = updater(core, &mut Cx::in_task(inner, id));
@@ -260,7 +279,9 @@ fn drive<C: Core>(core: &mut C, inner: &mut Inner<C>, id: TaskId) {
                 .pending
                 .retain(|_, (task, t)| !(*task == id && *t == token));
         }
-        for (token, question) in std::mem::take(&mut state.asks) {
+        let asks = std::mem::take(&mut state.asks);
+        let progressed = progressed || !asks.is_empty();
+        for (token, question) in asks {
             let asked = inner.questions.ask(question);
             inner.tasks.pending.insert(asked, (id, token));
             state.waiting.push(token);
@@ -268,6 +289,15 @@ fn drive<C: Core>(core: &mut C, inner: &mut Inner<C>, id: TaskId) {
         let waiting = !state.waiting.is_empty();
         drop(state);
         if woken.0.load(Ordering::Relaxed) {
+            if !progressed {
+                idle += 1;
+                if idle > MAX_IDLE {
+                    inner
+                        .tasks
+                        .evict(id, "it woke itself without making progress");
+                    return;
+                }
+            }
             continue;
         }
         if waiting {
@@ -285,21 +315,23 @@ fn drive<C: Core>(core: &mut C, inner: &mut Inner<C>, id: TaskId) {
 
 /// A task just started: what the person sees while it runs.
 pub struct Started<'a, C: Core> {
-    tasks: &'a mut Tasks<C>,
+    inner: &'a mut Inner<C>,
     id: TaskId,
 }
 
 impl<'a, C: Core> Started<'a, C> {
-    pub(crate) fn new(tasks: &'a mut Tasks<C>, id: TaskId) -> Self {
-        Self { tasks, id }
+    pub(crate) fn new(inner: &'a mut Inner<C>, id: TaskId) -> Self {
+        Self { inner, id }
     }
 
-    /// What the person sees from now on while the task runs. The first write the task declares
-    /// with an overlay takes over from it in the same event; if the task ends without one, is
-    /// aborted or evicted, it goes.
+    /// Adds what the person sees from now on while the task runs; call it again for more. A
+    /// write the task declares with an equal overlay takes that one over in the same event
+    /// ([`Write::showing`](crate::Write::showing)). Whatever the task still holds goes when it
+    /// ends, is aborted or is evicted.
     pub fn showing(&mut self, overlay: C::Overlay) -> &mut Self {
-        if let Some(task) = self.tasks.get(self.id) {
-            task.overlay = Some(overlay);
+        let seq = self.inner.next_overlay();
+        if let Some(task) = self.inner.tasks.get(self.id) {
+            task.overlays.push((seq, overlay));
         }
         self
     }

@@ -7,7 +7,6 @@ use crate::{
     cx::Inner,
     executor,
     wire::{Answered, Asked, Id, Reply, Time},
-    writes::Verdict,
 };
 
 /// Everything that can happen to a core.
@@ -87,9 +86,18 @@ pub struct Runtime<C: Core> {
 }
 
 impl<C: Core> Runtime<C> {
-    /// A runtime around `core` whose questions are numbered from `first`. Nothing is asked
-    /// until the first event; send [`Event::Tick`] to start.
+    /// A runtime around `core` whose questions and notices are numbered from `first`. Nothing
+    /// is asked until the first event; send [`Event::Tick`] to start.
+    ///
+    /// # Panics
+    ///
+    /// If `first` is not below [`Id::LIMIT`]: a host that carries ids as JavaScript numbers
+    /// would lose precision. A clock's milliseconds are far below it.
     pub fn new(core: C, first: Id) -> Self {
+        assert!(
+            first.get() < Id::LIMIT,
+            "a first id must be below 2^53, which a JavaScript number holds exactly"
+        );
         Self {
             core,
             inner: Inner::new(first),
@@ -131,8 +139,14 @@ impl<C: Core> Runtime<C> {
             Event::Tick => {}
             Event::Intent(intent) => self.core.intent(&mut Cx::new(inner), intent),
             Event::Answer(Answered { id, reply }) => answer(inner, id, reply),
-            Event::Changed(change) => inner.reads.changed(&change),
-            Event::Reconnected => inner.reads.reconnected(),
+            Event::Changed(change) => {
+                let next = inner.questions.next_id();
+                inner.reads.changed(&change, next);
+            }
+            Event::Reconnected => {
+                let next = inner.questions.next_id();
+                inner.reads.reconnected(next);
+            }
         }
         executor::run(&mut self.core, inner);
 
@@ -217,14 +231,13 @@ fn answer<C: Core>(inner: &mut Inner<C>, id: Id, reply: Reply<C::Answer, C::Refu
         inner.tasks.answer(id, reply);
     } else {
         let next = inner.questions.next_id();
-        match inner.writes.answer(id, reply, next, &mut inner.reads) {
-            Verdict::Refused(Some(notice)) | Verdict::Failed(Some(notice)) => {
+        if let Some(settled) = inner.writes.answer(id, reply, next, &mut inner.reads) {
+            if let Some(notice) = settled.notice {
                 inner.notices.raise(notice);
             }
-            Verdict::Unknown
-            | Verdict::Accepted
-            | Verdict::Refused(None)
-            | Verdict::Failed(None) => {}
+            if let Some((task, token, outcome)) = settled.awaited {
+                inner.tasks.settle(task, token, outcome);
+            }
         }
     }
 }

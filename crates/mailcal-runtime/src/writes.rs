@@ -6,11 +6,24 @@ use crate::{
     cx::Inner,
     executor::TaskId,
     reads::Reads,
-    wire::{Id, NoticeId},
+    wire::{Id, NoticeId, bump},
 };
 
 type OnRefused<C> = Box<dyn FnOnce(<C as Core>::Refusal) -> <C as Core>::Notice>;
 type OnFailed<C> = Box<dyn FnOnce() -> <C as Core>::Notice>;
+
+/// How the server settled a write, as a task that awaits it sees it ([`Io::write`]).
+///
+/// [`Io::write`]: crate::Io::write
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The server applied it.
+    Accepted,
+    /// The server refused it; its notice is raised.
+    Refused,
+    /// It failed in transport: whether it was applied is unknown. Its notice is raised.
+    Failed,
+}
 
 enum State {
     /// Asked, no verdict yet.
@@ -23,23 +36,19 @@ enum State {
 pub(crate) struct Entry<C: Core> {
     id: Id,
     change: C::Change,
-    pub(crate) overlay: Option<C::Overlay>,
-    pub(crate) on_refused: Option<OnRefused<C>>,
-    pub(crate) on_failed: Option<OnFailed<C>>,
+    /// The overlay, with its place in the order overlays were declared.
+    overlay: Option<(u64, C::Overlay)>,
+    on_refused: Option<OnRefused<C>>,
+    on_failed: Option<OnFailed<C>>,
+    /// The task awaiting the outcome, and the token of its await.
+    awaited: Option<(TaskId, u64)>,
     state: State,
 }
 
-/// What a reply to a write did.
-pub(crate) enum Verdict<C: Core> {
-    /// Not a write's reply.
-    Unknown,
-    /// Applied: the reads its change affects are asked again.
-    Accepted,
-    /// Refused, with the notice to raise if the write declared one.
-    Refused(Option<C::Notice>),
-    /// Unknown whether applied: the overlay is gone, the affected reads are asked again, and the
-    /// notice is raised if the write declared one.
-    Failed(Option<C::Notice>),
+/// What a reply to a write settled: the notice to raise and the task await to resolve.
+pub(crate) struct Settled<C: Core> {
+    pub(crate) notice: Option<C::Notice>,
+    pub(crate) awaited: Option<(TaskId, u64, Outcome)>,
 }
 
 /// The writes whose overlays still show.
@@ -66,48 +75,67 @@ impl<C: Core> Writes<C> {
             overlay: None,
             on_refused: None,
             on_failed: None,
+            awaited: None,
             state: State::Pending,
         });
         self.entries.len() - 1
     }
 
-    pub(crate) fn overlays(&self) -> impl Iterator<Item = &C::Overlay> {
-        self.entries.iter().filter_map(|e| e.overlay.as_ref())
+    /// The overlays, each with its place in the declaration order.
+    pub(crate) fn overlays(&self) -> impl Iterator<Item = (u64, &C::Overlay)> {
+        self.entries
+            .iter()
+            .filter_map(|e| e.overlay.as_ref().map(|(seq, overlay)| (*seq, overlay)))
     }
 
-    /// Settles the write `id` asked for. `next` is the id the next question will carry.
+    /// Settles the write `id` asked for, if it is one. `next` is the id the next question will
+    /// carry.
     pub(crate) fn answer(
         &mut self,
         id: Id,
         reply: Reply<C::Answer, C::Refusal>,
         next: Id,
         reads: &mut Reads<C>,
-    ) -> Verdict<C> {
-        let Some(at) = self
+    ) -> Option<Settled<C>> {
+        let at = self
             .entries
             .iter()
-            .position(|e| e.id == id && matches!(e.state, State::Pending))
-        else {
-            return Verdict::Unknown;
-        };
-        match reply {
+            .position(|e| e.id == id && matches!(e.state, State::Pending))?;
+        let (notice, outcome) = match reply {
             Reply::Accepted => {
                 let entry = &mut self.entries[at];
                 entry.state = State::Accepted { since: next };
-                reads.changed(&entry.change);
-                Verdict::Accepted
+                reads.changed(&entry.change, next);
+                (None, Outcome::Accepted)
             }
             Reply::Refused(reason) => {
                 let entry = self.entries.remove(at);
-                Verdict::Refused(entry.on_refused.map(|notice| notice(reason)))
+                let notice = entry.on_refused.map(|notice| notice(reason));
+                return Some(Settled {
+                    notice,
+                    awaited: entry
+                        .awaited
+                        .map(|(task, token)| (task, token, Outcome::Refused)),
+                });
             }
             // A transport failure, or an answer that is no verdict: server data wins.
             Reply::Failed { .. } | Reply::Answer(_) => {
                 let entry = self.entries.remove(at);
-                reads.changed(&entry.change);
-                Verdict::Failed(entry.on_failed.map(|notice| notice()))
+                reads.changed(&entry.change, next);
+                let notice = entry.on_failed.map(|notice| notice());
+                return Some(Settled {
+                    notice,
+                    awaited: entry
+                        .awaited
+                        .map(|(task, token)| (task, token, Outcome::Failed)),
+                });
             }
-        }
+        };
+        let awaited = self.entries[at].awaited.take();
+        Some(Settled {
+            notice,
+            awaited: awaited.map(|(task, token)| (task, token, outcome)),
+        })
     }
 
     /// Drops every accepted write whose affected reads all hold answers asked after it was
@@ -143,13 +171,18 @@ impl<'a, C: Core> Write<'a, C> {
     }
 
     /// What the person sees until the server's data shows the write, or it is refused or fails.
-    /// Declared from a task that holds an overlay, it takes over from the task's, in the same
-    /// event: the task's goes.
+    ///
+    /// Declared from a task that holds an equal overlay ([`Started::showing`]), it takes that
+    /// one over in the same event, keeping its place in the order: there is no moment without
+    /// it. The task's other overlays stay with the task.
+    ///
+    /// [`Started::showing`]: crate::Started::showing
     pub fn showing(&mut self, overlay: C::Overlay) -> &mut Self {
-        self.entry().overlay = Some(overlay);
-        if let Some(task) = self.task {
-            self.inner.tasks.release(task);
-        }
+        let taken = self
+            .task
+            .and_then(|task| self.inner.tasks.take_overlay(task, &overlay));
+        let seq = taken.unwrap_or_else(|| self.inner.next_overlay());
+        self.entry().overlay = Some((seq, overlay));
         self
     }
 
@@ -167,6 +200,12 @@ impl<'a, C: Core> Write<'a, C> {
     pub fn if_failed(&mut self, notice: impl FnOnce() -> C::Notice + 'static) -> &mut Self {
         self.entry().on_failed = Some(Box::new(notice));
         self
+    }
+
+    /// Resolves the await `token` of the task that declared it once the write is settled.
+    pub(crate) fn awaited_by(&mut self, token: u64) {
+        let task = self.task.expect("only a task awaits a write");
+        self.entry().awaited = Some((task, token));
     }
 }
 
@@ -195,8 +234,7 @@ impl<N> Notices<N> {
     }
 
     pub(crate) fn raise(&mut self, notice: N) -> NoticeId {
-        let id = NoticeId::from_raw(self.next);
-        self.next = self.next.saturating_add(1);
+        let id = NoticeId::from_raw(bump(&mut self.next));
         self.raised.push((id, notice));
         id
     }

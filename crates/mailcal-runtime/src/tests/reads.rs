@@ -293,3 +293,27 @@ fn a_surface_is_announced_only_when_its_snapshot_changed() {
     assert_eq!(host.last().changed, []);
     assert_eq!(host.answer(id, page(1, 1)).changed, vec![Surface::List]);
 }
+
+#[test]
+fn a_change_restarts_the_backoff() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Select(INBOX));
+    host.fail(host.asked(Question::is_page), true);
+    host.wake(); // asked again after a second
+    let retry = host.asked(Question::is_page);
+    host.changed(Change::Folder(INBOX)); // while the retry is in flight
+    host.fail(retry, true); // overtaken: asked again at once
+    let now = host.now();
+    host.fail(host.asked(Question::is_page), true);
+    assert_eq!(
+        host.wake_at(),
+        Some(now.after(Duration::from_secs(2))),
+        "two failures since the change"
+    );
+}
+
+#[test]
+#[should_panic(expected = "below 2^53")]
+fn a_first_id_a_javascript_number_cannot_hold_is_refused() {
+    let _ = crate::Runtime::new(Toy::default(), Id::from_raw(Id::LIMIT));
+}

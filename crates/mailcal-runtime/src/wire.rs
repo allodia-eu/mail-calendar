@@ -13,6 +13,10 @@ use std::{fmt, time::Duration};
 pub struct Id(u64);
 
 impl Id {
+    /// Every id and notice id stays below this, 2^53, the largest integer a JavaScript number
+    /// holds exactly, so a host can carry ids as numbers.
+    pub const LIMIT: u64 = 1 << 53;
+
     /// The id as a number, for a host that keys its requests by one.
     pub fn get(self) -> u64 {
         self.0
@@ -141,6 +145,19 @@ pub struct Answered<A, R> {
     /// The reply.
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub reply: Reply<A, R>,
+}
+
+/// Hands out `next` and moves it on.
+///
+/// # Panics
+///
+/// At [`Id::LIMIT`], which a runtime numbering from a clock-based first id reaches only after
+/// thousands of years of questions.
+pub(crate) fn bump(next: &mut u64) -> u64 {
+    let id = *next;
+    assert!(id < Id::LIMIT, "ids ran out at 2^53");
+    *next = id + 1;
+    id
 }
 
 /// The pause before the `failures`th consecutive failed read is asked again: one second, doubling

@@ -280,3 +280,90 @@ fn a_question_a_task_dropped_leaves_the_registry_and_its_answer_is_ignored() {
     );
     assert!(output.asked.is_empty() && output.changed.is_empty());
 }
+
+#[test]
+fn a_task_loops_over_many_updates_without_being_evicted() {
+    let mut host = TestHost::new(Toy::default());
+    let output = host.intent(Intent::Run(
+        Key::Job(1),
+        job(|io| async move {
+            for n in 0..600 {
+                note(&io, n).await;
+            }
+        }),
+    ));
+    assert_eq!(output.evicted, []);
+    assert_eq!(host.core().notes.len(), 600);
+}
+
+fn write_and_note(item: u32) -> super::toy::Job {
+    job(move |io| async move {
+        let outcome = io
+            .write(
+                Question::Move { item, from: INBOX },
+                super::toy::Change::Folder(INBOX),
+                move |write| {
+                    write
+                        .showing(super::toy::Hidden(item))
+                        .if_refused(super::toy::Notice)
+                        .if_failed(|| super::toy::Notice(Reason::Unknown));
+                },
+            )
+            .await;
+        let n = match outcome {
+            crate::Outcome::Accepted => 1,
+            crate::Outcome::Refused => 2,
+            crate::Outcome::Failed => 3,
+        };
+        note(&io, n).await;
+    })
+}
+
+#[test]
+fn a_task_awaits_how_its_write_was_settled() {
+    for (reply, expected, overlays_after) in [
+        (crate::Reply::Accepted, 1, 1),
+        (crate::Reply::Refused(Reason::Forbidden), 2, 0),
+        (crate::Reply::Failed { retryable: true }, 3, 0),
+    ] {
+        let mut host = TestHost::new(Toy::default());
+        host.intent(Intent::Select(INBOX));
+        host.answer(host.asked(Question::is_page), page(1, 3));
+        host.intent(Intent::Run(Key::Job(1), write_and_note(2)));
+        assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 3]);
+        assert_eq!(host.runtime().awaiting(), (0, 0, 1), "waiting on the write");
+        let notices = usize::from(expected != 1);
+        host.reply(host.asked(Question::is_move), reply);
+        assert_eq!(host.core().notes, vec![expected]);
+        assert_eq!(
+            host.data().overlays().count(),
+            overlays_after,
+            "the overlay as for any write"
+        );
+        assert_eq!(
+            host.data().notices().count(),
+            notices,
+            "the notice as for any write"
+        );
+        assert_eq!(
+            host.runtime().awaiting(),
+            (usize::from(expected != 2), 0, 0)
+        );
+    }
+}
+
+#[test]
+fn an_aborted_task_never_hears_its_writes_outcome() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Select(INBOX));
+    host.answer(host.asked(Question::is_page), page(1, 3));
+    host.intent(Intent::Run(Key::Job(1), write_and_note(2)));
+    host.intent(Intent::Abort(Key::Job(1)));
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        vec![1, 3],
+        "the write still pends"
+    );
+    host.accept(host.asked(Question::is_move));
+    assert_eq!(host.core().notes, Vec::<u32>::new());
+}

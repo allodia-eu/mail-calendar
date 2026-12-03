@@ -239,3 +239,40 @@ fn a_task_overlay_goes_when_the_task_is_evicted() {
     assert_eq!(output.evicted, vec![super::toy::Key::Job(1)]);
     assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
 }
+
+#[test]
+fn a_write_takes_over_only_the_equal_overlay_of_its_task_and_keeps_its_place() {
+    let mut host = on_inbox();
+    let job = super::combinators::job(|io| async move {
+        io.ask(Question::Part(1, 0)).await;
+        io.update(|core: &mut Toy, cx| {
+            if let Some(from) = core.selected {
+                Toy::move_item(cx, 2, from);
+            }
+        })
+        .await;
+        io.ask(Question::Part(1, 1)).await;
+    });
+    host.intent(Intent::Move(3));
+    host.intent(Intent::HoldMany(super::toy::Key::Job(1), job, vec![1, 2]));
+    let order = |host: &TestHost<Toy>| host.data().overlays().map(|h| h.0).collect::<Vec<_>>();
+    assert_eq!(order(&host), vec![3, 1, 2]);
+    host.answer(
+        host.asked(|q| *q == Question::Part(1, 0)),
+        Answer::Rows(vec![]),
+    );
+    assert_eq!(
+        order(&host),
+        vec![3, 1, 2],
+        "2 moved to the write, in its place; 1 stays"
+    );
+    host.answer(
+        host.asked(|q| *q == Question::Part(1, 1)),
+        Answer::Rows(vec![]),
+    );
+    assert_eq!(
+        order(&host),
+        vec![3, 2],
+        "the task ended: what it held went"
+    );
+}

@@ -13,9 +13,10 @@
 //! - **An answer never replaces a newer one.** A needed query has at most one request in flight;
 //!   its answer lands only while the query is still needed, and only over an older answer. A query
 //!   that leaves the needs takes its request with it, so leaving a folder and coming back drops the
-//!   first answer; the last answer of a query that left is kept a while and shown,
-//!   [`Status::Loading`], while the query is asked again. Ids, not server state strings, give the
-//!   order.
+//!   first answer. The last answer of a query that left is kept a while and shown,
+//!   [`Status::Loading`], while the query is asked again, but only if no change has overtaken it:
+//!   an answer that may predate a change, from a notice, a reconnect or a write of the core's own,
+//!   is never shown again. Ids, not server state strings, give the order.
 //! - **A read asked before a change notice is always asked again.** A change notice
 //!   ([`Event::Changed`]) asks every read it affects again: at once, or as soon as the request in
 //!   flight returns. [`Event::Reconnected`] does so for every need.
@@ -30,35 +31,37 @@
 //!   accepted the write. A refusal removes it at once and raises its notice. A transport failure
 //!   leaves it unknown whether the write was applied: the overlay goes, the affected reads are
 //!   asked again so the server's data wins, and its notice is raised. Two writes carry two
-//!   overlays; settling one leaves the other.
-//! - **A task may hold an overlay** ([`Started::showing`]) from the event that starts it, so the
-//!   person sees the result of a click before the task's first answer. The first write the task
-//!   declares with an overlay takes over in the same event; the task's overlay goes when it ends
-//!   without one, is aborted or is evicted.
+//!   overlays; settling one leaves the other. Overlays come in the order they were declared.
+//! - **A task may hold overlays** ([`Started::showing`]) from the event that starts it, so the
+//!   person sees the result of a click before the task's first answer. A write the task declares
+//!   with an equal overlay takes that one over in the same event, in its place; what the task still
+//!   holds goes when it ends, is aborted or is evicted.
 //! - **A keyed task is aborted, never resumed.** [`Cx::task`] runs straight-line async whose every
-//!   await is a question to the host ([`Io::ask`]) or a turn with the core's current state
-//!   ([`Io::update`]). A new task under a key aborts the old one: its questions leave the registry,
-//!   a late answer to one is ignored, and the task never runs again. A task may await several
-//!   questions at once through any combinator that honours wakers. A task waiting on anything else,
-//!   which nothing could ever resume, is evicted, loudly ([`Output::evicted`]).
+//!   await is a question to the host ([`Io::ask`]), a turn with the core's current state
+//!   ([`Io::update`]) or the outcome of a write it declared ([`Io::write`]). A new task under a key
+//!   aborts the old one: its questions leave the registry, a late answer to one is ignored, and the
+//!   task never runs again. A task may await several at once through any combinator that honours
+//!   wakers. A task waiting on anything else, which nothing could ever resume, is evicted, loudly
+//!   ([`Output::evicted`]); so is one that wakes itself a thousand times without progress or runs a
+//!   hundred thousand updates in one event.
 //! - **Timers are keyed.** [`Cx::after`] replaces the timer its key held; timers and tasks keep
 //!   keys of their own. [`Output::wake_at`] says when the host should send the next
 //!   [`Event::Tick`].
 //! - **Ids only rise.** Every question gets a new [`Id`], from the first the host gave
-//!   ([`Runtime::new`]), never reused; an answer to an id the runtime no longer awaits is ignored
-//!   quietly.
+//!   ([`Runtime::new`]), never reused and always below [`Id::LIMIT`]; an answer to an id the
+//!   runtime no longer awaits is ignored quietly.
+//! - **Deterministic.** Time comes in with each event, tasks run only inside an event, and the same
+//!   events produce the same questions and snapshots.
 //!
 //! What the host owes in return (one reply per id, a new first id for a new runtime, one thread,
 //! a new runtime after a panic) is on [`Runtime`].
-//! - **Deterministic.** Time comes in with each event, tasks run only inside an event, and the same
-//!   events produce the same questions and snapshots.
 //!
 //! # Rules for writing a core
 //!
 //! - `needs` reads state and declares; it never mutates. It cannot see answers, so a read that
 //!   depends on another's answer goes through a task.
 //! - In a task, read state through [`Io::update`] after an `await`, never from a value captured
-//!   before it: it may be stale by then. Await nothing but the two awaitables of [`Io`].
+//!   before it: it may be stale by then. Await nothing but the awaitables of [`Io`].
 //! - A key names what it protects. Two flows that must not overlap share a key. A key decides what
 //!   the person sees; whether a write is applied twice is the server's to decide, by an operation
 //!   id in the question.
@@ -94,5 +97,5 @@ pub use crate::{
     runtime::{Event, Output, Runtime},
     tasks::{Ask, Io, Update},
     wire::{Answered, Asked, Id, NoticeId, Reply, Time},
-    writes::Write,
+    writes::{Outcome, Write},
 };

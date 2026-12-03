@@ -1,4 +1,5 @@
-//! A task's awaitables: a question to the host ([`Ask`]) and a turn with the core ([`Update`]).
+//! A task's awaitables: a question to the host ([`Ask`]), a turn with the core ([`Update`]) and
+//! the outcome of a write it declared ([`Io::write`]).
 //!
 //! Each awaitable keeps the waker it was last polled with and is woken when its reply or its
 //! result lands, so a task may await several at once through any combinator that honours wakers.
@@ -14,7 +15,10 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-use crate::{Core, Cx, Reply};
+use crate::{
+    Core, Cx, Reply,
+    writes::{Outcome, Write},
+};
 
 pub(crate) type Updater<C> = Box<dyn for<'a> FnOnce(&mut C, &mut Cx<'a, C>) -> Box<dyn Any>>;
 pub(crate) type Answer<C> = Reply<<C as Core>::Answer, <C as Core>::Refusal>;
@@ -31,6 +35,8 @@ pub(crate) struct Shared<C: Core> {
     pub(crate) replies: Vec<(u64, Answer<C>)>,
     pub(crate) updates: Vec<(u64, Updater<C>)>,
     pub(crate) updated: Vec<(u64, Box<dyn Any>)>,
+    /// Outcomes of writes the task awaits.
+    pub(crate) outcomes: Vec<(u64, Outcome)>,
     /// The waker each pending await was last polled with.
     wakers: Vec<(u64, Waker)>,
 }
@@ -45,11 +51,12 @@ impl<C: Core> Shared<C> {
             replies: Vec::new(),
             updates: Vec::new(),
             updated: Vec::new(),
+            outcomes: Vec::new(),
             wakers: Vec::new(),
         }
     }
 
-    fn token(&mut self) -> u64 {
+    pub(crate) fn token(&mut self) -> u64 {
         self.next_token += 1;
         self.next_token
     }
@@ -72,7 +79,7 @@ impl<C: Core> Shared<C> {
     }
 }
 
-/// A task's handle on the runtime. Its two awaitables are the only ones that work in a task.
+/// A task's handle on the runtime. Its awaitables are the only ones that work in a task.
 pub struct Io<C: Core> {
     shared: Rc<RefCell<Shared<C>>>,
 }
@@ -104,6 +111,78 @@ impl<C: Core> Io<C> {
             updater: Some(updater),
             token: None,
             result: PhantomData,
+        }
+    }
+}
+
+impl<C: Core> Io<C> {
+    /// Declares a write, as [`Cx::write`] does, and resolves to how the server settled it.
+    /// `declare` says what the person sees meanwhile and what a refusal or failure says; the
+    /// overlay, its retirement and the notices behave as for any write.
+    pub fn write<D>(
+        &self,
+        question: C::Question,
+        change: C::Change,
+        declare: D,
+    ) -> impl Future<Output = Outcome> + use<C, D>
+    where
+        D: for<'w, 'c> FnOnce(&'w mut Write<'c, C>) + 'static,
+    {
+        let shared = Rc::clone(&self.shared);
+        let declared = self.update(move |_: &mut C, cx| {
+            let token = shared.borrow_mut().token();
+            let mut write = cx.write(question, change);
+            declare(&mut write);
+            write.awaited_by(token);
+            shared.borrow_mut().waiting.push(token);
+            token
+        });
+        let shared = Rc::clone(&self.shared);
+        async move {
+            let token = declared.await;
+            Settle {
+                shared,
+                token: Some(token),
+            }
+            .await
+        }
+    }
+}
+
+/// The outcome of a write a task awaits.
+struct Settle<C: Core> {
+    shared: Rc<RefCell<Shared<C>>>,
+    token: Option<u64>,
+}
+
+impl<C: Core> Future for Settle<C> {
+    type Output = Outcome;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Outcome> {
+        let this = self.get_mut();
+        let token = this
+            .token
+            .expect("a write's outcome polled after it resolved");
+        let mut shared = this.shared.borrow_mut();
+        if let Some(at) = shared.outcomes.iter().position(|(t, _)| *t == token) {
+            this.token = None;
+            shared.forget(token);
+            Poll::Ready(shared.outcomes.swap_remove(at).1)
+        } else {
+            shared.park(token, cx.waker());
+            Poll::Pending
+        }
+    }
+}
+
+impl<C: Core> Drop for Settle<C> {
+    fn drop(&mut self) {
+        if let Some(token) = self.token
+            && let Ok(mut shared) = self.shared.try_borrow_mut()
+        {
+            shared.waiting.retain(|t| *t != token);
+            shared.outcomes.retain(|(t, _)| *t != token);
+            shared.forget(token);
         }
     }
 }
@@ -194,6 +273,7 @@ impl<C: Core, R: 'static> Future for Update<C, R> {
         }
         let token = this.token.expect("an update polled after it resolved");
         if let Some(at) = shared.updated.iter().position(|(t, _)| *t == token) {
+            this.token = None;
             shared.forget(token);
             let result = shared.updated.swap_remove(at).1;
             Poll::Ready(

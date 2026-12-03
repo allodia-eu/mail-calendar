@@ -20,8 +20,9 @@ pub trait Core: Sized + 'static {
     /// What changed on the server, from a change notice or from a write the core made. Its reads
     /// are matched with [`Core::affects`].
     type Change: 'static;
-    /// What the person sees while a write is pending: a hidden row, a moved message.
-    type Overlay: 'static;
+    /// What the person sees while a write or a task is pending: a hidden row, a moved message.
+    /// Equal overlays are how a write takes one over from its task.
+    type Overlay: PartialEq + 'static;
     /// What the core says to the person, such as a refused write.
     type Notice: 'static;
     /// What a task or a timer protects. Tasks and timers have keys of their own: a new task under

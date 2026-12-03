@@ -198,7 +198,7 @@ fn send(host: &mut TestHost<Toy>, model: &mut Model, op: Op, now: Time) {
         }
         Op::Changed(folder) => {
             let change = folder.map_or(Change::Folders, |f| Change::Folder(Folder(f)));
-            model.changed(Some(&change));
+            model.changed(Some(change));
             host.changed(change);
         }
         Op::Reconnected => {

@@ -109,6 +109,8 @@ pub(crate) enum Intent {
     Run(Key, Job),
     /// Runs a task that hides `item` from the start.
     Hold(Key, Job, u32),
+    /// Runs a task that hides each of `items` from the start.
+    HoldMany(Key, Job, Vec<u32>),
     Abort(Key),
 }
 
@@ -234,6 +236,12 @@ impl Core for Toy {
             }
             Intent::Hold(key, job, item) => {
                 cx.task(key, job).showing(Hidden(item));
+            }
+            Intent::HoldMany(key, job, items) => {
+                let mut started = cx.task(key, job);
+                for item in items {
+                    started.showing(Hidden(item));
+                }
             }
             Intent::Abort(key) => cx.abort(&key),
         }
