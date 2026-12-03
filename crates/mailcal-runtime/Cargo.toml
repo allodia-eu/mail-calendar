@@ -1,0 +1,26 @@
+[package]
+name = "mailcal-runtime"
+description = "The runtime under the product core: declared reads, declared writes with overlays, keyed tasks and timers, driven by events and answered by a host."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# `Serialize` and `Deserialize` on the ids, the time and the question and answer envelopes, so a
+# host can carry them as JSON.
+serde = ["dep:serde"]
+# `testing::TestHost`, a host that answers by hand, for the tests of a core built on this crate.
+testing = []
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

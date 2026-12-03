@@ -142,6 +142,10 @@ Reading the map:
   (`engine-api` stays behind its default `engine` feature). `mailcal-account` deliberately reaches the
   concrete `provider-*` crates: the engine's facade design has the *host* construct providers and
   hand them in.
+- **`mailcal-runtime`** is what a core written as plain state runs on: declared reads, declared
+  writes with overlays, keyed tasks and timers, driven by events and answered by a host. It has no
+  async runtime, no clock and no I/O, and builds for `wasm32-unknown-unknown` as natively; its
+  guarantees are in its crate documentation. No crate depends on it yet.
 - **`mailcal-bindings`** may be called from any thread a client has. A blocking method builds
   and polls its work on a thread of its own with a large stack and only makes the caller wait,
   so a host thread's small stack (512 KiB for a Swift concurrency thread) never decides whether
