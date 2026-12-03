@@ -13,8 +13,6 @@ use engine_api::{Keyword, MailListRow, SystemKeyword};
 
 /// What a message is to the account holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum MessageKind {
     /// Somebody else's message to this account.
     Received,
@@ -50,8 +48,6 @@ pub(crate) fn is_draft(row: &MailListRow) -> bool {
 
 /// One action a row menu offers, listed in the order every menu lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum RowAction {
     /// Open the message in the reading pane; a draft resumes in a composer.
     Open,
@@ -88,7 +84,6 @@ pub enum RowAction {
 
 /// One message of a conversation, as much of it as deciding an action's reach needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Member {
     /// What the message is to its account.
     pub kind: MessageKind,
@@ -163,7 +158,6 @@ pub fn stays_put<'a>(
 /// (RFC 6154 role, then the conventional name), so a menu item the snapshot enables is one the
 /// write will act on. Not a client concern, and not carried across the FFI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AccountPlaces {
     /// The account these folders belong to.
     pub account: String,
