@@ -370,8 +370,8 @@ jobs:
       - name: Core runtime builds for the browser
         run: cargo check -p mailcal-runtime --all-features --target wasm32-unknown-unknown
 
-      - name: Core runtime tests, with every feature
-        run: cargo test -p mailcal-runtime --all-features
+      - name: Core runtime wire tests, as the browser host builds it
+        run: cargo test -p mailcal-runtime --features serde tests::wire
 
   jmap-stalwart:
     name: Workspace tests + JMAP live (Stalwart)

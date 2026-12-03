@@ -247,19 +247,27 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
         commands(browser),
     );
 
-    // The runtime the core runs on, in the browser as natively. Its tests with every feature run
-    // here; the workspace test build runs them with none.
+    // The runtime the core runs on, in the browser as natively. The workspace test build runs its
+    // tests; what only a browser host selects is checked here: the wasm32 build, and the JSON
+    // wire behind `serde`.
     let runtime = vec![
         Cmd::new("cargo")
             .args(["check", "-p", "mailcal-runtime", "--all-features"])
             .args(["--target", "wasm32-unknown-unknown"])
             .env("CARGO_TARGET_DIR", &check_dir),
         Cmd::new("cargo")
-            .args(["test", "-p", "mailcal-runtime", "--all-features"])
+            .args([
+                "test",
+                "-p",
+                "mailcal-runtime",
+                "--features",
+                "serde",
+                "tests::wire",
+            ])
             .env("CARGO_TARGET_DIR", &check_dir),
     ];
     plan.add(
-        "core runtime for the browser (wasm32 check, tests with every feature)",
+        "core runtime for the browser (wasm32 check, wire tests)",
         &[],
         lint_dir,
         commands(runtime),
