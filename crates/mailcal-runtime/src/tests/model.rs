@@ -1,10 +1,47 @@
 //! A reference model of the guarantees, checked against the runtime after every event.
 //!
-//! Read answers carry the id they answer (`Rows([id])`), so the model can tell which request an
-//! answer on screen came from.
+//! A read's answer carries the id of its question first (`Rows([id, items...])`), so the model
+//! can tell which request the data on screen came from. Overlays are tracked from the history of
+//! events (which writes and tasks live, which answers landed after an acceptance), not from the
+//! runtime's state.
 
-use super::toy::{Answer, Change, Folder, Query, Question, Toy};
-use crate::{Core, Id, Needs, Output, Reply, Status, testing::TestHost};
+use super::{
+    model_reads::{Got, Reads},
+    toy::{Answer, Change, Folder, Query, Question, Reason, Snapshot, Surface, Toy},
+};
+use crate::{Core, Id, Needs, Output, Read, Reply, Time, testing::TestHost};
+
+/// Items a page lists besides its id.
+pub(crate) const ITEMS: [u32; 4] = [1001, 1002, 1003, 1004];
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum JobKind {
+    /// Asks this many questions at once, then notes its key.
+    Join(u8),
+    /// Asks two, takes the first reply, notes its key.
+    Race,
+    /// Asks one, notes its key and starts a `Join(2)` under its key plus ten.
+    Nested,
+    /// Hides an item from the start, asks one, moves the item out of the selected folder (the
+    /// write takes the overlay over), asks another, notes its key.
+    Hold(u32),
+}
+
+struct Job {
+    key: u8,
+    generation: u32,
+    kind: JobKind,
+    waiting: Vec<Id>,
+    /// The replies it took so far.
+    step: u8,
+    /// The item its own overlay hides.
+    hiding: Option<u32>,
+}
+
+struct Archive {
+    item: u32,
+    generation: u32,
+}
 
 struct Write {
     ask: Id,
@@ -12,45 +49,33 @@ struct Write {
     folder: Folder,
     /// The first id asked after the server accepted it.
     accepted: Option<Id>,
-}
-
-/// What the model knows about one query.
-#[derive(Clone)]
-struct Need {
-    query: Query,
-    /// Every question for it with an id below this was asked before it last entered the needs
-    /// or before the latest change notice that affected it.
-    fresh_from: Id,
+    /// The affected queries that have shown an answer asked after the acceptance.
+    seen_fresh: Vec<Query>,
 }
 
 enum Ask {
-    Read(Query),
+    Read,
     Members { item: u32, generation: u32 },
+    Part { key: u8, generation: u32 },
     Write,
 }
 
 /// The model beside a [`TestHost`].
 pub(crate) struct Model {
-    /// The highest id asked so far.
     last: u64,
     asks: Vec<(Id, Ask)>,
     answered: Vec<Id>,
-    needs: Vec<Need>,
+    reads: Reads,
     writes: Vec<Write>,
     notices: usize,
-    /// Per archived item, the generation of its live task.
-    tasks: Vec<(u32, u32)>,
+    archives: Vec<Archive>,
+    jobs: Vec<Job>,
     generations: u32,
     seen: usize,
-    shown: Vec<super::toy::Snapshot>,
-}
-
-/// The id of the question a read answer came from.
-fn asked_by(answer: &Answer) -> Option<Id> {
-    match answer {
-        Answer::Rows(rows) => rows.first().map(|id| Id::from_raw(u64::from(*id))),
-        Answer::Folders(_) => None,
-    }
+    notes: Vec<u32>,
+    timer: Option<Time>,
+    searched: usize,
+    shown: Vec<Snapshot>,
 }
 
 fn needs_of(core: &Toy) -> Vec<Query> {
@@ -59,21 +84,33 @@ fn needs_of(core: &Toy) -> Vec<Query> {
     needs.into_queries()
 }
 
+/// The id of the question a read's answer came from.
+fn asked_by(answer: &Answer) -> Option<Id> {
+    match answer {
+        Answer::Rows(rows) => rows.first().map(|id| Id::from_raw(u64::from(*id))),
+        Answer::Folders(_) => None,
+    }
+}
+
 impl Model {
     pub(crate) fn new(host: &TestHost<Toy>) -> Self {
         let mut model = Self {
             last: 0,
             asks: Vec::new(),
             answered: Vec::new(),
-            needs: Vec::new(),
+            reads: Reads::default(),
             writes: Vec::new(),
             notices: 0,
-            tasks: Vec::new(),
+            archives: Vec::new(),
+            jobs: Vec::new(),
             generations: 0,
             seen: 0,
+            notes: Vec::new(),
+            timer: None,
+            searched: 0,
             shown: Vec::new(),
         };
-        model.after(host, None);
+        model.after(host);
         model
     }
 
@@ -81,294 +118,350 @@ impl Model {
         Id::from_raw(self.last + 1)
     }
 
-    /// Marks the reads `change` affects (all of them for `None`) as fresh only from now on.
-    pub(crate) fn changed(&mut self, change: Option<Change>) {
-        let next = self.next();
-        for need in &mut self.needs {
-            if change.is_none_or(|c| Toy::affects(&c, &need.query)) {
-                need.fresh_from = next;
-            }
+    /// An event is about to be sent at `now`: the timer fires if due.
+    pub(crate) fn before(&mut self, now: Time) {
+        if self.timer.is_some_and(|at| at <= now) {
+            self.timer = None;
+            self.searched += 1;
         }
     }
 
-    /// An archive task starts for `item`, replacing the one there was.
-    pub(crate) fn archive(&mut self, item: u32) {
-        self.generations += 1;
-        self.tasks.retain(|(i, _)| *i != item);
-        self.tasks.push((item, self.generations));
+    pub(crate) fn typed(&mut self, now: Time) {
+        self.timer = Some(now.after(super::toy::PAUSE));
     }
 
-    pub(crate) fn abort(&mut self, item: u32) {
-        self.tasks.retain(|(i, _)| *i != item);
+    pub(crate) fn changed(&mut self, change: Option<&Change>) {
+        self.reads.changed(change);
+    }
+
+    pub(crate) fn archive(&mut self, item: u32) {
+        self.generations += 1;
+        self.archives.retain(|a| a.item != item);
+        self.archives.push(Archive {
+            item,
+            generation: self.generations,
+        });
+    }
+
+    pub(crate) fn abort_archive(&mut self, item: u32) {
+        self.archives.retain(|a| a.item != item);
+    }
+
+    pub(crate) fn job(&mut self, key: u8, kind: JobKind) {
+        self.generations += 1;
+        self.jobs.retain(|j| j.key != key);
+        self.jobs.push(Job {
+            key,
+            generation: self.generations,
+            kind,
+            waiting: Vec::new(),
+            step: 0,
+            hiding: match kind {
+                JobKind::Hold(item) => Some(item),
+                _ => None,
+            },
+        });
+    }
+
+    pub(crate) fn abort_job(&mut self, key: u8) {
+        self.jobs.retain(|j| j.key != key);
     }
 
     pub(crate) fn dismissed(&mut self) {
         self.notices -= 1;
     }
 
-    /// The reply a test sends to `id`, chosen by `kind`, and what the model expects of it.
-    pub(crate) fn reply(&mut self, id: Id, kind: u8) -> Reply<Answer, super::toy::Reason> {
-        let ask = self
-            .asks
-            .iter()
-            .find(|(asked, _)| *asked == id)
-            .map(|(_, a)| a);
-        let reply = match (ask, kind % 4) {
-            (Some(Ask::Write), 0) => Reply::Accepted,
-            (Some(Ask::Write), 1) => Reply::Refused(super::toy::Reason::Forbidden),
-            (Some(Ask::Members { item, .. }), 0 | 1) => {
-                Reply::Answer(Answer::Rows(vec![item + 10]))
+    /// The reply a test sends to `id`, chosen by `kind` (wrong kinds included), applied to the
+    /// model.
+    pub(crate) fn reply(
+        &mut self,
+        id: Id,
+        kind: u8,
+        now: Time,
+        selected: Option<Folder>,
+    ) -> Reply<Answer, Reason> {
+        let raw = u32::try_from(id.get()).unwrap_or(u32::MAX);
+        let ask = self.asks.iter().find(|(a, _)| *a == id).map(|(_, a)| a);
+        let data = match ask {
+            Some(Ask::Read) => {
+                let mut rows = vec![raw];
+                rows.extend(ITEMS);
+                Answer::Rows(rows)
             }
-            (_, 2) => Reply::Failed { retryable: true },
-            (_, 3) => Reply::Failed { retryable: false },
-            _ => Reply::Answer(Answer::Rows(vec![u32::try_from(id.get()).unwrap()])),
+            Some(Ask::Members { item, .. }) => Answer::Rows(vec![*item, item + 2]),
+            _ => Answer::Rows(Vec::new()),
         };
-        self.expect_reply(id, &reply);
+        let reply = match kind % 6 {
+            1 => Reply::Accepted,
+            2 => Reply::Refused(Reason::Forbidden),
+            3 => Reply::Failed { retryable: true },
+            4 => Reply::Failed { retryable: false },
+            _ => Reply::Answer(data),
+        };
+        if !self.answered.contains(&id) {
+            self.apply(id, &reply, now, selected);
+        }
         self.answered.push(id);
         reply
     }
 
-    fn expect_reply(&mut self, id: Id, reply: &Reply<Answer, super::toy::Reason>) {
-        if self.answered.contains(&id) {
+    fn apply(
+        &mut self,
+        id: Id,
+        reply: &Reply<Answer, Reason>,
+        now: Time,
+        selected: Option<Folder>,
+    ) {
+        let next = self.next();
+        if self.reads.asking(id).is_some() {
+            let got = match reply {
+                Reply::Answer(_) => Got::Answer,
+                Reply::Failed { retryable } => Got::Failed {
+                    retryable: *retryable,
+                },
+                Reply::Accepted | Reply::Refused(_) => Got::Failed { retryable: false },
+            };
+            if let Some(query) = self.reads.reply(id, &got, now) {
+                for write in &mut self.writes {
+                    if write.accepted.is_some_and(|since| id >= since) {
+                        write.seen_fresh.push(query.clone());
+                    }
+                }
+            }
             return;
         }
-        let next = self.next();
-        match self
-            .asks
-            .iter()
-            .find(|(asked, _)| *asked == id)
-            .map(|(_, a)| a)
-        {
+        match self.asks.iter().find(|(a, _)| *a == id).map(|(_, a)| a) {
             Some(Ask::Write) => {
-                let Some(at) = self.writes.iter().position(|w| w.ask == id) else {
+                let Some(at) = self
+                    .writes
+                    .iter()
+                    .position(|w| w.ask == id && w.accepted.is_none())
+                else {
                     return;
                 };
+                let folder = self.writes[at].folder;
                 match reply {
-                    Reply::Accepted => {
-                        self.writes[at].accepted = Some(next);
-                        let folder = self.writes[at].folder;
-                        self.changed(Some(Change::Folder(folder)));
-                    }
-                    Reply::Refused(_) => {
+                    Reply::Accepted => self.writes[at].accepted = Some(next),
+                    Reply::Refused(_) | Reply::Failed { .. } | Reply::Answer(_) => {
                         self.writes.remove(at);
-                        self.notices += 1;
+                        self.notices += 1; // every write of the toy says both
                     }
-                    Reply::Failed { .. } | Reply::Answer(_) => {
-                        let folder = self.writes.remove(at).folder;
-                        self.changed(Some(Change::Folder(folder)));
-                    }
+                }
+                if !matches!(reply, Reply::Refused(_)) {
+                    self.reads.changed(Some(&Change::Folder(folder)));
                 }
             }
             Some(Ask::Members { item, generation }) => {
-                let live = self.tasks.contains(&(*item, *generation));
-                if live {
-                    let item = *item;
-                    self.tasks.retain(|(i, _)| *i != item);
+                let (item, generation) = (*item, *generation);
+                if self
+                    .archives
+                    .iter()
+                    .any(|a| a.item == item && a.generation == generation)
+                {
+                    self.archives.retain(|a| a.item != item);
                     self.seen += 1;
                 }
             }
-            Some(Ask::Read(_)) | None => {}
-        }
-    }
-
-    /// The latest question asked for `query`.
-    fn latest(&self, query: &Query) -> Option<Id> {
-        self.asks
-            .iter()
-            .filter(|(_, ask)| matches!(ask, Ask::Read(q) if q == query))
-            .map(|(id, _)| *id)
-            .max()
-    }
-
-    /// Checks `output`, the result of the event just sent, and every guarantee after it.
-    pub(crate) fn after(&mut self, host: &TestHost<Toy>, answered: Option<Id>) {
-        let output = host.last();
-        self.check_ids(output);
-        let next = self.next();
-        let wanted = needs_of(host.core());
-        self.needs.retain(|n| wanted.contains(&n.query));
-        for query in &wanted {
-            if !self.needs.iter().any(|n| n.query == *query) {
-                self.needs.push(Need {
-                    query: query.clone(),
-                    fresh_from: next,
-                });
+            Some(Ask::Part { key, generation }) => {
+                let (key, generation) = (*key, *generation);
+                let Some(at) = self
+                    .jobs
+                    .iter()
+                    .position(|j| j.key == key && j.generation == generation)
+                else {
+                    return;
+                };
+                let job = &mut self.jobs[at];
+                if !job.waiting.contains(&id) {
+                    return;
+                }
+                job.waiting.retain(|w| *w != id);
+                job.step += 1;
+                let kind = job.kind;
+                if matches!(kind, JobKind::Join(_)) && !job.waiting.is_empty() {
+                    return;
+                }
+                if matches!(kind, JobKind::Hold(_)) && job.step == 1 {
+                    if selected.is_some() {
+                        job.hiding = None; // its write took over
+                    }
+                    return;
+                }
+                self.jobs.remove(at);
+                self.notes.push(u32::from(key));
+                if matches!(kind, JobKind::Nested) {
+                    self.job(key + 10, JobKind::Join(2));
+                }
             }
+            Some(Ask::Read) | None => {}
         }
-        self.record(output);
-        if let Some(id) = answered {
-            self.check_landing(host, id);
-        }
-        self.check_reads(host);
-        self.check_writes(host);
-        self.check_tasks(host);
-        self.check_surfaces(host, output);
     }
 
-    /// Ids only rise, one by one, and are never reused.
-    fn check_ids(&self, output: &Output<Toy>) {
+    /// Checks the event just sent and every guarantee after it.
+    pub(crate) fn after(&mut self, host: &TestHost<Toy>) {
+        let output = host.last();
         let ids: Vec<u64> = output.asked.iter().map(|a| a.id.get()).collect();
         let expected: Vec<u64> = (self.last + 1..=self.last + ids.len() as u64).collect();
-        assert_eq!(ids, expected, "ids rise one by one");
-    }
-
-    fn record(&mut self, output: &Output<Toy>) {
-        let mut batch = Vec::new();
+        assert_eq!(ids, expected, "ids rise one by one, never reused");
+        assert_eq!(output.evicted, [], "no task is evicted");
+        let mut reads = Vec::new();
         for asked in &output.asked {
             self.last = asked.id.get();
             let ask = match &asked.question {
-                Question::Folders => Ask::Read(Query::Folders),
-                Question::Page(folder) => Ask::Read(Query::Page(*folder)),
-                Question::Members(item) => {
-                    let (_, generation) = *self
-                        .tasks
-                        .iter()
-                        .find(|(i, _)| i == item)
-                        .expect("only a live task asks");
-                    Ask::Members {
-                        item: *item,
-                        generation,
-                    }
-                }
-                Question::Move { item, from } => {
-                    self.writes.push(Write {
-                        ask: asked.id,
-                        item: *item,
-                        folder: *from,
-                        accepted: None,
-                    });
-                    Ask::Write
-                }
+                Question::Folders => Some(Query::Folders),
+                Question::Page(folder) => Some(Query::Page(*folder)),
+                _ => None,
             };
-            if let Ask::Read(query) = &ask {
-                assert!(!batch.contains(query), "one question per query per batch");
-                assert!(
-                    self.needs.iter().any(|n| n.query == *query),
-                    "only a needed query is asked: {query:?}"
-                );
-                batch.push(query.clone());
-            }
-            self.asks.push((asked.id, ask));
-        }
-    }
-
-    /// An answer lands exactly when it answers the latest question of a needed query, asked
-    /// after the query entered the needs and after the latest change that affected it.
-    fn check_landing(&self, host: &TestHost<Toy>, id: Id) {
-        let Some((_, Ask::Read(query))) = self.asks.iter().find(|(asked, _)| *asked == id) else {
-            return;
-        };
-        if self.answered.iter().filter(|a| **a == id).count() > 1 {
-            return; // a second reply to one question: ignored, as `check_reads` shows
-        }
-        let expected = self.latest(query) == Some(id)
-            && self
-                .needs
-                .iter()
-                .any(|n| n.query == *query && id >= n.fresh_from);
-        let data = host.data();
-        let landed = data.read(query).is_some_and(|read| {
-            read.value == Some(&Answer::Rows(vec![u32::try_from(id.get()).unwrap()]))
-        });
-        let failed = data
-            .read(query)
-            .is_some_and(|read| matches!(read.status, Status::Failed { .. }));
-        if !(landed || failed && expected) {
-            assert!(!expected, "answer {id} to {query:?} should have landed");
-        } else if landed {
-            assert!(
-                expected,
-                "answer {id} to {query:?} should have been dropped"
-            );
-        }
-    }
-
-    /// Every needed query is asked after its latest change and is waiting, answered, or failed
-    /// with a retry planned; nothing else is cached.
-    fn check_reads(&self, host: &TestHost<Toy>) {
-        let data = host.data();
-        for need in &self.needs {
-            let latest = self.latest(&need.query).expect("a need is asked");
-            assert!(latest >= need.fresh_from, "{:?} asked again", need.query);
-            let read = data.read(&need.query).expect("a need is held");
-            if !self.answered.contains(&latest) {
+            if let Some(query) = ask {
+                reads.push((query, asked.id));
+                self.asks.push((asked.id, Ask::Read));
                 continue;
             }
-            match read.status {
-                Status::Ready => assert_eq!(
-                    read.value,
-                    Some(&Answer::Rows(vec![u32::try_from(latest.get()).unwrap()]))
-                ),
-                Status::Failed { retryable } => {
-                    assert!(!retryable || host.wake_at().is_some(), "a retry is planned");
+            assert!(reads.is_empty(), "reads are asked last: {output:?}");
+            let ask = self.record(asked.id, &asked.question);
+            self.asks.push((asked.id, ask));
+        }
+        let now = host.now();
+        let expected = self.reads.reconcile(&needs_of(host.core()), now);
+        let asked: Vec<Query> = reads.iter().map(|(q, _)| q.clone()).collect();
+        assert_eq!(asked, expected, "the reads asked");
+        for (query, id) in &reads {
+            self.reads.asked(query, *id);
+        }
+        self.retire();
+        self.check(host, output);
+    }
+
+    fn record(&mut self, id: Id, question: &Question) -> Ask {
+        match question {
+            Question::Move { item, from } => {
+                self.writes.push(Write {
+                    ask: id,
+                    item: *item,
+                    folder: *from,
+                    accepted: None,
+                    seen_fresh: Vec::new(),
+                });
+                Ask::Write
+            }
+            Question::Members(item) => {
+                let archive = self
+                    .archives
+                    .iter()
+                    .find(|a| a.item == *item)
+                    .expect("only a live task asks");
+                Ask::Members {
+                    item: *item,
+                    generation: archive.generation,
                 }
-                Status::Loading => panic!("{:?} answered but loading", need.query),
+            }
+            Question::Part(key, _) => {
+                let job = self
+                    .jobs
+                    .iter_mut()
+                    .find(|j| j.key == *key)
+                    .expect("only a live task asks");
+                job.waiting.push(id);
+                Ask::Part {
+                    key: *key,
+                    generation: job.generation,
+                }
+            }
+            Question::Folders | Question::Page(_) => unreachable!(),
+        }
+    }
+
+    /// An accepted write goes once every needed read it affects has shown an answer asked after
+    /// the acceptance.
+    fn retire(&mut self) {
+        let needs: Vec<Query> = self.reads.needs.iter().map(|n| n.query.clone()).collect();
+        self.writes.retain(|w| {
+            w.accepted.is_none()
+                || needs.iter().any(|q| {
+                    Toy::affects(&Change::Folder(w.folder), q) && !w.seen_fresh.contains(q)
+                })
+        });
+    }
+
+    fn check(&mut self, host: &TestHost<Toy>, output: &Output<Toy>) {
+        let data = host.data();
+        for need in &self.reads.needs {
+            let read = data.read(&need.query).expect("a need is held");
+            let shown = read.value.and_then(asked_by);
+            let expected = Read {
+                status: need.status,
+                value: read.value.filter(|_| need.value.is_some()),
+                asking: need.asking.is_some(),
+            };
+            assert_eq!(read, expected, "{:?}", need.query);
+            assert_eq!(
+                shown, need.value,
+                "{:?} shows the latest answer",
+                need.query
+            );
+        }
+        for folder in 0..3 {
+            for query in [Query::Folders, Query::Page(Folder(folder))] {
+                if !self.reads.needs.iter().any(|n| n.query == query) {
+                    assert!(data.read(&query).is_none(), "{query:?} is not needed");
+                }
             }
         }
-        for query in [
-            Query::Folders,
-            Query::Page(Folder(0)),
-            Query::Page(Folder(1)),
-        ] {
-            if !self.needs.iter().any(|n| n.query == query) {
-                assert!(data.read(&query).is_none(), "{query:?} is not needed");
-            }
+        let wake_at = [self.timer, self.reads.next_retry()]
+            .into_iter()
+            .flatten()
+            .min();
+        assert_eq!(host.wake_at(), wake_at, "the wake-up");
+
+        // What the person sees: the overlays of live writes and of live tasks that hold one.
+        let mut hidden: Vec<u32> = self.writes.iter().map(|w| w.item).collect();
+        hidden.extend(self.archives.iter().map(|a| a.item));
+        hidden.extend(self.jobs.iter().filter_map(|j| j.hiding));
+        hidden.sort_unstable();
+        let mut overlays: Vec<u32> = data.overlays().map(|h| h.0).collect();
+        overlays.sort_unstable();
+        assert_eq!(
+            overlays, hidden,
+            "no overlay outlives its task or write, none is missing"
+        );
+        if let Snapshot::List(Some(list)) = host.snapshot(Surface::List)
+            && let Some(Answer::Rows(rows)) =
+                data.read(&Query::Page(list.folder)).and_then(|r| r.value)
+        {
+            let visible: Vec<u32> = rows
+                .iter()
+                .copied()
+                .filter(|r| !hidden.contains(r))
+                .collect();
+            assert_eq!(list.rows, visible, "the list hides exactly what is pending");
         }
-        let waiting = self
+        assert_eq!(data.notices().count(), self.notices, "notices");
+
+        let core = host.core();
+        assert_eq!(core.seen.len(), self.seen, "archive tasks resumed");
+        assert_eq!(core.notes, self.notes, "jobs finished");
+        assert_eq!(core.searched.len(), self.searched, "timers fired");
+        let waiting =
+            self.archives.len() + self.jobs.iter().map(|j| j.waiting.len()).sum::<usize>();
+        let reads_waiting = self
+            .reads
             .needs
             .iter()
-            .filter(|n| {
-                !self
-                    .answered
-                    .contains(&self.latest(&n.query).expect("asked"))
-            })
+            .filter(|n| n.asking.is_some())
             .count();
-        assert_eq!(host.runtime().awaiting().0, waiting, "reads awaited");
-    }
-
-    /// The overlays shown are those of writes not refused, not failed, and not yet seen by every
-    /// read they affect since their acceptance.
-    fn check_writes(&mut self, host: &TestHost<Toy>) {
-        let data = host.data();
-        let fresh = |query: &Query, since: Id| {
-            data.read(query)
-                .and_then(|read| read.value)
-                .and_then(asked_by)
-                .is_some_and(|id| id >= since)
-        };
-        self.writes.retain(|w| {
-            let Some(since) = w.accepted else {
-                return true;
-            };
-            let change = Change::Folder(w.folder);
-            !self
-                .needs
-                .iter()
-                .all(|n| !Toy::affects(&change, &n.query) || fresh(&n.query, since))
-        });
-        let shown: Vec<u32> = data.overlays().map(|h| h.0).collect();
-        let expected: Vec<u32> = self.writes.iter().map(|w| w.item).collect();
-        assert_eq!(shown, expected, "overlays");
-        assert_eq!(data.notices().count(), self.notices, "notices");
-    }
-
-    /// A task's answer lands only while the task is live; an aborted task leaves no entry.
-    fn check_tasks(&mut self, host: &TestHost<Toy>) {
-        assert_eq!(host.core().seen.len(), self.seen, "tasks resumed");
-        let (_, pending, live) = host.runtime().awaiting();
-        assert_eq!(live, self.tasks.len(), "live tasks");
         assert_eq!(
-            pending,
-            self.tasks.len(),
-            "each live task awaits one question"
+            host.runtime().awaiting(),
+            (
+                reads_waiting,
+                waiting,
+                self.archives.len() + self.jobs.len()
+            ),
+            "requests and tasks the runtime awaits"
         );
-    }
 
-    /// A surface is announced exactly when its snapshot changed.
-    fn check_surfaces(&mut self, host: &TestHost<Toy>, output: &Output<Toy>) {
         let mut shown = Vec::new();
         for (at, surface) in Toy::SURFACES.iter().enumerate() {
-            let now = host.core().snapshot(*surface, &host.data());
+            let now = core.snapshot(*surface, &data);
             assert_eq!(host.snapshot(*surface), &now, "the snapshot is current");
             let changed = self.shown.get(at) != Some(&now);
             assert_eq!(

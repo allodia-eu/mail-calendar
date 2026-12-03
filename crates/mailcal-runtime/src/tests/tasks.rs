@@ -1,42 +1,15 @@
 //! Keyed tasks.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    task::{Context, Poll},
-};
+use std::{future::Future, pin::Pin};
 
-use super::toy::{
-    Answer, INBOX, Intent, Job, Key, Question, Reason, Seen, Surface, Toy, page, rows,
+use super::{
+    combinators::{Race, Unordered, job},
+    toy::{Answer, INBOX, Intent, Key, Question, Reason, Seen, Surface, Toy, page, rows},
 };
 use crate::{Io, testing::TestHost};
 
-fn job<F: Future<Output = ()> + 'static>(f: impl FnOnce(Io<Toy>) -> F + 'static) -> Job {
-    Box::new(move |io| Box::pin(f(io)))
-}
-
 fn note(io: &Io<Toy>, n: u32) -> impl Future<Output = ()> + use<> {
     io.update(move |core: &mut Toy, _| core.notes.push(n))
-}
-
-/// Resolves with the first of two futures, dropping the other.
-struct Race<A, B>(Option<A>, Option<B>);
-
-impl<A: Future + Unpin, B: Future<Output = A::Output> + Unpin> Future for Race<A, B> {
-    type Output = A::Output;
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<A::Output> {
-        let this = &mut *self;
-        if let Some(Poll::Ready(out)) = this.0.as_mut().map(|a| Pin::new(a).poll(cx)) {
-            this.1 = None;
-            return Poll::Ready(out);
-        }
-        if let Some(Poll::Ready(out)) = this.1.as_mut().map(|b| Pin::new(b).poll(cx)) {
-            this.0 = None;
-            return Poll::Ready(out);
-        }
-        Poll::Pending
-    }
 }
 
 #[test]
@@ -75,10 +48,7 @@ fn a_new_task_under_a_key_aborts_the_old_one() {
         "the old task left no entry"
     );
     host.answer(first, Answer::Rows(vec![7]));
-    assert!(
-        host.core().seen.is_empty(),
-        "an aborted task is never resumed"
-    );
+    assert_eq!(host.core().seen, [], "an aborted task is never resumed");
     host.answer(second, Answer::Rows(vec![8]));
     assert_eq!(
         host.core().seen,
@@ -127,14 +97,14 @@ fn a_task_runs_until_its_first_question_in_the_event_that_started_it() {
         job(|io| async move {
             note(&io, 1).await;
             note(&io, 2).await;
-            io.ask(Question::Members(9)).await;
+            io.ask(Question::Part(1, 0)).await;
             note(&io, 3).await;
         }),
     ));
     assert_eq!(output.asked.len(), 1);
     assert_eq!(host.core().notes, vec![1, 2]);
     host.answer(
-        host.asked(|q| *q == Question::Members(9)),
+        host.asked(|q| *q == Question::Part(1, 0)),
         Answer::Rows(vec![]),
     );
     assert_eq!(host.core().notes, vec![1, 2, 3]);
@@ -159,15 +129,95 @@ fn a_task_that_restarts_its_own_key_ends_there() {
 }
 
 #[test]
-fn a_task_awaiting_a_foreign_future_is_evicted() {
+fn an_update_queued_beside_one_that_aborts_the_task_never_runs() {
     let mut host = TestHost::new(Toy::default());
     host.intent(Intent::Run(
+        Key::Job(1),
+        job(|io| async move {
+            let restart = io.update(|_: &mut Toy, cx| {
+                cx.task(Key::Job(1), |io| async move { note(&io, 2).await });
+            });
+            let after = note(&io, 99);
+            let both: Vec<Pin<Box<dyn Future<Output = ()>>>> =
+                vec![Box::pin(restart), Box::pin(after)];
+            Unordered::new(both).await;
+        }),
+    ));
+    assert_eq!(host.core().notes, vec![2]);
+}
+
+#[test]
+fn a_task_awaits_many_questions_at_once_through_a_combinator_that_honours_wakers() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Run(
+        Key::Job(1),
+        job(|io| async move {
+            let asks: Vec<Pin<Box<dyn Future<Output = _>>>> = (0..40)
+                .map(|part| {
+                    Box::pin(io.ask(Question::Part(1, part))) as Pin<Box<dyn Future<Output = _>>>
+                })
+                .collect();
+            let replies = Unordered::new(asks).await;
+            note(&io, u32::try_from(replies.len()).unwrap()).await;
+        }),
+    ));
+    assert_eq!(host.open().len(), 40);
+    let mut ids: Vec<_> = host.open().iter().map(|a| a.id).collect();
+    ids.reverse();
+    ids.rotate_left(17);
+    for id in ids {
+        assert_eq!(host.answer(id, Answer::Rows(vec![])).evicted, []);
+    }
+    assert_eq!(host.core().notes, vec![40]);
+    assert_eq!(host.runtime().awaiting(), (0, 0, 0));
+}
+
+#[test]
+fn a_task_spawned_by_a_task_runs_in_the_same_event() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Run(
+        Key::Job(1),
+        job(|io| async move {
+            io.update(|_: &mut Toy, cx| {
+                cx.task(Key::Job(2), |io| async move {
+                    io.ask(Question::Part(2, 0)).await;
+                    note(&io, 2).await;
+                });
+            })
+            .await;
+            note(&io, 1).await;
+        }),
+    ));
+    assert_eq!(host.core().notes, vec![1]);
+    host.answer(
+        host.asked(|q| *q == Question::Part(2, 0)),
+        Answer::Rows(vec![]),
+    );
+    assert_eq!(host.core().notes, vec![1, 2]);
+}
+
+#[test]
+#[should_panic(expected = "evicted")]
+fn a_task_awaiting_a_foreign_future_panics_in_a_debug_build() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Run(
+        Key::Job(1),
+        job(|_| std::future::pending::<()>()),
+    ));
+}
+
+#[test]
+fn a_task_awaiting_a_foreign_future_is_evicted_and_listed() {
+    let mut host = TestHost::new(Toy::default());
+    host.quiet();
+    let output = host.intent(Intent::Run(
         Key::Job(1),
         job(|io| async move {
             note(&io, 1).await;
             std::future::pending::<()>().await;
         }),
     ));
+    assert_eq!(output.evicted, vec![Key::Job(1)]);
     assert_eq!(host.core().notes, vec![1]);
     assert_eq!(
         host.runtime().awaiting(),
@@ -177,32 +227,55 @@ fn a_task_awaiting_a_foreign_future_is_evicted() {
 }
 
 #[test]
-fn a_task_left_waiting_on_a_question_it_dropped_is_evicted() {
+fn a_task_that_only_ever_updates_is_evicted() {
+    let mut host = TestHost::new(Toy::default());
+    host.quiet();
+    let output = host.intent(Intent::Run(
+        Key::Job(1),
+        job(|io| async move {
+            loop {
+                io.update(|_: &mut Toy, _| ()).await;
+            }
+        }),
+    ));
+    assert_eq!(output.evicted, vec![Key::Job(1)]);
+    assert_eq!(host.runtime().awaiting(), (0, 0, 0));
+}
+
+#[test]
+fn a_task_that_wakes_itself_forever_is_evicted() {
+    let mut host = TestHost::new(Toy::default());
+    host.quiet();
+    let spin = std::future::poll_fn(|cx| {
+        cx.waker().wake_by_ref();
+        std::task::Poll::<()>::Pending
+    });
+    let output = host.intent(Intent::Run(Key::Job(1), job(move |_| spin)));
+    assert_eq!(output.evicted, vec![Key::Job(1)]);
+}
+
+#[test]
+fn a_question_a_task_dropped_leaves_the_registry_and_its_answer_is_ignored() {
     let mut host = TestHost::new(Toy::default());
     host.intent(Intent::Run(
         Key::Job(1),
         job(|io| async move {
-            let first = io.ask(Question::Members(1));
-            let second = io.ask(Question::Members(2));
+            let first = io.ask(Question::Part(1, 0));
+            let second = io.ask(Question::Part(1, 1));
             Race(Some(first), Some(second)).await;
             note(&io, 1).await;
-            std::future::pending::<()>().await;
         }),
     ));
     assert_eq!(host.open().len(), 2, "both asked: {:?}", host.open());
     assert_eq!(host.runtime().awaiting(), (0, 2, 1));
     host.answer(
-        host.asked(|q| *q == Question::Members(1)),
+        host.asked(|q| *q == Question::Part(1, 0)),
         Answer::Rows(vec![]),
     );
     assert_eq!(host.core().notes, vec![1]);
-    assert_eq!(
-        host.runtime().awaiting(),
-        (0, 0, 0),
-        "the dropped question left the registry, and the task with it"
-    );
+    assert_eq!(host.runtime().awaiting(), (0, 0, 0));
     let output = host.answer(
-        host.asked(|q| *q == Question::Members(2)),
+        host.asked(|q| *q == Question::Part(1, 1)),
         Answer::Rows(vec![]),
     );
     assert!(output.asked.is_empty() && output.changed.is_empty());

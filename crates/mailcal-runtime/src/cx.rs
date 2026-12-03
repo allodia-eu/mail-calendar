@@ -4,8 +4,9 @@ use std::{fmt, future::Future, time::Duration};
 
 use crate::{
     Core,
+    executor::{Started, TaskId, Tasks},
     reads::{Read, Reads},
-    tasks::{Io, Tasks},
+    tasks::Io,
     timers::Timers,
     wire::{Asked, Id, NoticeId, Time},
     writes::{Notices, Write, Writes},
@@ -21,7 +22,10 @@ impl<Q> Questions<Q> {
     /// Queues `question` under a new id.
     pub(crate) fn ask(&mut self, question: Q) -> Id {
         let id = Id::from_raw(self.next);
-        self.next += 1;
+        self.next = self
+            .next
+            .checked_add(1)
+            .expect("question ids run out after 2^64");
         self.outbox.push(Asked { id, question });
         id
     }
@@ -49,16 +53,16 @@ pub(crate) struct Inner<C: Core> {
 }
 
 impl<C: Core> Inner<C> {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(first: Id) -> Self {
         Self {
             now: Time::default(),
             questions: Questions {
-                next: 1,
+                next: first.get(),
                 outbox: Vec::new(),
             },
             reads: Reads::new(),
             writes: Writes::new(),
-            notices: Notices::new(),
+            notices: Notices::new(first.get()),
             tasks: Tasks::new(),
             timers: Timers::new(),
         }
@@ -69,11 +73,20 @@ impl<C: Core> Inner<C> {
 /// raise notices, read the data.
 pub struct Cx<'a, C: Core> {
     inner: &'a mut Inner<C>,
+    /// The task whose update this is.
+    task: Option<TaskId>,
 }
 
 impl<'a, C: Core> Cx<'a, C> {
     pub(crate) fn new(inner: &'a mut Inner<C>) -> Self {
-        Self { inner }
+        Self { inner, task: None }
+    }
+
+    pub(crate) fn in_task(inner: &'a mut Inner<C>, task: TaskId) -> Self {
+        Self {
+            inner,
+            task: Some(task),
+        }
     }
 
     /// The time of the event being handled.
@@ -92,20 +105,24 @@ impl<'a, C: Core> Cx<'a, C> {
     /// On acceptance every read `change` affects is asked again, and the overlay goes once each
     /// of them holds an answer asked after the acceptance. On a refusal the overlay goes at once
     /// and the notice is raised. If the write fails in transport, nobody knows whether it was
-    /// applied: the overlay goes and the affected reads are asked again.
+    /// applied: the overlay goes, the affected reads are asked again, and the notice declared
+    /// with [`Write::if_failed`] is raised.
     pub fn write(&mut self, question: C::Question, change: C::Change) -> Write<'_, C> {
         let id = self.inner.questions.ask(question);
-        Write::new(self.inner.writes.add(id, change))
+        let at = self.inner.writes.add(id, change);
+        Write::new(self.inner, at, self.task)
     }
 
     /// Starts a task under `key`, aborting the task the key held. It first runs at the end of
-    /// this update; inside it, await only [`Io::ask`] and [`Io::update`].
-    pub fn task<F, Fut>(&mut self, key: C::Key, f: F)
+    /// this update; inside it, await only [`Io::ask`] and [`Io::update`]. Declare what the
+    /// person sees while it runs on the returned [`Started`].
+    pub fn task<F, Fut>(&mut self, key: C::Key, f: F) -> Started<'_, C>
     where
         F: FnOnce(Io<C>) -> Fut,
         Fut: Future<Output = ()> + 'static,
     {
-        self.inner.tasks.spawn(key, f);
+        let id = self.inner.tasks.spawn(key, f);
+        Started::new(&mut self.inner.tasks, id)
     }
 
     /// Aborts the task under `key`: its questions' answers never land and it is never resumed.
@@ -168,9 +185,13 @@ impl<'a, C: Core> Data<'a, C> {
         self.inner.reads.read(query)
     }
 
-    /// The overlays of the writes not yet settled, oldest first.
+    /// The overlays showing: those of the writes not yet settled, oldest first, then those of
+    /// the tasks running, oldest first.
     pub fn overlays(&self) -> impl Iterator<Item = &'a C::Overlay> {
-        self.inner.writes.overlays()
+        self.inner
+            .writes
+            .overlays()
+            .chain(self.inner.tasks.overlays())
     }
 
     /// The notices raised and not dismissed, oldest first.

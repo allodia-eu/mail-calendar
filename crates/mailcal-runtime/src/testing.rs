@@ -16,9 +16,14 @@ pub struct TestHost<C: Core> {
 }
 
 impl<C: Core> TestHost<C> {
-    /// A host around `core`, after its first tick.
+    /// A host around `core`, numbering questions from 1, after its first tick.
     pub fn new(core: C) -> Self {
-        let mut runtime = Runtime::new(core);
+        Self::with_first_id(core, Id::from_raw(1))
+    }
+
+    /// A host around `core`, numbering questions from `first`, after its first tick.
+    pub fn with_first_id(core: C, first: Id) -> Self {
+        let mut runtime = Runtime::new(core, first);
         let last = runtime.tick(Time::default());
         let mut host = Self {
             runtime,
@@ -28,6 +33,7 @@ impl<C: Core> TestHost<C> {
                 asked: Vec::new(),
                 changed: Vec::new(),
                 wake_at: None,
+                evicted: Vec::new(),
             },
             wake_at: None,
         };
@@ -129,6 +135,12 @@ impl<C: Core> TestHost<C> {
         let output = self.runtime.tick(self.now);
         self.record(output);
         true
+    }
+
+    /// Lists evictions in the output without the debug panic, so a test can watch one.
+    #[cfg(test)]
+    pub(crate) fn quiet(&mut self) {
+        self.runtime.quiet();
     }
 
     /// The host's clock.

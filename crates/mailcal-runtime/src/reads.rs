@@ -1,19 +1,27 @@
-//! Declared reads: one question per needed query, cached, dropped when no longer needed, asked
-//! again on a change, retried after a failure.
+//! Declared reads: at most one request in flight per needed query, cached, dropped when no longer
+//! needed, asked again after a change, retried after a failure.
 
 use crate::{
     Core, Reply,
     wire::{Id, Time, backoff},
 };
 
+/// How many answers of queries that left the needs are kept, to show while they are asked again
+/// if they come back.
+const RECENT: usize = 16;
+
+/// The last answer of a query that left the needs, with the id it answered.
+type Kept<C> = (<C as Core>::Query, (Id, <C as Core>::Answer));
+
 /// Where a needed read stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// Asked, with no answer yet.
+    /// No answer since the query became needed. A value is one kept from when it was needed
+    /// before, shown while it is asked again.
     Loading,
-    /// Answered. A refresh may be on its way; the answer stays until it lands.
+    /// Answered.
     Ready,
-    /// The last attempt failed. With `retryable` the runtime asks again after a pause; without,
+    /// The last request failed. With `retryable` the runtime asks again after a pause; without,
     /// it waits for a change notice or a reconnect.
     Failed {
         /// Whether the runtime asks again by itself.
@@ -22,12 +30,14 @@ pub enum Status {
 }
 
 /// A needed read as a snapshot sees it.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Read<'a, A> {
     /// Where the read stands.
     pub status: Status,
     /// The latest answer that landed, kept through a refresh or a failure.
     pub value: Option<&'a A>,
+    /// Whether a request for it is on its way.
+    pub asking: bool,
 }
 
 struct Entry<C: Core> {
@@ -35,24 +45,29 @@ struct Entry<C: Core> {
     /// The answer that landed, with the id of the question it answered.
     value: Option<(Id, C::Answer)>,
     status: Status,
-    /// The one request whose answer may land. An older one is forgotten, so its answer is
-    /// dropped.
+    /// The one request in flight.
     asking: Option<Id>,
+    /// A change came while `asking` was in flight: its answer may predate it.
+    stale: bool,
     /// Must be asked at the next reconcile.
     due: bool,
     failures: u32,
     retry_at: Option<Time>,
 }
 
-/// Every needed read, in the order the core declared them.
+/// Every needed read, in the order the core declared them, and the last answers of a few that
+/// left.
 pub(crate) struct Reads<C: Core> {
     entries: Vec<Entry<C>>,
+    /// Newest first.
+    recent: Vec<Kept<C>>,
 }
 
 impl<C: Core> Reads<C> {
     pub(crate) fn new() -> Self {
         Self {
             entries: Vec::new(),
+            recent: Vec::new(),
         }
     }
 
@@ -74,11 +89,13 @@ impl<C: Core> Reads<C> {
         Some(Read {
             status: entry.status,
             value: entry.value.as_ref().map(|(_, answer)| answer),
+            asking: entry.asking.is_some(),
         })
     }
 
-    /// Replaces the needs with `queries`, then asks every query that is new, due or whose retry
-    /// time has come. An entry no longer needed goes with its cache and its request.
+    /// Replaces the needs with `queries`, then asks every query that has no request in flight and
+    /// is new, due or whose retry time has come. A query no longer needed takes its request with
+    /// it; its answer is kept a while among the recent ones.
     pub(crate) fn reconcile(
         &mut self,
         queries: Vec<C::Query>,
@@ -87,23 +104,32 @@ impl<C: Core> Reads<C> {
     ) {
         let mut old = std::mem::take(&mut self.entries);
         for query in queries {
-            let entry = match old.iter().position(|e| e.query == query) {
-                Some(at) => old.swap_remove(at),
-                None => Entry {
+            let entry = if let Some(at) = old.iter().position(|e| e.query == query) {
+                old.remove(at)
+            } else {
+                let kept = self.recent.iter().position(|(q, _)| *q == query);
+                Entry {
                     query,
-                    value: None,
+                    value: kept.map(|at| self.recent.remove(at).1),
                     status: Status::Loading,
                     asking: None,
+                    stale: false,
                     due: true,
                     failures: 0,
                     retry_at: None,
-                },
+                }
             };
             self.entries.push(entry);
         }
+        for gone in old {
+            if let Some(value) = gone.value {
+                self.recent.insert(0, (gone.query, value));
+            }
+        }
+        self.recent.truncate(RECENT);
         for entry in &mut self.entries {
             let retry = entry.retry_at.is_some_and(|at| at <= now);
-            if entry.due || retry {
+            if entry.asking.is_none() && (entry.due || retry) {
                 entry.asking = Some(ask(C::question(&entry.query)));
                 entry.due = false;
                 entry.retry_at = None;
@@ -111,15 +137,20 @@ impl<C: Core> Reads<C> {
         }
     }
 
-    /// Lands `reply` if it answers the latest request of a needed query.
+    /// Lands `reply` to the request in flight. An answer replaces the value only if it is newer;
+    /// a request that a change overtook is asked again at once, whatever its reply.
     pub(crate) fn answer(&mut self, id: Id, reply: Reply<C::Answer, C::Refusal>, now: Time) {
         let Some(entry) = self.entries.iter_mut().find(|e| e.asking == Some(id)) else {
             return;
         };
         entry.asking = None;
+        let stale = std::mem::take(&mut entry.stale);
+        entry.due = stale;
         let retryable = match reply {
             Reply::Answer(answer) => {
-                entry.value = Some((id, answer));
+                if entry.value.as_ref().is_none_or(|(shown, _)| *shown < id) {
+                    entry.value = Some((id, answer));
+                }
                 entry.status = Status::Ready;
                 entry.failures = 0;
                 return;
@@ -131,26 +162,28 @@ impl<C: Core> Reads<C> {
         };
         entry.status = Status::Failed { retryable };
         entry.failures = entry.failures.saturating_add(1);
-        entry.retry_at = retryable.then(|| now.after(backoff(entry.failures)));
+        entry.retry_at = (retryable && !stale).then(|| now.after(backoff(entry.failures)));
     }
 
-    /// Marks every read `change` affects as due, forgetting the request in flight: its answer
-    /// may predate the change, so it is dropped when it comes.
+    /// Asks every read `change` affects again: at once, or when the request in flight returns.
     pub(crate) fn changed(&mut self, change: &C::Change) {
         self.mark_due(|query| C::affects(change, query));
     }
 
-    /// Marks every read due.
+    /// Asks every read again.
     pub(crate) fn reconnected(&mut self) {
         self.mark_due(|_| true);
     }
 
     fn mark_due(&mut self, affected: impl Fn(&C::Query) -> bool) {
         for entry in self.entries.iter_mut().filter(|e| affected(&e.query)) {
-            entry.asking = None;
-            entry.due = true;
-            entry.failures = 0;
-            entry.retry_at = None;
+            if entry.asking.is_some() {
+                entry.stale = true;
+            } else {
+                entry.due = true;
+                entry.failures = 0;
+                entry.retry_at = None;
+            }
         }
     }
 

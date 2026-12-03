@@ -57,7 +57,7 @@ fn a_timer_that_sets_itself_again_waits_for_the_next_event() {
 
 #[test]
 fn time_never_runs_backwards() {
-    let mut runtime = crate::Runtime::new(Toy::default());
+    let mut runtime = crate::Runtime::new(Toy::default(), crate::Id::from_raw(1));
     runtime.tick(Time::from_millis(10_000));
     runtime.intent(Time::from_millis(5), Intent::Type("a"));
     assert_eq!(runtime.data().now(), Time::from_millis(10_000));

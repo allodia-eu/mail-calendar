@@ -1,52 +1,112 @@
-//! Generated sequences of intents, answers in any order, refusals, failures, aborts, change
-//! notices, reconnects and time, checked against the model after every event.
+//! Generated sequences of intents, replies of every kind in any order, aborts, tasks that join,
+//! race and spawn, change notices, reconnects and wake-ups, checked against the model after every
+//! event.
 
-use std::time::Duration;
+use std::{future::Future, pin::Pin};
 
 use proptest::prelude::*;
 
 use super::{
-    model::Model,
-    toy::{Change, Folder, Intent, Key, Toy},
+    combinators::{Race, Unordered, job},
+    model::{ITEMS, JobKind, Model},
+    toy::{Change, Folder, Intent, Job, Key, Question, Toy},
 };
-use crate::testing::TestHost;
+use crate::{Id, Io, Time, testing::TestHost};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Op {
     Select(u8),
     Leave,
-    Move(u32),
+    Move(usize),
     Archive(u32),
-    Abort(u32),
+    AbortArchive(u32),
+    Job(u8, JobKind),
+    AbortJob(u8),
     /// Replies to the open question at this index, in a way chosen by the kind.
     Reply {
         pick: usize,
         kind: u8,
     },
-    /// Replies again to a question already answered.
+    /// Replies again to a question already answered, or to one never asked.
     Stray(usize),
     Changed(Option<u8>),
     Reconnected,
-    Advance(u16),
+    /// Moves the clock to the wake-up the runtime asked for.
+    Wake,
     Type,
     Dismiss,
 }
 
 fn op() -> impl Strategy<Value = Op> {
+    let kind = prop_oneof![
+        (1..5u8).prop_map(JobKind::Join),
+        Just(JobKind::Race),
+        Just(JobKind::Nested),
+        (0..ITEMS.len()).prop_map(|i| JobKind::Hold(ITEMS[i])),
+    ];
     prop_oneof![
         3 => (0..3u8).prop_map(Op::Select),
         1 => Just(Op::Leave),
-        2 => (1..5u32).prop_map(Op::Move),
-        2 => (1..3u32).prop_map(Op::Archive),
-        1 => (1..3u32).prop_map(Op::Abort),
-        8 => (any::<usize>(), any::<u8>()).prop_map(|(pick, kind)| Op::Reply { pick, kind }),
+        2 => (0..ITEMS.len()).prop_map(Op::Move),
+        2 => (0..2usize).prop_map(|i| Op::Archive(ITEMS[i])),
+        1 => (0..2usize).prop_map(|i| Op::AbortArchive(ITEMS[i])),
+        2 => (0..3u8, kind).prop_map(|(key, kind)| Op::Job(key, kind)),
+        1 => prop_oneof![0..3u8, 10..13u8].prop_map(Op::AbortJob),
+        10 => (any::<usize>(), any::<u8>()).prop_map(|(pick, kind)| Op::Reply { pick, kind }),
         1 => any::<usize>().prop_map(Op::Stray),
         2 => proptest::option::of(0..3u8).prop_map(Op::Changed),
         1 => Just(Op::Reconnected),
-        2 => (0..5_000u16).prop_map(Op::Advance),
+        2 => Just(Op::Wake),
         1 => Just(Op::Type),
         1 => Just(Op::Dismiss),
     ]
+}
+
+fn note(io: &Io<Toy>, key: u8) -> impl Future<Output = ()> + use<> {
+    io.update(move |core: &mut Toy, _| core.notes.push(u32::from(key)))
+}
+
+type Asking = Pin<Box<dyn Future<Output = crate::Reply<super::toy::Answer, super::toy::Reason>>>>;
+
+fn join(key: u8, n: u8) -> Job {
+    job(move |io| async move {
+        let asks = (0..n)
+            .map(|part| Box::pin(io.ask(Question::Part(key, part))) as Asking)
+            .collect();
+        Unordered::new(asks).await;
+        note(&io, key).await;
+    })
+}
+
+fn task(key: u8, kind: JobKind) -> Job {
+    match kind {
+        JobKind::Join(n) => join(key, n),
+        JobKind::Race => job(move |io| async move {
+            let first = io.ask(Question::Part(key, 0));
+            let second = io.ask(Question::Part(key, 1));
+            Race(Some(first), Some(second)).await;
+            note(&io, key).await;
+        }),
+        JobKind::Nested => job(move |io| async move {
+            io.ask(Question::Part(key, 0)).await;
+            io.update(move |core: &mut Toy, cx| {
+                core.notes.push(u32::from(key));
+                cx.task(Key::Job(key + 10), join(key + 10, 2));
+            })
+            .await;
+        }),
+        JobKind::Hold(item) => job(move |io| async move {
+            io.ask(Question::Part(key, 0)).await;
+            io.update(move |core: &mut Toy, cx| {
+                if let Some(from) = core.selected {
+                    Toy::move_item(cx, item, from);
+                }
+            })
+            .await;
+            io.ask(Question::Part(key, 1)).await;
+            note(&io, key).await;
+        }),
+    }
 }
 
 /// Runs `ops`, checking the model after each, and returns every output for comparison.
@@ -56,73 +116,101 @@ fn run(ops: &[Op]) -> Vec<String> {
     let mut answered = Vec::new();
     let mut outputs = Vec::new();
     for op in ops {
-        let mut replied = None;
+        let now = host.now();
         match op {
-            Op::Select(folder) => {
-                host.intent(Intent::Select(Folder(*folder)));
-            }
-            Op::Leave => {
-                host.intent(Intent::Leave);
-            }
-            Op::Move(item) => {
-                host.intent(Intent::Move(*item));
-            }
-            Op::Archive(item) => {
-                model.archive(*item);
-                host.intent(Intent::Archive(*item));
-            }
-            Op::Abort(item) => {
-                model.abort(*item);
-                host.intent(Intent::Abort(Key::Archive(*item)));
+            Op::Wake => {
+                let Some(at) = host.wake_at() else {
+                    continue;
+                };
+                model.before(at.max(now));
+                host.wake();
             }
             Op::Reply { pick, kind } => {
                 if host.open().is_empty() {
                     continue;
                 }
                 let id = host.open()[pick % host.open().len()].id;
-                let reply = model.reply(id, *kind);
+                model.before(now);
+                let reply = model.reply(id, *kind, now, host.core().selected);
                 host.reply(id, reply);
                 answered.push(id);
-                replied = Some(id);
             }
             Op::Stray(pick) => {
-                if answered.is_empty() {
-                    continue;
-                }
-                let id = answered[pick % answered.len()];
-                let reply = model.reply(id, 0);
+                let id = match answered.len() {
+                    0 => Id::from_raw(u64::MAX - 1),
+                    n => answered[pick % n],
+                };
+                model.before(now);
+                let reply = model.reply(id, 0, now, host.core().selected);
                 let output = host.reply(id, reply);
-                assert!(output.asked.is_empty(), "a stray answer asks nothing");
-                assert!(output.changed.is_empty(), "a stray answer changes nothing");
-                replied = Some(id);
-            }
-            Op::Changed(folder) => {
-                let change = folder.map_or(Change::Folders, |f| Change::Folder(Folder(f)));
-                model.changed(Some(change));
-                host.changed(change);
-            }
-            Op::Reconnected => {
-                model.changed(None);
-                host.reconnected();
-            }
-            Op::Advance(millis) => {
-                host.advance(Duration::from_millis(u64::from(*millis)));
-            }
-            Op::Type => {
-                host.intent(Intent::Type("text"));
+                assert!(output.asked.is_empty(), "a stray reply asks nothing");
+                assert!(output.changed.is_empty(), "a stray reply changes nothing");
             }
             Op::Dismiss => {
                 let Some((id, _)) = host.data().notices().next() else {
                     continue;
                 };
+                model.before(now);
                 model.dismissed();
                 host.intent(Intent::Dismiss(id));
             }
+            op => {
+                model.before(now);
+                send(&mut host, &mut model, *op, now);
+            }
         }
-        model.after(&host, replied);
+        model.after(&host);
         outputs.push(format!("{:?}", host.last()));
     }
     outputs
+}
+
+fn send(host: &mut TestHost<Toy>, model: &mut Model, op: Op, now: Time) {
+    match op {
+        Op::Select(folder) => {
+            host.intent(Intent::Select(Folder(folder)));
+        }
+        Op::Leave => {
+            host.intent(Intent::Leave);
+        }
+        Op::Move(item) => {
+            host.intent(Intent::Move(ITEMS[item]));
+        }
+        Op::Archive(item) => {
+            model.archive(item);
+            host.intent(Intent::Archive(item));
+        }
+        Op::AbortArchive(item) => {
+            model.abort_archive(item);
+            host.intent(Intent::Abort(Key::Archive(item)));
+        }
+        Op::Job(key, kind) => {
+            model.job(key, kind);
+            let job = task(key, kind);
+            match kind {
+                JobKind::Hold(item) => host.intent(Intent::Hold(Key::Job(key), job, item)),
+                _ => host.intent(Intent::Run(Key::Job(key), job)),
+            };
+        }
+        Op::AbortJob(key) => {
+            model.abort_job(key);
+            host.intent(Intent::Abort(Key::Job(key)));
+        }
+        Op::Changed(folder) => {
+            let change = folder.map_or(Change::Folders, |f| Change::Folder(Folder(f)));
+            model.changed(Some(&change));
+            host.changed(change);
+        }
+        Op::Reconnected => {
+            model.changed(None);
+            host.reconnected();
+        }
+        Op::Type => {
+            model.typed(now);
+            host.intent(Intent::Type("text"));
+        }
+        Op::Wake | Op::Reply { .. } | Op::Stray(_) | Op::Dismiss => unreachable!(),
+    }
 }
 
 proptest! {

@@ -24,7 +24,8 @@ pub trait Core: Sized + 'static {
     type Overlay: 'static;
     /// What the core says to the person, such as a refused write.
     type Notice: 'static;
-    /// What a task or a timer protects. A new task or timer under a key replaces the old one.
+    /// What a task or a timer protects. Tasks and timers have keys of their own: a new task under
+    /// a key replaces the task under it, a new timer the timer, and a task never replaces a timer.
     type Key: Clone + Eq + Debug + 'static;
     /// A surface the host draws.
     type Surface: Copy + Eq + Debug + 'static;
@@ -42,6 +43,10 @@ pub trait Core: Sized + 'static {
 
     /// What the core needs read now. Pure and cheap: it reads state and declares, and never
     /// mutates. The runtime calls it after every event.
+    ///
+    /// It sees the core's state, not the answers: a read that depends on another read's answer
+    /// is a task that asks the first, stores what it needs through [`Io::update`](crate::Io::update),
+    /// and lets `needs` declare the second.
     fn needs(&self, needs: &mut Needs<Self::Query>);
 
     /// Applies an intent. Reads are not made here: state changes, and [`Core::needs`] declares

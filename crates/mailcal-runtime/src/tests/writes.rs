@@ -43,12 +43,19 @@ fn the_overlay_lives_until_a_read_asked_after_acceptance_lands() {
     // A change notice before the verdict: its read is asked before the acceptance.
     host.changed(Change::Folder(INBOX));
     let before = host.asked(Question::is_page);
-    host.accept(write);
-    let after = host.asked(Question::is_page);
-    assert!(after > write, "acceptance asks the affected read again");
-    assert_ne!(after, before);
+    assert_eq!(
+        host.accept(write).asked,
+        [],
+        "the read in flight is asked again when it returns"
+    );
     host.answer(before, page(1, 3));
-    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 3]);
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        vec![1, 3],
+        "asked before the acceptance"
+    );
+    let after = host.asked(Question::is_page);
+    assert!(after > write);
     // The server still lists the item: the overlay goes all the same, because this answer was
     // asked after the server applied the write. Server data wins.
     host.answer(after, page(1, 3));
@@ -132,9 +139,10 @@ fn a_write_that_failed_in_transport_drops_its_overlay_and_asks_again() {
     );
     assert_eq!(output.asked[0].question, Question::Page(INBOX));
     assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
-    assert!(
-        notices(&host).is_empty(),
-        "it may have been applied: no refusal is said"
+    assert_eq!(
+        notices(&host),
+        vec![Reason::Unknown],
+        "it may have been applied: its failure notice, not a refusal"
     );
 }
 
@@ -146,4 +154,88 @@ fn a_late_verdict_is_ignored() {
     host.refuse(write, Reason::Forbidden);
     let output = host.reply(write, Reply::Accepted);
     assert!(output.asked.is_empty() && output.changed.is_empty());
+}
+
+fn hold(item: u32) -> super::toy::Job {
+    super::combinators::job(move |io| async move {
+        io.ask(Question::Part(1, 0)).await;
+        io.update(move |core: &mut Toy, cx| {
+            if let Some(from) = core.selected {
+                Toy::move_item(cx, item, from);
+            }
+        })
+        .await;
+        io.ask(Question::Part(1, 1)).await;
+    })
+}
+
+#[test]
+fn a_task_overlay_shows_from_the_click_and_moves_to_its_write_without_a_gap() {
+    let mut host = on_inbox();
+    host.intent(Intent::Hold(super::toy::Key::Job(1), hold(2), 2));
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        vec![1, 3],
+        "hidden before any answer"
+    );
+    let output = host.answer(
+        host.asked(|q| *q == Question::Part(1, 0)),
+        Answer::Rows(vec![]),
+    );
+    assert!(
+        !output.changed.contains(&Surface::List),
+        "no flicker: {output:?}"
+    );
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 3]);
+    assert_eq!(
+        host.data().overlays().count(),
+        1,
+        "the write's alone; the task runs on"
+    );
+    host.refuse(host.asked(Question::is_move), Reason::Forbidden);
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        vec![1, 2, 3],
+        "the task no longer hides it"
+    );
+}
+
+#[test]
+fn a_task_overlay_goes_when_the_task_ends_without_writing() {
+    let mut host = on_inbox();
+    host.intent(Intent::Leave);
+    host.intent(Intent::Hold(super::toy::Key::Job(1), hold(2), 2));
+    assert_eq!(host.data().overlays().count(), 1);
+    host.answer(
+        host.asked(|q| *q == Question::Part(1, 0)),
+        Answer::Rows(vec![]),
+    );
+    assert_eq!(
+        host.data().overlays().count(),
+        1,
+        "still running, nothing wrote"
+    );
+    host.answer(
+        host.asked(|q| *q == Question::Part(1, 1)),
+        Answer::Rows(vec![]),
+    );
+    assert_eq!(host.data().overlays().count(), 0);
+}
+
+#[test]
+fn a_task_overlay_goes_when_the_task_is_aborted() {
+    let mut host = on_inbox();
+    host.intent(Intent::Hold(super::toy::Key::Job(1), hold(2), 2));
+    host.intent(Intent::Abort(super::toy::Key::Job(1)));
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
+}
+
+#[test]
+fn a_task_overlay_goes_when_the_task_is_evicted() {
+    let mut host = on_inbox();
+    host.quiet();
+    let stuck = super::combinators::job(|_| std::future::pending::<()>());
+    let output = host.intent(Intent::Hold(super::toy::Key::Job(1), stuck, 2));
+    assert_eq!(output.evicted, vec![super::toy::Key::Job(1)]);
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
 }

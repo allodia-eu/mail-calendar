@@ -22,7 +22,12 @@ pub(crate) enum Question {
     Folders,
     Page(Folder),
     Members(u32),
-    Move { item: u32, from: Folder },
+    Move {
+        item: u32,
+        from: Folder,
+    },
+    /// One of the questions of a test's own task: its key, and which question.
+    Part(u8, u8),
 }
 
 impl Question {
@@ -45,6 +50,8 @@ pub(crate) enum Answer {
 pub(crate) enum Reason {
     NotFound,
     Forbidden,
+    /// A write failed in transport: whether it was applied is unknown.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +107,8 @@ pub(crate) enum Intent {
     Type(&'static str),
     Dismiss(NoticeId),
     Run(Key, Job),
+    /// Runs a task that hides `item` from the start.
+    Hold(Key, Job, u32),
     Abort(Key),
 }
 
@@ -130,10 +139,11 @@ impl Toy {
         }
     }
 
-    fn move_item(cx: &mut Cx<'_, Self>, item: u32, from: Folder) {
+    pub(crate) fn move_item(cx: &mut Cx<'_, Self>, item: u32, from: Folder) {
         cx.write(Question::Move { item, from }, Change::Folder(from))
             .showing(Hidden(item))
-            .if_refused(Notice);
+            .if_refused(Notice)
+            .if_failed(|| Notice(Reason::Unknown));
     }
 }
 
@@ -190,25 +200,28 @@ impl Core for Toy {
                     Self::move_item(cx, item, from);
                 }
             }
-            Intent::Archive(item) => cx.task(Key::Archive(item), move |io| async move {
-                let members = io.ask(Question::Members(item)).await.into_answer();
-                let members = match members {
-                    Some(Answer::Rows(rows)) => Some(rows),
-                    _ => None,
-                };
-                io.update(move |core: &mut Toy, cx| {
-                    core.seen.push(Seen {
-                        item,
-                        members: members.clone(),
-                    });
-                    if let Some(from) = core.selected {
-                        for member in members.unwrap_or_default() {
-                            Self::move_item(cx, member, from);
+            Intent::Archive(item) => {
+                cx.task(Key::Archive(item), move |io| async move {
+                    let members = io.ask(Question::Members(item)).await.into_answer();
+                    let members = match members {
+                        Some(Answer::Rows(rows)) => Some(rows),
+                        _ => None,
+                    };
+                    io.update(move |core: &mut Toy, cx| {
+                        core.seen.push(Seen {
+                            item,
+                            members: members.clone(),
+                        });
+                        if let Some(from) = core.selected {
+                            for member in members.unwrap_or_default() {
+                                Self::move_item(cx, member, from);
+                            }
                         }
-                    }
+                    })
+                    .await;
                 })
-                .await;
-            }),
+                .showing(Hidden(item));
+            }
             Intent::Type(text) => {
                 self.typed = text;
                 cx.after(Key::Pause, PAUSE, |core: &mut Toy, _| {
@@ -216,7 +229,12 @@ impl Core for Toy {
                 });
             }
             Intent::Dismiss(id) => cx.dismiss(id),
-            Intent::Run(key, job) => cx.task(key, job),
+            Intent::Run(key, job) => {
+                cx.task(key, job);
+            }
+            Intent::Hold(key, job, item) => {
+                cx.task(key, job).showing(Hidden(item));
+            }
             Intent::Abort(key) => cx.abort(&key),
         }
     }

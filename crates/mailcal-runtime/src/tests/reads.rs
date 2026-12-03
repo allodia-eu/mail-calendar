@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use super::toy::{
-    ARCHIVE, Answer, Change, Folder, INBOX, Intent, Question, Surface, Toy, list_status, page, rows,
+    ARCHIVE, Answer, Change, Folder, INBOX, Intent, Query, Question, Surface, Toy, list_status,
+    page, rows,
 };
 use crate::{Id, Status, testing::TestHost};
 
@@ -51,6 +52,9 @@ fn the_questions_of_one_event_travel_in_one_batch() {
         .collect();
     assert_eq!(first, vec![Question::Folders]);
     host.intent(Intent::Select(INBOX));
+    for id in [Question::Folders, Question::Page(INBOX)].map(|q| host.asked(|asked| *asked == q)) {
+        host.answer(id, page(1, 1));
+    }
     host.reconnected();
     let again: Vec<_> = host
         .last()
@@ -75,19 +79,89 @@ fn a_need_that_stays_is_not_asked_again() {
 }
 
 #[test]
-fn a_change_notice_asks_again_and_drops_the_read_in_flight() {
+fn a_change_notice_asks_again_at_once_when_nothing_is_in_flight() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Select(INBOX));
+    host.answer(host.asked(Question::is_page), page(1, 3));
+    host.changed(Change::Folder(ARCHIVE)); // another folder: nothing to ask
+    assert_eq!(host.last().asked, []);
+    let asked = host.changed(Change::Folder(INBOX)).asked.clone();
+    assert_eq!(asked.len(), 1);
+    host.answer(asked[0].id, page(1, 2));
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2]);
+}
+
+#[test]
+fn a_read_a_change_overtook_lands_and_is_asked_again_once_it_returns() {
     let mut host = TestHost::new(Toy::default());
     host.intent(Intent::Select(INBOX));
     let before = host.asked(Question::is_page);
-    host.changed(Change::Folder(ARCHIVE)); // another folder: nothing to ask
-    assert_eq!(host.last().asked, []);
-    host.changed(Change::Folder(INBOX));
-    let after = host.asked(Question::is_page);
-    assert!(after > before);
-    host.answer(before, page(1, 3)); // may predate the change
-    assert_eq!(rows(host.snapshot(Surface::List)), Vec::<u32>::new());
-    host.answer(after, page(1, 2));
+    let output = host.changed(Change::Folder(INBOX));
+    assert_eq!(output.asked, [], "one request in flight per query");
+    let output = host.answer(before, page(1, 3)).asked.clone();
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        vec![1, 2, 3],
+        "newer than nothing"
+    );
+    assert_eq!(output.len(), 1, "asked again at once");
+    assert!(host.data().read(&Query::Page(INBOX)).unwrap().asking);
+    host.answer(output[0].id, page(1, 2));
     assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2]);
+}
+
+#[test]
+fn a_failure_of_a_read_a_change_overtook_is_asked_again_at_once_not_after_a_pause() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Select(INBOX));
+    let before = host.asked(Question::is_page);
+    host.changed(Change::Folder(INBOX));
+    let output = host.fail(before, true);
+    assert_eq!(output.asked.len(), 1);
+    assert_eq!(output.wake_at, None, "no retry planned");
+    assert_eq!(
+        list_status(host.snapshot(Surface::List)),
+        Status::Failed { retryable: true }
+    );
+}
+
+#[test]
+fn a_query_that_comes_back_shows_its_last_answer_while_it_is_asked_again() {
+    let mut host = TestHost::new(Toy::default());
+    host.intent(Intent::Select(INBOX));
+    host.answer(host.asked(Question::is_page), page(1, 2));
+    host.intent(Intent::Select(ARCHIVE));
+    let output = host.intent(Intent::Select(INBOX)).asked.clone();
+    assert_eq!(output.len(), 1);
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2]);
+    assert_eq!(list_status(host.snapshot(Surface::List)), Status::Loading);
+    host.answer(output[0].id, page(1, 3));
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
+    assert_eq!(list_status(host.snapshot(Surface::List)), Status::Ready);
+}
+
+#[test]
+fn only_the_last_sixteen_queries_that_left_are_kept() {
+    let mut host = TestHost::new(Toy::default());
+    for folder in 0..=16 {
+        host.intent(Intent::Select(Folder(folder)));
+        host.answer(host.asked(Question::is_page), page(u32::from(folder), 1));
+    }
+    host.intent(Intent::Leave);
+    host.intent(Intent::Select(Folder(0)));
+    assert_eq!(
+        rows(host.snapshot(Surface::List)),
+        Vec::<u32>::new(),
+        "the oldest went"
+    );
+    host.intent(Intent::Select(Folder(1)));
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1]);
+}
+
+#[test]
+fn the_host_gives_the_first_id() {
+    let host = TestHost::with_first_id(Toy::with_folder_pane(), Id::from_raw(1_700_000_000_000));
+    assert_eq!(host.last().asked[0].id, Id::from_raw(1_700_000_000_000));
 }
 
 #[test]
@@ -101,7 +175,7 @@ fn an_answer_stays_on_screen_while_it_is_asked_again() {
 }
 
 #[test]
-fn reconnected_asks_every_need_again() {
+fn reconnected_asks_every_need_again_and_leaves_requests_in_flight_alone() {
     let mut host = TestHost::new(Toy::with_folder_pane());
     host.intent(Intent::Select(INBOX));
     let page_before = host.asked(Question::is_page);
@@ -109,10 +183,29 @@ fn reconnected_asks_every_need_again() {
         host.asked(|q| *q == Question::Folders),
         Answer::Folders(vec![INBOX]),
     );
-    host.reconnected();
-    assert_eq!(host.last().asked.len(), 2);
-    host.answer(page_before, page(1, 3));
-    assert_eq!(rows(host.snapshot(Surface::List)), Vec::<u32>::new());
+    let asked: Vec<_> = host
+        .reconnected()
+        .asked
+        .iter()
+        .map(|a| a.question.clone())
+        .collect();
+    assert_eq!(
+        asked,
+        vec![Question::Folders],
+        "the page is still in flight"
+    );
+    let asked: Vec<_> = host
+        .answer(page_before, page(1, 3))
+        .asked
+        .iter()
+        .map(|a| a.question.clone())
+        .collect();
+    assert_eq!(rows(host.snapshot(Surface::List)), vec![1, 2, 3]);
+    assert_eq!(
+        asked,
+        vec![Question::Page(INBOX)],
+        "asked again once it returned"
+    );
 }
 
 #[test]

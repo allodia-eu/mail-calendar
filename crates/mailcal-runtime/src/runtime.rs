@@ -5,7 +5,7 @@ use std::fmt;
 use crate::{
     Core, Cx, Data, Needs,
     cx::Inner,
-    tasks,
+    executor,
     wire::{Answered, Asked, Id, Reply, Time},
     writes::Verdict,
 };
@@ -18,11 +18,11 @@ pub enum Event<C: Core> {
     Intent(C::Intent),
     /// The host answered a question.
     Answer(Answered<C::Answer, C::Refusal>),
-    /// The server says something changed: the reads it affects are asked again, and an answer
-    /// to a question asked before the notice is dropped.
+    /// The server says something changed: every read it affects is asked again, at once or
+    /// when its request in flight returns.
     Changed(C::Change),
-    /// The host's connection to the server came back, and it may have missed change notices:
-    /// every need is asked again.
+    /// The host's change stream came back, and it may have missed change notices: every need is
+    /// asked again. Requests in flight are not touched; their replies still come.
     Reconnected,
 }
 
@@ -47,6 +47,9 @@ pub struct Output<C: Core> {
     /// When to send the next [`Event::Tick`], replacing any earlier wake-up. A time at or before
     /// the event's own means at once.
     pub wake_at: Option<Time>,
+    /// The keys of tasks evicted during this event because nothing could resume them. Always
+    /// a bug in the core; a debug build panics instead.
+    pub evicted: Vec<C::Key>,
 }
 
 impl<C: Core> fmt::Debug for Output<C> {
@@ -55,11 +58,27 @@ impl<C: Core> fmt::Debug for Output<C> {
             .field("asked", &self.asked)
             .field("changed", &self.changed)
             .field("wake_at", &self.wake_at)
+            .field("evicted", &self.evicted)
             .finish()
     }
 }
 
 /// A core with its runtime. Feed it events; it hands back what to ask and what to redraw.
+///
+/// # The host's side
+///
+/// - **Exactly one reply per id.** Every question gets one reply, and a transport failure is a
+///   reply too ([`Reply::Failed`]). A read keeps one request in flight, so a reply that never comes
+///   leaves its query waiting for good. A host that cannot deliver a reply (its worker restarted,
+///   say) drops the runtime and builds a new one.
+/// - **A new runtime gets a new first id**, above every id the old one handed out, so a late reply
+///   to the old one can never reach a question of the new one. A clock-based number does.
+/// - **A reconnect is about the change stream only.** It does not fail requests in flight; their
+///   replies still come.
+/// - **One thread.** The runtime is `!Send`: tasks share state through `Rc`. It lives on the thread
+///   that made it.
+/// - **A panic ends it.** If the core, a task, a timer or a snapshot panics, the runtime's state
+///   may be half updated: drop it and build a new one, with a new first id.
 pub struct Runtime<C: Core> {
     core: C,
     inner: Inner<C>,
@@ -68,12 +87,12 @@ pub struct Runtime<C: Core> {
 }
 
 impl<C: Core> Runtime<C> {
-    /// A runtime around `core`. Nothing is asked until the first event; send [`Event::Tick`] to
-    /// start.
-    pub fn new(core: C) -> Self {
+    /// A runtime around `core` whose questions are numbered from `first`. Nothing is asked
+    /// until the first event; send [`Event::Tick`] to start.
+    pub fn new(core: C, first: Id) -> Self {
         Self {
             core,
-            inner: Inner::new(),
+            inner: Inner::new(first),
             shown: C::SURFACES.iter().map(|_| None).collect(),
         }
     }
@@ -106,7 +125,7 @@ impl<C: Core> Runtime<C> {
         let mark = inner.timers.mark();
         while let Some(fire) = inner.timers.pop_due(inner.now, mark) {
             fire(&mut self.core, &mut Cx::new(inner));
-            tasks::run(&mut self.core, inner);
+            executor::run(&mut self.core, inner);
         }
         match event {
             Event::Tick => {}
@@ -115,7 +134,7 @@ impl<C: Core> Runtime<C> {
             Event::Changed(change) => inner.reads.changed(&change),
             Event::Reconnected => inner.reads.reconnected(),
         }
-        tasks::run(&mut self.core, inner);
+        executor::run(&mut self.core, inner);
 
         let mut needs = Needs::new();
         self.core.needs(&mut needs);
@@ -141,6 +160,7 @@ impl<C: Core> Runtime<C> {
             asked: inner.questions.take(),
             changed,
             wake_at,
+            evicted: std::mem::take(&mut inner.tasks.evicted),
         }
     }
 
@@ -169,6 +189,12 @@ impl<C: Core> Runtime<C> {
         self.handle(now, Event::Reconnected)
     }
 
+    /// Lists evictions in the output without the debug panic, so a test can watch one.
+    #[cfg(test)]
+    pub(crate) fn quiet(&mut self) {
+        self.inner.tasks.quiet = true;
+    }
+
     /// How many requests the runtime still awaits: reads, then tasks' questions; and how many
     /// tasks are live.
     #[cfg(test)]
@@ -192,10 +218,13 @@ fn answer<C: Core>(inner: &mut Inner<C>, id: Id, reply: Reply<C::Answer, C::Refu
     } else {
         let next = inner.questions.next_id();
         match inner.writes.answer(id, reply, next, &mut inner.reads) {
-            Verdict::Refused(Some(notice)) => {
+            Verdict::Refused(Some(notice)) | Verdict::Failed(Some(notice)) => {
                 inner.notices.raise(notice);
             }
-            Verdict::Unknown | Verdict::Accepted | Verdict::Refused(None) | Verdict::Failed => {}
+            Verdict::Unknown
+            | Verdict::Accepted
+            | Verdict::Refused(None)
+            | Verdict::Failed(None) => {}
         }
     }
 }
