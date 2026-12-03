@@ -60,7 +60,7 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
     {
         // The showcase's now is today at 09:41 (the core's showcase_now), and the grid opens framed
         // on now. Framed on this machine's clock instead, a capture taken after midday scrolls the
-        // morning off, and with it the 09:30 standup every weekday column holds.
+        // morning off, and with it the 09:00 standup every weekday column holds.
         var grid = Grid(app);
         Element[] standups = [];
         Assert.True(App.Eventually(() => (standups = [.. app.Agent.FindAll(new Filter { Under = grid })
@@ -68,7 +68,7 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
                 TimeSpan.FromSeconds(10)),
             "the showcase week holds no 'Team standup', so the calendar has not loaded and the framing proves nothing");
         Assert.True(standups.Any(e => e.Y >= grid.Y && e.Y + e.Height <= grid.Y + grid.Height),
-            $"no 09:30 standup lies inside the grid ({grid.Y}..{grid.Y + grid.Height}px; standups at {string.Join(", ", standups.Select(e => e.Y))}px): the week framed itself on this machine's clock, not the showcase's");
+            $"no 09:00 standup lies inside the grid ({grid.Y}..{grid.Y + grid.Height}px; standups at {string.Join(", ", standups.Select(e => e.Y))}px): the week framed itself on this machine's clock, not the showcase's");
     });
 
     [OfflineFact]

@@ -123,7 +123,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-mon-standup",
             "Point d’équipe",
             Cal::Work,
-            zoned_wd(now, MON, 9, 30),
+            zoned_wd(now, MON, 9, 0),
             30,
         ),
         event(
@@ -158,7 +158,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-tue-standup",
             "Point d’équipe",
             Cal::Work,
-            zoned_wd(now, TUE, 9, 30),
+            zoned_wd(now, TUE, 9, 0),
             30,
         ),
         event(
@@ -207,14 +207,14 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-wed-dentist",
             "Dentiste",
             Cal::Personal,
-            zoned_wd(now, WED, 8, 0),
+            zoned_wd(now, WED, 8, 15),
             45,
         ),
         event(
             "ev-wed-standup",
             "Point d’équipe",
             Cal::Work,
-            zoned_wd(now, WED, 9, 30),
+            zoned_wd(now, WED, 9, 0),
             30,
         ),
         event(
@@ -242,7 +242,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-thu-standup",
             "Point d’équipe",
             Cal::Work,
-            zoned_wd(now, THU, 9, 30),
+            zoned_wd(now, THU, 9, 0),
             30,
         ),
         event(
@@ -277,7 +277,7 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-fri-standup",
             "Point d’équipe",
             Cal::Work,
-            zoned_wd(now, FRI, 9, 30),
+            zoned_wd(now, FRI, 9, 0),
             30,
         ),
         event(

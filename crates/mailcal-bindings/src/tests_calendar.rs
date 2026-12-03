@@ -96,12 +96,12 @@ fn a_client_pulls_a_drawable_week_straight_through_the_ffi() {
             "every block names a calendar the page also lists"
         );
     }
-    // Today's standup is at 09:30 local: the grid positions by wall clock, not by the UTC
-    // instant, so a client places it on the 09:30 row without doing any zone maths.
+    // Today's standup is at 09:00 local: the grid positions by wall clock, not by the UTC
+    // instant, so a client places it on the 09:00 row without doing any zone maths.
     assert!(
         page.timed
             .iter()
-            .any(|block| block.title == "Team standup" && block.start_minutes == 570),
+            .any(|block| block.title == "Team standup" && block.start_minutes == 540),
         "got {:?}",
         page.timed
             .iter()
