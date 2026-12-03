@@ -27,9 +27,9 @@ final class ComposerUndoTests: XCTestCase {
         )
         XCTAssertTrue(text("alpha", in: web).exists, "⌘Z took back more than the second run")
 
-        app.input.typeKey("z", modifierFlags: [.command, .shift])
         XCTAssertTrue(
-            text("alpha beta", in: web).waitForExistence(timeout: 5), "⇧⌘Z did not put the run back"
+            try app.chord("z", [.command, .shift]) { text("alpha beta", in: web).exists },
+            "⇧⌘Z did not put the run back"
         )
     }
 
@@ -45,8 +45,10 @@ final class ComposerUndoTests: XCTestCase {
         )
         XCTAssertEqual(try app.wait(to).value, "bob@example.test")
 
-        app.input.typeKey("z", modifierFlags: [.command, .shift])
-        try app.wait(pill("bob@example.test"), timeout: 5, "⇧⌘Z lost it")
+        XCTAssertTrue(
+            try app.chord("z", [.command, .shift]) { try app.exists(pill("bob@example.test")) },
+            "⇧⌘Z lost it"
+        )
         XCTAssertEqual(
             try app.query(.textLike(", Remove recipient")).count, 1, "the address was finished twice"
         )

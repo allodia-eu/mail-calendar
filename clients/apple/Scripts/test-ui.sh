@@ -68,6 +68,13 @@ done
 
 is_macos || die "the Apple UI suite needs macOS (Xcode + a simulator)"
 
+# The harness's certificate is read afresh whenever the harness answers: one kept from an earlier
+# harness fails every TLS dial with `BadSignature`, and the harness classes then fail as an app
+# that cannot reach its server, not as a certificate.
+if [[ "$BUILD_ONLY" -eq 0 ]] && (: >/dev/tcp/127.0.0.1/12993) 2>/dev/null; then
+  extract_harness_ca || die "the harness answers on 127.0.0.1:12993, but its certificate could not be read"
+fi
+
 # A harness class (one that launches through `HarnessApp.launch`, in a file named after it) skips
 # without the harness's certificate, and a run of skips ends green. A run that selects one stops
 # here instead, before anything is built.

@@ -112,7 +112,7 @@ struct TouchComposerChrome<Header: View>: UIViewRepresentable {
                 guard let scrollView else { return }
                 self?.fit(to: scrollView)
             }
-            let resize: (UIScrollView) -> Void = { [weak self] scrollView in
+            let resize: @Sendable (UIScrollView) -> Void = { [weak self] scrollView in
                 MainActor.assumeIsolated { self?.fit(to: scrollView) }
             }
             observations = [
