@@ -297,3 +297,74 @@ fn an_account_handed_in_twice_takes_every_shared_store_it_opens_with_it() {
         parent
     ));
 }
+
+/// A CalDAV account whose server never answers, so nothing leaves the machine.
+const CALDAV: &str = "[caldav]\nbase_url = \"http://127.0.0.1:9/dav/cal/\"\nusername = \"alice\"\npassword = \"pw\"\n";
+
+fn shared_calendar(handle: &str) -> crate::SharedStoreEntry {
+    crate::SharedStoreEntry {
+        handle: handle.to_owned(),
+        name: "Support".to_owned(),
+        address: Some("support@example.test".to_owned()),
+        holds: crate::SharedUses::of(crate::SharedUse::Calendar),
+        selected: false,
+        listed: true,
+    }
+}
+
+#[test]
+fn a_shared_calendar_chosen_under_another_spelling_of_its_principal_is_switched_as_one() {
+    let data_dir = temp_data_dir("shared-respelled");
+    fs::create_dir_all(&data_dir).expect("create temp data dir");
+    let app = boot(
+        &data_dir,
+        vec![CALDAV.to_owned()],
+        &std::sync::Arc::default(),
+    );
+    let parent = app.accounts_snapshot().accounts[0].id.clone();
+    let stored = "http://127.0.0.1:9/dav/pal/support%40example.test/";
+    let listed = "http://127.0.0.1:9/dav/pal/support@example.test/";
+    let chosen = |app: &MailcalApp| -> Vec<String> {
+        let handles = app.chosen_shared(&parent).into_iter();
+        handles
+            .map(|choice| choice.handle.as_str().to_owned())
+            .collect()
+    };
+    let child = format!("{parent}#shared:{stored}");
+    app.set_shared_store(parent.clone(), shared_calendar(stored), true)
+        .expect("chosen");
+    assert_eq!(chosen(&app), [stored]);
+    assert!(app.registry.shared_parent(&child).is_some());
+
+    app.set_shared_store(parent.clone(), shared_calendar(listed), true)
+        .expect("chosen again");
+    assert_eq!(
+        chosen(&app),
+        [stored],
+        "the store chosen before, under its own id"
+    );
+    app.set_shared_store(parent.clone(), shared_calendar(listed), false)
+        .expect("switched off");
+    assert!(chosen(&app).is_empty());
+    assert!(app.registry.shared_parent(&child).is_none());
+}
+
+#[test]
+fn a_calendar_setting_stored_under_an_earlier_spelling_is_moved_at_launch() {
+    let data_dir = temp_data_dir("prefs-respelled");
+    fs::create_dir_all(&data_dir).expect("create temp data dir");
+    let path = mailcal_account::preferences_path(&data_dir);
+    let prefs = mailcal_account::Preferences {
+        default_calendar: Some(mailcal_account::DefaultCalendar {
+            account: "alice".to_owned(),
+            calendar: "/dav/cal/alice%40example.test/a%2bb/".to_owned(),
+        }),
+        ..Default::default()
+    };
+    mailcal_account::save_preferences(&path, &prefs).expect("stored");
+    drop(boot(&data_dir, Vec::new(), &std::sync::Arc::default()));
+    let moved = mailcal_account::load_preferences(&path)
+        .default_calendar
+        .unwrap();
+    assert_eq!(moved.calendar, "/dav/cal/alice@example.test/a%2Bb/");
+}

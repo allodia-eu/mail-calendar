@@ -41,6 +41,10 @@ A shared store is listed as `<account id>#shared:<handle>`. A `[[shared_mailbox]
 before a store could hold calendars, reads as a store holding mail and keeps its id; it is written
 back as a `[[shared_store]]`.
 
+A CalDAV principal stored by an earlier release may be spelled otherwise than the server lists it
+now. The two are compared in the engine's spelling of DAV ids (`SharedStoreChoice::is_store`), and
+the store keeps the handle it was stored with, and so its id.
+
 ## 3. Per-platform matrix
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |

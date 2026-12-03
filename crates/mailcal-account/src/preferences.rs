@@ -19,6 +19,8 @@ mod ai;
 mod behavior;
 mod calendar_pane;
 mod contacts_pane;
+// Calendar ids stored by an earlier release, moved to the engine's spelling.
+mod dav_ids;
 mod display;
 // Which accounts have their sidebar folder tree shut, and its accessors.
 mod deeper_folders;
@@ -34,6 +36,7 @@ mod sync;
 
 pub use ai::{AiEndpoint, AiPreferences};
 pub use behavior::{MessageGrouping, QuoteStyle, SwipeAction};
+pub use dav_ids::respell_stored_dav_ids;
 pub use display::{
     Appearance, CalendarLayout, CalendarPrefs, DEFAULT_VISIBLE_HOURS, DefaultCalendar,
     MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS, TimeFormat, WeekStart, clamp_visible_hours,

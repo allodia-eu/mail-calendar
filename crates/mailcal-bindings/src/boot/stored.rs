@@ -8,6 +8,8 @@
 //! must come *before* it: parse the config, derive the id, build the account's **one** token
 //! source, and hand back an entry for the registry.
 //!
+//! Also every stored account prepared so, in the order the app lists them ([`prepare_accounts`]).
+//!
 //! Split out of `boot.rs` to keep each file under the 500-line limit; no FFI macros live here.
 
 use std::sync::Arc;
@@ -16,7 +18,10 @@ use engine_api::{AccountId, Provider, TimeZoneId};
 use mailcal_account::{CredentialOrigin, GraphTokenSource, TokenSink};
 use mailcal_app::Account;
 
-use crate::{BoxedAccount, ConnectedAccount, MailcalError, account_registry::ConnectFailure};
+use super::opened_by;
+use crate::{
+    BoxedAccount, ConnectedAccount, MailcalError, SharedRegistry, account_registry::ConnectFailure,
+};
 
 /// Builds one stored account **offline**; its id, identity, and re-connection state derived from
 /// the config with no network at all.
@@ -310,3 +315,71 @@ pub(super) fn jmap_tokens(
 #[cfg(test)]
 #[path = "stored_tests.rs"]
 mod tests;
+
+/// Every stored account, prepared **offline**: the provider-less placeholder the app lists (and
+/// paints cached mail for), plus any config too corrupt to derive an id from.
+pub(super) struct Prepared {
+    pub(super) accounts: Vec<BoxedAccount>,
+    pub(super) account_errors: Vec<String>,
+}
+
+/// Parses every stored config, builds each account's **one** token source, and registers it; all
+/// with **no network at all**.
+///
+/// This is the step both boot modes now share, and the reason they can: registration is a property
+/// of *preparing* an account, not of dialing one, so there is no ordering left for a caller to get
+/// wrong. The headless worker used to dial first and register afterwards, which dropped every
+/// refresh-token rotation of a cold pass and cost a real account its grant.
+///
+/// A config too corrupt to derive an id from is recorded as an error and skipped; it cannot be
+/// listed at all, and it is never registered, because the parse fails first.
+pub(super) fn prepare_accounts(
+    registry: &SharedRegistry,
+    sink: &Arc<dyn TokenSink>,
+    configs: &[String],
+) -> Prepared {
+    let mut accounts = Vec::with_capacity(configs.len());
+    let mut account_errors = Vec::new();
+    for (position, config_toml) in configs.iter().enumerate() {
+        // Stored: a second core in this process may already hold a fresher token for this
+        // account than the store does, and it must be adopted rather than raced.
+        match prepare_stored_account(config_toml, sink, CredentialOrigin::Stored) {
+            Ok(prepared) => {
+                let id = prepared.account.id.as_str().to_owned();
+                registry.pre_register(id.clone(), prepared.connected);
+                // One account per id. A host that hands one in twice (a dev launch injects its
+                // canned account beside the copy the core stored for it) gets the later config,
+                // which holds what was chosen since, in the first one's place.
+                let at = accounts
+                    .iter()
+                    .position(|account: &BoxedAccount| account.id.as_str() == id);
+                if at.is_some() {
+                    log::warn!("boot: an account was stored twice; the later copy is kept");
+                }
+                accounts.retain(|account| !opened_by(account.id.as_str(), &id));
+                let at = at.unwrap_or(accounts.len());
+                // Listed after the account whose sign-in opens them.
+                let listed =
+                    std::iter::once(prepared.account).chain(registry.shared_placeholders(&id));
+                accounts.splice(at..at, listed);
+            }
+            Err(err) => {
+                log::warn!(
+                    "boot: stored account {} of {} could not be read and was left out: {}",
+                    position + 1,
+                    configs.len(),
+                    skip_reason(&err),
+                );
+                account_errors.push(err.to_string());
+            }
+        }
+    }
+    log::info!(
+        "boot: prepared and registered {} account(s) before any dial",
+        accounts.len(),
+    );
+    Prepared {
+        accounts,
+        account_errors,
+    }
+}

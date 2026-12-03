@@ -11,11 +11,11 @@ use std::{
 };
 
 use engine_api::{AccountId, Engine};
-use mailcal_account::{CredentialOrigin, TokenSink, preferences_path};
+use mailcal_account::preferences_path;
 use mailcal_app::{App, TimeZoneInit};
 
 use crate::{
-    BoxedAccount, DeviceInfo, LogLevel, Logger, MailcalApp, MailcalError, Observer, SharedRegistry,
+    BoxedAccount, DeviceInfo, LogLevel, Logger, MailcalApp, MailcalError, Observer,
     account_registry::AccountRegistry,
     analytics,
     background::BackgroundManager,
@@ -64,9 +64,9 @@ pub(crate) use outcome::{FailedDial, record_dial_outcome};
 pub(crate) use showcase_staging::{
     ask_for_reconsent, ask_the_questions, pause_for_a_server_change,
 };
+use stored::{Prepared, prepare_accounts};
 pub(crate) use stored::{
     PreparedAccount, StoredConfig, connect_graph_calendars, placeholder, prepare_stored_account,
-    skip_reason,
 };
 
 /// Builds a real account-backed app from the host's stored account `configs`: the body of
@@ -129,6 +129,12 @@ pub(crate) fn build_accounts(
     let base = PathBuf::from(&data_dir);
     let _ = std::fs::create_dir_all(&base);
     let prefs_path = preferences_path(&base);
+    // Before anything reads the file, so every calendar it names is named as the engine lists it.
+    if let Err(err) = mailcal_account::respell_stored_dav_ids(&prefs_path) {
+        log::warn!(
+            "boot: the calendar settings could not be moved to the new calendar ids ({err})"
+        );
+    }
 
     // One entry in the host's store is not a mail account: the Allodia grant. Take it out before
     // anything below tries to read it as a mailbox: a build with no Allodia sign-in does this too,
@@ -425,75 +431,7 @@ pub(crate) fn build_accounts(
     Ok(mailcal)
 }
 
-/// Every stored account, prepared **offline**: the provider-less placeholder the app lists (and
-/// paints cached mail for), plus any config too corrupt to derive an id from.
-struct Prepared {
-    accounts: Vec<BoxedAccount>,
-    account_errors: Vec<String>,
-}
-
 /// Whether `listed` is the account `id` or a shared store its sign-in opens.
 pub(crate) fn opened_by(listed: &str, id: &str) -> bool {
     listed == id || mailcal_account::opened_by(listed, id)
-}
-
-/// Parses every stored config, builds each account's **one** token source, and registers it; all
-/// with **no network at all**.
-///
-/// This is the step both boot modes now share, and the reason they can: registration is a property
-/// of *preparing* an account, not of dialing one, so there is no ordering left for a caller to get
-/// wrong. The headless worker used to dial first and register afterwards, which dropped every
-/// refresh-token rotation of a cold pass and cost a real account its grant.
-///
-/// A config too corrupt to derive an id from is recorded as an error and skipped; it cannot be
-/// listed at all, and it is never registered, because the parse fails first.
-fn prepare_accounts(
-    registry: &SharedRegistry,
-    sink: &Arc<dyn TokenSink>,
-    configs: &[String],
-) -> Prepared {
-    let mut accounts = Vec::with_capacity(configs.len());
-    let mut account_errors = Vec::new();
-    for (position, config_toml) in configs.iter().enumerate() {
-        // Stored: a second core in this process may already hold a fresher token for this
-        // account than the store does, and it must be adopted rather than raced.
-        match prepare_stored_account(config_toml, sink, CredentialOrigin::Stored) {
-            Ok(prepared) => {
-                let id = prepared.account.id.as_str().to_owned();
-                registry.pre_register(id.clone(), prepared.connected);
-                // One account per id. A host that hands one in twice (a dev launch injects its
-                // canned account beside the copy the core stored for it) gets the later config,
-                // which holds what was chosen since, in the first one's place.
-                let at = accounts
-                    .iter()
-                    .position(|account: &BoxedAccount| account.id.as_str() == id);
-                if at.is_some() {
-                    log::warn!("boot: an account was stored twice; the later copy is kept");
-                }
-                accounts.retain(|account| !opened_by(account.id.as_str(), &id));
-                let at = at.unwrap_or(accounts.len());
-                // Listed after the account whose sign-in opens them.
-                let listed =
-                    std::iter::once(prepared.account).chain(registry.shared_placeholders(&id));
-                accounts.splice(at..at, listed);
-            }
-            Err(err) => {
-                log::warn!(
-                    "boot: stored account {} of {} could not be read and was left out: {}",
-                    position + 1,
-                    configs.len(),
-                    skip_reason(&err),
-                );
-                account_errors.push(err.to_string());
-            }
-        }
-    }
-    log::info!(
-        "boot: prepared and registered {} account(s) before any dial",
-        accounts.len(),
-    );
-    Prepared {
-        accounts,
-        account_errors,
-    }
 }
