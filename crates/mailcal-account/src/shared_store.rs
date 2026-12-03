@@ -10,6 +10,7 @@
 use std::fmt;
 
 use engine_core::{
+    dav_href::DavHref,
     ids::{AccountId, IdError, SharedAccountId},
     sync::SearchDomain,
 };
@@ -203,6 +204,18 @@ impl SharedStoreChoice {
         AccountId::try_from(format!("{parent}{SEPARATOR}{}", self.handle).as_str())
     }
 
+    /// Whether `handle` names this store. A CalDAV handle stored by an earlier release may spell
+    /// the principal otherwise than the server lists it now, and the store's account id is
+    /// derived from the handle as stored, so two hrefs are compared in the engine's spelling.
+    #[must_use]
+    pub fn is_store(&self, handle: &SharedAccountId) -> bool {
+        self.handle == *handle
+            || matches!(
+                (DavHref::respell(self.handle.as_str()), DavHref::respell(handle.as_str())),
+                (Ok(ours), Ok(theirs)) if ours == theirs
+            )
+    }
+
     pub(crate) fn write_into(&self) -> toml::Table {
         let mut table = toml::Table::new();
         table.insert("handle".into(), self.handle.as_str().to_owned().into());
@@ -239,6 +252,23 @@ mod tests {
         assert_ne!(first, parent);
         assert!(opened_by(first.as_str(), parent.as_str()));
         assert!(!opened_by(parent.as_str(), parent.as_str()));
+    }
+
+    #[test]
+    fn a_principal_stored_in_another_spelling_is_the_store_the_server_lists() {
+        let stored = choice("https://dav.example.test/dav/pal/support%40example.test/");
+        let listed = |handle: &str| SharedAccountId::try_from(handle).unwrap();
+        assert!(stored.is_store(&listed(
+            "https://dav.example.test/dav/pal/support@example.test/"
+        )));
+        assert!(!stored.is_store(&listed(
+            "https://dav.example.test/dav/pal/sales@example.test/"
+        )));
+        assert!(choice("f").is_store(&listed("f")));
+        assert!(
+            !choice("f").is_store(&listed("g")),
+            "two handles that are not hrefs"
+        );
     }
 
     #[test]

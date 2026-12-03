@@ -147,3 +147,24 @@ fn an_account_used_for_calendars_alone_opens_shared_calendars_alone() {
         SharedUses::of(SharedUse::Calendar)
     );
 }
+
+#[test]
+fn a_calendar_chosen_under_another_spelling_of_its_principal_is_the_one_listed() {
+    let stored = "https://dav.example.test/dav/pal/support%40example.test/";
+    let calendars = StoreDomains::of(SearchDomain::Calendar);
+    let view = view::<()>(
+        Ok(SharedStoreOffer::Listed {
+            stores: vec![listed_holding(
+                "https://dav.example.test/dav/pal/support@example.test/",
+                "support@example.test",
+                calendars,
+            )],
+            unanswered: SharedUses::default(),
+        }),
+        vec![SharedStoreChoice {
+            holds: SharedUses::of(SharedUse::Calendar),
+            ..chosen(stored, "support@example.test")
+        }],
+    );
+    assert_eq!(handles(&view), [(stored, true, true)]);
+}

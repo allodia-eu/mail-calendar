@@ -112,7 +112,7 @@ impl MailcalApp {
                 let selected = self
                     .chosen_shared(&account_id)
                     .iter()
-                    .any(|choice| choice.handle == store.handle);
+                    .any(|choice| choice.is_store(&store.handle));
                 Ok(Some(entry(&store, selected)))
             }
             SharedStoreLookup::NotOpenable => Ok(None),
@@ -140,13 +140,21 @@ impl MailcalApp {
     ) -> Result<(), MailcalError> {
         let parent = AccountId::try_from(account_id.as_str())
             .map_err(|err| MailcalError::Config(err.to_string()))?;
-        let choice = SharedStoreChoice {
+        let mut choice = SharedStoreChoice {
             handle: SharedAccountId::try_from(store.handle.as_str())
                 .map_err(|err| MailcalError::Config(err.to_string()))?,
             name: store.name,
             address: store.address,
             holds: store.holds,
         };
+        // A store chosen before keeps the handle its account id was derived from.
+        if let Some(kept) = self
+            .chosen_shared(&account_id)
+            .into_iter()
+            .find(|kept| kept.is_store(&choice.handle))
+        {
+            choice.handle = kept.handle;
+        }
         let child = choice
             .account_id(&parent)
             .map_err(|err| MailcalError::Config(err.to_string()))?;
@@ -239,7 +247,7 @@ impl MailcalApp {
     /// opens what it holds now. A store stored as a shared mailbox gains its calendars this way.
     fn gain_listed(&self, account_id: &str, listed: &[SharedAccount]) {
         for choice in self.chosen_shared(account_id) {
-            let Some(store) = listed.iter().find(|store| store.handle == choice.handle) else {
+            let Some(store) = listed.iter().find(|store| choice.is_store(&store.handle)) else {
                 continue;
             };
             if SharedUses::held_by(store).union(choice.holds) != choice.holds {
@@ -414,7 +422,8 @@ pub(crate) fn view<E>(
         Ok(SharedStoreOffer::NotConnected) => (SharedStoreSupport::NotConnected, Vec::new(), none),
         Err(_) => (SharedStoreSupport::Unreachable, Vec::new(), none),
     };
-    let is_listed = |handle: &SharedAccountId| listed.iter().any(|store| store.handle == *handle);
+    let is_listed =
+        |choice: &SharedStoreChoice| listed.iter().any(|store| choice.is_store(&store.handle));
     let mut stores: Vec<SharedStoreEntry> = chosen
         .iter()
         .map(|choice| SharedStoreEntry {
@@ -425,14 +434,14 @@ pub(crate) fn view<E>(
             selected: true,
             // Not connected is not the same as withdrawn: nothing was asked.
             listed: support != SharedStoreSupport::Listed
-                || is_listed(&choice.handle)
+                || is_listed(choice)
                 || !choice.holds.intersect(unanswered).is_empty(),
         })
         .collect();
     stores.extend(
         listed
             .iter()
-            .filter(|store| !chosen.iter().any(|choice| choice.handle == store.handle))
+            .filter(|store| !chosen.iter().any(|choice| choice.is_store(&store.handle)))
             .map(|store| entry(store, false)),
     );
     SharedStoresView { support, stores }

@@ -157,6 +157,10 @@ a fallback rule of its own: four of them would drift, and the drift would show u
 Settings names not being the one the editor opens on. It is also **the colour a slot drawn on the
 grid wears** (§10): a new event's block says where it is going before the editor opens.
 
+A calendar's stored settings (shown, colour, the default) are keyed by its id. A CalDAV id stored
+by an earlier release is moved to the engine's spelling of DAV ids at launch, before anything
+reads the file (`respell_stored_dav_ids`); an id that is not an href stays as it is.
+
 ### Device time-zone changes
 
 The active display zone never changes merely because the device moved. A client reports a new IANA
