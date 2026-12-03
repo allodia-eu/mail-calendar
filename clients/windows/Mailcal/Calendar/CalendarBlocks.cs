@@ -73,13 +73,6 @@ internal static class CalendarBlocks
     internal static float WrapWidth(float available) =>
         MathF.Floor(MathF.Max(available, 0f) / LabelStep) * LabelStep;
 
-    /// <summary>
-    /// Whether the title wraps by word: only where its widest line, wrapped at whole words, fits the
-    /// width. A word wider than the block would be broken across two lines, which reads as a broken
-    /// grid, so the title then runs on as one line and is cut at the block's edge.
-    /// </summary>
-    internal static bool Wraps(float widestLine, float wrapWidth) => widestLine <= wrapWidth + 0.5f;
-
     /// <summary>The width the meeting and repeat glyphs take side by side, each <paramref name="size"/> square.</summary>
     internal static float GlyphsWidth(int count, float size) =>
         count <= 0 ? 0f : (count * size) + ((count - 1) * GlyphGap);
@@ -109,18 +102,25 @@ internal static class CalendarBlocks
     /// typeface with taller lines must not push the last line, or the time beneath it, through the
     /// block's edge.
     /// </summary>
-    internal static float Fitting(IReadOnlyList<float> lineBottoms, int lines, float room)
+    internal static float Fitting(IReadOnlyList<float> lineBottoms, int lines, float room) =>
+        FittingLines(lineBottoms, lines, room) is var kept and > 0 ? lineBottoms[kept - 1] : 0f;
+
+    /// <summary>
+    /// How many of the title's lines <see cref="Fitting"/> keeps. Fewer than the title has, and the
+    /// title is cut short: its last kept line ends in an ellipsis (§4).
+    /// </summary>
+    internal static int FittingLines(IReadOnlyList<float> lineBottoms, int lines, float room)
     {
         if (lineBottoms.Count == 0)
         {
-            return 0f;
+            return 0;
         }
         var most = Math.Min(Math.Max(lines, 1), lineBottoms.Count);
-        var height = lineBottoms[0];
-        for (var i = 1; i < most && lineBottoms[i] <= room; i++)
+        var kept = 1;
+        while (kept < most && lineBottoms[kept] <= room)
         {
-            height = lineBottoms[i];
+            kept++;
         }
-        return height;
+        return kept;
     }
 }

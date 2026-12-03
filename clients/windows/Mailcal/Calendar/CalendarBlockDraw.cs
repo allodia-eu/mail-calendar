@@ -2,7 +2,8 @@
 // (§4). A tint fills it and the colour itself runs down its leading edge; an unanswered hold swaps
 // that bar for a hatched edge and a dashed border (CalendarHold). A block's title wraps over every
 // whole line it has room for, the time beneath it, the meeting and repeat glyphs in its top-right
-// corner; an all-day bar's title runs on one line with the camera after it. Which lines a block draws
+// corner; an all-day bar's title runs on one line, ending in an ellipsis where the bar is too short,
+// with the camera after it. Which lines a block draws
 // is CalendarBlocks', so Mailcal.Tests can drive it.
 using System;
 using Microsoft.Graphics.Canvas;
@@ -114,18 +115,23 @@ internal static class CalendarBlockDraw
         var wrap = CalendarBlocks.WrapWidth(available);
         var wrapped = wrap > 0f ? text.Wrapped(block.Title, titleFormat, wrap) : null;
         float titleHeight;
-        if (wrapped is not null && CalendarBlocks.Wraps(wrapped.Width, wrap))
+        if (wrapped is not null)
         {
             // Cut after the last whole line there is room for, where DirectWrite ended that line, so
-            // nothing of the next line shows beneath it.
-            titleHeight = CalendarBlocks.Fitting(wrapped.LineBottoms, lines, space - timeHeight);
+            // nothing of the next line shows beneath it; a title with more lines than that is shaped
+            // again to the lines kept, so its last ends in an ellipsis.
+            var titleRoom = space - timeHeight;
+            var kept = CalendarBlocks.FittingLines(wrapped.LineBottoms, lines, titleRoom);
+            titleHeight = CalendarBlocks.Fitting(wrapped.LineBottoms, lines, titleRoom);
+            var drawn = kept < wrapped.LineBottoms.Length
+                ? text.Shortened(block.Title, titleFormat, wrap, titleHeight + 0.5f)
+                : wrapped;
             using var cut = ds.CreateLayer(1f, new Rect(left, top, visible, titleHeight));
-            ds.DrawTextLayout(wrapped.Layout, left, top, colour);
+            ds.DrawTextLayout(drawn.Layout, left, top, colour);
         }
         else
         {
-            // A word wider than the block would be broken across two lines, so the title runs on as
-            // one line and is cut at the block's edge instead.
+            // Too narrow to wrap at all: the title runs on as one line, cut at the block's edge.
             titleHeight = title.Height;
             using var cut = ds.CreateLayer(1f, new Rect(left, top, visible, titleHeight));
             ds.DrawTextLayout(title.Layout, left, top, colour);
@@ -159,7 +165,11 @@ internal static class CalendarBlockDraw
         var reserve = SurfaceTheme.BandFontSize + CalendarBlocks.GlyphGap;
         var camera = band.Meeting && room - reserve >= CalendarBlocks.MinimumTitleWidth;
         var titleRoom = camera ? room - reserve : room;
-        var title = text.Run(band.Title, theme.TitleLarge);
+        var run = text.Run(band.Title, theme.TitleLarge);
+        // Wider than the bar, it ends in an ellipsis rather than at the bar's edge (§4).
+        var title = run.Width > titleRoom
+            ? text.OneLine(band.Title, theme.TitleLarge, CalendarBlocks.WrapWidth(titleRoom))
+            : run;
         var top = (float)rect.Y + MathF.Max(((float)rect.Height - title.Height) / 2f, 0f);
         using (ds.CreateLayer(1f, new Rect(left, rect.Y, titleRoom, rect.Height)))
         {

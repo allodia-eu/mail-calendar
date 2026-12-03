@@ -194,8 +194,8 @@ internal sealed class TextLayoutCache(ICanvasResourceCreator device) : IDisposab
     /// <summary>A busy week's labels, each with its time, range and a wrapped title, several times over.</summary>
     private const int Capacity = 2048;
 
-    private readonly Dictionary<(string Text, float Width, CanvasTextFormat Format), ShapedText> _cache = [];
-    private readonly Queue<(string Text, float Width, CanvasTextFormat Format)> _order = [];
+    private readonly Dictionary<Key, ShapedText> _cache = [];
+    private readonly Queue<Key> _order = [];
 
     /// <summary>How many layouts were shaped this frame, the number the trace watches.</summary>
     internal int Shaped { get; private set; }
@@ -207,28 +207,49 @@ internal sealed class TextLayoutCache(ICanvasResourceCreator device) : IDisposab
     /// so it names the type in the cache's key; a new theme clears the cache.
     /// </summary>
     internal ShapedText Run(string text, CanvasTextFormat format) =>
-        Shape(text, Unbounded, format, CanvasWordWrapping.NoWrap);
+        Shape(new Key(text, Unbounded, 0f, CanvasWordWrapping.NoWrap, format));
 
     /// <summary>
-    /// <paramref name="text"/> wrapped at whole words to <paramref name="width"/>, a multiple of
-    /// <see cref="CalendarBlocks.LabelStep"/>. A word wider than that runs past it, which
-    /// <see cref="ShapedText.Width"/> shows.
+    /// <paramref name="text"/> wrapped to <paramref name="width"/>, a multiple of
+    /// <see cref="CalendarBlocks.LabelStep"/>: at whole words, and a word wider than the width at
+    /// the last letter that fits, with no hyphen (§4).
     /// </summary>
     internal ShapedText Wrapped(string text, CanvasTextFormat format, float width) =>
-        Shape(text, width, format, CanvasWordWrapping.WholeWord);
+        Shape(new Key(text, width, 0f, CanvasWordWrapping.EmergencyBreak, format));
 
-    private ShapedText Shape(string text, float width, CanvasTextFormat format, CanvasWordWrapping wrapping)
+    /// <summary>
+    /// <paramref name="text"/> wrapped as <see cref="Wrapped"/> wraps it and cut to the lines that end
+    /// within <paramref name="height"/>, the last ending in an ellipsis: a title the block cannot hold
+    /// whole says it is shortened (§4).
+    /// </summary>
+    internal ShapedText Shortened(string text, CanvasTextFormat format, float width, float height) =>
+        Shape(new Key(text, width, height, CanvasWordWrapping.EmergencyBreak, format));
+
+    /// <summary><paramref name="text"/> on one line, ending in an ellipsis where it is wider than
+    /// <paramref name="width"/>.</summary>
+    internal ShapedText OneLine(string text, CanvasTextFormat format, float width) =>
+        Shape(new Key(text, width, 0f, CanvasWordWrapping.NoWrap, format));
+
+    private ShapedText Shape(Key key)
     {
-        var key = (text, width, format);
         if (_cache.TryGetValue(key, out var hit))
         {
             return hit;
         }
 
         Shaped++;
-        // The height is left free; the block clips. Constraining it would let DirectWrite drop the
-        // last line rather than leave it to the block to keep only the whole ones.
-        var layout = new CanvasTextLayout(device, text, format, width, 0f) { WordWrapping = wrapping };
+        // A wrapped title's height is left free and the block clips it: constrained, DirectWrite would
+        // drop the last line rather than leave it to the block to keep only the whole ones. Only a
+        // shortened title is constrained, to the lines kept, so its last ends in the ellipsis.
+        var layout = new CanvasTextLayout(device, key.Text, key.Format, key.Width, key.Height)
+        {
+            WordWrapping = key.Wrapping,
+        };
+        if (key.Height > 0f || (key.Wrapping == CanvasWordWrapping.NoWrap && key.Width < Unbounded))
+        {
+            layout.TrimmingGranularity = CanvasTextTrimmingGranularity.Character;
+            layout.TrimmingSign = CanvasTrimmingSign.Ellipsis;
+        }
         var lines = layout.LineMetrics;
         var bottoms = new float[lines.Length];
         var bottom = 0f;
@@ -261,4 +282,8 @@ internal sealed class TextLayoutCache(ICanvasResourceCreator device) : IDisposab
     }
 
     public void Dispose() => Clear();
+
+    /// <summary>What a layout is shaped from; a <see cref="Height"/> of zero leaves it free.</summary>
+    private readonly record struct Key(
+        string Text, float Width, float Height, CanvasWordWrapping Wrapping, CanvasTextFormat Format);
 }

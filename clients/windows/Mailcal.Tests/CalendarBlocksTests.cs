@@ -34,11 +34,17 @@ public class CalendarBlocksTests
         Assert.Equal(1, CalendarBlocks.TitleLines(30, 60f));
     }
 
+    // A title shaped to four lines in a block that holds two keeps two, and is cut short, so its
+    // last line ends in an ellipsis; one that fits whole is not.
     [Fact]
-    public void A_title_never_breaks_a_word()
+    public void A_title_with_more_lines_than_the_block_holds_is_cut_short()
     {
-        Assert.True(CalendarBlocks.Wraps(40f, 40f));
-        Assert.False(CalendarBlocks.Wraps(41f, 40f));
+        float[] four = [15f, 30f, 45f, 60f];
+        Assert.Equal(2, CalendarBlocks.FittingLines(four, 2, 100f));
+        Assert.Equal(2, CalendarBlocks.FittingLines(four, 3, 40f));
+        Assert.Equal(4, CalendarBlocks.FittingLines(four, 4, 60f));
+        Assert.Equal(1, CalendarBlocks.FittingLines(four, 3, 10f));
+        Assert.Equal(0, CalendarBlocks.FittingLines([], 3, 100f));
     }
 
     [Fact]
