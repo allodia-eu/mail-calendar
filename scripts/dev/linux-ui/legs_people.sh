@@ -2,8 +2,8 @@
 # The Linux UI suite's legs about people: contacts, recipient autosuggest, signatures and the
 # cross-account merge. Sourced by test-linux-ui.sh.
 
-# Contacts: that the core's narrowing reaches the screen, and that two people who merely share a
-# name stay two rows. The fixtures exist for exactly that (docker/stalwart/seed/contacts).
+# Contacts: that the core's narrowing reaches the screen, that two people who merely share a name
+# stay two rows, and that choosing an address book narrows the list and titles it. The fixtures exist for exactly that (docker/stalwart/seed/contacts).
 leg_contacts() {
   local refreshes_before refreshes
   refreshes_before="$(grep -c 'refresh_contacts:' "$APP_LOG" || true)"
@@ -54,6 +54,17 @@ leg_contacts() {
   capture contacts-editor
   ui_press text=Cancel role=button window="New contact"
   ui_gone text="First name" type=AdwEntryRow
+
+  # The address books beside the list (docs/contacts-pane.md): the pane takes the folder pane's
+  # column, a book chosen there narrows the list in the core, and the list is titled with its name.
+  local book="Address Book (alice@test.local)"
+  ui_wait id=contacts-pane-all
+  ui_within press id=address-book-list -- textLike="$book" role=list-item
+  ui_within wait type=AdwWindowTitle -- textLike="$book"
+  ui_wait role=list-item text="Ahmed El Amrani" enabled=true
+  capture contacts-book
+  ui_press id=contacts-pane-all
+  ui_within gone type=AdwWindowTitle -- textLike="$book"
 }
 
 # Autosuggest reads the same people index the contacts leg has just synced, so a seeded contact is

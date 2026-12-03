@@ -16,17 +16,17 @@ pub(super) struct Sidebar {
 }
 
 impl Sidebar {
-    /// The calendar pane while the calendar is on screen, the account tree otherwise: mail and
-    /// contacts keep the folders (`docs/calendar-pane.md`, rule 1).
+    /// The calendar pane while the calendar is on screen, the address books while contacts are,
+    /// the account trees beside mail (`docs/calendar-pane.md` and `docs/contacts-pane.md`,
+    /// rule 1).
     pub(super) fn show(&self, primary: PrimaryView) {
-        let calendar = primary == PrimaryView::Calendar;
-        self.content
-            .set_visible_child_name(if calendar { "calendar" } else { "folders" });
-        self.title.set_title(if calendar {
-            l10n::nav_calendar()
-        } else {
-            l10n::sidebar_accounts()
-        });
+        let (child, title) = match primary {
+            PrimaryView::Mail => ("folders", l10n::sidebar_accounts()),
+            PrimaryView::Calendar => ("calendar", l10n::nav_calendar()),
+            PrimaryView::Contacts => ("contacts", l10n::nav_contacts()),
+        };
+        self.content.set_visible_child_name(child);
+        self.title.set_title(title);
     }
 
     #[cfg(test)]
@@ -37,10 +37,10 @@ impl Sidebar {
     }
 }
 
-/// Assembles the folder pane: every account's tree, or the calendar pane beside the calendar,
-/// scrolling under a header, with the destination switcher pinned beneath it. Answers the header
-/// too, which only the calendar and contacts show: over mail, the window's band already stands
-/// above the pane (`docs/command-bar.md`, rule 2).
+/// Assembles the folder pane: every account's tree, or the calendar's or the contacts' own pane
+/// beside them, scrolling under a header, with the destination switcher pinned beneath it. Answers
+/// the header too, which only the calendar and contacts show: over mail, the window's band already
+/// stands above the pane (`docs/command-bar.md`, rule 2).
 ///
 /// The switcher is a **bottom bar** of the toolbar view rather than a row inside the scrolled
 /// tree, which is what makes it survive a long folder list: the bar's height is reserved before
@@ -52,6 +52,7 @@ impl Sidebar {
 pub(super) fn sidebar_pane(
     accounts: &gtk::ScrolledWindow,
     calendar: &gtk::Box,
+    contacts: &gtk::ScrolledWindow,
     destinations: &DestinationBar,
 ) -> Sidebar {
     let pane = adw::ToolbarView::new();
@@ -67,6 +68,7 @@ pub(super) fn sidebar_pane(
     let content = gtk::Stack::new();
     content.add_named(accounts, Some("folders"));
     content.add_named(calendar, Some("calendar"));
+    content.add_named(contacts, Some("contacts"));
     pane.set_content(Some(&content));
     pane.add_bottom_bar(destinations.widget());
     Sidebar {

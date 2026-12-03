@@ -78,7 +78,9 @@ async fn every_contacts_stage_logs_a_count_and_a_duration() {
     }))
     .await;
     // The length, never the term; `query_chars=3` for "zel".
-    assert_logged("rebuild_contacts: 1 row(s), query_chars=3");
+    assert_logged(
+        "rebuild_contacts: 1 row(s) of 1, 1 book(s), one book chosen: false, query_chars=3",
+    );
 
     app.contact_detail(&row.id).await.expect("detail resolves");
     assert_logged("resolved over 1 account(s)");

@@ -52,7 +52,8 @@ pub(crate) fn the_switcher_is_pinned_below_the_accounts_and_never_scrolls_with_t
     let accounts = gtk::ScrolledWindow::new();
     accounts.set_child(Some(&gtk::ListBox::new()));
     let calendar = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let pane = shell_sidebar::sidebar_pane(&accounts, &calendar, &destinations).pane;
+    let contacts = gtk::ScrolledWindow::new();
+    let pane = shell_sidebar::sidebar_pane(&accounts, &calendar, &contacts, &destinations).pane;
 
     let bar = destinations.widget().clone().upcast::<gtk::Widget>();
     assert!(

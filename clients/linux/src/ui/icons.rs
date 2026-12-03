@@ -137,6 +137,9 @@ icons! {
     /// From the same mimetype family as the calendar beside it; also the contacts surface's own
     /// empty states.
     CONTACTS = "x-office-address-book-symbolic";
+    /// All contacts in the contacts pane: people, where the books under it are books.
+    CONTACTS_ALL = "system-users-symbolic";
+    ADDRESS_BOOK = CONTACTS;
     SETTINGS = "preferences-system-symbolic";
 
     // Why the mail list is empty.

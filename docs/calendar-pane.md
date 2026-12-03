@@ -4,7 +4,8 @@
 Linux): the mini month that moves the grid, the list of calendars that shows, hides and colours
 them, and the destinations pinned under both. A phone has no pane; its calendar manager stays, and
 groups its calendars the way this pane does. The grid itself is [`calendar.md`](calendar.md)'s; the
-pane beside mail and contacts is [`folder-pane.md`](folder-pane.md)'s.
+pane beside mail is [`folder-pane.md`](folder-pane.md)'s, and the one beside contacts
+[`contacts-pane.md`](contacts-pane.md)'s.
 
 **Principle.** The pane is the calendar's own furniture, as the folder tree is mail's: always on
 screen, never a dialog. Everything it draws comes from one pull, `calendar_pane`, answered from the
@@ -14,7 +15,7 @@ in-memory calendar cache and the preferences; a client keeps only the month the 
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **While the calendar is showing, the pane beside it is the calendar pane**, in the folder pane's column: the same splitter, persisted width, row height, type sizes, hover and selection treatment, in each platform's own controls and icons ([`icons.md`](icons.md)). Top to bottom: the mini month, the calendars, the destinations. Contacts keeps the folder tree. | A mail folder tree beside a calendar offers nothing the calendar can use, and a list of calendars kept in a dialog is one nobody opens. |
+| 1 | **While the calendar is showing, the pane beside it is the calendar pane**, in the folder pane's column: the same splitter, persisted width, row height, type sizes, hover and selection treatment, in each platform's own controls and icons ([`icons.md`](icons.md)). Top to bottom: the mini month, the calendars, the destinations. Contacts has its own ([`contacts-pane.md`](contacts-pane.md)). | A mail folder tree beside a calendar offers nothing the calendar can use, and a list of calendars kept in a dialog is one nobody opens. |
 | 2 | **The mini month always shows six weeks**, headed by the seven weekdays in the person's week-start order (`MiniMonth::weekdays`, worded by the client) and led by a column of **ISO 8601** week numbers whatever the week start (`MiniWeek::number`). A Sunday-start row is numbered by the week its Monday falls in. Days outside the month are dimmed (`in_month`). | A pane whose height changes as it pages moves the list under it. ISO is the numbering a European calendar prints, and the grid's own week number (`GridDay::week`) is the same rule. |
 | 3 | **Which month it shows is the core's.** With nothing paged: the month layout's own month; for a time grid, today's month while today is among the shown days and otherwise the month of the first shown day; for the agenda, today's. The arrows (`calendar_prev_month`, `calendar_next_month`) pass `previous` or `next` back as `CalendarPaneQuery::month`; the client clears it whenever the grid's shown days change, so the mini month snaps back to follow the grid. | The client does no date arithmetic, and the mini month never disagrees with the grid beside it for longer than the person asks it to. |
 | 4 | **Today is a filled accent circle** (`is_today`), from the client's clock in the display zone. **The days the grid shows wear one soft accent band** (`shown`): `Start` and `End` round its ends within a row, so a band crossing a week boundary is two capsules; a single day is `Only`. The month layout and the agenda mark no days. **The calendar's focus date is ringed** (`is_focus`; [`calendar.md`](calendar.md), "The focus date"). | The band tells the person where the grid is without reading its header, and the ring which day the other views open around. |

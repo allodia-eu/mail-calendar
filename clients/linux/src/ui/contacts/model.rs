@@ -13,7 +13,10 @@ use mailcal_bindings::{
     ContactWriteStatus, MailcalApp,
 };
 
-use super::editor::{BookChoice, ContactEditor, EditTarget};
+use super::{
+    books::{self, Book, BookGroup},
+    editor::{BookChoice, ContactEditor, EditTarget},
+};
 use crate::{l10n, ui::avatar::AvatarData};
 
 /// What the list column has to show. The two empty states are deliberately different sentences:
@@ -26,6 +29,11 @@ pub(crate) enum ListState {
     NoContacts,
     /// A search is active and matched nobody.
     NoResults,
+    /// The chosen address book holds nobody (`docs/contacts-pane.md`, rule 6).
+    BookEmpty,
+    /// A search inside the chosen address book matched nobody; the way out is to search all
+    /// contacts.
+    NoResultsInBook,
 }
 
 /// One list row as the pane draws it; the row is rebuilt when this changes, so a field the row
@@ -87,6 +95,11 @@ pub(crate) struct ValueRow {
 pub(crate) struct ContactsModel {
     rows: Vec<PersonRow>,
     query: String,
+    /// The pane's address books, with the one the list is narrowed to marked.
+    books: Vec<BookGroup>,
+    /// Set when the chosen book changes, so the new-contact targets are read again: the core
+    /// preselects the chosen writable book (`docs/contacts-pane.md`, rule 8).
+    book_changed: bool,
     opened: Option<PersonDetail>,
     lookup: u64,
     /// Where a new contact could be filed. Empty means nowhere, and the surface offers no
@@ -146,16 +159,41 @@ impl ContactsModel {
         if !self.rows.is_empty() {
             return ListState::Rows;
         }
-        if self.query.trim().is_empty() {
-            ListState::NoContacts
-        } else {
-            ListState::NoResults
+        match (self.query.trim().is_empty(), self.chosen_book().is_some()) {
+            (true, false) => ListState::NoContacts,
+            (true, true) => ListState::BookEmpty,
+            (false, false) => ListState::NoResults,
+            (false, true) => ListState::NoResultsInBook,
         }
+    }
+
+    pub(crate) fn books(&self) -> &[BookGroup] {
+        &self.books
+    }
+
+    /// The address book the list is narrowed to, or `None` for every contact.
+    pub(crate) fn chosen_book(&self) -> Option<&Book> {
+        books::chosen(&self.books)
+    }
+
+    /// Whether the chosen book changed since this was last asked.
+    pub(crate) fn take_book_change(&mut self) -> bool {
+        std::mem::take(&mut self.book_changed)
     }
 
     /// Reads the snapshot the core just published.
     pub(crate) fn refresh(&mut self, app: &MailcalApp) {
-        self.rows = people(&app.contact_list().rows);
+        let snapshot = app.contact_list();
+        self.rows = people(&snapshot.rows);
+        self.set_books(books::project(&snapshot.address_books));
+    }
+
+    fn set_books(&mut self, books: Vec<BookGroup>) {
+        let before = self.chosen_book().map(Book::key);
+        self.books = books;
+        if self.chosen_book().map(Book::key) != before {
+            self.book_changed = true;
+        }
     }
 
     /// Reads the write status the core just published.
@@ -417,6 +455,12 @@ impl ContactsModel {
         let lookup = model.begin_lookup();
         model.finish_lookup(lookup, opened, accounts);
         model
+    }
+
+    /// The same fixture, with the pane's address books.
+    pub(super) fn with_books(mut self, groups: &[mailcal_bindings::AddressBookGroup]) -> Self {
+        self.set_books(books::project(groups));
+        self
     }
 
     /// The same fixture, with somewhere a contact could be saved.

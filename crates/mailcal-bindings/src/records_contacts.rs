@@ -12,8 +12,50 @@ use crate::records_avatar::Avatar;
 /// An immutable contacts snapshot for a host to render, ordered A–Z.
 #[derive(uniffi::Record)]
 pub struct ContactsSnapshot {
-    /// The people, ordered by display name (case-insensitively), then by id.
+    /// The people, ordered by display name (case-insensitively), then by id: every contact, or
+    /// those in the chosen address book, narrowed by the search.
     pub rows: Vec<ContactRow>,
+    /// The address books under their accounts, in the account order, for a desktop's pane
+    /// (`docs/contacts-pane.md`). A client that draws no pane ignores it and never chooses a
+    /// book.
+    pub address_books: Vec<AddressBookGroup>,
+}
+
+/// One account's address books in the contacts pane.
+#[derive(uniffi::Record)]
+pub struct AddressBookGroup {
+    /// The account's id, for `PreferenceIntent::SetAddressBookGroupExpanded`.
+    pub account: String,
+    /// The account's address: the heading.
+    pub address: String,
+    /// Whether the group shows its books.
+    pub expanded: bool,
+    /// Its books: the account's default first, then by name.
+    pub books: Vec<AddressBookRow>,
+}
+
+/// One address book in the contacts pane.
+#[derive(uniffi::Record)]
+pub struct AddressBookRow {
+    /// The account holding the book.
+    pub account: String,
+    /// The book's provider id; with `account`, the `AddressBookRef` that chooses it.
+    pub id: String,
+    /// The server's name for the book; empty when it gave none, which the client words.
+    pub name: String,
+    /// Whether a new contact can be saved into it now.
+    pub can_write: bool,
+    /// Whether the list is narrowed to this book. No row selected means every contact.
+    pub selected: bool,
+}
+
+/// One address book, as `Intent::SelectAddressBook` names it.
+#[derive(uniffi::Record)]
+pub struct AddressBookRef {
+    /// The account holding the book.
+    pub account: String,
+    /// The book's provider id.
+    pub address_book: String,
 }
 
 /// One contacts-list row: a unified person reduced to what a list cell shows.
@@ -89,8 +131,9 @@ pub struct ContactTarget {
     pub address_book: String,
     /// The book's display name, empty when the server gave none.
     pub name: String,
-    /// Whether the provider calls this the account's default book. Preselect the first default
-    /// on offer, else the first target.
+    /// Whether a new contact files here unless the user picks another: the book the contacts pane
+    /// narrows to when it can be written, else each account's default book. Preselect the first
+    /// such target on offer, else the first target.
     pub is_default: bool,
 }
 

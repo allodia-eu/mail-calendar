@@ -142,6 +142,11 @@ impl Row {
         &self.root
     }
 
+    #[cfg(test)]
+    pub(super) fn item(&self) -> &gtk::ListItem {
+        &self.item
+    }
+
     pub(super) fn position(&self) -> Option<usize> {
         let position = self.item.position();
         (position != gtk::INVALID_LIST_POSITION).then_some(position as usize)
@@ -188,6 +193,9 @@ impl Row {
         self.item.set_focusable(selectable || activatable);
         match &entry.kind {
             Kind::Footer(data) => {
+                // The footer speaks for itself; a recycled row must not keep a message's name.
+                self.item.set_accessible_label("");
+                self.item.set_accessible_description("");
                 self.item
                     .set_child(Some(&mailbox_empty::footer_widget(data, sender)));
             }
@@ -301,6 +309,9 @@ impl Row {
     fn show_text(&self, title: &str, subtitle: &str, unread: bool) {
         self.title.set_text(title);
         self.subtitle.set_text(subtitle);
+        // The list item is what a screen reader lands on, and it takes no name from its child.
+        self.item.set_accessible_label(title);
+        self.item.set_accessible_description(subtitle);
         self.root.add_css_class(weight_class(unread));
     }
 

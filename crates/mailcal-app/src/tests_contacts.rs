@@ -350,3 +350,6 @@ async fn an_account_with_contacts_alone_is_unreachable_when_they_are() {
 
     assert_eq!(app.connectivity().unreachable_accounts, ["book"]);
 }
+
+#[path = "tests_contacts_pane.rs"]
+mod pane;

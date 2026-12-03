@@ -82,6 +82,9 @@ impl MailcalApp {
             PreferenceIntent::SetCalendarGroupExpanded { account, expanded } => {
                 app.set_calendar_group_expanded(&account, expanded);
             }
+            PreferenceIntent::SetAddressBookGroupExpanded { account, expanded } => {
+                app.set_address_book_group_expanded(&account, expanded);
+            }
             PreferenceIntent::SetJitsiServer { server } => {
                 // A refusal is the page's to say (`VideoconferencingPage::jitsi_refused`).
                 let _ = app.set_jitsi_server(Some(&server));

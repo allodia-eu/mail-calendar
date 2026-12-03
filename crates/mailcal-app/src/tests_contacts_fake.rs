@@ -80,6 +80,9 @@ pub(crate) struct FakeContacts {
     /// adapter is moved into an `Account`, and a `ContactsProvider` cannot be handed out
     /// behind an `Arc` (a foreign trait on a foreign wrapper).
     writes: WriteLog,
+    /// The books address-book discovery reports, as `(id, name)`; this adapter's own book,
+    /// named "Personal", unless a test lists more.
+    books: Vec<(String, String)>,
     /// How many card syncs this adapter has answered, shared for the reason `writes` is.
     syncs: Arc<AtomicUsize>,
 }
@@ -115,6 +118,7 @@ impl FakeContacts {
             write_error: None,
             writes: WriteLog::default(),
             syncs: Arc::default(),
+            books: vec![(book.to_owned(), "Personal".to_owned())],
         }
     }
 
@@ -127,6 +131,19 @@ impl FakeContacts {
             write_error: None,
             writes: WriteLog::default(),
             syncs: Arc::default(),
+            books: vec![(book.to_owned(), "Personal".to_owned())],
+        }
+    }
+
+    /// The same adapter, its discovery reporting `books` as `(id, name)`: the account's whole
+    /// address-book home, as a CardDAV adapter's discovery does.
+    pub(crate) fn listing(self, books: &[(&str, &str)]) -> Self {
+        Self {
+            books: books
+                .iter()
+                .map(|(id, name)| ((*id).to_owned(), (*name).to_owned()))
+                .collect(),
+            ..self
         }
     }
 
@@ -178,6 +195,15 @@ impl CalendarWrites for FakeContacts {}
 
 #[async_trait]
 impl ContactsProvider for FakeContacts {
+    /// One scope per book, as a CardDAV adapter's: two adapters on one account sync side by
+    /// side rather than each snapshot replacing the other's cards.
+    fn contact_scope(&self, account: &AccountId) -> engine_core::sync::SyncScope {
+        engine_core::sync::SyncScope::CardDavAddressBook {
+            account: account.clone(),
+            address_book: self.book.clone(),
+        }
+    }
+
     fn contact_destination(&self) -> Option<ContactDestination> {
         self.writable.then(|| ContactDestination {
             address_book: self.book.clone(),
@@ -265,12 +291,20 @@ impl ContactsProvider for FakeContacts {
         Ok(ContactSourceSync::Available {
             sync: ScopeSync::new(
                 SyncUpdate::snapshot(
-                    vec![AddressBook::new(
-                        self.book.clone(),
-                        "Personal",
-                        ContactSourceClass::Personal,
-                    )],
-                    [self.book.key().clone()].into_iter().collect(),
+                    self.books
+                        .iter()
+                        .map(|(id, name)| {
+                            AddressBook::new(
+                                AddressBookId::try_from(id.as_str()).unwrap(),
+                                name.as_str(),
+                                ContactSourceClass::Personal,
+                            )
+                        })
+                        .collect(),
+                    self.books
+                        .iter()
+                        .map(|(id, _)| AddressBookId::try_from(id.as_str()).unwrap().key().clone())
+                        .collect(),
                 ),
                 SyncState::new("books-1"),
             ),

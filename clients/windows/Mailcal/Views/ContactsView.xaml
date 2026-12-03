@@ -15,8 +15,8 @@
          must be able to find out why (docs/contacts.md §1).
 
          The list does no sorting, no re-bucketing and no matching of its own. The core owns all
-         three so that four clients cannot disagree about them; search is pushed INTO the core, which
-         is what lets a person beyond the 200-row page cap still be found.
+         three so that four clients cannot disagree about them. Search is pushed INTO the core, and so
+         is the address book chosen in the pane beside it (docs/contacts-pane.md).
 
          Contacts can be created and edited here, and both affordances are CONDITIONAL: the New
          button only where there is a writable address book to file one in, the Edit button only
@@ -43,9 +43,14 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                <!-- The chosen address book's name, so a narrowed list never passes for the whole
+                     one; it outweighs the search field's spare width, and trims rather than wraps. -->
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" MaxWidth="240"
                            Style="{StaticResource SubtitleTextBlockStyle}"
-                           Text="{x:Bind l10n:L10n.ContactsTitle(), Mode=OneTime}" />
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.AutomationId="ContactsListTitle"
+                           Text="{x:Bind Model.ContactsListTitle, Mode=OneWay}"
+                           ToolTipService.ToolTip="{x:Bind Model.ContactsListTitle, Mode=OneWay}" />
                 <TextBox x:Name="SearchBox" Grid.Column="1" VerticalAlignment="Center"
                          AutomationProperties.AutomationId="ContactsSearch"
                          AutomationProperties.Name="{x:Bind l10n:L10n.ContactsSearchPlaceholder(), Mode=OneTime}"
@@ -139,8 +144,8 @@
                 </ListView.ItemTemplate>
             </ListView>
 
-            <!-- The two empty states are deliberately different sentences: telling someone who has
-                 just searched "No contacts yet" reads as though theirs had vanished. -->
+            <!-- The empty states are deliberately different sentences: telling someone who has just
+                 searched "No contacts yet" reads as though theirs had vanished. -->
             <StackPanel Grid.Row="2" Spacing="8" Padding="32"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         AutomationProperties.AutomationId="ContactsEmpty"
@@ -153,6 +158,12 @@
                            HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                            MaxWidth="320"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <!-- A search inside one address book that found nobody: the person may be looking
+                     in the wrong book, so the way out keeps the search and widens the list. -->
+                <Button HorizontalAlignment="Center" Click="OnSearchEverywhere"
+                        Content="{x:Bind l10n:L10n.ContactsSearchEverywhere(), Mode=OneTime}"
+                        Visibility="{x:Bind Model.ContactsSearchEverywhereVisibility, Mode=OneWay}"
+                        AutomationProperties.AutomationId="ContactsSearchEverywhere" />
             </StackPanel>
         </Grid>
 

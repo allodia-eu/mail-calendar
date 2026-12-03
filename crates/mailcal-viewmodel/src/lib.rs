@@ -25,6 +25,8 @@ pub mod connectivity;
 #[cfg(feature = "engine")]
 pub mod contacts;
 #[cfg(feature = "engine")]
+pub mod contacts_pane;
+#[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
 #[cfg(feature = "engine")]
@@ -62,6 +64,8 @@ pub use command_bar::{Command, CommandBar, CommandItem, command_bar};
 pub use connectivity::ConnectivitySnapshot;
 #[cfg(feature = "engine")]
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
+#[cfg(feature = "engine")]
+pub use contacts_pane::{AccountBooks, AddressBookGroup, AddressBookRef, AddressBookRow};
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
 pub use engine_api::Importance;

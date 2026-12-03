@@ -12,7 +12,7 @@ use super::{BulkAction, InvitationResponse, SearchScope, SelectedRow};
 // module's scope rather than the parent's.
 #[allow(unused_imports, reason = "named by an intra-doc link on a variant")]
 use crate::Surface;
-use crate::{ContactEdit, ViewMode};
+use crate::{AddressBookRef, ContactEdit, ViewMode};
 
 /// A host intent: the single inbound channel of the unidirectional loop.
 ///
@@ -163,6 +163,12 @@ pub enum Intent {
     SearchContacts {
         /// The search text; empty clears the filter.
         query: String,
+    },
+    /// Narrow the contacts list to one address book from the pane, or show every contact for
+    /// `None`; a search narrows within it (`docs/contacts-pane.md`). Signals `Surface::Contacts`.
+    SelectAddressBook {
+        /// The book, as an `AddressBookRow` names it.
+        book: Option<AddressBookRef>,
     },
     /// Save a new contact into one address book, then refresh the list.
     ///

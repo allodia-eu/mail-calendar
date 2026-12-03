@@ -10,8 +10,8 @@
 // call site (RecipientField.swift) rather than fired per character.
 //
 // Search runs in the CORE, not as a filter over the rows already on screen: the core matches name,
-// email, phone, organisation and title, so every client narrows identically, and a person beyond
-// the 200-row page cap is still findable.
+// email, phone, organisation and title, so every client narrows identically. So does the address
+// book chosen in the pane (`docs/contacts-pane.md`): the core narrows, and marks the chosen row.
 
 import Foundation
 import MailcalBindings
@@ -28,8 +28,32 @@ extension MailboxModel {
         app?.dispatch(intent: .searchContacts(query: ""))
         // Paint the cached list immediately, then sync, so switching tabs never shows an empty
         // screen while the network is consulted.
-        if let snapshot = app?.contactList() { contacts = snapshot.rows }
+        if let snapshot = app?.contactList() { applyContacts(snapshot) }
         app?.dispatch(intent: .refreshContacts)
+    }
+
+    /// Takes a pulled contacts snapshot: the people, and the address books for the pane.
+    func applyContacts(_ snapshot: ContactsSnapshot) {
+        contacts = snapshot.rows
+        addressBooks = snapshot.addressBooks
+    }
+
+    /// The address book the list is narrowed to, or `nil` for every contact.
+    var chosenAddressBook: AddressBookRow? {
+        addressBooks.lazy.flatMap(\.books).first(where: \.selected)
+    }
+
+    /// Narrows the list to one address book, or to every contact for `nil`. The core answers with
+    /// a `Surface::Contacts` signal carrying the narrowed list and the marked row.
+    func chooseAddressBook(_ book: AddressBookRow?) {
+        app?.dispatch(intent: .selectAddressBook(
+            book: book.map { AddressBookRef(account: $0.account, addressBook: $0.id) }
+        ))
+    }
+
+    /// Opens or shuts one account's group of address books; the core persists it and signals.
+    func setAddressBookGroupExpanded(_ account: String, _ expanded: Bool) {
+        preference(.setAddressBookGroupExpanded(account: account, expanded: expanded))
     }
 
     /// Narrows the contacts list. The core answers with a `Surface::Contacts` signal; an empty

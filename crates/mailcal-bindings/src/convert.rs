@@ -227,6 +227,11 @@ impl TryFrom<Intent> for AppIntent {
             Intent::SearchContacts { query } => {
                 Self::Contacts(AppContactsIntent::SearchContacts { query })
             }
+            Intent::SelectAddressBook { book } => {
+                Self::Contacts(AppContactsIntent::SelectAddressBook {
+                    book: book.map(Into::into),
+                })
+            }
             Intent::CreateContact {
                 account,
                 address_book,

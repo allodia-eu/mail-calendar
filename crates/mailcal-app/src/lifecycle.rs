@@ -95,7 +95,7 @@ impl<P: Provider> App<P> {
             folder_pane: Mutex::new(folder_pane::FolderPaneState::new(prefs.clone())),
             sender_names: Mutex::new(sender_names::SenderNameState::new(prefs.clone())),
             contacts: Mutex::new(ContactsSnapshot::default()),
-            contacts_query: Mutex::new(String::new()),
+            contacts_view: Mutex::new(crate::contacts::ContactsView::new(prefs.clone())),
             contacts_generation: AtomicU64::new(0),
             reading: SurfacedMap::new(Surface::Reading, Arc::clone(&observer)),
             drafts: Mutex::new(DraftState::default()),

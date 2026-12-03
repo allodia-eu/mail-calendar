@@ -262,6 +262,8 @@ impl<P: Provider> App<P> {
         // …and whether its folder tree was shut, so a re-add opens showing its folders rather
         // than inheriting a collapse nobody remembers making (docs/folder-pane.md).
         self.remove_account_expansion(acct);
+        // …and whether its address books were shut in the contacts pane (docs/contacts-pane.md).
+        self.remove_account_contact_group(acct);
         // …and what its server said of its mail rules and its automatic reply.
         self.forget_rules_account(id);
         self.forget_automatic_replies_account(id);

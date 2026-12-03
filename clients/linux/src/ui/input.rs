@@ -14,7 +14,7 @@ use super::{
     composer_model::ComposerSubmission,
     composer_open::ComposerOpened,
     composer_pop_out::PoppedOut,
-    contacts::EditTarget,
+    contacts::{BookInput, EditTarget},
     folder_actions::FolderInput,
     folder_pane::SidebarTarget,
     google::GoogleOutcome,
@@ -78,6 +78,8 @@ pub(crate) enum AppInput {
     CalendarToday,
     /// The calendar pane paged its mini month, or a day in it was pressed.
     CalendarPane(PaneInput),
+    /// A row of the contacts pane was chosen, or an account's group opened or shut.
+    ContactsPane(BookInput),
     ShowCalendarDay(String),
     /// A day of the month was pressed on its own space: the focus goes there, the view stays.
     FocusCalendarDay(String),

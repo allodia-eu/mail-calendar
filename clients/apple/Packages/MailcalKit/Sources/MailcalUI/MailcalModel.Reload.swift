@@ -146,7 +146,7 @@ extension MailboxModel {
             return
         }
         if case .contacts = surface {
-            if let snapshot = app?.contactList() { contacts = snapshot.rows }
+            if let snapshot = app?.contactList() { applyContacts(snapshot) }
             return
         }
         // The hot path: a MailboxList signal (fired repeatedly during a sync). Update ONLY the

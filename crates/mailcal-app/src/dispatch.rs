@@ -17,6 +17,7 @@ impl<P: Provider> App<P> {
         match intent {
             ContactsIntent::RefreshContacts => self.refresh_contacts().await,
             ContactsIntent::SearchContacts { query } => self.search_contacts(query).await,
+            ContactsIntent::SelectAddressBook { book } => self.select_address_book(book).await,
             ContactsIntent::CreateContact {
                 account,
                 address_book,

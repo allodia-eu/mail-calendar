@@ -144,12 +144,15 @@ public sealed partial class ContactsView : UserControl
             return;
         }
         // Into the CORE, not a filter over the loaded rows: the core matches name, email, phone,
-        // organisation and title, so every client narrows identically and a person beyond the page
-        // cap is still findable.
+        // organisation and title, so every client narrows identically.
         Model?.SearchContacts(SearchBox.Text);
     }
 
     private void OnClearSearch(object sender, RoutedEventArgs e) => SearchBox.Text = string.Empty;
+
+    /// <summary>Widens a search that found nobody in the chosen book to every contact, keeping the
+    /// search (docs/contacts-pane.md, rule 6).</summary>
+    private void OnSearchEverywhere(object sender, RoutedEventArgs e) => Model?.ChooseAddressBook(null);
 
     private void OnPersonSelected(object sender, SelectionChangedEventArgs e)
     {

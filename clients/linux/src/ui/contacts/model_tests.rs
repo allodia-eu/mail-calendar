@@ -1,8 +1,10 @@
 //! What the contacts projection must decide, and what it must leave to the core.
 
-use mailcal_bindings::{AccountRow, ContactDetail, ContactRow, ContactValue};
+use mailcal_bindings::{
+    AccountRow, AddressBookGroup, AddressBookRow, ContactDetail, ContactRow, ContactValue,
+};
 
-use super::{ContactsModel, ListState, people};
+use super::{super::books, ContactsModel, ListState, people};
 
 fn row(id: &str, name: &str, section: &str, accounts: u32) -> ContactRow {
     ContactRow {
@@ -193,4 +195,48 @@ fn a_person_carries_only_the_groups_they_have_values_for() {
         .map(|group| group.heading)
         .collect::<Vec<_>>();
     assert_eq!(headings, vec!["Email", "Organisation"]);
+}
+
+/// One account with one nameless book, chosen or not.
+fn one_book(selected: bool) -> Vec<AddressBookGroup> {
+    vec![AddressBookGroup {
+        account: "a".to_owned(),
+        address: "a@example.test".to_owned(),
+        expanded: false,
+        books: vec![AddressBookRow {
+            account: "a".to_owned(),
+            id: "b".to_owned(),
+            name: String::new(),
+            can_write: true,
+            selected,
+        }],
+    }]
+}
+
+/// Inside a chosen book the empty states name the book, so an empty book is not read as an empty
+/// address list; and a change of book is reported once, so the new-contact targets are read
+/// again for it and not on every snapshot (`docs/contacts-pane.md`, rules 6 and 8).
+#[test]
+fn a_chosen_book_words_its_empty_states_and_its_change_is_noticed_once() {
+    let mut model = ContactsModel::default();
+    model.set_books(books::project(&one_book(true)));
+    assert_eq!(model.state(), ListState::BookEmpty);
+    assert_eq!(
+        model.chosen_book().map(|book| book.name.as_str()),
+        Some("Address book"),
+        "a shut group's chosen book still titles the list, and a nameless one is worded"
+    );
+    model.set_query("zz".to_owned());
+    assert_eq!(model.state(), ListState::NoResultsInBook);
+
+    assert!(model.take_book_change());
+    assert!(!model.take_book_change());
+    model.set_books(books::project(&one_book(true)));
+    assert!(
+        !model.take_book_change(),
+        "the same book again is no change"
+    );
+    model.set_books(books::project(&one_book(false)));
+    assert!(model.take_book_change());
+    assert_eq!(model.state(), ListState::NoResults);
 }

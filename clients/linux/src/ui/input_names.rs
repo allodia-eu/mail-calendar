@@ -34,6 +34,7 @@ impl fmt::Debug for AppInput {
             Self::StepCalendar(_) => "StepCalendar",
             Self::CalendarToday => "CalendarToday",
             Self::CalendarPane(_) => "CalendarPane",
+            Self::ContactsPane(_) => "ContactsPane",
             Self::ShowCalendarDay(_) => "ShowCalendarDay",
             Self::FocusCalendarDay(_) => "FocusCalendarDay",
             Self::ToggleAllDay => "ToggleAllDay",

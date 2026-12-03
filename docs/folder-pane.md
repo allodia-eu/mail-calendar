@@ -12,7 +12,7 @@ go away.
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **Every account's folders are on screen at once.** A client renders `MailboxListSnapshot::account_folders`, which the core populates in **every** view: the unified inbox, one account's mailbox, search results, and while the calendar or contacts is showing. A client draws the trees while mail or contacts is showing; while the calendar is, the pane beside it is the calendar's own ([`calendar-pane.md`](calendar-pane.md)). `folders` (the selected account's) is **not** the pane's source. | The pane used to be fed the selected account's folders alone, so choosing All Inboxes, or the account next door, emptied it. That is the bug this contract exists for. |
+| 1 | **Every account's folders are on screen at once.** A client renders `MailboxListSnapshot::account_folders`, which the core populates in **every** view: the unified inbox, one account's mailbox, search results, and while the calendar or contacts is showing. A client draws the trees while mail is showing, and while contacts are on a screen without a contacts pane; while the calendar is, the pane beside it is the calendar's own ([`calendar-pane.md`](calendar-pane.md)), and on a desktop the contacts have theirs ([`contacts-pane.md`](contacts-pane.md)). `folders` (the selected account's) is **not** the pane's source. | The pane used to be fed the selected account's folders alone, so choosing All Inboxes, or the account next door, emptied it. That is the bug this contract exists for. |
 | 2 | **Expansion is independent of selection.** Any number of trees may stand open. Selecting an account, a folder, the unified Inbox, the calendar or contacts changes **nothing** about which trees are open. | Outlook's model, and the one people expect. Tying the two means every navigation is also a collapse. |
 | 3 | **Expansion lives in the core and is persisted**, per account id, across launches. A client renders `AccountRow::expanded` and changes it with `Intent::SetAccountExpanded`; it keeps **no** expansion state of its own. | Client-held state disagrees between platforms and is lost on every restart, which is what the user reported. One owner, one answer, and the answer is still there tomorrow. |
 | 4 | **A new account opens expanded**, and so does every account on the first launch after this shipped. The persisted set holds the accounts the user **collapsed**, not the ones they expanded. | The default has to be the useful one, and storing the exception is what makes "never touched it" mean *open* rather than `bool::default()`. |
@@ -332,9 +332,10 @@ When you change the folder pane on any client:
    rows you drew**: a selection index computed over the whole list and a pane drawn from the
    visible subset are two orderings that have to agree, which is what put the highlight on the
    wrong row the last time this pane held two.
-8. **Draw the trees while mail or contacts is on screen, and let only the highlight follow it**
+8. **Draw the trees while mail is on screen, and let only the highlight follow it**
    (rules 1 and 2); while the calendar is, draw the calendar pane in their place
-   ([`calendar-pane.md`](calendar-pane.md)). Gating the rows on "mail is showing" looks tidy and
+   ([`calendar-pane.md`](calendar-pane.md)), and on a desktop while contacts are, the contacts pane
+   ([`contacts-pane.md`](contacts-pane.md)); a screen without one keeps the trees. Gating the rows on "mail is showing" looks tidy and
    takes the unified Inbox off the pane the moment the user opens contacts, leaving no way back to
    it but a folder in some account. What the destination *does* decide is which row is lit: a
    folder highlighted beside a lit Contacts claims two surfaces at once.

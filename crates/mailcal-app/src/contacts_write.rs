@@ -44,8 +44,9 @@ pub struct ContactTarget {
     pub address_book: String,
     /// The book's display name, empty when the server gave none.
     pub name: String,
-    /// Whether the provider calls this the account's default book. A client preselects the
-    /// first default it is offered, else the first target.
+    /// Whether a new contact files here unless the user picks another. A client preselects the
+    /// first such target it is offered, else the first target. The address book the contacts
+    /// pane narrows to when it is writable, as the only one; else each account's default book.
     pub is_default: bool,
 }
 
@@ -59,6 +60,7 @@ impl<P: Provider> App<P> {
     ///
     /// Network-free: a store read of what the last sync discovered.
     pub async fn contact_targets(&self) -> Vec<ContactTarget> {
+        let chosen = self.contacts_view().selected().cloned();
         let mut targets = Vec::new();
         for account in self.account_handles().await {
             // What the *adapter* will accept, which is the authority: a book the server
@@ -87,6 +89,17 @@ impl<P: Provider> App<P> {
                     name: book.map_or_default(|book| book.name.clone()),
                     is_default: book.is_some_and(|book| book.is_default),
                 });
+            }
+        }
+        // A contact made while the list shows one book is expected in that book.
+        if let Some(chosen) = chosen
+            && targets.iter().any(|target| {
+                target.account == chosen.account && target.address_book == chosen.address_book
+            })
+        {
+            for target in &mut targets {
+                target.is_default =
+                    target.account == chosen.account && target.address_book == chosen.address_book;
             }
         }
         log::debug!("contact_targets: {} writable book(s)", targets.len());

@@ -16,10 +16,16 @@ import SwiftUI
 ///
 /// `rows` is the core's already-ordered, already-filtered snapshot, this view does no sorting and
 /// no matching of its own, so every client agrees on both. `onSearch` pushes the query **into the
-/// core**, which is what lets a person beyond the 200-row page cap still be found.
+/// core**, which narrows identically on every client.
 struct ContactsListView: View {
     let rows: [ContactRow]
+    /// The address book chosen in the pane, or `nil` while the list holds every contact. Its name
+    /// titles the list, so a narrowed list never passes for the whole one.
+    var book: String?
     let onSearch: (String) -> Void
+    /// Widens a narrowed list back to every contact, offered where a search inside one address
+    /// book found nobody.
+    var onWiden: (() -> Void)?
     let onOpen: (ContactRow) -> Void
     /// The person shown in the detail pane, to highlight their row. Always `nil` on iPhone, where
     /// opening pushes a screen instead of filling a second column.
@@ -60,10 +66,15 @@ struct ContactsListView: View {
     private var header: some View {
         HStack(spacing: 10) {
             if showsTitle {
-                Text(L10n.contacts_title())
+                Text(book ?? L10n.contacts_title())
                     .font(.headline)
                     .lineLimit(1)
                     .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+                    // An address book's name outweighs the search field's spare width.
+                    .layoutPriority(1)
+                    #if os(macOS)
+                    .help(book ?? L10n.contacts_title())
+                    #endif
             }
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -121,14 +132,19 @@ struct ContactsListView: View {
     /// searched "No contacts yet" reads as though theirs had vanished.
     @ViewBuilder private var emptyState: some View {
         VStack(spacing: 8) {
-            if query.isEmpty {
+            if !query.isEmpty {
+                Text(L10n.contacts_no_results()).font(.headline)
+                if book != nil, let onWiden {
+                    Button(L10n.contacts_search_everywhere(), action: onWiden)
+                }
+            } else if book != nil {
+                Text(L10n.contacts_book_empty()).font(.headline)
+            } else {
                 Text(L10n.contacts_empty()).font(.headline)
                 Text(L10n.contacts_empty_body())
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-            } else {
-                Text(L10n.contacts_no_results()).font(.headline)
             }
         }
         .padding(32)

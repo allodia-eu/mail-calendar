@@ -63,6 +63,9 @@ pub enum PreferenceIntent {
     /// Opens or shuts `account`'s group of calendars in the calendar pane; persisted, and
     /// signals `Surface::Calendar`.
     SetCalendarGroupExpanded { account: String, expanded: bool },
+    /// Opens or shuts `account`'s group of address books in the contacts pane; persisted, and
+    /// signals `Surface::Contacts`.
+    SetAddressBookGroupExpanded { account: String, expanded: bool },
     /// The person's Jitsi server, as the field holds it; blank forgets it. The core stores it in
     /// its tidied form and redraws the calendars (`Surface::Calendar`), writes nothing for text
     /// that comes to what is stored, and keeps text it refuses on `VideoconferencingPage`

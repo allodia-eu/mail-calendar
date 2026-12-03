@@ -17,13 +17,15 @@
 use mailcal_account::ContactEdit as AppContactEdit;
 use mailcal_app::{ContactTarget as AppContactTarget, RecipientMatch as AppRecipientMatch};
 use mailcal_viewmodel::{
-    ContactCardRef as AppContactCardRef, ContactDetail as AppContactDetail,
-    ContactRow as AppContactRow, ContactValue as AppContactValue,
+    AddressBookGroup as AppAddressBookGroup, AddressBookRef as AppAddressBookRef,
+    AddressBookRow as AppAddressBookRow, ContactCardRef as AppContactCardRef,
+    ContactDetail as AppContactDetail, ContactRow as AppContactRow,
+    ContactValue as AppContactValue,
 };
 
 use crate::{
-    ContactCardRef, ContactDetail, ContactEdit, ContactRow, ContactTarget, ContactValue,
-    ContactsSnapshot, MailcalApp, RecipientMatch,
+    AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
+    ContactRow, ContactTarget, ContactValue, ContactsSnapshot, MailcalApp, RecipientMatch,
 };
 
 #[uniffi::export]
@@ -33,14 +35,10 @@ impl MailcalApp {
     /// Reflects the active search query, so a client re-reads this after `Surface::Contacts`
     /// without tracking whether the change came from a sync or from typing in the search field.
     pub fn contact_list(&self) -> ContactsSnapshot {
+        let snapshot = self.app.contacts();
         ContactsSnapshot {
-            rows: self
-                .app
-                .contacts()
-                .rows
-                .into_iter()
-                .map(Into::into)
-                .collect(),
+            rows: snapshot.rows.into_iter().map(Into::into).collect(),
+            address_books: snapshot.address_books.into_iter().map(Into::into).collect(),
         }
     }
 
@@ -99,6 +97,38 @@ impl MailcalApp {
             .into_iter()
             .map(Into::into)
             .collect()
+    }
+}
+
+impl From<AppAddressBookGroup> for AddressBookGroup {
+    fn from(group: AppAddressBookGroup) -> Self {
+        Self {
+            account: group.account,
+            address: group.address,
+            expanded: group.expanded,
+            books: group.books.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<AppAddressBookRow> for AddressBookRow {
+    fn from(row: AppAddressBookRow) -> Self {
+        Self {
+            account: row.account,
+            id: row.id,
+            name: row.name,
+            can_write: row.can_write,
+            selected: row.selected,
+        }
+    }
+}
+
+impl From<AddressBookRef> for AppAddressBookRef {
+    fn from(book: AddressBookRef) -> Self {
+        Self {
+            account: book.account,
+            address_book: book.address_book,
+        }
     }
 }
 

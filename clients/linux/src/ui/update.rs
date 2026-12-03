@@ -55,7 +55,7 @@ impl AppModel {
                 // the pane beside them showing what the person held before the save that
                 // published this.
                 if matches!(surface, Surface::Contacts) {
-                    self.reopen_contact(sender.input_sender().clone());
+                    self.contacts_signalled(sender.input_sender());
                 }
                 #[cfg(any(debug_assertions, feature = "dev-harness"))]
                 {
@@ -80,6 +80,7 @@ impl AppModel {
             AppInput::ShowContacts => self.show_contacts(sender.input_sender().clone()),
             AppInput::RefreshContacts => self.dispatch(Intent::RefreshContacts),
             AppInput::SearchContacts(query) => self.search_contacts(query),
+            AppInput::ContactsPane(input) => self.contacts_pane(input),
             AppInput::OpenContact(id) => {
                 self.open_contact(id, sender.input_sender().clone());
             }

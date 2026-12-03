@@ -80,6 +80,14 @@ fn a_rebound_row_keeps_its_widgets_and_shows_the_new_entry() {
         shown.contains("sent"),
         "the row shows the new entry: {shown}"
     );
+    // The list item is what a screen reader lands on, and it takes no name from its child: the
+    // row names it, and names it again when it is reused.
+    let label = row.item().accessible_label();
+    assert!(
+        label.starts_with("sent "),
+        "the list item is named after the entry it now shows: {label:?}"
+    );
+    assert_eq!(row.item().accessible_description(), "sent sender");
     window.destroy();
 }
 
