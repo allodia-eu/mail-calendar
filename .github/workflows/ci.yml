@@ -358,12 +358,12 @@ jobs:
       - name: Clippy (warnings as errors)
         run: cargo clippy --workspace --exclude mailcal-linux --all-targets --all-features -- -D warnings
 
-      # The folder projection runs in a browser for a web host: it must not regain a dependency
-      # on the engine facade (tokio's multi-thread runtime, SQLite, rustls).
-      - name: Folder projection builds for the browser
+      # The folder projection and the move rules run in a browser for a web host: they must not
+      # regain a dependency on the engine facade (tokio's multi-thread runtime, SQLite, rustls).
+      - name: Folder projection and move rules build for the browser
         run: cargo check -p mailcal-viewmodel --no-default-features --features serde --target wasm32-unknown-unknown
 
-      - name: Folder projection tests, as the browser host builds it
+      - name: Folder projection and move rules tests, as the browser host builds them
         run: cargo test -p mailcal-viewmodel --no-default-features --features serde
 
       # The runtime under the core runs in a browser too: no async runtime, no engine.

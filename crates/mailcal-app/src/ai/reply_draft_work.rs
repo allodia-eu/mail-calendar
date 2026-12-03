@@ -10,10 +10,10 @@ use mailcal_account::drafted_reply_keyword;
 use mailcal_ai::{
     DraftRequest, Exemplars, LanguageCode, StyleGuide, ThreadMessage, corpus, draft_reply,
 };
-use mailcal_viewmodel::SignatureSlotKind;
+use mailcal_viewmodel::{SignatureSlotKind, sent_ids};
 
 use super::{AiFailure, AiRun, reply_draft_flow::Made};
-use crate::{App, CompositionId, mail_ops::sent_keys, reference::MessageRef};
+use crate::{App, CompositionId, reference::MessageRef};
 
 /// How many of the person's last messages to the same address a draft reads.
 const RECIPIENT_MESSAGES: usize = 2;
@@ -178,7 +178,7 @@ impl<P: Provider> App<P> {
     /// leaving out every drafted reply (rule 25).
     async fn sent_to(&self, account: &AccountId, address: &str, count: usize) -> Vec<String> {
         let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
-        let sent = sent_keys(&mailboxes);
+        let sent = sent_ids(&mailboxes);
         if sent.is_empty() {
             return Vec::new();
         }
@@ -194,7 +194,7 @@ impl<P: Provider> App<P> {
                     && row
                         .mailboxes
                         .iter()
-                        .any(|id| sent.iter().any(|key| key == id.key().as_str()))
+                        .any(|id| sent.iter().any(|sent| sent.key() == id.key()))
             })
             .map(|row| row.mail.key)
             .collect();

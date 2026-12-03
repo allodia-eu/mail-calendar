@@ -12,8 +12,9 @@
 //! what the dev fixtures and the showcase engine do.
 
 use engine_api::{MailboxRole, MessageReport, Provider, ReportVerdict};
+use mailcal_viewmodel::move_target;
 
-use super::{MailWrite, WriteRefresh, folders::resolve_move_target, result::MailActionError};
+use super::{MailWrite, WriteRefresh, result::MailActionError};
 use crate::{App, helpers::generated_idempotency, reference::MessageRef};
 
 impl<P: Provider> App<P> {
@@ -49,7 +50,7 @@ impl<P: Provider> App<P> {
             .mailboxes(&message.account)
             .await
             .unwrap_or_default();
-        let Some(destination) = resolve_move_target(&mailboxes, &role) else {
+        let Some(destination) = move_target(&mailboxes, &role) else {
             log::warn!(
                 "report: account {} has no {role:?} folder (no SPECIAL-USE role and no \
                  conventional name); skipping",

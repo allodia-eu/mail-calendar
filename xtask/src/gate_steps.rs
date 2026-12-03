@@ -228,7 +228,8 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
         commands(vec![clippy]),
     );
 
-    // The folder projection in the configuration a browser host uses: no engine facade, serde on.
+    // The folder projection and the move rules in the configuration a browser host uses: no engine
+    // facade, serde on.
     // The workspace builds never select it, so it is checked for wasm32 and tested here.
     let browser = vec![
         Cmd::new("cargo")
@@ -241,7 +242,7 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
             .env("CARGO_TARGET_DIR", &check_dir),
     ];
     plan.add(
-        "folder projection for the browser (wasm32 check, serde tests)",
+        "folder projection and move rules for the browser (wasm32 check, serde tests)",
         &[],
         lint_dir,
         commands(browser),

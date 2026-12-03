@@ -12,10 +12,9 @@ use engine_api::{
 };
 use mailcal_viewmodel::{
     FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
-    check_folder_name, with_folder_changes,
+    check_folder_name, move_target, with_folder_changes,
 };
 
-use super::folders::resolve_move_target;
 use crate::{
     App, FolderIntent, Surface, helpers::generated_idempotency, reference::FolderRef, scope::Scope,
 };
@@ -109,7 +108,7 @@ impl<P: Provider> App<P> {
             MailboxChange::Delete {
                 target: target.id.clone(),
             }
-        } else if let Some(trash) = resolve_move_target(&stored, &MailboxRole::Trash) {
+        } else if let Some(trash) = move_target(&stored, &MailboxRole::Trash) {
             MailboxChange::Trash {
                 target: target.id.clone(),
                 seen: MailboxPlace::of(&target),

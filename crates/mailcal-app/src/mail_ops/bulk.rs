@@ -13,9 +13,11 @@
 use std::collections::HashSet;
 
 use engine_api::{AccountId, MailEdit, MailListRow, MailboxId, MailboxRole, Provider, ProviderKey};
-use mailcal_viewmodel::{Member, MessageKind, RowAction, conversation_reach, stays_put};
+use mailcal_viewmodel::{
+    ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
+    move_target, sent_ids,
+};
 
-use super::folders::{resolve_move_target, sent_keys};
 use crate::{
     App, BulkAction,
     reference::{FolderRef, RowRef, ThreadRef},
@@ -198,7 +200,7 @@ impl<P: Provider> App<P> {
         let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
         let destination = match &destination {
             Destination::Role(role) => {
-                let Some(mailbox) = resolve_move_target(&mailboxes, role) else {
+                let Some(mailbox) = move_target(&mailboxes, role) else {
                     log::warn!(
                         "selection: account {} has no {role:?} folder (no SPECIAL-USE role and no \
                          conventional name); skipping",
@@ -218,8 +220,7 @@ impl<P: Provider> App<P> {
             }
             Destination::Nowhere => None,
         };
-        let sent = sent_keys(&mailboxes);
-        let owner = self.owner(account).await;
+        let sent = sent_ids(&mailboxes);
         let mut keys = Vec::new();
         for row in rows {
             match row {
@@ -228,19 +229,21 @@ impl<P: Provider> App<P> {
                 // members a *conversation* row stands for, which they did not name one by one.
                 RowRef::Message(message) => keys.push(message.key.clone()),
                 RowRef::Thread(thread) => {
-                    for member in self.thread_members(thread).await {
-                        let kind = MessageKind::of(&member, is_sent(&member, owner.as_deref()));
-                        let folders = member.mailboxes.iter().map(|id| id.key().as_str());
-                        if !stays_put(kind, folders, &sent) {
-                            keys.push(member.mail.key);
-                        }
-                    }
+                    let members: Vec<ConversationMessage> = self
+                        .thread_members(thread)
+                        .await
+                        .iter()
+                        .map(ConversationMessage::of)
+                        .collect();
+                    keys.extend(conversation_moves(&members, &sent, destination.as_ref()));
                 }
             }
         }
         let mut keys = deduplicated(keys);
         match &destination {
-            // Named or not, a message already in the destination has nowhere to go.
+            // Named or not, a message already in the destination has nowhere to go: a
+            // conversation's members are judged by `conversation_moves` above, a message row by
+            // the store's record here.
             Some(destination) => {
                 let already = self.filed_in(account, &keys, destination).await;
                 keys.retain(|key| !already.contains(key.as_str()));
@@ -248,7 +251,7 @@ impl<P: Provider> App<P> {
             // A purge takes only what is in Trash already, or anything on an account with no
             // Trash, so no route to it can lose mail that was never thrown away
             // (`docs/row-actions.md`, rule 6).
-            None => match resolve_move_target(&mailboxes, &MailboxRole::Trash) {
+            None => match move_target(&mailboxes, &MailboxRole::Trash) {
                 Some(trash) => {
                     let thrown = self.filed_in(account, &keys, &trash.id).await;
                     keys.retain(|key| thrown.contains(key.as_str()));

@@ -5,8 +5,12 @@
 //! was received. The table lives here, once, because two callers must agree on it: the row menu,
 //! which reads it off the snapshot to label and enable its items, and the batch write, which
 //! reads it off the store's thread index when the action lands. A message row reaches itself.
+//!
+//! Only reading a stored message needs the engine facade; the table itself builds without it.
 
+#[cfg(feature = "engine")]
 use engine_api::{Keyword, MailListRow, SystemKeyword};
+use engine_core::ids::MailboxId;
 
 /// What a message is to the account holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,16 +23,14 @@ pub enum MessageKind {
     Draft,
 }
 
+#[cfg(feature = "engine")]
 impl MessageKind {
     /// The kind of a stored message: a draft by the engine's draft keyword, which every
     /// transport's own tell is normalised onto; otherwise sent when `outgoing` (its `From` is
     /// the owner's address, which only the app knows), else received.
     #[must_use]
     pub fn of(row: &MailListRow, outgoing: bool) -> Self {
-        if row
-            .keywords
-            .contains(&Keyword::system(SystemKeyword::Draft))
-        {
+        if is_draft(row) {
             Self::Draft
         } else if outgoing {
             Self::Sent
@@ -36,6 +38,13 @@ impl MessageKind {
             Self::Received
         }
     }
+}
+
+/// Whether a stored message carries the engine's draft keyword.
+#[cfg(feature = "engine")]
+pub(crate) fn is_draft(row: &MailListRow) -> bool {
+    row.keywords
+        .contains(&Keyword::system(SystemKeyword::Draft))
 }
 
 /// One action a row menu offers, listed in the order every menu lists them.
@@ -97,7 +106,7 @@ pub struct Member {
 ///   the row's label turns back to Flag.
 ///
 /// Any other action is not a keyword edit and reaches every message; what a *move* leaves
-/// behind is [`stays_put`]'s.
+/// behind is [`stays_put`](crate::stays_put)'s.
 #[must_use]
 pub fn conversation_reach(action: RowAction, members: &[Member]) -> Vec<usize> {
     let positions = 0..members.len();
@@ -121,44 +130,23 @@ pub fn flag_target(members: &[Member]) -> Option<usize> {
         .or_else(|| (!members.is_empty()).then_some(0))
 }
 
-/// Whether a conversation's move leaves this member where it is.
-///
-/// Two kinds of message never leave with the conversation. A copy filed in Sent stays in Sent,
-/// so reopening the conversation from wherever it went still shows both sides; and a draft stays
-/// a draft where its composer will look for it, so deleting a conversation never throws away
-/// unfinished writing. `kept` holds the keys of the account's Sent folders.
-///
-/// Only a **conversation's** members are judged here. A message row the user picked out by
-/// itself moves wherever they sent it: they named that one message.
-#[must_use]
-pub fn stays_put<'a>(
-    kind: MessageKind,
-    folders: impl IntoIterator<Item = &'a str>,
-    kept: &[String],
-) -> bool {
-    kind == MessageKind::Draft
-        || folders
-            .into_iter()
-            .any(|folder| kept.iter().any(|kept| kept == folder))
-}
-
 /// Where one account's moves land, and which of its folders a conversation's move leaves alone.
 ///
-/// Resolved by the app with the same rule the write itself uses (RFC 6154 role, then the
-/// conventional name), so a menu item the snapshot enables is one the write will act on. Not a
-/// client concern, and not carried across the FFI.
+/// Resolved by [`account_places`](crate::account_places) with the rule the write itself uses
+/// (RFC 6154 role, then the conventional name), so a menu item the snapshot enables is one the
+/// write will act on. Not a client concern, and not carried across the FFI.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AccountPlaces {
     /// The account these folders belong to.
     pub account: String,
-    /// The Inbox's key, where not-junk files a message.
-    pub inbox: Option<String>,
-    /// The Archive's key.
-    pub archive: Option<String>,
-    /// The Trash's key.
-    pub trash: Option<String>,
-    /// The Junk folder's key.
-    pub junk: Option<String>,
-    /// The Sent folders' keys: a conversation's move takes nothing out of them.
-    pub kept: Vec<String>,
+    /// The Inbox, where not-junk files a message.
+    pub inbox: Option<MailboxId>,
+    /// The Archive.
+    pub archive: Option<MailboxId>,
+    /// The Trash.
+    pub trash: Option<MailboxId>,
+    /// The Junk folder.
+    pub junk: Option<MailboxId>,
+    /// The Sent folders: a conversation's move takes nothing out of them.
+    pub kept: Vec<MailboxId>,
 }

@@ -8,9 +8,10 @@
 //! engine and calls `view::build`/`calendar::build` to refresh these.
 //!
 //! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
-//! it the crate is the folder projection ([`sorted_folder_rows`]) and the modules beside it,
-//! over `engine-core` types alone, which builds for `wasm32-unknown-unknown`. `serde` derives
-//! `Serialize` and `Deserialize` on the folder rows.
+//! it the crate is the folder projection ([`sorted_folder_rows`]), the move rules
+//! ([`move_target`], [`conversation_move_to_role`]) and the modules beside them, over
+//! `engine-core` types alone, which builds for `wasm32-unknown-unknown`. `serde` derives
+//! `Serialize` and `Deserialize` on their types.
 
 #[cfg(feature = "engine")]
 pub mod attendee;
@@ -26,6 +27,7 @@ pub mod connectivity;
 pub mod contacts;
 #[cfg(feature = "engine")]
 pub mod contacts_pane;
+mod conversation_move;
 #[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
@@ -34,13 +36,13 @@ pub mod invitation;
 mod more_on_server;
 #[cfg(feature = "engine")]
 mod outbox;
+mod places;
 #[cfg(feature = "engine")]
 pub mod reading;
 #[cfg(feature = "engine")]
 mod reading_stop;
 #[cfg(feature = "engine")]
 mod row_menu;
-#[cfg(feature = "engine")]
 mod row_reach;
 pub mod rules;
 pub mod sender;
@@ -66,6 +68,10 @@ pub use connectivity::ConnectivitySnapshot;
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
 #[cfg(feature = "engine")]
 pub use contacts_pane::{AccountBooks, AddressBookGroup, AddressBookRef, AddressBookRow};
+pub use conversation_move::{
+    ConversationMessage, ConversationMove, MoveRole, NoMove, conversation_move_to_role,
+    conversation_moves, stays_put,
+};
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
 pub use engine_api::Importance;
@@ -83,15 +89,15 @@ pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStat
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
+pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
 #[cfg(feature = "engine")]
 pub use reading_stop::{conversation_opens, stop_after_removing};
 #[cfg(feature = "engine")]
 pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu};
-#[cfg(feature = "engine")]
 pub use row_reach::{
-    AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target, stays_put,
+    AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
 pub use sender::{address_label, sender_label};
 pub use settings::{

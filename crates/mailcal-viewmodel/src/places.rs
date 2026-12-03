@@ -1,0 +1,141 @@
+//! Which of an account's folders a move lands in, and which hold its Sent mail
+//! (`docs/row-actions.md`).
+//!
+//! Pure over `engine-core` mailboxes, so a host without the engine facade (a browser) resolves
+//! a move exactly as the native app's writes do. The conventional names are a table that grows
+//! with each locale the product ships in, which is why they sit apart from the move rules.
+
+use engine_core::{
+    ids::{AccountId, MailboxId},
+    mail::{Mailbox, MailboxRole},
+};
+
+use crate::row_reach::AccountPlaces;
+
+/// The folder a move to `role` (Trash, Archive, Junk, Inbox) lands in: the one with that RFC 6154
+/// SPECIAL-USE role, else one with a conventional name for it, else, **for Archive only**, the
+/// account's `\All` mailbox. `None` when none resolves.
+///
+/// The `\All` fallback is for a server with no Archive folder that lists an all-mail mailbox
+/// (IMAP on Gmail): archiving there is leaving the Inbox, and the archived message's home is All
+/// Mail. Without it both earlier lookups miss and archive does nothing. (The engine's own Gmail
+/// adapter presents that home as an Archive, which the role lookup finds.) It comes last, so a
+/// server that tags or names a real Archive still wins: it can only turn a no-op into a move,
+/// never redirect one.
+#[must_use]
+pub fn move_target<'a>(mailboxes: &'a [Mailbox], role: &MailboxRole) -> Option<&'a Mailbox> {
+    mailboxes
+        .iter()
+        .find(|mailbox| mailbox.role.as_ref() == Some(role))
+        .or_else(|| {
+            mailboxes
+                .iter()
+                .find(|mailbox| folder_name_matches_role(&mailbox.name, role))
+        })
+        .or_else(|| {
+            (role == &MailboxRole::Archive)
+                .then(|| {
+                    mailboxes
+                        .iter()
+                        .find(|mailbox| mailbox.role.as_ref() == Some(&MailboxRole::All))
+                })
+                .flatten()
+        })
+}
+
+/// Whether `name` is a conventional folder name for `role`, for a server that does not advertise
+/// the SPECIAL-USE role (common for Archive). Matches the leaf of a hierarchical name
+/// (`INBOX.Archive`) case-insensitively, across the locales the product ships in. Only the move
+/// targets (Trash, Archive, Junk) and Sent are matched; it is asked only after the role lookup
+/// misses, so it never overrides a folder the server tagged.
+fn folder_name_matches_role(name: &str, role: &MailboxRole) -> bool {
+    let leaf = name.rsplit(['/', '.', '\\']).next().unwrap_or(name).trim();
+    let candidates: &[&str] = match role {
+        MailboxRole::Archive => &[
+            "archive",
+            "archives",
+            "archief",
+            "archieven",
+            "archiv",
+            "archivio",
+            "archivo",
+            "arkiv",
+        ],
+        MailboxRole::Trash => &[
+            "trash",
+            "deleted",
+            "deleted items",
+            "deleted messages",
+            "bin",
+            "prullenbak",
+            "papierkorb",
+            "corbeille",
+            "cestino",
+            "papelera",
+        ],
+        MailboxRole::Sent => &[
+            "sent",
+            "sent items",
+            "sent messages",
+            "sent mail",
+            "verzonden",
+            "verzonden items",
+            "gesendet",
+            "gesendete",
+            "envoyés",
+            "inviata",
+            "enviados",
+        ],
+        MailboxRole::Junk => &[
+            "junk",
+            "junk email",
+            "spam",
+            "ongewenste mail",
+            "ongewenste e-mail",
+            "spamordner",
+            "courrier indésirable",
+            "posta indesiderata",
+            "correo no deseado",
+        ],
+        _ => return false,
+    };
+    candidates
+        .iter()
+        .any(|candidate| leaf.eq_ignore_ascii_case(candidate))
+}
+
+/// The account's Sent folders: every one with the role, and every one with a name that says Sent.
+pub fn sent_mailboxes(mailboxes: &[Mailbox]) -> impl Iterator<Item = &Mailbox> {
+    mailboxes.iter().filter(|mailbox| {
+        mailbox.role.as_ref() == Some(&MailboxRole::Sent)
+            || folder_name_matches_role(&mailbox.name, &MailboxRole::Sent)
+    })
+}
+
+/// The account's Sent folders ([`sent_mailboxes`]): a conversation's move takes nothing out of
+/// any of them.
+#[must_use]
+pub fn sent_ids(mailboxes: &[Mailbox]) -> Vec<MailboxId> {
+    sent_mailboxes(mailboxes)
+        .map(|mailbox| mailbox.id.clone())
+        .collect()
+}
+
+/// Where `account`'s moves land, resolved by [`move_target`] as the writes resolve them, for the
+/// row menu to ask whether a move would take anything.
+#[must_use]
+pub fn account_places(account: &AccountId, mailboxes: &[Mailbox]) -> AccountPlaces {
+    let key = |role: MailboxRole| move_target(mailboxes, &role).map(|mailbox| mailbox.id.clone());
+    AccountPlaces {
+        account: account.as_str().to_owned(),
+        inbox: key(MailboxRole::Inbox),
+        archive: key(MailboxRole::Archive),
+        trash: key(MailboxRole::Trash),
+        junk: key(MailboxRole::Junk),
+        kept: sent_ids(mailboxes),
+    }
+}
+
+#[cfg(test)]
+#[path = "places_tests.rs"]
+mod tests;

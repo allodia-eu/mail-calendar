@@ -122,13 +122,25 @@ strip of its other messages.
 
 ## Enforcement
 
-- The reach table is `conversation_reach`, `flag_target` and `stays_put` in
-  [`row_reach.rs`](../crates/mailcal-viewmodel/src/row_reach.rs). The menu
+- The reach table is `conversation_reach` and `flag_target` in
+  [`row_reach.rs`](../crates/mailcal-viewmodel/src/row_reach.rs), and `stays_put` in
+  [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs). The menu
   ([`row_menu.rs`](../crates/mailcal-viewmodel/src/row_menu.rs)) and the batch write
   ([`bulk.rs`](../crates/mailcal-app/src/mail_ops/bulk.rs)) both call it; neither restates it.
-- Which folder a move lands in is resolved once per account, by the function the write uses
-  (`account_places` in [`folders.rs`](../crates/mailcal-app/src/mail_ops/folders.rs)), so an item
-  the menu enables is a write that acts.
+- Which folder a move lands in is `move_target` in
+  [`places.rs`](../crates/mailcal-viewmodel/src/places.rs) (the role, else a conventional name,
+  else All Mail for Archive), resolved once per account for the menu by `account_places` beside
+  it, so an item the menu enables is a write that acts.
+- Which of a conversation's messages a move takes (rule 4, and nothing already in the
+  destination) is one predicate in
+  [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs), which the menu
+  enables a move by and `conversation_moves` applies for the batch write. Both build without the
+  engine facade, for a host that runs the core in a browser.
+  `conversation_move_to_role` is `move_target`, `sent_ids` and `conversation_moves` in one call:
+  what the batch write's `bulk_move` runs for a conversation, which then also drops whatever the
+  store already files in the destination (`filed_in`).
+  [`row_menu_move_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_move_tests.rs) runs the
+  menu and the write over one conversation.
 - The view-model's [`row_menu_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_tests.rs)
   holds the three conversations the table was written against (the newest received, sent, or a
   draft); `mailcal-app`'s [`row_menu_tests.rs`](../crates/mailcal-app/src/mail_ops/row_menu_tests.rs)
