@@ -15,8 +15,9 @@
 #![cfg(any(debug_assertions, feature = "dev-harness"))]
 
 use mailcal_bindings::{
-    ShowcaseInvitation, ShowcaseLocale, ShowcaseMeeting, ShowcaseReply, showcase_invitation,
-    showcase_locale_for_language, showcase_meeting, showcase_reply,
+    ShowcaseInvitation, ShowcaseLocale, ShowcaseMeeting, ShowcaseReply, device_time_zone,
+    showcase_invitation, showcase_locale_for_language, showcase_meeting, showcase_now,
+    showcase_reply,
 };
 
 use crate::l10n;
@@ -128,6 +129,18 @@ pub(crate) fn invitation_target() -> ShowcaseInvitation {
 /// The event the meeting screenshot opens. Locale-free, as the invitation's is.
 pub(crate) fn meeting_target() -> ShowcaseMeeting {
     showcase_meeting()
+}
+
+/// The instant a showcase run treats as now (today, at the wall clock the sample content is dated
+/// from), else `None`. The calendar frames itself and draws its now line from it, so a capture
+/// shows the same hours whatever time it is taken. Read once: a run lasts seconds.
+pub(crate) fn now() -> Option<jiff::Timestamp> {
+    static PINNED: std::sync::OnceLock<Option<jiff::Timestamp>> = std::sync::OnceLock::new();
+    *PINNED.get_or_init(|| {
+        is_on()
+            .then(|| jiff::Timestamp::from_second(showcase_now(device_time_zone())).ok())
+            .flatten()
+    })
 }
 
 /// The sample reply text for the showcase's designated message, else `None`: every other message,

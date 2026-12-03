@@ -14,10 +14,15 @@ package eu.allodia.mailcal
 
 import android.content.pm.ApplicationInfo
 import androidx.appcompat.app.AppCompatDelegate
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import uniffi.mailcal_bindings.ShowcaseLocale
+import uniffi.mailcal_bindings.deviceTimeZone
 import uniffi.mailcal_bindings.showcaseInvitation
 import uniffi.mailcal_bindings.showcaseLocaleForLanguage
 import uniffi.mailcal_bindings.showcaseMeeting
+import uniffi.mailcal_bindings.showcaseNow
 import uniffi.mailcal_bindings.showcaseReply
 
 // Which screen a screenshot run drives to once the mailbox has loaded.
@@ -151,6 +156,18 @@ internal object ShowcaseMode {
         if (activity.didDriveShowcaseOpen) return null
         val meeting = showcaseMeeting()
         return EventOpen(meeting.account, meeting.eventKey, occurrenceStart = "")
+    }
+
+    // The calendar's clock: the showcase's pinned now (today, at the wall clock the sample content
+    // is dated from) on a showcase run, else the device's. The grid frames itself and draws its now
+    // line from it, so a capture shows the same hours whatever time it is taken.
+    fun clock(activity: MainActivity): () -> LocalDateTime {
+        if (!isOn(activity)) return { LocalDateTime.now() }
+        val pinned = LocalDateTime.ofInstant(
+            Instant.ofEpochSecond(showcaseNow(deviceTimeZone())),
+            ZoneId.systemDefault(),
+        )
+        return { pinned }
     }
 
     // The app's effective language: its per-app locale (AppCompat), else the system default.

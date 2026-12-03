@@ -3,10 +3,37 @@
 use jiff::Timestamp;
 use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time};
 
+/// What the calendar means by now: the clock, or a showcase run's pinned morning, so a capture
+/// frames the same hours whatever time it is taken.
+fn now() -> Timestamp {
+    #[cfg(any(debug_assertions, feature = "dev-harness"))]
+    if let Some(pinned) = crate::showcase::now() {
+        return pinned;
+    }
+    Timestamp::now()
+}
+
+/// Now on the wall clock of `zone`, or of the system's zone when `None`.
+fn wall_now(zone: Option<&str>) -> Option<PrimitiveDateTime> {
+    let now = match zone {
+        Some(zone) => now().in_tz(zone).ok()?,
+        None => now().to_zoned(jiff::tz::TimeZone::system()),
+    };
+    let month = Month::try_from(u8::try_from(now.month()).ok()?).ok()?;
+    let date =
+        Date::from_calendar_date(i32::from(now.year()), month, u8::try_from(now.day()).ok()?)
+            .ok()?;
+    let time = Time::from_hms(
+        u8::try_from(now.hour()).ok()?,
+        u8::try_from(now.minute()).ok()?,
+        u8::try_from(now.second()).ok()?,
+    )
+    .ok()?;
+    Some(PrimitiveDateTime::new(date, time))
+}
+
 pub(super) fn today() -> Date {
-    OffsetDateTime::now_local()
-        .unwrap_or_else(|_| OffsetDateTime::now_utc())
-        .date()
+    now_wall().date()
 }
 
 pub(super) fn today_in(zone: &str) -> Date {
@@ -14,19 +41,18 @@ pub(super) fn today_in(zone: &str) -> Date {
 }
 
 pub(super) fn now_in(zone: &str) -> Option<(Date, u32)> {
-    let now = Timestamp::now().in_tz(zone).ok()?;
-    let year = i32::from(now.year());
-    let month = Month::try_from(u8::try_from(now.month()).ok()?).ok()?;
-    let day = u8::try_from(now.day()).ok()?;
-    let date = Date::from_calendar_date(year, month, day).ok()?;
-    let hour = u32::try_from(now.hour()).ok()?;
-    let minute = u32::try_from(now.minute()).ok()?;
-    Some((date, hour * 60 + minute))
+    let now = wall_now(Some(zone))?;
+    Some((
+        now.date(),
+        u32::from(now.hour()) * 60 + u32::from(now.minute()),
+    ))
 }
 
 pub(super) fn now_wall() -> PrimitiveDateTime {
-    let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
-    PrimitiveDateTime::new(now.date(), now.time())
+    wall_now(None).unwrap_or_else(|| {
+        let now = OffsetDateTime::now_utc();
+        PrimitiveDateTime::new(now.date(), now.time())
+    })
 }
 
 pub(in crate::ui) fn parse_date(value: &str) -> Option<Date> {
