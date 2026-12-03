@@ -108,7 +108,7 @@ impl WelcomeWindow {
         });
         content.append(&start);
         window.set_child(Some(&content));
-        window.present();
+        crate::ui::modal::present(&window);
         self.window = Some(window);
     }
 

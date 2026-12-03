@@ -24,6 +24,8 @@ pub(super) fn the_setup_window_offers_each_route_its_own_surface() {
         .register(None::<&gtk::gio::Cancellable>)
         .expect("register test application");
     let window = adw::ApplicationWindow::new(&application);
+    // On screen, as the app's window is: a modal waits for its parent to be (`modal::present`).
+    crate::ui::modal::tests::on_screen(&window);
 
     super::setup_manual_tests::a_guarded_welcome_dismisses_on_consent(&window);
     super::setup_manual_tests::required_phases_swap_content_instead_of_stacking(&window);

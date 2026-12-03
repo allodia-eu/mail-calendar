@@ -208,9 +208,13 @@ settle_for() { # <screen>
 # `reply` gets its own floor, set between that failure and the smallest genuine capture; which is
 # 142 kB (a keyboard-free 10-inch tablet; a phone is ~204 kB and a Mac ~551 kB). 100 kB sits with
 # real margin on both sides: 1.6x above the half-loaded frame, 1.4x below the leanest good one.
+# `add-account` goes the other way: an account-less window under one small dialog is mostly flat
+# colour, 39.7 kB on Linux at 1280x720, under the general floor. A blank frame there is 2.7 kB
+# (5.9 kB at 2000x1400), so 20 kB keeps the margin on both sides.
 min_capture_bytes() { # <screen>
   case "$1" in
     reply) printf '100000\n' ;;
+    add-account) printf '20000\n' ;;
     *) printf '40000\n' ;;
   esac
 }
