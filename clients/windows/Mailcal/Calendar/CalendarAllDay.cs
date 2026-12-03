@@ -79,4 +79,20 @@ internal static class CalendarAllDay
         }
         return counts;
     }
+
+    /// <summary>
+    /// How far in from a bar's start its title sits, so that a bar continuing from a day scrolled off
+    /// screen keeps its title at the visible leading edge (docs/calendar.md §4, "The all-day banner").
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="barStart"/> and <paramref name="visibleStart"/> are in one coordinate space,
+    /// <paramref name="barStart"/> at the bar's first column edge. The title never starts past the
+    /// bar's last day: as that day slides off, the title slides with it, so it never runs past the
+    /// bar's end.
+    /// </remarks>
+    internal static float TitleInset(float barStart, int days, float dayWidth, float visibleStart)
+    {
+        var latest = dayWidth * System.Math.Max(days - 1, 0);
+        return System.Math.Clamp(visibleStart - barStart, 0f, latest);
+    }
 }

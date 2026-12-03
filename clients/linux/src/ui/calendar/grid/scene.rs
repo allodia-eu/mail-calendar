@@ -425,6 +425,30 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_that_began_off_screen_starts_at_the_first_visible_day() {
+        // docs/calendar.md §4: a Wednesday-to-Thursday bar seen from Thursday has its title there.
+        let today = time::Date::from_calendar_date(2026, time::Month::October, 26).unwrap();
+        let mut model = crate::ui::calendar::model::CalendarModel::empty(today);
+        model.page.all_day = vec![mailcal_bindings::AllDayBand {
+            account: "a".to_owned(),
+            event: "offsite".to_owned(),
+            calendar: "work".to_owned(),
+            title: "Team offsite".to_owned(),
+            day: 2,
+            days: 2,
+            lane: 0,
+            continues_before: false,
+            continues_after: false,
+            can_write: true,
+            occurrence_start: String::new(),
+            participation: mailcal_bindings::ResponseStatus::Accepted,
+            has_conference: false,
+        }];
+        let (bands, _) = super::all_day_events(&model, false, 3, 3, 1);
+        assert_eq!((bands[0].day, bands[0].days), (0, 1));
+    }
+
+    #[test]
     fn collapsed_banner_reserves_its_last_lane_for_honest_counts() {
         assert_eq!(VISIBLE_COLLAPSED_LANES, 2);
     }

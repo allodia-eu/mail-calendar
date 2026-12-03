@@ -251,7 +251,11 @@ internal static class CalendarSurfaceDraw
                     continue;
                 }
                 CalendarBlockDraw.Shape(ds, rect, band.Colors, band.Awaiting);
-                CalendarBlockDraw.BandLabel(ds, text, theme, band, rect);
+                // The banner's coordinates start at the first visible day, so a bar that began off
+                // screen keeps its title there.
+                var inset = CalendarAllDay.TitleInset(r.Left, band.Span.Days, m.DayWidth, 0f);
+                var titleRect = new Rect(rect.X + inset, rect.Y, MathF.Max((float)rect.Width - inset, 0f), rect.Height);
+                CalendarBlockDraw.BandLabel(ds, text, theme, band, titleRect);
             }
 
             // The "+N" chips, one per column, because a hidden multi-day bar is hidden on every day it

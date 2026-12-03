@@ -138,6 +138,7 @@ struct CalendarAllDayBanner: View {
             .frame(height: calendarLaneHeight * CGFloat(bannerLanes))
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
+            .coordinateSpace(.named(allDayBannerSpace))
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -146,6 +147,10 @@ struct CalendarAllDayBanner: View {
         }
     }
 }
+
+/// The banner's visible strip, whose leading edge is the first visible day's: a bar's title is kept
+/// on screen against it (`allDayTitleInset`).
+let allDayBannerSpace = "allDayBanner"
 
 /// One week's all-day bars, in its own coordinates. Equatable on what it draws, so a frame that only
 /// slides the strip leaves the week's bars alone; `onOpen` is not compared.
