@@ -139,12 +139,7 @@ func invitationAttendeeLines(_ tally: AttendeeTally) -> [String] {
     return lines
 }
 
-/// The meeting's "when", localised in `zone`.
-///
-/// All-day shows the inclusive day(s), the stored end is exclusive, so a one-day event whose end
-/// is the next midnight must read as one date, not two. A timed meeting collapses the date when
-/// start and end share one. The clock honours the user's 12/24-hour **setting** rather than the
-/// locale's default, so mail and calendar cannot disagree with each other.
+/// The meeting's "when", localised in `zone`, as `eventWhen` writes it.
 ///
 /// Pure: no clock is read, so the same inputs always give the same string.
 func invitationWhen(
@@ -156,9 +151,34 @@ func invitationWhen(
     locale: Locale = L10n.appLocale
 ) -> String {
     guard let start = parseUtcInstant(startsAt) else { return "" }
-    let end = parseUtcInstant(endsAt) ?? start
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: zone) ?? .current
+    return eventWhen(
+        start: start,
+        end: parseUtcInstant(endsAt) ?? start,
+        allDay: allDay,
+        calendar: calendar,
+        use24Hour: use24Hour,
+        locale: locale
+    )
+}
+
+/// An event's "when" on one line, in `calendar`'s zone: the invitation card's and the event
+/// detail's.
+///
+/// All-day shows the inclusive day(s), the stored end is exclusive, so a one-day event whose end
+/// is the next midnight must read as one date, not two. A timed event collapses the date when
+/// start and end share one. The names follow the app's language and the clock the user's 12/24-hour
+/// **setting**, never the host's (`docs/timestamps.md`), so mail and calendar cannot disagree.
+func eventWhen(
+    start: Date,
+    end: Date,
+    allDay: Bool,
+    calendar: Calendar,
+    use24Hour: Bool,
+    locale: Locale
+) -> String {
+    var calendar = calendar
     calendar.locale = locale
     let day = dayFormatter(calendar: calendar, locale: locale)
 

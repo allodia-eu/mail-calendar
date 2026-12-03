@@ -17,6 +17,8 @@ struct EventDetailView: View {
     /// itself the confirmation, cancelling it writes nothing, so asking to confirm first would
     /// put two dialogs in a row for one delete.
     let asksAboutTheSeries: Bool
+    /// The 12/24-hour setting, which the time line follows rather than the host's.
+    let use24Hour: Bool
     /// Answers the meeting from here, with the reply subject; used only where `myAnswer` is set.
     var onAnswer: (InvitationResponse, String) -> Void = { _, _ in }
     /// Whether a calendar write is on its way, which holds the answer buttons back.
@@ -34,7 +36,10 @@ struct EventDetailView: View {
                     Text(detail.title.isEmpty ? L10n.event_no_title() : detail.title)
                         .font(.title2).bold()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(detailTime(detail))
+                        Text(detailTime(
+                            start: detail.start, end: detail.end, allDay: detail.allDay,
+                            use24Hour: use24Hour
+                        ))
                         if !detail.timezone.isEmpty {
                             Text(detail.timezone).font(.caption).foregroundStyle(.secondary)
                         }
@@ -157,24 +162,22 @@ func detailSheetHeight(_ detail: EventDetail) -> CGFloat {
     return detail.conferences.isEmpty ? base : base + 160
 }
 
-/// The event's time as one line, in its own wall clock. All-day shows the inclusive day(s); a timed
-/// event shows the date and a start–end time range, collapsing the date when start and end share one.
-func detailTime(_ detail: EventDetail) -> String {
-    let dateStyle = Date.FormatStyle(date: .complete, time: .omitted)
-    let timeStyle = Date.FormatStyle(date: .omitted, time: .shortened)
-    let start = EventEditorState.parseWall(detail.start)
-    if detail.allDay {
-        // The stored end is exclusive; show the inclusive last day.
-        let lastDay = EventEditorState.previousDay(EventEditorState.parseWall(detail.end))
-        let cal = Calendar.current
-        if cal.isDate(lastDay, inSameDayAs: start) {
-            return start.formatted(dateStyle)
-        }
-        return "\(start.formatted(dateStyle)) – \(lastDay.formatted(dateStyle))"
-    }
-    let end = EventEditorState.parseWall(detail.end)
-    if Calendar.current.isDate(start, inSameDayAs: end) {
-        return "\(start.formatted(dateStyle)), \(start.formatted(timeStyle)) – \(end.formatted(timeStyle))"
-    }
-    return "\(start.formatted(dateStyle)) \(start.formatted(timeStyle)) – \(end.formatted(dateStyle)) \(end.formatted(timeStyle))"
+/// The event's time as one line, in its own wall clock, as the invitation card writes a meeting's:
+/// `start` and `end` are the detail's wall times, the all-day end exclusive.
+func detailTime(
+    start: String,
+    end: String,
+    allDay: Bool,
+    use24Hour: Bool,
+    locale: Locale = L10n.appLocale
+) -> String {
+    // `parseWall` puts the wall numbers on the device calendar, so they read back on it.
+    eventWhen(
+        start: EventEditorState.parseWall(start),
+        end: EventEditorState.parseWall(end),
+        allDay: allDay,
+        calendar: Calendar.current,
+        use24Hour: use24Hour,
+        locale: locale
+    )
 }
