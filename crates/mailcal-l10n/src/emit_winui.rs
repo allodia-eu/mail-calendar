@@ -6,6 +6,8 @@
 //! overrides, which, unlike `ApplicationLanguages.PrimaryLanguageOverride`, needs no package
 //! identity and so works in the unpackaged build too.
 
+use std::fmt::Write as _;
+
 use crate::{
     brand::Brand,
     model::{Catalog, Message, ONE_SUFFIX, ParamType, param_type, pascal_case},
@@ -173,10 +175,11 @@ fn render_locales(_catalog: &Catalog) -> String {
 /// the alternative (a hand-kept locale array beside the catalog's) is exactly the drift this
 /// crate exists to prevent.
 fn render_locales_file(catalog: &Catalog, namespace: &str) -> String {
-    let arms = crate::model::FORMATTING_TAGS
-        .iter()
-        .map(|(locale, tag)| format!("        \"{locale}\" => \"{tag}\",\n"))
-        .collect::<String>();
+    let mut arms = String::new();
+    for (locale, tag) in crate::model::FORMATTING_TAGS {
+        writeln!(arms, "        \"{locale}\" => \"{tag}\",")
+            .expect("writing to String cannot fail");
+    }
     let list = catalog
         .locales
         .iter()
