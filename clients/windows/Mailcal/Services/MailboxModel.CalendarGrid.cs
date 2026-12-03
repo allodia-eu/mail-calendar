@@ -142,8 +142,10 @@ public sealed partial class MailboxModel
     }
 
     /// <summary>The wall clock in the display zone (<see cref="ActiveZone"/>), by this machine's
-    /// clock: what the calendar means by today and now.</summary>
-    internal DateTime WallClock() => TimeZones.WallClock(ActiveZone, DateTimeOffset.Now);
+    /// clock, or by the showcase's pinned one (<see cref="ShowcaseMode.Now"/>): what the calendar
+    /// means by today and now.</summary>
+    internal DateTime WallClock() =>
+        TimeZones.WallClock(ActiveZone, ShowcaseMode.Now ?? DateTimeOffset.Now);
 
     /// <summary>Today in the display zone.</summary>
     internal DateOnly Today() => DateOnly.FromDateTime(WallClock());
