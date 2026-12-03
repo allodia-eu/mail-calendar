@@ -1,5 +1,5 @@
-// Creating and editing a contact: the destinations a create may offer, the card an editor is
-// seeded from, and the two writes themselves.
+// Creating, editing and deleting a contact: the destinations a create may offer, the card an editor
+// is seeded from, and the writes themselves.
 //
 // Split from MailboxModel.Contacts.cs, which reads, and because this is the one place the rule
 // docs/contacts.md §3 binds turns into control flow: **an edit names a card, never a person.** The
@@ -111,6 +111,19 @@ public sealed partial class MailboxModel
         Log.Info(
             intent is Intent.CreateContact ? "contact create requested" : "contact edit requested");
         _app?.Dispatch(intent);
+    }
+
+    /// <summary>
+    /// Deletes one source card, which the user chose and confirmed naming its account.
+    /// </summary>
+    /// <remarks>
+    /// Named by a card for the reason an edit is: a person filed in two accounts keeps the card
+    /// that was not named. When the last card goes, the refresh that follows closes the detail.
+    /// </remarks>
+    internal void DeleteContact(string person, string account, string card)
+    {
+        Log.Info("contact delete requested");
+        _app?.Dispatch(new Intent.DeleteContact(person, account, card));
     }
 
     /// <summary>Pulls the contact-write status (on a <c>Surface.ContactsStatus</c> signal).</summary>

@@ -238,15 +238,22 @@
                 </StackPanel>
 
                 <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                <!-- The edit affordance is conditional on there being a card to write, and the note
-                     is what stands in its place: a person nothing here can change says so in as
+                <!-- Edit and delete are conditional on there being a card to write, and the note is
+                     what stands in their place: a person nothing here can change says so in as
                      many words rather than leaving it to be inferred from an absence, or, worse,
-                     from a disabled button they press twice (§3). -->
-                <Button x:Name="EditContactButton" Click="OnEditContact"
-                        Content="{x:Bind l10n:L10n.ContactsEdit(), Mode=OneTime}"
-                        Visibility="{x:Bind Model.OpenedContact.EditVisibility, Mode=OneWay, FallbackValue=Collapsed}"
-                        AutomationProperties.AutomationId="ContactEdit"
-                        AutomationProperties.Name="{x:Bind l10n:L10n.ContactsEdit(), Mode=OneTime}" />
+                     from a disabled button they press twice (§3). A card that can be edited can be
+                     deleted: both need the right to write its address book. -->
+                <StackPanel Orientation="Horizontal" Spacing="8"
+                            Visibility="{x:Bind Model.OpenedContact.EditVisibility, Mode=OneWay, FallbackValue=Collapsed}">
+                    <Button x:Name="EditContactButton" Click="OnEditContact"
+                            Content="{x:Bind l10n:L10n.ContactsEdit(), Mode=OneTime}"
+                            AutomationProperties.AutomationId="ContactEdit"
+                            AutomationProperties.Name="{x:Bind l10n:L10n.ContactsEdit(), Mode=OneTime}" />
+                    <Button Click="OnDeleteContact"
+                            Content="{x:Bind l10n:L10n.ContactsDelete(), Mode=OneTime}"
+                            AutomationProperties.AutomationId="ContactDelete"
+                            AutomationProperties.Name="{x:Bind l10n:L10n.ContactsDelete(), Mode=OneTime}" />
+                </StackPanel>
                 <TextBlock Text="{x:Bind l10n:L10n.ContactsNotEditable(), Mode=OneTime}" TextWrapping="Wrap"
                            Visibility="{x:Bind Model.OpenedContact.NotEditableVisibility, Mode=OneWay, FallbackValue=Collapsed}"
                            AutomationProperties.AutomationId="ContactsNotEditable"

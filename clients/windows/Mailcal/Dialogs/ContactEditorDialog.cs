@@ -253,12 +253,13 @@ public sealed class ContactEditorDialog : ContentDialog
 }
 
 /// <summary>
-/// Asks which account's card to edit, when the person is filed in more than one.
+/// Asks which account's card to edit or delete, when the person is filed in more than one.
 /// </summary>
 /// <remarks>
 /// Its own step rather than a picker inside the editor, because the answer decides what the form
 /// is <em>seeded with</em>: a merged person's values belong to different cards, and letting the
-/// user change accounts mid-edit would have to throw away what they had typed.
+/// user change accounts mid-edit would have to throw away what they had typed. A delete asks the
+/// same question, because it removes one account's card and leaves the others.
 /// </remarks>
 public sealed class ContactCardChoiceDialog : ContentDialog
 {
@@ -271,11 +272,20 @@ public sealed class ContactCardChoiceDialog : ContentDialog
             ? _cards[_list.SelectedIndex]
             : null;
 
-    internal ContactCardChoiceDialog(IReadOnlyList<ContactCardChoice> cards)
+    /// <summary>Which account's card to edit.</summary>
+    internal static ContactCardChoiceDialog ToEdit(IReadOnlyList<ContactCardChoice> cards) =>
+        new(cards, L10n.ContactsEdit(), L10n.ContactsPickCard(), L10n.ActionEdit());
+
+    /// <summary>Which account's card to delete; the confirmation naming it follows.</summary>
+    internal static ContactCardChoiceDialog ToDelete(IReadOnlyList<ContactCardChoice> cards) =>
+        new(cards, L10n.ContactsDelete(), L10n.ContactsPickCardDelete(), L10n.ActionDelete());
+
+    private ContactCardChoiceDialog(
+        IReadOnlyList<ContactCardChoice> cards, string title, string question, string action)
     {
         _cards = cards;
-        Title = L10n.ContactsEdit();
-        PrimaryButtonText = L10n.ActionEdit();
+        Title = title;
+        PrimaryButtonText = action;
         CloseButtonText = L10n.ActionCancel();
         DefaultButton = ContentDialogButton.Primary;
         _list.ItemsSource = cards.Select(card => card.Label).ToList();
@@ -286,9 +296,33 @@ public sealed class ContactCardChoiceDialog : ContentDialog
             Spacing = 10,
             Children =
             {
-                new TextBlock { Text = L10n.ContactsPickCard(), TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap },
                 _list,
             },
         };
+    }
+}
+
+/// <summary>
+/// Asks before a card is deleted, naming the account it is deleted from.
+/// </summary>
+/// <remarks>
+/// The account is named because a person can be filed in several: the user is deleting one
+/// account's card, and the others stay. Cancel is the default, since the delete reaches the server
+/// and every device that uses the account.
+/// </remarks>
+public sealed class ContactDeleteDialog : ContentDialog
+{
+    internal ContactDeleteDialog(string account)
+    {
+        Title = L10n.ContactsDeleteConfirmTitle(account);
+        Content = new TextBlock
+        {
+            Text = L10n.ContactsDeleteConfirmMessage(account),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        PrimaryButtonText = L10n.ActionDelete();
+        CloseButtonText = L10n.ActionCancel();
+        DefaultButton = ContentDialogButton.Close;
     }
 }
