@@ -47,6 +47,9 @@ extension MailboxModel {
         }
         self.app = app
         self.timezone = app.timezoneSettings()
+        // The preferences before the first frame, as a real boot reads them: the calendar opens in
+        // the shape the core chose for this device, three days on a phone, not the placeholder's.
+        reloadPreferences(app, repaint: false)
         // What the core staged while it was being built signalled before this model held it, so
         // it is read now rather than waiting for a signal that may never come.
         reloadNotices()
