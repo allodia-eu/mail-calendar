@@ -177,22 +177,20 @@ enum LanguageOverride: Hashable {
     static let codes = L10n.locales
     private static let key = "AppleLanguages"
 
-    /// The current override, read from the `AppleLanguages` default (`system` if unset or
-    /// not one of our shipped locales).
+    /// The current override: the language set for this app alone (`system` if none, or not one
+    /// of our shipped locales). Read as the formatting locale reads it, never through `AppPrefs`'
+    /// dev suite, where the OS would not see it.
     static func current() -> LanguageOverride {
-        guard let first = (AppPrefs.defaults.array(forKey: key) as? [String])?.first,
-            codes.contains(first)
-        else { return .system }
-        return .code(first)
+        L10n.chosenLanguage().map(LanguageOverride.code) ?? .system
     }
 
     /// Applies the override: writes (or clears) `AppleLanguages`. Takes effect on relaunch.
     func apply() {
         switch self {
         case .system:
-            AppPrefs.defaults.removeObject(forKey: Self.key)
+            UserDefaults.standard.removeObject(forKey: Self.key)
         case let .code(code):
-            AppPrefs.defaults.set([code], forKey: Self.key)
+            UserDefaults.standard.set([code], forKey: Self.key)
         }
     }
 }

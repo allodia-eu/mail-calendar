@@ -271,13 +271,16 @@ fn swift_gives_each_locale_table_a_let_of_its_own() {
 fn swift_derives_the_formatting_locale_from_the_resolved_language() {
     // Apple's dates must follow the app's Language setting, and `Locale.current` cannot carry
     // it: the bundle ships no `.lproj`, so the OS resolves the app to English and a Dutch build
-    // listed `Mon` under `zo`. `appLocale` is that single source; if this accessor stops being
-    // emitted, or stops being fed by `current()`, every Apple date silently reverts to English
-    // while the strings around it stay Dutch (docs/timestamps.md).
+    // listed `Mon` under `zo`. `appLocale` is that single source, fed by the language the app
+    // chose or the host's preferred languages `current()` reads; if it stops being emitted, or
+    // falls back to `Locale.current`, every Apple date silently reverts to English while the
+    // strings around it stay Dutch (docs/timestamps.md).
     let src = &emit_swift::render(&Catalog::from_raw(&raw()), &fixture_brand())[0];
     assert!(
-        src.1
-            .contains("public static let appLocale = Locale(identifier: formattingTag(current()))"),
+        src.1.contains(
+            "public static let appLocale = formattingLocale(\n        chosen: chosenLanguage(),\n        \
+             preferred: Locale.preferredLanguages,"
+        ),
         "L10n.swift must derive appLocale from the resolved language: {}",
         src.1
     );

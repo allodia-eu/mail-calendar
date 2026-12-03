@@ -43,9 +43,7 @@ struct DiagnosticsSettingsView: View {
     private var statusRows: some View {
         LabeledContent(
             L10n.diagnostics_log_size_label(),
-            value: ByteCountFormatter.string(
-                fromByteCount: Int64(snapshot.totalBytes), countStyle: .file
-            )
+            value: fileSizeText(Int64(clamping: snapshot.totalBytes))
         )
         LabeledContent(L10n.diagnostics_log_backups_label(), value: "\(snapshot.backupCount)")
         Text(L10n.diagnostics_log_cap_note())

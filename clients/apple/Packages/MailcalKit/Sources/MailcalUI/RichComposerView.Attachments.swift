@@ -62,9 +62,7 @@ extension RichComposeView {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.compose_files_summary(
                     count: files.tiles.count,
-                    size: ByteCountFormatter.string(
-                        fromByteCount: Int64(clamping: files.totalSize), countStyle: .file
-                    )
+                    size: fileSizeText(Int64(clamping: files.totalSize))
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -89,7 +87,7 @@ extension RichComposeView {
                 .truncationMode(.middle)
                 .font(.caption)
             if let size = tile.size {
-                Text(ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .file))
+                Text(fileSizeText(Int64(clamping: size)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -187,7 +185,7 @@ extension PhotoPick {
         let named = failed.filter { !$0.isEmpty }
         guard named.count == failed.count else { return L10n.compose_image_failed() }
         return L10n.compose_share_attachments_failed(
-            files: ListFormatter.localizedString(byJoining: named))
+            files: joinedList(named))
     }
 }
 #endif

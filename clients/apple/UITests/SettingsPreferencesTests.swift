@@ -17,20 +17,39 @@ final class SettingsPreferencesTests: XCTestCase {
         try XCTSkipIf(ShowcaseApp.pad, "the iPad's Settings has a sidebar, not the phone's hub")
         let app = try ShowcaseApp.launch(["MAILCAL_SHOWCASE_SCREEN": "settings"]).input
         openCategory("Calendar", in: app)
-        let zoom = app.pickerWheels.element(boundBy: 1)
+        let zoom = app.buttons["settings-horizon"]
         XCTAssertTrue(zoom.waitForExistence(timeout: ShowcaseApp.timeout))
-        let target = zoom.value as? String == "8 hours" ? "16 hours" : "8 hours"
+        let target = shows(zoom, "8 hours") ? "16 hours" : "8 hours"
 
-        // A wheel that does not redraw springs back to the old stop under the drag, and `adjust`
-        // then fails here, as "Unable to determine the possible values for the picker wheel".
-        zoom.adjust(toPickerWheelValue: target)
-        expect(zoom, toRead: target, "the default zoom did not follow the change")
+        // A pop-up that does not redraw keeps showing the old stop after the menu closes.
+        tap(zoom)
+        tap(app.buttons[target])
+        expect(zoom, toShow: target, "the default zoom did not follow the change")
 
         reopen("Calendar", in: app)
         expect(
-            app.pickerWheels.element(boundBy: 1), toRead: target,
+            app.buttons["settings-horizon"], toShow: target,
             "the default zoom lost the change when the category was opened again"
         )
+    }
+
+    /// Settings draws a choice of one as a pop-up button, never as a wheel (the HIG's pop-up
+    /// button; an inline picker outside a list is a wheel on iOS).
+    func testTheDisplayChoicesArePopUpButtons() throws {
+        try XCTSkipIf(ShowcaseApp.pad, "the iPad's Settings has a sidebar, not the phone's hub")
+        let app = try ShowcaseApp.launch(["MAILCAL_SHOWCASE_SCREEN": "settings"]).input
+        openCategory("General", in: app)
+        for id in ["settings-appearance", "settings-time-format"] {
+            let button = app.buttons[id]
+            for _ in 0..<3 where !(button.exists && button.isHittable) { app.swipeUp() }
+            XCTAssertTrue(button.waitForExistence(timeout: ShowcaseApp.timeout), "\(id) is not a pop-up button")
+        }
+        XCTAssertEqual(app.pickerWheels.count, 0, "General draws a wheel")
+        reopen("General", in: app, to: "Calendar")
+        for id in ["settings-week-start", "settings-horizon"] {
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: ShowcaseApp.timeout), "\(id) is not a pop-up button")
+        }
+        XCTAssertEqual(app.pickerWheels.count, 0, "Calendar draws a wheel")
     }
 
     func testTheDarkBackgroundToggleShowsAChangeAtOnceAndOnReturn() throws {
@@ -66,10 +85,15 @@ final class SettingsPreferencesTests: XCTestCase {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: ShowcaseApp.timeout))
     }
 
-    /// Goes back to the hub and opens the category again.
-    private func reopen(_ name: String, in app: XCUIApplication) {
+    /// Goes back to the hub and opens the category again, or `next` in its place.
+    private func reopen(_ name: String, in app: XCUIApplication, to next: String? = nil) {
         tap(app.navigationBars[name].buttons["Settings"])
-        openCategory(name, in: app)
+        openCategory(next ?? name, in: app)
+    }
+
+    /// Whether a pop-up button shows `choice`, in its value or, where it carries none, its label.
+    private func shows(_ element: XCUIElement, _ choice: String) -> Bool {
+        element.value as? String == choice || element.label.contains(choice)
     }
 
     /// The labelled switch row, scrolled into view: it sits below the fold on a phone.
@@ -92,6 +116,16 @@ final class SettingsPreferencesTests: XCTestCase {
             "never became reachable: \(element)"
         )
         element.tap()
+    }
+
+    /// Waits for the pop-up button `element` to show `choice`, as `expect(_:toRead:_:)` waits.
+    private func expect(_ element: XCUIElement, toShow choice: String, _ message: String) {
+        let shows = NSPredicate(format: "value == %@ OR label CONTAINS %@", choice, choice)
+        let settled = XCTNSPredicateExpectation(predicate: shows, object: element)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [settled], timeout: 5), .completed,
+            "\(message): shows \(element.label) \(element.value ?? ""), expected \(choice)"
+        )
     }
 
     /// Waits for `element` to read `value`. A control that does not redraw reads the old value

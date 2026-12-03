@@ -60,7 +60,7 @@ not touch:
 | Platform | Language choice applies via | Formatting locale must come from |
 |---|---|---|
 | Android | `AppCompatDelegate.setApplicationLocales` | the same `configuration.locales[0]` every screen already reads |
-| macOS / iOS / iPadOS | the `AppleLanguages` default → `L10n.current()` over `Locale.preferredLanguages` | **not** `Locale.current`: the bundle ships no `nl.lproj` (l10n is generated Swift), so the OS never resolves the app to Dutch and `Locale.current` stays English |
+| macOS / iOS / iPadOS | the `AppleLanguages` default → `L10n.current()` over `Locale.preferredLanguages` | `L10n.appLocale`, **not** `Locale.current`: the bundle ships no `nl.lproj` (l10n is generated Swift), so the OS never resolves the app to Dutch and `Locale.current` stays English. A language set in the app (its own `AppleLanguages`) gives its formatting tag; `system` gives the host's first preferred language the catalog ships, with the host's region |
 | Windows | an MRT-Core `ResourceContext` qualifier (`L10n.SetLanguage`) | **not** `CultureInfo.CurrentCulture`: that follows the OS *regional format*, a setting the picker does not write. `AppCulture.Apply` pins it |
 | Linux | generated `l10n::active_locale()` lookup | the same resolved locale selects the bundled weekday and month names |
 

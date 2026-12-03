@@ -8,11 +8,6 @@
 
 import MailcalBindings
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#else
-    import AppKit
-#endif
 
 /// One block, ready to draw.
 struct CalendarBlockPaint: Identifiable, Sendable {
@@ -42,9 +37,6 @@ struct CalendarBlockPaint: Identifiable, Sendable {
     let range: String
     /// What a screen reader says for it, the hold, the meeting and the repeat included.
     let spoken: String
-    /// The widest word of the title at each label size (`blockLabelFontSize`): a title wraps only
-    /// where every word fits its line, because a word broken across two reads as a broken grid.
-    let widestWord: (small: CGFloat, regular: CGFloat)
 
     var minutes: Int { end - start }
 
@@ -76,10 +68,6 @@ struct CalendarBlockPaint: Identifiable, Sendable {
         hasConference = segment.hasConference
         time = clockTime(start, use24Hour: use24Hour)
         range = "\(time)–\(clockTime(end, use24Hour: use24Hour))"
-        widestWord = (
-            small: widestWordWidth(title, size: blockLabelFontSize(minutes: 0)),
-            regular: widestWordWidth(title, size: blockLabelFontSize(minutes: 60))
-        )
         spoken = calendarEventLabel(
             title: title,
             time: timeRange(start, end, use24Hour: use24Hour),
@@ -106,18 +94,6 @@ struct CalendarBlockPaint: Identifiable, Sendable {
         guard let subject else { return false }
         return subject.account == account && subject.event == event && subject.day == day
     }
-}
-
-/// The width of the widest word in `title`, set semibold at `size`, as the grid draws a title.
-func widestWordWidth(_ title: String, size: CGFloat) -> CGFloat {
-    #if canImport(UIKit)
-        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
-    #else
-        let font = NSFont.systemFont(ofSize: size, weight: .semibold)
-    #endif
-    return title.split(whereSeparator: \.isWhitespace)
-        .map { String($0).size(withAttributes: [.font: font]).width }
-        .max() ?? 0
 }
 
 /// A week's blocks, in the core's order, which is the order they are drawn in. Immutable, so the

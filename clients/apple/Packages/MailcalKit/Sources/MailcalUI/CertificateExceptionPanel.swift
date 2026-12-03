@@ -74,6 +74,7 @@ struct CertificateExceptionPanel: View {
 /// helpers elsewhere in this package carry the same warning about.
 @MainActor private let certificateDateFormatter: DateFormatter = {
     let output = DateFormatter()
+    output.locale = L10n.appLocale
     output.dateStyle = .long
     output.timeStyle = .none
     return output

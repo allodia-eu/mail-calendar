@@ -3,18 +3,17 @@
 // Text is what a frame of the drawn grid costs: resolving a title, measuring it and laying it out,
 // for every block, sixty times a second, measured at two thirds of the main thread during a zoom.
 // None of that changes while the grid moves, and only the wrapping changes with a zoom. So each
-// label is resolved once per paint, its fixed widths are kept with it, and a title's wrapping is
-// laid out against its width rounded down to a step (`labelStep`), so a zoom finds the layout it
+// label is resolved once per paint, its fixed widths are kept with it, and a title's lines are
+// broken against its width rounded down to a step (`labelStep`), so a zoom finds the lines it
 // made a frame ago instead of shaping the text again (docs/calendar.md §7: "stop it changing").
 
 import SwiftUI
 
-/// The step a title's wrapping width is rounded down to.
+/// The step a title's line width is rounded down to.
 let labelStep: CGFloat = 4
 
 /// One block's label at one type size.
 final class CalendarBlockLabel {
-    let title: GraphicsContext.ResolvedText
     let time: GraphicsContext.ResolvedText
     let range: GraphicsContext.ResolvedText
     let glyphs: GraphicsContext.ResolvedText?
@@ -22,28 +21,41 @@ final class CalendarBlockLabel {
     let rangeWidth: CGFloat
     /// The height of one line of the title, which is where a whole line ends.
     let line: CGFloat
-    private var wrapped: [Int: CGSize] = [:]
+    private let title: String
+    private let size: CGFloat
+    private let color: Color
+    private var broken: [Int: [GraphicsContext.ResolvedText]] = [:]
 
     init(_ block: CalendarBlockPaint, size: CGFloat, in context: GraphicsContext) {
         let unbounded = CGSize(width: CGFloat.infinity, height: .infinity)
-        title = context.resolve(
-            Text(block.title).font(.system(size: size, weight: .semibold)).foregroundColor(block.text)
-        )
+        title = block.title
+        self.size = size
+        color = block.text
         time = context.resolve(Text(block.time).font(.system(size: size)).foregroundColor(block.text))
         range = context.resolve(Text(block.range).font(.system(size: size)).foregroundColor(block.text))
         glyphs = cornerGlyphs(block, size: size).map { context.resolve($0) }
         glyphWidth = glyphs?.measure(in: unbounded).width ?? 0
         rangeWidth = range.measure(in: unbounded).width
-        line = title.measure(in: unbounded).height
+        line = context.resolve(
+            Text("Ag").font(.system(size: size, weight: .semibold))
+        ).measure(in: unbounded).height
     }
 
-    /// The title's size wrapped to `width`, a multiple of `labelStep`.
-    func wrapped(to width: CGFloat) -> CGSize {
-        let key = Int(width / labelStep)
-        if let held = wrapped[key] { return held }
-        let size = title.measure(in: CGSize(width: width, height: .infinity))
-        wrapped[key] = size
-        return size
+    /// The title's lines at `width`, a multiple of `labelStep`, `maxLines` at most (`titleLines`).
+    func lines(
+        width: CGFloat, maxLines: Int, in context: GraphicsContext
+    ) -> [GraphicsContext.ResolvedText] {
+        let key = Int(width / labelStep) * 64 + maxLines
+        if let held = broken[key] { return held }
+        let size = size
+        let lines = titleLines(title, width: width, maxLines: maxLines) { titleWidth($0, size: size) }
+            .map { context.resolve(titleText($0)) }
+        broken[key] = lines
+        return lines
+    }
+
+    private func titleText(_ text: String) -> Text {
+        Text(text).font(.system(size: size, weight: .semibold)).foregroundColor(color)
     }
 }
 

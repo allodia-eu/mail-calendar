@@ -127,29 +127,15 @@ struct CalendarWeekContent: View, Equatable {
             available = width - label.glyphWidth - 3
             context.draw(glyphs, at: CGPoint(x: left + width, y: top + 1), anchor: .topTrailing)
         }
-        let widest = size < blockLabelFontSize(minutes: 60)
-            ? block.widestWord.small : block.widestWord.regular
-        // Laid out against a width on `labelStep`'s grid, never wider than the room there is.
-        let wrapWidth = (available / labelStep).rounded(.down) * labelStep
-        let titleHeight: CGFloat
+        // Broken against a width on `labelStep`'s grid, never wider than the room there is, over
+        // the whole lines the block has room for; a title cut short ends in an ellipsis.
+        let lineWidth = (available / labelStep).rounded(.down) * labelStep
+        let titleLines = label.lines(width: lineWidth, maxLines: lines, in: context)
+        let titleHeight = CGFloat(titleLines.count) * label.line
         var clipped = context
-        if widest <= wrapWidth {
-            // Wrapped by word, and cut after the last whole line there is room for: clipped at the
-            // font's own line height, not the pitch the room was counted in, so nothing of the line
-            // after the last whole one shows beneath it.
-            let wrapped = label.wrapped(to: wrapWidth)
-            titleHeight = min(wrapped.height, CGFloat(lines) * label.line)
-            clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: titleHeight)))
-            clipped.draw(
-                label.title,
-                in: CGRect(x: left, y: top, width: wrapWidth, height: wrapped.height)
-            )
-        } else {
-            // A word wider than the block would be broken across two lines, so the title runs on as
-            // one line and is cut at the block's edge instead.
-            titleHeight = label.line
-            clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: label.line)))
-            clipped.draw(label.title, at: CGPoint(x: left, y: top), anchor: .topLeading)
+        clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: titleHeight)))
+        for (index, text) in titleLines.enumerated() {
+            clipped.draw(text, at: CGPoint(x: left, y: top + CGFloat(index) * label.line), anchor: .topLeading)
         }
 
         guard blockShowsTime(minutes: minutes, hourHeight: hourHeight) else { return }
