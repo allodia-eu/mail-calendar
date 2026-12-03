@@ -24,6 +24,13 @@ final class RecipientSuggestionDragTests: XCTestCase {
         // The composer opens with the caret in To.
         app.input.typeText("e")
         guard let first = onScreenSuggestion(app) else { return XCTFail("To offered no suggestions") }
+        // One list. The field's suggestions reach every layer above it, past the hosted header, so
+        // a second layer over the composer draws them again, over the navigation bar, and VoiceOver
+        // reads each one twice.
+        XCTAssertEqual(
+            app.input.buttons.matching(NSPredicate(format: "label == %@", first.label)).count, 1,
+            "a suggestion is offered twice"
+        )
 
         // A slow drag up through the list, as a finger reading down it would make.
         let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -40,9 +47,8 @@ final class RecipientSuggestionDragTests: XCTestCase {
         try app.wait(anyPill, "a tap on a suggestion did not pick it")
     }
 
-    /// A suggestion on screen, found through XCUITest. The list is drawn two ways (rows, and the
-    /// same rows in a scroll view) and both are on screen to the agent; only a hit test tells which
-    /// one a finger reaches.
+    /// A suggestion on screen, found through XCUITest. The list scrolls, so some of its rows are
+    /// outside its visible part; only a hit test tells which one a finger reaches.
     private func onScreenSuggestion(_ app: App) -> XCUIElement? {
         let suggestions = app.input.buttons.matching(NSPredicate(format: "label CONTAINS %@", "@"))
         guard suggestions.firstMatch.waitForExistence(timeout: ShowcaseApp.timeout) else { return nil }

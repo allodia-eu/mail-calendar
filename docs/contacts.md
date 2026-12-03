@@ -297,9 +297,12 @@ things this binds:
   come free: a hosted web view is a real platform view, and a toolkit will happily composite it
   above the toolkit's own drawing however the list is z-ordered. On Apple neither `zIndex` nor an
   overlay on the enclosing scroll view was enough: the list came out sliced off at the editor's
-  top edge, over the fields and under the message, and the layer had to move to the composer's
-  outermost view. Assert it against a list long enough to reach the editor: one short enough to
-  stop above it passes while the bug is still there.
+  top edge, over the fields and under the message, and on a Mac the layer had to move to the
+  composer's outermost view. On iPhone and iPad the header is hosted inside the editor's scroll
+  view, above the page, and the layer is drawn there. A field's list reaches every layer above
+  it, past a hosting controller too, so exactly **one** layer may draw it: a second draws the list
+  twice. Assert it against a list long enough to reach the editor: one short enough to stop above
+  it passes while the bug is still there.
 - On a phone or tablet it stays **clear of the on-screen keyboard**, and spans the window's width.
   A popup is a window of its own, which the keyboard does not resize, so nothing keeps it off the
   keyboard but the client: the list takes the room between the field and the keyboard and scrolls

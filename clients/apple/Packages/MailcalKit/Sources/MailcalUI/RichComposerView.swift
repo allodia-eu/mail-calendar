@@ -322,9 +322,9 @@ struct RichComposeView: View {
                 }
             }
         }
-        // Outside the navigation stack, so an open recipient list clears the editor's web view.
-        // Inside it, on the scroll view, or on the field, WebKit draws over the list.
-        .recipientSuggestionLayer()
+        // No suggestion layer here: `TouchComposerChrome` draws the list in the header it hosts in
+        // the editor's scroll view. The field's preference reaches this view too, so a second layer
+        // here would draw a second list, over the navigation bar.
         .modifier(composerDrop)
         .composeDraftTracking(currentHeaders) { draftChanges &+= 1 }
         .modifier(draftSaving)

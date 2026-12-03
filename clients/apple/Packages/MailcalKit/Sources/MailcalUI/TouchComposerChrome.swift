@@ -43,9 +43,9 @@ struct TouchComposerChrome<Header: View>: UIViewRepresentable {
     }
 
     /// The header as the scroll view hosts it: at the top of the frame it is given, its height
-    /// reported to the page and to `host`, and the recipient suggestions drawn over it, because a
-    /// suggestion list reaches its layer through SwiftUI preferences, which do not leave a hosting
-    /// controller.
+    /// reported to the page and to `host`, and the recipient suggestions drawn over it. This is the
+    /// composer's only suggestion layer: inside the web view's scroll view, the list keeps to the
+    /// part of the page the navigation bar and the keyboard leave visible.
     private func hostedHeader(_ host: HeaderHost) -> AnyView {
         let editor = editor
         return AnyView(
