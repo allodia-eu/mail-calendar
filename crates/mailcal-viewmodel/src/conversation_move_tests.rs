@@ -7,7 +7,8 @@ use engine_core::{
 };
 
 use super::{
-    ConversationMessage, ConversationMove, NoMove, conversation_move_to_role, conversation_moves,
+    ConversationMessage, ConversationMove, MoveRole, NoMove, conversation_move_to_role,
+    conversation_moves, stays_put,
 };
 
 /// A mailbox with a role.
@@ -58,7 +59,7 @@ fn archive(
     messages: &[ConversationMessage],
     mailboxes: &[Mailbox],
 ) -> Result<(String, Vec<String>), NoMove> {
-    conversation_move_to_role(messages, mailboxes, &MailboxRole::Archive).map(
+    conversation_move_to_role(messages, mailboxes, MoveRole::Archive).map(
         |ConversationMove { target, messages }| {
             (
                 target.key().as_str().to_owned(),
@@ -200,7 +201,7 @@ fn delete_follows_the_same_rules_to_trash() {
         filed("r2", &["bin"]),
         filed("s1", &["sent"]),
     ];
-    let moved = conversation_move_to_role(&conversation, &account(), &MailboxRole::Trash).unwrap();
+    let moved = conversation_move_to_role(&conversation, &account(), MoveRole::Trash).unwrap();
     assert_eq!(moved.target.key().as_str(), "bin");
     assert_eq!(moved.messages, [ProviderKey::new("r1").unwrap()]);
 }
@@ -213,9 +214,23 @@ fn a_purge_leaves_only_sent_copies_and_drafts() {
         draft("d1", &["bin"]),
     ];
     assert_eq!(
-        conversation_moves(&conversation, &["sent".to_owned()], None),
+        conversation_moves(&conversation, &[MailboxId::try_from("sent").unwrap()], None),
         [ProviderKey::new("r1").unwrap()],
     );
+}
+
+#[test]
+fn a_draft_or_a_message_filed_in_sent_stays_put() {
+    let kept = [MailboxId::try_from("sent").unwrap()];
+    let folders = |keys: &[&str]| -> Vec<MailboxId> {
+        keys.iter()
+            .map(|key| MailboxId::try_from(*key).unwrap())
+            .collect()
+    };
+    assert!(stays_put(true, &folders(&["in"]), &kept));
+    assert!(stays_put(false, &folders(&["in", "sent"]), &kept));
+    assert!(!stays_put(false, &folders(&["in"]), &kept));
+    assert!(!stays_put(false, &folders(&["sent"]), &[]));
 }
 
 #[cfg(feature = "serde")]
@@ -234,6 +249,10 @@ fn the_move_s_types_read_back_from_json() {
     assert_eq!(
         serde_json::to_string(&NoMove::NothingQualifies).unwrap(),
         r#""nothing_qualifies""#
+    );
+    assert_eq!(
+        serde_json::from_str::<MoveRole>(r#""archive""#).unwrap(),
+        MoveRole::Archive
     );
     let moved = ConversationMove {
         target: MailboxId::try_from("arc").unwrap(),

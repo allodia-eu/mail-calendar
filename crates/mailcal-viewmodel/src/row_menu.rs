@@ -7,8 +7,11 @@
 //! messages is the newest, which was received and where each is filed, and five clients working
 //! that out would be five answers.
 
+use engine_core::ids::MailboxId;
+
 use crate::{
-    row_reach::{AccountPlaces, Member, MessageKind, RowAction, conversation_reach, stays_put},
+    conversation_move::moves,
+    row_reach::{AccountPlaces, Member, MessageKind, RowAction, conversation_reach},
     view::{FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage},
 };
 
@@ -131,8 +134,8 @@ impl<'s> Fact<'s> {
         }
     }
 
-    fn filed_in(&self, folder: &str) -> bool {
-        self.folders.iter().any(|key| key == folder)
+    fn filed_in(&self, folder: &MailboxId) -> bool {
+        self.folders.iter().any(|key| key == folder.key().as_str())
     }
 }
 
@@ -217,26 +220,23 @@ impl Found<'_> {
         }
     }
 
-    /// The messages a move to `destination` takes: a conversation's Sent copies and drafts
-    /// stay ([`stays_put`]), and a message already there has nowhere to go.
-    fn moving(&self, destination: Option<&str>) -> Vec<&Fact<'_>> {
+    /// The messages a move to `destination` takes, by the rule the write uses: a
+    /// conversation's Sent copies and drafts stay ([`stays_put`](crate::stays_put)), and a
+    /// message already there has nowhere to go.
+    fn moving(&self, destination: Option<&MailboxId>) -> Vec<&Fact<'_>> {
         let kept = self.places.map_or(&[][..], |p| p.kept.as_slice());
         self.members
             .iter()
             .filter(|m| {
-                !(self.conversation
-                    && stays_put(
-                        m.kind == MessageKind::Draft,
-                        m.folders.iter().map(String::as_str),
-                        kept,
-                    ))
+                let folders = m.folders.iter().map(String::as_str);
+                let draft = m.kind == MessageKind::Draft;
+                moves(self.conversation, draft, folders, kept, destination)
             })
-            .filter(|m| destination.is_none_or(|folder| !m.filed_in(folder)))
             .collect()
     }
 
     /// Whether a move to the account's folder `place` (Archive, Trash) takes anything.
-    fn moves_to(&self, place: impl Fn(&AccountPlaces) -> Option<&String>) -> bool {
+    fn moves_to(&self, place: impl Fn(&AccountPlaces) -> Option<&MailboxId>) -> bool {
         self.places
             .and_then(place)
             .is_some_and(|folder| !self.moving(Some(folder)).is_empty())
@@ -251,7 +251,7 @@ impl Found<'_> {
             return (RowAction::Delete, false);
         };
         let taken = !self.moving(None).is_empty();
-        match places.trash.as_deref() {
+        match places.trash.as_ref() {
             None => (RowAction::PermanentlyDelete, taken),
             Some(trash) if !self.moving(Some(trash)).is_empty() => (RowAction::Delete, true),
             Some(_) if taken => (RowAction::PermanentlyDelete, true),
@@ -329,7 +329,7 @@ fn one_row(row: &Found<'_>, desktop: bool) -> Vec<Vec<RowMenuItem>> {
 /// Report as junk, or as not junk once the message it is about is in Junk.
 fn report_item(row: &Found<'_>) -> RowMenuItem {
     let target = row.report_target();
-    let junk = row.places.and_then(|p| p.junk.as_deref());
+    let junk = row.places.and_then(|p| p.junk.as_ref());
     let in_junk = target.is_some_and(|m| junk.is_some_and(|folder| m.filed_in(folder)));
     if in_junk {
         let inbox = row.places.and_then(|p| p.inbox.as_ref());
@@ -395,3 +395,7 @@ fn many_rows(rows: &[Found<'_>]) -> Vec<Vec<RowMenuItem>> {
 #[cfg(test)]
 #[path = "row_menu_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "row_menu_move_tests.rs"]
+mod move_tests;

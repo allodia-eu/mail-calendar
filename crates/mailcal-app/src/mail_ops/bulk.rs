@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use engine_api::{AccountId, MailEdit, MailListRow, MailboxId, MailboxRole, Provider, ProviderKey};
 use mailcal_viewmodel::{
     ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
-    move_target, sent_keys,
+    move_target, sent_ids,
 };
 
 use crate::{
@@ -220,7 +220,7 @@ impl<P: Provider> App<P> {
             }
             Destination::Nowhere => None,
         };
-        let sent = sent_keys(&mailboxes);
+        let sent = sent_ids(&mailboxes);
         let mut keys = Vec::new();
         for row in rows {
             match row {

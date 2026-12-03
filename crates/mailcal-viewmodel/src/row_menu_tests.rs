@@ -67,14 +67,14 @@ fn marked(
 }
 
 /// Account `a`'s folders, every one of them present.
-fn places() -> AccountPlaces {
+pub(crate) fn places() -> AccountPlaces {
     AccountPlaces {
         account: "a".to_owned(),
-        inbox: Some("inbox".to_owned()),
-        archive: Some("archive".to_owned()),
-        trash: Some("trash".to_owned()),
-        junk: Some("junk".to_owned()),
-        kept: vec!["sent".to_owned()],
+        inbox: Some(MailboxId::try_from("inbox").unwrap()),
+        archive: Some(MailboxId::try_from("archive").unwrap()),
+        trash: Some(MailboxId::try_from("trash").unwrap()),
+        junk: Some(MailboxId::try_from("junk").unwrap()),
+        kept: vec![MailboxId::try_from("sent").unwrap()],
     }
 }
 

@@ -6,7 +6,7 @@
 //! with each locale the product ships in, which is why they sit apart from the move rules.
 
 use engine_core::{
-    ids::AccountId,
+    ids::{AccountId, MailboxId},
     mail::{Mailbox, MailboxRole},
 };
 
@@ -112,12 +112,12 @@ pub fn sent_mailboxes(mailboxes: &[Mailbox]) -> impl Iterator<Item = &Mailbox> {
     })
 }
 
-/// The keys of the account's Sent folders ([`sent_mailboxes`]): a conversation's move takes
-/// nothing out of any of them.
+/// The account's Sent folders ([`sent_mailboxes`]): a conversation's move takes nothing out of
+/// any of them.
 #[must_use]
-pub fn sent_keys(mailboxes: &[Mailbox]) -> Vec<String> {
+pub fn sent_ids(mailboxes: &[Mailbox]) -> Vec<MailboxId> {
     sent_mailboxes(mailboxes)
-        .map(|mailbox| mailbox.id.key().as_str().to_owned())
+        .map(|mailbox| mailbox.id.clone())
         .collect()
 }
 
@@ -125,16 +125,14 @@ pub fn sent_keys(mailboxes: &[Mailbox]) -> Vec<String> {
 /// row menu to ask whether a move would take anything.
 #[must_use]
 pub fn account_places(account: &AccountId, mailboxes: &[Mailbox]) -> AccountPlaces {
-    let key = |role: MailboxRole| {
-        move_target(mailboxes, &role).map(|mailbox| mailbox.id.key().as_str().to_owned())
-    };
+    let key = |role: MailboxRole| move_target(mailboxes, &role).map(|mailbox| mailbox.id.clone());
     AccountPlaces {
         account: account.as_str().to_owned(),
         inbox: key(MailboxRole::Inbox),
         archive: key(MailboxRole::Archive),
         trash: key(MailboxRole::Trash),
         junk: key(MailboxRole::Junk),
-        kept: sent_keys(mailboxes),
+        kept: sent_ids(mailboxes),
     }
 }
 

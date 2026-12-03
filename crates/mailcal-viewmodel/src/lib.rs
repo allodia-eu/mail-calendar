@@ -69,7 +69,8 @@ pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, Cont
 #[cfg(feature = "engine")]
 pub use contacts_pane::{AccountBooks, AddressBookGroup, AddressBookRef, AddressBookRow};
 pub use conversation_move::{
-    ConversationMessage, ConversationMove, NoMove, conversation_move_to_role, conversation_moves,
+    ConversationMessage, ConversationMove, MoveRole, NoMove, conversation_move_to_role,
+    conversation_moves, stays_put,
 };
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
@@ -88,7 +89,7 @@ pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStat
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
-pub use places::{account_places, move_target, sent_keys, sent_mailboxes};
+pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
 #[cfg(feature = "engine")]
@@ -96,7 +97,7 @@ pub use reading_stop::{conversation_opens, stop_after_removing};
 #[cfg(feature = "engine")]
 pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu};
 pub use row_reach::{
-    AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target, stays_put,
+    AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
 pub use sender::{address_label, sender_label};
 pub use settings::{

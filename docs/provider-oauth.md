@@ -899,7 +899,7 @@ sits in `App::make_meeting`, the one place every meeting service is called from.
   `messages.send` double-delivers), so the wrapper drops its suspect client and lets the outbox
   own the retry. **Archive is the one verb with no Gmail folder behind it**: Gmail has no
   Archive place, archiving is the *absence* of the Inbox label, so the core resolves Archive to
-  the account's `\All` mailbox (`resolve_move_target`) and the engine turns a move there into a
+  the account's `\All` mailbox (`move_target`) and the engine turns a move there into a
   label removal that adds nothing. Without both halves archive is a silent no-op: the row leaves
   the list optimistically and comes straight back.
 - **A Google account connected before `gmail.settings.basic` never asks for it.** Scopes are

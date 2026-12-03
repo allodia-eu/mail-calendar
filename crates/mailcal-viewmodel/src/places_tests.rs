@@ -5,7 +5,7 @@ use engine_core::{
     mail::{Mailbox, MailboxRole},
 };
 
-use super::{account_places, move_target, sent_keys};
+use super::{account_places, move_target, sent_ids};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
@@ -17,6 +17,11 @@ fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
 /// A mailbox without a role.
 fn plain(key: &str, name: &str) -> Mailbox {
     Mailbox::new(MailboxId::try_from(key).unwrap(), name)
+}
+
+/// The folder keyed `key`.
+fn id(key: &str) -> MailboxId {
+    MailboxId::try_from(key).unwrap()
 }
 
 /// The key of the folder a move to `role` lands in.
@@ -122,7 +127,7 @@ fn sent_is_every_folder_tagged_or_named_sent() {
         plain("verzonden", "INBOX.Verzonden items"),
         plain("p", "Sent to the printer"),
     ];
-    assert_eq!(sent_keys(&mailboxes), ["sent", "verzonden"]);
+    assert_eq!(sent_ids(&mailboxes), [id("sent"), id("verzonden")]);
 }
 
 #[test]
@@ -135,9 +140,9 @@ fn an_account_s_places_are_what_each_move_resolves() {
     ];
     let places = account_places(&AccountId::try_from("acct-1").unwrap(), &mailboxes);
     assert_eq!(places.account, "acct-1");
-    assert_eq!(places.inbox.as_deref(), Some("in"));
-    assert_eq!(places.archive.as_deref(), Some("arc"));
-    assert_eq!(places.trash.as_deref(), Some("bin"));
+    assert_eq!(places.inbox, Some(id("in")));
+    assert_eq!(places.archive, Some(id("arc")));
+    assert_eq!(places.trash, Some(id("bin")));
     assert_eq!(places.junk, None);
-    assert_eq!(places.kept, ["sent"]);
+    assert_eq!(places.kept, [id("sent")]);
 }
