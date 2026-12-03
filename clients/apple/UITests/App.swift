@@ -205,19 +205,23 @@ final class App {
     private static let beforeActing = 100
     /// How long an action waits for a screen that keeps moving before it acts anyway.
     private static let capBeforeActing = 3_000
+    /// How long `chord` waits for its effect before it takes the chord for dropped and resends it.
+    private static let resendAfter: TimeInterval = 3
 
     /// Sends a chord from the keyboard, and returns whether `arrived` came to hold.
     ///
     /// ⚠️ On an iPad simulator a chord into a focused field is now and then dropped before the app
-    /// sees it: nothing changes, and the same chord sent a second later arrives. So a chord whose
-    /// effect has not shown within a second is sent once more. A chord the app ignores is ignored
-    /// both times, and the test still fails.
+    /// sees it: nothing changes, and the same chord sent a moment later arrives. So a chord whose
+    /// effect has not shown within `resendAfter` is sent once more. That wait is long because an
+    /// undo is not idempotent: on a loaded simulator a chord that is only slow, resent after one
+    /// second, undid two steps. A chord the app ignores is ignored both times, and the test still
+    /// fails.
     func chord(
         _ key: String, _ modifiers: XCUIElement.KeyModifierFlags, timeout: TimeInterval = 5,
         arrived: () throws -> Bool
     ) throws -> Bool {
         input.typeKey(key, modifierFlags: modifiers)
-        if try holds(within: 1, arrived) { return true }
+        if try holds(within: Self.resendAfter, arrived) { return true }
         input.typeKey(key, modifierFlags: modifiers)
         return try holds(within: timeout, arrived)
     }

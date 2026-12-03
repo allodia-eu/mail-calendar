@@ -48,8 +48,9 @@ final class ComposerDraftReplyTests: XCTestCase {
             try app.chord("z", .command) { !text(drafted, in: web).exists },
             "one undo did not take the draft out")
         try app.waitGone(card, timeout: 10, "the card stayed while the draft was undone")
-        app.input.typeKey("z", modifierFlags: [.command, .shift])
-        XCTAssertTrue(text(drafted, in: web).waitForExistence(timeout: 5), "redo did not put it back")
+        XCTAssertTrue(
+            try app.chord("z", [.command, .shift]) { text(drafted, in: web).exists },
+            "redo did not put it back")
         try app.wait(card, timeout: 10, "the card did not come back with the draft")
     }
 
