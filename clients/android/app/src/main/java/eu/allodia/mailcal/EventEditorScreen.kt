@@ -419,8 +419,7 @@ private fun DateTimeRow(
 
 @Composable
 private fun currentLocale(): Locale {
-    val configuration = LocalConfiguration.current
-    return configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
+    return formattingLocale(LocalConfiguration.current)
 }
 
 internal fun pickDate(ctx: Context, initial: LocalDate, onPick: (LocalDate) -> Unit) {

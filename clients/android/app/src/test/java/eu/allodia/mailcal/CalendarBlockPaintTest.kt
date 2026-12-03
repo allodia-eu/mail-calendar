@@ -106,22 +106,23 @@ class CalendarBlockPaintTest {
     }
 
     @Test
-    fun a_long_title_wraps_by_word_and_stops_at_the_last_whole_line() {
+    fun a_long_title_wraps_by_word_and_ends_its_last_whole_line_in_an_ellipsis() {
         val block = block("Quarterly planning review with the whole team")
         val label = with(ONE) { layOutBlockLabel(block, measurer, step = 10, lines = 2, withTime = true) }
-        assertTrue(label.title.lineCount > 2)
+        assertEquals(2, label.title.lineCount)
+        assertTrue("the title was not shortened", label.title.isLineEllipsized(1))
         val ends = (0 until label.title.lineCount).map { label.title.getLineEnd(it) }
         assertFalse("a line broke a word at $ends", breaksAWord(block.title, ends))
         assertEquals(label.title.getLineBottom(1), label.titleHeight, 0.01f)
     }
 
     @Test
-    fun a_word_wider_than_the_block_runs_on_as_one_line() {
+    fun a_word_wider_than_the_block_carries_on_to_the_next_line() {
         val block = block("Supercalifragilisticexpialidocious")
         val label = with(ONE) { layOutBlockLabel(block, measurer, step = 6, lines = 3, withTime = false) }
-        assertEquals(1, label.title.lineCount)
-        assertTrue(label.title.size.width > 48)
-        assertEquals(label.title.getLineBottom(0), label.titleHeight, 0.01f)
+        assertTrue("${label.title.lineCount} lines", label.title.lineCount >= 2)
+        assertTrue(label.title.size.width <= 48)
+        assertEquals(label.title.getLineBottom(label.title.lineCount - 1), label.titleHeight, 0.01f)
     }
 
     @Test

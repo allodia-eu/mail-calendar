@@ -224,8 +224,7 @@ private fun SignInAgain(onSignInAgain: () -> Unit) {
 // The locale this reader is actually being shown, which is the configuration's rather than the JVM
 // default: the app's own language picker writes the configuration.
 @Composable
-internal fun allodiaReaderLocale(): Locale =
-    LocalConfiguration.current.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
+internal fun allodiaReaderLocale(): Locale = formattingLocale(LocalConfiguration.current)
 
 @Composable
 private fun Secondary(text: String, modifier: Modifier = Modifier) {

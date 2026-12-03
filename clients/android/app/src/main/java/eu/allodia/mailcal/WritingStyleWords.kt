@@ -237,16 +237,12 @@ internal val WritingStyleRevealPage.perLanguage: Boolean
         this == WritingStyleRevealPage.PHRASES
 
 /**
- * The locale the app's words are in: the catalog's language, and the region its copy is written
- * for (British English, European Portuguese and Spanish), so a date reads as the words around it do
+ * The locale the app's words are in: the catalog's language in its formatting tag (British
+ * English, European Portuguese; docs/timestamps.md), so a date reads as the words around it do
  * rather than as the device's own region would have it.
  */
-internal fun catalogLocale(ctx: Context): Locale = when (val language = appLanguage(ctx)) {
-    "en" -> Locale.UK
-    "pt" -> Locale.forLanguageTag("pt-PT")
-    "es" -> Locale.forLanguageTag("es-ES")
-    else -> Locale.forLanguageTag(language)
-}
+internal fun catalogLocale(ctx: Context): Locale =
+    Locale.forLanguageTag(L10n.formattingTag(appLanguage(ctx)))
 
 /** The language the app is read in, as the ISO 639-1 code `Learn` carries. */
 internal fun appLanguage(ctx: Context): String =

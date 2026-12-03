@@ -120,9 +120,7 @@ internal fun CalendarScreen(
 ) {
     val ctx = LocalContext.current
     val configuration = LocalConfiguration.current
-    val locale = remember(configuration) {
-        configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-    }
+    val locale = remember(configuration) { formattingLocale(configuration) }
     // The 12/24-hour clock is the user's SETTING, not the device's, so mail and calendar cannot
     // disagree with each other, and neither can two of our clients.
     val use24Hour = display.timeFormat == TimeFormat.TWENTY_FOUR_HOUR

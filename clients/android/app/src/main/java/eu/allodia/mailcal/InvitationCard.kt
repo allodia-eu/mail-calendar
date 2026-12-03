@@ -112,9 +112,7 @@ private fun InvitationCardView(
 ) {
     val ctx = LocalContext.current
     val configuration = LocalConfiguration.current
-    val locale = remember(configuration) {
-        configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-    }
+    val locale = remember(configuration) { formattingLocale(configuration) }
     val use24Hour = LocalUse24Hour.current
     val tint = invitationTint(card.kind)
     // Open whenever the calendar was actually read.
