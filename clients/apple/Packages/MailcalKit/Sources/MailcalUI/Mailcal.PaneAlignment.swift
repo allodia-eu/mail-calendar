@@ -46,11 +46,15 @@ struct WindowButtonsLeading: NSViewRepresentable {
             close.postsFrameChangedNotifications = true
             watched = NotificationCenter.default.addObserver(
                 forName: NSView.frameDidChangeNotification, object: close, queue: .main
-            ) { [weak self] _ in self?.measure(close) }
-            measure(close)
+            ) { [weak self] _ in
+                // `queue: .main` runs this on the main thread, which the compiler cannot see.
+                MainActor.assumeIsolated { self?.measure() }
+            }
+            measure()
         }
 
-        private func measure(_ close: NSButton) {
+        private func measure() {
+            guard let close = window?.standardWindowButton(.closeButton) else { return }
             let x = close.convert(close.bounds, to: nil).minX
             // Out of the view update this may arrive in: SwiftUI state is not written mid-update.
             DispatchQueue.main.async { [report] in report(x) }
