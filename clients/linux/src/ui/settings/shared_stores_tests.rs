@@ -1,4 +1,4 @@
-//! What the Shared mailboxes and calendars section says for what the core decided, without a
+//! What the shared stores section says for what the core decided, without a
 //! display.
 
 use mailcal_bindings::{AccountSharedStore, ControlState, SharedStoreHolds, SharedStoresNote};
