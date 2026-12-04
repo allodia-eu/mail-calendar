@@ -437,14 +437,16 @@ the Mac bundles carry the same files because they hold the same code.
 | Bundle | Source | Declares |
 |---|---|---|
 | The app | `App/PrivacyInfo.xcprivacy` (a resource of the app target) | UserDefaults, FileTimestamp, DiskSpace, and the collected data types |
-| Share Extension | `ShareExtension/PrivacyInfo.xcprivacy` | FileTimestamp |
+| Share Extension | `ShareExtension/PrivacyInfo.xcprivacy` | UserDefaults, FileTimestamp |
 | MCP relay (macOS) | `McpHelper/PrivacyInfo.xcprivacy`, copied in by the relay phase in `project.yml` | FileTimestamp |
 
 Each reason, and the code it answers for:
 
 - **UserDefaults, `CA92.1`**: the client's own preferences (`AppPrefs`, `@SceneStorage`, the split
-  view's autosave, the Allodia sync state), in the app's own domain. Nothing shares defaults through
-  the App Group.
+  view's autosave, the Allodia sync state), in the app's own domain. The catalog's language lookup
+  (`L10n.chosenLanguage()`, generated into `L10n.swift`) reads the bundle's own argument and
+  persistent domains, and is the Share Extension's only use, since it compiles that file in.
+  Nothing shares defaults through the App Group.
 - **FileTimestamp, `C617.1`**: `stat` and `fstat` on files in the app's container and App Group
   container: SQLite and the Rust standard library on the store, the log's size before it rotates,
   and the drop box's sweep by modification date (`ShareBox.swift`), which is the Share Extension's
