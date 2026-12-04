@@ -15,6 +15,7 @@ fn showcase() -> Arc<MailcalApp> {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     )
 }
 

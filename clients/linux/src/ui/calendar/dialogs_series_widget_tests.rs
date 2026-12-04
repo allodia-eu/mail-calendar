@@ -151,6 +151,7 @@ pub(crate) fn the_editor_never_pre_empts_the_scope_question() {
         &CalendarDialog::Editor(EventEditor::edit(recurring_detail(""), Vec::new())),
         sender.clone(),
         None,
+        true,
     );
     let labels = body_labels(l10n::event_edit_title());
     assert!(
@@ -167,6 +168,7 @@ pub(crate) fn the_editor_never_pre_empts_the_scope_question() {
         )),
         sender,
         None,
+        true,
     );
     let labels = body_labels(l10n::event_edit_title());
     assert!(

@@ -6,6 +6,8 @@
 //! overrides, which, unlike `ApplicationLanguages.PrimaryLanguageOverride`, needs no package
 //! identity and so works in the unpackaged build too.
 
+use std::fmt::Write as _;
+
 use crate::{
     brand::Brand,
     model::{Catalog, Message, ONE_SUFFIX, ParamType, param_type, pascal_case},
@@ -173,6 +175,11 @@ fn render_locales(_catalog: &Catalog) -> String {
 /// the alternative (a hand-kept locale array beside the catalog's) is exactly the drift this
 /// crate exists to prevent.
 fn render_locales_file(catalog: &Catalog, namespace: &str) -> String {
+    let mut arms = String::new();
+    for (locale, tag) in crate::model::FORMATTING_TAGS {
+        writeln!(arms, "        \"{locale}\" => \"{tag}\",")
+            .expect("writing to String cannot fail");
+    }
     let list = catalog
         .locales
         .iter()
@@ -195,6 +202,16 @@ fn render_locales_file(catalog: &Catalog, namespace: &str) -> String {
          \x20   /// truth, so adding one to the catalog adds it to the picker.\n\
          \x20   /// </summary>\n\
          \x20   public static readonly string[] Locales = [{list}];\n\
+         \n\
+         \x20   /// <summary>\n\
+         \x20   /// The tag a catalog locale formats dates in: CLDR's bare \"en\" and \"pt\" are the\n\
+         \x20   /// American and Brazilian forms, the catalog's the British and European.\n\
+         \x20   /// </summary>\n\
+         \x20   public static string FormattingTag(string locale) => locale switch\n\
+         \x20   {{\n\
+         {arms}\
+         \x20       _ => locale,\n\
+         \x20   }};\n\
          }}\n"
     )
 }

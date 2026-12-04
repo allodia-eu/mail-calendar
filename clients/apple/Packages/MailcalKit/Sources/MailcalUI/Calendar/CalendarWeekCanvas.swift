@@ -104,9 +104,10 @@ struct CalendarWeekContent: View, Equatable {
         drawLabel(block, in: inside, rect: rect)
     }
 
-    /// The title, wrapped over every whole line the block has room for, then the time beneath it,
-    /// with the meeting and repeat glyphs in the top-right corner. A block too short for one line of
-    /// text draws none: a title cut through the middle reads as a broken grid (§4).
+    /// The title, wrapped over every whole line the block has room for, then the time beneath it
+    /// where it fits whole, with the meeting and repeat glyphs in the top-right corner. A block too
+    /// short for one line of text draws none: a title cut through the middle reads as a broken grid
+    /// (§4).
     private func drawLabel(_ block: CalendarBlockPaint, in context: GraphicsContext, rect: CGRect) {
         let minutes = block.minutes
         let lines = blockTitleLines(minutes: minutes, hourHeight: hourHeight)
@@ -118,6 +119,12 @@ struct CalendarWeekContent: View, Equatable {
         let width = max(rect.maxX - 4 - left, 0)
 
         let label = paint.labels.label(for: block, size: size, in: context)
+        // Measured before the title: a time with no room is left out, and its line goes to the title.
+        let showsTime = blockShowsTime(minutes: minutes, hourHeight: hourHeight)
+        let timeLine = showsTime
+            ? blockTimeLine(rangeWidth: label.rangeWidth, startWidth: label.timeWidth, width: width)
+            : .hidden
+        let titleLineCount = showsTime && timeLine == .hidden ? lines + 1 : lines
 
         // In the top-right corner, where Apple's Calendar keeps its own, so the title wraps beside
         // them rather than chasing them; and only where the title keeps room of its own, since a
@@ -127,41 +134,27 @@ struct CalendarWeekContent: View, Equatable {
             available = width - label.glyphWidth - 3
             context.draw(glyphs, at: CGPoint(x: left + width, y: top + 1), anchor: .topTrailing)
         }
-        let widest = size < blockLabelFontSize(minutes: 60)
-            ? block.widestWord.small : block.widestWord.regular
-        // Laid out against a width on `labelStep`'s grid, never wider than the room there is.
-        let wrapWidth = (available / labelStep).rounded(.down) * labelStep
-        let titleHeight: CGFloat
+        // Broken against a width on `labelStep`'s grid, never wider than the room there is, over
+        // the whole lines the block has room for; a title cut short ends in an ellipsis.
+        let lineWidth = (available / labelStep).rounded(.down) * labelStep
+        let titleLines = label.lines(width: lineWidth, maxLines: titleLineCount, in: context)
+        let titleHeight = CGFloat(titleLines.count) * label.line
         var clipped = context
-        if widest <= wrapWidth {
-            // Wrapped by word, and cut after the last whole line there is room for: clipped at the
-            // font's own line height, not the pitch the room was counted in, so nothing of the line
-            // after the last whole one shows beneath it.
-            let wrapped = label.wrapped(to: wrapWidth)
-            titleHeight = min(wrapped.height, CGFloat(lines) * label.line)
-            clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: titleHeight)))
-            clipped.draw(
-                label.title,
-                in: CGRect(x: left, y: top, width: wrapWidth, height: wrapped.height)
-            )
-        } else {
-            // A word wider than the block would be broken across two lines, so the title runs on as
-            // one line and is cut at the block's edge instead.
-            titleHeight = label.line
-            clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: label.line)))
-            clipped.draw(label.title, at: CGPoint(x: left, y: top), anchor: .topLeading)
+        clipped.clip(to: Path(CGRect(x: left, y: top, width: available, height: titleHeight)))
+        for (index, text) in titleLines.enumerated() {
+            clipped.draw(text, at: CGPoint(x: left, y: top + CGFloat(index) * label.line), anchor: .topLeading)
         }
 
-        guard blockShowsTime(minutes: minutes, hourHeight: hourHeight) else { return }
-        // The range where it fits, the start alone where the column is too narrow for it.
+        let time: GraphicsContext.ResolvedText
+        switch timeLine {
+        case .range: time = label.range
+        case .start: time = label.time
+        case .hidden: return
+        }
         var below = context
         let timeRect = CGRect(x: left, y: top + titleHeight, width: width, height: pitch)
         below.clip(to: Path(timeRect))
-        below.draw(
-            label.rangeWidth <= width ? label.range : label.time,
-            at: timeRect.origin,
-            anchor: .topLeading
-        )
+        below.draw(time, at: timeRect.origin, anchor: .topLeading)
     }
 
     /// The narrowest a title may be squeezed to make room for the corner glyphs.

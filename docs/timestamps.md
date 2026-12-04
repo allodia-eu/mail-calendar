@@ -60,13 +60,22 @@ not touch:
 | Platform | Language choice applies via | Formatting locale must come from |
 |---|---|---|
 | Android | `AppCompatDelegate.setApplicationLocales` | the same `configuration.locales[0]` every screen already reads |
-| macOS / iOS / iPadOS | the `AppleLanguages` default → `L10n.current()` over `Locale.preferredLanguages` | **not** `Locale.current`: the bundle ships no `nl.lproj` (l10n is generated Swift), so the OS never resolves the app to Dutch and `Locale.current` stays English |
+| macOS / iOS / iPadOS | the `AppleLanguages` default → `L10n.current()` over `Locale.preferredLanguages` | `L10n.appLocale`, **not** `Locale.current`: the bundle ships no `nl.lproj` (l10n is generated Swift), so the OS never resolves the app to Dutch and `Locale.current` stays English. A language set in the app (its own `AppleLanguages`) gives its formatting tag; `system` gives the host's first preferred language the catalog ships, with the host's region |
 | Windows | an MRT-Core `ResourceContext` qualifier (`L10n.SetLanguage`) | **not** `CultureInfo.CurrentCulture`: that follows the OS *regional format*, a setting the picker does not write. `AppCulture.Apply` pins it |
 | Linux | generated `l10n::active_locale()` lookup | the same resolved locale selects the bundled weekday and month names |
 
 So: **resolve the language once, and format dates against that same resolution.** A `system` choice
 follows the host on every platform: the host's own locale is then the single source, and there is
 nothing to disagree with.
+
+**A chosen language brings its date order with it.** The catalog's English is British and its
+Portuguese European, but CLDR's bare `en` writes `November 30, 2026` and its bare `pt` the
+Brazilian forms. A client therefore formats a chosen language against its **formatting tag**:
+`en-GB` for `en`, `pt-PT` for `pt`, and the code itself for every other language, whose bare CLDR
+form is already the European one. The table is `FORMATTING_TAGS` in `mailcal-l10n`, emitted to
+every client (`L10n.formattingTag`, `L10n.FormattingTag`, `l10n::formatting_tag`); no client keeps
+its own. Linux formats with ICU4X's CLDR data against that tag, because GLib formats only in the
+process locale, which the app's language does not change.
 
 This binds the **calendar** identically (its period title and weekday headers are the same kind of
 copy). See [`calendar.md`](calendar.md).

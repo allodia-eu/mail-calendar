@@ -265,6 +265,7 @@ fn a_change_runs_in_the_showcase_too() {
         LogLevel::Info,
         "Etc/UTC".to_owned(),
         crate::ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let account = app.accounts_snapshot().accounts[0].id.clone();
     app.dispatch(Intent::AccountPage {

@@ -287,6 +287,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                     showingSettings = true
                                 },
                                 notice = noticeCard,
+                                clock = ShowcaseMode.clock(this@MailboxTabContent),
                                 initialEvent = ShowcaseMode.openingEvent(this@MailboxTabContent),
                                 onInitialEventShown = { didDriveShowcaseOpen = true },
                             )

@@ -49,7 +49,7 @@ internal object CalendarTrace {
     private var panHours = 0
     private var zooms = 0
     private var taps = 0
-    private var turns = 0
+    private var landings = 0
     private var lastFlush = 0L
 
     /** One page, drawn. [culled] is what the viewport saved us, the whole point of drawing by hand. */
@@ -92,9 +92,9 @@ internal object CalendarTrace {
         flush(System.nanoTime())
     }
 
-    /** A week committed. */
-    fun turned() {
-        if (on) turns++
+    /** The strip came to rest on a day. */
+    fun landed() {
+        if (on) landings++
     }
 
     /** A settled pinch, with the rung it landed on, the numbers, not the gesture. */
@@ -114,7 +114,7 @@ internal object CalendarTrace {
             "1s: frames=$frames draw_avg=${avgDrawUs}us draw_worst=${worstUs}us " +
                 "blocks=$blocksDrawn culled=$blocksCulled measures=$measures " +
                 "paints=$pagesPainted | pan_x=$panDays pan_y=$panHours zoom=$zooms tap=$taps " +
-                "turns=$turns",
+                "landings=$landings",
         )
         frames = 0
         blocksDrawn = 0
@@ -127,7 +127,7 @@ internal object CalendarTrace {
         panHours = 0
         zooms = 0
         taps = 0
-        turns = 0
+        landings = 0
         lastFlush = now
     }
 }

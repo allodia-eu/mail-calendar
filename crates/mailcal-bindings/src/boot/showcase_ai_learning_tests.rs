@@ -24,6 +24,7 @@ fn showcase(staged_sent_mail: bool) -> Arc<MailcalApp> {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        mailcal_app::DeviceClass::Unknown,
         staged_sent_mail,
     );
     let account = app.app.account_ids()[0].as_str().to_owned();

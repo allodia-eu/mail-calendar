@@ -128,7 +128,7 @@ struct SettingsCategoryDetail: View {
                     Text(L10n.settings_grouping_threaded()).tag(ViewMode.threaded)
                     Text(L10n.settings_grouping_flat()).tag(ViewMode.flat)
                 }
-                .radioPickerStyle()
+                .pickerStyle(.menu)
                 .labelsHidden()
             }
             settingsGroup(L10n.settings_swipe_heading(), L10n.settings_swipe_description()) {

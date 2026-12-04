@@ -2,7 +2,8 @@
 // (§4). A tint fills it and the colour itself runs down its leading edge; an unanswered hold swaps
 // that bar for a hatched edge and a dashed border (CalendarHold). A block's title wraps over every
 // whole line it has room for, the time beneath it, the meeting and repeat glyphs in its top-right
-// corner; an all-day bar's title runs on one line with the camera after it. Which lines a block draws
+// corner; an all-day bar's title runs on one line, ending in an ellipsis where the bar is too short,
+// with the camera after it. Which lines a block draws
 // is CalendarBlocks', so Mailcal.Tests can drive it.
 using System;
 using Microsoft.Graphics.Canvas;
@@ -56,14 +57,12 @@ internal static class CalendarBlockDraw
         float shapedRoom)
     {
         var minutes = block.Minutes;
-        var lines = CalendarBlocks.TitleLines(minutes, hourHeight);
-        if (lines == 0)
+        if (CalendarBlocks.TitleLines(minutes, hourHeight) == 0)
         {
             return;
         }
         var size = CalendarBlocks.FontSize(minutes);
         var space = CalendarBlocks.LabelSpace(minutes, hourHeight);
-        var withTime = CalendarBlocks.ShowsTime(minutes, hourHeight);
         var top = (float)rect.Y + CalendarBlocks.Inset(minutes) - CalendarBlocks.Gap;
         var left = (float)rect.X + CalendarBlocks.BarWidth + CalendarBlocks.LabelPadding;
         var width = MathF.Max((float)rect.Right - CalendarBlocks.LabelPadding - left, 0f);
@@ -99,44 +98,56 @@ internal static class CalendarBlockDraw
             }
         }
 
-        ShapedText? time = null;
-        ShapedText? range = null;
-        var timeHeight = 0f;
-        if (withTime)
+        // The time is measured before the title is shaped: where not even its start fits whole,
+        // none is drawn and the title takes its line.
+        ShapedText? shown = null;
+        if (CalendarBlocks.ShowsTime(minutes, hourHeight))
         {
             var timeFormat = theme.TimeFormat(minutes);
-            time = text.Run(block.Time, timeFormat);
-            range = text.Run(block.Range, timeFormat);
-            timeHeight = MathF.Max(time.Height, range.Height);
+            var time = text.Run(block.Time, timeFormat);
+            var range = text.Run(block.Range, timeFormat);
+            shown = CalendarBlocks.TimeLineFor(range.Width, time.Width, room) switch
+            {
+                CalendarBlocks.TimeLine.Range => range,
+                CalendarBlocks.TimeLine.Start => time,
+                _ => null,
+            };
         }
+        var lines = CalendarBlocks.TitleLines(
+            minutes, hourHeight, shown is null ? CalendarBlocks.TimeLine.None : CalendarBlocks.TimeLine.Start);
+        var timeHeight = shown?.Height ?? 0f;
 
         visible = MathF.Max(MathF.Min(visible, available), 0f);
         var wrap = CalendarBlocks.WrapWidth(available);
         var wrapped = wrap > 0f ? text.Wrapped(block.Title, titleFormat, wrap) : null;
         float titleHeight;
-        if (wrapped is not null && CalendarBlocks.Wraps(wrapped.Width, wrap))
+        if (wrapped is not null)
         {
             // Cut after the last whole line there is room for, where DirectWrite ended that line, so
-            // nothing of the next line shows beneath it.
-            titleHeight = CalendarBlocks.Fitting(wrapped.LineBottoms, lines, space - timeHeight);
+            // nothing of the next line shows beneath it; a title with more lines than that is shaped
+            // again to the lines kept, so its last ends in an ellipsis.
+            var titleRoom = space - timeHeight;
+            var kept = CalendarBlocks.FittingLines(wrapped.LineBottoms, lines, titleRoom);
+            titleHeight = CalendarBlocks.Fitting(wrapped.LineBottoms, lines, titleRoom);
+            var drawn = kept < wrapped.LineBottoms.Length
+                ? text.Shortened(block.Title, titleFormat, wrap, titleHeight + 0.5f)
+                : wrapped;
             using var cut = ds.CreateLayer(1f, new Rect(left, top, visible, titleHeight));
-            ds.DrawTextLayout(wrapped.Layout, left, top, colour);
+            ds.DrawTextLayout(drawn.Layout, left, top, colour);
         }
         else
         {
-            // A word wider than the block would be broken across two lines, so the title runs on as
-            // one line and is cut at the block's edge instead.
+            // Too narrow to wrap at all: the title runs on as one line, cut at the block's edge.
             titleHeight = title.Height;
             using var cut = ds.CreateLayer(1f, new Rect(left, top, visible, titleHeight));
             ds.DrawTextLayout(title.Layout, left, top, colour);
         }
 
         // Only where it ends inside the block: a time cut through the middle reads as a broken grid.
-        if (time is null || range is null || titleHeight + timeHeight > space)
+        if (shown is null || titleHeight + timeHeight > space)
         {
             return;
         }
-        var shown = CalendarBlocks.ShowsRange(range.Width, room) ? range : time;
         var y = top + titleHeight;
         using var below = ds.CreateLayer(1f, new Rect(left, y, width, shown.Height));
         ds.DrawTextLayout(shown.Layout, left, y, colour);
@@ -159,7 +170,11 @@ internal static class CalendarBlockDraw
         var reserve = SurfaceTheme.BandFontSize + CalendarBlocks.GlyphGap;
         var camera = band.Meeting && room - reserve >= CalendarBlocks.MinimumTitleWidth;
         var titleRoom = camera ? room - reserve : room;
-        var title = text.Run(band.Title, theme.TitleLarge);
+        var run = text.Run(band.Title, theme.TitleLarge);
+        // Wider than the bar, it ends in an ellipsis rather than at the bar's edge (§4).
+        var title = run.Width > titleRoom
+            ? text.OneLine(band.Title, theme.TitleLarge, CalendarBlocks.WrapWidth(titleRoom))
+            : run;
         var top = (float)rect.Y + MathF.Max(((float)rect.Height - title.Height) / 2f, 0f);
         using (ds.CreateLayer(1f, new Rect(left, rect.Y, titleRoom, rect.Height)))
         {

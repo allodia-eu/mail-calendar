@@ -151,7 +151,16 @@ fn render_runtime(catalog: &Catalog, out: &mut String) {
     out.push_str("    public static let locales = [");
     out.push_str(&available);
     out.push_str("]\n");
-    out.push_str(&RUNTIME.replace("{ONE_SUFFIX}", ONE_SUFFIX));
+    let mut cases = String::new();
+    for (locale, tag) in crate::model::FORMATTING_TAGS {
+        writeln!(cases, "        case \"{locale}\": return \"{tag}\"")
+            .expect("writing to String cannot fail");
+    }
+    out.push_str(
+        &RUNTIME
+            .replace("{ONE_SUFFIX}", ONE_SUFFIX)
+            .replace("{FORMATTING_CASES}", &cases),
+    );
 }
 
 fn swift_type(t: ParamType) -> &'static str {
@@ -186,24 +195,72 @@ const RUNTIME: &str = r#"
 
     /// The active locale: the first of the OS's preferred languages we ship, else the base.
     private static func current() -> String {
-        for language in Locale.preferredLanguages {
-            let lower = language.lowercased()
-            for locale in locales where lower == locale || lower.hasPrefix(locale + "-") {
-                return locale
-            }
-        }
-        return base
+        Locale.preferredLanguages.lazy.compactMap(catalogLocale).first ?? base
     }
 
-    /// The `Locale` to format dates and numbers against; derived from the language the strings
-    /// above resolved to, so a Dutch app writes Dutch dates.
+    /// The catalog locale an OS language tag (`nl-NL`, `en`) belongs to, if the app ships it.
+    private static func catalogLocale(_ language: String) -> String? {
+        let lower = language.lowercased()
+        return locales.first { lower == $0 || lower.hasPrefix($0 + "-") }
+    }
+
+    /// The `Locale` to format dates and numbers against, resolved with the language the strings
+    /// above resolved to, so a Dutch app writes Dutch dates (docs/timestamps.md).
     ///
     /// `Locale.current` cannot serve: the bundle declares no `nl` localisation (this catalog is
     /// generated Swift, not `.lproj`), so the OS resolves the app to English however the language
     /// is overridden, and a Dutch build listed `Mon` and headed its calendar `Jul 2026`. Resolved
     /// once, which is exact rather than a cache: `AppleLanguages` is read at launch, and changing
     /// the language relaunches the app.
-    public static let appLocale = Locale(identifier: current())
+    public static let appLocale = formattingLocale(
+        chosen: chosenLanguage(),
+        preferred: Locale.preferredLanguages,
+        hostRegion: Locale.current.region?.identifier
+    )
+
+    /// The catalog language set for this app alone (the Language setting, or `-AppleLanguages`
+    /// at launch), or nil when it follows the host. Only the app's own domains are read: the
+    /// global domain holds the host's languages, which a `system` choice follows.
+    public static func chosenLanguage() -> String? {
+        let defaults = UserDefaults.standard
+        let own = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["AppleLanguages"]
+            ?? Bundle.main.bundleIdentifier.flatMap {
+                defaults.persistentDomain(forName: $0)?["AppleLanguages"]
+            }
+        guard let first = (own as? [String])?.first, locales.contains(first) else { return nil }
+        return first
+    }
+
+    /// The formatting locale for a language `chosen` in the app, or, with none chosen, for the
+    /// host's `preferred` languages and `hostRegion`. A chosen language formats in its catalog
+    /// variant (`formattingTag`); the host's own tag is kept as it is (`en-US` stays American),
+    /// given the host's region when it names none.
+    public static func formattingLocale(
+        chosen: String?, preferred: [String], hostRegion: String?
+    ) -> Locale {
+        if let chosen { return Locale(identifier: formattingTag(chosen)) }
+        if let language = preferred.first(where: { catalogLocale($0) != nil }) {
+            return withRegion(Locale.Components(identifier: language), hostRegion)
+        }
+        // No host language is in the catalog, so the strings are the base language's.
+        return withRegion(Locale.Components(identifier: base), hostRegion)
+    }
+
+    private static func withRegion(_ components: Locale.Components, _ region: String?) -> Locale {
+        var components = components
+        if components.region == nil, let region { components.region = Locale.Region(region) }
+        return components.region == nil
+            ? Locale(identifier: formattingTag(components.languageComponents.languageCode?.identifier ?? base))
+            : Locale(components: components)
+    }
+
+    /// The tag a catalog locale formats dates in: CLDR's bare `en` and `pt` are the American and
+    /// Brazilian forms, the catalog's the British and European.
+    public static func formattingTag(_ locale: String) -> String {
+        switch locale {
+{FORMATTING_CASES}        default: return locale
+        }
+    }
 
     /// The key to resolve for `count`: a message with a singular partner has two, and this
     /// picks the one the active locale's grammar asks for. Emitted only for the keys that have

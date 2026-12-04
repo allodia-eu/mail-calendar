@@ -53,17 +53,19 @@ impl SetupWindow {
         // per phase would stack them, since `close()` is vetoed while setup is required.
         let reusable = self.rendered_required == state.required;
         // A window the person closed with its own controls is gone, even though the flow it
-        // belonged to goes on (a cancelled "Add another account" returns to the link step).
+        // belonged to goes on (a cancelled "Add another account" returns to the link step). One
+        // still waiting for its parent to draw has not been shown yet, and is not.
         let window = match self
             .window
             .take()
-            .filter(gtk::prelude::WidgetExt::is_visible)
+            .filter(|window| window.is_visible() || crate::ui::modal::is_waiting(window))
         {
             Some(window) if reusable => {
                 // Opened from Settings, it sits over Settings; Settings closing hands it back.
                 let parent = parent.upcast_ref::<gtk::Window>();
                 if window.transient_for().as_ref() != Some(parent) {
                     window.set_transient_for(Some(parent));
+                    crate::ui::modal::present(&window);
                 }
                 if self.rendered_generation == state.generation {
                     self.window = Some(window);
@@ -157,7 +159,7 @@ impl SetupWindow {
             .build();
         window.set_child(Some(&scrolled));
         super::setup_already_set_up::show(&window, state, sender);
-        window.present();
+        crate::ui::modal::present(&window);
         self.rendered_generation = state.generation;
         self.rendered_form_generation = state.form_generation;
         self.rendered_required = state.required;

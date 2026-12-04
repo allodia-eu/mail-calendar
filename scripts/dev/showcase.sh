@@ -21,11 +21,11 @@
 #   --serial <serial>        Android device/emulator to use (default: the target's AVD)
 #   --avd <name>             Android AVD to use (default: the target's, from devices.local.sh)
 #   --no-build               Skip the build; reuse what is already installed. Refused when that
-#   --hidpi                    Linux only: capture at 2000x1400, scale 1.5, for Flathub's
-#                              screenshot cap. The default is the store set's 1280x720.
 #                            build is older than the sources it would be photographing, or when
 #                            there is none on the target device (macOS, iPhone, iPad, Linux; see
 #                            `report_capture_target`)
+#   --hidpi                  Linux only: capture at 2000x1400, scale 1.5, for Flathub's
+#                            screenshot cap. The default is the store set's 1280x720.
 #
 # Examples:
 #   scripts/dev/showcase.sh macos                       # 56 PNGs: 8 captures x 7 languages
@@ -208,9 +208,13 @@ settle_for() { # <screen>
 # `reply` gets its own floor, set between that failure and the smallest genuine capture; which is
 # 142 kB (a keyboard-free 10-inch tablet; a phone is ~204 kB and a Mac ~551 kB). 100 kB sits with
 # real margin on both sides: 1.6x above the half-loaded frame, 1.4x below the leanest good one.
+# `add-account` goes the other way: an account-less window under one small dialog is mostly flat
+# colour, 39.7 kB on Linux at 1280x720, under the general floor. A blank frame there is 2.7 kB
+# (5.9 kB at 2000x1400), so 20 kB keeps the margin on both sides.
 min_capture_bytes() { # <screen>
   case "$1" in
     reply) printf '100000\n' ;;
+    add-account) printf '20000\n' ;;
     *) printf '40000\n' ;;
   esac
 }
@@ -606,6 +610,19 @@ sim_capture() { # <locale> <screen> <out>
   xcrun simctl io "$SIM_UDID" screenshot "$3" >/dev/null 2>&1
 }
 
+# One discarded launch before the first capture of a `--no-build` run. The first launch of the app
+# in a while pays its cold start (the store, the first sync, the reading pane's web view) inside the
+# first screen's settle, and that shot comes out half drawn: an empty mailbox, or a message with no
+# body. A building run needs none: build-and-run.sh has just launched the app.
+sim_warm_up() {
+  [[ "$BUILD" != "1" ]] || return 0
+  info "warming up the app on $SIMULATOR"
+  xcrun simctl terminate "$SIM_UDID" "$APPLE_BUNDLE_ID" 2>/dev/null || true
+  SIMCTL_CHILD_MAILCAL_SHOWCASE=en SIMCTL_CHILD_MAILCAL_SHOWCASE_SCREEN=list \
+    xcrun simctl launch "$SIM_UDID" "$APPLE_BUNDLE_ID" -AppleLanguages "(en)" >/dev/null
+  sleep "$(settle_for reply)"
+}
+
 # ---- Windows -----------------------------------------------------------------------------------
 
 # Everything Windows-specific lives in clients/windows/showcase.ps1: it relaunches the built exe
@@ -860,6 +877,10 @@ fi
 # After every prepare, so `$SIM_UDID` / `$SERIAL` name the device this run resolved rather than the
 # one the flags asked for, and after `build_once`, so a building run reports the build it just made.
 report_capture_target
+
+if [[ "$platform" == "iphone" || "$platform" == "ipad" ]]; then
+  sim_warm_up
+fi
 
 if [[ "$SET_ARG" == "docs" ]]; then
   # A doc image is downscaled and content-addressed later, so it has no store slot to match.

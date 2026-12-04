@@ -191,6 +191,7 @@ struct CalendarScreenView: View {
                         delete(detail)
                     },
                     asksAboutTheSeries: !detail.occurrenceStart.isEmpty,
+                    use24Hour: model.use24Hour,
                     // A decline takes the meeting off the calendar, so the detail goes with it; any
                     // other answer leaves it open.
                     onAnswer: { response, subject in

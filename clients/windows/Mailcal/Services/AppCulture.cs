@@ -32,9 +32,11 @@ internal static class AppCulture
     /// unit-testable.
     /// </summary>
     /// <remarks>
-    /// A neutral culture ("nl", not "nl-NL") on purpose: the choice is a *language*, and the
-    /// neutral culture carries the month and day names that go with it without also asserting a
-    /// country the user never picked.
+    /// The culture is the language's formatting tag (docs/timestamps.md), from the catalog's own
+    /// table: "en-GB" for English and "pt-PT" for Portuguese, because the catalog writes British
+    /// English and European Portuguese and CLDR's bare "en" and "pt" are American and Brazilian.
+    /// Every other language stays neutral ("nl", not "nl-NL"), whose bare form is already the
+    /// European one.
     /// </remarks>
     /// <remarks>
     /// The accepted set is <see cref="L10n.Locales"/>, straight from the catalog, so a language
@@ -43,7 +45,7 @@ internal static class AppCulture
     /// its own words over the *host's* dates, the very split the class was written to close.
     /// </remarks>
     public static CultureInfo? Resolve(string choice) =>
-        L10n.Locales.Contains(choice) ? CultureInfo.GetCultureInfo(choice) : null;
+        L10n.Locales.Contains(choice) ? CultureInfo.GetCultureInfo(L10n.FormattingTag(choice)) : null;
 
     /// <summary>
     /// Pins the process's formatting culture to <paramref name="choice"/>, so dates render in the

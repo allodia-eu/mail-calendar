@@ -192,6 +192,7 @@ mod tests {
             crate::LogLevel::Info,
             "Europe/Amsterdam".to_owned(),
             crate::ShowcaseLocale::En,
+            crate::DeviceClass::Unknown,
         );
 
         app.dispatch(create(vec![required("not an address", "Nobody")]));

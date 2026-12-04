@@ -236,6 +236,7 @@ internal fun MainActivity.connectShowcase(locale: ShowcaseLocale) {
                 DiagnosticsPrefs.bootLogLevel(activity),
                 deviceZone,
                 locale,
+                DeviceFacts.of(activity).deviceClass,
             )
         }
         activity.mainHandler.post {

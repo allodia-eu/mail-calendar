@@ -102,7 +102,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::widget_tests::a_scroll_repaints_the_hours_it_reveals();
     crate::ui::calendar::widget_tests::the_day_names_stay_on_screen_when_the_hours_scroll();
     crate::ui::calendar::labels_widget_tests::
-        a_title_wraps_by_word_and_a_word_wider_than_the_block_is_one_line();
+        a_title_wraps_by_word_and_a_word_wider_than_the_block_breaks();
     crate::ui::calendar::labels_widget_tests::
         a_label_is_laid_out_once_per_page_however_often_it_is_drawn();
     crate::ui::calendar::widget_tests::
@@ -172,6 +172,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         a_picker_row_reads_as_a_pane_row_and_only_a_destination_responds();
     crate::ui::folder_dialogs::widget_tests::the_arrow_keys_pass_over_a_row_that_cannot_be_chosen();
     crate::ui::modal::tests::escape_closes_a_modal_as_its_close_button_does();
+    crate::ui::modal::tests::a_modal_presented_before_its_parent_waits_for_it();
     crate::ui::avatar::tests::avatars_and_unread_dots_are_presentational();
     crate::ui::avatar::tests::a_scrolled_past_avatar_leaves_nothing_behind();
     crate::ui::outbox::tests::the_pane_row_appears_only_while_something_is_waiting();
@@ -426,6 +427,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::settings::offer_tests::not_offered_settings_holds_none_of_it(&window);
 
     crate::ui::setup_widget_tests::the_setup_window_offers_each_route_its_own_surface();
+    // On screen, as the app's window is: a modal waits for its parent to be (`modal::present`).
+    crate::ui::modal::tests::on_screen(&window);
     crate::ui::setup_onboarding_tests::the_first_account_screen_offers_an_allodia_account(&window);
     crate::outside_request::tests::
         a_request_from_another_app_brings_the_window_forward_without_activating_the_app();

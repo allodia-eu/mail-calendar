@@ -1,14 +1,11 @@
 // Pinch-to-zoom: how much of the day, and how many of the week's days, the grid shows at once.
 //
-// The model is Samsung's, and it is the one that never jumps: **a page is a week**. That week is the
-// hard boundary for horizontal scrolling, you cannot scroll out of it, you page to the next one.
-// Zooming horizontally does not switch to a different *view*; it just narrows the columns, and you
-// scroll among the same seven days.
-//
-// That is why the earlier design felt broken. Snapping a pinch to a Monday-aligned "week view"
-// CANNOT keep an arbitrary three-day window on screen, a user reading Sunday, Monday and Tuesday
-// who pinched outwards was shown the previous Monday-to-Sunday, and two of the three days they were
-// reading vanished. Here the days never move; only their width does.
+// **A zoom moves no days.** The days are one continuous strip, and zooming horizontally does not
+// switch to a different *view*; it just narrows the columns, and the same days stay under the fingers.
+// Snapping a pinch to a Monday-aligned "week view" cannot keep an arbitrary three-day window on
+// screen: a user reading Sunday, Monday and Tuesday who pinched outwards was shown the previous
+// Monday-to-Sunday, and two of the three days they were reading vanished. Here the days never move;
+// only their width does.
 //
 // The horizon (hours) and the column count are both persisted as core settings, so all three clients
 // open the same way. But neither an hour nor a day has a *size* until this client multiplies, the
@@ -25,10 +22,10 @@ import kotlin.math.roundToInt
 internal const val MIN_VISIBLE_HOURS = 4f
 internal const val MAX_VISIBLE_HOURS = 24f
 
-/** The days in a page. A page is a week, the boundary a horizontal scroll cannot cross. */
+/** The days in a page: the core is queried a week at a time. */
 internal const val DAYS_IN_WEEK = 7
 
-/** You can zoom down to a single day, and out to the whole week. Never further: the week is the page. */
+/** You can zoom down to a single day, and out to the whole week. Never further. */
 internal const val MIN_VISIBLE_DAYS = 1f
 internal const val MAX_VISIBLE_DAYS = DAYS_IN_WEEK.toFloat()
 
@@ -102,18 +99,14 @@ internal class CalendarZoom(visibleHours: Int, visibleDays: Int = 3) {
     /**
      * Snaps the day axis to the **zoom level** the pinch settled on, once the fingers lift.
      *
-     * **A column count that is not a rung is not a cosmetic imperfection, it breaks the swipe.**
-     * The page holds all seven days at a width of `viewport / visibleDays`, so any count that does
-     * not divide the week evenly leaves part of it hanging off the screen. That overhang is a
-     * horizontal scroll nested inside the pager, and a nested scroll consumes the drag *first*: the
-     * swipe that should turn the week is spent sliding along the current one, and the grid comes to
-     * rest between two weeks.
+     * The persisted shape has exactly four values, so a column count between rungs has nothing to
+     * save, and a grid showing six columns while its shape says seven is a week with a day hanging off
+     * the side.
      *
      * It snaps to the settled **mode's** columns, not to [settledDays], and the difference is the
      * bug. A pinch outwards from the week lands on ~6.4 columns; that rounds to *6*, while the mode
-     * it maps to is the whole WEEK, of *7*. So the grid would draw seven columns at one-sixth of the
-     * viewport each, and the mode and the width would disagree by a whole column, an overhang, and
-     * a swallowed swipe, in the one view that is supposed to have neither.
+     * it maps to is the whole WEEK, of *7*. So the grid would draw columns at one-sixth of the
+     * viewport each, and the mode and the width would disagree by a whole column.
      *
      * Mid-gesture the count stays fractional: rounding while the fingers are still moving is what
      * makes a pinch stutter instead of track.

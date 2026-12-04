@@ -34,11 +34,17 @@ public class CalendarBlocksTests
         Assert.Equal(1, CalendarBlocks.TitleLines(30, 60f));
     }
 
+    // A title shaped to four lines in a block that holds two keeps two, and is cut short, so its
+    // last line ends in an ellipsis; one that fits whole is not.
     [Fact]
-    public void A_title_never_breaks_a_word()
+    public void A_title_with_more_lines_than_the_block_holds_is_cut_short()
     {
-        Assert.True(CalendarBlocks.Wraps(40f, 40f));
-        Assert.False(CalendarBlocks.Wraps(41f, 40f));
+        float[] four = [15f, 30f, 45f, 60f];
+        Assert.Equal(2, CalendarBlocks.FittingLines(four, 2, 100f));
+        Assert.Equal(2, CalendarBlocks.FittingLines(four, 3, 40f));
+        Assert.Equal(4, CalendarBlocks.FittingLines(four, 4, 60f));
+        Assert.Equal(1, CalendarBlocks.FittingLines(four, 3, 10f));
+        Assert.Equal(0, CalendarBlocks.FittingLines([], 3, 100f));
     }
 
     [Fact]
@@ -61,11 +67,26 @@ public class CalendarBlocksTests
         Assert.Null(CalendarBlocks.BesideGlyphs(200f, CalendarBlocks.GlyphsWidth(0, 11f)));
     }
 
+    // A range is 60 wide and the start alone 30: whichever fits whole is drawn, and where not even
+    // the start fits, no time, since a time cut at the edge ("10:0") reads as a wrong one.
     [Fact]
-    public void The_time_is_a_range_where_it_fits_and_the_start_where_it_does_not()
+    public void The_time_is_the_range_or_the_start_where_it_fits_whole_and_otherwise_nothing()
     {
-        Assert.True(CalendarBlocks.ShowsRange(60f, 60f));
-        Assert.False(CalendarBlocks.ShowsRange(61f, 60f));
+        Assert.Equal(CalendarBlocks.TimeLine.Range, CalendarBlocks.TimeLineFor(60f, 30f, 60f));
+        Assert.Equal(CalendarBlocks.TimeLine.Start, CalendarBlocks.TimeLineFor(60f, 30f, 59f));
+        Assert.Equal(CalendarBlocks.TimeLine.Start, CalendarBlocks.TimeLineFor(60f, 30f, 30f));
+        Assert.Equal(CalendarBlocks.TimeLine.None, CalendarBlocks.TimeLineFor(60f, 30f, 29f));
+    }
+
+    // With no time drawn, the title takes the line the time would have had.
+    [Fact]
+    public void A_block_with_no_time_gives_its_line_to_the_title()
+    {
+        // An hour at sixty: three title lines and the time.
+        Assert.Equal(3, CalendarBlocks.TitleLines(60, 60f, CalendarBlocks.TimeLine.Start));
+        Assert.Equal(4, CalendarBlocks.TitleLines(60, 60f, CalendarBlocks.TimeLine.None));
+        // Half an hour has no time line to give.
+        Assert.Equal(1, CalendarBlocks.TitleLines(30, 60f, CalendarBlocks.TimeLine.None));
     }
 
     [Fact]

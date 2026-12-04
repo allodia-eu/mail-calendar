@@ -1,15 +1,12 @@
 // The grid, drawn.
 //
-// One page, headings, all-day banner, hour ruler, gridlines, event blocks, the now line, is a
-// sequence of draw calls into a single canvas, where it used to be a tree of composables with one
-// `Box` per event. The old grid's sixty-odd blocks were laid out and recomposed on **every frame of a
-// pinch**, three pages of them, on the UI thread. Nothing here allocates: every colour, string and
-// text style arrived precomputed in [PagePaint], and all a frame does is multiply the core's unit-free
-// geometry, a day index, a wall-clock minute, a column fraction, by an hour height and a column
-// width, and cull whatever falls outside the viewport.
-//
-// A page's stride is the whole surface width, hour ruler included, because a page **is** a week and
-// the ruler belongs to it: turning the week slides the ruler out with its own days.
+// The chrome, the hour ruler and the week number, is drawn once and pinned to the left edge. Each week
+// the strip is showing, headings, all-day banner, gridlines, event blocks and the now line, is a
+// sequence of draw calls into a single canvas, laid end to end behind that chrome with no gutter
+// between them. Nothing here allocates: every colour, string and text style arrived precomputed in
+// [PagePaint], and all a frame does is multiply the core's unit-free geometry, a day index, a
+// wall-clock minute, a column fraction, by an hour height and a column width, and cull whatever falls
+// outside the viewport.
 package eu.allodia.mailcal
 
 import androidx.compose.ui.geometry.Offset
@@ -30,22 +27,62 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/** Where the grid is scrolled, in pixels, the three numbers a frame reads. */
-internal data class SurfaceScroll(
-    val scrollY: Float,
-    val dayX: Float,
-    val pageOffset: Float,
-)
-
 /** The circle behind today's date, and the dot on the now line. */
 private val TODAY_DIAMETER = 28.dp
 private val NOW_DOT = 8.dp
 
 /**
- * Draws one week at [pageX], the page's own left edge, in surface coordinates.
+ * Draws the chrome that belongs to no week: the week number in the hour ruler's corner, the "all day"
+ * label, the seam between the banner and the grid, and the hour ruler itself.
  *
- * [todayIndex] is `-1` unless one of *this page's* columns actually is today: paging away from this
- * week must hide the now line, not draw it on an arbitrary Wednesday.
+ * [weekNumber] is the anchor week's, the one the strip's left edge is in. An empty [page] has none yet.
+ */
+@Suppress("LongParameterList")
+internal fun DrawScope.drawGridChrome(
+    page: PagePaint,
+    m: SurfaceMetrics,
+    theme: SurfaceTheme,
+    strings: SurfaceStrings,
+    measurer: TextMeasurer,
+    scrollY: Float,
+) {
+    if (page.headings.isNotEmpty()) {
+        val header = m.viewport.headerHeight
+        val wk = measurer.line(strings.weekShort, theme.weekLabel, m.gutter)
+        val number = measurer.line("${page.weekNumber}", theme.weekNumber, m.gutter)
+        val stack = wk.size.height + number.size.height
+        var y = (header - stack) / 2f
+        drawText(wk, topLeft = Offset((m.gutter - wk.size.width) / 2f, y))
+        y += wk.size.height
+        drawText(number, topLeft = Offset((m.gutter - number.size.width) / 2f, y))
+    }
+    if (m.bannerLanes > 0) {
+        val label = measurer.line(strings.allDay, theme.allDay, m.gutter - 6.dp.toPx())
+        drawText(
+            label,
+            topLeft = Offset(
+                m.gutter - label.size.width - 6.dp.toPx(),
+                m.viewport.headerHeight + (m.bannerHeight - label.size.height) / 2f,
+            ),
+        )
+    }
+    // The seam between the chrome and the grid.
+    drawLine(
+        color = theme.outlineVariant,
+        start = Offset(0f, m.contentTop),
+        end = Offset(m.width, m.contentTop),
+        strokeWidth = 1f,
+    )
+    drawHourRuler(m, theme, strings, measurer, scrollY, m.contentTop)
+}
+
+/**
+ * Draws one week with its first day at [weekLeft], in surface coordinates: negative once it has
+ * scrolled partly off to the left, and the next week's is where this one ends.
+ *
+ * [todayIndex] is `-1` unless one of *this week's* columns actually is today: the now line belongs to
+ * today's column and nowhere else. Everything is clipped to the day viewport, so a week sliding under
+ * the pinned ruler is cut by it.
  */
 @Suppress("LongParameterList")
 internal fun DrawScope.drawCalendarPage(
@@ -54,8 +91,8 @@ internal fun DrawScope.drawCalendarPage(
     theme: SurfaceTheme,
     strings: SurfaceStrings,
     measurer: TextMeasurer,
-    scroll: SurfaceScroll,
-    pageX: Float,
+    scrollY: Float,
+    weekLeft: Float,
     expanded: Boolean,
     todayIndex: Int,
     nowMinutes: Int,
@@ -64,104 +101,81 @@ internal fun DrawScope.drawCalendarPage(
      * the length of a pinch. Never the geometry: every rectangle below still scales every frame.
      */
     shapeWidth: Float,
-    /** The drag in flight on **this** page, or `null`. */
+    /** The drag in flight on **this** week, or `null`. */
     drag: CalendarDragState? = null,
 ) {
     if (page.headings.isEmpty()) return
-    // Entirely off the side: a swipe only ever shows two of the three pages we hold.
-    if (pageX >= size.width || pageX + m.width <= 0f) return
+    // Entirely off the side: only the weeks the strip is showing are ever asked for.
+    if (weekLeft >= m.width || weekLeft + m.weekWidth <= m.gutter) return
 
-    val bannerLanes = allDayBannerLanes(page.lanes, expanded)
-    val contentTop = m.contentTopFor(page.lanes, expanded)
+    // Where the day viewport's left edge is, in this week's own coordinates.
+    val viewLeft = m.gutter - weekLeft
+    val contentTop = m.contentTop
     val bannerTop = m.viewport.headerHeight
-    val bannerHeight = m.viewport.laneHeight * bannerLanes
 
-    translate(left = pageX, top = 0f) {
-        drawHeader(page, m, theme, strings, measurer, scroll.dayX, todayIndex, shapeWidth)
-        if (bannerLanes > 0) {
-            drawBanner(
-                page, m, theme, strings, measurer,
-                scroll.dayX, bannerTop, bannerHeight, expanded, shapeWidth,
-            )
+    clipRect(left = m.gutter, top = 0f, right = m.width, bottom = bannerTop) {
+        translate(left = weekLeft, top = 0f) {
+            drawHeader(page, m, theme, measurer, viewLeft, todayIndex, shapeWidth)
         }
-        // The seam between the chrome and the grid.
-        drawLine(
-            color = theme.outlineVariant,
-            start = Offset(0f, contentTop),
-            end = Offset(m.width, contentTop),
-            strokeWidth = 1f,
-        )
-        drawHourRuler(m, theme, strings, measurer, scroll.scrollY, contentTop)
-        clipRect(left = m.gutter, top = contentTop, right = m.width, bottom = m.height) {
-            translate(left = m.gutter - scroll.dayX, top = contentTop - scroll.scrollY) {
-                drawGridLines(page.headings.size, m, theme)
-                drawBlocks(page, m, theme, measurer, scroll, contentTop, shapeWidth, drag)
-                if (todayIndex >= 0) drawNowLine(m, theme, todayIndex, nowMinutes)
-                if (drag != null) {
-                    drawDrag(drag, page, m, theme, strings, measurer, shapeWidth, scroll, contentTop)
-                }
+    }
+    if (m.bannerLanes > 0) {
+        clipRect(left = m.gutter, top = bannerTop, right = m.width, bottom = contentTop) {
+            translate(left = weekLeft, top = bannerTop) {
+                drawBanner(page, m, theme, measurer, viewLeft, expanded, shapeWidth)
             }
         }
-        // A page that is not materialized is drawn as any other: the pill over the canvas says it is
-        // loading (`CalendarLoadingPill`).
     }
+    clipRect(left = m.gutter, top = contentTop, right = m.width, bottom = m.height) {
+        translate(left = weekLeft, top = contentTop - scrollY) {
+            drawGridLines(page.headings.size, m, theme)
+            drawBlocks(page, m, theme, measurer, scrollY, viewLeft, contentTop, shapeWidth, drag)
+            if (todayIndex >= 0) drawNowLine(m, theme, todayIndex, nowMinutes)
+            if (drag != null) {
+                drawDrag(drag, page, m, theme, strings, measurer, shapeWidth, scrollY, viewLeft, contentTop)
+            }
+        }
+    }
+    // A week that is not materialized is drawn as any other: the pill over the canvas says it is
+    // loading (`CalendarLoadingPill`).
 }
 
-// The column headings: the ISO week number in the gutter (a Dutch/German convention worth keeping),
-// then each day's weekday and date, with today's number circled.
+// The column headings: each day's weekday and date, with today's number circled.
 @Suppress("LongParameterList")
 private fun DrawScope.drawHeader(
     page: PagePaint,
     m: SurfaceMetrics,
     theme: SurfaceTheme,
-    strings: SurfaceStrings,
     measurer: TextMeasurer,
-    dayX: Float,
+    viewLeft: Float,
     todayIndex: Int,
     shapeWidth: Float,
 ) {
-    val header = m.viewport.headerHeight
-    val wk = measurer.line(strings.weekShort, theme.weekLabel, m.gutter)
-    val number = measurer.line("${page.weekNumber}", theme.weekNumber, m.gutter)
-    val stack = wk.size.height + number.size.height
-    var y = (header - stack) / 2f
-    drawText(wk, topLeft = Offset((m.gutter - wk.size.width) / 2f, y))
-    y += wk.size.height
-    drawText(number, topLeft = Offset((m.gutter - number.size.width) / 2f, y))
-
-    clipRect(left = m.gutter, top = 0f, right = m.width, bottom = header) {
-        translate(left = m.gutter - dayX, top = 0f) {
-            page.headings.forEachIndexed { index, heading ->
-                if (!columnVisible(index, m, dayX)) return@forEachIndexed
-                val today = index == todayIndex
-                val centre = m.dayWidth * index + m.dayWidth / 2f
-                val weekday = measurer.line(
-                    heading.weekday,
-                    if (today) theme.weekdayToday else theme.weekday,
-                    shapeWidth,
-                )
-                val date = measurer.line(
-                    heading.dayOfMonth,
-                    if (today) theme.dayNumberToday else theme.dayNumber,
-                    shapeWidth,
-                )
-                val diameter = TODAY_DIAMETER.toPx()
-                val block = weekday.size.height + diameter
-                val top = (m.viewport.headerHeight - block) / 2f
-                drawText(weekday, topLeft = Offset(centre - weekday.size.width / 2f, top))
-                val circle = top + weekday.size.height + diameter / 2f
-                if (today) {
-                    drawCircle(theme.primary, radius = diameter / 2f, center = Offset(centre, circle))
-                }
-                drawText(
-                    date,
-                    topLeft = Offset(
-                        centre - date.size.width / 2f,
-                        circle - date.size.height / 2f,
-                    ),
-                )
-            }
+    page.headings.forEachIndexed { index, heading ->
+        if (!columnVisible(index, m, viewLeft)) return@forEachIndexed
+        val today = index == todayIndex
+        val centre = m.dayWidth * index + m.dayWidth / 2f
+        val weekday = measurer.line(
+            heading.weekday,
+            if (today) theme.weekdayToday else theme.weekday,
+            shapeWidth,
+        )
+        val date = measurer.line(
+            heading.dayOfMonth,
+            if (today) theme.dayNumberToday else theme.dayNumber,
+            shapeWidth,
+        )
+        val diameter = TODAY_DIAMETER.toPx()
+        val block = weekday.size.height + diameter
+        val top = (m.viewport.headerHeight - block) / 2f
+        drawText(weekday, topLeft = Offset(centre - weekday.size.width / 2f, top))
+        val circle = top + weekday.size.height + diameter / 2f
+        if (today) {
+            drawCircle(theme.primary, radius = diameter / 2f, center = Offset(centre, circle))
         }
+        drawText(
+            date,
+            topLeft = Offset(centre - date.size.width / 2f, circle - date.size.height / 2f),
+        )
     }
 }
 
@@ -173,45 +187,29 @@ private fun DrawScope.drawBanner(
     page: PagePaint,
     m: SurfaceMetrics,
     theme: SurfaceTheme,
-    strings: SurfaceStrings,
     measurer: TextMeasurer,
-    dayX: Float,
-    top: Float,
-    height: Float,
+    viewLeft: Float,
     expanded: Boolean,
     shapeWidth: Float,
 ) {
-    val label = measurer.line(strings.allDay, theme.allDay, m.gutter - 6.dp.toPx())
-    drawText(
-        label,
-        topLeft = Offset(
-            m.gutter - label.size.width - 6.dp.toPx(),
-            top + (height - label.size.height) / 2f,
-        ),
-    )
-
     val drawn = allDayDrawnLanes(page.lanes, expanded)
-    clipRect(left = m.gutter, top = top, right = m.width, bottom = top + height) {
-        translate(left = m.gutter - dayX, top = top) {
-            page.bands.forEach { band ->
-                if (band.span.lane >= drawn) return@forEach
-                val rect = m.bandRect(band.span)
-                if (rect.right <= dayX || rect.left >= dayX + m.dayViewport) return@forEach
-                drawChip(
-                    rect, shapeWidth * band.span.days, band.fill, band.title,
-                    band.titleStyle, measurer, band.awaitingResponse, band.accent,
-                    camera = theme.camera.takeIf { band.hasConference },
-                    titleInset = allDayTitleInset(rect.left, band.span.days, m.dayWidth, dayX),
-                )
-            }
-            if (!expanded) {
-                page.moreLabels.forEachIndexed { day, text ->
-                    if (text.isEmpty()) return@forEachIndexed
-                    val rect = m.moreRect(day, drawn)
-                    if (rect.right <= dayX || rect.left >= dayX + m.dayViewport) return@forEachIndexed
-                    drawChip(rect, shapeWidth, Color.Transparent, text, theme.more, measurer)
-                }
-            }
+    page.bands.forEach { band ->
+        if (band.span.lane >= drawn) return@forEach
+        val rect = m.bandRect(band.span)
+        if (rect.right <= viewLeft || rect.left >= viewLeft + m.dayViewport) return@forEach
+        drawChip(
+            rect, shapeWidth * band.span.days, band.fill, band.title,
+            band.titleStyle, measurer, band.awaitingResponse, band.accent,
+            camera = theme.camera.takeIf { band.hasConference },
+            titleInset = allDayTitleInset(rect.left, band.span.days, m.dayWidth, viewLeft),
+        )
+    }
+    if (!expanded) {
+        page.moreLabels.forEachIndexed { day, text ->
+            if (text.isEmpty()) return@forEachIndexed
+            val rect = m.moreRect(day, drawn)
+            if (rect.right <= viewLeft || rect.left >= viewLeft + m.dayViewport) return@forEachIndexed
+            drawChip(rect, shapeWidth, Color.Transparent, text, theme.more, measurer)
         }
     }
 }
@@ -295,7 +293,9 @@ private fun DrawScope.drawGridLines(days: Int, m: SurfaceMetrics, theme: Surface
         val y = m.hourHeight * hour
         drawLine(theme.outlineVariant, Offset(0f, y), Offset(m.weekWidth, y), strokeWidth = 1f)
     }
-    for (day in 1 until days) {
+    // Through `days` inclusive: the last divider is the week's right edge, which is the seam with the
+    // next week, so the strip draws one at every day boundary.
+    for (day in 1..days) {
         val x = m.dayWidth * day
         drawLine(theme.outlineVariant, Offset(x, 0f), Offset(x, m.gridHeight), strokeWidth = 1f)
     }
@@ -319,9 +319,9 @@ private fun DrawScope.drawNowLine(
 }
 
 /** Whether day column [index] has any part of it on screen. */
-private fun columnVisible(index: Int, m: SurfaceMetrics, dayX: Float): Boolean {
+private fun columnVisible(index: Int, m: SurfaceMetrics, viewLeft: Float): Boolean {
     val x = m.dayWidth * index
-    return x + m.dayWidth > dayX && x < dayX + m.dayViewport
+    return x + m.dayWidth > viewLeft && x < viewLeft + m.dayViewport
 }
 
 /**

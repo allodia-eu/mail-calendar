@@ -5,6 +5,8 @@
 //! binds each argument correctly. Gradle compiles the `res/` tree and selects by OS locale;
 //! the typed accessor wraps `Context.getString`.
 
+use std::fmt::Write as _;
+
 use crate::model::{Catalog, Message, ONE_SUFFIX, ParamType, param_type};
 
 /// Renders the Android resource files and the Kotlin accessor as `(relative_path, content)`
@@ -130,6 +132,10 @@ fn render_locales(catalog: &Catalog) -> String {
         arms.push_str(l);
         arms.push_str("(ctx)\n");
     }
+    let mut tags = String::new();
+    for (locale, tag) in crate::model::FORMATTING_TAGS {
+        writeln!(tags, "        \"{locale}\" -> \"{tag}\"").expect("writing to String cannot fail");
+    }
     format!(
         "\n    // The locales the app ships, in catalog order: the language picker's source of\n\
          \x20   // truth, so adding one to the catalog adds it to the picker.\n\
@@ -139,6 +145,13 @@ fn render_locales(catalog: &Catalog) -> String {
          \x20   // yields the code itself.\n\
          \x20   fun languageName(ctx: Context, code: String): String = when (code) {{\n\
          {arms}\
+         \x20       else -> code\n\
+         \x20   }}\n\
+         \n\
+         \x20   // The tag a catalog locale formats dates in: CLDR's bare \"en\" and \"pt\" are the\n\
+         \x20   // American and Brazilian forms, the catalog's the British and European.\n\
+         \x20   fun formattingTag(code: String): String = when (code) {{\n\
+         {tags}\
          \x20       else -> code\n\
          \x20   }}\n"
     )

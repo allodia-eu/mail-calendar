@@ -94,11 +94,10 @@ class CalendarPagerTest {
     @Test
     fun choosing_a_shape_from_the_menu_keeps_the_period_you_are_looking_at() {
         val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
-        val paged = CALENDAR_PAGE_ORIGIN + 3
-        val week = pager.anchorFor(paged)
+        pager.rest(WEEK.plusWeeks(3), 7, WEEK)
 
-        pager.setMode(CalendarMode.MONTH, paged, WEEK)
-        assertEquals(week, pager.origin)
+        pager.setMode(CalendarMode.MONTH, CALENDAR_PAGE_ORIGIN, WEEK)
+        assertEquals(WEEK.plusWeeks(3), pager.origin)
         assertNotEquals(0, pager.resetToken)
     }
 
@@ -128,22 +127,55 @@ class CalendarPagerTest {
     @Test
     fun the_week_then_the_month_then_the_week_comes_back_to_the_same_week() {
         val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
-        pager.settle(CALENDAR_PAGE_ORIGIN + 3, WEEK)
-        pager.setMode(CalendarMode.MONTH, CALENDAR_PAGE_ORIGIN + 3, WEEK)
+        pager.rest(WEEK.plusWeeks(3), 7, WEEK)
+        pager.setMode(CalendarMode.MONTH, CALENDAR_PAGE_ORIGIN, WEEK)
         pager.recentred()
         pager.setMode(CalendarMode.WEEK, CALENDAR_PAGE_ORIGIN, WEEK)
         assertEquals(WEEK.plusWeeks(3), pager.origin)
     }
 
     @Test
-    fun the_page_reported_before_a_re_centre_lands_moves_no_focus() {
-        // A view switch re-origins the strip, and until the screen has scrolled back to the middle
-        // it still reports the old page: taken as a swipe, it would move the focus a second time.
+    fun a_rest_reported_before_a_re_centre_lands_moves_no_focus() {
+        // A view switch re-origins the grid, and until it has re-framed it still reports where it
+        // rested under the old origin: taken as a swipe, it would move the focus a second time.
         val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
-        pager.settle(CALENDAR_PAGE_ORIGIN + 3, WEEK)
-        pager.setMode(CalendarMode.MONTH, CALENDAR_PAGE_ORIGIN + 3, WEEK)
-        pager.settle(CALENDAR_PAGE_ORIGIN + 3, WEEK)
+        pager.rest(WEEK.plusWeeks(3), 7, WEEK)
+        pager.setMode(CalendarMode.DAY, CALENDAR_PAGE_ORIGIN, WEEK)
+        pager.rest(WEEK.plusWeeks(5), 1, WEEK)
         assertEquals(WEEK.plusWeeks(3), pager.focus)
+        pager.recentred()
+        pager.rest(WEEK.plusWeeks(5), 1, WEEK)
+        assertEquals(WEEK.plusWeeks(5), pager.focus)
+    }
+
+    @Test
+    fun a_week_rests_the_focus_on_the_week_in_the_middle_of_the_screen() {
+        // Wednesday to Tuesday across a seam: the focus moves by whole weeks, keeping its weekday.
+        val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
+        val focus = pager.focus
+        pager.rest(WEEK.plusWeeks(2).plusDays(2), 7, WEEK)
+        assertEquals(focus.plusWeeks(2), pager.focus)
+        // A landing that still shows the focus's week moves nothing.
+        pager.rest(WEEK.plusWeeks(2).plusDays(2), 7, WEEK)
+        assertEquals(focus.plusWeeks(2), pager.focus)
+    }
+
+    @Test
+    fun three_days_follow_the_focus_only_when_it_has_left_the_screen() {
+        val pager = CalendarPager(WEEK, CalendarMode.THREE_DAY, ::mondayWeekStart)
+        // Still among the three days shown: nothing moves.
+        pager.rest(WEEK.minusDays(1), 3, WEEK)
+        assertEquals(WEEK, pager.focus)
+        // Gone from them: the focus is the first day shown.
+        pager.rest(WEEK.plusDays(4), 3, WEEK)
+        assertEquals(WEEK.plusDays(4), pager.focus)
+    }
+
+    @Test
+    fun a_rest_in_the_month_or_the_agenda_moves_nothing() {
+        val pager = CalendarPager(WEEK, CalendarMode.MONTH, ::mondayWeekStart)
+        pager.rest(WEEK.plusWeeks(2), 7, WEEK)
+        assertEquals(WEEK, pager.focus)
     }
 
     @Test
@@ -190,7 +222,8 @@ class CalendarPagerTest {
     @Test
     fun back_to_today_re_origins_and_re_centres() {
         val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
-        pager.setMode(CalendarMode.DAY, CALENDAR_PAGE_ORIGIN + 10, WEEK)
+        pager.rest(WEEK.plusWeeks(10), 7, WEEK)
+        pager.setMode(CalendarMode.DAY, CALENDAR_PAGE_ORIGIN, WEEK)
         assertNotEquals(WEEK, pager.origin)
 
         val token = pager.resetToken
@@ -242,12 +275,10 @@ class CalendarPagerTest {
     }
 
     @Test
-    fun `the grid opens on the whole week, so a swipe turns it instead of sliding along it`() {
-        // Two bugs in one default. It opened on THREE_DAY, which (a) showed Monday-to-Wednesday, so
-        // on a Sunday today was four columns off the right of the screen and the app appeared to
-        // open on a week that did not contain today; and (b) left the other four columns hanging off
-        // the side as a nested horizontal scroll, which takes a drag before the pager does, so a
-        // swipe meant for the next week was spent sliding along this one and stopped in the middle.
+    fun `the grid opens on the whole week`() {
+        // Opened on THREE_DAY, it showed Monday to Wednesday, so on a Sunday today was four columns
+        // off the right of the screen and the app appeared to open on a week that did not contain
+        // today.
         assertEquals(CalendarMode.WEEK, DEFAULT_CALENDAR_MODE)
         assertEquals(DAYS_IN_WEEK, DEFAULT_CALENDAR_MODE.columns)
     }
@@ -280,14 +311,12 @@ class CalendarPagerTest {
         // Day shows today; 3-day shows today plus the next two (today at the left edge → Tue–Thu).
         assertEquals(1, framingColumn(CalendarMode.DAY, tuesday, monday))
         assertEquals(1, framingColumn(CalendarMode.THREE_DAY, tuesday, monday))
+        // On a Sunday the 3-day shape is Sunday to Tuesday, across the week boundary.
+        assertEquals(6, framingColumn(CalendarMode.THREE_DAY, LocalDate.of(2026, 7, 19), monday))
 
         // **The whole week frames on the week's FIRST DAY, and it says so rather than relying on a
-        // clamp.** Here it is a no-op either way, the seven columns fill the viewport, so `maxDayX` is
-        // zero and a framing column of 1 was already being clamped to 0 by the surface. But a client
-        // whose days are NOT bounded by their week would open on a week that *begins* on Tuesday, which
-        // is the misalignment §3 exists to prevent, and that is exactly what happened on Windows when
-        // its day axis became one continuous strip. A rule that only holds because of a bound somewhere
-        // else is not a rule.
+        // bound.** The strip has none: framing on Tuesday would open on a week that *begins* on
+        // Tuesday, which is the misalignment section 3 exists to prevent.
         assertEquals(0, framingColumn(CalendarMode.WEEK, tuesday, monday))
     }
 }

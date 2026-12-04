@@ -177,7 +177,12 @@ public sealed partial class EventDetailDialog : ContentDialog
 
         panel.Children.Add(new TextBlock
         {
-            Text = DetailTime(_detail, culture),
+            Text = CalendarFormat.EventWhen(
+                EventEditorState.ParseWall(_detail.Start),
+                EventEditorState.ParseWall(_detail.End),
+                _detail.AllDay,
+                _model.Use24Hour,
+                culture),
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
@@ -356,27 +361,4 @@ public sealed partial class EventDetailDialog : ContentDialog
         Foreground = brushes.Of(ThemePalette.SecondaryText),
     };
 
-    /// <summary>
-    /// The event's time as one line, in its own wall clock. All-day shows the inclusive day(s); a timed
-    /// event shows the date and a start–end range, collapsing the date when start and end share one.
-    /// </summary>
-    internal static string DetailTime(EventDetail detail, CultureInfo culture)
-    {
-        var start = EventEditorState.ParseWall(detail.Start);
-        if (detail.AllDay)
-        {
-            // The stored end is exclusive; show the inclusive last day.
-            var lastDay = EventEditorState.ParseWall(detail.End).AddDays(-1).Date;
-            return lastDay == start.Date
-                ? start.ToString("D", culture)
-                : $"{start.ToString("D", culture)} – {lastDay.ToString("D", culture)}";
-        }
-        var end = EventEditorState.ParseWall(detail.End);
-        if (start.Date == end.Date)
-        {
-            return $"{start.ToString("D", culture)}, {start.ToString("t", culture)} – {end.ToString("t", culture)}";
-        }
-        return $"{start.ToString("D", culture)} {start.ToString("t", culture)} – " +
-            $"{end.ToString("D", culture)} {end.ToString("t", culture)}";
-    }
 }

@@ -46,6 +46,14 @@ pub struct Message {
 /// accessors. See [`Catalog::is_singular`].
 pub const ONE_SUFFIX: &str = "_one";
 
+/// The tag a catalog locale formats dates in, where CLDR's bare language means another variant
+/// than the catalog's: the catalog's English is British and its Portuguese European, while CLDR's
+/// `en` writes `November 30, 2026` and its `pt` the Brazilian forms. A locale not listed formats
+/// as its own code, which CLDR already gives the European form. Emitted to every client as
+/// `formattingTag` / `FormattingTag` / `formatting_tag` (`docs/timestamps.md`), so none keeps a
+/// copy.
+pub const FORMATTING_TAGS: [(&str, &str); 2] = [("en", "en-GB"), ("pt", "pt-PT")];
+
 /// The prefix of the messages a notice names by key (`docs/notices.md` rule 11). Each gets an arm
 /// in the generated `notice` lookup, so each takes string arguments only and has no plural form.
 pub const NOTICE_PREFIX: &str = "notice_";

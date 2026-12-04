@@ -119,6 +119,18 @@ internal static class ShowcaseMode
         MailcalBindingsMethods.ShowcaseLocaleForLanguage(LanguageOverride ?? StoredOrSystemLanguage());
 
     /// <summary>
+    /// The instant a showcase run treats as now (today, at the wall clock the sample content is
+    /// dated from), else <c>null</c>. The calendar frames itself and draws its now line from it, so a
+    /// capture shows the same hours whatever time it is taken. Read once: a run lasts seconds.
+    /// </summary>
+    public static DateTimeOffset? Now => PinnedNow.Value;
+
+    private static readonly Lazy<DateTimeOffset?> PinnedNow = new(() => IsOn
+        ? DateTimeOffset.FromUnixTimeSeconds(
+            MailcalBindingsMethods.ShowcaseNow(MailcalBindingsMethods.DeviceTimeZone()))
+        : null);
+
+    /// <summary>
     /// The sample reply text to open the composer pre-filled with when replying to the showcase's
     /// designated message, else <c>null</c> (every other message, and every non-showcase run, keeps
     /// the normal empty composer). Lets the "replying to a mail" store screenshot show a written

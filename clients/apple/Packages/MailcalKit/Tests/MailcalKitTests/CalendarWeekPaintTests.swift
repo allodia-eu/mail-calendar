@@ -131,15 +131,6 @@ private func week(_ segments: [TimedSegment]) -> CalendarWeekPaint {
         #expect(!once.spoken.contains(L10n.a11y_event_repeats()))
     }
 
-    @Test func aTitleIsMeasuredByItsWidestWord() {
-        // The grid wraps a title only where every word fits its line: a word broken across two
-        // ("hackatho / n") reads as a broken grid. So the decision rests on the widest word.
-        let widest = widestWordWidth("hackathon soverin", size: 11)
-        #expect(widest == widestWordWidth("hackathon", size: 11))
-        #expect(widest > widestWordWidth("soverin", size: 11))
-        #expect(widestWordWidth("", size: 11) == 0)
-    }
-
     @Test func twoOccurrencesOfASeriesOnOneDayAreTwoBlocks() {
         // A series can occur twice in a day (every four hours), and both occurrences share an
         // account, an event and a day. Sharing an identity would draw the second with the first's

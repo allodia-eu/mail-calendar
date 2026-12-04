@@ -7,7 +7,7 @@
 // THE FIXTURE is the en showcase seed: "Welcome to Allodia Mail & Calendar" arrives today, so its
 // row shows a time of day rather than a weekday (crates/mailcal-bindings/src/showcase_data). The
 // showcase has no store, so a pick here is never written; the cleanup puts 24-hour back for the
-// suites that share the launch.
+// suites that share the launch. `en` formats as en-GB, whose day-half marker is `am`/`pm`.
 
 using System.Text.RegularExpressions;
 using Allodia.Mailcal.UiTests.Driver;
@@ -25,14 +25,14 @@ public sealed partial class MailClockTests(ShowcaseApp showcase)
     [GeneratedRegex(@"^\d{2}:\d{2}$")]
     private static partial Regex TwentyFourHour();
 
-    [GeneratedRegex(@"^\d{1,2}:\d{2} (AM|PM)$")]
+    [GeneratedRegex(@"^\d{1,2}:\d{2} (am|pm)$")]
     private static partial Regex TwelveHour();
 
     // The reading header's full date ends in the same time of day.
     [GeneratedRegex(@" \d{2}:\d{2}$")]
     private static partial Regex EndsTwentyFourHour();
 
-    [GeneratedRegex(@" \d{1,2}:\d{2} (AM|PM)$")]
+    [GeneratedRegex(@" \d{1,2}:\d{2} (am|pm)$")]
     private static partial Regex EndsTwelveHour();
 
     /// <summary>The time the row titled <see cref="Today"/> draws: its one text shaped like a
@@ -90,7 +90,7 @@ public sealed partial class MailClockTests(ShowcaseApp showcase)
     [GeneratedRegex(@", \d{2}:\d{2} – \d{2}:\d{2}$")]
     private static partial Regex RangeTwentyFourHour();
 
-    [GeneratedRegex(@", \d{1,2}:\d{2} (AM|PM) – \d{1,2}:\d{2} (AM|PM)$")]
+    [GeneratedRegex(@", \d{1,2}:\d{2} (am|pm) – \d{1,2}:\d{2} (am|pm)$")]
     private static partial Regex RangeTwelveHour();
 
     private static string? InvitationWhen(App app) =>

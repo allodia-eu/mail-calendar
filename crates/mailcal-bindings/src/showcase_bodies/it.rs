@@ -2,11 +2,11 @@
 //! keyed identically so every locale renders the same messages: the same attachment on the
 //! usage report, the same remote image on the newsletter.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -37,18 +37,28 @@ const REPORT_CSV: &str = "metrica,valore\r\n\
                           Messaggi inviati,318\r\n\
                           Spazio utilizzato (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Ti diamo il benvenuto in Allodia Mail &amp; Calendar</h1>
-<p>Ciao Eva,</p>
-<p>è tutto pronto. Allodia Mail &amp; Calendar è un client <strong>sovrano</strong> per la posta e il calendario che già usi: i tuoi messaggi restano presso il tuo provider, mai da noi, e nessun cloud statunitense si mette in mezzo.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Qualche cosa da provare:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Collega un altro account: tutto confluisce in un&rsquo;unica casella di posta in arrivo.</li>
-<li>Scegli <em>per ogni account</em>, nelle impostazioni, quanto indietro sincronizzare.</li>
-<li>Le immagini remote sono bloccate per impostazione predefinita, così i mittenti non vedono quando leggi.</li>
-</ul>
-<p>Benvenuta a bordo,<br>Il team di Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Per iniziare",
+    title: "Ti diamo il benvenuto in Allodia Mail &amp; Calendar",
+    greeting: "Ciao Eva,",
+    intro: "&egrave; tutto pronto. Allodia Mail &amp; Calendar funziona con la posta e il calendario che gi&agrave; usi: i tuoi messaggi restano presso il tuo provider e non passano mai da noi.",
+    features: [
+        (
+            "Un&rsquo;unica casella per tutto",
+            "Aggiungi un altro account e la sua posta confluisce nella stessa casella unificata.",
+        ),
+        (
+            "Sincronizzi come vuoi tu",
+            "Scegli nelle impostazioni quanto indietro sincronizzare per ogni account.",
+        ),
+        (
+            "La lettura resta privata",
+            "Le immagini remote sono bloccate per impostazione predefinita, cos&igrave; i mittenti non vedono quando leggi.",
+        ),
+    ],
+    sign_off: "Benvenuta a bordo,<br>Il team di Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Ciao Eva,</p>
@@ -72,7 +82,7 @@ const CONTRACT: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;colo
 <p>Gentile Eva,</p>
 <p>la versione definitiva dell&rsquo;accordo di partnership è pronta per la tua firma. Rispetto all&rsquo;ultima revisione non è cambiato nulla, tranne la data di decorrenza.</p>
 <p>Facci sapere se c&rsquo;è ancora qualcosa da modificare.</p>
-<p>Cordiali saluti,<br>Northwind Legal</p>
+<p>Cordiali saluti,<br>Daniel Owusu<br>Northwind Legal</p>
 </div>"#;
 
 const NEWSLETTER: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;max-width:640px;">
@@ -94,7 +104,7 @@ const WORK_WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;
 <h2 style="color:#16598D;margin:0 0 12px;">Benvenuta nella tua prima settimana</h2>
 <p>Ciao Eva,</p>
 <p>siamo felici di averti con noi! Tutto ciò che ti serve per partire bene è nello spazio di onboarding, e Sofia, la tua buddy, ti contatta oggi.</p>
-<p>Ci vediamo allo standup del team,<br>Il team di Northwind People</p>
+<p>Ci vediamo allo standup del team,<br>Amara Mensah<br>Il team di Northwind People</p>
 </div>"#;
 
 const WORK_2FA: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">

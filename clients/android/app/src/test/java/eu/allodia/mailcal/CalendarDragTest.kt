@@ -88,7 +88,7 @@ private fun hold(
     point: Offset,
     resizeEdge: Float = 14f,
     canCreate: Boolean = true,
-) = page.dragAt(point, m, dayX = 0f, scrollY = 0f, resizeEdge = resizeEdge, canCreate = canCreate)
+) = page.dragAt(point, m, weekLeft = 0f, scrollY = 0f, resizeEdge = resizeEdge, canCreate = canCreate)
 
 class CalendarDragDecisionTest {
     @Test

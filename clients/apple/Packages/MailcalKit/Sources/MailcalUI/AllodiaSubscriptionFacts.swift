@@ -115,6 +115,7 @@ func allodiaSellsHere(_ state: AllodiaSubscriptionState?) -> Bool {
 /// below carry the same warning about.
 @MainActor private let allodiaAmountFormatter: NumberFormatter = {
     let output = NumberFormatter()
+    output.locale = L10n.appLocale
     output.numberStyle = .currency
     return output
 }()
@@ -178,6 +179,7 @@ private let allodiaDayParser: DateFormatter = {
 /// carry the same warning about.
 @MainActor private let allodiaDateFormatter: DateFormatter = {
     let output = DateFormatter()
+    output.locale = L10n.appLocale
     output.dateStyle = .long
     output.timeStyle = .none
     return output

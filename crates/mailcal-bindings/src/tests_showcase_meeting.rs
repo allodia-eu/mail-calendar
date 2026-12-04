@@ -22,6 +22,7 @@ fn the_showcase_meeting_opens_with_join_and_a_number_in_every_locale() {
             LogLevel::Info,
             "Europe/Amsterdam".to_owned(),
             locale,
+            crate::DeviceClass::Unknown,
         );
         app.dispatch(Intent::RefreshCalendar);
         while let Ok(surface) = rx.recv_timeout(Duration::from_secs(5)) {

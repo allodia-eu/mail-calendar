@@ -25,6 +25,7 @@ fn staged() -> (Arc<MailcalApp>, mpsc::Receiver<Surface>) {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let account = app.app.account_ids()[0].as_str().to_owned();
     super::super::offer_ai(&app);

@@ -40,7 +40,7 @@ public sealed partial class MailboxModel
         {
             var app = await Task.Run(() => firstRun
                 ? MailcalApp.NewShowcaseFirstRun(_observer!, _logger!, level, deviceTz, locale)
-                : MailcalApp.NewShowcase(_observer!, _logger!, level, deviceTz, locale));
+                : MailcalApp.NewShowcase(_observer!, _logger!, level, deviceTz, locale, DeviceFacts.Current().DeviceClass));
             _ui.TryEnqueue(() =>
             {
                 _connecting = false;

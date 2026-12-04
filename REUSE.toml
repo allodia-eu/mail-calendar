@@ -77,3 +77,77 @@ precedence = "closest"
 SPDX-FileCopyrightText = "Coraline Ada Ehmke and the Contributor Covenant contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+
+# The showcase's portraits: Unsplash photographs, cropped to 192 px squares with their metadata
+# stripped (crates/mailcal-bindings/src/showcase_people.rs). Each annotation names its photographer
+# and the photo's page.
+
+# https://unsplash.com/photos/s3aDHKxHZSc
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/sofia-ruiz.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Vitaly Gariev (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/DItYlc26zVI
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/tom-de-vries.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Christian Buehner (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/1l6UeCc9P9o
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/amara-mensah.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Joecalih (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/qpyR0WKV_Cs
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/daniel-owusu.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Olawale Munna (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/mpDV4xaFP8c
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/iris-jansen.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Clay Elliot (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/7YVZYZeITc8
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/ahmed-el-amrani.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Jurica Koletić (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/mEZ3PoFGs_k
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/sofie-vermeulen.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Michael Dam (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/N8lRH2uxih4
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/thomas-bakker.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "The Connected Narrative (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/9vDV4GV15rY
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/lena-novak.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Zoey Weesner (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"
+
+# https://unsplash.com/photos/QoXMdJcHYSw
+[[annotations]]
+path = "crates/mailcal-bindings/assets/showcase/people/pieter-de-groot.jpg"
+precedence = "closest"
+SPDX-FileCopyrightText = "Beatriz Cattel (Unsplash)"
+SPDX-License-Identifier = "LicenseRef-Unsplash"

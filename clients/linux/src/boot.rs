@@ -153,6 +153,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                     log_level,
                     timezone,
                     crate::showcase::seed_locale(),
+                    DeviceClass::LinuxDesktop,
                 )
             },
             secrets: None,

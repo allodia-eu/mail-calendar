@@ -120,6 +120,15 @@ fn render_locale_list(out: &mut String, catalog: &Catalog) {
         ordered
     )
     .expect("writing to String cannot fail");
+    out.push_str(
+        "/// The tag a catalog locale formats dates in: CLDR's bare `en` and `pt` are the American\n\
+         /// and Brazilian forms, the catalog's the British and European.\n\
+         pub(crate) fn formatting_tag(locale: &str) -> &str {\n    match locale {\n",
+    );
+    for (locale, tag) in crate::model::FORMATTING_TAGS {
+        writeln!(out, "        {locale:?} => {tag:?},").expect("writing to String cannot fail");
+    }
+    out.push_str("        other => other,\n    }\n}\n\n");
 }
 
 fn render_locale_resolver(out: &mut String, catalog: &Catalog) {

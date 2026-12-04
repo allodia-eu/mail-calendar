@@ -28,7 +28,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
     let messages: Vec<Message> = vec![
         msg("p-welcome", "inbox").from("Allodia", "hello@allodia.eu").to(me.0, me.1)
             .subject("Welcome to Allodia Mail & Calendar")
-            .preview("You're all set. Here's how to make Allodia Mail & Calendar your own — connect an account, pick your sync depth, and take control.")
+            .preview("You're all set. Allodia Mail & Calendar works on the mail and calendar you already have: your messages stay with your own provider and never pass through us.")
             .at(ago(now, 35)).id("welcome-1@allodia.eu").done(),
         // A three-message conversation: Tom's request, Eva's Sent reply, Tom's follow-up.
         msg("p-launch-1", "inbox").from("Tom de Vries", "tom.devries@northwind.example").to(me.0, me.1)
@@ -54,7 +54,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
             .subject("This week in European tech")
             .preview("Sovereignty rules move forward, plus three tools we're watching this month.")
             .at(ago(now, 1445)).seen().id("news-1@europeandigital.example").done(),
-        msg("p-contract", "inbox").from("Northwind Legal", "legal@northwind.example").to(me.0, me.1)
+        msg("p-contract", "inbox").from("Daniel Owusu", "daniel.owusu@northwind.example").to(me.0, me.1)
             .subject("Please sign: partnership agreement")
             .preview("The final version is ready for your signature. Let me know if anything needs changing.")
             .at(ago(now, 1600)).seen().flagged().id("contract-1@northwind.example").done(),
@@ -92,7 +92,7 @@ pub(super) fn secondary(now: OffsetDateTime) -> AccountSeed {
         mailbox("trash", "Trash", MailboxRole::Trash),
     ];
     let messages: Vec<Message> = vec![
-        msg("w-welcome", "inbox").from("Northwind People", "hr@northwind.example").to(me.0, me.1)
+        msg("w-welcome", "inbox").from("Amara Mensah", "amara.mensah@northwind.example").to(me.0, me.1)
             .subject("Welcome to your first week")
             .preview("We're glad you're here. Everything you need for a smooth start is in the onboarding space.")
             .at(ago(now, 240)).seen().id("hr-1@northwind.example").done(),
@@ -123,8 +123,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-mon-standup",
             "Team standup",
             Cal::Work,
-            zoned_wd(now, MON, 9, 30),
-            15,
+            zoned_wd(now, MON, 9, 0),
+            30,
         ),
         event(
             "ev-mon-sprint",
@@ -162,8 +162,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-tue-standup",
             "Team standup",
             Cal::Work,
-            zoned_wd(now, TUE, 9, 30),
-            15,
+            zoned_wd(now, TUE, 9, 0),
+            30,
         ),
         event(
             "ev-tue-triage",
@@ -212,15 +212,15 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-wed-dentist",
             "Dentist",
             Cal::Personal,
-            zoned_wd(now, WED, 8, 0),
+            zoned_wd(now, WED, 8, 15),
             45,
         ),
         event(
             "ev-wed-standup",
             "Team standup",
             Cal::Work,
-            zoned_wd(now, WED, 9, 30),
-            15,
+            zoned_wd(now, WED, 9, 0),
+            30,
         ),
         event(
             "ev-wed-review",
@@ -248,8 +248,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-thu-standup",
             "Team standup",
             Cal::Work,
-            zoned_wd(now, THU, 9, 30),
-            15,
+            zoned_wd(now, THU, 9, 0),
+            30,
         ),
         event(
             "ev-thu-roadmap",
@@ -284,8 +284,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-fri-standup",
             "Team standup",
             Cal::Work,
-            zoned_wd(now, FRI, 9, 30),
-            15,
+            zoned_wd(now, FRI, 9, 0),
+            30,
         ),
         event(
             "ev-fri-lunchlearn",

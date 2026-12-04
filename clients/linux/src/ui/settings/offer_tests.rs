@@ -74,6 +74,7 @@ pub(crate) fn not_offered_settings_holds_none_of_it(parent: &adw::ApplicationWin
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        mailcal_bindings::DeviceClass::Unknown,
     );
     assert!(
         !app.ai_offer(),

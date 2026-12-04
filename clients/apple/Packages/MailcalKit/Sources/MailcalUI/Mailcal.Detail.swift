@@ -237,5 +237,5 @@ extension ContentView {
         return L10n.sync_downloading_indeterminate(fetched: syncCount(progress.fetched))
     }
 
-    func syncCount(_ value: UInt64) -> String { value.formatted(.number) }
+    func syncCount(_ value: UInt64) -> String { value.formatted(.number.locale(L10n.appLocale)) }
 }

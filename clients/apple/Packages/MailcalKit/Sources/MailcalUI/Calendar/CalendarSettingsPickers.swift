@@ -3,6 +3,9 @@
 // All of them are persisted in the **core**, not here, three clients disagreeing about which day a
 // week starts on silently shifts every column of the grid. These are only the pickers; the core owns
 // the values, the defaults (Monday, 24-hour) and the clamps.
+//
+// Each is a pop-up button, as the HIG has a choice of one among a few drawn outside a list: an
+// inline picker outside a `Form` is a wheel on iOS, which Settings never uses.
 
 import MailcalBindings
 import SwiftUI
@@ -22,8 +25,9 @@ struct TimeFormatPicker: View {
             Text(L10n.settings_time_format_24()).tag(TimeFormat.twentyFourHour)
             Text(L10n.settings_time_format_12()).tag(TimeFormat.twelveHour)
         }
-        .pickerStyle(.inline)
+        .pickerStyle(.menu)
         .labelsHidden()
+        .accessibilityIdentifier("settings-time-format")
     }
 }
 
@@ -46,8 +50,9 @@ struct AppearancePicker: View {
             Text(L10n.settings_appearance_light()).tag(Appearance.light)
             Text(L10n.settings_appearance_dark()).tag(Appearance.dark)
         }
-        .pickerStyle(.inline)
+        .pickerStyle(.menu)
         .labelsHidden()
+        .accessibilityIdentifier("settings-appearance")
     }
 }
 
@@ -66,8 +71,9 @@ struct WeekStartPicker: View {
             Text(L10n.settings_week_start_monday()).tag(WeekStart.monday)
             Text(L10n.settings_week_start_sunday()).tag(WeekStart.sunday)
         }
-        .pickerStyle(.inline)
+        .pickerStyle(.menu)
         .labelsHidden()
+        .accessibilityIdentifier("settings-week-start")
     }
 }
 
@@ -89,7 +95,8 @@ struct CalendarHorizonPicker: View {
                 Text(L10n.settings_horizon_hours(hours: "\(hours)")).tag(hours)
             }
         }
-        .pickerStyle(.inline)
+        .pickerStyle(.menu)
         .labelsHidden()
+        .accessibilityIdentifier("settings-horizon")
     }
 }

@@ -271,16 +271,53 @@ fn swift_gives_each_locale_table_a_let_of_its_own() {
 fn swift_derives_the_formatting_locale_from_the_resolved_language() {
     // Apple's dates must follow the app's Language setting, and `Locale.current` cannot carry
     // it: the bundle ships no `.lproj`, so the OS resolves the app to English and a Dutch build
-    // listed `Mon` under `zo`. `appLocale` is that single source; if this accessor stops being
-    // emitted, or stops being fed by `current()`, every Apple date silently reverts to English
-    // while the strings around it stay Dutch (docs/timestamps.md).
+    // listed `Mon` under `zo`. `appLocale` is that single source, fed by the language the app
+    // chose or the host's preferred languages `current()` reads; if it stops being emitted, or
+    // falls back to `Locale.current`, every Apple date silently reverts to English while the
+    // strings around it stay Dutch (docs/timestamps.md).
     let src = &emit_swift::render(&Catalog::from_raw(&raw()), &fixture_brand())[0];
     assert!(
-        src.1
-            .contains("public static let appLocale = Locale(identifier: current())"),
+        src.1.contains(
+            "public static let appLocale = formattingLocale(\n        chosen: chosenLanguage(),\n        \
+             preferred: Locale.preferredLanguages,"
+        ),
         "L10n.swift must derive appLocale from the resolved language: {}",
         src.1
     );
+}
+
+#[test]
+fn every_client_formats_english_as_british_and_portuguese_as_european() {
+    // CLDR's bare `en` writes "November 30, 2026" and its `pt` the Brazilian forms, while the
+    // catalog is British English and European Portuguese. One table, emitted to every client.
+    let catalog = Catalog::from_raw(&raw());
+    let swift = &emit_swift::render(&catalog, &fixture_brand())[0].1;
+    assert!(
+        swift.contains("        case \"en\": return \"en-GB\"\n"),
+        "{swift}"
+    );
+    assert!(
+        swift.contains("        case \"pt\": return \"pt-PT\"\n"),
+        "{swift}"
+    );
+    let kotlin = emit_kotlin::render(&catalog, "eu.allodia.mailcal")
+        .into_iter()
+        .map(|(_, src)| src)
+        .collect::<String>();
+    assert!(kotlin.contains("fun formattingTag(code: String): String = when (code) {"));
+    assert!(kotlin.contains("        \"en\" -> \"en-GB\"\n"), "{kotlin}");
+    let csharp = emit_winui::render(&catalog, "Allodia.Mailcal", &fixture_brand())
+        .into_iter()
+        .map(|(_, src)| src)
+        .collect::<String>();
+    assert!(csharp.contains("public static string FormattingTag(string locale) => locale switch"));
+    assert!(
+        csharp.contains("        \"pt\" => \"pt-PT\",\n"),
+        "{csharp}"
+    );
+    let rust = &emit_rust::render(&catalog, &fixture_brand())[0].1;
+    assert!(rust.contains("pub(crate) fn formatting_tag(locale: &str) -> &str {"));
+    assert!(rust.contains("        \"en\" => \"en-GB\",\n"), "{rust}");
 }
 
 #[test]

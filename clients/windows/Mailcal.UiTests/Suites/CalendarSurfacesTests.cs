@@ -56,6 +56,22 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
     });
 
     [OfflineFact]
+    public void TheWeekOpensOnThePinnedMorningWhateverTheHour() => showcase.Case(nameof(TheWeekOpensOnThePinnedMorningWhateverTheHour), app =>
+    {
+        // The showcase's now is today at 09:41 (the core's showcase_now), and the grid opens framed
+        // on now. Framed on this machine's clock instead, a capture taken after midday scrolls the
+        // morning off, and with it the 09:00 standup every weekday column holds.
+        var grid = Grid(app);
+        Element[] standups = [];
+        Assert.True(App.Eventually(() => (standups = [.. app.Agent.FindAll(new Filter { Under = grid })
+                .Where(e => e.Class == "CalendarItem" && e.Name.Contains("Team standup", StringComparison.Ordinal))]).Length > 0,
+                TimeSpan.FromSeconds(10)),
+            "the showcase week holds no 'Team standup', so the calendar has not loaded and the framing proves nothing");
+        Assert.True(standups.Any(e => e.Y >= grid.Y && e.Y + e.Height <= grid.Y + grid.Height),
+            $"no 09:00 standup lies inside the grid ({grid.Y}..{grid.Y + grid.Height}px; standups at {string.Join(", ", standups.Select(e => e.Y))}px): the week framed itself on this machine's clock, not the showcase's");
+    });
+
+    [OfflineFact]
     public void PickingADifferentZoomActuallyPutsTheWeekGridAway() => showcase.Case(nameof(PickingADifferentZoomActuallyPutsTheWeekGridAway), app =>
     {
         // What stops the case above passing on a surface that is always there. Month, because it is

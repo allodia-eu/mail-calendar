@@ -25,8 +25,7 @@ enum SignatureLabels {
             L10n.settings_signatures_image_format()
         case let .tooLarge(limitBytes):
             L10n.settings_signatures_image_too_large(
-                limit: ByteCountFormatter.string(
-                    fromByteCount: Int64(clamping: limitBytes), countStyle: .file))
+                limit: fileSizeText(Int64(clamping: limitBytes)))
         }
     }
 }

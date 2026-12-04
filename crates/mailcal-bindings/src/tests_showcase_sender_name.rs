@@ -28,6 +28,7 @@ fn showcase_seeds_the_name_each_account_sends_under() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     let accounts = app.sync_settings().accounts;

@@ -80,7 +80,7 @@ hand pausing, not jank):
 
 ```sh
 scripts/dev/calendar-perf.sh frames    # gaps between frames, in motion
-scripts/dev/calendar-perf.sh flicks    # weeks turned per flick thrown: must be 1:1
+scripts/dev/calendar-perf.sh flicks    # flicks seen (must equal flicks thrown) and landings
 ```
 
 A gap over about 12.5 ms at 120 Hz is a lost frame. Report **p90 / p99 / % dropped**, never the
@@ -106,11 +106,11 @@ clock from Compose (`clients/android/app/src/test/.../CalendarFlickTest.kt`):
 compose.mainClock.autoAdvance = false
 repeat(8) {
     flickLeft()
-    compose.mainClock.advanceTimeBy(16)   // ONE frame: the last turn is still mid-slide
+    compose.mainClock.advanceTimeBy(16)   // ONE frame: the last coast is still running
+    assertTrue(position(state) > last)    // each flick adds to the strip
 }
 compose.mainClock.autoAdvance = true
-compose.waitForIdle()
-assertEquals(8, state.week)               // eight flicks, eight weeks
+compose.waitForIdle()                     // and the grid rests on a day
 ```
 
 A gesture test that lets the previous one settle first tests the case that already worked.

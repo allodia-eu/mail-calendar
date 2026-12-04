@@ -31,9 +31,9 @@ private val TEST_SWATCH = Swatch("#2f6fa8", "#ffffff", "#245782")
 /**
  * The long press against the rest of the pointer stream.
  *
- * A long press is a **timeout**, sharing one finger with a pan, a page turn and a pinch, which is
- * §6's four-handlers-one-finger arrangement waiting to happen. These are the cases a hand finds:
- * a swipe that must not become a drag, and a drag that must not wedge the week.
+ * A long press is a **timeout**, sharing one finger with a pan and a pinch, which is §6's
+ * several-handlers-one-finger arrangement waiting to happen. These are the cases a hand finds:
+ * a swipe that must not become a drag, and a drag that must not wedge the grid.
  */
 @RunWith(RobolectricTestRunner::class)
 class CalendarDragGestureTest {
@@ -51,7 +51,7 @@ class CalendarDragGestureTest {
         isMaterialized = true,
     )
 
-    private fun grid(state: CalendarSurfaceState) {
+    private fun grid(state: CalendarSurfaceState, mode: CalendarMode = CalendarMode.WEEK) {
         compose.setContent {
             AppTheme {
                 CalendarSurface(
@@ -65,7 +65,7 @@ class CalendarDragGestureTest {
                     nowMinutes = 9 * 60,
                     use24Hour = true,
                     locale = Locale.ENGLISH,
-                    mode = CalendarMode.WEEK,
+                    mode = mode,
                     recentreToken = 0,
                     onZoomSettled = {},
                     onOpenEvent = { },
@@ -78,8 +78,14 @@ class CalendarDragGestureTest {
         compose.mainClock.advanceTimeBy(100)
     }
 
+    /** Where the strip's left edge is, in days from the origin. */
+    private fun position(state: CalendarSurfaceState): Float {
+        val width = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
+        return state.dayPosition(width - with(compose.density) { GUTTER.toPx() })
+    }
+
     @Test
-    fun a_swipe_still_turns_the_week_and_creates_nothing() {
+    fun a_swipe_still_moves_the_days_and_creates_nothing() {
         // The regression the long press could most easily cause: a flick is a press followed by
         // movement, and a hold detector that fires on the press half would take every swipe.
         val state = CalendarSurfaceState(visibleHours = 12, visibleDays = DAYS_IN_WEEK)
@@ -96,7 +102,7 @@ class CalendarDragGestureTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
 
-        assertEquals("a swipe was eaten by the press-and-hold", 3, state.week)
+        assertTrue("a swipe was eaten by the press-and-hold", position(state) > 3f)
         assertNull("a swipe drew out an event", dropped)
     }
 
@@ -173,11 +179,11 @@ class CalendarDragGestureTest {
 
         assertNotNull("the hold drew out nothing", dropped)
         assertEquals(DragKind.CREATE, dropped?.kind)
-        assertEquals("the grid must not have paged under the drag", 0, state.week)
+        assertEquals("the grid must not have moved under the drag", 0f, position(state), 0.01f)
     }
 
     @Test
-    fun the_week_still_turns_after_a_drag_has_been_dropped() {
+    fun the_days_still_move_after_a_drag_has_been_dropped() {
         // The drag runs inside the one gesture owner. If it left the loop in a state that no longer
         // arbitrates, the failure mode §6 is a whole essay about, this is where it shows.
         val state = CalendarSurfaceState(visibleHours = 12, visibleDays = DAYS_IN_WEEK)
@@ -198,7 +204,49 @@ class CalendarDragGestureTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
 
-        assertEquals("the gesture owner stopped arbitrating after a drop", 1, state.week)
+        assertTrue("the gesture owner stopped arbitrating after a drop", position(state) > 0f)
         assertNull("nothing may still be held once the finger has lifted", state.drag)
+    }
+
+    @Test
+    fun a_hold_on_the_week_across_the_seam_draws_its_slot_in_that_week() {
+        // Saturday to Monday at the three-day zoom: Monday belongs to the NEXT week, so a slot drawn
+        // there must be that week's, or it would be filed on the wrong day.
+        val state = CalendarSurfaceState(visibleHours = 12, visibleDays = 3)
+        compose.mainClock.autoAdvance = false
+        grid(state, CalendarMode.THREE_DAY)
+
+        val width = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
+        val gutter = with(compose.density) { GUTTER.toPx() }
+        val dayWidth = state.zoom.dayWidth(width - gutter)
+        compose.runOnIdle {
+            val m = state.metrics(SurfaceViewport(width, 0f, gutter, 0f, 0f, 0f, 0))
+            state.stripBy(5 * dayWidth, m)
+        }
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("Saturday is at the left edge", 5f, position(state), 0.01f)
+
+        val monday = gutter + 2.5f * dayWidth
+        compose.onRoot().performTouchInput {
+            down(Offset(monday, center.y))
+            advanceEventTime(700)
+            moveTo(Offset(monday, center.y))
+            advanceEventTime(50)
+            moveTo(Offset(monday, center.y + 60f))
+            up()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        val slot = dropped
+        assertNotNull("the hold drew out nothing", slot)
+        assertEquals(DragKind.CREATE, slot?.kind)
+        assertEquals("a slot on Monday belongs to the next week", 1, slot?.week)
+        assertEquals("and to its first column", 0, slot?.anchorDay)
+        assertEquals(
+            "and is filed on Monday 13 July",
+            java.time.LocalDate.of(2026, 7, 13),
+            ANCHOR.plusWeeks(slot!!.week.toLong()).plusDays(slot.day.toLong()),
+        )
     }
 }

@@ -56,3 +56,30 @@ fn a_tablet_or_a_computer_opens_it_on_the_week() {
         );
     }
 }
+
+/// The screenshot dataset boots through its own constructor, which must apply the same default:
+/// a phone's store screenshot of the calendar is three days, as the phone opens it.
+#[test]
+fn the_showcase_opens_the_calendar_as_the_device_would() {
+    for (class, phone) in [
+        (DeviceClass::Iphone, true),
+        (DeviceClass::AndroidPhone, true),
+        (DeviceClass::Ipad, false),
+        (DeviceClass::LinuxDesktop, false),
+    ] {
+        let app = MailcalApp::new_showcase(
+            Box::new(NoopObserver),
+            Box::new(NullLogger),
+            LogLevel::Info,
+            "Europe/Amsterdam".to_owned(),
+            crate::ShowcaseLocale::En,
+            class,
+        );
+        let layout = app.display_settings().layout;
+        if phone {
+            assert!(matches!(layout, CalendarLayout::ThreeDay), "{class:?}");
+        } else {
+            assert!(matches!(layout, CalendarLayout::Week), "{class:?}");
+        }
+    }
+}

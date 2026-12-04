@@ -17,6 +17,7 @@ STAYON_WAS=""
 DEMO_ALLOWED_WAS=""
 AUTOROTATE_WAS=""
 ROTATION_WAS=""
+ROTATION_HINT_WAS=""
 ORIENTATION_PINNED=""
 EMULATOR_STARTED="" # the serial of an emulator *this run* booted, and must therefore shut down
 
@@ -71,6 +72,7 @@ android_orientation_pin() {
   ORIENTATION_PINNED=1
   AUTOROTATE_WAS="$("${ADB[@]}" shell settings get system accelerometer_rotation 2>/dev/null | tr -d '[:space:]')"
   ROTATION_WAS="$("${ADB[@]}" shell settings get system user_rotation 2>/dev/null | tr -d '[:space:]')"
+  ROTATION_HINT_WAS="$("${ADB[@]}" shell settings get secure show_rotation_suggestions 2>/dev/null | tr -d '[:space:]')"
   android_orientation_apply
 }
 
@@ -83,6 +85,9 @@ android_orientation_apply() {
   [[ "$ORIENTATION_PINNED" == "1" ]] || return 0
   "${ADB[@]}" shell settings put system accelerometer_rotation 0 >/dev/null 2>&1 || true
   "${ADB[@]}" shell settings put system user_rotation 1 >/dev/null 2>&1 || true
+  # With auto-rotate off, SystemUI offers a rotate button over the top corner whenever the
+  # emulator's sensor disagrees with the pin, and a shot taken meanwhile carries it.
+  "${ADB[@]}" shell settings put secure show_rotation_suggestions 0 >/dev/null 2>&1 || true
 }
 
 # Undo the pin; but only if we set it, so a plain `android` run never writes a rotation key it
@@ -94,6 +99,7 @@ android_orientation_apply() {
 android_orientation_restore() {
   [[ "$ORIENTATION_PINNED" == "1" ]] || return 0
   android_restore_setting system user_rotation "$ROTATION_WAS"
+  android_restore_setting secure show_rotation_suggestions "$ROTATION_HINT_WAS"
   local autorotate="$AUTOROTATE_WAS"
   [[ -n "$autorotate" && "$autorotate" != "null" ]] || autorotate=1
   "${ADB[@]}" shell settings put system accelerometer_rotation "$autorotate" >/dev/null 2>&1 || true

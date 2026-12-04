@@ -2,11 +2,11 @@
 //! keyed identically so every locale renders the same messages: the same attachment on the
 //! usage report, the same remote image on the newsletter.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -37,18 +37,28 @@ const REPORT_CSV: &str = "kennzahl,wert\r\n\
                           Gesendete Nachrichten,318\r\n\
                           Belegter Speicher (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Willkommen bei Allodia Mail &amp; Calendar</h1>
-<p>Hallo Eva,</p>
-<p>alles ist bereit. Allodia Mail &amp; Calendar ist ein <strong>souveräner</strong> Client für die Mail und den Kalender, die Sie bereits haben &mdash; Ihre Nachrichten bleiben bei Ihrem eigenen Anbieter, niemals bei uns, und keine US-Cloud sitzt dazwischen.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Ein paar Dinge zum Ausprobieren:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Verbinden Sie ein weiteres Konto &mdash; alles läuft in einem Posteingang zusammen.</li>
-<li>Wählen Sie <em>pro Konto</em> in den Einstellungen, wie weit zurück synchronisiert wird.</li>
-<li>Externe Bilder werden standardmäßig blockiert, damit Absender nicht sehen, wann Sie lesen.</li>
-</ul>
-<p>Willkommen an Bord,<br>Ihr Team von Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Erste Schritte",
+    title: "Willkommen bei Allodia Mail &amp; Calendar",
+    greeting: "Hallo Eva,",
+    intro: "alles ist bereit. Allodia Mail &amp; Calendar arbeitet mit der Mail und dem Kalender, die Sie bereits haben: Ihre Nachrichten bleiben bei Ihrem eigenen Anbieter und laufen nie &uuml;ber uns.",
+    features: [
+        (
+            "Ein Posteingang f&uuml;r alles",
+            "F&uuml;gen Sie ein weiteres Konto hinzu, und seine Mail landet im selben gemeinsamen Posteingang.",
+        ),
+        (
+            "Synchronisieren nach Ihren Regeln",
+            "W&auml;hlen Sie in den Einstellungen f&uuml;r jedes Konto, wie weit zur&uuml;ck synchronisiert wird.",
+        ),
+        (
+            "Lesen bleibt privat",
+            "Externe Bilder werden standardm&auml;&szlig;ig blockiert, damit Absender nicht sehen, wann Sie lesen.",
+        ),
+    ],
+    sign_off: "Willkommen an Bord,<br>Ihr Team von Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Hallo Eva,</p>
@@ -72,7 +82,7 @@ const CONTRACT: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;colo
 <p>Sehr geehrte Frau Jansen,</p>
 <p>die endgültige Fassung des Partnerschaftsvertrags liegt zu Ihrer Unterschrift bereit. Gegenüber der letzten Durchsicht hat sich nichts geändert außer dem Datum des Inkrafttretens.</p>
 <p>Sagen Sie uns Bescheid, falls noch etwas angepasst werden muss.</p>
-<p>Mit freundlichen Grüßen,<br>Northwind Legal</p>
+<p>Mit freundlichen Grüßen,<br>Daniel Owusu<br>Northwind Legal</p>
 </div>"#;
 
 const NEWSLETTER: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;max-width:640px;">
@@ -94,7 +104,7 @@ const WORK_WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;
 <h2 style="color:#16598D;margin:0 0 12px;">Willkommen in Ihrer ersten Woche</h2>
 <p>Hallo Eva,</p>
 <p>schön, dass Sie da sind! Alles für einen guten Start finden Sie im Onboarding-Bereich, und Ihre Buddy Sofia meldet sich heute bei Ihnen.</p>
-<p>Bis zum Team-Standup,<br>Ihr Team von Northwind People</p>
+<p>Bis zum Team-Standup,<br>Amara Mensah<br>Ihr Team von Northwind People</p>
 </div>"#;
 
 const WORK_2FA: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">

@@ -73,7 +73,7 @@ fn button(root: &gtk::Widget, label: &str) -> gtk::Button {
 pub(crate) fn maybe_leaves_the_detail_open_and_it_follows_the_store() {
     let parent = adw::ApplicationWindow::builder().build();
     let (sender, receiver) = relm4::channel::<AppInput>();
-    let view = present_detail(&parent, &invited(ResponseStatus::Accepted), &sender);
+    let view = present_detail(&parent, &invited(ResponseStatus::Accepted), &sender, true);
     let body = view.window().child().expect("the detail has a body");
 
     button(&body, l10n::invitation_tentative()).emit_clicked();
@@ -117,7 +117,7 @@ pub(crate) fn maybe_leaves_the_detail_open_and_it_follows_the_store() {
 pub(crate) fn decline_asks_before_it_answers_and_then_closes_the_detail() {
     let parent = adw::ApplicationWindow::builder().build();
     let (sender, receiver) = relm4::channel::<AppInput>();
-    let view = present_detail(&parent, &invited(ResponseStatus::Accepted), &sender);
+    let view = present_detail(&parent, &invited(ResponseStatus::Accepted), &sender, true);
     let body = view.window().child().expect("the detail has a body");
 
     button(&body, l10n::invitation_decline()).emit_clicked();
@@ -196,7 +196,7 @@ pub(crate) fn the_detail_offers_each_meeting_and_shows_the_notes_without_its_blo
         conference(Some("Microsoft Teams"), ConferenceState::Ready),
         conference(None, ConferenceState::Preparing),
     ];
-    let view = present_detail(&parent, &detail, &sender);
+    let view = present_detail(&parent, &detail, &sender, true);
     let body = view.window().child().expect("the detail has a body");
     let labels = rendered_labels(&body);
 

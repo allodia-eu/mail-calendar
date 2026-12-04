@@ -190,23 +190,24 @@ pub(super) fn render_month(
                 format!("{} {title}", clock(chip.start_minutes, model.use_24_hour))
             };
             let button = gtk::Button::new();
+            // A title wider than the chip ends in an ellipsis (`docs/calendar.md` §4); with a video
+            // meeting it ellipsises first, so the camera stays in sight.
+            let text = gtk::Label::new(Some(&label));
+            text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            text.set_xalign(0.0);
             if chip.has_conference {
-                // The title ellipsises first, so the camera stays in sight.
-                let text = gtk::Label::new(Some(&label));
-                text.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                text.set_xalign(0.0);
                 text.set_hexpand(true);
                 let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
                 content.append(&text);
                 content.append(&camera(12));
                 button.set_child(Some(&content));
-                // `set_label` adds this class and `set_child` does not; without it the chip takes
-                // an image button's narrower padding and stops lining up with its neighbours.
-                button.add_css_class("text-button");
-                button.update_property(&[AccessibleProperty::Label(&label)]);
             } else {
-                button.set_label(&label);
+                button.set_child(Some(&text));
             }
+            // `set_label` adds this class and `set_child` does not; without it the chip takes an
+            // image button's narrower padding and stops lining up with its neighbours.
+            button.add_css_class("text-button");
+            button.update_property(&[AccessibleProperty::Label(&label)]);
             button.add_css_class("flat");
             button.set_halign(gtk::Align::Fill);
             button.set_tooltip_text(Some(&title));

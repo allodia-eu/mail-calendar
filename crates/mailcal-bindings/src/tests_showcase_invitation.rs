@@ -57,6 +57,7 @@ fn the_showcase_invitation_offers_a_response_over_a_readable_day() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     let card = showcase_invitation_card(&app, &rx);
@@ -110,6 +111,7 @@ fn answering_the_showcase_invitation_moves_the_card() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     let target = showcase_invitation();

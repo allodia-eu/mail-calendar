@@ -30,22 +30,33 @@ public class AppCultureTests
     private static readonly DateTimeOffset Now =
         DateTimeOffset.Parse("2026-07-21T20:00:00Z", CultureInfo.InvariantCulture);
 
+    // The catalog's English is British and its Portuguese European, so those two resolve to the
+    // country that says so; every other language's bare culture is already the European form.
     [Theory]
     [InlineData("nl", "nl")]
-    [InlineData("en", "en")]
+    [InlineData("en", "en-GB")]
     [InlineData("de", "de")]
     [InlineData("fr", "fr")]
     [InlineData("es", "es")]
     [InlineData("it", "it")]
-    [InlineData("pt", "pt")]
-    public void AnExplicitChoiceResolvesToThatLanguage(string choice, string expected) =>
+    [InlineData("pt", "pt-PT")]
+    public void AnExplicitChoiceResolvesToItsFormattingTag(string choice, string expected) =>
         Assert.Equal(expected, AppCulture.Resolve(choice)?.Name);
 
     // Every catalog locale resolves, the picker offers exactly this list, and one it could offer
     // but this method did not know would render its own words over the host's dates.
     [Fact]
     public void EveryCatalogLocaleResolves() =>
-        Assert.All(L10n.Locales, locale => Assert.Equal(locale, AppCulture.Resolve(locale)?.Name));
+        Assert.All(L10n.Locales, locale =>
+            Assert.Equal(L10n.FormattingTag(locale), AppCulture.Resolve(locale)?.Name));
+
+    // Bare `en` is CLDR's American English, which writes the month before the day.
+    [Fact]
+    public void EnglishWritesTheDayBeforeTheMonth()
+    {
+        var date = AllodiaSubscriptionFormat.Date("2026-12-03", En);
+        Assert.Matches("^0?3 December 2026$", date);
+    }
 
     // "system" leaves the host's regional format alone, on Windows that is a separate setting from
     // the display language, and it is the user's own stated formatting preference. So does a

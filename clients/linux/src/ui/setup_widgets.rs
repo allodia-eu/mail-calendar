@@ -172,13 +172,17 @@ pub(super) fn party(common_name: Option<&str>, organisation: Option<&str>) -> Op
     }
 }
 
-/// The window the certificate claims, as a date range in the reader's own locale. The core
-/// sends epoch seconds and formats nothing (`docs/timestamps.md`).
+/// The window the certificate claims, as a date range in the app's language. The core sends
+/// epoch seconds and formats nothing (`docs/timestamps.md`).
 pub(super) fn validity(certificate: &RejectedCertificate) -> Option<String> {
-    let from = gtk::glib::DateTime::from_unix_local(certificate.not_before?).ok()?;
-    let until = gtk::glib::DateTime::from_unix_local(certificate.not_after?).ok()?;
-    let format = |at: &gtk::glib::DateTime| at.format("%x").ok().map(|text| text.to_string());
-    Some(format!("{} – {}", format(&from)?, format(&until)?))
+    let day = |seconds: i64| {
+        crate::ui::calendar::date::short_date(crate::ui::calendar::date::local_wall(seconds).date())
+    };
+    Some(format!(
+        "{} – {}",
+        day(certificate.not_before?),
+        day(certificate.not_after?)
+    ))
 }
 
 /// One claim, label first, so the values line up down the panel.

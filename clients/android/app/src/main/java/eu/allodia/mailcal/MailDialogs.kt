@@ -78,7 +78,7 @@ internal fun relativeDate(raw: String, activeZoneId: String?, use24Hour: Boolean
     } ?: return localDateTime(raw, activeZoneId, use24Hour)
 
     val zone = if (!activeZoneId.isNullOrEmpty()) resolveZone(activeZoneId) else java.util.TimeZone.getDefault()
-    val locale = java.util.Locale.getDefault()
+    val locale = formattingLocale(java.util.Locale.getDefault())
     val msg = java.util.Calendar.getInstance(zone, locale).apply { time = instant }
     val now = java.util.Calendar.getInstance(zone, locale)
     val dayDiff = Math.round((startOfDay(now) - startOfDay(msg)) / 86_400_000.0).toInt()

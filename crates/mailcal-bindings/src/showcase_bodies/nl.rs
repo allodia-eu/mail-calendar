@@ -2,11 +2,11 @@
 //! keyed identically so both locales render the same messages: the same attachment on the
 //! usage report, the same remote image on the newsletter.
 
-use super::{html, report_multipart};
+use super::{html, report_multipart, welcome::WelcomeText};
 
 pub(super) fn body(key: &str) -> Option<Vec<u8>> {
     let mime = match key {
-        "p-welcome" => html(WELCOME),
+        "p-welcome" => super::welcome::mime(&WELCOME),
         "p-launch-1" => html(LAUNCH_1),
         "p-launch-2" => html(LAUNCH_2),
         "p-launch-3" => html(LAUNCH_3),
@@ -37,18 +37,28 @@ const REPORT_CSV: &str = "meetwaarde,waarde\r\n\
                           Verzonden berichten,318\r\n\
                           Gebruikte opslag (GB),4.2\r\n";
 
-const WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;">
-<h1 style="color:#16598D;font-size:22px;margin:0 0 14px;">Welkom bij Allodia Mail &amp; Calendar</h1>
-<p>Hallo Eva,</p>
-<p>Je bent klaar om te beginnen. Allodia Mail &amp; Calendar is een <strong>soevereine</strong> client op de mail en agenda die je al hebt &mdash; je berichten blijven bij je eigen provider, nooit bij ons, en er zit geen Amerikaanse cloud tussen.</p>
-<p style="margin:18px 0 6px;font-weight:600;">Een paar dingen om te proberen:</p>
-<ul style="margin:0 0 14px;padding-left:20px;">
-<li>Koppel nog een account &mdash; alles komt samen in één postvak IN.</li>
-<li>Kies <em>per account</em> hoe ver terug je synchroniseert, bij Instellingen.</li>
-<li>Externe afbeeldingen worden standaard geblokkeerd, zodat afzenders niet kunnen zien wanneer je leest.</li>
-</ul>
-<p>Welkom aan boord,<br>Het team van Allodia</p>
-</div>"#;
+/// The welcome mail's words; the layout and its pictures are `super::welcome`'s.
+const WELCOME: WelcomeText = WelcomeText {
+    eyebrow: "Aan de slag",
+    title: "Welkom bij Allodia Mail &amp; Calendar",
+    greeting: "Hallo Eva,",
+    intro: "Je bent klaar om te beginnen. Allodia Mail &amp; Calendar werkt met de mail en agenda die je al hebt: je berichten blijven bij je eigen provider en gaan nooit via ons.",
+    features: [
+        (
+            "E&eacute;n postvak voor alles",
+            "Voeg nog een account toe en de mail komt in hetzelfde gecombineerde postvak IN.",
+        ),
+        (
+            "Synchroniseren op jouw manier",
+            "Kies per account hoe ver terug je synchroniseert, bij Instellingen.",
+        ),
+        (
+            "Lezen blijft priv&eacute;",
+            "Externe afbeeldingen worden standaard geblokkeerd, zodat afzenders niet zien wanneer je leest.",
+        ),
+    ],
+    sign_off: "Welkom aan boord,<br>Het team van Allodia",
+};
 
 const LAUNCH_1: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">
 <p>Hallo Eva,</p>
@@ -72,7 +82,7 @@ const CONTRACT: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;colo
 <p>Beste Eva,</p>
 <p>De definitieve versie van de samenwerkingsovereenkomst ligt klaar voor je handtekening. Er is niets gewijzigd sinds de vorige review, behalve de ingangsdatum.</p>
 <p>Laat het me weten als er nog iets moet worden aangepast.</p>
-<p>Met vriendelijke groet,<br>Northwind Legal</p>
+<p>Met vriendelijke groet,<br>Daniel Owusu<br>Northwind Legal</p>
 </div>"#;
 
 const NEWSLETTER: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.55;max-width:640px;">
@@ -94,7 +104,7 @@ const WORK_WELCOME: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;
 <h2 style="color:#16598D;margin:0 0 12px;">Welkom in je eerste week</h2>
 <p>Hallo Eva,</p>
 <p>Fijn dat je er bent! Alles voor een vliegende start staat klaar in de onboardingomgeving, en je buddy Sofia neemt vandaag contact met je op.</p>
-<p>Tot bij de teamstandup,<br>Het team van Northwind People</p>
+<p>Tot bij de teamstandup,<br>Amara Mensah<br>Het team van Northwind People</p>
 </div>"#;
 
 const WORK_2FA: &str = r#"<div style="font-family:Segoe UI,Segoe,sans-serif;color:#0F3A5C;line-height:1.5;">

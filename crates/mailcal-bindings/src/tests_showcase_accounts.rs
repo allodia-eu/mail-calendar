@@ -28,6 +28,7 @@ fn showcase_lists_both_seeded_accounts_used_for_what_their_seeds_bind() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     let listed = app.accounts_snapshot().accounts;
@@ -108,6 +109,7 @@ fn showcase_can_pause_its_calendar_for_a_server_change_it_will_not_allow() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let primary = app.accounts_snapshot().accounts[0].id.clone();
     crate::boot::pause_for_a_server_change(&app.app, &primary);
@@ -134,6 +136,7 @@ fn showcase_can_ask_its_account_to_sign_in_again_for_mail_and_calendar() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let primary = app.accounts_snapshot().accounts[0].id.clone();
     crate::boot::ask_for_reconsent(&app.app, &primary);
@@ -165,6 +168,7 @@ fn showcase_can_ask_every_question_as_a_notice() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     let primary = app.accounts_snapshot().accounts[0].clone();
     let device = engine_api::TimeZoneId::iana("Europe/Amsterdam").expect("a zone");

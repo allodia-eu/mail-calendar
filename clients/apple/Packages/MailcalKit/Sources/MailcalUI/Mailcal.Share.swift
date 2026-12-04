@@ -211,5 +211,5 @@ func opensComposer(_ prefill: SharePrefill) -> Bool {
 func shareRefusalNotice(_ rejected: [RejectedShare]) -> String? {
     guard !rejected.isEmpty else { return nil }
     return L10n.compose_share_attachments_failed(
-        files: ListFormatter.localizedString(byJoining: rejected.map(\.name)))
+        files: joinedList(rejected.map(\.name)))
 }

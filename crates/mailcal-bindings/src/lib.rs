@@ -176,6 +176,7 @@ mod showcase;
 mod showcase_bodies;
 mod showcase_contacts;
 mod showcase_data;
+mod showcase_people;
 mod store_files;
 mod timezone;
 mod token_sink;
@@ -491,5 +492,7 @@ mod tests_showcase_first_run;
 mod tests_showcase_invitation;
 #[cfg(test)]
 mod tests_showcase_meeting;
+#[cfg(test)]
+mod tests_showcase_pictures;
 #[cfg(test)]
 mod tests_showcase_sender_name;

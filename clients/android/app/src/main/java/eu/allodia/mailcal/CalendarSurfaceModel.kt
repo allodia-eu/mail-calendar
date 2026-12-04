@@ -235,6 +235,12 @@ internal data class PagePaint(
 ) {
     val days: List<LocalDate> get() = headings.map { it.date }
 
+    /** Which column of this week is [date], or `-1`. A loop, because a frame asks it of every week. */
+    fun todayIndex(date: LocalDate): Int {
+        for (index in headings.indices) if (headings[index].date == date) return index
+        return -1
+    }
+
     /** The blocks' labels, laid out as the grid first draws each one (CalendarBlockLabels.kt). */
     val labels = BlockLabels(blocks.size)
 }

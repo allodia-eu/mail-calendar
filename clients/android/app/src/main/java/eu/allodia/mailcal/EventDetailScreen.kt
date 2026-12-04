@@ -74,9 +74,7 @@ internal fun EventDetailScreen(
 ) {
     val ctx = LocalContext.current
     val configuration = LocalConfiguration.current
-    val locale = remember(configuration) {
-        configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-    }
+    val locale = remember(configuration) { formattingLocale(configuration) }
     val dark = LocalAppDark.current
     var confirmingDelete by remember { mutableStateOf(false) }
     val row = calendars.firstOrNull { it.account == detail.account && it.id == detail.calendar }

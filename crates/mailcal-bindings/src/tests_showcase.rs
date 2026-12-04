@@ -22,6 +22,7 @@ fn showcase_seeds_two_accounts_with_an_attachment_and_a_remote_image() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     // Drains signals until one matching `pred` arrives (a refresh emits sync-progress signals
     // before the list/reading surface). A single reused closure keeps the one `rx` borrow.
@@ -105,6 +106,7 @@ fn showcase_seeds_dutch_mail_folders_and_calendar_for_the_nl_locale() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::Nl,
+        crate::DeviceClass::Unknown,
     );
     // Drains signals until one matching `pred` arrives (a refresh emits sync-progress signals
     // before the list/calendar surface).
@@ -343,6 +345,7 @@ fn showcase_inbox_is_populated_at_boot_without_an_explicit_refresh() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     // No wait_for / dispatch here: reading the snapshot straight after construction is the point.
     let snapshot = app.mailbox_list();
@@ -369,6 +372,7 @@ fn showcase_seeds_a_signature_per_account_in_both_slots() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
 
     let snapshot = app.signatures_page();
@@ -423,6 +427,7 @@ fn showcase_account_detection_answers_from_the_script_not_the_network() {
         LogLevel::Info,
         "Europe/Amsterdam".to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     // No host resolver, exactly as a screenshot run passes none.
     let SetupRecommendation::Imap { is_trusted, .. } =

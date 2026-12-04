@@ -3,6 +3,7 @@
 mod answer;
 pub(super) mod attendees;
 mod blocks;
+mod cldr;
 mod conference;
 pub(in crate::ui) mod date;
 mod detail;
@@ -10,6 +11,7 @@ mod dialogs;
 mod dialogs_series;
 mod drag;
 mod editor;
+mod editor_fields;
 pub(super) mod editor_meeting;
 mod grid;
 pub(super) mod invitees_editor;
@@ -27,6 +29,7 @@ mod side_pane_list;
 mod side_pane_menu;
 mod side_pane_month;
 mod views;
+mod when;
 
 pub(crate) use drag::CreateSlot;
 pub(crate) use editor::EventForm;

@@ -29,7 +29,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
     let messages: Vec<Message> = vec![
         msg("p-welcome", "inbox").from("Allodia", "hello@allodia.eu").to(me.0, me.1)
             .subject("Welkom bij Allodia Mail & Calendar")
-            .preview("Je bent klaar om te beginnen. Zo maak je Allodia Mail & Calendar van jezelf — koppel een account, kies hoe ver terug je synchroniseert, en houd de regie.")
+            .preview("Je bent klaar om te beginnen. Allodia Mail & Calendar werkt met de mail en agenda die je al hebt: je berichten blijven bij je eigen provider en gaan nooit via ons.")
             .at(ago(now, 35)).id("welcome-1@allodia.eu").done(),
         // A three-message conversation: Tom's request, Eva's Sent reply, Tom's follow-up.
         msg("p-launch-1", "inbox").from("Tom de Vries", "tom.devries@northwind.example").to(me.0, me.1)
@@ -55,7 +55,7 @@ pub(super) fn primary(now: OffsetDateTime) -> AccountSeed {
             .subject("Deze week in de Europese tech")
             .preview("De soevereiniteitsregels gaan een stap verder, plus drie tools die we deze maand volgen.")
             .at(ago(now, 1445)).seen().id("news-1@europeandigital.example").done(),
-        msg("p-contract", "inbox").from("Northwind Legal", "legal@northwind.example").to(me.0, me.1)
+        msg("p-contract", "inbox").from("Daniel Owusu", "daniel.owusu@northwind.example").to(me.0, me.1)
             .subject("Graag ondertekenen: samenwerkingsovereenkomst")
             .preview("De definitieve versie ligt klaar voor je handtekening. Laat het weten als er nog iets moet worden aangepast.")
             .at(ago(now, 1600)).seen().flagged().id("contract-1@northwind.example").done(),
@@ -93,7 +93,7 @@ pub(super) fn secondary(now: OffsetDateTime) -> AccountSeed {
         mailbox("trash", "Prullenbak", MailboxRole::Trash),
     ];
     let messages: Vec<Message> = vec![
-        msg("w-welcome", "inbox").from("Northwind People", "hr@northwind.example").to(me.0, me.1)
+        msg("w-welcome", "inbox").from("Amara Mensah", "amara.mensah@northwind.example").to(me.0, me.1)
             .subject("Welkom in je eerste week")
             .preview("Fijn dat je er bent. Alles voor een vliegende start staat klaar in de onboardingomgeving.")
             .at(ago(now, 240)).seen().id("hr-1@northwind.example").done(),
@@ -124,8 +124,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-mon-standup",
             "Teamstandup",
             Cal::Work,
-            zoned_wd(now, MON, 9, 30),
-            15,
+            zoned_wd(now, MON, 9, 0),
+            30,
         ),
         event(
             "ev-mon-sprint",
@@ -163,8 +163,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-tue-standup",
             "Teamstandup",
             Cal::Work,
-            zoned_wd(now, TUE, 9, 30),
-            15,
+            zoned_wd(now, TUE, 9, 0),
+            30,
         ),
         event(
             "ev-tue-triage",
@@ -213,15 +213,15 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-wed-dentist",
             "Tandarts",
             Cal::Personal,
-            zoned_wd(now, WED, 8, 0),
+            zoned_wd(now, WED, 8, 15),
             45,
         ),
         event(
             "ev-wed-standup",
             "Teamstandup",
             Cal::Work,
-            zoned_wd(now, WED, 9, 30),
-            15,
+            zoned_wd(now, WED, 9, 0),
+            30,
         ),
         event(
             "ev-wed-review",
@@ -249,8 +249,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-thu-standup",
             "Teamstandup",
             Cal::Work,
-            zoned_wd(now, THU, 9, 30),
-            15,
+            zoned_wd(now, THU, 9, 0),
+            30,
         ),
         event(
             "ev-thu-roadmap",
@@ -285,8 +285,8 @@ pub(super) fn calendar(now: OffsetDateTime) -> (CalendarNames, Vec<Event>) {
             "ev-fri-standup",
             "Teamstandup",
             Cal::Work,
-            zoned_wd(now, FRI, 9, 30),
-            15,
+            zoned_wd(now, FRI, 9, 0),
+            30,
         ),
         event(
             "ev-fri-lunchlearn",

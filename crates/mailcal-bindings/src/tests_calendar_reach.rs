@@ -46,6 +46,7 @@ fn a_week_and_a_month_outside_the_horizon_load_after_the_client_pulls_them() {
         LogLevel::Info,
         ZONE.to_owned(),
         ShowcaseLocale::En,
+        crate::DeviceClass::Unknown,
     );
     app.dispatch(crate::Intent::RefreshCalendar);
     assert!(

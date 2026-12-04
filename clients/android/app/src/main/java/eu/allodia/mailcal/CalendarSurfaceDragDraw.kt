@@ -34,7 +34,8 @@ internal fun DrawScope.drawDrag(
     strings: SurfaceStrings,
     measurer: TextMeasurer,
     shapeWidth: Float,
-    scroll: SurfaceScroll,
+    scrollY: Float,
+    viewLeft: Float,
     contentTop: Float,
 ) {
     // A held block takes its whole column: the core's lane packing describes where it *was*, and
@@ -75,10 +76,10 @@ internal fun DrawScope.drawDrag(
         // the viewport with the finger on it, and a readout clipped away is exactly the failure the
         // in-block label used to have on a short slot.
         visible = Rect(
-            left = scroll.dayX,
-            top = scroll.scrollY,
-            right = scroll.dayX + m.dayViewport,
-            bottom = scroll.scrollY + (m.height - contentTop).coerceAtLeast(0f),
+            left = viewLeft,
+            top = scrollY,
+            right = viewLeft + m.dayViewport,
+            bottom = scrollY + (m.height - contentTop).coerceAtLeast(0f),
         ),
         theme = theme,
         measurer = measurer,

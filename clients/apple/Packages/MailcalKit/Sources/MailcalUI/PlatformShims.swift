@@ -16,16 +16,6 @@ typealias PlatformView = UIView
 #endif
 
 extension View {
-    /// A radio-group picker on macOS; its closest analogue, an inline list, on iOS/iPadOS.
-    @ViewBuilder
-    func radioPickerStyle() -> some View {
-        #if os(macOS)
-        pickerStyle(.radioGroup)
-        #else
-        pickerStyle(.inline)
-        #endif
-    }
-
     /// Configures a text field for the kind of value it holds: disables autocapitalization and
     /// autocorrect and picks the right software keyboard + content type on iOS (so a mail server
     /// isn't "helpfully" capitalized to `Imap.…` and an address gets the `@`/`.` email keyboard).

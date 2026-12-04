@@ -1,12 +1,12 @@
-// The single gesture owner's state machine: pan, page, and the hand-off between them.
+// The single gesture owner's state machine: the strip, the zoom, and what keeps them valid.
 //
-// This is the logic that replaced Compose's nested scrolling, and it is worth testing precisely
-// because the thing it replaced was *free*. A `horizontalScroll` inside a `HorizontalPager` gives you
-// the inner-takes-the-drag-first rule without asking, and the day it stops being free is the day you
-// have to say what it actually was. It was this.
+// The days are one continuous strip, an anchor week plus an offset into it. The tests below state the
+// rules that make it one: a pan runs straight through a week boundary, the strip rests on a day, and
+// a zoom keeps the content under the fingers still.
 package eu.allodia.mailcal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,177 +26,183 @@ private fun state(hours: Int = 12, days: Int = 7) = CalendarSurfaceState(hours, 
 class CalendarSurfaceStateTest {
 
     @Test
-    fun at_the_whole_week_zoom_every_sideways_drag_turns_the_page() {
-        // The week fills the viewport exactly, so the day strip has nowhere to go, and *that* is what
-        // hands the swipe to the page. It is the same invariant the settled pinch exists to protect,
-        // seen from the other end: a scroll range of zero is a swipe that always pages.
-        val s = state(days = 7)
-        val m = s.metrics(viewport())
-        assertEquals("the week fills the viewport exactly", 0f, m.maxDayX, 0.01f)
+    fun a_pan_runs_straight_through_the_week_boundary_without_a_wall() {
+        // THE reachability bug. From Monday to Wednesday in the three-day zoom, a sideways pan toward
+        // the future must reach Thursday to Saturday, then Friday to Sunday, then the next week, one
+        // finger and no hand-off. Day 0 is the origin Monday.
+        val s = state(days = 3)
+        val v = viewport()
+        val m = s.metrics(v)
+        assertEquals(216f, m.dayWidth, 0.01f) // 648px of day viewport over three columns
 
-        s.panX(-40f, m)
-        assertEquals("the days must not move", 0f, s.dayX, 0.01f)
-        assertEquals("the week must", -40f, s.pageOffset, 0.01f)
+        fun first() = shownFirst(s.shownDays(v.dayViewport))
+        assertEquals(0, first())
+
+        val seen = mutableListOf<Int>()
+        repeat(8) {
+            s.panX(-m.dayWidth, m)
+            seen += first()
+        }
+        assertEquals(
+            "every day was reached, through Sunday and into the next week",
+            listOf(1, 2, 3, 4, 5, 6, 7, 8),
+            seen,
+        )
+        assertEquals("the anchor moved on once the left edge crossed the boundary", 1, s.week)
+        assertEquals(1f * m.dayWidth, s.stripX, 0.01f)
     }
 
     @Test
-    fun the_day_strip_takes_the_drag_first_and_the_week_gets_the_remainder() {
-        // The nested-scroll rule, written out. At three columns the rest of the week hangs off the
-        // side, scrolling among the week's days is the design, so a drag scrolls the days until the
-        // week runs out, and only what is left over turns the page.
+    fun the_days_on_screen_after_reaching_thursday_and_then_friday_are_the_right_three() {
+        val s = state(days = 3)
+        val v = viewport()
+        val m = s.metrics(v)
+        s.panX(-3 * m.dayWidth, m) // Thursday
+        assertEquals(3, shownFirst(s.shownDays(v.dayViewport)))
+        assertEquals(3, shownCount(s.shownDays(v.dayViewport)))
+        s.panX(-m.dayWidth, m) // Friday to Sunday
+        assertEquals(4, shownFirst(s.shownDays(v.dayViewport)))
+        assertEquals(
+            "Friday to Sunday is the whole of what is on screen, not a week's seven",
+            3,
+            shownCount(s.shownDays(v.dayViewport)),
+        )
+    }
+
+    @Test
+    fun the_offset_stays_inside_its_anchor_week_whichever_way_it_is_pushed() {
         val s = state(days = 3)
         val m = s.metrics(viewport())
-        assertEquals(864f, m.maxDayX, 0.01f) // 3 columns of 216px: 1512px of week, 648px of viewport
-
-        // A drag the strip can absorb entirely: the week does not budge.
-        s.panX(-100f, m)
-        assertEquals(100f, s.dayX, 0.01f)
-        assertEquals("the week turned on a drag the days could have taken", 0f, s.pageOffset, 0.01f)
-
-        // Drag past the end of the week: the strip takes what it can, the page takes the rest.
-        s.panX(-800f, m)
-        assertEquals("the strip is pinned at the end of the week", 864f, s.dayX, 0.01f)
-        assertEquals("the overshoot turns the week", -36f, s.pageOffset, 0.01f) // 900 - 864
+        s.panX(-5000f, m)
+        assertTrue(s.stripX >= 0f && s.stripX < m.weekWidth)
+        s.panX(12_000f, m)
+        assertTrue(s.stripX >= 0f && s.stripX < m.weekWidth)
+        assertTrue("it went back through the origin", s.week < 0)
     }
 
     @Test
-    fun reversing_a_drag_unwinds_the_week_before_the_days_move_again() {
-        // A page offset only ever exists because the day strip was already at a bound. So dragging
-        // back must put the week home *first*, otherwise the days would scroll away underneath a
-        // page that was still half-turned, which is the grid coming to rest between two weeks by
-        // another route.
+    fun re_anchoring_moves_no_day_by_a_pixel() {
+        // The two terms cancel: day n of week k is at (k - week) * weekWidth + n * dayWidth - stripX.
         val s = state(days = 3)
         val m = s.metrics(viewport())
-        s.panX(-900f, m)
-        assertEquals(864f, s.dayX, 0.01f)
-        assertEquals(-36f, s.pageOffset, 0.01f)
-
-        // Back by less than the page owes: the page unwinds, the days stay put.
-        s.panX(20f, m)
-        assertEquals(-16f, s.pageOffset, 0.01f)
-        assertEquals("the days moved while the week was still half-turned", 864f, s.dayX, 0.01f)
-
-        // Back by more: the page lands home and the overshoot goes to the days.
-        s.panX(50f, m)
-        assertEquals("the week must be home", 0f, s.pageOffset, 0.01f)
-        assertEquals("and the overshoot scrolls the days", 830f, s.dayX, 0.01f) // 864 - 34
-    }
-
-    @Test
-    fun a_flick_turns_the_week_on_velocity_alone_however_short_the_drag() {
-        // Most swipes commit this way. Measured against Samsung: at 20+ pages a second they are
-        // committing on velocity, and the finger's travel is irrelevant to it.
-        val barely = 700f * 0.02f // a fiftieth of the page, nowhere near the drag threshold
-        assertEquals(
-            "a flick must turn the week",
-            1,
-            pageTurnFor(drag = -barely, velocity = -3000f, width = 700f, minFlingVelocity = 400f),
-        )
-        // The same drag, released still: not enough travel to commit.
-        assertEquals(
-            "an idle wobble must not turn the week under you",
-            0,
-            pageTurnFor(drag = -barely, velocity = 0f, width = 700f, minFlingVelocity = 400f),
-        )
-    }
-
-    @Test
-    fun a_slow_drag_past_a_sixth_of_the_page_commits() {
-        // Compose's default is half the screen, which feels like wading. The floor is set by the
-        // opposite failure: low enough and an idle horizontal wobble turns the week under you.
-        val short = 700f / 7f // under a sixth
-        val long = 700f / 5f // over it
-        assertEquals(0, pageTurnFor(short, 0f, 700f, 400f))
-        assertEquals("dragging right reveals the PREVIOUS week", -1, pageTurnFor(long, 0f, 700f, 400f))
-        assertEquals(1, pageTurnFor(-long, 0f, 700f, 400f))
-    }
-
-    @Test
-    fun a_hard_flick_back_the_way_you_came_takes_the_turn_back() {
-        // Dragged most of the way to next week, then flicked back: the week must stay. Without this a
-        // swipe cannot be taken back, which is exactly the "it committed while I was changing my
-        // mind" that makes a pager feel like it is fighting you. Note it CANCELS rather than
-        // reversing: a change of mind is not a swipe to the previous week.
-        val committed = -700f * 0.4f // well past the drag threshold, heading forwards
-        assertEquals(
-            "the flick back must cancel the turn",
-            0,
-            pageTurnFor(committed, velocity = 3000f, width = 700f, minFlingVelocity = 400f),
-        )
-        // ...but a gentle drift back does not: the drag already committed.
-        assertEquals(1, pageTurnFor(committed, velocity = 100f, width = 700f, minFlingVelocity = 400f))
-    }
-
-    @Test
-    fun a_flick_is_judged_on_what_the_FINGER_did_not_on_where_the_page_is_sitting() {
-        // THE swallowed-swipe bug, in one assertion.
-        //
-        // A turn is banked the instant it is decided, so the page carries a LAG: a week already won
-        // whose pixels have not arrived. That lag looks, to anything reading the page's position,
-        // exactly like a drag in the opposite direction. Judge the second of two fast flicks by it and
-        // it reads as "he has changed his mind" and cancels itself, which is the swipe going missing.
-        //
-        // So the flick is judged on its own finger: a short leftward flick turns the week ON, no
-        // matter that the page is still sitting half a screen to the right, mid-catch-up.
-        val flickLeft = -40f // this gesture's own travel: short, but fast
-        assertEquals(
-            "a flick must be able to turn the week while the last turn is still catching up",
-            1,
-            pageTurnFor(flickLeft, velocity = -4000f, width = 700f, minFlingVelocity = 400f),
-        )
-    }
-
-    @Test
-    fun fast_flicks_accumulate_instead_of_swallowing_one_another() {
-        // Measured on a real phone, before the fix: EIGHT fast flicks turned THREE weeks. Each new
-        // flick cancelled the animation of the one before it, and with it a week the user had already
-        // won, the turn was only committed once its slide had finished, so a turn that was still
-        // being drawn had never happened. A decision a later event can undo is not a decision.
-        val s = state()
-        val w = 700f
-
-        // Flick one: the week lands NOW, and the page is left a whole width behind it.
-        s.commitPageTurn(1, w)
-        assertEquals("the week is banked immediately", 1, s.week)
-        assertEquals("...and the pixels owe it a page", w, s.pageOffset, 0.01f)
-
-        // The image must not have moved: page k sits at (k - week) * width + pageOffset, so the week
-        // we were looking at is still exactly where it was.
-        assertEquals("the frame must be identical", 0f, (0 - s.week) * w + s.pageOffset, 0.01f)
-
-        // Flick two, arriving mid-slide, with the page still 300px behind.
-        s.slidePageTo(300f)
-        s.commitPageTurn(1, w)
-        assertEquals("two flicks must be two weeks", 2, s.week)
-        // ...and again the image has not jumped: the week we were mid-way through is where it was.
-        assertEquals("the frame must be identical", 300f, (1 - s.week) * w + s.pageOffset, 0.01f)
-    }
-
-    @Test
-    fun the_pixels_may_never_lag_further_than_the_grid_can_draw() {
-        // The lag is what lets flicks accumulate, but it cannot run away: at a lag of `f` pages the
-        // grid is drawing pages (-1-f)..(1-f), and it only holds two either side. Let it lag three and
-        // it would slide through a week it does not have, and draw a hole.
-        val s = state()
-        val w = 700f
-        repeat(10) { s.commitPageTurn(1, w) }
-        assertEquals("every flick still counts", 10, s.week)
-        assertEquals(
-            "but the pixels may only fall so far behind",
-            MAX_PAGE_LAG * w,
-            s.pageOffset,
-            0.01f,
-        )
-    }
-
-    @Test
-    fun a_settled_turn_leaves_nothing_between_two_weeks() {
-        // The invariant survives the rework: the slide ends at zero, and zero is a week.
-        val s = state()
-        s.commitPageTurn(1, 700f)
-        s.slidePageTo(0f)
+        s.panX(-1400f, m) // still inside the week
+        val before = s.weekLeft(1, m)
+        s.panX(-300f, m) // crosses the boundary
         assertEquals(1, s.week)
-        assertEquals("between two weeks is never a resting place", 0f, s.pageOffset, 0.001f)
+        assertEquals(before - 300f, s.weekLeft(1, m), 0.01f)
+    }
+
+    @Test
+    fun reversing_a_drag_needs_no_special_case() {
+        val s = state(days = 3)
+        val m = s.metrics(viewport())
+        s.panX(-2000f, m)
+        s.panX(2000f, m)
+        assertEquals(0, s.week)
+        assertEquals(0f, s.stripX, 0.01f)
+    }
+
+    @Test
+    fun the_strip_comes_to_rest_on_the_nearest_day_at_every_zoom() {
+        for (days in listOf(1, 3, 5, 7)) {
+            val s = state(days = days)
+            val m = s.metrics(viewport())
+            s.panX(-(m.dayWidth * 2 + m.dayWidth * 0.4f), m)
+            assertEquals("$days columns: 2.4 days is nearer 2", 2, s.nearestDay(m))
+            s.panX(-m.dayWidth * 0.2f, m)
+            assertEquals("$days columns: 2.6 days is nearer 3", 3, s.nearestDay(m))
+        }
+    }
+
+    @Test
+    fun the_nearest_day_can_be_in_the_next_week() {
+        val s = state(days = 3)
+        val m = s.metrics(viewport())
+        // 6.9 days in: Sunday's column edge is 0.9 of a day behind, the next Monday is 0.1 ahead.
+        s.panX(-m.dayWidth * 6.9f, m)
+        assertEquals(7, s.nearestDay(m))
+        s.landOnDay(7, m)
+        assertEquals(1, s.week)
+        assertEquals(0f, s.stripX, 0.001f)
+        assertTrue(s.restsOnDay(m))
+    }
+
+    @Test
+    fun landing_on_a_day_is_exact() {
+        val s = state(days = 3)
+        val m = s.metrics(viewport())
+        s.panX(-1234f, m)
+        assertFalse(s.restsOnDay(m))
+        s.landOnDay(s.nearestDay(m), m)
+        assertTrue(s.restsOnDay(m))
+        assertEquals("a column edge, not a pixel near one", 0f, s.stripX % m.dayWidth, 0.001f)
+    }
+
+    @Test
+    fun the_banner_is_one_height_for_every_week_on_screen() {
+        // Two weeks across a seam share one content top: the viewport's lane count is the larger.
+        val s = state(days = 3)
+        val quiet = s.metrics(viewport(lanes = 0))
+        val busy = s.metrics(viewport(lanes = 2))
+        assertEquals(quiet.contentTop + 2 * 24f, busy.contentTop, 0.01f)
+        assertFalse("at rest on a week boundary there is one week", s.secondWeekVisible(648f))
+        s.panX(-216f * 5, busy)
+        assertTrue("Saturday to Monday straddles a seam", s.secondWeekVisible(648f))
+    }
+
+    @Test
+    fun a_point_is_placed_in_the_week_it_falls_in() {
+        val s = state(days = 3)
+        val m = s.metrics(viewport())
+        s.panX(-216f * 5, m) // Saturday, Sunday, Monday
+        assertEquals(0, s.weekAt(m.gutter + 10f, m))
+        assertEquals(0, s.weekAt(m.gutter + 2 * 216f - 1f, m)) // Sunday
+        assertEquals(1, s.weekAt(m.gutter + 2 * 216f + 1f, m)) // Monday
+        assertEquals(2 * 216f, s.weekLeft(1, m), 0.01f)
+    }
+
+    @Test
+    fun the_dates_of_the_days_on_screen_follow_the_strip_across_a_week_boundary() {
+        val origin = java.time.LocalDate.of(2026, 11, 30)
+        val s = state(days = 3)
+        val v = viewport()
+        val m = s.metrics(v)
+        s.panX(-m.dayWidth * 4, m) // Friday 4 December
+        val shown = s.shownDays(v.dayViewport)
+        val first = dateOfDay(shownFirst(shown)) { week -> origin.plusWeeks(week.toLong()) }
+        assertEquals(java.time.LocalDate.of(2026, 12, 4), first)
+        s.panX(-m.dayWidth * 3, m) // Monday 7 December
+        val next = dateOfDay(shownFirst(s.shownDays(v.dayViewport))) { week -> origin.plusWeeks(week.toLong()) }
+        assertEquals(java.time.LocalDate.of(2026, 12, 7), next)
+    }
+
+    @Test
+    fun a_pinch_keeps_the_day_under_the_fingers_under_them() {
+        val s = state(days = 3)
+        val v = viewport()
+        val before = s.metrics(v)
+        s.panX(-before.dayWidth * 4f, before) // Friday at the left edge
+        val focus = 100f
+        fun dayUnderFinger(m: SurfaceMetrics) =
+            s.week * DAYS_IN_WEEK + (s.stripX + focus) / m.dayWidth
+        val under = dayUnderFinger(before)
+
+        s.pinch(xScale = 1.5f, yScale = 1f, focusX = focus, focusY = 0f, viewport = v)
+        val after = s.metrics(v)
+        assertTrue("the columns must have widened", after.dayWidth > before.dayWidth)
+        assertEquals("the day under the fingers moved", under, dayUnderFinger(after), 0.001f)
+    }
+
+    @Test
+    fun a_pinch_can_pull_the_focus_back_into_the_week_before() {
+        // No bound of its own: the strip is not a week, so a zoom out that pulls the focus left of the
+        // anchor week's first day re-anchors on the week before instead of creeping the days sideways.
+        val s = state(days = 3)
+        val v = viewport()
+        s.panX(-10f, s.metrics(v))
+        s.pinch(xScale = 0.5f, yScale = 1f, focusX = 400f, focusY = 0f, viewport = v)
+        assertEquals(-1, s.week)
+        assertTrue(s.stripX >= 0f && s.stripX < s.metrics(v).weekWidth)
     }
 
     @Test
@@ -251,15 +257,15 @@ class CalendarSurfaceStateTest {
         // fingers and dragged the week around while it zoomed. Nobody is reading them now.
         val s = state(hours = 12, days = 3)
         val v = viewport()
-        s.scrollDaysTo(300f, s.metrics(v))
+        s.panX(-300f, s.metrics(v))
         s.panY(-100f, s.metrics(v))
-        val dayX = s.dayX
+        val stripX = s.stripX
         val scrollY = s.scrollY
 
         // A pinch that scales neither axis (the fingers are too close together on both to mean
         // anything) must move nothing at all, however far their midpoint has travelled.
         s.pinch(xScale = 1f, yScale = 1f, focusX = 400f, focusY = 250f, viewport = v)
-        assertEquals("a pinch panned the days", dayX, s.dayX, 0.001f)
+        assertEquals("a pinch panned the days", stripX, s.stripX, 0.001f)
         assertEquals("a pinch panned the hours", scrollY, s.scrollY, 0.001f)
     }
 
@@ -296,41 +302,51 @@ class CalendarSurfaceStateTest {
     }
 
     @Test
-    fun a_settled_pinch_snaps_to_a_rung_and_clamps_the_scroll_to_the_new_week() {
-        // Zoom out from three columns to the whole week and the week gets *narrower* than it was:
-        // so a day scroll that was legal a moment ago now points past the end of it. Left alone, the
-        // grid would come to rest showing empty space beyond Sunday.
+    fun a_settled_pinch_moves_no_day() {
+        // Thursday at the left edge, three columns. Pinch in to about 2.2 columns, lift: the snap goes
+        // back to three columns, and the day at the left edge must still be Thursday.
         val s = state(hours = 12, days = 3)
         val v = viewport()
-        s.scrollDaysTo(864f, s.metrics(v)) // hard against the end of the week
-        assertEquals(864f, s.dayX, 0.01f)
+        s.panX(-3 * s.metrics(v).dayWidth, s.metrics(v))
+        assertEquals(3f, s.dayPosition(v.dayViewport), 0.001f)
 
-        s.resetDays(7)
-        val settled = s.settleZoom(v)
-        assertEquals(CalendarMode.WEEK, settled)
-        assertEquals("the whole week fits, so there is nothing left to scroll", 0f, s.dayX, 0.01f)
-        assertEquals(0f, s.metrics(v).maxDayX, 0.01f)
+        s.pinch(xScale = 3f / 2.2f, yScale = 1f, focusX = 0f, focusY = 0f, viewport = v)
+        assertEquals(CalendarMode.THREE_DAY, s.settleZoom(v))
+        assertEquals("the left-edge day moved", 3f, s.dayPosition(v.dayViewport), 0.001f)
+        assertEquals(3, shownFirst(s.shownDays(v.dayViewport)))
     }
 
     @Test
-    fun a_shape_picked_from_the_menu_cannot_leave_the_week_scrolled_off_the_screen() {
-        // The regression. A pinch clamps as it goes, so it looked as though this was covered, and it
-        // was not. Pick "3 days" from the menu, scroll deep into the week, then pick "Week": the
-        // columns widen, `maxDayX` collapses to zero, and a `dayX` nobody re-clamped draws the whole
-        // week a thousand pixels off to the left. The grid comes up **blank**, no columns, no day
-        // headings, which looks like a rendering crash and is really just a stale offset.
+    fun a_settled_pinch_to_the_week_keeps_the_left_edge_day_and_the_strip_in_its_week() {
+        val s = state(hours = 12, days = 3)
+        val v = viewport()
+        s.panX(-864f, s.metrics(v)) // day 4 at the left edge
+        s.pinch(xScale = 3f / 6.4f, yScale = 1f, focusX = 0f, focusY = 0f, viewport = v)
+        assertEquals(CalendarMode.WEEK, s.settleZoom(v))
+        assertEquals(4f, s.dayPosition(v.dayViewport), 0.001f)
+        assertTrue(s.stripX >= 0f && s.stripX < s.metrics(v).weekWidth)
+    }
+
+    @Test
+    fun a_shape_picked_from_the_menu_cannot_leave_the_strip_outside_its_week() {
+        // A pinch re-anchors as it goes, so it looked as though this was covered. Pick "3 days" from
+        // the menu, scroll deep into the week, then "Week": the columns widen and an offset nobody
+        // re-anchored would draw the week a thousand pixels off to the left, a grid that is simply
+        // blank, no columns, no headings.
         val s = state(days = 3)
         val v = viewport()
-        s.scrollDaysTo(700f, s.metrics(v))
-        assertEquals(700f, s.dayX, 0.01f)
+        s.panX(-700f, s.metrics(v))
+        assertEquals(700f, s.stripX, 0.01f)
 
         // The menu re-seeds the day axis. It does NOT clamp, nothing in the zoom knows a pixel.
         s.resetDays(7)
-        assertEquals("the week now fills the viewport", 0f, s.metrics(v).maxDayX, 0.01f)
+        val week = s.metrics(v)
+        assertEquals("the week now fills the viewport", 648f, week.weekWidth, 0.01f)
 
         // Whatever the grid does next, it must not be drawn off its own screen.
-        s.clampScroll(s.metrics(v))
-        assertEquals("the week must be back on screen", 0f, s.dayX, 0.01f)
+        s.clampScroll(week)
+        assertTrue(s.stripX >= 0f && s.stripX < week.weekWidth)
+        assertEquals(1, s.week)
     }
 
     @Test

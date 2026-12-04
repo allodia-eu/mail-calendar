@@ -2,9 +2,9 @@
 // the month, or the agenda. The bottom-navigation host is AppNavScaffold.kt.
 //
 // The grid is a PULL, not a pushed snapshot. Every other screen here waits for `surfaceChanged` and
-// then reads one immutable snapshot slot, but the grid holds three weeks at once (the one in view
-// and its neighbours, so a swipe never stops to build the page it is flinging towards), and one slot
-// cannot hold three. Worse, `dispatch` is fire-and-forget on a multi-threaded runtime, so two quick
+// then reads one immutable snapshot slot, but the grid holds several weeks at once (the ones in view
+// and their neighbours, so a swipe never stops to build the week it is flinging towards), and one slot
+// cannot hold them. Worse, `dispatch` is fire-and-forget on a multi-threaded runtime, so two quick
 // swipes would race and the grid could settle on *last* week after the user had already swiped to
 // next.
 //
@@ -13,8 +13,8 @@
 // re-keys the page pulls. A pull cannot arrive out of order.
 //
 // The **month** still pages with a `HorizontalPager`; the time grid does not, and has no pager state
-// at all. It owns its whole pointer stream, pan, page and zoom, because four handlers reading one
-// finger is not a thing that can be tuned (see CalendarSurfaceGesture).
+// at all. Its days are one strip, and it owns its whole pointer stream, pan and zoom, because several
+// handlers reading one finger is not a thing that can be tuned (see CalendarSurfaceGesture).
 //
 // What the client does NOT decide: which day the week starts on, and whether times read 14:05 or
 // 2:05 PM. Those are persisted core settings ([DisplaySettings]), three clients disagreeing about
@@ -31,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +58,7 @@ import uniffi.mailcal_bindings.WeekStart
 
 
 /**
- * The calendar: a header, then either the paged time grid or the agenda list.
+ * The calendar: a header, then the time grid, the month or the agenda list.
  *
  * [pageFor] is the core's page query, passed as a lambda rather than the `MailcalApp` itself so the
  * whole screen can be driven from a JVM test with synthetic pages, nothing here loads the cdylib.
@@ -120,9 +119,7 @@ internal fun CalendarScreen(
 ) {
     val ctx = LocalContext.current
     val configuration = LocalConfiguration.current
-    val locale = remember(configuration) {
-        configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-    }
+    val locale = remember(configuration) { formattingLocale(configuration) }
     // The 12/24-hour clock is the user's SETTING, not the device's, so mail and calendar cannot
     // disagree with each other, and neither can two of our clients.
     val use24Hour = display.timeFormat == TimeFormat.TWENTY_FOUR_HOUR
@@ -141,8 +138,8 @@ internal fun CalendarScreen(
     val today = now.toLocalDate()
     val nowMinutes = now.hour * 60 + now.minute
 
-    // The grid's origin is a WEEK, the boundary a horizontal scroll cannot cross, and what a
-    // sideways swipe pages between.
+    // The grid's origin is a WEEK: the unit the core is queried in. The days scroll through it and
+    // past it as one strip.
     // Seeded from the CORE's persisted layout, so the calendar reopens in the shape it was left in:
     // and reopens the same way on every client, rather than each one keeping its own idea.
     val pager = remember {
@@ -165,7 +162,7 @@ internal fun CalendarScreen(
     var pendingMove by remember { mutableStateOf<CalendarDragState?>(null) }
     val weekStartsMonday = display.weekStart == WeekStart.MONDAY
 
-    // The grid's whole navigation model, where it is scrolled, how far it is zoomed, and which week.
+    // The grid's whole navigation model, where it is scrolled, how far it is zoomed, and where the strip is.
     // Seeded from the CORE's persisted settings, so the calendar reopens in the shape it was left in,
     // and reopens the same way on every client rather than each one keeping its own idea.
     val surface = remember {
@@ -180,33 +177,31 @@ internal fun CalendarScreen(
         if (pager.mode.isGrid) surface.resetDays(pager.mode.columns)
     }
 
-    // Which page the user is on. The month keeps a `HorizontalPager`; the grid owns its own week, and
-    // no longer has one at all.
-    val currentPageIndex =
-        if (pager.mode.isGrid) CALENDAR_PAGE_ORIGIN + surface.week else pagerState.currentPage
+    // Which page the user is on. Only the month keeps a `HorizontalPager`; the grid's strip reports the
+    // days it rests on instead (`CalendarPager.rest`).
+    val currentPageIndex = if (pager.mode.isMonth) pagerState.currentPage else CALENDAR_PAGE_ORIGIN
 
     // The week offsets the grid pages by, mapped onto dates. Stable across recompositions, the
-    // surface holds its three painted weeks against it, and a fresh lambda each frame would throw
-    // them away and repaint the lot.
+    // surface holds its painted weeks against it, and a fresh lambda each frame would throw them away
+    // and repaint the lot.
     val anchorFor = remember(pager) { { week: Int -> pager.anchorFor(CALENDAR_PAGE_ORIGIN + week) } }
 
-    // The origin moved (a view switch, or "back to today"): re-centre on it.
+    // The origin moved (a view switch, or "back to today"): the month's pager goes back to its middle.
+    // The grid re-frames itself and says so (`onRecentred`), since only it knows a column's width; a
+    // shape with no grid has nothing to wait for.
     LaunchedEffect(pager.resetToken) {
-        surface.resetWeek()
         pagerState.scrollToPage(CALENDAR_PAGE_ORIGIN)
-        pager.recentred()
+        if (!pager.mode.isGrid) pager.recentred()
     }
     LaunchedEffect(currentPageIndex) { pager.settle(currentPageIndex, today) }
 
-    // The settled page drives the header, its title, and whether "back to today" is worth offering.
-    // Pulling it again here (the grid pulls its own) costs an in-memory read: the query never touches
-    // the store or the network.
+    // The month page drives the month's title, and whether "back to today" is worth offering.
     val anchor = pager.anchorFor(currentPageIndex)
-    // A grid page is always the whole week, whatever the zoom, the zoom only decides how many of its
-    // columns fit on screen. So this query never changes as the user pinches, and the days under
-    // their fingers cannot move.
-    val currentPage = remember(pager.mode, pager.origin, currentPageIndex, calendarVersion) {
-        if (pager.mode.isGrid) pageFor(anchor, DAYS_IN_WEEK) else null
+    // Every page lists every calendar across every account, so the origin's week answers the manager
+    // and "can anything take a new event?" for the grid. The query never touches the store or the
+    // network.
+    val gridPage = remember(pager.mode, pager.origin, calendarVersion) {
+        if (pager.mode.isGrid) pageFor(pager.origin, DAYS_IN_WEEK) else null
     }
     // The month is a different query, and it is also the one view whose title comes from the ANCHOR
     // rather than from the days on screen: a month grid deliberately shows a few days either side, so
@@ -214,8 +209,12 @@ internal fun CalendarScreen(
     val currentMonth = remember(pager.mode, pager.origin, pager.focus, currentPageIndex, calendarVersion) {
         if (pager.mode.isMonth) monthFor(anchor) else null
     }
-    val visibleDays = remember(currentPage) {
-        currentPage?.days.orEmpty().map { parseIsoDate(it.date) }
+    // The days on screen, as the grid last reported them: the title names these and nothing else, at
+    // every zoom. Until the grid has reported, the shape's own first days stand in.
+    var shown by remember { mutableStateOf<Pair<LocalDate, Int>?>(null) }
+    val visibleDays = remember(shown, pager.origin, pager.mode) {
+        val (first, count) = shown ?: (pager.origin to pager.mode.gridColumns)
+        (0 until count).map { first.plusDays(it.toLong()) }
     }
     val onAgenda = pager.mode == CalendarMode.AGENDA
     val title = when {
@@ -226,7 +225,7 @@ internal fun CalendarScreen(
     // Every page lists every calendar across every account, even when it holds no events, so any
     // page answers both the manager and "can anything take a new event?". The agenda composes no
     // page of its own, so it pulls one just for that list (an in-memory read, like the pulls above).
-    val calendars = currentPage?.calendars
+    val calendars = gridPage?.calendars
         ?: currentMonth?.calendars
         ?: remember(calendarVersion, today) { pageFor(weekStartFor(today), DAYS_IN_WEEK).calendars }
 
@@ -250,9 +249,6 @@ internal fun CalendarScreen(
     // calendar the editor opens on cannot drift apart.
     val dark = LocalAppDark.current
     val createSwatch = remember(defaultCalendarRow, dark) { defaultCalendarRow.swatchOrFallback(dark) }
-
-    // Bumped by "back to today". The grid watches it, because only the grid knows a column's width.
-    var recentreToken by remember { mutableIntStateOf(0) }
 
     // The manager, the detail and the editor are opaque Surfaces composed OVER the grid, not
     // windows of their own, so unlike a Dialog or a bottom sheet, nothing hands them the system
@@ -285,14 +281,9 @@ internal fun CalendarScreen(
             // New events need somewhere to go: the core's `newEventCalendars`, empty while no
             // calendar on any account takes a write, nothing synced yet included.
             canCreateEvent = newEventCalendars.groups.isNotEmpty(),
-            onBackToToday = {
-                pager.focusOn(today)
-                // Today's column may be scrolled off the side of its own week, so put it back in
-                // view too, landing on the right week but looking at the wrong end of it is only
-                // half a jump home. The scroll happens in the grid, which is the only thing here
-                // that knows how wide a column is.
-                recentreToken += 1
-            },
+            // The grid frames itself on the new focus (`recentreToken`), the only thing that knows how
+            // wide a column is.
+            onBackToToday = { pager.focusOn(today) },
             onNewEvent = { editor = EventEditorState.create(defaultCalendar, deviceZoneId, now) },
             onRefresh = onRefreshCalendar,
             onManageCalendars = { managing = true },
@@ -344,12 +335,16 @@ internal fun CalendarScreen(
                 origin = pager.origin,
                 calendarVersion = calendarVersion,
                 today = today,
-                weekStart = weekStartFor(today),
+                focus = pager.focus,
+                weekStart = weekStartFor(pager.focus),
                 nowMinutes = nowMinutes,
                 use24Hour = use24Hour,
                 locale = locale,
                 mode = pager.mode,
-                recentreToken = recentreToken,
+                recentreToken = pager.resetToken,
+                onShown = { first, count -> shown = first to count },
+                onRest = { first, count -> pager.rest(first, count, today) },
+                onRecentred = { pager.recentred() },
                 onZoomSettled = { settled ->
                     // Persist only once the fingers lift: a save per frame would push a preference
                     // write across the FFI dozens of times a second.
@@ -368,16 +363,14 @@ internal fun CalendarScreen(
                         // prefilled with what the hand actually described.
                         drag.kind == DragKind.CREATE -> {
                             val preview = drag.preview()
-                            visibleDays.getOrNull(preview.day)?.let { date ->
-                                editor = EventEditorState.create(
-                                    default = defaultCalendar,
-                                    zone = deviceZoneId,
-                                    now = date.atStartOfDay()
-                                        .plusMinutes(preview.startMinutes.toLong()),
-                                    minutes = preview.minutes,
-                                    exact = true,
-                                )
-                            }
+                            val date = anchorFor(drag.week).plusDays(preview.day.toLong())
+                            editor = EventEditorState.create(
+                                default = defaultCalendar,
+                                zone = deviceZoneId,
+                                now = date.atStartOfDay().plusMinutes(preview.startMinutes.toLong()),
+                                minutes = preview.minutes,
+                                exact = true,
+                            )
                         }
                         // A repeating event has to be asked about before anything is written.
                         drag.asksAboutTheSeries() -> pendingMove = drag
