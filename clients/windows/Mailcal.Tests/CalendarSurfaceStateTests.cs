@@ -315,6 +315,41 @@ public class CalendarSurfaceStateTests
         Assert.Equal(CalendarMode.Week, settled);
     }
 
+    // Thursday at the left edge, three columns; a pinch in to about 2.2 columns snaps back to three
+    // when the fingers lift, and the day at the left edge is still Thursday.
+    [Fact]
+    public void A_settled_pinch_moves_no_day()
+    {
+        var s = State(hours: 12, days: 3);
+        var v = Viewport();
+        s.PanX(-3f * s.Metrics(v).DayWidth, s.Metrics(v));
+        Assert.Equal(3f, LeftDay(s, v), 0.001f);
+
+        s.Pinch(xScale: 3f / 2.2f, yScale: 1f, focusX: 0f, focusY: 0f, viewport: v);
+
+        Assert.Equal(CalendarMode.ThreeDay, s.SettleZoom(v));
+        Assert.Equal(3f, LeftDay(s, v), 0.001f);
+    }
+
+    // Pinched out to the week from Friday, the left edge stays on Friday and the strip in its week.
+    [Fact]
+    public void A_settled_pinch_to_the_week_keeps_the_left_edge_day()
+    {
+        var s = State(hours: 12, days: 3);
+        var v = Viewport();
+        s.PanX(-4f * s.Metrics(v).DayWidth, s.Metrics(v));
+
+        s.Pinch(xScale: 3f / 6.4f, yScale: 1f, focusX: 0f, focusY: 0f, viewport: v);
+
+        Assert.Equal(CalendarMode.Week, s.SettleZoom(v));
+        Assert.Equal(4f, LeftDay(s, v), 0.001f);
+        Assert.InRange(s.StripX, 0f, s.Metrics(v).WeekWidth);
+    }
+
+    /// <summary>The day at the left edge, counted from the anchor week's Monday.</summary>
+    private static float LeftDay(CalendarSurfaceState s, SurfaceViewport v) =>
+        s.WeekPosition(s.Metrics(v)) * CalendarUnits.DaysInWeek;
+
     [Fact]
     public void A_shape_picked_from_the_menu_cannot_leave_the_grid_drawn_off_its_own_screen()
     {

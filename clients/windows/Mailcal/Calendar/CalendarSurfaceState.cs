@@ -378,12 +378,19 @@ internal sealed class CalendarSurfaceState(int visibleHours, int visibleDays)
     /// </summary>
     /// <remarks>
     /// The snap itself, and the reason it is to the settled <i>level's</i> columns rather than to the
-    /// rounded count, lives in <see cref="CalendarZoom.SettleDays"/>. All this adds is the re-anchor:
-    /// the columns just changed width, so the strip's offset means a different day than it did.
+    /// rounded count, lives in <see cref="CalendarZoom.SettleDays"/>. The left-edge day is pinned: the
+    /// strip's offset is carried over in days, not in pixels, so the snap changes how wide the days
+    /// are and moves none of them; the strip then re-anchors in the week's new width.
     /// </remarks>
     internal CalendarMode SettleZoom(SurfaceViewport viewport)
     {
+        var before = Metrics(viewport).DayWidth;
         Zoom.SettleDays();
+        var after = Metrics(viewport).DayWidth;
+        if (before > 0f)
+        {
+            StripX *= after / before;
+        }
         ClampScroll(Metrics(viewport));
         // The fingers are up: the labels may re-shape against the width they actually have.
         ShapedDayWidth = 0f;
