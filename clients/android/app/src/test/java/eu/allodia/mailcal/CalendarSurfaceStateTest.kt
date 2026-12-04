@@ -302,21 +302,29 @@ class CalendarSurfaceStateTest {
     }
 
     @Test
-    fun a_settled_pinch_snaps_to_a_rung_and_keeps_the_strip_inside_its_anchor_week() {
-        // Zoom out from three columns to the whole week and the week gets *narrower* than it was:
-        // so an offset that was legal a moment ago now points past the end of its week. It
-        // re-anchors on the next week, and no day moves.
+    fun a_settled_pinch_moves_no_day() {
+        // Thursday at the left edge, three columns. Pinch in to about 2.2 columns, lift: the snap goes
+        // back to three columns, and the day at the left edge must still be Thursday.
         val s = state(hours = 12, days = 3)
         val v = viewport()
-        val m = s.metrics(v)
-        s.panX(-864f, m) // Thursday at the left edge, 864px into the week
-        assertEquals(4f, s.dayPosition(v.dayViewport), 0.001f)
+        s.panX(-3 * s.metrics(v).dayWidth, s.metrics(v))
+        assertEquals(3f, s.dayPosition(v.dayViewport), 0.001f)
 
-        s.resetDays(7)
-        val settled = s.settleZoom(v)
-        assertEquals(CalendarMode.WEEK, settled)
-        val week = s.metrics(v)
-        assertTrue(s.stripX >= 0f && s.stripX < week.weekWidth)
+        s.pinch(xScale = 3f / 2.2f, yScale = 1f, focusX = 0f, focusY = 0f, viewport = v)
+        assertEquals(CalendarMode.THREE_DAY, s.settleZoom(v))
+        assertEquals("the left-edge day moved", 3f, s.dayPosition(v.dayViewport), 0.001f)
+        assertEquals(3, shownFirst(s.shownDays(v.dayViewport)))
+    }
+
+    @Test
+    fun a_settled_pinch_to_the_week_keeps_the_left_edge_day_and_the_strip_in_its_week() {
+        val s = state(hours = 12, days = 3)
+        val v = viewport()
+        s.panX(-864f, s.metrics(v)) // day 4 at the left edge
+        s.pinch(xScale = 3f / 6.4f, yScale = 1f, focusX = 0f, focusY = 0f, viewport = v)
+        assertEquals(CalendarMode.WEEK, s.settleZoom(v))
+        assertEquals(4f, s.dayPosition(v.dayViewport), 0.001f)
+        assertTrue(s.stripX >= 0f && s.stripX < s.metrics(v).weekWidth)
     }
 
     @Test

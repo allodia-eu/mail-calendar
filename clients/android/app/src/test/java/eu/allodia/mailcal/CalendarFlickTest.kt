@@ -46,6 +46,9 @@ private val TEST_SWATCH = Swatch("#2f6fa8", "#ffffff", "#245782")
 class CalendarFlickTest {
     @get:Rule val compose = createComposeRule()
 
+    /** Bumped to ask the grid to re-frame itself, as "Today" and the shape menu do. */
+    private val token = androidx.compose.runtime.mutableIntStateOf(0)
+
     private fun weekPage(from: LocalDate) = CalendarPage(
         days = (0..6).map { GridDay(from.plusDays(it.toLong()).toString()) },
         timed = emptyList(),
@@ -71,7 +74,7 @@ class CalendarFlickTest {
                     use24Hour = true,
                     locale = Locale.ENGLISH,
                     mode = mode,
-                    recentreToken = 0,
+                    recentreToken = token.intValue,
                     onZoomSettled = {},
                     onOpenEvent = { },
                     canCreateEvent = false,
@@ -175,27 +178,63 @@ class CalendarFlickTest {
         assertOnADay(state)
     }
 
-    @Test
-    fun in_the_three_day_zoom_the_future_is_reachable_through_the_week_boundary() {
-        // THE bug. From Monday to Wednesday, a sideways drag toward the future used to spring back to
-        // Monday to Wednesday or jump to a different week, never reaching Thursday to Sunday.
-        val state = CalendarSurfaceState(visibleHours = 12, visibleDays = 3)
+    /** Slow drags toward the future: each must go forward, rest on a day, and move less than the span. */
+    private fun assertTheFutureIsReachable(days: Int, mode: CalendarMode) {
+        val state = CalendarSurfaceState(visibleHours = 12, visibleDays = days)
         compose.mainClock.autoAdvance = false
-        grid(state, CalendarMode.THREE_DAY)
-        assertEquals("opens on the first day", 0f, position(state), 0.01f)
+        grid(state, mode)
+        assertEquals("$days columns: opens on the first day", 0f, position(state), 0.01f)
 
-        val rests = mutableListOf<Int>()
-        repeat(6) {
+        val rests = mutableListOf(0)
+        repeat(8) {
             dragLeft()
             settle()
             compose.mainClock.autoAdvance = false
             assertOnADay(state)
             rests += Math.round(position(state))
         }
-        for (i in 1 until rests.size) {
-            assertTrue("drag $i went nowhere: $rests", rests[i] > rests[i - 1])
+        for ((before, after) in rests.zipWithNext()) {
+            assertTrue("$days columns: a drag went nowhere: $rests", after > before)
+            assertTrue("$days columns: a drag jumped past the days on screen: $rests", after - before <= days)
         }
-        assertTrue("the strip never got past the first week: $rests", rests.last() > DAYS_IN_WEEK)
-        assertTrue("it skipped a whole week at a time: $rests", rests.zipWithNext().all { (a, b) -> b - a < 6 })
+        assertTrue("$days columns: never got past the first week: $rests", rests.last() > DAYS_IN_WEEK)
+    }
+
+    @Test
+    fun in_the_three_day_zoom_the_future_is_reachable_through_the_week_boundary() {
+        // THE bug. From Monday to Wednesday, a sideways drag toward the future used to spring back to
+        // Monday to Wednesday or jump to a different week, never reaching Thursday to Sunday.
+        assertTheFutureIsReachable(3, CalendarMode.THREE_DAY)
+    }
+
+    @Test
+    fun the_one_day_zoom_is_reachable_through_the_week_boundary() {
+        assertTheFutureIsReachable(1, CalendarMode.DAY)
+    }
+
+    @Test
+    fun the_five_day_zoom_is_reachable_through_the_week_boundary() {
+        assertTheFutureIsReachable(5, CalendarMode.WORK_WEEK)
+    }
+
+    @Test
+    fun a_recentre_during_a_coast_rests_on_the_framed_column() {
+        // "Today" or a shape picked from the menu while a fling still coasts: the coast must stop, or it
+        // goes on adding to the reframed strip and lands days away.
+        val state = CalendarSurfaceState(visibleHours = 12, visibleDays = 3)
+        compose.mainClock.autoAdvance = false
+        grid(state, CalendarMode.THREE_DAY)
+
+        repeat(3) {
+            flickLeft()
+            compose.mainClock.advanceTimeBy(ONE_FRAME_MS)
+        }
+        assertTrue("the flicks went nowhere", position(state) > 1f)
+        token.intValue += 1
+        compose.mainClock.advanceTimeBy(ONE_FRAME_MS)
+        settle()
+
+        assertEquals("the coast carried on past the recentre", 0f, position(state), 0.01f)
+        assertOnADay(state)
     }
 }

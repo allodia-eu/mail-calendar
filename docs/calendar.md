@@ -892,8 +892,9 @@ edge. Given that, snapping was the least-bad thing it could do.
 
 **What Android decided differently.**
 
-- **A pinch keeps the content under the fingers still and moves no days**, then lands on the nearest
-  day when the fingers lift, as on Windows: a landing at most half a column away.
+- **A pinch keeps the content under the fingers still and moves no days**, then, when the fingers lift,
+  snaps to the rung with the left-edge day pinned (the offset is rescaled by the new column width over
+  the old) and lands on the nearest day: a move of at most half a column, never a different day.
 - **A drag to create, move or resize stays inside the week it began in**, as on Windows, but a press
   may begin in either of the two weeks on screen, and the drop is filed on the day under it in that week.
 - **Android has no chevrons, only Today.** Today names a target and jumps to it; it does not animate.

@@ -293,7 +293,9 @@ private fun DrawScope.drawGridLines(days: Int, m: SurfaceMetrics, theme: Surface
         val y = m.hourHeight * hour
         drawLine(theme.outlineVariant, Offset(0f, y), Offset(m.weekWidth, y), strokeWidth = 1f)
     }
-    for (day in 1 until days) {
+    // Through `days` inclusive: the last divider is the week's right edge, which is the seam with the
+    // next week, so the strip draws one at every day boundary.
+    for (day in 1..days) {
         val x = m.dayWidth * day
         drawLine(theme.outlineVariant, Offset(x, 0f), Offset(x, m.gridHeight), strokeWidth = 1f)
     }

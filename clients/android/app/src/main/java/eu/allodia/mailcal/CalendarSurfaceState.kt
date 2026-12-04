@@ -340,7 +340,12 @@ internal class CalendarSurfaceState(
      * just changed width, so the offset means a different day than it did.
      */
     fun settleZoom(viewport: SurfaceViewport): CalendarMode {
+        // The left-edge day is pinned: the offset is carried over in days, not in pixels, so the snap
+        // changes how wide the days are and moves none of them.
+        val before = zoom.dayWidth(viewport.dayViewport)
         zoom.settleDays()
+        val after = zoom.dayWidth(viewport.dayViewport)
+        if (before > 0f) stripX *= after / before
         clampScroll(metrics(viewport))
         // The fingers are up: the labels may re-shape against the width they actually have.
         shapedDayWidth = 0f

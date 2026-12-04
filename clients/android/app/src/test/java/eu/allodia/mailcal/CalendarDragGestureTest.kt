@@ -243,5 +243,10 @@ class CalendarDragGestureTest {
         assertEquals(DragKind.CREATE, slot?.kind)
         assertEquals("a slot on Monday belongs to the next week", 1, slot?.week)
         assertEquals("and to its first column", 0, slot?.anchorDay)
+        assertEquals(
+            "and is filed on Monday 13 July",
+            java.time.LocalDate.of(2026, 7, 13),
+            ANCHOR.plusWeeks(slot!!.week.toLong()).plusDays(slot.day.toLong()),
+        )
     }
 }

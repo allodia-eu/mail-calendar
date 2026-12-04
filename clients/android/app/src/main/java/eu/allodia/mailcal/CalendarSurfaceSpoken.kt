@@ -90,35 +90,41 @@ private fun WeekNodes(
 
     page.bands.forEach { band ->
         if (band.span.lane >= drawn) return@forEach
-        Node(band.spoken, m.bandRect(band.span).translate(banner).reachable(m), density)
+        Node(band.spoken, m.bandRect(band.span).translate(banner).reachable(m, m.viewport.headerHeight), density)
     }
     if (!state.bannerExpanded) {
         page.moreSpoken.forEachIndexed { day, spoken ->
             if (spoken.isEmpty()) return@forEachIndexed
-            Node(spoken, m.moreRect(day, drawn).translate(banner).reachable(m), density)
+            Node(spoken, m.moreRect(day, drawn).translate(banner).reachable(m, m.viewport.headerHeight), density)
         }
     }
     page.blocks.forEach { block ->
-        Node(block.spoken, m.blockRect(block).translate(grid).reachable(m), density)
+        Node(block.spoken, m.blockRect(block).translate(grid).reachable(m, m.contentTop), density)
     }
     // Only on a week that actually contains today: scrolling away hides the line, so it must hide what
     // the line says too.
     if (page.todayIndex(today) >= 0) {
         val y = m.contentTop + m.hourHeight * (nowMinutes / 60f) - state.scrollY
-        Node(strings.now, Rect(m.gutter, y - 1f, m.width, y + 1f), density)
+        Node(strings.now, Rect(m.gutter, y - 1f, m.width, y + 1f).reachable(m, m.contentTop), density)
     }
     if (!page.isMaterialized) {
         Node(
             strings.loading,
-            Rect(m.gutter, m.contentTop, m.width, m.contentTop + lane),
+            Rect(m.gutter, m.contentTop, m.width, m.contentTop + lane).reachable(m, m.contentTop),
             density,
         )
     }
 }
 
-/** This rectangle, or an empty one when it lies wholly beside the day viewport. */
-private fun Rect.reachable(m: SurfaceMetrics): Rect =
-    if (right <= m.gutter || left >= m.width) Rect.Zero else this
+/**
+ * This rectangle cut to the day viewport (beside the pinned ruler, inside the surface), or an empty
+ * one when nothing of it is left. [top] is the viewport's top edge: the grid's below the banner, the
+ * banner's below the headings.
+ */
+private fun Rect.reachable(m: SurfaceMetrics, top: Float = 0f): Rect {
+    val cut = intersect(Rect(m.gutter, top, m.width, m.viewport.height))
+    return if (cut.width <= 0f || cut.height <= 0f) Rect.Zero else cut
+}
 
 /** One invisible node: a rectangle that says what is drawn under it. */
 @Composable

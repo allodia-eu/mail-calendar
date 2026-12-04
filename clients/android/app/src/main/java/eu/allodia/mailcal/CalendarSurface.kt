@@ -123,8 +123,9 @@ internal fun CalendarSurface(
         HashMap<Int, PagePaint>()
     }
     // The anchor week and the one after it are the only two ever on screen, because the strip is kept
-    // inside its anchor week and a zoom shows fewer columns of a week, never more. One more either
-    // side is what a coast can cross between two frames.
+    // inside its anchor week and a zoom shows fewer columns of a week, never more. A week is built in
+    // composition when the anchor moves onto it, so the window keeps the weeks a coast is about to
+    // reach already painted: one before the anchor and two after.
     val pages = remember(cache, state.week) {
         val live = (state.week - LIVE_PAGES_BEFORE)..(state.week + LIVE_PAGES_AFTER)
         cache.keys.retainAll { it in live }
@@ -202,7 +203,7 @@ internal fun CalendarSurface(
         }
 
         // The days on screen, for the title and for the cards beside the grid.
-        LaunchedEffect(shown) {
+        LaunchedEffect(shown, origin) {
             shownTo(dateOfDay(shownFirst(shown), liveAnchor), shownCount(shown))
         }
 
@@ -216,6 +217,9 @@ internal fun CalendarSurface(
         // Keyed on the token ALONE. Keying it on the column width too would re-fire on every frame of
         // a pinch, that is what a pinch changes, and drag the grid home under the user's fingers.
         LaunchedEffect(recentreToken) {
+            // A coast still running would go on adding to the reframed strip and land days away.
+            driver.stop()
+            state.cancelDrag()
             // The shape is seeded first: the columns' width is what a column index is multiplied by.
             if (mode.isGrid) state.resetDays(mode.columns)
             state.resetWeek()
@@ -345,7 +349,7 @@ private const val TEXT_CACHE = 256
  *
  * The strip is kept inside its anchor week, so at most the anchor and the next are on screen. One
  * either side keeps the weeks a coast is about to cross already painted: only the week that newly comes
- * into reach is built, and never inside the fling.
+ * into reach is built, on the frame the anchor re-anchors onto it, in composition and not off-thread.
  */
 private const val LIVE_PAGES_BEFORE = 1
 private const val LIVE_PAGES_AFTER = 2
