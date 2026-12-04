@@ -1,5 +1,6 @@
 // How a drawn block breaks its title (docs/calendar.md §4): by word where the words fit, mid-word
-// where one does not, never cut at the block's edge, and an ellipsis where the lines run out.
+// where one does not, never cut at the block's edge, and an ellipsis where the lines run out; and
+// which time it draws beneath, if any.
 
 import CoreGraphics
 import Testing
@@ -44,5 +45,13 @@ private func lines(_ title: String, width: CGFloat, max: Int) -> [String] {
     @Test func theMeasureIsTheGridsFont() {
         #expect(titleWidth("hackathon", size: 11) > titleWidth("soverin", size: 11))
         #expect(titleWidth("", size: 11) == 0)
+    }
+
+    @Test func theTimeIsTheRangeWhereItFitsTheStartWhereThatFitsAndElseNothing() {
+        // A start cut at the edge ("10:0") reads as a wrong time, so it is left out.
+        #expect(blockTimeLine(rangeWidth: 60, startWidth: 30, width: 60) == .range)
+        #expect(blockTimeLine(rangeWidth: 61, startWidth: 30, width: 60) == .start)
+        #expect(blockTimeLine(rangeWidth: 61, startWidth: 30, width: 30) == .start)
+        #expect(blockTimeLine(rangeWidth: 61, startWidth: 31, width: 30) == .hidden)
     }
 }

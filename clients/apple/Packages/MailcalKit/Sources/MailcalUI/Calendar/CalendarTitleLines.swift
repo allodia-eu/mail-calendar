@@ -1,4 +1,5 @@
-// A drawn block's title, broken into the lines the block has room for (docs/calendar.md §4).
+// A drawn block's title, broken into the lines the block has room for, and the time beneath it
+// (docs/calendar.md §4).
 //
 // The canvas draws each line itself because a resolved text wraps without a line limit: it can
 // neither end a cut title in an ellipsis nor be told where to stop. So the lines are chosen here,
@@ -67,6 +68,22 @@ private func ellipsised(_ text: String, width: CGFloat, measure: (String) -> CGF
         if measure(shown(mid)) <= width { low = mid } else { high = mid - 1 }
     }
     return shown(low)
+}
+
+/// The time line a block draws beneath its title (§4).
+enum BlockTimeLine: Equatable {
+    /// `09:00–12:00`, where the column holds it.
+    case range
+    /// The start alone, where the range does not fit.
+    case start
+    /// Nothing, where not even the start fits: a time cut at the edge (`10:0`) reads as a wrong
+    /// time, so the title takes the line instead.
+    case hidden
+}
+
+func blockTimeLine(rangeWidth: CGFloat, startWidth: CGFloat, width: CGFloat) -> BlockTimeLine {
+    if rangeWidth <= width { return .range }
+    return startWidth <= width ? .start : .hidden
 }
 
 /// How wide a run of a title is, set semibold at `size`, as the grid draws a title.

@@ -19,6 +19,7 @@ final class CalendarBlockLabel {
     let glyphs: GraphicsContext.ResolvedText?
     let glyphWidth: CGFloat
     let rangeWidth: CGFloat
+    let timeWidth: CGFloat
     /// The height of one line of the title, which is where a whole line ends.
     let line: CGFloat
     private let title: String
@@ -36,6 +37,7 @@ final class CalendarBlockLabel {
         glyphs = cornerGlyphs(block, size: size).map { context.resolve($0) }
         glyphWidth = glyphs?.measure(in: unbounded).width ?? 0
         rangeWidth = range.measure(in: unbounded).width
+        timeWidth = time.measure(in: unbounded).width
         line = context.resolve(
             Text("Ag").font(.system(size: size, weight: .semibold))
         ).measure(in: unbounded).height
