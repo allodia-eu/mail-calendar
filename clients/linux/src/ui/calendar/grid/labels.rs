@@ -289,9 +289,21 @@ pub(super) fn draw_event(
 
     let wrap = blocks::wrap_width(available);
     let line = label.line;
-    let time_height = match (&label.time, &label.range) {
-        (Some(time), Some(range)) if with_time => time.height.max(range.height),
-        _ => 0.0,
+    // Chosen before the title is fitted, so a time too wide to show gives its line to the title.
+    let (time_line, time_height) = match (&label.time, &label.range) {
+        (Some(time), Some(range)) if with_time => {
+            match blocks::time_line(range.width, time.width, width) {
+                blocks::TimeLine::Range => (blocks::TimeLine::Range, range.height),
+                blocks::TimeLine::Start => (blocks::TimeLine::Start, time.height),
+                blocks::TimeLine::Hidden => (blocks::TimeLine::Hidden, 0.0),
+            }
+        }
+        _ => (blocks::TimeLine::Hidden, 0.0),
+    };
+    let lines = if with_time && time_line == blocks::TimeLine::Hidden {
+        lines + 1
+    } else {
+        lines
     };
     // The lines that end inside the block, from the title laid out over all it may take; then the
     // title laid out over exactly those, so the last one drawn carries the ellipsis.
@@ -314,15 +326,14 @@ pub(super) fn draw_event(
     );
 
     // Only where it ends inside the block: a time cut through the middle reads as a broken grid.
-    if with_time
+    let shown = match time_line {
+        blocks::TimeLine::Range => label.range.as_ref(),
+        blocks::TimeLine::Start => label.time.as_ref(),
+        blocks::TimeLine::Hidden => None,
+    };
+    if let Some(shown) = shown
         && title_height + time_height <= space
-        && let (Some(time), Some(range)) = (&label.time, &label.range)
     {
-        let shown = if blocks::shows_range(range.width, width) {
-            range
-        } else {
-            time
-        };
         let height = shown.height;
         let y = top + title_height;
         clipped(

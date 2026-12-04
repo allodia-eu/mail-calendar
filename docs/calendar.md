@@ -356,7 +356,9 @@ question of how much room *this* screen has) but the **rule** is shared.
 - A long title **wraps by word over every whole line the block has room for**, as Apple's Calendar
   does, rather than stopping at the first line behind an ellipsis. The time takes the line beneath
   it once the block has room for two, as a range (`09:00–12:00`) where the column is wide enough
-  and the start alone where it is not. The last line drawn is always whole.
+  and the start alone where it is not. **Where not even the start fits, no time is drawn** and
+  the title takes its line: a time cut at the edge (`10:0`) reads as a wrong time, and the block's
+  place on the grid already says when it starts. The last line drawn is always whole.
 - **A word wider than the block breaks at the last letter that fits** and carries on to the next
   line, never cut off at the block's edge (`Intervie`). **A title with more than the block's
   lines hold ends its last line in an ellipsis** (`Partner…`), so a shortened title says so. No
@@ -1805,6 +1807,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | Events in the tinted style: a tint, the calendar's colour down the leading edge, a deep-shade title (§1) ¹⁸ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A long title wraps over every whole line the block has room for (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A word wider than the block breaks onto the next line; a title cut short ends in an ellipsis (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A time too wide for its block is not drawn, and the title takes its line (§4) ¹⁸ | — | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 | The repeat and meeting glyphs in a block's top-right corner, and spoken (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | One owner for the pointer stream | — | ⬜ | ⬜ | ✅ | ✅ | ⬜ |
 | The spoken **time** grid (a11y over a canvas): the month surface is its own question, see "Known gaps" | — | ✅ | ✅ | ✅ | ✅ | ✅ |

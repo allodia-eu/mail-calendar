@@ -110,17 +110,33 @@ pub(super) fn glyphs_width(count: u32, size: f64) -> f64 {
     f64::from(count) * size + f64::from(count - 1) * GLYPH_GAP
 }
 
-/// Whether the time line draws the range (`09:00–12:00`) or, where the column is too narrow for
-/// it, the start alone.
-pub(super) fn shows_range(range_width: f64, width: f64) -> bool {
-    range_width <= width
+/// The time line a block draws beneath its title (§4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TimeLine {
+    /// `09:00–12:00`, where the column holds it.
+    Range,
+    /// The start alone, where the range does not fit.
+    Start,
+    /// Nothing, where not even the start fits: a time cut at the edge (`10:0`) reads as a wrong
+    /// time.
+    Hidden,
+}
+
+pub(super) fn time_line(range_width: f64, start_width: f64, width: f64) -> TimeLine {
+    if range_width <= width {
+        TimeLine::Range
+    } else if start_width <= width {
+        TimeLine::Start
+    } else {
+        TimeLine::Hidden
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        beside_glyphs, glyphs_width, shows_label, shows_range, shows_time, title_lines, wrap_key,
-        wrap_width,
+        TimeLine, beside_glyphs, glyphs_width, shows_label, shows_time, time_line, title_lines,
+        wrap_key, wrap_width,
     };
 
     #[test]
@@ -166,8 +182,10 @@ mod tests {
     }
 
     #[test]
-    fn the_time_is_a_range_where_it_fits_and_the_start_where_it_does_not() {
-        assert!(shows_range(60.0, 60.0));
-        assert!(!shows_range(61.0, 60.0));
+    fn the_time_is_a_range_where_it_fits_the_start_where_that_fits_and_else_nothing() {
+        assert_eq!(time_line(60.0, 30.0, 60.0), TimeLine::Range);
+        assert_eq!(time_line(61.0, 30.0, 60.0), TimeLine::Start);
+        assert_eq!(time_line(61.0, 30.0, 30.0), TimeLine::Start);
+        assert_eq!(time_line(61.0, 31.0, 30.0), TimeLine::Hidden);
     }
 }

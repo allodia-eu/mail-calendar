@@ -136,12 +136,16 @@ class CalendarBlockPaintTest {
     }
 
     @Test
-    fun the_time_is_a_range_where_it_fits_and_the_start_where_it_does_not() {
+    fun the_time_is_a_range_where_it_fits_the_start_where_that_fits_and_else_nothing() {
         val block = block("Design review")
         val wide = with(ONE) { layOutBlockLabel(block, measurer, step = 25, lines = 2, withTime = true) }
         val narrow = with(ONE) { layOutBlockLabel(block, measurer, step = 4, lines = 2, withTime = true) }
+        val tight = with(ONE) { layOutBlockLabel(block, measurer, step = 2, lines = 2, withTime = true) }
         assertEquals("09:00–12:00", wide.time?.layoutInput?.text?.text)
         assertEquals("09:00", narrow.time?.layoutInput?.text?.text)
+        assertEquals(null, tight.time)
+        // The title takes the line the time would have had.
+        assertEquals(3, tight.title.layoutInput.maxLines)
     }
 
     @Test

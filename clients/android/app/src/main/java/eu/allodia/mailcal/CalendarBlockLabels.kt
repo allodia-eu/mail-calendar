@@ -72,7 +72,7 @@ internal class BlockLabel(
     val title: TextLayoutResult,
     /** Down to the bottom of the last whole line drawn, where the title is cut and the time begins. */
     val titleHeight: Float,
-    /** The range where it fits, the start alone where it does not, or `null` with no time line. */
+    /** The range where it fits, the start alone where only that does, or `null` with no time line. */
     val time: TextLayoutResult?,
     /** Whether the corner glyphs are drawn. */
     val glyphs: Boolean,
@@ -97,6 +97,10 @@ internal class BlockLabels(count: Int) {
  * The title wraps by word over at most [lines] lines, and inside a word only where the word alone is
  * wider than the room, so a long word carries on to the next line rather than being cut at the
  * block's edge. A title with more than [lines] lines ends its last one in an ellipsis.
+ *
+ * The time is the range where it fits, the start alone where only that does, and nothing where not
+ * even the start does, since a time cut at the edge (`10:0`) reads as a wrong time; the title then
+ * takes the time's line.
  */
 @Suppress("LongParameterList")
 internal fun Density.layOutBlockLabel(
@@ -113,24 +117,31 @@ internal fun Density.layOutBlockLabel(
     val available = if (glyphs) room - glyphsWidth - gap else room
     val wrapWidth = (floor(available / LABEL_STEP) * LABEL_STEP).toInt().coerceAtLeast(0)
 
+    val time = if (withTime) {
+        CalendarTrace.measured()
+        val range = measurer.measure(block.range, block.clockStyle, softWrap = false, maxLines = 1)
+        if (range.size.width <= room) {
+            range
+        } else {
+            CalendarTrace.measured()
+            measurer.measure(block.clock, block.clockStyle, softWrap = false, maxLines = 1)
+                .takeIf { it.size.width <= room }
+        }
+    } else {
+        null
+    }
+    val titleLines = if (withTime && time == null) lines + 1 else lines
+
     CalendarTrace.measured()
     val title = measurer.measure(
         text = block.title,
         style = block.titleStyle,
         overflow = TextOverflow.Ellipsis,
         softWrap = true,
-        maxLines = lines.coerceAtLeast(1),
+        maxLines = titleLines.coerceAtLeast(1),
         constraints = Constraints(maxWidth = wrapWidth),
     )
     val titleHeight = title.getLineBottom((title.lineCount - 1).coerceAtLeast(0))
-
-    val time = if (withTime) {
-        CalendarTrace.measured()
-        val range = measurer.measure(block.range, block.clockStyle, softWrap = false, maxLines = 1)
-        if (range.size.width <= room) range else measurer.line(block.clock, block.clockStyle, room)
-    } else {
-        null
-    }
     return BlockLabel(step, lines, withTime, title, titleHeight, time, glyphs, glyphsWidth)
 }
 
