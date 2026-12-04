@@ -2,9 +2,9 @@
 """Unit tests for the Apple privacy-manifest gate (`clients/apple/Scripts/check-privacy-manifests.sh`).
 
 App Store Connect runs the same check on upload (ITMS-91053), and a rejection there costs a build
-number and a round trip. The gate runs only inside a packaging run, so the shapes it judges are
-built here as ordinary directories: an executable is a file holding the NUL-delimited import names
-a Mach-O carries, which is exactly what the gate reads. No Xcode, no signing, no network.
+number and a round trip. The gate reads a built app, so the shapes it judges are built here as
+ordinary directories: an executable is a file holding the NUL-delimited import names a Mach-O
+carries, which is exactly what the gate reads. No Xcode, no signing, no network.
 """
 
 from __future__ import annotations
@@ -77,6 +77,15 @@ class PrivacyManifestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("_mach_absolute_time", result.stderr)
         self.assertIn("NSPrivacyAccessedAPICategorySystemBootTime", result.stderr)
+
+    def test_a_debug_dylib_beside_the_executable_is_read(self):
+        """A Debug build with ENABLE_DEBUG_DYLIB puts the code there and leaves a stub executable."""
+        write_bundle(self.app / "Contents/PlugIns/Share.appex", [], layout="ios", manifest={TIMESTAMP: ["C617.1"]})
+        (self.app / "Contents/PlugIns/Share.appex/bin.debug.dylib").write_bytes(b"\0_OBJC_CLASS_$_NSUserDefaults\0")
+        write_bundle(self.app, [], manifest={})
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Contents/PlugIns/Share.appex: imports _OBJC_CLASS_$_NSUserDefaults", result.stderr)
 
     def test_a_name_only_inside_a_longer_symbol_is_not_an_import(self):
         write_bundle(self.app, ["_fstat_wrapper", "x_statfs"], manifest={})

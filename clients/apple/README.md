@@ -470,7 +470,8 @@ declarations" answers them, not linked and Analytics. A build with no Allodia ac
 endpoint carries the same file: declaring more than a build collects is allowed, less is not.
 
 [`Scripts/check-privacy-manifests.sh`](Scripts/check-privacy-manifests.sh) is the local twin of
-ITMS-91053, run by `package.sh` in Flows B, C and E after the payload-shape check. For each
+ITMS-91053, run by `package.sh` in Flows B, C and E after the payload-shape check, and by CI on
+every change against each Apple leg's Debug app (macOS, and the iOS simulator build). For each
 executable bundle it reads the import and selector names the binary carries and fails on a missing
 manifest, a category used but not declared, or a reason Apple does not list for that category (or
 reserves for third-party SDKs). When it fails, find the caller before choosing a reason: `otool -tV`
