@@ -737,6 +737,19 @@ jobs:
         if: matrix.platform == 'ios' && github.event_name == 'pull_request'
         run: clients/apple/Scripts/test-ui.sh --no-core --build-only
 
+      # ITMS-91053 on the change that causes it, not at release: every bundle in the app this leg
+      # built declares each required-reason API its binary imports (clients/apple/README.md,
+      # "Privacy manifests"). App Store Connect enforces it on the iOS upload, so the iOS leg's
+      # simulator build is the one that counts; the macOS leg holds the relay as well. A Debug
+      # build with ENABLE_DEBUG_DYLIB keeps the code in `<name>.debug.dylib`, and the checker reads
+      # that file too, so this stays honest whichever way project.yml sets it.
+      - name: Check the privacy manifests against the binaries
+        working-directory: clients/apple
+        run: |
+          . ../../scripts/dev/lib.sh
+          Scripts/check-privacy-manifests.sh \
+            "build/DerivedData/Build/Products/${{ matrix.platform == 'ios' && 'Debug-iphonesimulator' || 'Debug' }}/$APPLE_PRODUCT_NAME.app"
+
   windows:
     # Fast per-commit gate: x64 Debug only — Rust cdylib -> C# bindings (vendored binshim) ->
     # WinUI app build -> headless FFI gate -> the UI Automation suite against the running app. The

@@ -83,6 +83,11 @@ for bundle in bundles:
         binary = executable.read_bytes()
     except Exception:
         continue  # Not an executable bundle: check-nested-bundles.sh owns that verdict.
+    # A Debug build with ENABLE_DEBUG_DYLIB leaves a stub at the executable's path and the code in
+    # `<name>.debug.dylib` beside it, so CI's Debug build is read there too.
+    debug_dylib = executable.with_name(executable.name + ".debug.dylib")
+    if debug_dylib.is_file():
+        binary += b"\0" + debug_dylib.read_bytes()
 
     used = {}
     for category, (names, _) in CATEGORIES.items():
