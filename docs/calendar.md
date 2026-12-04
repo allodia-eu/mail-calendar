@@ -330,6 +330,13 @@ question of how much room *this* screen has) but the **rule** is shared.
   three-day offsite pushed out of view adds one to three different columns. A single global "+N"
   would be wrong on every column but one, and **a "+1" that should say "+2" is a lie the user cannot
   see through**: they tap, find an event nobody told them about, and stop trusting the banner.
+- **A bar keeps its title on screen.** A bar continuing from a day scrolled off screen draws its
+  title at the first visible day, not at its own start, as Apple's Calendar does; on a phone's three
+  days the bar's start is often off screen, and the bar would otherwise be empty. The title follows
+  the edge while the days slide, and never starts past the bar's last day, so it never runs past
+  the bar's end: as that day slides off, the title goes with it. Each client keeps it in one tested
+  function (`allDayTitleInset` on Apple and Android, `CalendarAllDay.TitleInset` on Windows); Linux
+  clips each bar to the days on screen, which puts the title there.
 
 ### The month cell
 
@@ -1763,6 +1770,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | Time grid: day / 3-day / work-week / week | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Now line, initial vertical framing, week numbers, jump-to-today | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | All-day banner + per-day "+N" + expand | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| An all-day bar that began off screen keeps its title at the first visible day (§4) | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Month grid (6×7, "+N more") | ✅ | ✅ | ✅ | ✅ ³ | ✅ | ✅ |
 | Month grid turns by a sideways **swipe** (a desktop turns it by the header arrows) | — | — | ✅ | — | ✅ | — |
 | Agenda list | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

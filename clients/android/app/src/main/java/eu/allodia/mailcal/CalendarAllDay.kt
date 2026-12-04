@@ -63,3 +63,16 @@ internal fun allDayOverflowPerDay(
         band.lane >= drawnLanes && day >= band.day && day < band.day + band.days
     }
 }
+
+/**
+ * How far in from a bar's start its title sits, so that a bar continuing from a day scrolled off
+ * screen keeps its title at the visible leading edge (calendar.md §4, "The all-day banner").
+ *
+ * [barStart] and [visibleStart] are in one coordinate space, [barStart] at the bar's first column
+ * edge. The title never starts past the bar's last day: as that day slides off, the title slides
+ * with it, so it never runs past the bar's end.
+ */
+internal fun allDayTitleInset(barStart: Float, days: Int, dayWidth: Float, visibleStart: Float): Float {
+    val latest = dayWidth * (days - 1).coerceAtLeast(0)
+    return (visibleStart - barStart).coerceIn(0f, latest)
+}

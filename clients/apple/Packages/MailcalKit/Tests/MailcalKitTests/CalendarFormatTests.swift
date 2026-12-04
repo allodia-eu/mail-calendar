@@ -261,6 +261,25 @@ private func days(_ iso: [String]) -> [Date] {
         let hidden = allDayOverflowPerDay(bands: bands, dayCount: 7, drawnLanes: allDayVisibleLanes)
         #expect(hidden == [2, 0, 0, 0, 1, 0, 0])
     }
+
+    @Test func aBarThatBeganOffScreenKeepsItsTitleAtTheVisibleEdge() {
+        // A Wednesday–Thursday bar, its Wednesday scrolled off: the title starts on Thursday.
+        #expect(allDayTitleInset(barStart: -100, days: 2, dayWidth: 100, visibleStart: 0) == 100)
+        // Mid-slide, it follows the edge.
+        #expect(allDayTitleInset(barStart: -40, days: 2, dayWidth: 100, visibleStart: 0) == 40)
+    }
+
+    @Test func aBarThatBeginsOnScreenKeepsItsTitleAtItsStart() {
+        #expect(allDayTitleInset(barStart: 0, days: 3, dayWidth: 100, visibleStart: 0) == 0)
+        #expect(allDayTitleInset(barStart: 250, days: 3, dayWidth: 100, visibleStart: 0) == 0)
+    }
+
+    @Test func theTitleNeverStartsPastTheBarsLastDay() {
+        // The bar's last day is itself sliding off: the title slides with it rather than squeezing
+        // into the sliver that is left or running past the bar's end.
+        #expect(allDayTitleInset(barStart: -260, days: 3, dayWidth: 100, visibleStart: 0) == 200)
+        #expect(allDayTitleInset(barStart: -60, days: 1, dayWidth: 100, visibleStart: 0) == 0)
+    }
 }
 
 @Suite struct CalendarMonthChipTests {

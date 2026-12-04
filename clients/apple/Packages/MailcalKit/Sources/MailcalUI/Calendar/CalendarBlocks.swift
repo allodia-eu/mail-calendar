@@ -155,6 +155,11 @@ struct CalendarAllDayChip: View {
     /// A tap opens the event's detail.
     let onOpen: () -> Void
 
+    /// How far the title sits in from the bar's start, kept at the visible leading edge as the strip
+    /// slides. Read from the bar's place in the banner, so a slide moves it without `CalendarWeekBands`
+    /// drawing again.
+    @State private var titleInset: CGFloat = 0
+
     var body: some View {
         let calendar = calendars.row(account: band.account, calendar: band.calendar)
         let colors = calendar.eventColorsOrFallback(dark: dark)
@@ -163,13 +168,21 @@ struct CalendarAllDayChip: View {
         EventTitleLine(title: title, hasConference: band.hasConference)
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(colors.text)
-            .padding(.leading, eventBarWidth + 4)
+            .padding(.leading, eventBarWidth + 4 + titleInset)
             .padding(.trailing, 5)
             .frame(
                 width: max(dayWidth * CGFloat(band.days) - blockGap * 2, 0),
                 height: calendarLaneHeight - blockGap * 2,
                 alignment: .leading
             )
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                allDayTitleInset(
+                    barStart: proxy.frame(in: .named(allDayBannerSpace)).minX - blockGap,
+                    days: Int(band.days),
+                    dayWidth: dayWidth,
+                    visibleStart: 0
+                )
+            } action: { titleInset = $0 }
             .eventBlockStyle(band.participation, colors: colors, cornerRadius: blockCorner)
             .offset(
                 x: dayWidth * CGFloat(band.day) + blockGap,

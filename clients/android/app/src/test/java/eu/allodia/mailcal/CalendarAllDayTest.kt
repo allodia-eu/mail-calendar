@@ -82,4 +82,26 @@ class CalendarAllDayTest {
         val drawn = allDayDrawnLanes(lanes = 4, expanded = true)
         assertEquals(List(7) { 0 }, allDayOverflowPerDay(bands, dayCount = 7, drawnLanes = drawn))
     }
+
+    @Test
+    fun a_bar_that_began_off_screen_keeps_its_title_at_the_visible_edge() {
+        // A Wednesday-to-Thursday bar, its Wednesday scrolled off: the title starts on Thursday.
+        assertEquals(100f, allDayTitleInset(barStart = -100f, days = 2, dayWidth = 100f, visibleStart = 0f))
+        // Mid-slide, it follows the edge.
+        assertEquals(40f, allDayTitleInset(barStart = 260f, days = 2, dayWidth = 100f, visibleStart = 300f))
+    }
+
+    @Test
+    fun a_bar_that_begins_on_screen_keeps_its_title_at_its_start() {
+        assertEquals(0f, allDayTitleInset(barStart = 0f, days = 3, dayWidth = 100f, visibleStart = 0f))
+        assertEquals(0f, allDayTitleInset(barStart = 250f, days = 3, dayWidth = 100f, visibleStart = 0f))
+    }
+
+    @Test
+    fun the_title_never_starts_past_the_bars_last_day() {
+        // The bar's last day is itself sliding off: the title slides with it rather than squeezing
+        // into the sliver that is left or running past the bar's end.
+        assertEquals(200f, allDayTitleInset(barStart = -260f, days = 3, dayWidth = 100f, visibleStart = 0f))
+        assertEquals(0f, allDayTitleInset(barStart = -60f, days = 1, dayWidth = 100f, visibleStart = 0f))
+    }
 }

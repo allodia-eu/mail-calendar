@@ -201,6 +201,7 @@ private fun DrawScope.drawBanner(
                     rect, shapeWidth * band.span.days, band.fill, band.title,
                     band.titleStyle, measurer, band.awaitingResponse, band.accent,
                     camera = theme.camera.takeIf { band.hasConference },
+                    titleInset = allDayTitleInset(rect.left, band.span.days, m.dayWidth, dayX),
                 )
             }
             if (!expanded) {
@@ -229,6 +230,8 @@ private fun DrawScope.drawChip(
     accent: Color = Color.Transparent,
     /** The camera after the text, for a bar whose event has a video meeting. */
     camera: Painter? = null,
+    /** How far in from the bar's start the title sits, to stay on screen ([allDayTitleInset]). */
+    titleInset: Float = 0f,
 ) {
     val pad = 1.dp.toPx()
     val event = fill != Color.Transparent
@@ -236,13 +239,18 @@ private fun DrawScope.drawChip(
     val end = if (event) EVENT_LABEL_PAD.toPx() else 5.dp.toPx()
     val body = Rect(rect.left + pad, rect.top + pad, rect.right - pad, rect.bottom - pad)
     if (event) drawEventShape(body, fill, accent, awaiting, CORNER_RADIUS.toPx())
-    val room = shapeWidth - pad * 2 - start - end
+    // The text is laid out against the shape width, so the inset is too.
+    val shapeInset = if (rect.width > 0f) titleInset * shapeWidth / rect.width else 0f
+    val room = shapeWidth - pad * 2 - start - end - shapeInset
     if (room <= 0f) return
     val line = titleLine(measurer, text, style, room, camera = camera)
     clipRect(body.left, body.top, body.right, body.bottom) {
         drawTitleLine(
             line,
-            topLeft = Offset(body.left + start, rect.top + (rect.height - line.layout.size.height) / 2f),
+            topLeft = Offset(
+                body.left + titleInset + start,
+                rect.top + (rect.height - line.layout.size.height) / 2f,
+            ),
         )
     }
 }

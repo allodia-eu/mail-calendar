@@ -8,6 +8,7 @@
 // category as the hour height, not a user setting the core must own. But the *rule* is shared, so it
 // lives in one plain, tested function here and mirrors the Android client exactly.
 
+import CoreGraphics
 import MailcalBindings
 
 /// How many rows the banner shows when collapsed. Past this, the last row becomes a per-day "+N" chip
@@ -47,4 +48,15 @@ func allDayOverflowPerDay(bands: [AllDayBand], dayCount: Int, drawnLanes: Int) -
                 && day < Int(band.day) + Int(band.days)
         }.count
     }
+}
+
+/// How far in from a bar's start its title sits, so that a bar continuing from a day scrolled off
+/// screen keeps its title at the visible leading edge (calendar.md §4, "The all-day banner").
+///
+/// `barStart` and `visibleStart` are in one coordinate space, `barStart` at the bar's first column
+/// edge. The title never starts past the bar's last day: as that day slides off, the title slides
+/// with it, so it never runs past the bar's end.
+func allDayTitleInset(barStart: CGFloat, days: Int, dayWidth: CGFloat, visibleStart: CGFloat) -> CGFloat {
+    let latest = dayWidth * CGFloat(max(days - 1, 0))
+    return min(max(visibleStart - barStart, 0), latest)
 }
