@@ -182,9 +182,9 @@ A grid page is always a **whole week**. That week is:
 
 **The days never move. Only their width changes.**
 
-It used to be two further things, and on Android it still is: *the boundary a horizontal scroll could
-not cross*, and *the thing a touch swipe lands on*. **Windows, macOS and iOS/iPadOS have taken both
-down** (§6): their days are one continuous strip that a scroll runs straight through, and it comes to
+It used to be two further things: *the boundary a horizontal scroll could
+not cross*, and *the thing a touch swipe lands on*. **Every grid but Linux's has taken both
+down** (§6): the days are one continuous strip that a scroll runs straight through, and it comes to
 rest on a **day** rather than a week. Windows had no choice, a trackpad hands it a pan it cannot see
 the end of and a grid that must land on a week can only guess; Apple has the phases and took the strip
 anyway, because it is the better model on any input and it is what Apple's own Calendar does on both
@@ -194,7 +194,7 @@ and stopped being a resting place; it did not stop being the unit.
 
 ### Why (this is the rule with a body count)
 
-The first Android build snapped a pinch to a differently-anchored "week view". A Monday-aligned week
+An early Android build snapped a pinch to a differently-anchored "week view". A Monday-aligned week
 **cannot contain an arbitrary three-day window**. A user reading Sunday, Monday and Tuesday who
 pinched outwards was shown the *previous* Monday-to-Sunday: two of the three days they were reading
 vanished. It read as a glitch. It was the design, and no amount of patching inside it would have
@@ -227,7 +227,7 @@ not).
 
 Alignment fixes *which* days a page holds; framing is *which of them the client scrolls to* when the
 grid opens or jumps home. That is a client concern (the core emits no pixels), but it is a **shared
-product decision**, kept identical on Android and Windows and held down by one tested helper on each
+product decision**, kept identical on every client and held down by one tested helper on each
 (`framingColumn` / `FramingColumn` / `calendarFramingColumn`), never re-derived per view:
 
 - **Work week** opens on the week's first day and shows five days (Monday to Friday) **whatever day
@@ -239,17 +239,14 @@ product decision**, kept identical on Android and Windows and held down by one t
   rule holding only because of a bound somewhere else, and it collapsed the moment Windows took the
   bound away (§6): with a continuous strip, framing on today opens the grid on a week that **begins**
   on Tuesday: a Tuesday under the first heading, which is the exact misalignment this section exists
-  to prevent. Both helpers now return `0` outright. On Android that changes nothing it renders; it
-  removes a trap.
+  to prevent. The helpers return `0` outright.
 - **Day** opens on today. **3-day** opens on today plus the next two, today at the left edge.
 
 So the two wide shapes frame on the week start; the two narrow ones frame on today.
 
-> **A divergence to know about, and it is the strip's** (§6): on a **Sunday**, the 3-day zoom means
-> Sunday–Tuesday, running across the week boundary. Windows, macOS and iOS/iPadOS now show exactly
-> that. Android's days cannot leave their week, so its scroll clamps back to Friday–Sunday: today at
-> the *right* edge, not the left. The shared helper agrees on all of them (column 6); it is the bound
-> underneath that differs. The strip's answer is the one the rule always described.
+On a **Sunday** the 3-day zoom means Sunday to Tuesday, running across the week boundary, with today at
+the left edge: the strip has no wall to clamp it back to Friday to Sunday. `framingColumn` returns
+column 6, and Android, Windows, macOS and iOS/iPadOS all show exactly that.
 
 ### The focus date
 
@@ -265,9 +262,8 @@ and **every view shows the period that contains it**.
    three, a week and a work week by seven, a month by one calendar month **keeping the day of the
    month**, the last day of a shorter month standing in for a day it lacks (the 31st of January, a
    month on, is the 28th of February). The 13th of September, a month on, is the 13th of October, so
-   the week opened from there is the week of the 13th. Android's and Apple's grids turn a week at
-   every zoom, a day and three days included (the Apple chevron row in "Known gaps"), so there the
-   focus steps a week, through the same core rule.
+   the week opened from there is the week of the 13th. Android has no chevrons, only Today, and
+   Apple's chevron row is in "Known gaps"; where a grid has none, the focus follows the strip (below).
 3. **A step that lands on a week or a month holding today lands on today.** Paging back to this month
    and opening the week shows this week, not the week of the day carried there. A day and three days
    are anchored on the focus itself, so moving it would move the days shown; they carry it as it is.
@@ -287,7 +283,7 @@ landing is never a surprise, and a step into today's week or month lands on toda
 | Client | Where |
 |---|---|
 | Linux | `clients/linux/src/ui/calendar/model_focus.rs`; the ring in `views.rs` and `side_pane_month.rs` |
-| Android | `CalendarPaging.kt` (the pager settles the focus as it turns); the ring in `CalendarMonth.kt` |
+| Android | `CalendarPaging.kt` (`CalendarPager.rest`: the strip settles the focus as it comes to rest, as Windows' `Rest` does; the month's pager settles it as it turns); the ring in `CalendarMonth.kt` |
 | Windows | `Calendar/CalendarFocus.cs` (the arrows step it and the strip slides to its seat; a swipe that takes the days off it takes it along); the ring in `MonthGridView.cs` and `CalendarPane.xaml.cs` |
 | Apple | `CalendarPager` in `CalendarPaging.swift` (the strip settles the focus as it comes to rest, `CalendarScreenView+Focus.swift`); the ring in `CalendarMonthView.swift` and `CalendarPaneMonth.swift` |
 
@@ -297,9 +293,11 @@ A cross-platform product decision (Apple and Android): the "back to today" affor
 when today is not already in view**, so it never sits in the bar as dead chrome. "In view" is the
 current *period*, not the sub-set of columns a narrow zoom shows:
 
-- **Grid**: today is within the current **week page** (`today ∈ [anchor, anchor+7)`). So on today's
-  week the button is hidden at every zoom, even if a narrow zoom has today's own column scrolled off
-  the side, because that is the week the jump lands on.
+- **Grid**: on Apple, today is within the current **week page** (`today ∈ [anchor, anchor+7)`), so on
+  today's week the button is hidden at every zoom. **On Android it is today among the days on
+  screen**: a strip has no current page, and the title already names exactly those days. Back to
+  today jumps (it re-origins on today's week and frames it, §3) rather than animating, since Android
+  has no chevrons to animate from.
 - **Month**: the anchored month is today's month.
 - **Agenda**: always hidden, the agenda always contains today, so the jump would be a no-op.
 
@@ -643,9 +641,8 @@ Every other surface follows the mail pattern: mutate → `observer.surface_chang
 pulls one immutable snapshot. **That breaks under a pager.**
 
 - A grid renders **several weeks at once**: the one in view and its neighbours, so the next swipe is
-  instant. **One snapshot slot cannot hold several.** (Android draws five, because its page offset may
-  lag two whole pages behind the week it has already landed on; Windows draws at most two, because its
-  strip re-anchors and cannot lag (§6). Either way, more than one.)
+  instant. **One snapshot slot cannot hold several.** (Every strip draws at most two weeks, because it re-anchors and cannot lag (§6); Android's cache
+  holds the weeks from one before the anchor to two after it. Either way, more than one.)
 - `dispatch` is fire-and-forget on a multi-threaded runtime, so two quick swipes **race**: the grid
   can settle on *last* week after the user has already swiped to next.
 - The observer is debounced at 250 ms.
@@ -780,21 +777,10 @@ scrollers underneath went on reading the same two fingers and panned the week ar
 it.** With a single owner, consuming is free (there is nobody to consume *from*), and the pan is
 simply not fed during a pinch.
 
-- **The day strip takes a sideways drag first; the week gets the remainder.** *(Android. Windows has
-  replaced this: see "The days are one strip" below.)* That is what a nested scroll gave for free, and
-  writing it down is the price of taking the nesting away. A hard flick from mid-week carries through
-  the end of the week and turns it, in one gesture: leftover fling velocity is handed to the page, or
-  the grid grows a wall you can feel.
-- **A turn opens the new week on its first day.** *(Android. On Windows this rule no longer exists: a
-  strip has no turn to re-seat.)* The day scroll (`dayX`) is a position *within* a week, so committing a
-  turn must re-seat it to the week start: **both directions**. Skip it and a sub-week zoom carries the
-  old end-of-week offset across the boundary and lands mid-week: work-week scrolled to its end turned to
-  the *next* week showing Wednesday instead of Monday. (It shipped that way on Windows for one build;
-  Android had the identical omission, and the direction-dependent first attempt, "forward to the start,
-  back to the end", got it wrong the other way, breaking a back-turn that had been landing on Monday.)
-  The peeking neighbour is drawn framed at its own first day too, so the week sliding into view is
-  already where it will land. In whole-week zoom there is no day-scroll (`maxDayX` is zero), so this is
-  a no-op there.
+- **There is no hand-off between a day scroll and a week turn, and no turn to re-seat.** The days are
+  one strip (see "The days are one strip" below), so a drag or flick moves the one offset and a week
+  boundary is not a wall. The earlier arrangement (a day scroll inside a week, leftover velocity
+  handed to a page turn) left Thursday to Sunday unreachable in the 3-day zoom on Android.
 - **On iOS a recognizer the grid needs goes on the *window*, never on the SwiftUI overlay that
   carries it.** An overlay is a **sibling** of the content, not its ancestor, and UIKit offers a
   touch only to the recognizers of the hit-test view and the views above it in that chain, which an
@@ -833,7 +819,7 @@ simply not fed during a pinch.
   **Windows has since dissolved the premise rather than the rule** (see "The days are one strip"): its
   weeks are laid end to end with the hour ruler pinned beside them, so a grid showing Wednesday to
   Tuesday is showing seven days, not half of each of two pages, and there is no longer any such place as
-  "between two weeks". The rule stands wherever a page is still a page (which is Android, today) and
+  "between two weeks". The rule stands wherever a page is still a page (the month's pager) and
   the *reason* for it stands everywhere: **a grid must never come to rest in a frame it cannot explain.**
 - **A turn is decided before it is drawn, and a decision a later event can undo is not a decision.**
   Commit the week the instant the flick is judged, and rebase the page offset by the width it moves:
@@ -846,12 +832,9 @@ simply not fed during a pinch.
   week the user had already won: its progress surviving only as a partial offset, which is capped at
   one page. Two flicks then add up to one week. Measured on a real phone: **eight fast flicks turned
   three weeks.** After: eight turn eight.
-  The price is a **lag** (the image trailing the week it has already landed on), and the grid must
-  hold what it slides *through*, or draw a hole where a week should be. *(Android:)* at a lag of `f`
-  pages it draws pages `(-1 - f) .. (1 - f)`, so the lag is capped at two and five live pages cover it.
-  *(Windows:)* the strip re-anchors as soon as its left edge crosses a boundary, so the offset is always
-  inside its own week and **at most two weeks can be on screen**: the lag cap and the five live pages
-  are gone, and the hole they guarded against is unreachable by construction.
+  The strip re-anchors as soon as its left edge crosses a boundary, so the offset is always inside
+  its own week and **at most two weeks can be on screen**: there is no lag, no lag cap and no
+  hole to guard against.
 - **A gesture is judged on what its own finger did**, never on where the page is sitting. Once a turn
   is banked, the page carries that lag, and a lag looks exactly like a drag the other way. Judge the
   second of two fast flicks by the page's position and it reads as "he has changed his mind", and
@@ -862,7 +845,7 @@ simply not fed during a pinch.
   from the last one. Critically damped and stiffer: no bounce, because a week that springs past its
   own column makes the day headings visibly overshoot the columns beneath them.
 
-### The days are one strip, not a stack of pages *(Windows, macOS, iOS/iPadOS)*
+### The days are one strip, not a stack of pages *(Android, Windows, macOS, iOS/iPadOS)*
 
 **The bug.** Scrolling slowly on a trackpad, the calendar rubber-banded home six times in thirteen
 seconds. Each snap was the grid doing exactly what it had been told: a wheel has no lift (below), so it
@@ -906,6 +889,18 @@ edge. Given that, snapping was the least-bad thing it could do.
   touchpad is unknowable: a lift, the OS's momentum and an active pan are the same burst of wheel
   messages. Guessing from silence is what rubber-banded the grid home six times in thirteen seconds. A
   day boundary needs no threshold and no judgement: it is just the nearest one.
+
+**What Android decided differently.**
+
+- **A pinch keeps the content under the fingers still and moves no days**, then lands on the nearest
+  day when the fingers lift, as on Windows: a landing at most half a column away.
+- **A drag to create, move or resize stays inside the week it began in**, as on Windows, but a press
+  may begin in either of the two weeks on screen, and the drop is filed on the day under it in that week.
+- **Android has no chevrons, only Today.** Today names a target and jumps to it; it does not animate.
+- **The period title and the focus follow the days on screen.** Friday 4 to Sunday 6 December reads
+  "Dec 2026". The week and work-week shapes step the focus by whole weeks to the middle week on screen;
+  the day and 3-day shapes move it to the first day shown only when it has left the screen.
+- **Touch is the only input.** A fling decays and lands on the nearest day; there is no wheel.
 
 **What this deleted.** The whole page-turn apparatus: the sixth-of-a-week threshold, the velocity
 judgement, the change-of-mind rule, and the banked landing the driver carried across a cancelled
@@ -1022,9 +1017,8 @@ Three rules keep it there, and all three were learned by breaking them:
   *and* its sixty-odd event blocks) was therefore built at the moment the swipe began, on the UI
   thread. That is a hitch you feel as the page hesitating on its way across. The canvas keeps its
   neighbours in hand and holds them *across* a turn, so only the week that just came into reach is
-  built: **five** live pages on Android (the offset may lag two whole pages behind the week it has
-  landed on, so the grid slides *through* weeks it must be able to draw), and on Windows **two** drawn
-  (the strip re-anchors and cannot lag) behind a **±4-week cache** painted on idle frames, which is the
+  built: **two** weeks drawn on Android and Windows (the strip re-anchors and cannot lag), behind a
+  cache of the weeks around the anchor (Windows: **±4 weeks**) painted on idle frames, which is the
   same idea moved off the fling entirely (§13).
 - **Nothing that a zoom cannot change may be re-derived on a zoom.** A pinch changes the hour height
   every frame. Parsing hex colours, formatting a clock and building a localised accessibility string
@@ -1088,11 +1082,8 @@ Both axes zoom, and both **anchor on the fingers**.
   has nothing to save. Snap to the settled **level's** columns, not to the rounded count: a pinch
   outwards from the week lands on ~6.4, which rounds to **6** while the level it maps to is the whole
   week, of **7**, and six columns of a seven-day page is a week with a day hanging off the side.
-  *(Android:)* that overhang is not merely untidy: it is a horizontal scroll *nested inside the
-  pager*, and a nested scroll takes the drag **first**, so a swipe meant to turn the week is spent
-  sliding along the one you are already on and comes to rest in the middle. *(Windows:)* there is no
-  nesting left to trip over: the strip is one axis, and a week is a distance along it, so the rung is
-  kept for the persisted shape and for the tidy columns, not to protect the swipe.
+  There is no nesting left to trip over: the strip is one axis, and a week is a distance along it,
+  so the rung is kept for the persisted shape and for the tidy columns, not to protect the swipe.
 - **Until the user picks a shape, a phone opens on three days and anything else on the whole week.**
   Seven columns leave a phone too little room to read a title in. The core decides it
   (`CalendarLayout::default_for`) from the device class every client already reports at
@@ -1115,17 +1106,19 @@ check is a rule that comes back.
 
 `./gradlew :app:test`: JVM, no emulator, and it runs in CI on every change.
 
-- **`CalendarSurfaceStateTest`**: the state machine as arithmetic. The day strip takes a drag before
-  the week does; a settled pinch lands on a rung; the scroll is clamped when the *menu* moves a bound
-  that no finger touched; flicks accumulate; the lag is capped at what the live pages can draw.
+- **`CalendarSurfaceStateTest`**: the state machine as arithmetic. A pan runs through a week
+  boundary without a wall (3-day, Monday to Wednesday reaches Thursday to Saturday, Friday to Sunday,
+  then the next week); the strip rests on the nearest day at every zoom; re-anchoring moves no pixel; a
+  pinch keeps the day under the fingers; a settled pinch lands on a rung; the strip stays inside its
+  week when the *menu* changes the zoom.
 - **`CalendarFlickTest`**: **the one that matters, and the one that did not exist.** The swallowed
   swipe needed a gesture to arrive *while the previous gesture's animation was still running*, and
   nothing we had (no unit test, and no synthetic swipe a script can inject over adb) ever did that:
   they all politely waited for the grid to settle. It reproduced only in a hand, moving fast.
   So the test takes the clock away from Compose (`mainClock.autoAdvance = false`) and delivers the
-  next flick **one frame** after the last, with the turn still mid-slide. That makes a
-  gesture-versus-animation race a deterministic, millisecond-exact JVM test. Restore the old
-  commit-at-the-end ordering and it fails exactly as the phone did: twenty flicks, one week.
+  next flick **one frame** after the last, with the coast still running. That makes a
+  gesture-versus-animation race a deterministic, millisecond-exact JVM test. A flick that is swallowed
+  fails it, as does a grid that comes to rest between two days.
 - **`CalendarGridTest`**: the drawn grid, read the way TalkBack reads it (§7): a canvas has no text
   nodes, so the semantics overlay is the only thing a test *or* a screen reader can see.
 - **`CalendarDragTest`**: the drag (§10), in two halves. The pure half is arithmetic: what a press
@@ -1795,13 +1788,13 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | A phone opens on three days, a tablet or a computer on the week, until a shape is chosen (§8) | ✅ | — | ✅ | — | ✅ | — |
 | Stored diary on screen at launch, and filled without being opened | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A page outside the rolling horizon loads rather than staying on "loading" (§4) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Week paging: by swipe | — | ⬜ ⁴ | ⬜ ⁴ | ⬜ ⁴ | ✅ | ⬜ |
-| Continuous day strip + **pinned** hour ruler (rests between weeks) | — | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ⬜ | ⬜ |
-| Comes to rest on a **day**: every zoom, every input | — | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ⬜ ⁴ | ⬜ ⁴ |
+| Week paging: by swipe | — | ⬜ ⁴ | ⬜ ⁴ | ⬜ ⁴ | ⬜ ⁴ | ⬜ |
+| Continuous day strip + **pinned** hour ruler (rests between weeks) | — | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ⬜ |
+| Comes to rest on a **day**: every zoom, every input | — | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ⬜ ⁴ |
 | Free horizontal scroll **across** weeks: trackpad / mouse wheel | — | ✅ ⁴ | ✅ ¹⁷ | ✅ ⁴ | — | ⬜ |
 | A wheel notch asks for **travel**, not a jump (eased, any cadence) | — | ✅ ⁴ | — | ✅ ⁴ | — | ⬜ |
 | Free vertical scroll: hours, by wheel, trackpad or finger ⁷ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Horizontal **touch** pan across weeks, landing on a day | — | — | ✅ ⁴ | ✅ | ⬜ | ⬜ |
+| Horizontal **touch** pan across weeks, landing on a day | — | — | ✅ ⁴ | ✅ | ✅ ⁴ | ⬜ |
 | `< Today >` header navigation (steps by the visible span ⁵) | — | ⬜ | ⬜ | ✅ | ⬜ | ✅ |
 | Drawn (canvas) grid, not composed | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Events in the tinted style: a tint, the calendar's colour down the leading edge, a deep-shade title (§1) ¹⁸ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -1844,13 +1837,13 @@ see "Known gaps".
 composed" rule (§7) is a *time-grid* concern, a property of the pinch and the fling, which the month
 has neither of. It is paged by header chevrons rather than a swipe (a month is not a week-stride),
 and a tapped day becomes the focus date ("The focus date").
-⁴ **The strip, and where it rests.** See §6, "The days are one strip". Windows, macOS and
+⁴ **The strip, and where it rests.** See §6, "The days are one strip". Android, Windows, macOS and
 iOS/iPadOS all draw one continuous strip that comes to rest on a **day**, at every zoom and for every
 input: wheel, trackpad and finger alike. There is no page turn: a flick coasts and lands on the day it
 stops nearest.
 
-**Android deliberately keeps week paging**, and is not wrong to: nothing on a touchscreen forces the
-question, and paging matches what Samsung Calendar does on the same hardware. **Linux is pending**,
+**Android takes the strip too**, driven by touch alone: its three-day view could not reach Thursday to
+Sunday through a week boundary, which a strip cannot do by construction. **Linux is pending**,
 and is further back than the others were, having no horizontal gesture surface at all: see "Known
 gaps". A platform adopting the strip takes the whole rule, not half of it.
 
@@ -2125,9 +2118,8 @@ Stated, not buried.
   Firefox do: hook **DirectManipulation** (or read the raw HID contacts via `RegisterRawInputDevices`
   / the InteractionContext API), which would also buy true fling velocity and overscroll from the
   touchpad, and would let both windows go to zero.
-- **The strip has not been brought to Linux.** Windows, macOS and iOS/iPadOS rest on a day, at every
-  zoom and for every input; Android pages by the week *deliberately* (footnote ⁴) and is not part of
-  this gap. Linux is further back than the others were: its grid is a `gtk::ScrolledWindow` with one
+- **The strip has not been brought to Linux.** Android, Windows, macOS and iOS/iPadOS rest on a day, at every
+  zoom and for every input. Linux is further back than the others were: its grid is a `gtk::ScrolledWindow` with one
   capture-phase primary-button controller for creating events, but no owner for horizontal navigation
   or pinch, so it needs the single pointer owner before it can have the strip. **A platform takes the
   whole rule or none of it**: half of it is the rubber-band.
@@ -2137,13 +2129,6 @@ Stated, not buried.
   windows were chosen against *that* hardware and a mouse's ~150 ms notch gap; where they sit on a
   120 Hz display, or against a trackpad that streams an order of magnitude denser, is an open number.
   Not done.
-- **Only Windows has the continuous strip; Android and Apple still page, with a sliding ruler.** The
-  divergence is deliberate and is driven by an input the phones do not have (§6, note ⁴), but two
-  clients now draw the same grid in two ways, and a user with both will feel it: on the phone the week
-  is a wall, on the desktop it is not. The strip is the better model on any input (it is what macOS
-  Calendar does), so the intended end state is one strip everywhere; Android's `dayX`/`pageOffset`
-  hand-off and its per-page gutter are what stand in the way. **Not scheduled.** Until it is done, a
-  reader of §6 must check the platform tag on the rule they are relying on.
 - **The shell's capture bookkeeping is not pinned by a test: only the pure owner is.** The leak that
   killed the touchscreen (§6) was in the *shell's* set of held captures, and `CalendarMultiTouchTests`
   cannot reach it: it tests the framework-free owner, which was blameless. The test that would have

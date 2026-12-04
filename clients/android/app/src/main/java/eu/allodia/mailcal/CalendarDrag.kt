@@ -122,6 +122,11 @@ internal data class CalendarDragState(
      * is right for a move or a resize: neither pins, and both anchor on an edge rather than a touch.
      */
     val rawAnchorMinute: Int = anchorMinute,
+    /**
+     * The week the press landed in, counted from the origin: [day] is a column of that week, and the
+     * drag stays on it. A grid resting across a seam holds two, and a press may land in either.
+     */
+    val week: Int = 0,
 ) {
     val dayDelta: Int get() = day - anchorDay
     val minuteDelta: Int get() = minute - anchorMinute
@@ -306,7 +311,7 @@ internal fun CalendarDragState.clampedTo(columns: Int): CalendarDragState {
 // into a rectangle, this turns a point back into a day index and a minute. Two directions of one
 // mapping, so they live beside each other and are tested against each other.
 
-/** The day column a **content**-space x falls in, past the hour ruler, before the day scroll. */
+/** The day column a **content**-space x falls in: past the hour ruler, in its own week's space. */
 internal fun SurfaceMetrics.columnAt(contentX: Float): Int =
     if (dayWidth <= 0f) 0 else floor(contentX / dayWidth).toInt()
 
@@ -324,9 +329,12 @@ internal fun SurfaceMetrics.rawMinuteAt(contentY: Float): Int {
     return (contentY / hourHeight * 60f).roundToInt()
 }
 
-/** A surface-space point in the grid, in content coordinates (the frame the blocks are drawn in). */
-internal fun SurfaceMetrics.contentPoint(at: Offset, dayX: Float, scrollY: Float): Offset =
-    Offset(at.x - gutter + dayX, at.y - contentTop + scrollY)
+/**
+ * A surface-space point in the grid, in a week's content coordinates (the frame its blocks are drawn
+ * in). [weekLeft] is where that week's first day sits in the day viewport.
+ */
+internal fun SurfaceMetrics.contentPoint(at: Offset, weekLeft: Float, scrollY: Float): Offset =
+    Offset(at.x - gutter - weekLeft, at.y - contentTop + scrollY)
 
 /** A block's preview rectangle, in the same content coordinates the renderer draws in. */
 internal fun SurfaceMetrics.previewRect(preview: DragPreview, columns: Int): Rect {
@@ -349,7 +357,8 @@ internal fun SurfaceMetrics.previewRect(preview: DragPreview, columns: Int): Rec
 internal fun resizeZoneApplies(blockHeight: Float, edge: Float): Boolean = blockHeight >= edge * 3f
 
 /**
- * What a press-and-hold at [at] means, or `null` if it means nothing.
+ * What a press-and-hold at [at] means on this week, or `null` if it means nothing. [weekLeft] is where
+ * the week's first day sits in the day viewport.
  *
  * The order is the order a hand expects: a block that is **the user's own** claims the hold, its
  * edges claim it as a resize, and bare grid claims it as a create. A block that is *not* the user's
@@ -364,14 +373,14 @@ internal fun resizeZoneApplies(blockHeight: Float, edge: Float): Boolean = block
 internal fun PagePaint.dragAt(
     at: Offset,
     m: SurfaceMetrics,
-    dayX: Float,
+    weekLeft: Float,
     scrollY: Float,
     resizeEdge: Float,
     canCreate: Boolean,
 ): CalendarDragState? {
     // The banner and the headings are not part of the grid: a hold there is not a drag.
     if (at.y < m.contentTop || at.x < m.gutter) return null
-    val point = m.contentPoint(at, dayX, scrollY)
+    val point = m.contentPoint(at, weekLeft, scrollY)
     val day = m.columnAt(point.x)
     if (day < 0 || day >= headings.size) return null
     val minute = m.minuteAt(point.y)

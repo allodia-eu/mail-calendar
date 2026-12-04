@@ -18,19 +18,20 @@ import kotlin.math.abs
 import java.util.Locale
 import java.time.temporal.WeekFields
 
-// A HorizontalPager needs a finite page count, so the calendar is a very long strip of pages with
-// "now" in the middle. 5,000 strides either way is ~13 years of day-pages and ~95 years of
-// week-pages, far past the core's rolling horizon, which reports `isMaterialized = false` long
-// before this runs out. Paging can't dead-end; it just stops having data, honestly.
+// The month's HorizontalPager needs a finite page count, so the calendar is a very long strip of pages
+// with "now" in the middle. 5,000 strides either way is ~95 years of week-pages, far past the core's
+// rolling horizon, which reports `isMaterialized = false` long before this runs out. Paging can't
+// dead-end; it just stops having data, honestly. The time grid has no pager, and counts its weeks from
+// the same origin.
 internal const val CALENDAR_PAGE_COUNT = 10_001
 internal const val CALENDAR_PAGE_ORIGIN = 5_000
 
 /**
  * The shape the calendar is drawn in.
  *
- * The four grid shapes are **not four views**. They are four zoom levels of one grid: a page is
- * always a whole week, and the "view" is just how many of its seven columns are on screen. That is
- * what makes zooming smooth, the days never move, only their width changes.
+ * The four grid shapes are **not four views**. They are four zoom levels of one grid: the core is
+ * queried a whole week at a time, and the "view" is just how many columns are on screen. That is what
+ * makes zooming smooth, the days never move, only their width changes.
  *
  * Snapping a zoom to a differently-anchored view is what made the old design jump: a Monday-aligned
  * week cannot contain an arbitrary three-day window, so a user reading Sunday-to-Tuesday who pinched
@@ -92,16 +93,7 @@ internal fun modeForColumns(columns: Int): CalendarMode =
         compareBy({ abs(it.columns - columns) }, { -it.columns }),
     ) ?: CalendarMode.THREE_DAY
 
-/**
- * The shape the grid opens in.
- *
- * The week, and not a subset of it, because a page **is** a week, and any zoom showing fewer than
- * seven columns leaves the rest of the page hanging off the side of the screen. That overflow is a
- * horizontal scroll nested inside the pager, and a nested scroll gets the drag *first*: a swipe
- * meant to turn the week is instead spent sliding along the days of the week you are already on,
- * and it comes to rest somewhere in the middle of it. Opening on the whole week means the columns
- * fill the viewport exactly, there is nothing to scroll, and every swipe reaches the pager.
- */
+/** The shape the grid opens in, before the core has said which one the user keeps. */
 internal val DEFAULT_CALENDAR_MODE = CalendarMode.WEEK
 
 /** The persisted core setting this mode is stored as, so the calendar reopens the way it was left. */
@@ -125,12 +117,13 @@ internal fun CalendarLayout.toMode(): CalendarMode = when (this) {
 }
 
 /**
- * Maps pager pages to anchor dates, and moves the origin when the user switches view or jumps home.
+ * Maps week and month pages to anchor dates, keeps the focus date, and moves the origin when the user
+ * switches view or jumps home.
  *
  * [origin] is the date page [CALENDAR_PAGE_ORIGIN] shows. It only moves on a deliberate jump, a
  * view switch or "back to today", never on a swipe, because a swipe is just a different page over
- * the same origin. [resetToken] changes whenever the origin moves, telling the screen to snap the
- * pager back to the middle so the new origin is what's on screen.
+ * the same origin. [resetToken] changes whenever the origin moves, telling the screen to put the grid
+ * and the month's pager back on the new origin.
  *
  * [weekStartFor] is the **core's** `week_start_date`. Every grid origin is seated through it, so a
  * week never begins on whatever day the shape before it was anchored on (docs/calendar.md section 3:
@@ -150,7 +143,7 @@ internal class CalendarPager(
     var focus by mutableStateOf(today)
         private set
 
-    /** The page [focus] was last brought up to date on. */
+    /** The month page [focus] was last brought up to date on. */
     private var focusPage = CALENDAR_PAGE_ORIGIN
 
     /** A re-centre is on its way: the page the screen reports is the old origin's until it lands. */
@@ -176,9 +169,8 @@ internal class CalendarPager(
     /**
      * The anchor date `page` shows, the first day the core's query is asked for.
      *
-     * A grid page is a **whole week**, whatever the zoom: the week is the boundary a horizontal
-     * scroll cannot cross, and the thing a sideways swipe pages between. So the zoom never changes
-     * what this returns, only how many of that week's columns fit on screen.
+     * A grid page is a **whole week**, whatever the zoom: it is the unit the core is queried in. So
+     * the zoom never changes what this returns, only how many of that week's columns fit on screen.
      *
      * The month is the one shape a day-stride cannot express: months are 28–31 days long, so striding
      * by a constant would drift off the month within a year. It pages by calendar month instead.
@@ -195,17 +187,42 @@ internal class CalendarPager(
     }
 
     /**
-     * Brings [focus] up to the page the pager settled on: a week page moves it by weeks and a month
-     * page by months, through the core, which lands a step into today's week or month on today.
+     * Brings [focus] up to the month page the pager settled on, through the core, which lands a step
+     * into today's month on today.
      */
     fun settle(page: Int, today: LocalDate) {
-        if (recentring || page == focusPage || mode == CalendarMode.AGENDA) return
-        val layout = if (mode.isMonth) CalendarLayout.MONTH else CalendarLayout.WEEK
-        focus = core.step(layout, page - focusPage, today)
+        if (recentring || page == focusPage || !mode.isMonth) return
+        focus = core.step(CalendarLayout.MONTH, page - focusPage, today)
         focusPage = page
     }
 
-    /** The screen has re-centred on [origin]: the page it reports is the origin's again. */
+    /**
+     * The time grid came to rest with [count] days from [first] on screen, wherever a swipe took it.
+     *
+     * The focus follows the days on screen. In a week or a work week it moves by whole weeks to the
+     * week in the middle of the screen, through the core, so it keeps its weekday and a landing in
+     * today's week lands on today; a weekend day the work week does not draw is still in that week, so
+     * a switch to the work week cannot move it. A day and three days are anchored on the focus itself,
+     * so it moves to the first day shown.
+     */
+    fun rest(first: LocalDate, count: Int, today: LocalDate) {
+        if (recentring || count <= 0 || !mode.isGrid) return
+        val last = first.plusDays(count - 1L)
+        if (mode == CalendarMode.WEEK || mode == CalendarMode.WORK_WEEK) {
+            val week = weekStartFor(focus)
+            if (week >= weekStartFor(first) && week <= weekStartFor(last)) return
+            val middle = weekStartFor(first.plusDays(count / 2L))
+            val steps = (ChronoUnit.DAYS.between(week, middle) / DAYS_IN_WEEK).toInt()
+            focus = core.step(CalendarLayout.WEEK, steps, today)
+            return
+        }
+        if (focus < first || focus > last) {
+            core.set(first)
+            focus = first
+        }
+    }
+
+    /** The screen has re-centred on [origin]: the month's page is the origin's again. */
     fun recentred() {
         recentring = false
         focusPage = CALENDAR_PAGE_ORIGIN
@@ -298,10 +315,8 @@ internal class CoreCalendarFocus(private val app: uniffi.mailcal_bindings.Mailca
 /**
  * Which column of its own week [date] sits in, `0` for the first.
  *
- * The grid scrolls here when it opens, and when the user asks to come home. Both used to scroll to
- * column 0, the first day of the week, which is not where today is on any day but the first: on a
- * Sunday, with a Monday-start week, today is the *last* column and was six of them off the edge of
- * the screen. The app opened on a week that did not visibly contain today.
+ * The grid frames here when it opens, and when the user asks to come home: today is the left edge, so
+ * on a Sunday the 3-day shape shows Sunday to Tuesday, across the week boundary.
  *
  * [weekStart] comes from the **core** (`week_start_date`), so this cannot disagree with the columns
  * the core laid out, deriving it from the device locale here is how the two drift apart.
@@ -312,17 +327,13 @@ internal fun todayColumn(date: LocalDate, weekStart: LocalDate): Int =
 /**
  * Which column the grid's left edge frames on when it opens or jumps home.
  *
- * A deliberate, cross-platform product decision (kept identical on Windows):
+ * A deliberate, cross-platform product decision (kept identical on every client):
  * - **Work week** is framed from the week's *first day*, not today: "work week" means Monday–Friday,
  *   so it always opens on the aligned week start and shows five days, whatever day it is. (Reach the
- *   weekend by scrolling, a page is still a whole week.)
- * - The whole **week** is framed from the week's first day too. Here that is a no-op, the seven
- *   columns fill the viewport, so `maxDayX` is zero and any framing column at all was already being
- *   clamped away, but it is said out loud rather than left to fall out of a bound, because a client
- *   whose days are *not* bounded by their week would otherwise open the grid on a week that **begins**
- *   on today: a Tuesday under the first heading, which is the exact misalignment this file exists to
- *   prevent. (Windows found this the hard way when its day axis became one continuous strip; see
- *   docs/calendar.md §3 and §6.)
+ *   weekend by scrolling.)
+ * - The whole **week** is framed from the week's first day too. The strip has no bound that would
+ *   hold it there, so the helper says so: framing on today would open the grid on a week that
+ *   **begins** on a Tuesday, the misalignment docs/calendar.md section 3 exists to prevent.
  * - **Day** shows today; **3-day** shows today plus the next two, today at the left edge.
  */
 internal fun framingColumn(mode: CalendarMode, today: LocalDate, weekStart: LocalDate): Int =

@@ -3,7 +3,7 @@
 # swipes? The two numbers docs/calendar.md §6 and §7 are written in.
 #
 #   scripts/dev/calendar-perf.sh frames [--serial S] [--swipes N]   # in-motion frame gaps
-#   scripts/dev/calendar-perf.sh flicks [--serial S] [--swipes N]   # weeks turned per flick thrown
+#   scripts/dev/calendar-perf.sh flicks [--serial S] [--swipes N]   # flicks seen and landings
 #
 # WHY THESE TWO, AND NOT THE OBVIOUS ONES
 #
@@ -104,9 +104,9 @@ PY
     ;;
 
   flicks)
-    # §6: a flick that arrives while the last turn is still SLIDING must still turn a week. It did not,
-    # once: the turn was only committed when its animation finished, so a second flick cancelled a week
-    # already won. Eight fast flicks turned three weeks. This counts what actually landed.
+    # §6: a flick that arrives while the last one is still COASTING must still be a gesture of its own,
+    # and the grid must come to rest on a day when they stop. A flick banks nothing, so the count that
+    # matters is how many the grid saw, and that it landed.
     #
     # This mode NEVER navigates. It relies on the trace, which is read once at class-load, so the app
     # must already be running with it on and the calendar already open:
@@ -131,13 +131,14 @@ PY
       exit 1
     fi
     "${ADB[@]}" logcat -d -s MailcalCal \
-      | grep -oE "pan_x=[0-9]+|turns=[0-9]+" | paste - - \
+      | grep -oE "pan_x=[0-9]+|landings=[0-9]+" | paste - - \
       | awk -v n="$SWIPES" '
           {split($1,a,"=");split($2,b,"=");g+=a[2];t+=b[2]}
           END {
-            printf "  flicks thrown  : %d\n  gestures seen  : %d\n  WEEKS TURNED   : %d\n", n, g, t
-            if (t < n) printf "\n  FAIL: %d flick(s) were swallowed. See docs/calendar.md §6.\n", n-t
-            else print  "\n  PASS: every flick turned a week."
+            printf "  flicks thrown  : %d\n  gestures seen  : %d\n  LANDINGS       : %d\n", n, g, t
+            if (g < n) printf "\n  FAIL: %d flick(s) were not seen. See docs/calendar.md §6.\n", n-g
+            else if (t < 1) print "\n  FAIL: the grid never came to rest on a day."
+            else print  "\n  PASS: every flick was seen and the grid landed."
           }'
     ;;
   *) echo "unknown mode: $MODE (frames|flicks)" >&2; exit 2 ;;

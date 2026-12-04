@@ -26,7 +26,9 @@ internal fun DrawScope.drawBlocks(
     m: SurfaceMetrics,
     theme: SurfaceTheme,
     measurer: TextMeasurer,
-    scroll: SurfaceScroll,
+    scrollY: Float,
+    /** Where the day viewport's left edge is, in this week's own coordinates. */
+    viewLeft: Float,
     contentTop: Float,
     shapeWidth: Float,
     drag: CalendarDragState?,
@@ -35,10 +37,10 @@ internal fun DrawScope.drawBlocks(
     // twice. Leaving the original in place reads as a duplicate event.
     val held = drag?.subject
     val hourHeightDp = m.hourHeight.toDp()
-    val top = scroll.scrollY
-    val bottom = scroll.scrollY + (m.height - contentTop)
-    val left = scroll.dayX
-    val right = scroll.dayX + m.dayViewport
+    val top = scrollY
+    val bottom = scrollY + (m.height - contentTop)
+    val left = viewLeft
+    val right = viewLeft + m.dayViewport
     val started = if (CalendarTrace.on) System.nanoTime() else 0L
     var drawn = 0
     var culled = 0

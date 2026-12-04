@@ -24,6 +24,14 @@ class CalendarFormatTest {
     }
 
     @Test
+    fun days_inside_one_month_name_that_month_whatever_month_the_rest_of_their_week_is_in() {
+        // Friday 4 to Sunday 6 December 2026, at the three-day zoom: the week they belong to began on
+        // Monday 30 November, but only December is on screen.
+        val shown = days("2026-12-04", "2026-12-05", "2026-12-06")
+        assertEquals("Dec 2026", periodTitle(shown, EN))
+    }
+
+    @Test
     fun a_week_straddling_a_month_names_both() {
         // Titling this week "July" is wrong for three of the columns on screen.
         val week = days("2026-06-29", "2026-06-30", "2026-07-01", "2026-07-05")

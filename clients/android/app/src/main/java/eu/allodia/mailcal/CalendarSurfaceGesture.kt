@@ -1,26 +1,21 @@
 // One gesture, one owner.
 //
-// This is the file the calendar contract's §6 asks for. Every pointer event on the time grid arrives
-// here, and here alone: no pager, no nested scrollables, no transform modifier reading the same
-// stream behind our back. The handler decides, pan, page, or zoom, and drives all three itself.
+// This is the file the calendar contract's section 6 asks for. Every pointer event on the time grid
+// arrives here, and here alone: no pager, no nested scrollables, no transform modifier reading the same
+// stream behind our back. The handler decides, pan or zoom, and drives both itself.
 //
-// Because there is nobody to take the gesture *from*, this consumes freely, and that inverts the
-// hard-won rule of the old design. Under the four-handler grid, consuming a pointer change did not
-// politely ask the pager to stand aside: it CANCELLED its drag, and Compose's scrollable flings only
-// when a drag *ends*, never when it is cancelled. No fling, no settle, and the grid sat between two
-// weeks forever. Refusing to consume fixed the swipe and broke the zoom instead, the scrollers went
-// on panning the grid around under a pinch, because nothing had told them not to. Both were symptoms
-// of the same root, and the root was that four things were reading one finger.
+// Because there is nobody to take the gesture *from*, this consumes freely: a consumed pointer change
+// cancels a scrollable's drag, and a cancelled drag never flings, so with several handlers on one
+// finger the grid stopped dead wherever the finger left it.
 //
-// The invariant survives its bug, because it is worth more than the bug: **between two weeks is never
-// a resting place.** Whatever ends a gesture, a lift, a cancel, a system dialog, the week lands.
+// The grid never rests between two days. Whatever ends a gesture, a lift, a cancel, a system dialog,
+// the strip lands on the nearest day.
 package eu.allodia.mailcal
 
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
@@ -76,20 +71,21 @@ internal fun axisScale(before: Float, after: Float): Float =
     if (before < MIN_SPREAD_PX || after < MIN_SPREAD_PX) 1f else after / before
 
 /**
- * Every animation the grid runs, the flings, the page turns, and the snap that guarantees the week
- * always lands.
+ * Every animation the grid runs, the hours' fling, the days' coast, and the landing on a day.
  *
  * All of them run in **their own job**, and this is not a detail. `animateTo` on a scroll takes a
  * mutex the next touch preempts, and a preempted animation throws `CancellationException`. Awaited
  * inline in the gesture loop, that exception tore the loop down and the grid stopped settling for the
- * rest of the session, which is exactly what "it sits there forever" turned out to be. Launched
- * separately, a cancellation stays inside the animation: the loop lives, and the next gesture simply
- * starts a new one.
+ * rest of the session. Launched separately, a cancellation stays inside the animation: the loop lives,
+ * and the next gesture simply starts a new one.
+ *
+ * [onRest] is told each time the strip has landed on a day.
  */
 internal class CalendarSurfaceDriver(
     private val state: CalendarSurfaceState,
     private val scope: CoroutineScope,
     private val decay: DecayAnimationSpec<Float>,
+    private val onRest: () -> Unit = {},
 ) {
     private var job: Job? = null
 
@@ -100,24 +96,23 @@ internal class CalendarSurfaceDriver(
     }
 
     /** Coasts the hours to a stop. [velocity] is the finger's, in px/s. */
-    fun flingHours(velocity: Float, m: SurfaceMetrics) = animate { decayHours(velocity, m) }
-
-    /** Coasts the days to a stop, and hands whatever is left to the week. */
-    fun flingDays(velocity: Float, m: SurfaceMetrics, minFlingVelocity: Float) =
-        animate { decayDays(velocity, m, minFlingVelocity) }
-
-    /** The week a gesture left half-turned: commit it, or put it back. */
-    fun releaseWeek(drag: Float, velocity: Float, m: SurfaceMetrics, minFlingVelocity: Float) =
-        animate {
-            val turn = pageTurnFor(drag, velocity, m.width, minFlingVelocity)
-            if (turn == 0) snapHome() else turnPage(turn, m)
-        }
+    fun flingHours(velocity: Float, m: SurfaceMetrics) = animate {
+        decayHours(velocity, m)
+        if (!state.restsOnDay(m)) landOnNearestDay(m)
+    }
 
     /**
-     * **Between two weeks is never a resting place.** Whatever cancelled the gesture, a stray touch,
-     * a dialog, an interrupted fling, the grid returns to the nearest week.
+     * Coasts the days to a stop, through the weeks and past them, and lands on the day it ended
+     * nearest. A flick decides nothing up front: it adds speed to a strip that coasts, so there is no
+     * target for a later flick to disagree with and none is ever swallowed.
      */
-    fun settleHome() = animate { snapHome() }
+    fun flingDays(velocity: Float, m: SurfaceMetrics) = animate {
+        decayDays(velocity, m)
+        landOnNearestDay(m)
+    }
+
+    /** Brings the strip to rest on the nearest day: whatever ended the gesture. */
+    fun settleDay(m: SurfaceMetrics) = animate { landOnNearestDay(m) }
 
     private suspend fun decayHours(velocity: Float, m: SurfaceMetrics) {
         // The content moves opposite the finger: flick up, the day scrolls down.
@@ -129,72 +124,40 @@ internal class CalendarSurfaceDriver(
             }
     }
 
-    /**
-     * A hard flick from the middle of a three-day zoom carries through the end of the week and turns
-     * it, in one gesture. That is what a nested scroll gives you for free, leftover fling velocity
-     * bubbles up to the parent, and losing it would make the grid feel like it had grown a wall.
-     */
-    private suspend fun decayDays(velocity: Float, m: SurfaceMetrics, minFlingVelocity: Float) {
-        var remaining = -velocity
-        AnimationState(initialValue = state.dayX, initialVelocity = -velocity)
-            .animateDecay(decay) {
-                state.scrollDaysTo(value, m)
-                remaining = this.velocity
-                if (value != state.dayX) cancelAnimation()
+    private suspend fun decayDays(velocity: Float, m: SurfaceMetrics) {
+        var last = 0f
+        // Driven by the distance travelled rather than by a position, so the strip never loses
+        // precision to a large week index.
+        AnimationState(initialValue = 0f, initialVelocity = -velocity).animateDecay(decay) {
+            state.stripBy(value - last, m)
+            last = value
+        }
+    }
+
+    private suspend fun landOnNearestDay(m: SurfaceMetrics) {
+        if (m.dayWidth <= 0f) return
+        val target = state.nearestDay(m)
+        val distance = (target - state.dayPosition(m.dayViewport)) * m.dayWidth
+        if (abs(distance) > 0f) {
+            var last = 0f
+            AnimationState(initialValue = 0f).animateTo(distance, snapSpec()) {
+                state.stripBy(value - last, m)
+                last = value
             }
-        // The strip hit the end of the week with speed to spare: the week takes the rest.
-        val leftover = -remaining
-        if (abs(leftover) > minFlingVelocity && !state.dayStripCanScroll(leftover, m)) {
-            turnPage(if (leftover > 0f) -1 else 1, m)
         }
-    }
-
-    private suspend fun snapHome() {
-        AnimationState(initialValue = state.pageOffset).animateTo(0f, snapSpec()) {
-            state.slidePageTo(value)
-        }
-    }
-
-    /**
-     * Turns the week, briskly, and **decides it before it animates it**.
-     *
-     * The commit used to come at the *end* of the slide, which meant a turn was only real once it had
-     * finished being drawn. Flick again before then and the next gesture cancelled the animation, and
-     * with it a week the user had already won: its progress survived only as a partial `pageOffset`,
-     * which is capped at a page. Eight fast flicks turned three weeks. **A decision that a later
-     * event can undo is not a decision.**
-     *
-     * So the week lands first and the pixels follow. `commitPageTurn` rebases the offset by exactly
-     * the width it moves the week, so the frame is unchanged, all that is different is that flicking
-     * again now adds to a week already banked, instead of cancelling one still in flight.
-     *
-     * Measured against Samsung on the same phone: their page turn takes 0.02–0.15s; Compose's default
-     * spring took us 0.32–0.50s, and *that*, not the drag threshold, is what makes rapid swiping
-     * feel like fighting the app. A new flick lands on a grid still gliding from the last one.
-     */
-    private suspend fun turnPage(turn: Int, m: SurfaceMetrics) {
-        Snapshot.withMutableSnapshot {
-            state.commitPageTurn(turn, m.width)
-            // A turn opens the new week on its FIRST day. The day axis is a scroll *within* a week, so
-            // without this a sub-week zoom carries the old end-of-week offset across and lands mid-week
-            // work-week scrolled to its end turned to the next week showing Wednesday, not Monday
-            // (docs/calendar.md §6). Both directions re-seat to the start.
-            state.scrollDaysTo(0f, m)
-        }
-        CalendarTrace.turned()
-        AnimationState(initialValue = state.pageOffset).animateTo(0f, snapSpec()) {
-            state.slidePageTo(value)
-        }
+        // Land exactly: a column resting a third of a pixel out is a column resting out.
+        state.landOnDay(target, m)
+        CalendarTrace.landed()
+        onRest()
     }
 
     /**
      * Runs one animation, in its own job.
      *
-     * **The helpers above must never call each other through this.** A page turn that settled by
-     * calling the public `settleHome()` would re-enter here, and [stop] would cancel the very job it
-     * was running in, the grid killing its own settle, which is precisely the bug this design
-     * exists to make impossible. Chaining happens between the private `suspend` functions, inside one
-     * job.
+     * **The helpers above must never call each other through this.** A landing that settled by
+     * calling the public [settleDay] would re-enter here, and [stop] would cancel the very job it
+     * was running in, the grid killing its own settle. Chaining happens between the private `suspend`
+     * functions, inside one job.
      */
     private fun animate(block: suspend () -> Unit) {
         stop()
@@ -217,7 +180,6 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
     state: CalendarSurfaceState,
     driver: CalendarSurfaceDriver,
     viewport: () -> SurfaceViewport,
-    minFlingVelocity: Float,
     onZoomSettled: () -> Unit,
     onTap: (Offset) -> Unit,
     /** A press-and-hold landed: what does it mean here, if anything? */
@@ -240,9 +202,6 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
         var pointers = 1
         var spreadStart: Offset? = null
         var landed = false
-        // What THIS finger did. Not where the page is sitting, that carries the lag of a week already
-        // won, which looks exactly like a drag the other way.
-        var dragX = 0f
         // How much of the long-press window is left, and when it was last measured.
         //
         // Measured off the **pointer clock** rather than restarted per event, because a real finger
@@ -331,13 +290,10 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
                     }
                 }
                 when (mode) {
-                    GestureMode.PAN_DAYS -> {
-                        dragX += delta.x
-                        state.panX(delta.x, metrics)
-                    }
+                    GestureMode.PAN_DAYS -> state.panX(delta.x, metrics)
                     GestureMode.PAN_HOURS -> state.panY(delta.y, metrics)
                     // The grid does not move under a drag: the block follows the finger and the
-                    // week stays exactly where the user could see it when they picked it up.
+                    // days stay exactly where the user could see them when they picked it up.
                     GestureMode.DRAG -> dragTo(centroid, state, metrics)
                     else -> Unit
                 }
@@ -356,45 +312,57 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
                 },
             )
             when (mode) {
-                GestureMode.ZOOM -> onZoomSettled()
+                GestureMode.ZOOM -> {
+                    onZoomSettled()
+                    // The columns just changed width: the strip lands on the nearest day of the new
+                    // ones.
+                    driver.settleDay(state.metrics(viewport()))
+                }
                 GestureMode.PAN_HOURS -> driver.flingHours(velocity.y, metrics)
-                // The day strip owns the drag while it still has somewhere to go; once it has run out
-                // of week, or a turn is already in flight, lagging, the week takes the release.
-                GestureMode.PAN_DAYS ->
-                    if (state.pageOffset != 0f) {
-                        driver.releaseWeek(dragX, velocity.x, metrics, minFlingVelocity)
-                    } else {
-                        driver.flingDays(velocity.x, metrics, minFlingVelocity)
-                    }
+                GestureMode.PAN_DAYS -> driver.flingDays(velocity.x, metrics)
                 // A drop writes only if it actually moved something: a hold that went nowhere on an
                 // existing event is a hold, not an edit, and sending a zero-delta patch would spend a
                 // network round-trip and a revision to change nothing.
-                GestureMode.DRAG -> state.endDrag()
-                    ?.takeIf { it.movesAnything() }
-                    ?.let(onDrop)
+                GestureMode.DRAG -> {
+                    state.endDrag()?.takeIf { it.movesAnything() }?.let(onDrop)
+                    landIfBetweenDays(state, driver, metrics)
+                }
                 // Never moved: a tap.
-                GestureMode.UNDECIDED -> onTap(down.position)
+                GestureMode.UNDECIDED -> {
+                    onTap(down.position)
+                    landIfBetweenDays(state, driver, metrics)
+                }
             }
             landed = true
         } finally {
-            // **Between two weeks is never a resting place.** If the gesture was cancelled rather
-            // than released, a system dialog, the pointer filter torn down mid-drag, none of the
-            // above ran, and the week would sit half-turned for as long as the user looked at it.
-            // The snap runs on the surface's own scope, not this cancelled one, or it would die with
+            // **The grid never rests between two days.** If the gesture was cancelled rather than
+            // released, a system dialog, the pointer filter torn down mid-drag, none of the above ran,
+            // and the strip could sit half a column out for as long as the user looked at it. The
+            // landing runs on the surface's own scope, not this cancelled one, or it would die with
             // the gesture that needed it.
             if (!landed) {
                 // A cancelled drag writes nothing. It must still be *cleared*, or the preview stays
                 // painted over the grid with no finger anywhere near it.
                 state.cancelDrag()
-                if (state.pageOffset != 0f) driver.settleHome()
+                driver.settleDay(state.metrics(viewport()))
             }
         }
     }
 }
 
+/** A gesture that moved nothing sideways may still have interrupted a landing: finish it. */
+private fun landIfBetweenDays(
+    state: CalendarSurfaceState,
+    driver: CalendarSurfaceDriver,
+    m: SurfaceMetrics,
+) {
+    if (!state.restsOnDay(m)) driver.settleDay(m)
+}
+
 /** One frame of a drag: re-aim it at wherever the finger is now, in the core's own geometry. */
 private fun dragTo(at: Offset, state: CalendarSurfaceState, m: SurfaceMetrics) {
-    val point = m.contentPoint(at, state.dayX, state.scrollY)
+    val week = state.drag?.week ?: return
+    val point = m.contentPoint(at, state.weekLeft(week, m), state.scrollY)
     state.dragTo(m.columnAt(point.x), m.minuteAt(point.y), m.rawMinuteAt(point.y), DAYS_IN_WEEK)
 }
 

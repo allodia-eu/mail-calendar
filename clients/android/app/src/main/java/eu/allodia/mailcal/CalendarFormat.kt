@@ -19,10 +19,11 @@ internal fun weekdayShort(date: LocalDate, locale: Locale): String =
     date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
 
 /**
- * The title over the grid: the month (and year) the shown days fall in.
+ * The title over the grid: the month (and year) the days **on screen** fall in, at every zoom.
  *
- * A week straddling a month boundary names both, "Jun – Jul 2026", because titling it with just
- * one month is wrong for half the columns on screen. Straddling a *year* names both years too.
+ * Three days that straddle a month boundary name both, "Jun – Jul 2026", because titling them with
+ * just one month is wrong for some of the columns on screen; Friday to Sunday inside December is
+ * "Dec 2026", whatever month the rest of their week is in. Straddling a *year* names both years too.
  */
 internal fun periodTitle(days: List<LocalDate>, locale: Locale): String {
     if (days.isEmpty()) return ""

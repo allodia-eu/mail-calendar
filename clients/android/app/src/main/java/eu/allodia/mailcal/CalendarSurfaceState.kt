@@ -1,17 +1,11 @@
-// Where the grid is, how big it is, and what a gesture does to it, one owner, one place.
+// Where the grid is, how big it is, and what a gesture does to it: one owner, one place.
 //
-// The grid used to be scrolled by a `verticalScroll`, scrolled by a `horizontalScroll`, paged by a
-// `HorizontalPager` and zoomed by a `pinchToZoom` modifier: **four handlers arbitrating over one
-// pointer stream**, none of which could see the others. That is not a tuning problem, and it was not
-// fixable from inside: a consumed pointer event does not politely ask a scroller to stand aside, it
-// CANCELS its drag, and a cancelled drag never flings, so the pager stopped dead between two weeks.
-// Refusing to consume fixed the swipe and broke the zoom instead (the scrollers happily panned the
-// grid around under a pinch, because nothing had told them not to).
-//
-// So: nobody consumes, because there is nobody to consume *from*. This class is the whole navigation
-// model of the time grid, the scroll offsets, the zoom, the week, and the gesture layer is a thin
-// thing that decides pan vs. page vs. zoom and calls exactly one of these. It is a plain class rather
-// than a knot of `remember`s so the state machine is unit-testable without composing anything (cf.
+// The grid is not a pager over a scroll. **The days are one continuous strip**: an anchor week plus an
+// offset into it, so a pan runs straight through a week boundary and the grid comes to rest on a day,
+// at every zoom and for every input (docs/calendar.md section 6). This class is the whole navigation
+// model of the time grid, the scroll offsets, the zoom and the strip, and the gesture layer is a thin
+// thing that decides pan vs. zoom and calls exactly one of these. It is a plain class rather than a
+// knot of `remember`s so the state machine is unit-testable without composing anything (cf.
 // CalendarPager, SwipeUndoController).
 package eu.allodia.mailcal
 
@@ -21,37 +15,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import java.time.LocalDate
 import kotlin.math.abs
-
-/**
- * How far you must drag before the week turns, as a fraction of the page.
- *
- * Compose's default is `0.5`, half the screen, which feels like wading. A swipe is a flick of the
- * thumb, not a haul. This is the **slow-drag** path only: a quick flick pages on velocity alone,
- * whatever the distance, which is how most swipes actually commit.
- *
- * The floor is set by the opposite failure: low enough, and an idle horizontal wobble while reading
- * turns the week under you. A sixth of a phone screen is still a couple of centimetres of deliberate
- * movement, which no wobble covers.
- */
-internal const val PAGE_TURN_THRESHOLD = 1f / 6f
-
-/**
- * How many whole pages the pixels may lag behind the week they have already landed on.
- *
- * A flick decides its week immediately, so flicking faster than the grid can slide leaves the image
- * *behind* the truth, which is fine, and is exactly what "snappy" is made of. Two pages, because two
- * is what the grid can actually draw through: at a lag of `f` pages the visible pages are
- * `(-1 - f) .. (1 - f)`, so a two-page lag reaches page -2 and no further, and the five live pages
- * cover it. Let it lag three and the grid would slide through a week it does not hold, and draw a gap.
- */
-internal const val MAX_PAGE_LAG = 2f
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * The chrome around the grid, in pixels, everything a zoom cannot change.
  *
- * [lanes] is the **true** lane count the core stacked the current page's all-day bands into, not the
- * number the banner shows: the cap is applied here, against the banner's own expanded state.
+ * [lanes] is the **true** lane count the core stacked the all-day bands into, taken across every week
+ * the strip is showing, not the number the banner shows: the cap is applied here, against the banner's
+ * own expanded state. One count for the whole surface, because the hour ruler is pinned: the grid's
+ * `00:00` is where the ruler's is, so a seam with a three-lane week on one side and an empty one on the
+ * other must still have a single content top.
  */
 internal data class SurfaceViewport(
     val width: Float,
@@ -61,7 +37,10 @@ internal data class SurfaceViewport(
     val laneHeight: Float,
     val dividerHeight: Float,
     val lanes: Int,
-)
+) {
+    /** The width the day columns scroll through: the surface, less the hour ruler. */
+    val dayViewport: Float get() = (width - gutter).coerceAtLeast(0f)
+}
 
 /**
  * The grid's pixel geometry at the current zoom.
@@ -70,8 +49,8 @@ internal data class SurfaceViewport(
  * 2" and carries no units at all; everything below is a multiplication. An hour has no height and a
  * day no width until this type says so.
  *
- * A page's stride is the **whole surface width**, gutter included, the hour ruler slides out with
- * its own week, because a page is a week and the ruler belongs to it.
+ * A week's stride is [weekWidth], seven day columns and **no gutter**: the hour ruler is not part of a
+ * week. It is drawn once, pinned to the left edge, and the days scroll past it.
  */
 internal data class SurfaceMetrics(
     val viewport: SurfaceViewport,
@@ -84,9 +63,9 @@ internal data class SurfaceMetrics(
     val gutter: Float get() = viewport.gutter
 
     /** The width the day columns are scrolled inside, the surface, less the hour ruler. */
-    val dayViewport: Float get() = (width - gutter).coerceAtLeast(0f)
+    val dayViewport: Float get() = viewport.dayViewport
 
-    /** A page is a **week**: all seven days, whatever the zoom shows of them. */
+    /** A week is seven day columns: the unit the strip is indexed and the core is queried in. */
     val weekWidth: Float get() = dayWidth * DAYS_IN_WEEK
     val gridHeight: Float get() = hourHeight * HOURS_IN_DAY
 
@@ -94,20 +73,11 @@ internal data class SurfaceMetrics(
     val contentTop: Float get() = viewport.headerHeight + bannerHeight + viewport.dividerHeight
     val contentHeight: Float get() = (height - contentTop).coerceAtLeast(0f)
 
-    /** How far the day strip can scroll before the week runs out. `0` at the whole-week zoom, and
-     *  that is why every sideways drag there reaches the pager, which is exactly the point. */
-    val maxDayX: Float get() = (weekWidth - dayViewport).coerceAtLeast(0f)
     val maxScrollY: Float get() = (gridHeight - contentHeight).coerceAtLeast(0f)
-
-    /** The top of a *neighbouring* page's grid, which has its own lane count and so its own banner. */
-    fun contentTopFor(lanes: Int, expanded: Boolean): Float =
-        viewport.headerHeight +
-            viewport.laneHeight * allDayBannerLanes(lanes, expanded) +
-            viewport.dividerHeight
 }
 
 /**
- * The whole state of the time grid: where it is scrolled, how far it is zoomed, and which week.
+ * The whole state of the time grid: where it is scrolled, how far it is zoomed, and where the strip is.
  *
  * Both zoom axes are **fractional**. A pinch is continuous, and rounding mid-gesture makes the grid
  * jump between whole hours (or whole columns) instead of tracking the fingers, the difference
@@ -124,28 +94,26 @@ internal class CalendarSurfaceState(
     var scrollY by mutableFloatStateOf(0f)
         private set
 
-    /** How far along the **week** the day strip is scrolled. Shared by every page, so turning the
-     *  week keeps the same days in view. */
-    var dayX by mutableFloatStateOf(0f)
+    /**
+     * The week the strip is indexed from, counted from the origin: the one whose first day [stripX] is
+     * measured against, and the page whose data the grid is centred on.
+     *
+     * Bookkeeping, not a position: the user is not "on" a week any more than a scrolled list is "on" a
+     * row. It names the page to pull and cache, and it moves only when the strip's left edge crosses a
+     * week boundary ([rebase]).
+     */
+    var week by mutableIntStateOf(0)
         private set
 
     /**
-     * How far the week itself has slid, in pixels. Zero at rest, **between two weeks is never a
-     * resting place**, and non-zero while a turn is in flight, or while the pixels are still catching
-     * up with a week that has already been decided.
+     * How far into [week] the strip is scrolled: the pixels between that week's first day and the left
+     * edge of the day viewport, always in `[0, weekWidth)`.
      *
-     * Positive means the page has moved right, revealing the *previous* week from the left.
-     *
-     * It may lag by up to [MAX_PAGE_LAG] whole pages, and that is what lets rapid flicks accumulate
-     * rather than swallow one another (see [commitPageTurn]). Two pages is the ceiling because that is
-     * what the five live pages either side can actually draw, past it the grid would have to slide
-     * through a week it does not hold.
+     * Non-zero at rest is the normal case. The ruler is pinned, so a grid showing Wednesday to Tuesday
+     * across a week boundary is a coherent frame. Keeping the offset inside its anchor week, by moving
+     * the anchor, keeps it precise however many weeks the user scrolls.
      */
-    var pageOffset by mutableFloatStateOf(0f)
-        private set
-
-    /** Which week is showing, counted from the pager's origin. */
-    var week by mutableIntStateOf(0)
+    var stripX by mutableFloatStateOf(0f)
         private set
 
     /** Whether the all-day banner is showing every lane, or capped at three with a per-day "+N". */
@@ -194,7 +162,7 @@ internal class CalendarSurfaceState(
         this.drag = drag
     }
 
-    /** The finger moved: re-aim the drag, clamped so its preview stays on the grid it is drawn on. */
+    /** The finger moved: re-aim the drag, clamped so its preview stays on the week it began in. */
     fun dragTo(day: Int, minute: Int, rawMinute: Int, columns: Int) {
         drag = drag?.movedTo(day, minute, rawMinute)?.clampedTo(columns)
     }
@@ -213,9 +181,121 @@ internal class CalendarSurfaceState(
         // The whole surface height over the horizon, so "show me 12 hours" means the same span on a
         // phone and on a tablet, the cells just get bigger.
         hourHeight = zoom.hourHeight(viewport.height),
-        dayWidth = zoom.dayWidth((viewport.width - viewport.gutter).coerceAtLeast(0f)),
+        dayWidth = zoom.dayWidth(viewport.dayViewport),
         bannerLanes = allDayBannerLanes(viewport.lanes, bannerExpanded),
     )
+
+    // ---- The strip -------------------------------------------------------------------------------
+
+    /**
+     * Where the strip's left edge is, in days from the origin week's first day, fractional.
+     *
+     * The unit an animation should think in: a pixel means something different at every zoom. Whole
+     * values are the places the strip rests.
+     */
+    fun dayPosition(dayViewport: Float): Float {
+        val dayWidth = zoom.dayWidth(dayViewport)
+        return week * DAYS_IN_WEEK + if (dayWidth > 0f) stripX / dayWidth else 0f
+    }
+
+    /**
+     * The day the strip would come to rest on from here: the nearest column edge, at every zoom.
+     *
+     * Never a week, and never wherever the pixels happened to stop. A day is the smallest unit that
+     * puts a column edge against the grid's left edge, so it is the least the grid can move and still
+     * look deliberate: at most half a column, which reads as settling rather than as being overruled.
+     * It needs no threshold and no judgement about whether a gesture has ended.
+     */
+    fun nearestDay(m: SurfaceMetrics): Int =
+        week * DAYS_IN_WEEK + if (m.dayWidth > 0f) (stripX / m.dayWidth).roundToInt() else 0
+
+    /** Whether the strip is on a column edge already, within half a pixel. */
+    fun restsOnDay(m: SurfaceMetrics): Boolean {
+        if (m.dayWidth <= 0f) return true
+        val days = stripX / m.dayWidth
+        return abs(days - days.roundToInt()) * m.dayWidth < REST_PX
+    }
+
+    /** Where [week]'s first day sits in the day viewport (negative once it has scrolled off left). */
+    fun weekLeft(week: Int, m: SurfaceMetrics): Float = (week - this.week) * m.weekWidth - stripX
+
+    /** The week that the surface-space x falls in: the anchor, or the one after it across a seam. */
+    fun weekAt(x: Float, m: SurfaceMetrics): Int =
+        if (m.weekWidth <= 0f) week else week + floor((x - m.gutter + stripX) / m.weekWidth).toInt()
+
+    /**
+     * Whether the strip is showing any of the week *after* its anchor, that is, straddling a seam.
+     *
+     * Which is what decides the banner's height and which pages are drawn and spoken: at rest on a
+     * week boundary it is false and the grid is one week.
+     */
+    fun secondWeekVisible(dayViewport: Float): Boolean {
+        val weekWidth = zoom.dayWidth(dayViewport) * DAYS_IN_WEEK
+        return weekWidth > 0f && stripX + dayViewport > weekWidth + REST_PX
+    }
+
+    /**
+     * The days on screen, as [packShown] holds them: the first, counted from the origin week's first
+     * day, and how many. A column counts from its first visible pixel, so mid-scroll that is one more
+     * than fits.
+     */
+    fun shownDays(dayViewport: Float): Long {
+        val dayWidth = zoom.dayWidth(dayViewport)
+        if (dayWidth <= 0f) return packShown(0, 0)
+        val first = floor(stripX / dayWidth + DAY_EDGE_TOLERANCE).toInt()
+        val last = floor((stripX + dayViewport - 1f) / dayWidth).toInt().coerceAtLeast(first)
+        return packShown(week * DAYS_IN_WEEK + first, last - first + 1)
+    }
+
+    /** Moves the strip by [dx] pixels of finger travel: left brings on later days. */
+    fun panX(dx: Float, m: SurfaceMetrics) = stripBy(-dx, m)
+
+    /** Moves the strip by [dx] pixels in the direction of later days. */
+    fun stripBy(dx: Float, m: SurfaceMetrics) {
+        stripX += dx
+        rebase(m)
+    }
+
+    /** Puts the strip exactly on [day], counted from the origin week's first day: the one landing. */
+    fun landOnDay(day: Int, m: SurfaceMetrics) {
+        if (m.weekWidth <= 0f) return
+        week = Math.floorDiv(day, DAYS_IN_WEEK)
+        stripX = Math.floorMod(day, DAYS_IN_WEEK) * m.dayWidth
+    }
+
+    /** Frames the strip on [column] of the anchor week: how the grid opens and how it comes home. */
+    fun frameColumn(column: Int, m: SurfaceMetrics) {
+        stripX = m.dayWidth * column
+        rebase(m)
+    }
+
+    /** Drops the strip back to the origin week's first day: a view switch, or "back to today". */
+    fun resetWeek() {
+        week = 0
+        stripX = 0f
+    }
+
+    /**
+     * Keeps [stripX] inside its anchor week by moving the anchor, the strip's only discontinuity and
+     * one nothing can see: a week is added to [week] and its width taken off [stripX], which leaves
+     * every day at exactly the same pixel, because `(k - week) * weekWidth - stripX` cancels.
+     */
+    private fun rebase(m: SurfaceMetrics) {
+        val width = m.weekWidth
+        if (width <= 0f || (stripX >= 0f && stripX < width)) return
+        var weeks = floor(stripX / width).toInt()
+        var offset = stripX - weeks * width
+        // Rounding can leave the remainder on the far side of its own week.
+        if (offset >= width) {
+            offset -= width
+            weeks += 1
+        } else if (offset < 0f) {
+            offset += width
+            weeks -= 1
+        }
+        week += weeks
+        stripX = offset
+    }
 
     // ---- Panning ---------------------------------------------------------------------------------
 
@@ -223,43 +303,6 @@ internal class CalendarSurfaceState(
     fun panY(dy: Float, m: SurfaceMetrics) {
         scrollY = (scrollY - dy).coerceIn(0f, m.maxScrollY)
     }
-
-    /**
-     * Scrolls the days, and turns the week with whatever is left over.
-     *
-     * **The day strip takes the drag first, and the week gets the remainder.** That is not an
-     * accident of how Compose nests scrollables, it is the behaviour we want, and having one
-     * function do both is what stops the two of them fighting over the same finger. Reverse a drag
-     * mid-turn and the page unwinds to home *before* the days start moving again, because a page
-     * offset only ever exists when the day strip is already at a bound.
-     */
-    fun panX(dx: Float, m: SurfaceMetrics) {
-        var d = dx
-        if (pageOffset != 0f) {
-            val next = pageOffset + d
-            val crossedHome = (pageOffset > 0f && next < 0f) || (pageOffset < 0f && next > 0f)
-            if (!crossedHome) {
-                pageOffset = next.coerceIn(-m.width * MAX_PAGE_LAG, m.width * MAX_PAGE_LAG)
-                return
-            }
-            // The turn unwound all the way home; the overshoot belongs to the days.
-            pageOffset = 0f
-            d = next
-        }
-        val next = (dayX - d).coerceIn(0f, m.maxDayX)
-        val absorbed = dayX - next
-        dayX = next
-        val remainder = d - absorbed
-        if (remainder != 0f) {
-            val lag = m.width * MAX_PAGE_LAG
-            pageOffset = (pageOffset + remainder).coerceIn(-lag, lag)
-        }
-    }
-
-    /** Whether the day strip can still absorb a drag in [dx]'s direction, i.e. this is a *pan*, not
-     *  the start of a page turn. Lets the fling hand its leftover velocity to the week. */
-    fun dayStripCanScroll(dx: Float, m: SurfaceMetrics): Boolean =
-        if (dx < 0f) dayX < m.maxDayX else dayX > 0f
 
     // ---- Zooming ---------------------------------------------------------------------------------
 
@@ -276,17 +319,16 @@ internal class CalendarSurfaceState(
      * on every further frame of a pinch that has nowhere left to go, and let an exhausted hour axis
      * drag the day axis to a halt mid-diagonal.
      *
-     * Note what this does **not** do: pan. The fingers' midpoint travelling across the glass moves
-     * nothing. That it used to, that a pinch dragged the week around under your hand, was the price
-     * of the pinch consuming nothing while three other handlers still read the same stream. There are
-     * no other handlers now.
+     * The day axis has no bound of its own: a pinch that pulls the focus back past the anchor week's
+     * first day simply re-anchors on the week before. And it does not pan: the fingers' midpoint
+     * travelling across the glass moves nothing.
      */
     fun pinch(xScale: Float, yScale: Float, focusX: Float, focusY: Float, viewport: SurfaceViewport) {
         val hours = zoom.pinchVertical(yScale)
         if (hours != 1f) scrollY = focalPreservingScroll(scrollY, focusY, hours)
         val days = zoom.pinchHorizontal(xScale)
-        if (days != 1f) dayX = focalPreservingScroll(dayX, focusX, days)
-        // The zoom just moved both maxima; a scroll left past the new end would show empty space.
+        if (days != 1f) stripX = (stripX + focusX) * days - focusX
+        // The zoom just moved the week's width and the hour's height.
         clampScroll(metrics(viewport))
     }
 
@@ -294,8 +336,8 @@ internal class CalendarSurfaceState(
      * Snaps the day axis to the zoom level the pinch settled on, and returns that level.
      *
      * The snap itself, and the reason it is to the settled *level's* columns rather than to the
-     * rounded count, lives in [CalendarZoom.settleDays]. All this adds is the scroll clamp: the
-     * columns just changed width, so the week's end moved.
+     * rounded count, lives in [CalendarZoom.settleDays]. All this adds is the re-anchor: the columns
+     * just changed width, so the offset means a different day than it did.
      */
     fun settleZoom(viewport: SurfaceViewport): CalendarMode {
         zoom.settleDays()
@@ -307,41 +349,6 @@ internal class CalendarSurfaceState(
 
     /** The whole-hour horizon to persist once the fingers lift. */
     fun settledHours(): Int = zoom.settledHours()
-
-    // ---- Paging ----------------------------------------------------------------------------------
-
-    /** Slides the week, the animation target, driven a frame at a time. */
-    fun slidePageTo(offset: Float) {
-        pageOffset = offset
-    }
-
-    /**
-     * Lands on [turn] weeks from here, **now**, before a single pixel has moved.
-     *
-     * The offset is rebased by exactly the width of the turn, which leaves the image *identical*:
-     * a page sits at `(k - week) * width + pageOffset`, so adding one to `week` and one page-width to
-     * `pageOffset` cancel. Nothing on screen shifts. What changes is that the week is now **decided**,
-     * and the animation that follows is only the pixels catching up.
-     *
-     * **This is what stops fast flicks eating each other.** The turn used to be committed at the *end*
-     * of its animation, so a second flick landing mid-flight cancelled the first before it had ever
-     * been recorded, its progress left as a partial `pageOffset`, which is capped at one page. Two
-     * flicks could then only ever add up to one week. Measured: eight fast flicks turned **three**
-     * weeks. Decide first, animate second, and a flick can no longer be un-decided by the next one.
-     *
-     * Both writes must land in one frame, or a composition between them draws the shifted image.
-     */
-    fun commitPageTurn(turn: Int, width: Float) {
-        week += turn
-        val lag = MAX_PAGE_LAG * width
-        pageOffset = (pageOffset + turn * width).coerceIn(-lag, lag)
-    }
-
-    /** Drops the week back to the origin, a view switch, or "back to today". */
-    fun resetWeek() {
-        week = 0
-        pageOffset = 0f
-    }
 
     // ---- Everything else -------------------------------------------------------------------------
 
@@ -359,16 +366,39 @@ internal class CalendarSurfaceState(
         scrollY = y.coerceIn(0f, m.maxScrollY)
     }
 
-    fun scrollDaysTo(x: Float, m: SurfaceMetrics) {
-        dayX = x.coerceIn(0f, m.maxDayX)
-    }
-
-    /** Puts both axes back inside their range, after a zoom, or a change of banner height. */
+    /**
+     * Puts the grid back inside its bounds, after a zoom or a change of banner height.
+     *
+     * Called after every composition, not only from a pinch: the vertical bound moves with no finger on
+     * the glass. The horizontal axis has nothing to clamp to, the strip runs on, so all it needs is its
+     * anchor kept honest after a zoom changed the week's width.
+     */
     fun clampScroll(m: SurfaceMetrics) {
         scrollY = scrollY.coerceIn(0f, m.maxScrollY)
-        dayX = dayX.coerceIn(0f, m.maxDayX)
+        rebase(m)
     }
 }
+
+/** Within this many pixels of a column edge the strip counts as resting on it. */
+private const val REST_PX = 0.5f
+
+/** A column edge a hair short of whole, in days, still counts as that edge. */
+private const val DAY_EDGE_TOLERANCE = 0.001f
+
+/** How many bits [packShown] gives the count. */
+private const val SHOWN_COUNT_BITS = 8
+
+/** The first day on screen (from the origin week's first day) and how many, in one `Long`. */
+internal fun packShown(first: Int, count: Int): Long =
+    (first.toLong() shl SHOWN_COUNT_BITS) or count.toLong()
+
+internal fun shownFirst(shown: Long): Int = (shown shr SHOWN_COUNT_BITS).toInt()
+
+internal fun shownCount(shown: Long): Int = (shown and ((1L shl SHOWN_COUNT_BITS) - 1)).toInt()
+
+/** The date of [day], counted from the origin week's first day, given the date each week starts on. */
+internal fun dateOfDay(day: Int, anchorFor: (week: Int) -> LocalDate): LocalDate =
+    anchorFor(Math.floorDiv(day, DAYS_IN_WEEK)).plusDays(Math.floorMod(day, DAYS_IN_WEEK).toLong())
 
 // ---- The multiplication -------------------------------------------------------------------------
 //
@@ -382,7 +412,7 @@ internal class CalendarSurfaceState(
 // this arithmetic would be two chances to disagree, and a screen reader announcing an event somewhere
 // other than where it is drawn is a bug nobody would ever see.
 
-/** A block's rectangle, in its page's content coordinates, before the scroll and the page offset. */
+/** A block's rectangle, in its own week's content coordinates, before the scroll and the strip offset. */
 internal fun SurfaceMetrics.blockRect(block: BlockPaint): Rect {
     val columnWidth = dayWidth / block.columns
     val left = dayWidth * block.day + columnWidth * block.column
@@ -395,7 +425,7 @@ internal fun SurfaceMetrics.blockRect(block: BlockPaint): Rect {
     )
 }
 
-/** An all-day bar's rectangle, in the banner's own coordinates. */
+/** An all-day bar's rectangle, in its week's banner coordinates. */
 internal fun SurfaceMetrics.bandRect(span: BandSpan): Rect {
     val left = dayWidth * span.day
     val top = viewport.laneHeight * span.lane
@@ -412,52 +442,13 @@ internal fun SurfaceMetrics.moreRect(day: Int, lane: Int): Rect =
     bandRect(BandSpan(day = day, days = 1, lane = lane))
 
 /**
- * Which way a released gesture turns the week: `-1` back, `+1` on, `0` to stay.
- *
- * **[drag] is how far *this gesture's finger* travelled, not where the page happens to be sitting.**
- * The distinction is the whole bug. Once a turn is committed the instant it is decided, the page
- * carries a *lag*, a week already won, whose pixels have not arrived yet, and that lag looks
- * exactly like a drag in the opposite direction. Judge a flick by it and the second of two fast
- * flicks reads as "he's changed his mind" and cancels itself, which is precisely the swallowed swipe.
- * A gesture is judged only on what the gesture did.
- *
- * Two ways to commit, and the slow one is not the one most swipes take: a flick pages on **velocity**
- * alone, whatever the distance it covered. Both share a sign convention, negative is the finger
- * moving left, which brings on the *next* week.
- *
- * A hard flick **back** over a drag that had already passed the threshold the other way cancels the
- * turn rather than reversing it: that is a change of mind, not a swipe, and it is what makes a swipe
- * feel like it can be taken back.
- */
-internal fun pageTurnFor(
-    drag: Float,
-    velocity: Float,
-    width: Float,
-    minFlingVelocity: Float,
-): Int {
-    if (width <= 0f) return 0
-    val byDrag = when {
-        abs(drag) <= width * PAGE_TURN_THRESHOLD -> 0
-        drag < 0f -> 1
-        else -> -1
-    }
-    if (abs(velocity) <= minFlingVelocity) return byDrag
-    val byFlick = if (velocity < 0f) 1 else -1
-    // Flicked back over a drag that had already committed the other way: he changed his mind.
-    if (byDrag != 0 && byDrag != byFlick) return 0
-    return byFlick
-}
-
-/**
  * The scroll offset that keeps whatever was under [focus] exactly under [focus], after the content
  * has been scaled by [factor].
  *
  * The content point under the fingers sits at `scroll + focus` pixels along the content. Scaling
  * moves it to `(scroll + focus) * factor`; putting it back under the same finger means scrolling to
- * that, less the finger's own offset in the viewport.
- *
- * Works for either axis, the hours and the days anchor by exactly the same arithmetic, which is what
- * lets a diagonal pinch anchor on a single point rather than fighting itself.
+ * that, less the finger's own offset in the viewport. The hours anchor by exactly this, bounded at the
+ * top of the day.
  */
 internal fun focalPreservingScroll(scroll: Float, focus: Float, factor: Float): Float =
     ((scroll + focus) * factor - focus).coerceAtLeast(0f)
