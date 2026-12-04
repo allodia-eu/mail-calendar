@@ -67,11 +67,26 @@ public class CalendarBlocksTests
         Assert.Null(CalendarBlocks.BesideGlyphs(200f, CalendarBlocks.GlyphsWidth(0, 11f)));
     }
 
+    // A range is 60 wide and the start alone 30: whichever fits whole is drawn, and where not even
+    // the start fits, no time, since a time cut at the edge ("10:0") reads as a wrong one.
     [Fact]
-    public void The_time_is_a_range_where_it_fits_and_the_start_where_it_does_not()
+    public void The_time_is_the_range_or_the_start_where_it_fits_whole_and_otherwise_nothing()
     {
-        Assert.True(CalendarBlocks.ShowsRange(60f, 60f));
-        Assert.False(CalendarBlocks.ShowsRange(61f, 60f));
+        Assert.Equal(CalendarBlocks.TimeLine.Range, CalendarBlocks.TimeLineFor(60f, 30f, 60f));
+        Assert.Equal(CalendarBlocks.TimeLine.Start, CalendarBlocks.TimeLineFor(60f, 30f, 59f));
+        Assert.Equal(CalendarBlocks.TimeLine.Start, CalendarBlocks.TimeLineFor(60f, 30f, 30f));
+        Assert.Equal(CalendarBlocks.TimeLine.None, CalendarBlocks.TimeLineFor(60f, 30f, 29f));
+    }
+
+    // With no time drawn, the title takes the line the time would have had.
+    [Fact]
+    public void A_block_with_no_time_gives_its_line_to_the_title()
+    {
+        // An hour at sixty: three title lines and the time.
+        Assert.Equal(3, CalendarBlocks.TitleLines(60, 60f, CalendarBlocks.TimeLine.Start));
+        Assert.Equal(4, CalendarBlocks.TitleLines(60, 60f, CalendarBlocks.TimeLine.None));
+        // Half an hour has no time line to give.
+        Assert.Equal(1, CalendarBlocks.TitleLines(30, 60f, CalendarBlocks.TimeLine.None));
     }
 
     [Fact]

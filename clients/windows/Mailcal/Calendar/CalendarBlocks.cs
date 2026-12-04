@@ -58,15 +58,22 @@ internal static class CalendarBlocks
     /// How many lines the title may wrap over: every whole line the block has room for, less the one
     /// its time takes when it draws one. Zero where there is no room for a label.
     /// </summary>
-    internal static int TitleLines(int minutes, float hourHeight)
+    internal static int TitleLines(int minutes, float hourHeight) =>
+        TitleLines(minutes, hourHeight, TimeLine.Start);
+
+    /// <summary>
+    /// <see cref="TitleLines(int, float)"/> once the time line is known: a block whose time does not
+    /// fit draws none, and the title takes that line too.
+    /// </summary>
+    internal static int TitleLines(int minutes, float hourHeight, TimeLine time)
     {
         if (!ShowsLabel(minutes, hourHeight))
         {
             return 0;
         }
         var whole = (int)MathF.Floor(LabelSpace(minutes, hourHeight) / LineHeight(minutes));
-        var time = ShowsTime(minutes, hourHeight) ? 1 : 0;
-        return Math.Max(whole - time, 1);
+        var timeLine = ShowsTime(minutes, hourHeight) && time != TimeLine.None ? 1 : 0;
+        return Math.Max(whole - timeLine, 1);
     }
 
     /// <summary>The width a title is wrapped against: the room there is, rounded down to <see cref="LabelStep"/>.</summary>
@@ -91,9 +98,26 @@ internal static class CalendarBlocks
         return room >= MinimumTitleWidth ? room : null;
     }
 
-    /// <summary>Whether the time line draws the range (09:00–12:00) or, where the column is too
-    /// narrow for it, the start alone.</summary>
-    internal static bool ShowsRange(float rangeWidth, float width) => rangeWidth <= width;
+    /// <summary>What a block's time line draws (§4).</summary>
+    internal enum TimeLine
+    {
+        /// <summary>The range, 09:00–12:00.</summary>
+        Range,
+
+        /// <summary>The start alone, where the range does not fit.</summary>
+        Start,
+
+        /// <summary>Nothing, where not even the start fits whole: a time cut at the edge reads as a
+        /// wrong time, and the block's place on the grid already says when it starts.</summary>
+        None,
+    }
+
+    /// <summary>The range where it fits <paramref name="width"/>, the start alone where only that
+    /// fits, and otherwise nothing.</summary>
+    internal static TimeLine TimeLineFor(float rangeWidth, float startWidth, float width) =>
+        rangeWidth <= width ? TimeLine.Range
+        : startWidth <= width ? TimeLine.Start
+        : TimeLine.None;
 
     /// <summary>
     /// The height of the most whole lines, at most <paramref name="lines"/> and never fewer than one,

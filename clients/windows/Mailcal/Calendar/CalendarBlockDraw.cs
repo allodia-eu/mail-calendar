@@ -57,14 +57,12 @@ internal static class CalendarBlockDraw
         float shapedRoom)
     {
         var minutes = block.Minutes;
-        var lines = CalendarBlocks.TitleLines(minutes, hourHeight);
-        if (lines == 0)
+        if (CalendarBlocks.TitleLines(minutes, hourHeight) == 0)
         {
             return;
         }
         var size = CalendarBlocks.FontSize(minutes);
         var space = CalendarBlocks.LabelSpace(minutes, hourHeight);
-        var withTime = CalendarBlocks.ShowsTime(minutes, hourHeight);
         var top = (float)rect.Y + CalendarBlocks.Inset(minutes) - CalendarBlocks.Gap;
         var left = (float)rect.X + CalendarBlocks.BarWidth + CalendarBlocks.LabelPadding;
         var width = MathF.Max((float)rect.Right - CalendarBlocks.LabelPadding - left, 0f);
@@ -100,16 +98,24 @@ internal static class CalendarBlockDraw
             }
         }
 
-        ShapedText? time = null;
-        ShapedText? range = null;
-        var timeHeight = 0f;
-        if (withTime)
+        // The time is measured before the title is shaped: where not even its start fits whole,
+        // none is drawn and the title takes its line.
+        ShapedText? shown = null;
+        if (CalendarBlocks.ShowsTime(minutes, hourHeight))
         {
             var timeFormat = theme.TimeFormat(minutes);
-            time = text.Run(block.Time, timeFormat);
-            range = text.Run(block.Range, timeFormat);
-            timeHeight = MathF.Max(time.Height, range.Height);
+            var time = text.Run(block.Time, timeFormat);
+            var range = text.Run(block.Range, timeFormat);
+            shown = CalendarBlocks.TimeLineFor(range.Width, time.Width, room) switch
+            {
+                CalendarBlocks.TimeLine.Range => range,
+                CalendarBlocks.TimeLine.Start => time,
+                _ => null,
+            };
         }
+        var lines = CalendarBlocks.TitleLines(
+            minutes, hourHeight, shown is null ? CalendarBlocks.TimeLine.None : CalendarBlocks.TimeLine.Start);
+        var timeHeight = shown?.Height ?? 0f;
 
         visible = MathF.Max(MathF.Min(visible, available), 0f);
         var wrap = CalendarBlocks.WrapWidth(available);
@@ -138,11 +144,10 @@ internal static class CalendarBlockDraw
         }
 
         // Only where it ends inside the block: a time cut through the middle reads as a broken grid.
-        if (time is null || range is null || titleHeight + timeHeight > space)
+        if (shown is null || titleHeight + timeHeight > space)
         {
             return;
         }
-        var shown = CalendarBlocks.ShowsRange(range.Width, room) ? range : time;
         var y = top + titleHeight;
         using var below = ds.CreateLayer(1f, new Rect(left, y, width, shown.Height));
         ds.DrawTextLayout(shown.Layout, left, y, colour);

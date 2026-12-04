@@ -1807,7 +1807,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | Events in the tinted style: a tint, the calendar's colour down the leading edge, a deep-shade title (§1) ¹⁸ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A long title wraps over every whole line the block has room for (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A word wider than the block breaks onto the next line; a title cut short ends in an ellipsis (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
-| A time too wide for its block is not drawn, and the title takes its line (§4) ¹⁸ | — | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| A time too wide for its block is not drawn, and the title takes its line (§4) ¹⁸ | — | ⬜ | ⬜ | ✅ | ✅ | ✅ |
 | The repeat and meeting glyphs in a block's top-right corner, and spoken (§4) ¹⁸ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | One owner for the pointer stream | — | ⬜ | ⬜ | ✅ | ✅ | ⬜ |
 | The spoken **time** grid (a11y over a canvas): the month surface is its own question, see "Known gaps" | — | ✅ | ✅ | ✅ | ✅ | ✅ |
