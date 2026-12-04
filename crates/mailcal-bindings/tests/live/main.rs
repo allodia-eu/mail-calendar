@@ -24,5 +24,6 @@ mod live_older_sent;
 mod live_provider_consent;
 mod live_row_menu;
 mod live_shared_calendars;
+mod live_shared_contacts;
 mod live_shared_mailboxes;
 mod live_sign_in_switch;

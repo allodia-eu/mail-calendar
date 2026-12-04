@@ -231,6 +231,12 @@ alice read-only. Bob shares no calendar, so his store is a mailbox and nothing m
 calendars are found over JMAP (accounts `f` and dave's) and over CalDAV (their principals under
 `/dav/pal/`). Stalwart also lists both in alice's own calendar home, each naming its owner.
 
+**Shared address books.** The group's own address book holds one card (`shared/support-contact.vcf`,
+`lena@example.org`), which alice writes as a member, and dave shares a book of his, "Dave Shared
+Contacts" (`shared/dave-contact.vcf`, `joris@example.org`), with alice read-only. Bob shares none.
+Both are found over JMAP and over CardDAV, and Stalwart lists both in alice's own address-book home
+as well.
+
 ## Layout
 
 ```text

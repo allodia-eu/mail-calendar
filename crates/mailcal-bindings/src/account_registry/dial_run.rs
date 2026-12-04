@@ -146,11 +146,12 @@ impl AccountDial {
                             tokens.as_ref(),
                             on(Capability::Mail),
                             &learned_contacts,
+                            shared.as_ref(),
                         ),
                     ),
                     async {
-                        // A shared store is what it holds of mail and calendars, under the
-                        // account's sign-in.
+                        // A shared store is what it holds of mail, calendars and address
+                        // books, under the account's sign-in.
                         if shared.is_some() {
                             return None;
                         }
@@ -348,7 +349,12 @@ impl AccountDial {
                 .await;
                 let contacts = part(
                     on(Capability::Contacts),
-                    boot::connect_jmap_contacts(&config, tokens.as_ref(), &providers),
+                    boot::connect_jmap_contacts(
+                        &config,
+                        tokens.as_ref(),
+                        &providers,
+                        shared.as_ref(),
+                    ),
                 )
                 .await;
                 let uses_mail = on(Capability::Mail) && has_mail;

@@ -1,4 +1,4 @@
-//! What the Shared mailboxes and calendars section says for what the core decided, without a
+//! What the shared stores section says for what the core decided, without a
 //! display.
 
 use mailcal_bindings::{AccountSharedStore, ControlState, SharedStoreHolds, SharedStoresNote};
@@ -28,7 +28,7 @@ fn a_switch_says_its_label_and_what_it_holds_and_a_withdrawn_one_says_so_instead
         subtitle(&store(Some("Support Team"), both, false)),
         format!(
             "Support Team · {}",
-            l10n::settings_account_shared_holds_both()
+            l10n::settings_account_shared_holds_mail_calendar()
         )
     );
     assert_eq!(
@@ -53,7 +53,7 @@ fn what_a_store_holds_is_said_in_words() {
     );
     assert_eq!(
         holds(SharedStoreHolds::MailAndCalendar),
-        l10n::settings_account_shared_holds_both()
+        l10n::settings_account_shared_holds_mail_calendar()
     );
 }
 

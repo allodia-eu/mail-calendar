@@ -256,11 +256,16 @@ fn each_row_says_what_switching_it_on_opens() {
     };
     let mail = StoreDomains::of(SearchDomain::Mail);
     let calendar = StoreDomains::of(SearchDomain::Calendar);
+    let contacts = SearchDomain::Contacts;
     let offer = Ok(SharedStoreOffer::Listed {
         stores: vec![
             holding("group", mail.with(SearchDomain::Calendar)),
             holding("inbox", mail),
             holding("dave", calendar),
+            holding("book", StoreDomains::of(contacts)),
+            holding("mailbook", mail.with(contacts)),
+            holding("davebook", calendar.with(contacts)),
+            holding("all", mail.with(SearchDomain::Calendar).with(contacts)),
         ],
         unanswered: mailcal_account::SharedUses::default(),
     });
@@ -274,6 +279,10 @@ fn each_row_says_what_switching_it_on_opens() {
             crate::SharedStoreHolds::MailAndCalendar,
             crate::SharedStoreHolds::Mail,
             crate::SharedStoreHolds::Calendar,
+            crate::SharedStoreHolds::Contacts,
+            crate::SharedStoreHolds::MailAndContacts,
+            crate::SharedStoreHolds::CalendarAndContacts,
+            crate::SharedStoreHolds::MailCalendarAndContacts,
         ]
     );
 }

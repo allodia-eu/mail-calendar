@@ -315,12 +315,15 @@ impl AccountConfig {
             })
             .collect();
         // A shared store's handle names a store on the server that found it: the mail server for
-        // one holding mail, the calendar server for one holding calendars.
+        // one holding mail, the calendar server for one holding calendars, the address-book
+        // server for one holding address books.
         let gone = |capability| host(self, capability) != host(&edited, capability);
         let (mail, calendar) = (gone(Capability::Mail), gone(Capability::Calendar));
+        let contacts = gone(Capability::Contacts);
         edited.shape.shared_stores.retain(|store| {
             !(mail && store.holds.contains(SharedUse::Mail)
-                || calendar && store.holds.contains(SharedUse::Calendar))
+                || calendar && store.holds.contains(SharedUse::Calendar)
+                || contacts && store.holds.contains(SharedUse::Contacts))
         });
         Ok(EditedAccount {
             config: edited,

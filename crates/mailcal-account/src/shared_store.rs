@@ -3,9 +3,9 @@
 //!
 //! Each is stored under the account whose sign-in opens it, as a `[[shared_store]]` table, and is
 //! listed as an account of its own under an id derived from that account's. One store is one
-//! account, with everything it holds that the account is used for: a group's mailbox and its
-//! calendar are one switch, as they are one store. A `[[shared_mailbox]]` table, written before
-//! calendars were opened, reads as a store holding mail.
+//! account, with everything it holds that the account is used for: a group's mailbox, its
+//! calendar and its address book are one switch, as they are one store. A `[[shared_mailbox]]`
+//! table, written before calendars were opened, reads as a store holding mail.
 
 use std::fmt;
 
@@ -17,23 +17,27 @@ use engine_core::{
 use engine_provider::SharedAccount;
 use serde::{Deserialize, Deserializer, de};
 
-/// What a shared store holds that an account may open: its mail or its calendars.
+/// What a shared store holds that an account may open: its mail, its calendars or its address
+/// books.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SharedUse {
     /// Its mail.
     Mail,
     /// Its calendars.
     Calendar,
+    /// Its address books.
+    Contacts,
 }
 
 impl SharedUse {
-    /// Both, mail first.
-    pub const ALL: [Self; 2] = [Self::Mail, Self::Calendar];
+    /// Every one, mail first.
+    pub const ALL: [Self; 3] = [Self::Mail, Self::Calendar, Self::Contacts];
 
     const fn as_str(self) -> &'static str {
         match self {
             Self::Mail => "mail",
             Self::Calendar => "calendar",
+            Self::Contacts => "contacts",
         }
     }
 
@@ -43,6 +47,7 @@ impl SharedUse {
         match self {
             Self::Mail => SearchDomain::Mail,
             Self::Calendar => SearchDomain::Calendar,
+            Self::Contacts => SearchDomain::Contacts,
         }
     }
 }
@@ -58,11 +63,12 @@ pub fn opened_by(listed: &str, parent: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(SEPARATOR))
 }
 
-/// Which of mail and calendars a store holds, as the servers that found it said.
+/// Which of mail, calendars and address books a store holds, as the servers that found it said.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct SharedUses {
     mail: bool,
     calendar: bool,
+    contacts: bool,
 }
 
 impl SharedUses {
@@ -72,6 +78,7 @@ impl SharedUses {
         Self {
             mail: false,
             calendar: false,
+            contacts: false,
         }
         .with(kind)
     }
@@ -85,6 +92,10 @@ impl SharedUses {
                 calendar: true,
                 ..self
             },
+            SharedUse::Contacts => Self {
+                contacts: true,
+                ..self
+            },
         }
     }
 
@@ -94,6 +105,7 @@ impl SharedUses {
         match kind {
             SharedUse::Mail => self.mail,
             SharedUse::Calendar => self.calendar,
+            SharedUse::Contacts => self.contacts,
         }
     }
 
@@ -103,6 +115,7 @@ impl SharedUses {
         Self {
             mail: self.mail && other.mail,
             calendar: self.calendar && other.calendar,
+            contacts: self.contacts && other.contacts,
         }
     }
 
@@ -112,6 +125,7 @@ impl SharedUses {
         Self {
             mail: self.mail || other.mail,
             calendar: self.calendar || other.calendar,
+            contacts: self.contacts || other.contacts,
         }
     }
 
@@ -127,7 +141,7 @@ impl SharedUses {
     /// Whether there are none.
     #[must_use]
     pub const fn is_empty(self) -> bool {
-        !self.mail && !self.calendar
+        !self.mail && !self.calendar && !self.contacts
     }
 
     /// Each, mail first.
@@ -151,7 +165,7 @@ impl<'de> Deserialize<'de> for SharedUses {
             type Value = SharedUses;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str(r#"a list of "mail" and "calendar""#)
+                formatter.write_str(r#"a list of "mail", "calendar" and "contacts""#)
             }
 
             fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<SharedUses, A::Error> {
@@ -272,13 +286,49 @@ mod tests {
     }
 
     #[test]
-    fn what_a_store_holds_is_a_set_over_mail_and_calendars() {
-        let both = SharedUses::of(SharedUse::Calendar).with(SharedUse::Mail);
-        assert_eq!(both.iter().collect::<Vec<_>>(), SharedUse::ALL);
+    fn what_a_store_holds_is_a_set_over_mail_calendars_and_contacts() {
+        let every = SharedUses::of(SharedUse::Contacts)
+            .with(SharedUse::Calendar)
+            .with(SharedUse::Mail);
+        assert_eq!(every.iter().collect::<Vec<_>>(), SharedUse::ALL);
         let mail = SharedUses::of(SharedUse::Mail);
-        assert_eq!(both.intersect(mail), mail);
-        assert_eq!(mail.union(SharedUses::of(SharedUse::Calendar)), both);
+        assert_eq!(every.intersect(mail), mail);
+        let contacts = SharedUses::of(SharedUse::Contacts);
+        assert_eq!(every.intersect(contacts), contacts);
+        assert!(!mail.contains(SharedUse::Contacts));
+        assert_eq!(
+            mail.union(SharedUses::of(SharedUse::Calendar))
+                .union(contacts),
+            every
+        );
         assert!(SharedUses::default().is_empty());
-        assert_eq!(SharedUse::ALL.into_iter().collect::<SharedUses>(), both);
+        assert!(!contacts.is_empty());
+        assert_eq!(SharedUse::ALL.into_iter().collect::<SharedUses>(), every);
+    }
+
+    #[test]
+    fn a_store_holding_contacts_is_stored_and_read_back_as_such() {
+        let store = SharedStoreChoice {
+            holds: SharedUses::of(SharedUse::Calendar).with(SharedUse::Contacts),
+            ..choice("f")
+        };
+        let table = store.write_into();
+        assert_eq!(
+            table["holds"],
+            toml::Value::from(vec!["calendar", "contacts"])
+        );
+        let read: SharedStoreChoice = table.try_into().unwrap();
+        assert_eq!(read, store);
+    }
+
+    #[test]
+    fn a_held_use_a_later_build_stores_is_skipped() {
+        let read: SharedStoreChoice = toml::from_str(
+            r#"handle = "f"
+name = "Support"
+holds = ["contacts", "tasks"]"#,
+        )
+        .unwrap();
+        assert_eq!(read.holds, SharedUses::of(SharedUse::Contacts));
     }
 }

@@ -206,6 +206,23 @@ pub enum Intent {
         /// The values the form holds.
         edit: ContactEdit,
     },
+    /// Delete one **source card** of a person from its address book on the server, then
+    /// refresh the list.
+    ///
+    /// Named by a card for the reason `UpdateContact` is: a person filed in two accounts keeps
+    /// the card that was not named. Take the pair from
+    /// [`ContactDetail::editable_cards`](crate::ContactDetail::editable_cards), ask which when
+    /// there are several, and confirm naming the account first. The person is gone when its last
+    /// card is, and `contact_detail` then answers `None`. Its outcome is
+    /// `MailcalApp::contact_write_status`'s delete values.
+    DeleteContact {
+        /// The person whose card this is (the row's `id`).
+        person: String,
+        /// The account holding the card.
+        account: String,
+        /// The card's provider id.
+        card: String,
+    },
     /// Mark a message read (`read = true`) or unread, by key.
     MarkRead {
         /// The id of the account that owns the message (the row's `account`).

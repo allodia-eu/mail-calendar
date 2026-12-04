@@ -1,4 +1,4 @@
-// The Shared mailboxes and calendars section of an account's page (docs/shared-mailboxes.md rules 3
+// The shared stores section of an account's page (docs/shared-mailboxes.md rules 3
 // and 10): a switch per store the account's sign-in opens besides its own, saying what it holds, the
 // line under them and, on a server that lists none, a field for one's address. Switching one off is
 // confirmed first, because it deletes what the device holds of it (rule 7).
@@ -68,7 +68,12 @@ internal fun sharedNoteText(ctx: Context, note: SharedStoresNote): String = when
 internal fun sharedHoldsText(ctx: Context, holds: SharedStoreHolds): String = when (holds) {
     SharedStoreHolds.MAIL -> L10n.settings_account_shared_holds_mail(ctx)
     SharedStoreHolds.CALENDAR -> L10n.settings_account_shared_holds_calendar(ctx)
-    SharedStoreHolds.MAIL_AND_CALENDAR -> L10n.settings_account_shared_holds_both(ctx)
+    SharedStoreHolds.CONTACTS -> L10n.settings_account_shared_holds_contacts(ctx)
+    SharedStoreHolds.MAIL_AND_CALENDAR -> L10n.settings_account_shared_holds_mail_calendar(ctx)
+    SharedStoreHolds.MAIL_AND_CONTACTS -> L10n.settings_account_shared_holds_mail_contacts(ctx)
+    SharedStoreHolds.CALENDAR_AND_CONTACTS ->
+        L10n.settings_account_shared_holds_calendar_contacts(ctx)
+    SharedStoreHolds.MAIL_CALENDAR_AND_CONTACTS -> L10n.settings_account_shared_holds_all(ctx)
 }
 
 /** What a switch says beneath its title: that the server no longer lists it, or its label beside what it holds. */

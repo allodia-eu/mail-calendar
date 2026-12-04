@@ -65,6 +65,8 @@ pub async fn connect_jmap_mail_providers(
 ///
 /// Returns an empty vector when the session does not advertise contact support, so a
 /// mail-only JMAP server yields no contacts provider rather than one that fails every pass.
+/// `shared` binds it to the address books of a store shared with the account rather than its
+/// own.
 ///
 /// # Errors
 ///
@@ -76,8 +78,9 @@ pub async fn connect_jmap_mail_providers(
 pub async fn connect_jmap_contact_providers(
     config: &JmapAccountConfig,
     tokens: AccountTokens<'_>,
+    shared: Option<&SharedAccountId>,
 ) -> Result<Vec<Box<dyn ContactsProvider>>, AccountError> {
-    let discovery = connect_one(config, tokens, None, None).await?;
+    let discovery = connect_one(config, tokens, None, shared).await?;
     if !discovery.connection_info().capabilities.contacts() {
         log::info!("jmap: session advertises no contacts support; skipping address books");
         return Ok(Vec::new());
@@ -91,7 +94,7 @@ pub async fn connect_jmap_contact_providers(
     if book.is_none() {
         log::info!("jmap: no address book to write into; contacts will be read-only");
     }
-    Ok(vec![connect_one(config, tokens, book, None).await?])
+    Ok(vec![connect_one(config, tokens, book, shared).await?])
 }
 
 /// The account's default **writable** address book, else the first writable one it lists, else

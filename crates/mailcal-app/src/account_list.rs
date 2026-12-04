@@ -20,14 +20,20 @@ use super::Account;
 #[derive(Debug, Clone)]
 struct Listed {
     id: AccountId,
-    /// Whether its mailbox is connected: it has a mail provider to ask.
-    mailbox: bool,
-    /// Whether its calendar is connected: it has a calendar provider to ask.
-    calendar: bool,
+    connected: Connected,
     /// Whether it is used for mail, connected or not: what sends mail under its address.
     uses_mail: bool,
     /// Its address.
     email: String,
+}
+
+/// What of an account is connected: each a provider to ask.
+#[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_field_names)] // The parts of an account, not a repeated prefix.
+struct Connected {
+    mailbox: bool,
+    calendar: bool,
+    contacts: bool,
 }
 
 /// The accounts the app drives, in the order the host stored them.
@@ -74,7 +80,7 @@ impl<P> AccountList<P> {
     pub(crate) fn has_mailbox(&self, id: &AccountId) -> bool {
         self.copy()
             .iter()
-            .any(|listed| listed.id == *id && listed.mailbox)
+            .any(|listed| listed.id == *id && listed.connected.mailbox)
     }
 
     /// Whether `id` has a connected calendar, as the last change to the list left it. Never waits
@@ -82,7 +88,15 @@ impl<P> AccountList<P> {
     pub(crate) fn has_calendar(&self, id: &AccountId) -> bool {
         self.copy()
             .iter()
-            .any(|listed| listed.id == *id && listed.calendar)
+            .any(|listed| listed.id == *id && listed.connected.calendar)
+    }
+
+    /// Whether `id` has a connected address book, as the last change to the list left it. Never
+    /// waits on the list's lock.
+    pub(crate) fn has_contacts(&self, id: &AccountId) -> bool {
+        self.copy()
+            .iter()
+            .any(|listed| listed.id == *id && listed.connected.contacts)
     }
 
     /// Every account used for mail, by id and address, in order, as the last change to the list
@@ -105,8 +119,11 @@ fn listed<P>(accounts: &[Arc<Account<P>>]) -> Vec<Listed> {
         .iter()
         .map(|account| Listed {
             id: account.id.clone(),
-            mailbox: !account.providers.is_empty(),
-            calendar: account.calendar_provider.is_some(),
+            connected: Connected {
+                mailbox: !account.providers.is_empty(),
+                calendar: account.calendar_provider.is_some(),
+                contacts: !account.contact_providers.is_empty(),
+            },
             uses_mail: account.uses_mail,
             email: account.identity.email.clone(),
         })

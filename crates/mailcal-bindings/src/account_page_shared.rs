@@ -190,13 +190,22 @@ fn section(
 
 /// What a client says a store holds; `None` for nothing.
 fn holds(uses: mailcal_account::SharedUses) -> Option<SharedStoreHolds> {
-    use mailcal_account::SharedUse::{Calendar, Mail};
-    match (uses.contains(Mail), uses.contains(Calendar)) {
-        (true, true) => Some(SharedStoreHolds::MailAndCalendar),
-        (true, false) => Some(SharedStoreHolds::Mail),
-        (false, true) => Some(SharedStoreHolds::Calendar),
-        (false, false) => None,
-    }
+    use mailcal_account::SharedUse::{Calendar, Contacts, Mail};
+    let held = (
+        uses.contains(Mail),
+        uses.contains(Calendar),
+        uses.contains(Contacts),
+    );
+    Some(match held {
+        (true, false, false) => SharedStoreHolds::Mail,
+        (false, true, false) => SharedStoreHolds::Calendar,
+        (false, false, true) => SharedStoreHolds::Contacts,
+        (true, true, false) => SharedStoreHolds::MailAndCalendar,
+        (true, false, true) => SharedStoreHolds::MailAndContacts,
+        (false, true, true) => SharedStoreHolds::CalendarAndContacts,
+        (true, true, true) => SharedStoreHolds::MailCalendarAndContacts,
+        (false, false, false) => return None,
+    })
 }
 
 #[cfg(test)]

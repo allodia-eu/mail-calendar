@@ -1,7 +1,7 @@
-// The Shared mailboxes and calendars section of an account's page as a person meets it
-// (docs/shared-mailboxes.md rules 3, 7 and 10), drawn from what the core decided: a switch per
-// store saying what it holds, the address field where the server lists none, and switching one off
-// confirmed first.
+// The shared mailboxes, calendars and address books section of an account's page as a person
+// meets it (docs/shared-mailboxes.md rules 3, 7 and 10), drawn from what the core decided: a
+// switch per store saying what it holds, the address field where the server lists none, and
+// switching one off confirmed first.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import uniffi.mailcal_bindings.AccountCapability
 import uniffi.mailcal_bindings.AccountPageIntent
 import uniffi.mailcal_bindings.AccountSharedAddress
@@ -39,6 +40,8 @@ import uniffi.mailcal_bindings.AccountKind as CoreAccountKind
 @RunWith(RobolectricTestRunner::class)
 class SettingsSharedStoresTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun ctx() = RuntimeEnvironment.getApplication()
 
     private val state = AccountsUiState()
     private val changes = mutableListOf<AccountPageIntent>()
@@ -76,10 +79,11 @@ class SettingsSharedStoresTest {
         val dave = mailbox("dave@example.org", holds = SharedStoreHolds.CALENDAR)
         show(AccountSharedStores(listOf(board, group, dave), null, null))
 
-        compose.onNodeWithText("Shared mailboxes and calendars").assertExists()
-        compose.onNodeWithText("Support Team · Mail and calendar").assertExists()
+        compose.onNodeWithText(L10n.settings_account_shared_heading(ctx())).assertExists()
+        compose.onNodeWithText("Support Team · ${L10n.settings_account_shared_holds_mail_calendar(ctx())}")
+            .assertExists()
         compose.onNodeWithTag("account-shared-dave@example.org").performScrollTo()
-            .assert(hasText("Calendar"))
+            .assert(hasText(L10n.settings_account_shared_holds_calendar(ctx())))
         compose.onNodeWithTag("account-shared-Board").assertIsOn()
         compose.onNodeWithTag("account-shared-support@example.org").performScrollTo().assertIsOff()
             .performClick()
@@ -97,10 +101,8 @@ class SettingsSharedStoresTest {
         compose.onNodeWithTag("account-shared-Board").performScrollTo().performClick()
         // Nothing is asked of the core until the person confirms what it deletes.
         assertEquals(emptyList<Any>(), changes)
-        compose.onNodeWithText("Stop using Board?").assertExists()
-        compose.onNodeWithText(
-            "Its mail and events are removed from this device. Nothing changes on the server, and you can switch it on again.",
-        ).assertExists()
+        compose.onNodeWithText(L10n.settings_account_shared_off_title(ctx(), "Board")).assertExists()
+        compose.onNodeWithText(L10n.settings_account_shared_off_message(ctx())).assertExists()
         compose.onNodeWithTag("account-shared-off-confirm").performClick()
 
         assertEquals(listOf(AccountPageIntent.SetSharedStore(mailboxOnly().id, "Board", false)), changes)
@@ -153,7 +155,7 @@ class SettingsSharedStoresTest {
     @Test
     fun a_page_without_the_section_draws_none() {
         show(null)
-        compose.onNodeWithText("Shared mailboxes and calendars").assertDoesNotExist()
+        compose.onNodeWithText(L10n.settings_account_shared_heading(ctx())).assertDoesNotExist()
     }
 
     @Test

@@ -271,7 +271,7 @@ fn a_microsoft_account_opens_what_a_store_holds_beside_its_own_uses_while_used_f
             handle: SharedAccountId::try_from("rooms@work.example").unwrap(),
             name: "Rooms".to_owned(),
             address: Some("rooms@work.example".to_owned()),
-            holds: group(),
+            holds: group().with(SharedUse::Contacts),
         };
         registry.set_shared_store(&id, rooms, true);
         let [child] = chosen(&registry, &id).try_into().unwrap();
@@ -288,6 +288,15 @@ fn a_microsoft_account_opens_what_a_store_holds_beside_its_own_uses_while_used_f
     assert_eq!(uses, [Capability::Mail, Capability::Calendar]);
     let (_, uses) = opens(r#"["calendar", "shared_mailboxes"]"#).expect("beside its calendar");
     assert_eq!(uses, [Capability::Calendar]);
+    // Graph's contacts adapter opens the signed-in user's own address books alone, so a store's
+    // never are, whatever it holds.
+    let (_, uses) =
+        opens(r#"["mail", "calendar", "contacts", "shared_mailboxes"]"#).expect("used for them");
+    assert_eq!(uses, [Capability::Mail, Capability::Calendar]);
+    assert!(
+        opens(r#"["contacts", "shared_mailboxes"]"#).is_none(),
+        "nothing a store holds is opened"
+    );
     assert!(
         opens(r#"["mail", "calendar"]"#).is_none(),
         "not used for them"

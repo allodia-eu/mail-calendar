@@ -126,11 +126,11 @@ public sealed partial class MailboxModel
     private ContactWriteStatus _contactWriteStatus = uniffi.mailcal_bindings.ContactWriteStatus.Idle;
 
     /// <summary>
-    /// The outcome of the most recent contact create or edit.
+    /// The outcome of the most recent contact create, edit or delete.
     /// </summary>
     /// <remarks>
     /// <c>NotSaved</c> changed nothing on the server; <c>Unconfirmed</c> may have landed, and the
-    /// next sync settles which. <c>Invalid</c> is stated under the form the user is still looking
+    /// next sync settles which. A delete's outcomes say the same of a delete. <c>Invalid</c> is stated under the form the user is still looking
     /// at, so nothing repeats it out of context here.
     ///
     /// <c>internal</c> because the generated enum is; the view binds the two public members
@@ -156,6 +156,10 @@ public sealed partial class MailboxModel
         ContactWriteLine.Saved => L10n.ContactsSaved(),
         ContactWriteLine.NotSaved => L10n.ContactsSaveFailed(),
         ContactWriteLine.Unconfirmed => L10n.ContactsSaveUnconfirmed(),
+        ContactWriteLine.Deleting => L10n.ContactsDeleting(),
+        ContactWriteLine.Deleted => L10n.ContactsDeleted(),
+        ContactWriteLine.NotDeleted => L10n.ContactsDeleteFailed(),
+        ContactWriteLine.DeleteUnconfirmed => L10n.ContactsDeleteUnconfirmed(),
         ContactWriteLine.None => string.Empty,
         _ => string.Empty,
     };

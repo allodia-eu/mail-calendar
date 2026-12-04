@@ -74,7 +74,7 @@ pub async fn connect_carddav_learning(
     tokens: crate::AccountTokens<'_>,
 ) -> Result<DavConnected<Vec<Box<dyn ContactsProvider>>>, AccountError> {
     if let Some(start) = account.dav_starts.contacts.as_deref() {
-        match connect_carddav_at(account, tokens, Some(start)).await {
+        match connect_carddav_at(account, tokens, Some(start), None).await {
             Err(err) if err.is_gone() => {
                 log::info!(
                     "carddav: the stored principal is gone; starting from the configured server"
@@ -86,25 +86,45 @@ pub async fn connect_carddav_learning(
     // Contacts on the calendar's endpoint look for the address book from its origin: the
     // calendar's path is where a CalDAV server keeps calendars.
     let Some(carddav) = &account.carddav else {
-        return connect_carddav_at(account, tokens, Some(WELL_KNOWN)).await;
+        return connect_carddav_at(account, tokens, Some(WELL_KNOWN), None).await;
     };
-    match connect_carddav_at(account, tokens, None).await {
+    match connect_carddav_at(account, tokens, None, None).await {
         Err(err) if err.is_gone() && crate::starts_at_a_path(&carddav.base_url) => {
             log::info!("carddav: the configured path is gone; starting from the well-known");
-            connect_carddav_at(account, tokens, Some(WELL_KNOWN)).await
+            connect_carddav_at(account, tokens, Some(WELL_KNOWN), None).await
         }
         connected => connected,
     }
 }
 
+/// The address books of the shared store `handle` names, opened with the account's own sign-in:
+/// discovery starts at that store's principal, never at the account's stored one, and what it
+/// finds there is not the account's own to remember.
+///
+/// # Errors
+///
+/// As [`connect_carddav_contact_providers`]; also when the store's principal names no address
+/// book home, as one whose share was withdrawn does.
+pub async fn connect_carddav_shared(
+    account: &AccountConfig,
+    tokens: crate::AccountTokens<'_>,
+    handle: &engine_core::ids::SharedAccountId,
+) -> Result<Vec<Box<dyn ContactsProvider>>, AccountError> {
+    connect_carddav_at(account, tokens, None, Some(handle))
+        .await
+        .map(|connected| connected.providers)
+}
+
 /// Where a CardDAV server is found from its origin (RFC 6764 §5).
 const WELL_KNOWN: &str = "/.well-known/carddav";
 
-/// One CardDAV connect, starting at `start` when given and at the configured server otherwise.
+/// One CardDAV connect, starting at `start` when given and at the configured server otherwise, or
+/// at the principal of the shared store `shared` names.
 async fn connect_carddav_at(
     account: &AccountConfig,
     tokens: crate::AccountTokens<'_>,
     start: Option<&str>,
+    shared: Option<&engine_core::ids::SharedAccountId>,
 ) -> Result<DavConnected<Vec<Box<dyn ContactsProvider>>>, AccountError> {
     // The account's own `[carddav]` endpoint, or the calendar's when it has none; Basic from
     // the stored password, or the account grant's access token where it may go.
@@ -125,6 +145,9 @@ async fn connect_carddav_at(
     );
     if let Some(start) = start {
         config = config.with_discovery_path(start);
+    }
+    if let Some(handle) = shared {
+        config = config.with_shared_account(handle.clone());
     }
     let config = config
         // A clone shares the record of what it refused, so a refusal reads back from `tls`.

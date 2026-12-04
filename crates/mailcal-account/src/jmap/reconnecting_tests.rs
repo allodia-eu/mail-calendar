@@ -73,7 +73,7 @@ async fn a_write_on_a_dead_connection_is_made_once_and_the_next_request_connects
 #[tokio::test]
 async fn the_contact_book_stays_bound_on_a_provider_connected_again() {
     let server = FakeJmap::start();
-    let providers = crate::connect_jmap_contact_providers(&account(server.url()), None)
+    let providers = crate::connect_jmap_contact_providers(&account(server.url()), None, None)
         .await
         .unwrap();
     let [provider] = providers.as_slice() else {

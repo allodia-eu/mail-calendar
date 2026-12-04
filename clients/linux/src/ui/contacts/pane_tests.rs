@@ -434,4 +434,12 @@ fn every_write_status_says_its_own_sentence_or_nothing() {
         status_text(ContactWriteStatus::Unconfirmed),
         Some(l10n::contacts_save_unconfirmed())
     );
+    assert_eq!(
+        status_text(ContactWriteStatus::Deleted),
+        Some(l10n::contacts_deleted())
+    );
+    assert_eq!(
+        status_text(ContactWriteStatus::DeleteUnconfirmed),
+        Some(l10n::contacts_delete_unconfirmed())
+    );
 }

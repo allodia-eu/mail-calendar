@@ -111,15 +111,19 @@ extension MailboxModel {
     var contactWriteLine: String? { Self.contactWriteLine(contactWriteStatus) }
 
     /// The line for `status`. `.notSaved` and `.unconfirmed` are different sentences: one changed
-    /// nothing on the server, the other may have landed, and the next sync settles which.
-    /// `.invalid` is stated under the form the user is still looking at, so nothing repeats it
-    /// here.
+    /// nothing on the server, the other may have landed, and the next sync settles which; a
+    /// delete's four say the same of a delete. `.invalid` is stated under the form the user is
+    /// still looking at, so nothing repeats it here.
     nonisolated static func contactWriteLine(_ status: ContactWriteStatus) -> String? {
         switch status {
         case .saving: L10n.contacts_saving()
         case .saved: L10n.contacts_saved()
         case .notSaved: L10n.contacts_save_failed()
         case .unconfirmed: L10n.contacts_save_unconfirmed()
+        case .deleting: L10n.contacts_deleting()
+        case .deleted: L10n.contacts_deleted()
+        case .notDeleted: L10n.contacts_delete_failed()
+        case .deleteUnconfirmed: L10n.contacts_delete_unconfirmed()
         case .idle, .invalid: nil
         }
     }

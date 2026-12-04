@@ -134,7 +134,7 @@ fn a_chosen_store_shows_what_the_account_opens_of_it_now() {
 }
 
 #[test]
-fn an_account_used_for_calendars_alone_opens_shared_calendars_alone() {
+fn an_account_without_mail_opens_shared_calendars_and_address_books_alone() {
     let server = crate::nextcloud_mock::mock_nextcloud(Vec::new());
     let calendar = format!(
         "[caldav]\nbase_url = \"{}/dav/cal/\"\nusername = \"alice\"\npassword = \"typed\"\n",
@@ -142,9 +142,10 @@ fn an_account_used_for_calendars_alone_opens_shared_calendars_alone() {
     );
     let (app, _) = crate::nextcloud_mock::boot("shared-calendar-only", vec![calendar]);
     let entry = app.accounts_snapshot().accounts.remove(0);
+    // Its contacts are found from the calendar's server, so its shared address books are too.
     assert_eq!(
         app.shared_uses(&entry.id),
-        SharedUses::of(SharedUse::Calendar)
+        SharedUses::of(SharedUse::Calendar).with(SharedUse::Contacts)
     );
 }
 

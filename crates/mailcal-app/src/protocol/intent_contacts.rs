@@ -70,4 +70,22 @@ pub enum ContactsIntent {
         /// The values the form holds.
         edit: ContactEdit,
     },
+    /// Delete one **source card** of a person from its address book on the server, then refresh
+    /// the list.
+    ///
+    /// Named by a card for the reason [`UpdateContact`](Self::UpdateContact) is: a person filed in
+    /// two accounts keeps the card that was not named. A client takes the pair from
+    /// [`ContactDetail::editable_cards`](mailcal_viewmodel::ContactDetail::editable_cards), asks
+    /// which when there are several, and confirms naming the account before dispatching
+    /// (`docs/contacts.md` §3). The person is gone when its last card is; `contact_detail` then
+    /// answers `None`. Its outcome is [`ContactWriteStatus`](crate::ContactWriteStatus)'s delete
+    /// values.
+    DeleteContact {
+        /// The person whose card this is, as the row carried it.
+        person: String,
+        /// The account holding the card.
+        account: String,
+        /// The card's provider id.
+        card: String,
+    },
 }

@@ -33,7 +33,7 @@ const DAVE: &str = "dave@test.local";
 const DAVE_SHARED: &str = "Dave Shared";
 
 /// Waits up to a minute for `check` to answer something, polling.
-fn eventually<T>(what: &str, mut check: impl FnMut() -> Option<T>) -> T {
+pub(super) fn eventually<T>(what: &str, mut check: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         if let Some(found) = check() {
@@ -51,9 +51,9 @@ fn calendars_of(app: &MailcalApp, address: &str) -> Vec<CalendarRow> {
         .collect()
 }
 
-/// The stores `parent` is offered, once its calendar has connected.
-fn offered(app: &MailcalApp, parent: &str) -> Vec<SharedStoreEntry> {
-    let view = eventually("the account's calendar to list its shared stores", || {
+/// The stores `parent` is offered, once the parts of it that find them have connected.
+pub(super) fn offered(app: &MailcalApp, parent: &str) -> Vec<SharedStoreEntry> {
+    let view = eventually("the account to list its shared stores", || {
         let view = app
             .shared_stores(parent.to_owned())
             .inspect_err(|err| eprintln!("not yet: {err}"))
@@ -64,7 +64,7 @@ fn offered(app: &MailcalApp, parent: &str) -> Vec<SharedStoreEntry> {
     view.stores
 }
 
-fn entry(stores: &[SharedStoreEntry], address: &str) -> SharedStoreEntry {
+pub(super) fn entry(stores: &[SharedStoreEntry], address: &str) -> SharedStoreEntry {
     stores
         .iter()
         .find(|store| store.address.as_deref() == Some(address))
@@ -95,7 +95,9 @@ fn the_shared_calendars_are_listed_chosen_synced_stored_and_dropped(
     assert!(!dave.selected && dave.listed);
     // Where the account opens mail, a store holding mail and calendars is one store with both:
     // the group's mailbox and calendar, and dave's Board folder and his calendar. A CalDAV
-    // account opens their calendars alone.
+    // account opens their calendars without mail. Either opens their address books too, since
+    // each account is used for contacts (`live_shared_contacts.rs`).
+    let calendar = calendar.with(SharedUse::Contacts);
     let holds = if with_mail {
         calendar.with(SharedUse::Mail)
     } else {
@@ -124,9 +126,9 @@ fn the_shared_calendars_are_listed_chosen_synced_stored_and_dropped(
     });
     assert!(!row.on && row.control.enabled);
     let row_holds = if with_mail {
-        SharedStoreHolds::MailAndCalendar
+        SharedStoreHolds::MailCalendarAndContacts
     } else {
-        SharedStoreHolds::Calendar
+        SharedStoreHolds::CalendarAndContacts
     };
     assert_eq!(row.holds, row_holds);
     app.dispatch(Intent::AccountPage {

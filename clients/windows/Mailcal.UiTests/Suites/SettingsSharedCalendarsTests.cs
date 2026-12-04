@@ -1,4 +1,4 @@
-// The calendars in the Shared mailboxes and calendars section of an account's page in Settings →
+// The calendars in the shared stores section of an account's page in Settings →
 // Accounts (docs/shared-mailboxes.md rules 3, 7, 10 and 11): what the server lists is a switch per
 // store, a store holding a mailbox and a calendar is one switch, one switched on is an account of
 // its own with its server's rights, and switching it off is asked first and takes it away again.

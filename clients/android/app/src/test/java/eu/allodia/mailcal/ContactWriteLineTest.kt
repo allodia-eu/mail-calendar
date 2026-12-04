@@ -22,6 +22,10 @@ class ContactWriteLineTest {
             ContactWriteStatus.SAVED to L10n.contacts_saved(ctx()),
             ContactWriteStatus.NOT_SAVED to L10n.contacts_save_failed(ctx()),
             ContactWriteStatus.UNCONFIRMED to L10n.contacts_save_unconfirmed(ctx()),
+            ContactWriteStatus.DELETING to L10n.contacts_deleting(ctx()),
+            ContactWriteStatus.DELETED to L10n.contacts_deleted(ctx()),
+            ContactWriteStatus.NOT_DELETED to L10n.contacts_delete_failed(ctx()),
+            ContactWriteStatus.DELETE_UNCONFIRMED to L10n.contacts_delete_unconfirmed(ctx()),
             // Stated under the form, never beside the list.
             ContactWriteStatus.INVALID to null,
         )

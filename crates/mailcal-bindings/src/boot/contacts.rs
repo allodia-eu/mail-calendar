@@ -108,16 +108,27 @@ async fn bounded_by(
 /// `mailcal_account::contacts`), so an account set up before this feature existed gains contacts
 /// with no re-entry of anything.
 /// `used_for_mail` decides how long discovery may take ([`discovery_deadline`]), and `learned`
-/// receives what the connect said about where the next one starts.
+/// receives what the connect said about where the next one starts. `shared` opens the address
+/// books of a store shared with the account instead, and learns nothing: where that store starts
+/// is not the account's to remember.
 pub(crate) async fn connect_caldav_contacts(
     config: &AccountConfig,
     tokens: mailcal_account::AccountTokens<'_>,
     used_for_mail: bool,
     learned: &std::sync::Mutex<mailcal_account::Learned>,
+    shared: Option<&engine_api::SharedAccountId>,
 ) -> Bound {
     if config.caldav.is_none() && config.carddav.is_none() {
         log::info!("carddav: contacts skipped; account has no address book server");
         return Ok(Vec::new());
+    }
+    if let Some(handle) = shared {
+        return bounded_by(
+            discovery_deadline(used_for_mail),
+            "carddav",
+            mailcal_account::connect_carddav_shared(config, tokens, handle),
+        )
+        .await;
     }
     bounded_by(discovery_deadline(used_for_mail), "carddav", async {
         mailcal_account::connect_carddav_learning(config, tokens)
@@ -173,11 +184,14 @@ pub(crate) async fn connect_graph_contacts(
 ///
 /// `providers` is the account's already-connected mail provider set: its session capabilities
 /// are what says whether this server has contacts at all, so checking them here avoids a
-/// second connect to a server that would only refuse.
+/// second connect to a server that would only refuse. `shared` binds the address books of a store
+/// shared with the account; `providers` is then bound to that store too, so its session answers
+/// for the store.
 pub(crate) async fn connect_jmap_contacts(
     config: &JmapAccountConfig,
     tokens: Option<&Arc<GraphTokenSource>>,
     providers: &[Box<dyn Provider>],
+    shared: Option<&engine_api::SharedAccountId>,
 ) -> Bound {
     if !providers
         .first()
@@ -188,7 +202,7 @@ pub(crate) async fn connect_jmap_contacts(
     }
     bounded(
         "jmap",
-        mailcal_account::connect_jmap_contact_providers(config, tokens),
+        mailcal_account::connect_jmap_contact_providers(config, tokens, shared),
     )
     .await
 }

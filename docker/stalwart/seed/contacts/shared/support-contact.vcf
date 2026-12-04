@@ -1,0 +1,8 @@
+BEGIN:VCARD
+VERSION:4.0
+UID:support-contact-3101
+FN:Lena Vos
+N:Vos;Lena;;;
+EMAIL;TYPE=work:lena@example.org
+ORG:Support
+END:VCARD

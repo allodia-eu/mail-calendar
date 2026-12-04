@@ -91,7 +91,7 @@ private func toggle(
             holds: .mailAndCalendar, withdrawn: false, on: false, control: control)
         #expect(
             AccountSettingsLabels.sharedStoreNote(group)
-                == "Support Team · \(L10n.settings_account_shared_holds_both())")
+                == "Support Team · \(L10n.settings_account_shared_holds_mail_calendar())")
         var dave = group
         dave.label = nil
         dave.holds = .calendar

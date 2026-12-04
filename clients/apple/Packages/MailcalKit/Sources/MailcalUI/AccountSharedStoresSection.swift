@@ -1,4 +1,4 @@
-// The Shared mailboxes and calendars section of an account's page (docs/shared-mailboxes.md
+// The shared stores section of an account's page (docs/shared-mailboxes.md
 // rules 3, 7, 8 and 10): a switch per store the account's sign-in opens besides its own, saying
 // what it holds, the line under them and, on a server that lists none, a field for one's address.
 // Switching one off is confirmed first, because it deletes what the device holds of it.

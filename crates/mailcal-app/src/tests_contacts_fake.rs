@@ -106,6 +106,7 @@ impl WriteLog {
 pub(crate) enum ContactWriteRecord {
     Created(Box<ContactCard>),
     Patched(ContactId, Box<ContactPatch>),
+    Deleted(ContactId),
 }
 
 impl FakeContacts {
@@ -278,6 +279,16 @@ impl ContactsProvider for FakeContacts {
             card.name = serde_json::from_value(name.clone()).ok();
         }
         Ok(ContactWriteReceipt::new(base.id.clone()))
+    }
+
+    async fn delete_contact(&self, _account: &AccountId, base: &ContactCard) -> ProviderResult<()> {
+        if let Some(error) = self.write_error {
+            return Err(error());
+        }
+        self.writes
+            .push(ContactWriteRecord::Deleted(base.id.clone()));
+        self.cards.lock().unwrap().retain(|card| card.id != base.id);
+        Ok(())
     }
 
     async fn sync_address_books(

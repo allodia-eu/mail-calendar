@@ -68,6 +68,10 @@ internal fun contactWriteLine(
     ContactWriteStatus.SAVED -> L10n.contacts_saved(context)
     ContactWriteStatus.NOT_SAVED -> L10n.contacts_save_failed(context)
     ContactWriteStatus.UNCONFIRMED -> L10n.contacts_save_unconfirmed(context)
+    ContactWriteStatus.DELETING -> L10n.contacts_deleting(context)
+    ContactWriteStatus.DELETED -> L10n.contacts_deleted(context)
+    ContactWriteStatus.NOT_DELETED -> L10n.contacts_delete_failed(context)
+    ContactWriteStatus.DELETE_UNCONFIRMED -> L10n.contacts_delete_unconfirmed(context)
     ContactWriteStatus.IDLE, ContactWriteStatus.INVALID -> null
 }
 

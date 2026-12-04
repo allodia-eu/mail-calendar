@@ -1,4 +1,4 @@
-//! The Shared mailboxes and calendars section of an account's page (`docs/shared-mailboxes.md`):
+//! The shared stores section of an account's page (`docs/shared-mailboxes.md`):
 //! a switch per store the account's sign-in opens besides its own, saying what it holds, the line
 //! under them and, on a server that lists none, a field for an address. Switching one off is
 //! confirmed first, because it deletes what the device holds of it.
@@ -30,7 +30,13 @@ pub(super) fn holds(holds: SharedStoreHolds) -> &'static str {
     match holds {
         SharedStoreHolds::Mail => l10n::settings_account_shared_holds_mail(),
         SharedStoreHolds::Calendar => l10n::settings_account_shared_holds_calendar(),
-        SharedStoreHolds::MailAndCalendar => l10n::settings_account_shared_holds_both(),
+        SharedStoreHolds::Contacts => l10n::settings_account_shared_holds_contacts(),
+        SharedStoreHolds::MailAndCalendar => l10n::settings_account_shared_holds_mail_calendar(),
+        SharedStoreHolds::MailAndContacts => l10n::settings_account_shared_holds_mail_contacts(),
+        SharedStoreHolds::CalendarAndContacts => {
+            l10n::settings_account_shared_holds_calendar_contacts()
+        }
+        SharedStoreHolds::MailCalendarAndContacts => l10n::settings_account_shared_holds_all(),
     }
 }
 
