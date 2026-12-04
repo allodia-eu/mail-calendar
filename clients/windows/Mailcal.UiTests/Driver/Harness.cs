@@ -125,6 +125,19 @@ internal static class Harness
     });
 
     /// <summary>
+    /// Destroys every contact card in <paramref name="address"/>'s address books that carries
+    /// <paramref name="email"/>, so a case that creates one leaves none behind, even when it fails
+    /// before deleting it through the app.
+    /// </summary>
+    internal static void RemoveContacts(string address, string email) => Run(async () =>
+    {
+        using var jmap = await Jmap.SignInAsync(address);
+        var ids = (await jmap.CallAsync("ContactCard/query", new JsonObject { ["filter"] = new JsonObject { ["email"] = email } }))["ids"]!.AsArray().DeepClone();
+        await jmap.CallAsync("ContactCard/set", new JsonObject { ["destroy"] = ids });
+        return 0;
+    });
+
+    /// <summary>
     /// Files a plain message titled <paramref name="title"/> straight into
     /// <paramref name="address"/>'s Trash, read, as a message thrown away on another device arrives
     /// there. A case that files one removes it again with <see cref="RemoveMail"/>.
@@ -292,7 +305,7 @@ internal static class Harness
             arguments["accountId"] = _account;
             var body = new JsonObject
             {
-                ["using"] = new JsonArray("urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"),
+                ["using"] = new JsonArray("urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:contacts"),
                 ["methodCalls"] = new JsonArray(new JsonArray(method, arguments, "c")),
             };
             using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");

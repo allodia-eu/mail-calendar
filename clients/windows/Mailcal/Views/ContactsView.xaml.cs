@@ -1,4 +1,5 @@
-// The contacts surface's wiring: the search field, the list selection, and opening one person.
+// The contacts surface's wiring: the search field, the list selection, opening one person, and
+// the create, edit and delete affordances beside them.
 //
 // Deliberately thin. Everything that can be *wrong* about this screen, which row starts an A–Z
 // section, whether a row must disclose that it is a merge, which of the two empty states applies,
@@ -88,20 +89,9 @@ public sealed partial class ContactsView : UserControl
             return;
         }
         var cards = Model.EditableCardsOf(person);
-        if (cards.Count == 0)
+        if (await PickCardAsync(ContactCardChoiceDialog.ToEdit(cards), cards) is not { } card)
         {
             return;
-        }
-        var card = cards[0];
-        if (cards.Count > 1)
-        {
-            var chooser = new ContactCardChoiceDialog(cards) { XamlRoot = XamlRoot };
-            if (await DialogHelper.ShowAsync(chooser) != ContentDialogResult.Primary
-                || chooser.Picked is not { } picked)
-            {
-                return;
-            }
-            card = picked;
         }
         // Seeded from the CARD and never from the person on screen: the person is a merge, so its
         // values belong to different accounts' cards, and saving them into one would file the work
@@ -116,6 +106,47 @@ public sealed partial class ContactsView : UserControl
             new EditedCard(person.Id, card.Account, card.Card),
             seed,
             System.Array.Empty<ContactBookChoice>());
+    }
+
+    /// <summary>
+    /// The Delete button beside an open person.
+    /// </summary>
+    /// <remarks>
+    /// Deletes one account's card, never the person: with several, the user picks which, and the
+    /// confirmation names that account whichever way it was reached (docs/contacts.md §3).
+    /// </remarks>
+    private async void OnDeleteContact(object sender, RoutedEventArgs e)
+    {
+        if (Model?.OpenedContact is not { } person)
+        {
+            return;
+        }
+        var cards = Model.EditableCardsOf(person);
+        if (await PickCardAsync(ContactCardChoiceDialog.ToDelete(cards), cards) is not { } card)
+        {
+            return;
+        }
+        var confirm = new ContactDeleteDialog(card.Label) { XamlRoot = XamlRoot };
+        if (await DialogHelper.ShowAsync(confirm) == ContentDialogResult.Primary)
+        {
+            Model.DeleteContact(person.Id, card.Account, card.Card);
+        }
+    }
+
+    /// <summary>The one card, or the one the user picks among several; <c>null</c> for none or a
+    /// cancelled question.</summary>
+    private async Task<ContactCardChoice?> PickCardAsync(
+        ContactCardChoiceDialog chooser,
+        System.Collections.Generic.IReadOnlyList<ContactCardChoice> cards)
+    {
+        if (cards.Count <= 1)
+        {
+            return cards.Count == 0 ? null : cards[0];
+        }
+        chooser.XamlRoot = XamlRoot;
+        return await DialogHelper.ShowAsync(chooser) == ContentDialogResult.Primary
+            ? chooser.Picked
+            : null;
     }
 
     private async Task ShowEditorAsync(

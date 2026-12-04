@@ -1,4 +1,4 @@
-// The contacts editor, driven up to the point of a write and no further (docs/contacts.md §3).
+// The contacts editor and the delete beside it (docs/contacts.md §3).
 //
 // WHY HERE. What the editor decides lives in ContactEditing, which Mailcal.Tests gates. What it
 // cannot see is anything WinUI-shaped, and this suite was written against two such failures:
@@ -10,10 +10,10 @@
 //     and the row's remove button, centred on the whole cell, sat level with the label instead of
 //     with the box it removes.
 //
-// WHY IT STOPS BEFORE THE WRITE. The app offers no delete, so a create would leave a card behind in
-// the shared harness on every run. The write is gated in mailcal-app's contacts suite against a
-// real engine. So the status line a settled write draws is not gated here: it is collapsed, and out
-// of the tree, until a write settles (docs/contacts.md §3).
+// ONE ROUND TRIP. A card is created through the form and deleted through the detail's Delete, so
+// a run leaves the shared harness as it found it. That case gates what only the screen shows: the
+// row arriving, the delete asking first, the row and its detail going, and the status line a
+// settled write draws. Each case before it stops before the write.
 //
 // WHY THE HARNESS. The create affordance is a real capability read off a real server.
 
@@ -26,7 +26,17 @@ namespace Allodia.Mailcal.UiTests.Suites;
 [Trait("Dataset", "harness")]
 public sealed class ContactEditorTests(HarnessApp harness)
 {
-    private void Case(string name, Action<App> body) => harness.Case(name, body, app => app.CloseDialogs());
+    private void Case(string name, Action<App> body) => harness.Case(name, body, Leave);
+
+    // No dialog and no search left behind for the next case.
+    private static void Leave(App app)
+    {
+        app.CloseDialogs();
+        if (app.Agent.Find(Filter.ById("ContactsSearch", "Edit") with { OnScreen = true }) is { } search)
+        {
+            app.Agent.SetText(search, string.Empty);
+        }
+    }
 
     /// <summary>The contacts surface on screen; the launch is on mail.</summary>
     private static void ShowContacts(App app)
@@ -116,4 +126,58 @@ public sealed class ContactEditorTests(HarnessApp harness)
         Assert.True(row.Length < headed.Length,
             $"the email value box draws {row.Length} text(s) of its own ({string.Join(", ", row)}), as many as the headed First name field ({string.Join(", ", headed)}); the heading above already names the field");
     });
+
+    [HarnessFact]
+    public void ACreatedContactIsDeletedAfterAskingAndLeavesTheList() => Case(nameof(ACreatedContactIsDeletedAfterAskingAndLeavesTheList), app =>
+    {
+        // At @test.local, which resolves nowhere: nothing a run writes may name a real address.
+        var email = $"ui-delete-{Environment.ProcessId}@test.local";
+        try
+        {
+            CreateThenDelete(app, email);
+        }
+        finally
+        {
+            Harness.RemoveContacts("alice@test.local", email);
+        }
+    });
+
+    private static void CreateThenDelete(App app, string email)
+    {
+        var form = OpenCreateForm(app);
+        app.Agent.SetText(InForm(app, form, "ContactGivenName", "Edit"), "Delete");
+        app.Agent.SetText(InForm(app, form, "ContactSurname", "Edit"), "Probe");
+        app.Agent.SetText(InForm(app, form, "ContactEmailValue", "Edit"), email);
+        app.Agent.Invoke(InForm(app, form, "PrimaryButton", "Button"));
+        app.WaitPopupsGone();
+
+        // Narrowed to the one card, so the list's virtualisation cannot hide the row.
+        app.Agent.SetText(app.Agent.Find(Filter.ById("ContactsSearch", "Edit")) ?? throw new InvalidOperationException("no contacts search field"), email);
+        var row = new Filter { Type = "ListItem", Under = app.Agent.Find(Filter.ById("ContactsList")), Has = Filter.Named(email), OnScreen = true };
+        if (app.Agent.Wait(row, App.Patience) is null)
+        {
+            throw new InvalidOperationException($"the created contact {email} was never listed: the create did not land in the harness account's address book");
+        }
+        // The list redraws as the create's sync settles and as the search applies, and a row
+        // element found before a redraw is gone after it: select the one standing once it is quiet.
+        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(500), floor: TimeSpan.FromMilliseconds(500));
+        app.Agent.Select(app.Agent.Wait(row, App.Patience) ?? throw new InvalidOperationException($"the created contact {email} left the list"));
+        var delete = app.Agent.Wait(Filter.ById("ContactDelete", "Button") with { OnScreen = true }, App.Patience)
+            ?? throw new InvalidOperationException("an editable contact's detail offers no Delete (#ContactDelete), though it offers Edit (docs/contacts.md §3)");
+        app.Agent.Invoke(delete);
+
+        // One card, so no chooser: the confirmation, which names the account.
+        var question = app.Dialog(Filter.ById("PrimaryButton", "Button"));
+        Assert.True(app.Agent.Find(Filter.ById("ContactCardChoice")) is null, "a person with one card was asked which account to delete it from");
+        Assert.True(app.Agent.Find(new Filter { Type = "Text", Under = question, TextLike = "alice@test.local" }) is not null,
+            "the delete confirmation does not name the account the card is deleted from (docs/contacts.md §3)");
+        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = question })
+            ?? throw new InvalidOperationException("the delete confirmation has no Delete button"));
+
+        Assert.True(app.Agent.WaitGone(row, App.Patience), $"the deleted contact {email} is still listed");
+        Assert.True(app.Agent.WaitGone(Filter.ById("ContactsDetail") with { OnScreen = true }, App.Patience),
+            "the detail of a contact whose only card was deleted stayed on screen");
+        Assert.True(app.Agent.Wait(Filter.ById("ContactWriteStatus") with { OnScreen = true }, App.Patience) is not null,
+            "a settled delete drew no status line beside the list");
+    }
 }

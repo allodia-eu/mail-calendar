@@ -389,7 +389,7 @@ change updates in every catalog locale.
 | An address book that is not connected says so, and its cards offer no edit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An address book that stops answering after it connected says so after two refreshes, and clears on the next that reaches it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A save that did not happen says so; one that may have says it is unconfirmed | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | — | — | — | — | — |
+| Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | — | — | ✅ | — | — |
 | A shared store's address books, under the store's own account and with its rights (CardDAV, JMAP) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipients as **pills**, with per-recipient removal | — | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -445,17 +445,15 @@ change updates in every catalog locale.
   the difference either, because a popup owns its own root and reports its bounds as (0, 0). So the
   Android half asserts the position *decision* (`RecipientPopupPositionTest`) and the rendering was
   confirmed on an emulator.
-- **The Linux and Windows UI suites drive the editor up to the write and no further.**
-  [`test-linux-ui.sh`](../scripts/dev/test-linux-ui.sh) and
-  [`ContactEditorTests.cs`](../clients/windows/Mailcal.UiTests/Suites/ContactEditorTests.cs) run against the
-  shared harness and neither client offers a delete, so an actual create would leave a card behind and
-  accumulate one per run. They assert the half a screenshot cannot: that the create affordance is
-  offered at all (it is hidden unless the core reports a writable address book, so its presence
-  *is* the write-destination binding working), that the form opens, and that Save on an empty form
-  refuses rather than closing over a card nobody could find again. The Windows suite adds the
-  editor's row geometry, for the reason its header gives. The write itself is gated in
-  `mailcal-app`'s contacts suite against a real engine, and was driven by hand against the harness
-  (above).
+- **The Linux UI suite drives the editor up to the write and no further.**
+  [`test-linux-ui.sh`](../scripts/dev/test-linux-ui.sh) runs against the shared harness and the
+  Linux client offers no delete, so an actual create would leave a card behind and accumulate one
+  per run. It asserts that the create affordance is offered at all (it is hidden unless the core
+  reports a writable address book, so its presence *is* the write-destination binding working),
+  that the form opens, and that Save on an empty form refuses. The Windows suite
+  ([`ContactEditorTests.cs`](../clients/windows/Mailcal.UiTests/Suites/ContactEditorTests.cs))
+  creates a card through the form and deletes it through the detail, so a run leaves the harness as
+  it found it.
 - **The write paths were driven on Linux, Android and Windows against the harness on 2026-09-02**,
   over JMAP: create and edit, each read back off the server. The **Apple** half is written to the
   same contract and is unverified against a running client. What is gated on every platform is the

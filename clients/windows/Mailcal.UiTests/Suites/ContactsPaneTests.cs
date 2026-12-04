@@ -42,6 +42,16 @@ public sealed class ContactsPaneTests(ShowcaseApp showcase)
     private static List<Element> Books(App app) =>
         [.. app.Agent.FindAll(new Filter { OnScreen = true }).Where(e => e.Id.StartsWith("ContactsPaneBook_", StringComparison.Ordinal))];
 
+    /// <summary>The showcase's books, once its first contacts snapshot has drawn them: the pane is
+    /// on screen before that, empty, and a count read then is zero, as a loop over it is nothing.</summary>
+    private static List<Element> ListedBooks(App app)
+    {
+        List<Element> books = [];
+        Assert.True(App.Eventually(() => (books = Books(app)).Count >= 2, App.Patience),
+            "the showcase's two accounts each have an address book, and the pane lists fewer than two");
+        return books;
+    }
+
     private static int People(App app)
     {
         var list = app.Agent.Wait(Filter.ById("ContactsList") with { OnScreen = true }, App.Patience)
@@ -64,7 +74,7 @@ public sealed class ContactsPaneTests(ShowcaseApp showcase)
         }
         var all = app.Agent.Find(Filter.ById("ContactsPaneAll")) ?? throw new InvalidOperationException("no All contacts row");
         Assert.True(app.Agent.Read(all).Selected, "All contacts is not lit while the list holds every contact (rule 5)");
-        Assert.True(Books(app).Count >= 2, "the showcase's two accounts each have an address book, and the pane lists fewer than two");
+        ListedBooks(app);
 
         app.Agent.Invoke(app.Agent.Find(Filter.ById("NavMail")) ?? throw new InvalidOperationException("no Mail destination beside the contacts pane"));
         foreach (var row in CalendarPaneTests.TreeRows(app))
@@ -79,10 +89,11 @@ public sealed class ContactsPaneTests(ShowcaseApp showcase)
     public void ChoosingABookNarrowsTheListAndTitlesItWithTheBook() => Case(nameof(ChoosingABookNarrowsTheListAndTitlesItWithTheBook), app =>
     {
         ShowContacts(app);
+        var ids = ListedBooks(app).Select(b => b.Id).ToList();
         var everyone = People(app);
         Assert.Equal(Catalog.English("contacts_title"), Title(app));
         // By id: every pull redraws the pane, so an element found before a choice is gone after it.
-        foreach (var id in Books(app).Select(b => b.Id).ToList())
+        foreach (var id in ids)
         {
             app.Agent.Select(app.Agent.Find(Filter.ById(id)) ?? throw new InvalidOperationException($"no {id}"));
             Assert.True(app.Agent.Settle(), $"the list did not settle after choosing {id}");
@@ -112,7 +123,7 @@ public sealed class ContactsPaneTests(ShowcaseApp showcase)
     {
         const string Nobody = "zzzznobodyhasthisname";
         ShowContacts(app);
-        app.Agent.Select(Books(app).FirstOrDefault() ?? throw new InvalidOperationException("no address book in the pane"));
+        app.Agent.Select(ListedBooks(app)[0]);
         Assert.True(app.Agent.Settle(), "the list did not settle after choosing a book");
         var search = app.Agent.Find(Filter.ById("ContactsSearch", "Edit")) ?? throw new InvalidOperationException("no contacts search field");
         app.Agent.SetText(search, Nobody);
