@@ -1,7 +1,7 @@
 //! Small, locale-aware calendar date helpers.
 
 use jiff::Timestamp;
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time};
+use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
 use super::cldr::{self, Shape};
 
@@ -15,12 +15,13 @@ fn now() -> Timestamp {
     Timestamp::now()
 }
 
-/// Now on the wall clock of `zone`, or of the system's zone when `None`.
+/// Now on the wall clock of `zone`, or of the system's zone when `None`. jiff reads only the
+/// bundled tzdb, so the system's zone comes from the `time` crate, as everywhere else here.
 fn wall_now(zone: Option<&str>) -> Option<PrimitiveDateTime> {
-    let now = match zone {
-        Some(zone) => now().in_tz(zone).ok()?,
-        None => now().to_zoned(jiff::tz::TimeZone::system()),
+    let Some(zone) = zone else {
+        return Some(local_wall(now().as_second()));
     };
+    let now = now().in_tz(zone).ok()?;
     let month = Month::try_from(u8::try_from(now.month()).ok()?).ok()?;
     let date =
         Date::from_calendar_date(i32::from(now.year()), month, u8::try_from(now.day()).ok()?)
@@ -32,6 +33,13 @@ fn wall_now(zone: Option<&str>) -> Option<PrimitiveDateTime> {
     )
     .ok()?;
     Some(PrimitiveDateTime::new(date, time))
+}
+
+/// `seconds` since the epoch on the system's wall clock, at the offset in force then.
+pub(in crate::ui) fn local_wall(seconds: i64) -> PrimitiveDateTime {
+    let utc = OffsetDateTime::from_unix_timestamp(seconds).unwrap_or(OffsetDateTime::UNIX_EPOCH);
+    let local = UtcOffset::local_offset_at(utc).map_or(utc, |offset| utc.to_offset(offset));
+    PrimitiveDateTime::new(local.date(), local.time())
 }
 
 pub(super) fn today() -> Date {

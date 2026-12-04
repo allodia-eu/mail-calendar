@@ -176,22 +176,12 @@ pub(super) fn party(common_name: Option<&str>, organisation: Option<&str>) -> Op
 /// epoch seconds and formats nothing (`docs/timestamps.md`).
 pub(super) fn validity(certificate: &RejectedCertificate) -> Option<String> {
     let day = |seconds: i64| {
-        let at = jiff::Timestamp::from_second(seconds)
-            .ok()?
-            .to_zoned(jiff::tz::TimeZone::system());
-        let month = time::Month::try_from(u8::try_from(at.month()).ok()?).ok()?;
-        let date = time::Date::from_calendar_date(
-            i32::from(at.year()),
-            month,
-            u8::try_from(at.day()).ok()?,
-        )
-        .ok()?;
-        Some(crate::ui::calendar::date::short_date(date))
+        crate::ui::calendar::date::short_date(crate::ui::calendar::date::local_wall(seconds).date())
     };
     Some(format!(
         "{} – {}",
-        day(certificate.not_before?)?,
-        day(certificate.not_after?)?
+        day(certificate.not_before?),
+        day(certificate.not_after?)
     ))
 }
 
