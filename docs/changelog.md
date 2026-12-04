@@ -279,6 +279,7 @@ proves that `/VERSION` does, and that no note claims a version above it.
 
 | Version | Date | What shipped |
 |---|---|---|
+| [0.22.1](changelog/released/0.22.1.md) | 2026-12-04 | The address books beside contacts on a desktop · Address books shared with an account · An all-day bar keeps its title on screen · …11 more |
 | [0.22.0](changelog/released/0.22.0.md) | 2026-12-04 | Deleting a contact on Windows · The address books beside contacts on a desktop · Address books shared with an account · …23 more |
 | [0.21.0](changelog/released/0.21.0.md) | 2026-12-01 | Settings → Automatic replies on Android · Settings → Automatic replies on macOS and iOS · Settings → Automatic replies on Linux · …44 more |
 | [0.20.0](changelog/released/0.20.0.md) | 2026-11-27 | An open message on Android scrolls as one page, answers from the foot of the screen, and keeps the tabs · A message is written on the page it will be read on · Nextcloud from its address alone · …21 more |
