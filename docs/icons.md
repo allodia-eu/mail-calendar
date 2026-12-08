@@ -236,8 +236,8 @@ noted beside it, and the two without one are this app's own drawings.
 | All contacts, in the contacts pane ([`contacts-pane.md`](contacts-pane.md)) | `person.2` | — | `E716` People | `system-users-symbolic` |
 | An address book, in the contacts pane | `book.closed` | — | `E82D` Dictionary | `x-office-address-book-symbolic` |
 | An address book that cannot be written: the lock on its row in the contacts pane ([`contacts-pane.md`](contacts-pane.md), rule 4), or in the title's menu (rule 11) | `lock` | `ic_lock` | `E72E` Lock | `changes-prevent-symbolic` |
-| The address books behind the list's title, on a phone ([`contacts-pane.md`](contacts-pane.md), rule 11) | — | `ic_arrow_drop_down` | — | — |
-| The chosen address book, in the title's menu | — | `ic_check` | — | — |
+| The address books behind the list's title, on a phone ([`contacts-pane.md`](contacts-pane.md), rule 11) | `chevron.down` | `ic_arrow_drop_down` | — | — |
+| The chosen address book, in the title's menu | the menu's own tick | `ic_check` | — | — |
 
 ### Settings categories
 

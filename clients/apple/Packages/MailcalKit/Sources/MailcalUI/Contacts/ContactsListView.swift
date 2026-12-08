@@ -22,6 +22,10 @@ struct ContactsListView: View {
     /// The address book chosen in the pane, or `nil` while the list holds every contact. Its name
     /// titles the list, so a narrowed list never passes for the whole one.
     var book: String?
+    /// The address books, where the title offers them because no pane does (docs/contacts-pane.md,
+    /// rule 11). Empty where a pane is on screen.
+    var books: [AddressBookGroup] = []
+    var onChooseBook: (AddressBookRow?) -> Void = { _ in }
     let onSearch: (String) -> Void
     /// Widens a narrowed list back to every contact, offered where a search inside one address
     /// book found nobody.
@@ -66,9 +70,7 @@ struct ContactsListView: View {
     private var header: some View {
         HStack(spacing: 10) {
             if showsTitle {
-                Text(book ?? L10n.contacts_title())
-                    .font(.headline)
-                    .lineLimit(1)
+                title
                     .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
                     // An address book's name outweighs the search field's spare width.
                     .layoutPriority(1)
@@ -80,6 +82,7 @@ struct ContactsListView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(L10n.contacts_search_placeholder(), text: $query)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("ContactsSearch")
                     .frame(minWidth: 140, idealWidth: 180, maxWidth: 220)
                     .onChange(of: query) { _, typed in onSearch(typed) }
                 if !query.isEmpty {
@@ -105,6 +108,17 @@ struct ContactsListView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var title: some View {
+        let text = book ?? L10n.contacts_title()
+        if contactBooksOffered(books) {
+            ContactBooksMenu(title: text, books: books, onChoose: onChooseBook) {
+                Text($0).font(.headline).lineLimit(1)
+            }
+        } else {
+            Text(text).font(.headline).lineLimit(1)
+        }
     }
 
     private var list: some View {

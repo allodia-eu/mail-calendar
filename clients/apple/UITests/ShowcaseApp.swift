@@ -72,8 +72,10 @@ enum ShowcaseApp {
             try app.press(.button("Show Sidebar"))
         }
         try app.press(.button(name), "the sidebar has no \(name)")
-        // Each column's bar carries its own Hide Sidebar, and any one of them hides it.
-        if hidden, let hide = try app.waitAll(.button("Hide Sidebar")).first {
+        // Each column's bar carries its own Hide Sidebar, and any one of them hides it. Contacts'
+        // three columns put the sidebar away themselves once Contacts is chosen.
+        try app.settle()
+        if hidden, let hide = try app.query(.button("Hide Sidebar")).first {
             try app.activate(hide)
             try app.wait(.button("Show Sidebar"), "the sidebar stayed open")
         }

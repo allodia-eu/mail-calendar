@@ -62,10 +62,14 @@ public struct ContentView: View {
     /// Where a new contact could be filed, read off the main thread when the surface is entered.
     /// Empty means nowhere, and no create is offered rather than one that cannot succeed.
     @State var contactTargets: [ContactBookChoice] = []
-    /// The open contact editor, and the "which account?" question that precedes it for a person
-    /// filed in more than one. `nil` for neither.
+    /// The open contact editor, the "which account?" question that precedes an edit or a delete
+    /// for a person filed in more than one, and the confirmation before a delete. `nil` for none.
     @State var contactEditor: ContactEditorModel?
-    @State var contactCardChoice: [ContactCardChoice]?
+    @State var contactCardChoice: ContactCardQuestion?
+    @State var contactDeleteQuestion: ContactDeleteQuestion?
+    /// Whether that confirmation is up. Its own flag because after "which account?" it waits for
+    /// the sheet to have gone: an alert raised while a sheet is leaving is not presented.
+    @State var contactDeleteAsking = false
     @State var expandedThreads: Set<String> = [] // keyed `account/threadId` → conversation sub-rows
     /// The rows picked out, bound to the list's own selection: view state, never persisted
     /// (`docs/list-selection.md`, rule 1). The rest is the list's too (Mailcal.MessageList.swift).

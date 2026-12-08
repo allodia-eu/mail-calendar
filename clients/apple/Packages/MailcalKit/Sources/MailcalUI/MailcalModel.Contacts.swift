@@ -43,6 +43,11 @@ extension MailboxModel {
         addressBooks.lazy.flatMap(\.books).first(where: \.selected)
     }
 
+    /// The chosen address book's name, which titles the narrowed list; `nil` for every contact.
+    var chosenAddressBookName: String? {
+        chosenAddressBook.map { $0.name.isEmpty ? L10n.contacts_address_book() : $0.name }
+    }
+
     /// Narrows the list to one address book, or to every contact for `nil`. The core answers with
     /// a `Surface::Contacts` signal carrying the narrowed list and the marked row.
     func chooseAddressBook(_ book: AddressBookRow?) {

@@ -383,14 +383,14 @@ change updates in every catalog locale.
 | Contacts search (matched in the core) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Every contact listed, however many | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The address book pane on a desktop ([`contacts-pane.md`](contacts-pane.md)) | ✅ | ✅ | — | ✅ | — | ✅ |
-| The address books from the list's title on a phone ([`contacts-pane.md`](contacts-pane.md), rule 11) | ✅ | — | ⬜ | — | ✅ | — |
+| The address books from the list's title on a phone ([`contacts-pane.md`](contacts-pane.md), rule 11) | ✅ | — | ✅ | — | ✅ | — |
 | Create a contact, into a chosen writable address book | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit one **source card** of a person, chosen when there are several | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Both write affordances hidden where no write could land | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An address book that is not connected says so, and its cards offer no edit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An address book that stops answering after it connected says so after two refreshes, and clears on the next that reaches it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A save that did not happen says so; one that may have says it is unconfirmed | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | — | — | ✅ | ✅ | ✅ |
+| Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A shared store's address books, under the store's own account and with its rights (CardDAV, JMAP) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipients as **pills**, with per-recipient removal | — | ✅ | ✅ | ✅ | ✅ | ✅ |

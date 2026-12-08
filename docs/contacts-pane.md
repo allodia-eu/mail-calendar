@@ -49,8 +49,7 @@ address book (the engine offers none); dragging a contact between books.
 | macOS | ✅ `sidebarColumn` → `ContactsPane.swift` | ✅ | ✅ `chooseAddressBook`; `ContactsListView.book` | ✅ | ✅ targets re-read on a change of book | ✅ `AccountNoticeLine` |
 | Windows | ✅ `MainWindow.DestinationPanes.cs` → `Views/ContactsPane.xaml` | ✅ | ✅ `MailboxModel.ChooseAddressBook`; `ContactsListTitle` | ✅ `ContactSections.ListState` | ✅ targets re-read on a change of book (`ApplyAddressBooks`) | ✅ `AccountMarkLine` |
 | Linux | ✅ `Sidebar::show` → `contacts/side_pane.rs` | ✅ | ✅ `BookInput::Choose`; the list's `AdwWindowTitle` | ✅ `ListState::BookEmpty`, `NoResultsInBook` | ✅ targets re-read on a change of book (`contacts_signalled`) | ✅ `wear_mark` |
-| iPadOS | — | — | — | — | — | — |
-| iOS (iPhone) | ⬜ the title's menu (rule 11) | ⬜ | ⬜ | ⬜ | ⬜ | — |
+| iOS and iPadOS | ✅ the title's menu (rule 11): the navigation bar's on iPhone, the list's own heading on iPad → `ContactBooksMenu.swift`. A UIKit menu item is read by its title alone, so a book is read under its account's address, which is a heading; the lock is on the item's leading edge, where iOS draws a menu item's image | ✅ | ✅ `chooseAddressBook`; `chosenAddressBookName` | ✅ `ContactsListView.emptyState` | ✅ targets re-read on a change of book | — the notice banner over the list ([`notices.md`](notices.md)) |
 | Android (phone and tablet) | ✅ the title's menu (rule 11): `ContactsTitleBar` → `ContactBooksMenu.kt` | ✅ | ✅ `ContactBooks.title` | ✅ `ContactListState` | ✅ targets re-read on a change of book (`ContactBooks.chosenKey`) | — the notice card above the list ([`notices.md`](notices.md), rule 2) |
 
 ## Enforcement

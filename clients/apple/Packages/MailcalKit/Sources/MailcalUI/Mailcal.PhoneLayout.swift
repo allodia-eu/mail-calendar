@@ -100,21 +100,37 @@ extension ContentView {
     }
 
     private var phoneContacts: some View {
-        NavigationStack {
+        let title = model.chosenAddressBookName ?? L10n.contacts_title()
+        return NavigationStack {
             bannered(contactsList)
-                .navigationTitle(L10n.contacts_title())
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { sidebarToggle } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { sidebarToggle }
+                    // The address books, from the title (docs/contacts-pane.md, rule 11).
+                    if contactBooksOffered(model.addressBooks) {
+                        ToolbarItem(placement: .principal) {
+                            ContactBooksMenu(
+                                title: title,
+                                books: model.addressBooks,
+                                onChoose: { model.chooseAddressBook($0) }
+                            ) { Text($0).font(.headline).lineLimit(1) }
+                        }
+                    }
+                }
                 // Tapping a person pushes their detail; Back pops it. The same gesture the reading
                 // view uses, so the phone has one way of opening a row.
                 .navigationDestination(item: $openedContact) { opened in
-                    bannered(ContactDetailView(
+                    bannered(askingContactDelete(ContactDetailView(
                         detail: opened.detail,
                         accountLabels: model.contactAccountLabels,
                         onEdit: opened.detail.editableCards.isEmpty
                             ? nil
-                            : { beginEditContact(opened.detail) }
-                    ))
+                            : { beginEditContact(opened.detail) },
+                        onDelete: opened.detail.editableCards.isEmpty
+                            ? nil
+                            : { beginDeleteContact(opened.detail) }
+                    )))
                     .navigationTitle(
                         opened.detail.displayName.isEmpty
                             ? L10n.contacts_no_name() : opened.detail.displayName
