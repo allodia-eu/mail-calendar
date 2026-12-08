@@ -71,6 +71,38 @@ internal fun axisScale(before: Float, after: Float): Float =
     if (before < MIN_SPREAD_PX || after < MIN_SPREAD_PX) 1f else after / before
 
 /**
+ * The press-and-hold window, measured off the **pointer clock** rather than restarted per event: a
+ * real finger is never still, it jitters within the slop every frame, and a timeout re-armed on each
+ * of those events would never fire at all.
+ *
+ * It closes one of two ways, and both are a hold. A timeout catches the window running out in
+ * silence. An event catches it running out under a steady stream: some touchscreens report a resting
+ * finger every frame (its contact size changes while its position does not), and Compose's pointer
+ * timeout fires only after 8ms without an event, so under such a stream the timeout never fires and
+ * the event that uses up the window has to start the hold itself.
+ */
+internal class HoldWindow(private var remaining: Long, private var lastAt: Long) {
+    /** Still waiting to see whether the finger is a hold. */
+    val open: Boolean get() = remaining > 0
+
+    /** How long the timeout may wait for the next event. */
+    val left: Long get() = remaining
+
+    /** The window ran out in silence, or the gesture stopped being a candidate. */
+    fun close() {
+        remaining = 0
+    }
+
+    /** Moves the window to an event at [now]; `true` when this event used up what was left of it. */
+    fun elapse(now: Long): Boolean {
+        if (!open) return false
+        remaining -= (now - lastAt).coerceAtLeast(0L)
+        lastAt = now
+        return !open
+    }
+}
+
+/**
  * Every animation the grid runs, the hours' fling, the days' coast, and the landing on a day.
  *
  * All of them run in **their own job**, and this is not a detail. `animateTo` on a scroll takes a
@@ -202,36 +234,32 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
         var pointers = 1
         var spreadStart: Offset? = null
         var landed = false
-        // How much of the long-press window is left, and when it was last measured.
-        //
-        // Measured off the **pointer clock** rather than restarted per event, because a real finger
-        // is never still: it jitters within the slop every frame, and a `withTimeout` re-armed on
-        // each of those would never fire at all. The timeout below only has to cover the one case
-        // pointer events cannot, a finger so still that no events arrive.
-        var remaining = longPress
-        var lastAt = down.uptimeMillis
+        val window = HoldWindow(longPress, down.uptimeMillis)
+
+        // A press-and-hold landed: if it means something here, the finger now carries it.
+        fun hold() {
+            dragAt(centroid)?.let {
+                mode = GestureMode.DRAG
+                state.beginDrag(it)
+            }
+        }
 
         try {
             while (true) {
-                val waiting = mode == GestureMode.UNDECIDED && remaining > 0
+                val waiting = mode == GestureMode.UNDECIDED && window.open
                 val event =
-                    if (waiting) withTimeoutOrNull(remaining) { awaitPointerEvent() } else awaitPointerEvent()
+                    if (waiting) withTimeoutOrNull(window.left) { awaitPointerEvent() } else awaitPointerEvent()
                 if (event == null) {
                     // The window elapsed in silence: a press-and-hold.
-                    remaining = 0
-                    dragAt(centroid)?.let {
-                        mode = GestureMode.DRAG
-                        state.beginDrag(it)
-                    }
+                    window.close()
+                    hold()
                     continue
                 }
                 val pressed = event.changes.filter { it.pressed }
                 if (pressed.isEmpty()) break
-                if (waiting) {
-                    val now = pressed[0].uptimeMillis
-                    remaining -= (now - lastAt).coerceAtLeast(0L)
-                    lastAt = now
-                }
+                // The window ran out under a stream of events, before this one's movement counts.
+                // Two fingers are never a hold, below.
+                if (waiting && window.elapse(pressed[0].uptimeMillis) && pressed.size == 1) hold()
 
                 val metrics = state.metrics(viewport())
 
@@ -242,7 +270,7 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
                 // of a block the user is holding is a hand steadying itself, not a request to zoom.
                 if (pressed.size >= 2 && mode != GestureMode.ZOOM && mode != GestureMode.DRAG) {
                     // Two fingers are never a press-and-hold, whatever they do next.
-                    remaining = 0
+                    window.close()
                     val spread = spreadOf(pressed[0].position, pressed[1].position)
                     val start = spreadStart ?: spread.also { spreadStart = it }
                     if (beginsPinch(start, spread)) {
@@ -279,9 +307,8 @@ internal suspend fun PointerInputScope.calendarSurfaceGestures(
                     // down a day.
                     if (abs(travel.x) > slop || abs(travel.y) > slop) {
                         // Deciding the mode is what ends the hold's candidacy: `waiting` is gated on
-                        // `UNDECIDED`, so from here the timeout is never armed again. (A second
-                        // `remaining = 0` here was written and then deleted, a mutation of it
-                        // failed no test, which is how it was found out as dead.)
+                        // `UNDECIDED`, so from here the window is never consulted again and needs no
+                        // closing.
                         mode = if (abs(travel.x) > abs(travel.y)) {
                             GestureMode.PAN_DAYS
                         } else {
