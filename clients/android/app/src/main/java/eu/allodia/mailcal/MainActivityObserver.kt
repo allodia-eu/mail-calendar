@@ -26,7 +26,7 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
             events = app.calendarList().events
             calendarVersion += 1
         }
-        CoreSurface.CONTACTS -> contacts = app.contactList().rows
+        CoreSurface.CONTACTS -> showContacts(app.contactList())
         // A write-status signal only moves the editor's own feedback; the list
         // arrives on its own CONTACTS signal.
         CoreSurface.CONTACTS_STATUS -> contactWrites.status = app.contactWriteStatus()

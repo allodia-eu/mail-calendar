@@ -1,13 +1,13 @@
-// The contacts list: a search field, an A–Z list of unified people, and the sticky section
-// headers it scrolls under.
+// The contacts list: its title (the address-book menu, ContactBooksMenu.kt), a search field, an
+// A–Z list of unified people, and the sticky section headers it scrolls under.
 //
 // Every row here is one PERSON, not one provider card, the core has already merged the cards that
 // share an address, across accounts. A merged row says so ("In 2 accounts"), which is a
 // cross-platform product rule, not a decoration: a user who filed a contact twice and now sees it
 // once must be able to find out why (docs/contacts.md).
 //
-// Contacts can be created and edited here, and both affordances are CONDITIONAL: the create
-// button only where there is a writable address book to file one in, the edit button only where
+// Contacts can be created, edited and deleted here, and each affordance is CONDITIONAL: the create
+// button only where there is a writable address book to file one in, edit and delete only where
 // this person has a card that can be written (docs/contacts.md §3).
 package eu.allodia.mailcal
 
@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +47,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import uniffi.mailcal_bindings.AddressBookGroup
+import uniffi.mailcal_bindings.AddressBookRef
 import uniffi.mailcal_bindings.ContactDetail
 import uniffi.mailcal_bindings.ContactRow
 
@@ -79,6 +82,10 @@ internal fun ContactsScreen(
     // Deleting one card of the open person, after asking which and confirming. The sheet stays
     // open under the question; it closes when the person's last card has gone.
     onDelete: (ContactDetail) -> Unit = {},
+    // The address books under their accounts, the chosen one marked (docs/contacts-pane.md);
+    // choosing one narrows the list in the core, and null is All contacts.
+    books: List<AddressBookGroup> = emptyList(),
+    onChooseBook: (AddressBookRef?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -95,6 +102,7 @@ internal fun ContactsScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            ContactsTitleBar(books = books, onChooseBook = onChooseBook)
             notice()
             OutlinedTextField(
                 value = query,
@@ -143,20 +151,23 @@ internal fun ContactsScreen(
                 )
             }
 
-            when {
-                rows.isNotEmpty() -> ContactList(rows = rows) { row ->
+            val bookChosen = ContactBooks.chosen(books) != null
+            when (ContactListState.of(rows.isNotEmpty(), query, bookChosen)) {
+                ContactListState.ROWS -> ContactList(rows = rows) { row ->
                     openContact = detailFor(row.id)
                 }
-                // An empty list means two different things, and saying the wrong one is
-                // unhelpful: "no contacts yet" to someone who searched reads as though their
-                // contacts vanished.
-                query.isNotEmpty() -> EmptyState(
-                    title = L10n.contacts_no_results(ctx),
-                    body = null,
-                )
-                else -> EmptyState(
+                ContactListState.NO_CONTACTS -> EmptyState(
                     title = L10n.contacts_empty(ctx),
                     body = L10n.contacts_empty_body(ctx),
+                )
+                ContactListState.NO_RESULTS -> EmptyState(L10n.contacts_no_results(ctx), null)
+                ContactListState.BOOK_EMPTY -> EmptyState(L10n.contacts_book_empty(ctx), null)
+                // The person searching one book may be looking in the wrong one: the way out
+                // chooses All contacts and keeps the search (docs/contacts-pane.md, rule 6).
+                ContactListState.NO_RESULTS_IN_BOOK -> EmptyState(
+                    title = L10n.contacts_no_results(ctx),
+                    body = null,
+                    action = L10n.contacts_search_everywhere(ctx) to { onChooseBook(null) },
                 )
             }
         }
@@ -271,7 +282,7 @@ private fun ContactListRow(row: ContactRow, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(title: String, body: String?) {
+private fun EmptyState(title: String, body: String?, action: Pair<String, () -> Unit>? = null) {
     Box(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         contentAlignment = Alignment.Center,
@@ -288,6 +299,13 @@ private fun EmptyState(title: String, body: String?) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (action != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedButton(
+                    onClick = action.second,
+                    modifier = Modifier.testTag("contacts-search-everywhere"),
+                ) { Text(action.first) }
             }
         }
     }

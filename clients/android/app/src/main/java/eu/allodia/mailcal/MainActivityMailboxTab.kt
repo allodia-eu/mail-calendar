@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.mailcal_bindings.AccountPageIntent
 import uniffi.mailcal_bindings.ContactDetail
@@ -78,17 +78,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                         // empty search box, which is the "narrowing the user can no
                                         // longer see" failure docs/search.md exists to prevent.
                                         instance.dispatch(Intent.SearchContacts(""))
-                                        contacts = instance.contactList().rows
-                                        // Read on entering the tab rather than when the create
-                                        // button is pressed, because the answer decides whether
-                                        // that button exists at all.
-                                        scope.launch {
-                                            val targets = withContext(Dispatchers.IO) {
-                                                instance.contactTargets()
-                                            }
-                                            contactWrites.targets =
-                                                ContactBookChoice.from(targets, accountLabels)
-                                        }
+                                        showContacts(instance.contactList())
                                         instance.dispatch(Intent.RefreshContacts)
                                     }
                                 }
@@ -96,6 +86,16 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                         ) {
                           val body = tabBody(destination, openedMessage != null)
                           if (body == TabBody.CONTACTS) {
+                            // Read on entering the tab rather than when the create button is
+                            // pressed, because the answer decides whether that button exists at
+                            // all; and again when the chosen book changes, which the core then
+                            // preselects for a new contact (docs/contacts-pane.md, rule 8).
+                            LaunchedEffect(ContactBooks.chosenKey(contactBooks)) {
+                                val targets = withContext(Dispatchers.IO) {
+                                    instance.contactTargets()
+                                }
+                                contactWrites.targets = ContactBookChoice.from(targets, accountLabels)
+                            }
                             ContactsScreen(
                                 rows = contacts,
                                 // The query goes into the CORE, not a filter over the rows on
@@ -141,6 +141,10 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                             ContactCardQuestion(ContactCardPurpose.EDIT, cards)
                                         contactWrites.person = detail.id
                                     }
+                                },
+                                books = contactBooks,
+                                onChooseBook = { book ->
+                                    instance.dispatch(Intent.SelectAddressBook(book))
                                 },
                                 // A delete names one card too, and always asks first.
                                 onDelete = { detail ->

@@ -1,10 +1,11 @@
 # The contacts pane: cross-platform contract
 
 **Scope.** The pane beside contacts on a desktop (macOS, Windows, Linux): every account's address
-books, choosing one to narrow the list to it, and the destinations pinned beneath. An iPad and a
-phone have no pane and always list every contact. The list itself, its search and its writes are
-[`contacts.md`](contacts.md)'s; the pane beside mail is [`folder-pane.md`](folder-pane.md)'s, and
-the one beside the calendar [`calendar-pane.md`](calendar-pane.md)'s.
+books, choosing one to narrow the list to it, and the destinations pinned beneath; and the same
+choice offered from the contacts screen's title where there is no pane (rule 11). The list itself,
+its search and its writes are [`contacts.md`](contacts.md)'s; the pane beside mail is
+[`folder-pane.md`](folder-pane.md)'s, and the one beside the calendar
+[`calendar-pane.md`](calendar-pane.md)'s.
 
 **Principle.** The pane is the contacts screen's own furniture, as the folder tree is mail's.
 Everything it draws arrives in the contacts snapshot (`ContactsSnapshot::address_books`); the
@@ -25,7 +26,7 @@ its own.
 | 8 | **A new contact made while a writable book is chosen is filed there unless the person picks another**: `contact_targets` marks that book alone `is_default`. | The person who chose a book and pressed New expects the contact in it. |
 | 9 | **Mail, Calendar, Contacts, Settings are pinned under the pane**, as under the folder tree ([`folder-pane.md`](folder-pane.md), rule 21). | The way back to mail must be where the way to contacts was. |
 | 10 | **Accessibility.** The pane is named `contacts_pane_address_books`. A book row is a button named `a11y_contacts_pane_book` (book and account address), selected while chosen; All contacts likewise. | The lock and the highlight are otherwise silent. |
-| 11 | **A client without a pane never chooses a book.** | Its list would be narrowed with nothing on screen saying so. |
+| 11 | **Without a pane, the books are offered from the contacts screen's title.** The title is a pull-down (iOS: a pull-down menu on the title, per the HIG's "Pull-down buttons"; Android: the title at the top of the contacts screen, with a drop-down arrow, opens a menu) listing All contacts first, then each account's address over its books as rules 2 and 4 order and mark them, every group open, the chosen row ticked. Choosing narrows as rule 5 says and the title names the book; rules 6 to 8 hold unchanged. The trigger is named `contacts_pane_address_books`, a row as rule 10 names it. No books listed, no pull-down. A client offering neither the pane nor this menu never chooses a book. | A phone otherwise lists every contact with no way to narrow to one book. A narrowed list with nothing on screen saying so is worse than none, hence the title. |
 
 Not part of the pane, so nobody adds them: per-book counts (rule 4); contact groups as rows
 ([`contacts.md`](contacts.md), "Contact groups are not shown"); creating, renaming or deleting an
@@ -49,12 +50,12 @@ address book (the engine offers none); dragging a contact between books.
 | Windows | ✅ `MainWindow.DestinationPanes.cs` → `Views/ContactsPane.xaml` | ✅ | ✅ `MailboxModel.ChooseAddressBook`; `ContactsListTitle` | ✅ `ContactSections.ListState` | ✅ targets re-read on a change of book (`ApplyAddressBooks`) | ✅ `AccountMarkLine` |
 | Linux | ✅ `Sidebar::show` → `contacts/side_pane.rs` | ✅ | ✅ `BookInput::Choose`; the list's `AdwWindowTitle` | ✅ `ListState::BookEmpty`, `NoResultsInBook` | ✅ targets re-read on a change of book (`contacts_signalled`) | ✅ `wear_mark` |
 | iPadOS | — | — | — | — | — | — |
-| iOS (iPhone) | — | — | — | — | — | — |
-| Android | — | — | — | — | — | — |
+| iOS (iPhone) | ⬜ the title's menu (rule 11) | ⬜ | ⬜ | ⬜ | ⬜ | — |
+| Android (phone and tablet) | ✅ the title's menu (rule 11): `ContactsTitleBar` → `ContactBooksMenu.kt` | ✅ | ✅ `ContactBooks.title` | ✅ `ContactListState` | ✅ targets re-read on a change of book (`ContactBooks.chosenKey`) | — the notice card above the list ([`notices.md`](notices.md), rule 2) |
 
 ## Enforcement
 
 1. Ask the core; never filter, group or order address books in a client.
-2. Choose a book only where the pane is on screen (rule 11).
+2. Choose a book only where the pane or the title's menu is on screen (rule 11).
 3. Apply a change to every desktop that ships the pane and update the matrix above,
    [`folder-pane.md`](folder-pane.md)'s and [`capabilities.md`](capabilities.md) in the same change.
