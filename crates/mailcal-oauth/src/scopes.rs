@@ -41,6 +41,10 @@ pub struct ProviderScopes {
     /// theirs, requested only beside calendar; `None` where the provider gives a user's own
     /// sign-in no way to open one.
     pub shared_calendars: Option<ScopeGroup>,
+    /// Other people's contacts the person has been given access to, in a store that is not
+    /// theirs, requested only beside contacts; `None` where the provider gives a user's own
+    /// sign-in no way to open one.
+    pub shared_contacts: Option<ScopeGroup>,
     /// Video meetings made through the account; `None` where this app makes none through the
     /// provider.
     pub meetings: Option<ScopeGroup>,
@@ -84,6 +88,10 @@ pub const MICROSOFT: ProviderScopes = ProviderScopes {
         requested: &["https://graph.microsoft.com/Calendars.ReadWrite.Shared"],
         needed: "https://graph.microsoft.com/Calendars.ReadWrite.Shared",
     }),
+    shared_contacts: Some(ScopeGroup {
+        requested: &["https://graph.microsoft.com/Contacts.ReadWrite.Shared"],
+        needed: "https://graph.microsoft.com/Contacts.ReadWrite.Shared",
+    }),
     meetings: Some(ScopeGroup {
         requested: &["https://graph.microsoft.com/OnlineMeetings.ReadWrite"],
         needed: "https://graph.microsoft.com/OnlineMeetings.ReadWrite",
@@ -123,6 +131,8 @@ pub const GOOGLE: ProviderScopes = ProviderScopes {
     // A calendar shared with a Google user arrives in their own calendar list; there is no other
     // person's store for their own grant to open.
     shared_calendars: None,
+    // Contacts another Google user shares arrive nowhere a user's own grant reads as a store.
+    shared_contacts: None,
     // A Meet space made for an event on a calendar that is not Google's.
     meetings: Some(ScopeGroup {
         requested: &["https://www.googleapis.com/auth/meetings.space.created"],

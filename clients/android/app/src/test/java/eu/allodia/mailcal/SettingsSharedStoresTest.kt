@@ -124,7 +124,7 @@ class SettingsSharedStoresTest {
         show(AccountSharedStores(emptyList(), SharedStoresNote.BY_ADDRESS, AccountSharedAddress("", FREE)))
 
         compose.onNodeWithText(
-            "Microsoft does not list what is shared with you, so add a mailbox or calendar by its address.",
+            "Microsoft does not list what is shared with you, so add a mailbox, calendar or address book by its address.",
         ).assertExists()
         compose.onNodeWithTag("account-shared-add").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("account-shared-address").performScrollTo()

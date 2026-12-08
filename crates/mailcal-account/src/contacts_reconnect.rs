@@ -15,7 +15,7 @@ use engine_core::{
 };
 use engine_provider::{
     CalendarWrites, ConnectionInfo, ContactDestination, ContactPhoto, ContactSourceSync,
-    ContactWriteReceipt, ContactsProvider, Provider, ProviderResult,
+    ContactWriteReceipt, ContactsProvider, Provider, ProviderResult, SharedAccount,
 };
 
 use crate::shared_client::Delegate;
@@ -42,6 +42,15 @@ where
 {
     fn connection_info(&self) -> ConnectionInfo {
         self.delegate.last().connection_info()
+    }
+
+    /// Forwarded, because a Graph personal source advertises `ByAddress`: Graph checks an
+    /// address with a contacts-folder probe. A source that advertises nothing answers as the
+    /// trait's default.
+    async fn resolve_shared_account(&self, address: &str) -> ProviderResult<SharedAccount> {
+        self.delegate
+            .retrying(|provider| async move { provider.resolve_shared_account(address).await })
+            .await
     }
 }
 

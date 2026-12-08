@@ -2,8 +2,8 @@
 //! it dials with, and when its mail cannot be reached.
 
 use engine_core::error::FailureClass;
-use engine_provider::ProviderError;
-use provider_imap::ImapError;
+use engine_provider::{ProviderError, ReplyStatus};
+use provider_imap::{ImapError, ServerReply};
 
 use super::{GmailImapSlot, GmailMailRoute, Opened, REFUSALS_BEFORE_API, Side, decide};
 
@@ -13,7 +13,10 @@ fn failed(class: FailureClass) -> engine_provider::ProviderResult<Opened> {
 
 /// A `NO` Gmail calls temporary, as the engine hands it on.
 fn refused_for_now() -> ProviderError {
-    ProviderError::from(ImapError::No("[UNAVAILABLE] Try again later".to_owned()))
+    ProviderError::from(ImapError::No(ServerReply::completion(
+        ReplyStatus::No,
+        "[UNAVAILABLE] Try again later",
+    )))
 }
 
 /// A connection that died under a read, as the engine hands it on.

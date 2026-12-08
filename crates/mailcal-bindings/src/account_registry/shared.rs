@@ -36,12 +36,10 @@ impl AccountDial {
     /// What the stores this account's sign-in opens besides its own are opened for: mail on an
     /// IMAP or JMAP account, whose server says; calendars on a JMAP account, or an IMAP account
     /// with a CalDAV server; address books on a JMAP account, or an IMAP account with a CardDAV
-    /// server or a CalDAV one to find it from; mail and calendars on a Microsoft account used for
-    /// shared mailboxes and calendars with a grant that allows them. Never a use the account is
-    /// not used for: a store is shared with a mailbox, a calendar or an address book, and an
-    /// account without one would wait forever for it to connect. Never a Microsoft store's
-    /// address books: Graph's contacts adapter opens only the signed-in user's, so a store dialled
-    /// for them would list the account's own contacts under the store's name.
+    /// server or a CalDAV one to find it from; mail, calendars and address books on a Microsoft
+    /// account used for shared mailboxes and calendars with a grant that allows them. Never a use
+    /// the account is not used for: a store is shared with a mailbox, a calendar or an address
+    /// book, and an account without one would wait forever for it to connect.
     pub(crate) fn shared_uses(&self) -> SharedUses {
         let uses = self.capabilities();
         SharedUse::ALL
@@ -49,7 +47,6 @@ impl AccountDial {
             .filter(|kind| uses.contains(capability(*kind)))
             .filter(|kind| match (self, kind) {
                 (Self::Imap { .. } | Self::Jmap { .. }, SharedUse::Mail) => true,
-                (Self::Microsoft { .. }, SharedUse::Contacts) => false,
                 (Self::Microsoft { .. }, _) => uses.contains(Capability::SharedMailboxes),
                 (Self::Imap { config, .. }, SharedUse::Calendar) => config.caldav.is_some(),
                 (Self::Jmap { .. }, SharedUse::Calendar | SharedUse::Contacts) => true,

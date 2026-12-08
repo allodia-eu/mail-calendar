@@ -19,7 +19,9 @@ const MS_AUTHORITY: &str = "https://login.microsoftonline.com";
 /// send), `Calendars.ReadWrite`, `Contacts.ReadWrite` (the account's own cards) and
 /// `User.ReadBasic.All` (the tenant directory, and the permission a colleague's photo is read
 /// through), `Mail.ReadWrite.Shared` and `Mail.Send.Shared` (a mailbox the person was given
-/// access to, read, written and sent from through `/users/{address}`), and
+/// access to, read, written and sent from through `/users/{address}`),
+/// `Calendars.ReadWrite.Shared` and `Contacts.ReadWrite.Shared` (that mailbox's calendar and
+/// contacts, through the same path), and
 /// `OnlineMeetings.ReadWrite` (a Teams meeting made for an event on another calendar).
 ///
 /// **No OpenID Connect scope.** Nothing reads an ID token, and Microsoft issues a refresh token
@@ -41,10 +43,8 @@ const MS_AUTHORITY: &str = "https://login.microsoftonline.com";
 /// grants nothing `User.ReadBasic.All` does not, verified against a real tenant) and
 /// `OrgContact.Read.All` (a source the product does not read) are absent.
 ///
-/// **Contacts are requested read *and write* because the app adds and edits them.** It never
-/// deletes one, which the scope would allow; that promise is kept by
-/// [`docs/privacy-policy.md`](../../../docs/privacy-policy.md) and the code, not by the
-/// narrowness of the scope.
+/// **Contacts are requested read *and write* because the app adds, edits and deletes them**,
+/// each only when the person asks ([`docs/privacy-policy.md`](../../../docs/privacy-policy.md)).
 pub const MICROSOFT_GRAPH_SCOPES: &[&str] = &[
     "offline_access",
     "https://graph.microsoft.com/Mail.ReadWrite",
@@ -57,6 +57,7 @@ pub const MICROSOFT_GRAPH_SCOPES: &[&str] = &[
     "https://graph.microsoft.com/Mail.ReadWrite.Shared",
     "https://graph.microsoft.com/Mail.Send.Shared",
     "https://graph.microsoft.com/Calendars.ReadWrite.Shared",
+    "https://graph.microsoft.com/Contacts.ReadWrite.Shared",
     "https://graph.microsoft.com/OnlineMeetings.ReadWrite",
 ];
 

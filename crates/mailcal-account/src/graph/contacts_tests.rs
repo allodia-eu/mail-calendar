@@ -1,5 +1,6 @@
 use engine_core::sync::SyncScope;
 use engine_provider::{Provider, WriteGuard};
+use provider_graph::MailboxPrincipal;
 
 use super::{
     super::{
@@ -166,4 +167,131 @@ async fn each_request_presents_the_current_token_and_a_refused_one_is_replaced()
     provider.sync_address_books(&account(), None).await.unwrap();
 
     http_fake::assert_replaced_once(&received, &minted);
+}
+
+/// The address check reaches Graph through the reconnecting wrapper: the account's own default
+/// contacts folder and the store's are probed, and the store is found holding contacts.
+#[tokio::test]
+async fn a_shared_stores_contacts_are_checked_through_the_wrapper() {
+    let (endpoint, _minted) = mock_token_endpoint(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve_with(|seen| {
+        http_fake::Reply::Json(if seen.path.starts_with("/me/") {
+            r#"{"id":"own-folder"}"#.to_owned()
+        } else {
+            r#"{"id":"shared-folder"}"#.to_owned()
+        })
+    });
+    let client = client_connecting(
+        source_at(endpoint, None),
+        MailboxPrincipal::Me,
+        tls_with(&[]).unwrap(),
+        move |source, tls, retry, agent| {
+            GraphClient::with_base_and_source(source, &base, tls, retry, agent)
+        },
+    );
+    let provider = bind(GraphContactSource::Personal(root_book()), client).unwrap();
+
+    let store = provider
+        .resolve_shared_account("team@work.example")
+        .await
+        .unwrap();
+
+    assert!(
+        store
+            .domains
+            .contains(engine_core::sync::SearchDomain::Contacts)
+    );
+    let paths: Vec<String> = received
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|seen| seen.path.clone())
+        .collect();
+    assert!(
+        paths
+            .iter()
+            .any(|path| path.starts_with("/users/team@work.example/contactFolders/contacts")),
+        "{paths:?}"
+    );
+}
+
+/// A store's folders are listed and synced under its own address, never the account's.
+#[tokio::test]
+async fn a_shared_stores_folders_are_its_own() {
+    let (endpoint, _minted) = mock_token_endpoint(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve_with(|_| {
+        http_fake::Reply::Json(
+            r#"{"value":[],"@odata.deltaLink":"https://graph.test/delta?token=1"}"#.to_owned(),
+        )
+    });
+    let handle = engine_core::ids::SharedAccountId::try_from("team@work.example").unwrap();
+    let client = client_connecting(
+        source_at(endpoint, None),
+        super::super::principal(Some(&handle)).unwrap(),
+        tls_with(&[]).unwrap(),
+        move |source, tls, retry, agent| {
+            GraphClient::with_base_and_source(source, &base, tls, retry, agent)
+        },
+    );
+
+    let providers = bind_folders(&account(), client, false).await.unwrap();
+    let [only] = providers.as_slice() else {
+        panic!("the default folder alone");
+    };
+    only.sync_contacts(&account(), None).await.unwrap();
+
+    let paths: Vec<String> = received
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|seen| seen.path.clone())
+        .collect();
+    assert!(paths.len() >= 2, "{paths:?}");
+    assert!(
+        paths
+            .iter()
+            .all(|path| path.starts_with("/users/team@work.example/")),
+        "{paths:?}"
+    );
+}
+
+/// From the store's handle: every request goes to its address, and with colleagues chosen the
+/// directory is still left to the account.
+#[tokio::test]
+async fn a_shared_stores_connect_asks_its_address_and_binds_no_directory() {
+    let (endpoint, _minted) = mock_token_endpoint(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve_with(|_| {
+        http_fake::Reply::Json(
+            r#"{"value":[],"@odata.deltaLink":"https://graph.test/delta?token=1"}"#.to_owned(),
+        )
+    });
+    let handle = engine_core::ids::SharedAccountId::try_from("team@work.example").unwrap();
+    let source = source_at(endpoint, None);
+    let providers = connect_on(&account(), true, Some(&handle), |principal| {
+        client_connecting(
+            source,
+            principal,
+            tls_with(&[]).unwrap(),
+            move |source, tls, retry, agent| {
+                GraphClient::with_base_and_source(source, &base, tls, retry, agent)
+            },
+        )
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(providers.len(), 1, "the default folder, and no directory");
+    let paths: Vec<String> = received
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|seen| seen.path.clone())
+        .collect();
+    assert!(!paths.is_empty());
+    assert!(
+        paths
+            .iter()
+            .all(|path| path.starts_with("/users/team@work.example/")),
+        "{paths:?}"
+    );
 }

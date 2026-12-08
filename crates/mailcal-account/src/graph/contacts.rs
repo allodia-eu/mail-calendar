@@ -29,7 +29,7 @@ use engine_core::{
     sync::SyncUpdate,
 };
 use engine_provider::{ContactSourceSync, ContactsProvider, ProviderError, ProviderResult};
-use provider_graph::{GraphClient, GraphContactProvider, GraphContactSource, MailboxPrincipal};
+use provider_graph::{GraphClient, GraphContactProvider, GraphContactSource};
 
 use super::{GraphTokenSource, account_client};
 use crate::{
@@ -62,7 +62,9 @@ fn build(source: &GraphContactSource, client: GraphClient) -> GraphContactProvid
 
 /// Connects the Graph contact adapters a Microsoft account syncs its address books through:
 /// one per personal contacts folder, then the tenant directory when `directory` says the person
-/// chose colleagues from their organisation, all on one client.
+/// chose colleagues from their organisation, all on one client. With `shared`, the folders are
+/// those of the store it names, opened under `/users/{address}`, and the directory is left to
+/// the account that opens it: it is the tenant's, the same for every mailbox.
 ///
 /// # Errors
 ///
@@ -73,12 +75,37 @@ pub async fn connect_graph_contact_providers(
     account_id: &AccountId,
     tokens: Arc<GraphTokenSource>,
     directory: bool,
+    shared: Option<&engine_core::ids::SharedAccountId>,
 ) -> Result<Vec<Box<dyn ContactsProvider>>, AccountError> {
     let tls = tls_with(&[])?;
     // A dead grant fails here as a sign-in to repeat, rather than as a folder list that failed.
     tokens.access_token().await?;
+    connect_on(account_id, directory, shared, |principal| {
+        account_client(tokens, principal, tls)
+    })
+    .await
+}
+
+/// The connect after the token check, on the client `client` makes for the mailbox `shared`
+/// names, or the account's own.
+async fn connect_on(
+    account_id: &AccountId,
+    directory: bool,
+    shared: Option<&engine_core::ids::SharedAccountId>,
+    client: impl FnOnce(provider_graph::MailboxPrincipal) -> Arc<SharedClient<GraphClient>>,
+) -> Result<Vec<Box<dyn ContactsProvider>>, AccountError> {
+    let client = client(super::principal(shared)?);
+    bind_folders(account_id, client, directory && shared.is_none()).await
+}
+
+/// Lists the folders of the mailbox `client` is rooted at and binds one provider per folder, then
+/// the directory when `directory` says so.
+async fn bind_folders(
+    account_id: &AccountId,
+    client: Arc<SharedClient<GraphClient>>,
+    directory: bool,
+) -> Result<Vec<Box<dyn ContactsProvider>>, AccountError> {
     let graph = |err: ProviderError| AccountError::Graph(err.to_string());
-    let client = account_client(tokens, MailboxPrincipal::Me, tls);
     let (_, current) = client.current().map_err(graph)?;
     let root = GraphContactProvider::personal(current);
     let root_book = root
