@@ -373,6 +373,7 @@ pub(crate) fn the_write_affordances_appear_only_where_a_write_could_land() {
         "a create with nowhere to file it"
     );
     assert!(!pane.edit.is_visible(), "an edit with no writable card");
+    assert!(!pane.delete.is_visible(), "a delete with no writable card");
     assert!(
         detail_text(&pane)
             .iter()
@@ -397,6 +398,10 @@ pub(crate) fn the_write_affordances_appear_only_where_a_write_could_land() {
     );
     assert!(pane.create.is_visible());
     assert!(pane.edit.is_visible());
+    assert!(
+        pane.delete.is_visible(),
+        "delete beside edit, on the same condition"
+    );
     assert!(
         !detail_text(&pane)
             .iter()
@@ -433,6 +438,14 @@ fn every_write_status_says_its_own_sentence_or_nothing() {
     assert_eq!(
         status_text(ContactWriteStatus::Unconfirmed),
         Some(l10n::contacts_save_unconfirmed())
+    );
+    assert_eq!(
+        status_text(ContactWriteStatus::Deleting),
+        Some(l10n::contacts_deleting())
+    );
+    assert_eq!(
+        status_text(ContactWriteStatus::NotDeleted),
+        Some(l10n::contacts_delete_failed())
     );
     assert_eq!(
         status_text(ContactWriteStatus::Deleted),

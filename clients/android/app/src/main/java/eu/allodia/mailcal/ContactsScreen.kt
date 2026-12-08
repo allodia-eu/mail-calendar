@@ -76,6 +76,9 @@ internal fun ContactsScreen(
     // Editing one card of the open person. The screen has already resolved *which* card, or
     // asked, before this is called.
     onEdit: (ContactDetail) -> Unit = {},
+    // Deleting one card of the open person, after asking which and confirming. The sheet stays
+    // open under the question; it closes when the person's last card has gone.
+    onDelete: (ContactDetail) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -83,8 +86,10 @@ internal fun ContactsScreen(
     var openContact by remember { mutableStateOf<ContactDetail?>(null) }
     // The rows are a snapshot and the detail is a pull, so refreshing the list leaves the
     // sheet over it showing what the person held before the save that refreshed it. A
-    // person whose last card has gone reads as null, which closes the sheet.
-    LaunchedEffect(rows) {
+    // person whose last card has gone reads as null, which closes the sheet. Keyed on the
+    // write line too: deleting one of two cards in the same account leaves the row as it was,
+    // and a sheet still offering the deleted card would delete it again.
+    LaunchedEffect(rows, writeLine) {
         openContact = openContact?.let { open -> detailFor(open.id) }
     }
 
@@ -181,6 +186,7 @@ internal fun ContactsScreen(
                 openContact = null
                 onEdit(detail)
             },
+            onDelete = { onDelete(detail) },
         )
     }
 }

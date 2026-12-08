@@ -14,7 +14,7 @@ use super::{
     composer_model::ComposerSubmission,
     composer_open::ComposerOpened,
     composer_pop_out::PoppedOut,
-    contacts::{BookInput, EditTarget},
+    contacts::{BookInput, CardChoice, EditTarget},
     folder_actions::FolderInput,
     folder_pane::SidebarTarget,
     google::GoogleOutcome,
@@ -68,6 +68,15 @@ pub(crate) enum AppInput {
     EditOpenContact,
     /// Edit one named card: from the Edit button, or from the question's answer.
     BeginEditContact(String, String),
+    /// The Delete button beside the open person: straight to the confirmation with one editable
+    /// card, into the "which account?" question with several.
+    DeleteOpenContact,
+    /// Ask before deleting this person's card, naming its account.
+    ConfirmDeleteContact(String, CardChoice),
+    /// The confirmation's Delete.
+    DeleteContact(EditTarget),
+    /// The confirmation was cancelled.
+    DismissDeleteContact,
     /// One card's values, read off the UI thread. `None` means the card has gone since.
     ContactCardLoaded(EditTarget, Option<Box<ContactEdit>>),
     /// The editor's Save, carrying the intent the editor already built and validated.

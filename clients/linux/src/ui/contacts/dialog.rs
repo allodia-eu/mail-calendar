@@ -1,5 +1,5 @@
-//! The contact editor window, and the small question that precedes it when a person is filed
-//! in more than one account.
+//! The contact editor window, the small question that precedes an edit or a delete when a
+//! person is filed in more than one account, and the confirmation before a delete.
 //!
 //! Built from `adw::EntryRow` rather than a label over a `gtk::Entry`. Two reasons, and the
 //! second is not cosmetic: it is the GNOME form widget, and a heading beside an entry gives
@@ -21,7 +21,7 @@ use gtk::accessible::Property as AccessibleProperty;
 use super::{
     super::AppInput,
     editor::{ContactEditor, ContactForm, FormError},
-    model::CardChoice,
+    model::{CardPurpose, CardQuestion, DeleteQuestion},
 };
 use crate::{l10n, ui::icons};
 
@@ -166,30 +166,35 @@ pub(super) fn present_editor(
     window.present();
 }
 
-/// Asks which account's card to edit, when the person is filed in more than one.
+/// Asks which account's card to edit or delete, when the person is filed in more than one.
 ///
 /// Its own step rather than a picker inside the editor, because the answer decides what the
 /// form is *seeded with*: a merged person's values belong to different cards, and an editor
 /// that let the user change accounts mid-edit would have to throw away what they had typed.
+/// A delete asks the same question, because it removes one account's card and keeps the rest.
 pub(super) fn present_card_choice(
     parent: &adw::ApplicationWindow,
-    choices: &[CardChoice],
+    question: &CardQuestion,
     sender: &relm4::Sender<AppInput>,
 ) {
-    let (window, _) = crate::ui::modal::new(parent, l10n::contacts_edit(), 420, None);
+    let (title, ask) = match question.purpose {
+        CardPurpose::Edit => (l10n::contacts_edit(), l10n::contacts_pick_card()),
+        CardPurpose::Delete => (l10n::contacts_delete(), l10n::contacts_pick_card_delete()),
+    };
+    let (window, _) = crate::ui::modal::new(parent, title, 420, None);
     window.set_resizable(false);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 18);
     content.set_margin_top(24);
     content.set_margin_bottom(24);
     content.set_margin_start(24);
     content.set_margin_end(24);
-    let question = gtk::Label::new(Some(l10n::contacts_pick_card()));
-    question.set_wrap(true);
-    question.set_xalign(0.0);
-    content.append(&question);
+    let label = gtk::Label::new(Some(ask));
+    label.set_wrap(true);
+    label.set_xalign(0.0);
+    content.append(&label);
     let list = gtk::ListBox::new();
     list.add_css_class("boxed-list");
-    for choice in choices {
+    for choice in &question.choices {
         let row = adw::ActionRow::builder()
             .title(&choice.label)
             .use_markup(false)
@@ -197,10 +202,18 @@ pub(super) fn present_card_choice(
             .build();
         let input = sender.clone();
         let dialog = window.clone();
-        let account = choice.account.clone();
-        let card = choice.card.clone();
+        let choice = choice.clone();
+        let purpose = question.purpose;
+        let person = question.person.clone();
         row.connect_activated(move |_| {
-            input.emit(AppInput::BeginEditContact(account.clone(), card.clone()));
+            input.emit(match purpose {
+                CardPurpose::Edit => {
+                    AppInput::BeginEditContact(choice.account.clone(), choice.card.clone())
+                }
+                CardPurpose::Delete => {
+                    AppInput::ConfirmDeleteContact(person.clone(), choice.clone())
+                }
+            });
             dialog.close();
         });
         list.append(&row);
@@ -213,6 +226,35 @@ pub(super) fn present_card_choice(
     content.append(&cancel);
     window.set_child(Some(&content));
     window.present();
+}
+
+/// Asks before a card is deleted, naming the account it is deleted from. Cancel is the default
+/// and the close response: the delete reaches the server and every device using the account.
+pub(super) fn present_delete_question(
+    parent: &adw::ApplicationWindow,
+    question: &DeleteQuestion,
+    sender: relm4::Sender<AppInput>,
+) {
+    const CANCEL: &str = "cancel";
+    const DELETE: &str = "delete";
+    let dialog = adw::AlertDialog::new(
+        Some(&l10n::contacts_delete_confirm_title(&question.account)),
+        Some(&l10n::contacts_delete_confirm_message(&question.account)),
+    );
+    dialog.add_response(CANCEL, l10n::action_cancel());
+    dialog.add_response(DELETE, l10n::action_delete());
+    dialog.set_response_appearance(DELETE, adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some(CANCEL));
+    dialog.set_close_response(CANCEL);
+    let target = question.target.clone();
+    dialog.connect_response(None, move |_, response| {
+        sender.emit(if response == DELETE {
+            AppInput::DeleteContact(target.clone())
+        } else {
+            AppInput::DismissDeleteContact
+        });
+    });
+    dialog.present(Some(parent));
 }
 
 /// Builds one headed, repeating value field, returning its rows in screen order.

@@ -5,8 +5,8 @@
 //! than a decoration: a user who filed a contact twice and now sees it once must be able to find
 //! out why (`docs/contacts.md` §1). The detail's "Also in" is that explanation.
 //!
-//! Contacts can be created and edited here, and both affordances are **conditional**: the
-//! create button only where there is a writable address book to file one in, the edit button
+//! Contacts can be created, edited and deleted here, and each affordance is **conditional**: the
+//! create button only where there is a writable address book to file one in, edit and delete
 //! only where this person has a card that can be written. A person whose every source is
 //! read-only says so in as many words rather than offering a button that fails on press (§3).
 //!
@@ -39,6 +39,7 @@ pub(crate) struct ContactsPane {
     status_spinner: gtk::Spinner,
     status_label: gtk::Label,
     edit: gtk::Button,
+    delete: gtk::Button,
     search: gtk::SearchEntry,
     /// Kept so [`ContactsPane::render`] can put the model's query in the box **without** it: the
     /// query is the core's, and echoing it back as a fresh search would dispatch a narrowing
@@ -57,6 +58,7 @@ pub(crate) struct ContactsPane {
     rendered_detail: Option<PersonDetail>,
     shown_editor_generation: u64,
     shown_choice_generation: u64,
+    shown_delete_generation: u64,
 }
 
 impl ContactsPane {
@@ -168,6 +170,13 @@ impl ContactsPane {
         let input = sender.clone();
         edit.connect_clicked(move |_| input.emit(AppInput::EditOpenContact));
         detail_header.pack_start(&edit);
+        // The same condition as Edit: removing a card needs the same right to write its book.
+        let delete = gtk::Button::with_label(l10n::contacts_delete());
+        delete.update_property(&[AccessibleProperty::Label(l10n::contacts_delete())]);
+        delete.set_visible(false);
+        let input = sender.clone();
+        delete.connect_clicked(move |_| input.emit(AppInput::DeleteOpenContact));
+        detail_header.pack_start(&delete);
         detail_toolbar.add_top_bar(&detail_header);
         detail_toolbar.set_content(Some(&detail_stack));
 
@@ -187,6 +196,7 @@ impl ContactsPane {
             status_spinner,
             status_label,
             edit,
+            delete,
             search,
             search_handler,
             list,
@@ -201,6 +211,7 @@ impl ContactsPane {
             rendered_detail: None,
             shown_editor_generation: 0,
             shown_choice_generation: 0,
+            shown_delete_generation: 0,
         }
     }
 
@@ -242,19 +253,25 @@ impl ContactsPane {
                 }
                 None => self.detail_stack.set_visible_child_name("placeholder"),
             }
-            self.edit.set_visible(
-                model
-                    .opened()
-                    .is_some_and(|person| !person.editable.is_empty()),
-            );
+            let writable = model
+                .opened()
+                .is_some_and(|person| !person.editable.is_empty());
+            self.edit.set_visible(writable);
+            self.delete.set_visible(writable);
             self.rendered_detail = model.opened().cloned();
         }
         // Presented on a generation change, never on `Some`: `render` runs on every model
         // change, so a dialog keyed on presence alone is re-presented by an unrelated one.
         if model.choice_generation() != self.shown_choice_generation {
             self.shown_choice_generation = model.choice_generation();
-            if let Some(choices) = model.card_choice() {
-                dialog::present_card_choice(&self.parent, choices, &self.sender);
+            if let Some(question) = model.card_choice() {
+                dialog::present_card_choice(&self.parent, question, &self.sender);
+            }
+        }
+        if model.delete_generation() != self.shown_delete_generation {
+            self.shown_delete_generation = model.delete_generation();
+            if let Some(question) = model.delete_question() {
+                dialog::present_delete_question(&self.parent, question, self.sender.clone());
             }
         }
         if model.editor_generation() != self.shown_editor_generation {
@@ -267,7 +284,10 @@ impl ContactsPane {
 
     /// The write strip: a spinner while a save settles, then a word about how it went.
     fn render_status(&self, status: ContactWriteStatus) {
-        let saving = status == ContactWriteStatus::Saving;
+        let saving = matches!(
+            status,
+            ContactWriteStatus::Saving | ContactWriteStatus::Deleting
+        );
         self.status_spinner.set_visible(saving);
         if saving {
             self.status_spinner.start();

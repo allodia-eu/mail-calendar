@@ -38,11 +38,13 @@ PUBLISH_SUBJECT="Annual general meeting"
 # range and a calendar name, so this is matched as a substring rather than pinning the fixture.
 AWAITING_LABEL="Awaiting your response"
 # This run's own records, each unique to it: an event, a meeting Alice invites Bob and Dave to, a
-# meeting Bob invites Alice to, and a message the mail-action leg delivers and archives again.
+# meeting Bob invites Alice to, a message the mail-action leg delivers and archives again, and a
+# contact the contacts leg creates and deletes (at @test.local, which resolves nowhere).
 CALENDAR_CRUD_TITLE="Linux acceptance event ${RUN_STAMP:-}"
 MEETING_TITLE="Linux acceptance meeting ${RUN_STAMP:-}"
 ANSWER_TITLE="Linux acceptance answer ${RUN_STAMP:-}"
 MAIL_ACTION_SUBJECT="Linux acceptance action ${RUN_STAMP:-}"
+CONTACT_PROBE_EMAIL="linux-acceptance-${RUN_STAMP:-}@test.local"
 # The person the harness files in *both* address books, so a two-account boot merges them.
 MERGED_CONTACT="Iris Jansen"
 MAILTO_URI="mailto:ada@example.test?cc=copy@example.test&bcc=audit@example.test&subject=Linux%20mail%20link&body=Hello%20from%20a%20mail%20link%0ASecond%20line"

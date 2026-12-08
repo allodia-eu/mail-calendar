@@ -84,6 +84,51 @@ bob_invites_alice() { # <title>
     die "Bob could not write the meeting he invites Alice to"
 }
 
+# How many of Alice's contact cards carry <email>, read over JMAP (Stalwart renders a JMAP-written
+# card differently over CardDAV). With `remove`, those cards are destroyed too, and the count is of
+# what was there before.
+alice_contacts_with() { # <email> [remove]
+  "$PYTHON" - "$1" "${2:-}" <<'PY'
+import base64, json, sys, urllib.request
+
+email, remove = sys.argv[1], sys.argv[2] == "remove"
+auth = "Basic " + base64.b64encode(b"alice@test.local:harness-alice-pw").decode()
+using = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:contacts"]
+
+
+def fetch(url, body=None):
+    request = urllib.request.Request(
+        url,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": auth, "Content-Type": "application/json"},
+    )
+    return json.load(urllib.request.urlopen(request, timeout=10))
+
+
+def call(method, arguments):
+    reply = fetch(
+        "http://127.0.0.1:28080/jmap/",
+        {"using": using, "methodCalls": [[method, {"accountId": account, **arguments}, "c"]]},
+    )["methodResponses"][0]
+    if reply[0] == "error":
+        sys.exit(f"{method}: {reply[1]}")
+    return reply[1]
+
+
+account = fetch("http://127.0.0.1:28080/jmap/session")["primaryAccounts"][using[1]]
+ids = call("ContactCard/query", {"filter": {"email": email}})["ids"]
+if remove and ids:
+    call("ContactCard/set", {"destroy": ids})
+print(len(ids))
+PY
+}
+
+# Takes away the contact the contacts leg creates, whether or not the leg got as far as deleting it.
+remove_probe_contact() {
+  alice_contacts_with "$CONTACT_PROBE_EMAIL" remove >/dev/null 2>&1 ||
+    warn "could not remove $CONTACT_PROBE_EMAIL from alice's address book; harness.sh reset clears it"
+}
+
 # Bob calls the meeting off again, which takes it out of Alice's calendar too.
 bob_withdraws() {
   curl -s -o /dev/null -u bob@test.local:harness-bob-pw -X DELETE \

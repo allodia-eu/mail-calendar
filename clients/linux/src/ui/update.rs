@@ -98,6 +98,12 @@ impl AppModel {
             AppInput::ContactCardLoaded(target, seed) => {
                 self.contact_card_loaded(target, seed.map(|seed| *seed));
             }
+            AppInput::DeleteOpenContact => self.contacts.begin_delete(),
+            AppInput::ConfirmDeleteContact(person, card) => {
+                self.contacts.confirm_delete(person, &card);
+            }
+            AppInput::DeleteContact(target) => self.delete_contact(target),
+            AppInput::DismissDeleteContact => self.contacts.close_delete_question(),
             AppInput::SubmitContactForm(intent) => self.submit_contact_form(*intent),
             AppInput::DismissContactEditor => self.dismiss_contact_editor(),
             AppInput::SetCalendarMode(mode) => {

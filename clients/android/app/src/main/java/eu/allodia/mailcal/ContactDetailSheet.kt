@@ -43,6 +43,9 @@ internal fun ContactDetailSheet(
     // Editing one of this person's cards. Absent from the sheet entirely when the person has no
     // writable card: a directory contact, or a shared book this account may only read.
     onEdit: () -> Unit = {},
+    // Deleting one of this person's cards, on the same condition as editing: removing a card needs
+    // the same right to write its address book.
+    onDelete: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     ModalBottomSheet(
@@ -113,7 +116,7 @@ internal fun ContactDetailSheet(
 
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
-            // The edit affordance is conditional on there being a card to write, and the note
+            // Edit and delete are conditional on there being a card to write, and the note
             // is what stands in its place: a person nothing here can change says so in as many
             // words rather than leaving it to be inferred from an absence (docs/contacts.md §3).
             if (detail.editableCards.isEmpty()) {
@@ -124,8 +127,13 @@ internal fun ContactDetailSheet(
                     modifier = Modifier.testTag("contact-not-editable"),
                 )
             } else {
-                TextButton(onClick = onEdit, modifier = Modifier.testTag("contact-edit")) {
-                    Text(L10n.contacts_edit(ctx))
+                Row {
+                    TextButton(onClick = onEdit, modifier = Modifier.testTag("contact-edit")) {
+                        Text(L10n.contacts_edit(ctx))
+                    }
+                    TextButton(onClick = onDelete, modifier = Modifier.testTag("contact-delete")) {
+                        Text(L10n.contacts_delete(ctx), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }

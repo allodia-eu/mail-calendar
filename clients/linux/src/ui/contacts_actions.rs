@@ -8,7 +8,7 @@ use mailcal_bindings::{
 
 use super::{
     AppInput, AppModel, PrimaryView,
-    contacts::{BookInput, EditTarget},
+    contacts::{BookInput, CardPurpose, EditTarget},
 };
 
 impl AppModel {
@@ -135,7 +135,7 @@ impl AppModel {
     /// answer, because a person is several accounts' cards and an edit writes to exactly one of
     /// them (`docs/contacts.md` §3).
     pub(super) fn edit_open_contact(&mut self, sender: relm4::Sender<AppInput>) {
-        let Some((_, cards)) = self.contacts.open_person() else {
+        let Some((person, cards)) = self.contacts.open_person() else {
             return;
         };
         match cards {
@@ -145,8 +145,9 @@ impl AppModel {
                 self.begin_edit_contact(account, card, sender);
             }
             several => {
-                let choices = several.to_vec();
-                self.contacts.ask_which_card(choices);
+                let (person, choices) = (person.to_owned(), several.to_vec());
+                self.contacts
+                    .ask_which_card(CardPurpose::Edit, person, choices);
             }
         }
     }
@@ -199,6 +200,18 @@ impl AppModel {
         if let Some(seed) = seed {
             self.contacts.begin_edit(target, seed);
         }
+    }
+
+    /// The confirmation's Delete: removes the one card it named, never the person
+    /// (`docs/contacts.md` §3). When that was the person's last card, the core's next contacts
+    /// signal re-reads the detail, `contact_detail` answers `None`, and the detail closes.
+    pub(super) fn delete_contact(&mut self, target: EditTarget) {
+        self.contacts.close_delete_question();
+        self.dispatch(Intent::DeleteContact {
+            person: target.person,
+            account: target.account,
+            card: target.card,
+        });
     }
 
     pub(super) fn dismiss_contact_editor(&mut self) {

@@ -9,12 +9,14 @@
 //! the core deliberately does not carry.
 
 use mailcal_bindings::{
-    AccountRow, ContactDetail, ContactEdit, ContactRow, ContactTarget, ContactValue,
-    ContactWriteStatus, MailcalApp,
+    AccountRow, ContactDetail, ContactEdit, ContactRow, ContactTarget, ContactWriteStatus,
+    MailcalApp,
 };
 
+pub(crate) use super::detail::{CardChoice, PersonDetail, ValueGroup};
 use super::{
     books::{self, Book, BookGroup},
+    detail::{account_label, build_detail},
     editor::{BookChoice, ContactEditor, EditTarget},
 };
 use crate::{l10n, ui::avatar::AvatarData};
@@ -51,43 +53,28 @@ pub(crate) struct PersonRow {
     pub(crate) accounts: Option<String>,
 }
 
-/// One person's detail: every value, grouped, with the accounts that supplied it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PersonDetail {
-    /// The person's id, which an edit carries so a card retired by a merge still resolves.
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) avatar: AvatarData,
-    pub(crate) groups: Vec<ValueGroup>,
-    /// The accounts named under "Also in": empty unless this person really is a merge.
-    pub(crate) accounts: Vec<String>,
-    /// The cards this person can be edited through. Empty means every source is read-only,
-    /// and the detail says so instead of offering an edit that would fail on press.
-    pub(crate) editable: Vec<CardChoice>,
+/// What a "which account?" question is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CardPurpose {
+    Edit,
+    Delete,
 }
 
-/// One card an edit could go to, labelled by the account the user knows it by.
+/// The "which account?" question: a person filed in several accounts is several cards, and a
+/// write goes to exactly one of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct CardChoice {
+pub(crate) struct CardQuestion {
+    pub(crate) purpose: CardPurpose,
+    /// The person asked about, held here so the answer names them whoever is open by then.
+    pub(crate) person: String,
+    pub(crate) choices: Vec<CardChoice>,
+}
+
+/// The card a delete would remove, and the account address the confirmation names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DeleteQuestion {
+    pub(crate) target: EditTarget,
     pub(crate) account: String,
-    pub(crate) card: String,
-    pub(crate) label: String,
-}
-
-/// One headed group of values (the emails, the phone numbers, …).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ValueGroup {
-    pub(crate) heading: &'static str,
-    pub(crate) values: Vec<ValueRow>,
-}
-
-/// One value and where it came from.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ValueRow {
-    pub(crate) value: String,
-    /// The accounts carrying it; empty for a person who is in only one, where naming it
-    /// disambiguates nothing.
-    pub(crate) accounts: String,
 }
 
 /// The contacts surface's whole state.
@@ -112,8 +99,11 @@ pub(crate) struct ContactsModel {
     editor: Option<ContactEditor>,
     editor_generation: u64,
     /// The "which account?" question, when a merged person has more than one editable card.
-    card_choice: Option<Vec<CardChoice>>,
+    card_choice: Option<CardQuestion>,
     choice_generation: u64,
+    /// The confirmation before a delete, naming the account (`docs/contacts.md` §3).
+    delete_question: Option<DeleteQuestion>,
+    delete_generation: u64,
     write_status: ContactWriteStatus,
 }
 
@@ -147,8 +137,16 @@ impl ContactsModel {
         self.editor_generation
     }
 
-    pub(crate) fn card_choice(&self) -> Option<&[CardChoice]> {
-        self.card_choice.as_deref()
+    pub(crate) fn card_choice(&self) -> Option<&CardQuestion> {
+        self.card_choice.as_ref()
+    }
+
+    pub(crate) fn delete_question(&self) -> Option<&DeleteQuestion> {
+        self.delete_question.as_ref()
+    }
+
+    pub(crate) fn delete_generation(&self) -> u64 {
+        self.delete_generation
     }
 
     pub(crate) fn choice_generation(&self) -> u64 {
@@ -241,9 +239,57 @@ impl ContactsModel {
     }
 
     /// Raises the "which account?" question for a person filed in several.
-    pub(crate) fn ask_which_card(&mut self, choices: Vec<CardChoice>) {
-        self.card_choice = Some(choices);
+    pub(crate) fn ask_which_card(
+        &mut self,
+        purpose: CardPurpose,
+        person: String,
+        choices: Vec<CardChoice>,
+    ) {
+        self.card_choice = Some(CardQuestion {
+            purpose,
+            person,
+            choices,
+        });
         self.choice_generation = self.choice_generation.wrapping_add(1);
+    }
+
+    /// The Delete button beside the open person: one editable card goes straight to the
+    /// confirmation, several ask which first. A delete is never one press.
+    pub(crate) fn begin_delete(&mut self) {
+        let Some((person, cards)) = self.open_person() else {
+            return;
+        };
+        let person = person.to_owned();
+        match cards {
+            [] => (),
+            [only] => {
+                let only = only.clone();
+                self.confirm_delete(person, &only);
+            }
+            several => {
+                let choices = several.to_vec();
+                self.ask_which_card(CardPurpose::Delete, person, choices);
+            }
+        }
+    }
+
+    /// Asks before deleting `person`'s `card`, naming its account.
+    pub(crate) fn confirm_delete(&mut self, person: String, card: &CardChoice) {
+        self.delete_question = Some(DeleteQuestion {
+            target: EditTarget {
+                person,
+                account: card.account.clone(),
+                card: card.card.clone(),
+            },
+            account: card.label.clone(),
+        });
+        self.card_choice = None;
+        self.delete_generation = self.delete_generation.wrapping_add(1);
+    }
+
+    /// The confirmation was answered, either way.
+    pub(crate) fn close_delete_question(&mut self) {
+        self.delete_question = None;
     }
 
     /// The person the detail is showing, and the cards it can be edited through.
@@ -343,98 +389,12 @@ fn discloses_accounts(count: u32) -> bool {
 /// A card may legitimately carry an address and no name, and the core emits an **empty** name for
 /// it rather than a placeholder of its own; one in the core could only ever be English, and a
 /// client cannot substitute for a string it has no way to detect. Empty is the signal.
-fn display_name(name: &str) -> String {
+pub(super) fn display_name(name: &str) -> String {
     if name.is_empty() {
         l10n::contacts_no_name().to_owned()
     } else {
         name.to_owned()
     }
-}
-
-fn build_detail(detail: &ContactDetail, accounts: &[AccountRow]) -> PersonDetail {
-    let spans = detail.accounts.len() > 1;
-    let mut groups = Vec::new();
-    for (heading, values) in [
-        (l10n::contacts_section_emails(), &detail.emails),
-        (l10n::contacts_section_phones(), &detail.phones),
-        (
-            l10n::contacts_section_organizations(),
-            &detail.organizations,
-        ),
-        (l10n::contacts_section_titles(), &detail.titles),
-    ] {
-        if let Some(group) = value_group(heading, values, accounts, spans) {
-            groups.push(group);
-        }
-    }
-    PersonDetail {
-        id: detail.id.clone(),
-        editable: detail
-            .editable_cards
-            .iter()
-            .map(|card| CardChoice {
-                account: card.account.clone(),
-                card: card.card.clone(),
-                label: account_label(&card.account, accounts),
-            })
-            .collect(),
-        name: display_name(&detail.display_name),
-        avatar: AvatarData::from(&detail.avatar),
-        groups,
-        // "Also in" is the *explanation* of the list row's "In N accounts", so it exists exactly
-        // where that disclosure does and nowhere else.
-        accounts: if spans {
-            detail
-                .accounts
-                .iter()
-                .map(|id| account_label(id, accounts))
-                .collect()
-        } else {
-            Vec::new()
-        },
-    }
-}
-
-fn value_group(
-    heading: &'static str,
-    values: &[ContactValue],
-    accounts: &[AccountRow],
-    spans: bool,
-) -> Option<ValueGroup> {
-    if values.is_empty() {
-        return None;
-    }
-    Some(ValueGroup {
-        heading,
-        values: values
-            .iter()
-            .map(|value| ValueRow {
-                value: value.value.clone(),
-                accounts: if spans {
-                    value
-                        .accounts
-                        .iter()
-                        .map(|id| account_label(id, accounts))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                } else {
-                    String::new()
-                },
-            })
-            .collect(),
-    })
-}
-
-/// The address the user knows an account by.
-///
-/// The core's ids are internal (`eva@example.test@jmap:127.0.0.1:12080`); showing one is both ugly
-/// and a leak of how ids are built. An id whose account has since been removed falls back to
-/// itself rather than vanishing; a value with no visible source is worse than an ugly one.
-fn account_label(id: &str, accounts: &[AccountRow]) -> String {
-    accounts
-        .iter()
-        .find(|account| account.id == id)
-        .map_or_else(|| id.to_owned(), |account| account.email.clone())
 }
 
 #[cfg(test)]
