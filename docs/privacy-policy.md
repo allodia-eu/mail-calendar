@@ -82,13 +82,16 @@ password is involved, Allodia receives nothing, and "Set up manually" skips the 
 **Contacts.** An account's address book is read from its provider and kept on your device; your
 phone's own contacts are never read. The app also remembers who you sent mail to, from your Sent
 folder. A contact you add or edit is written back to its address book only when you save, with
-nothing you did not type, and the app never deletes one. Where a provider asks on its sign-in
+nothing you did not type, and one is deleted only when you choose Delete and confirm it. Where a provider asks on its sign-in
 screen for your contacts or your organisation's directory, declining leaves the rest of the account
 working; sender pictures come from that provider.
 
-**Shared mailboxes and calendars** are opened with the sign-in of the account they were shared
-with and kept on your device like your own. With Microsoft, access is asked for only while that
-option is ticked, and an address you type goes to Microsoft alone, to check that you can open it.
+**Shared mailboxes, calendars and address books** are opened with the sign-in of the account they
+were shared with and kept on your device like your own. In a shared address book you can add, edit
+and delete contacts where its owner allows it; Microsoft does not say in advance, so a change the
+owner does not allow is refused when you save. With Microsoft, access is asked for only while that
+option is ticked (to contacts, only while the account is also used for contacts), and an address
+you type goes to Microsoft alone, to check that you can open it.
 Nothing about them reaches Allodia, even with an Allodia account, and switching one off removes it
 from your device.
 

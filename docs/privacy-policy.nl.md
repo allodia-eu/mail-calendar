@@ -88,14 +88,17 @@ pas, Allodia ontvangt niets, en met "Handmatig instellen" sla je de opzoeking ov
 **Contacten.** Het adresboek van een account wordt bij die provider gelezen en op je apparaat
 bewaard; de contacten van je telefoon zelf worden nooit gelezen. De app onthoudt ook aan wie je
 e-mail hebt verzonden, uit je map Verzonden. Een contact dat je toevoegt of bewerkt, wordt pas
-naar zijn adresboek teruggeschreven als je opslaat, met niets wat je niet zelf hebt getypt, en de
-app verwijdert er nooit een. Vraagt een provider op zijn inlogscherm om je contacten of de
+naar zijn adresboek teruggeschreven als je opslaat, met niets wat je niet zelf hebt getypt, en een
+contact wordt alleen verwijderd als je voor Verwijderen kiest en dat bevestigt. Vraagt een provider op zijn inlogscherm om je contacten of de
 adreslijst van je organisatie, dan blijft de rest van het account werken als je weigert; plaatjes
 bij afzenders komen van die provider.
 
-**Gedeelde mailboxen en agenda's** worden geopend met de aanmelding van het account waarmee ze zijn
-gedeeld, en op je apparaat bewaard zoals je eigen. Bij Microsoft wordt de toegang alleen gevraagd
-zolang die optie is aangevinkt, en een adres dat je typt gaat alleen naar Microsoft, om te
+**Gedeelde mailboxen, agenda's en adresboeken** worden geopend met de aanmelding van het account
+waarmee ze zijn gedeeld, en op je apparaat bewaard zoals je eigen. In een gedeeld adresboek kun je
+contacten toevoegen, bewerken en verwijderen waar de eigenaar dat toestaat; Microsoft zegt dat niet
+vooraf, dus een wijziging die de eigenaar niet toestaat wordt geweigerd als je opslaat. Bij
+Microsoft wordt de toegang alleen gevraagd zolang die optie is aangevinkt (tot contacten alleen als
+je het account ook voor contacten gebruikt), en een adres dat je typt gaat alleen naar Microsoft, om te
 controleren dat je het kunt openen. Er gaat niets over naar Allodia, ook niet met een
 Allodia-account, en zet je er een uit, dan verdwijnt hij van je apparaat.
 
