@@ -88,6 +88,18 @@ that same file.
   build worse than a broken one (the recorder caps at 60fps and perturbs the app). Measure the **gaps
   between frames during motion** from `dumpsys gfxinfo <pkg> framestats`, on a **release** build.
   Record video to see behaviour; measure timing with framestats.
+- **On some touchscreens a resting finger never goes quiet, and a Compose pointer timeout never
+  fires.** The panel reports the finger every frame with only its contact size changing, Android
+  delivers each report as a move at the same position, and `withTimeoutOrNull` in a pointer scope
+  fires only after 8ms without an event. A long press that waits on the timeout alone works on one
+  phone and never happens on the next (the Galaxy S24 Ultra reports 121 times a second; the
+  Note 20 Ultra goes quiet). Close the window on the pointer clock as well, as the calendar's
+  `HoldWindow` does
+  ([`CalendarSurfaceGesture.kt`](../clients/android/app/src/main/java/eu/allodia/mailcal/CalendarSurfaceGesture.kt)).
+  Robolectric hands the timeout its silence whatever the event spacing, so a JVM gesture test passes
+  either way. Prove it on the device: `adb shell getevent -lt /dev/input/eventN` (the touchscreen)
+  during a hold shows the stream, and the `MailcalCal` trace shows what the grid decided the finger
+  was.
 - **The developer's phone holds their real mail and diary.** A horizontal `input swipe` on the mail
   list is a swipe *action* and archives real messages: assert the right screen is showing before
   every injection, and `svc power stayon usb`. A signature mismatch on install is a *safe* failure;
