@@ -32,12 +32,12 @@ import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingInvitee
 import uniffi.mailcal_bindings.MeetingInviteeRole
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 @Composable
 internal fun InviteeSection(
     editor: EventEditorState,
-    suggestionsFor: ((String) -> List<RecipientMatch>)?,
+    suggestionsFor: ((String) -> RecipientSuggestions)?,
 ) {
     val ctx = LocalContext.current
     val editing = editor.editing

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 /** The narrowest the input in a header row gets before it moves under the pills. */
 private val RECIPIENT_INPUT_MIN_WIDTH = 96.dp
@@ -94,7 +96,7 @@ internal fun RecipientField(
     label: String,
     value: String,
     onValue: (String) -> Unit,
-    suggestionsFor: ((String) -> List<RecipientMatch>)?,
+    suggestionsFor: ((String) -> RecipientSuggestions)?,
     modifier: Modifier = Modifier,
     focusesOnAppear: Boolean = false,
     onSubmit: (() -> Unit)? = null,
@@ -121,9 +123,23 @@ internal fun RecipientField(
         history.record(next, typed)
         onValue(next)
     }
+    // The list's highlighted row; Return adds it exactly as a tap on it does.
+    val highlight = remember { RecipientHighlight() }
+    val acceptSuggestion: (RecipientMatch) -> Unit = { match ->
+        change(acceptRecipientSuggestion(value, match.email), false)
+    }
     // Turns the address being typed into a pill; `false` when there is none.
     val finishTyped: () -> Boolean = {
         token.isNotEmpty().also { if (it) change(seededRecipientField(value), false) }
+    }
+
+    // What Return does with the typed text: finished here, or by the host (the invitee field).
+    val finishOnReturn: () -> Boolean = {
+        when {
+            onSubmit == null -> finishTyped()
+            token.isEmpty() -> false
+            else -> { onSubmit(); true }
+        }
     }
 
     // The address being typed. Re-seeded whenever the token changes underneath us (a suggestion was
@@ -178,6 +194,19 @@ internal fun RecipientField(
         // being typed, and nothing once it is a pill.
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val open = highlight.isOpen(value, focused)
+            when (event.key) {
+                Key.DirectionDown -> return@onPreviewKeyEvent highlight.down(open)
+                Key.DirectionUp -> return@onPreviewKeyEvent highlight.up(open)
+                Key.Escape -> return@onPreviewKeyEvent highlight.escape(open)
+                Key.Enter, Key.NumPadEnter -> {
+                    return@onPreviewKeyEvent when (val outcome = highlight.enter(value, suggestionsFor != null)) {
+                        is EnterOutcome.Accept -> { acceptSuggestion(outcome.match); true }
+                        EnterOutcome.Wait -> true
+                        EnterOutcome.FinishTyped -> false
+                    }
+                }
+            }
             val step = historyStep(
                 event.key.nativeKeyCode,
                 ctrl = event.isCtrlPressed,
@@ -199,10 +228,10 @@ internal fun RecipientField(
     // Taken, the keyboard stays up for the next address; left, Done puts it away. In an empty
     // field Done is the platform's, whoever finishes the address.
     val onKeyboardAction = KeyboardActionHandler { performDefaultAction ->
-        val taken = when {
-            onSubmit == null -> finishTyped()
-            token.isEmpty() -> false
-            else -> { onSubmit(); true }
+        val taken = when (val outcome = highlight.enter(value, suggestionsFor != null)) {
+            is EnterOutcome.Accept -> { acceptSuggestion(outcome.match); true }
+            EnterOutcome.Wait -> true
+            EnterOutcome.FinishTyped -> finishOnReturn()
         }
         if (!taken) performDefaultAction()
     }
@@ -254,7 +283,15 @@ internal fun RecipientField(
         RecipientSuggestionList(
             field = value,
             suggestionsFor = suggestionsFor,
-            onAccept = { change(it, false) },
+            highlight = highlight,
+            onAccept = acceptSuggestion,
+            onEnter = { outcome ->
+                when (outcome) {
+                    is EnterOutcome.Accept -> acceptSuggestion(outcome.match)
+                    EnterOutcome.FinishTyped -> finishOnReturn()
+                    EnterOutcome.Wait -> Unit
+                }
+            },
             fieldBounds = fieldBounds,
             window = windowBounds,
             focused = focused,

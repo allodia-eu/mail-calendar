@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -28,6 +29,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,8 +53,14 @@ internal fun AgendaList(
     onDeleteEvent: (account: String, key: String) -> Unit,
     onOpenEvent: (EventOpen) -> Unit,
     modifier: Modifier = Modifier,
+    toTodayRequest: Int = 0,
 ) {
     val ctx = LocalContext.current
+    val listState = rememberLazyListState()
+    // The list starts at today; a press of "Today" brings it back there.
+    LaunchedEffect(toTodayRequest) {
+        if (toTodayRequest > 0) listState.animateScrollToItem(0)
+    }
     Column(modifier = modifier.fillMaxSize()) {
         if (events.isEmpty()) {
             Box(
@@ -68,7 +76,7 @@ internal fun AgendaList(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 // The provider key is stable per event, tying each LazyColumn slot (and its
                 // remembered swipe state) to a specific event, cf. the mailbox list.
                 items(events, key = { "${it.account}:${it.key}" }) { event ->

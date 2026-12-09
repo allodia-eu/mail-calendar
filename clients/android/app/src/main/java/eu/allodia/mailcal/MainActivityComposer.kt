@@ -22,7 +22,7 @@ import uniffi.mailcal_bindings.ComposePrefill
 import uniffi.mailcal_bindings.ComposerFileAttachment
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 private const val TAG = "Mailcal"
 
@@ -219,11 +219,11 @@ private fun MainActivity.ComposerFor(
  * user has written to. A local in-memory read, safe per keystroke. The composer's recipient fields
  * and the event editor's invitee field ask the same question.
  */
-internal fun recipientSuggestionsFor(instance: MailcalApp): (String) -> List<RecipientMatch> = { prefix ->
+internal fun recipientSuggestionsFor(instance: MailcalApp): (String) -> RecipientSuggestions = { prefix ->
     try {
         instance.recipientSuggestions(prefix)
     } catch (e: Exception) {
         Log.w(TAG, "recipient suggestions failed: ${e.javaClass.simpleName}")
-        emptyList()
+        RecipientSuggestions(matches = emptyList(), highlighted = null)
     }
 }

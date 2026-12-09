@@ -310,9 +310,9 @@ disabled**:
 View → Back to Today (⌘T on a Mac) follows the button: always enabled, the same action.
 
 Why: every calendar people already know puts Today in one fixed place and never hides it (Google
-Calendar, Outlook and Thunderbird at the top left, Apple Calendar beside its arrows). A small
-glyph at the far end that came and went with the period did not read as a button, and because it
-moved, nobody learned where it was. GNOME Calendar disabled its Today while today's week was shown
+Calendar, Outlook and Thunderbird at the top left, Apple Calendar beside its arrows). A small glyph
+that comes and goes with the period does not read as a button, and nobody learns where it is.
+GNOME Calendar disabled its Today while today's week was shown
 and had to undo it: after picking another day in that week there was no way back. **A navigation
 control that moves while you navigate is worse than one that is briefly redundant**, and with a
 press that always moves something it is never redundant.
@@ -1810,7 +1810,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | A wheel notch asks for **travel**, not a jump (eased, any cadence) | — | ✅ ⁴ | — | ✅ ⁴ | — | ⬜ |
 | Free vertical scroll: hours, by wheel, trackpad or finger ⁷ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Horizontal **touch** pan across weeks, landing on a day | — | — | ✅ ⁴ | ✅ | ✅ ⁴ | ⬜ |
-| **Today**: a labelled button at the leading end, before the title, always shown; a press in view brings today and the current time into view (§3) | — | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| **Today**: a labelled button at the leading end, before the title, always shown; a press in view brings today and the current time into view (§3) | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `< Today >` header navigation (steps by the visible span ⁵) | — | ⬜ | ⬜ | ✅ | ⬜ | ✅ |
 | Drawn (canvas) grid, not composed | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Events in the tinted style: a tint, the calendar's colour down the leading edge, a deep-shade title (§1) ¹⁸ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

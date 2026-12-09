@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 private val ALICE = AccountRow("acct-1", "alice@test.local", name = "", expanded = true)
 
@@ -68,7 +69,9 @@ class ComposerRecipientFocusTest {
                     onToggleCcBcc = {},
                     style = null,
                     onStyle = {},
-                    suggestionsFor = { query -> MATCHES.filter { it.email.startsWith(query) } },
+                    suggestionsFor = { query ->
+                        RecipientSuggestions(MATCHES.filter { it.email.startsWith(query) }, highlighted = 0u)
+                    },
                     focusesTo = focusesTo,
                 )
             }

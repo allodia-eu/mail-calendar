@@ -422,7 +422,7 @@ change updates in every catalog locale.
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipients as **pills**, with per-recipient removal | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A comma, **Return** or **leaving the field** finishes an address | — | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Suggestions answer the **keyboard**: the top one starts highlighted, Up and Down move it, Return adds it, Escape closes the list | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Suggestions answer the **keyboard**: the top one starts highlighted, Up and Down move it, Return adds it, Escape closes the list | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Suggestions **float**: the form below them does not move | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Suggestions stay **clear of the on-screen keyboard**, full width | — | — | ✅ | — | ✅ | — |
 | On a desktop, suggestions stay **on screen**, never under the window's own bars | — | ✅ | — | ✅ | — | ✅ |

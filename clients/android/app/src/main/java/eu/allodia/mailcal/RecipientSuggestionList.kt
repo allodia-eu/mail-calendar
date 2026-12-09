@@ -2,7 +2,14 @@
 // Split out of RecipientField.kt, which draws the field it serves.
 package eu.allodia.mailcal
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,13 +27,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -40,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 /**
  * How long the field waits after the last keystroke before asking the core.
@@ -149,8 +158,10 @@ internal class BesideTheInput(private val gapPx: Int, private val above: Boolean
 @Composable
 internal fun RecipientSuggestionList(
     field: String,
-    suggestionsFor: ((String) -> List<RecipientMatch>)?,
-    onAccept: (String) -> Unit,
+    suggestionsFor: ((String) -> RecipientSuggestions)?,
+    highlight: RecipientHighlight,
+    onAccept: (RecipientMatch) -> Unit,
+    onEnter: (EnterOutcome) -> Unit,
     fieldBounds: IntRect,
     window: IntRect,
     focused: Boolean,
@@ -164,16 +175,16 @@ internal fun RecipientSuggestionList(
     // composer builds it inline over the core handle, which Compose cannot prove stable, so it
     // gets a fresh identity each pass, and an effect that keeps restarting never finishes one.
     val lookup by rememberUpdatedState(suggestionsFor)
-    var matches by remember { mutableStateOf(emptyList<RecipientMatch>()) }
     LaunchedEffect(token) {
+        highlight.tokenChanged(token)
         if (token.isEmpty()) {
-            matches = emptyList()
+            highlight.clear()
             return@LaunchedEffect
         }
         delay(SUGGESTION_DEBOUNCE_MS)
-        matches = withContext(Dispatchers.IO) { lookup(token) }
+        highlight.load(token, withContext(Dispatchers.IO) { lookup(token) })?.let(onEnter)
     }
-    if (!focused || !shouldShowSuggestions(field, matches.map { it.email })) {
+    if (!highlight.isOpen(field, focused)) {
         return
     }
     val density = LocalDensity.current
@@ -205,31 +216,57 @@ internal fun RecipientSuggestionList(
             tonalElevation = 3.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                matches.forEach { match ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onAccept(acceptRecipientSuggestion(field, match.email)) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        if (match.displayName.isNotEmpty()) {
-                            Text(
-                                text = match.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = match.email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                highlight.matches.forEachIndexed { row, match ->
+                    SuggestionRow(
+                        match = match,
+                        highlighted = highlight.index == row,
+                        onHover = { highlight.hover(row) },
+                        onAccept = { onAccept(match) },
+                    )
                 }
             }
         }
+    }
+}
+
+/** One suggestion. The highlighted row is drawn and spoken as selected, and kept in view. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SuggestionRow(
+    match: RecipientMatch,
+    highlighted: Boolean,
+    onHover: () -> Unit,
+    onAccept: () -> Unit,
+) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    LaunchedEffect(hovered) { if (hovered) onHover() }
+    val inView = remember { BringIntoViewRequester() }
+    LaunchedEffect(highlighted) { if (highlighted) inView.bringIntoView() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .bringIntoViewRequester(inView)
+            .hoverable(hover)
+            .clickable { onAccept() }
+            .semantics { selected = highlighted }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        if (match.displayName.isNotEmpty()) {
+            Text(
+                text = match.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = match.email,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
