@@ -1,15 +1,14 @@
-// The calendar's header: the period title, the shape picker, "back to today", and the week arrows.
+// The calendar's header: the period title, the shape picker, Today, and the week arrows.
 //
-// Laid out the way Apple's own Calendar is on each platform (Apple's Human Interface Guidelines,
-// "Toolbars"). On iPhone and iPad all of it is in the navigation bar, as system toolbar items, with
-// the period as the bar's title (CalendarToolbar.swift). On the Mac the window toolbar carries New
-// event, the shape picker and the More menu, and the content keeps a row of its own for the period
-// and for moving through it, the title and `‹ ›` that Calendar on the Mac keeps in its content.
+// On iPhone and iPad all of it is in the navigation bar, as system toolbar items, with the period
+// as the bar's title (CalendarToolbar.swift). On the Mac the window toolbar carries New event, the
+// shape picker and the More menu, and the content keeps a row of its own for the period and for
+// moving through it.
 //
-// The "back to today" affordance is the one Samsung gets right and most calendars get wrong: a
-// calendar glyph with *today's date number inside it*, shown only when today is not on screen. It
-// tells you where you'd land, and disappears once you're there, so it never sits in the bar as dead
-// chrome.
+// Today is a labelled button at the leading end, before the title, always shown and never disabled
+// (docs/calendar.md §3): `[‹] [Today] [›] December 2026` where there are arrows, `[Today]` before
+// the title on a phone. Pressed with today already in view it still moves: the focus goes back to
+// today, a time grid brings the current time into view, and the agenda scrolls back to today.
 
 import MailcalBindings
 import SwiftUI
@@ -20,7 +19,6 @@ struct CalendarHeaderState {
     let title: String
     let mode: CalendarMode
     let today: Date
-    let todayVisible: Bool
     let calendar: Calendar
     let writeStatus: CalendarWriteStatus
     let canCreateEvent: Bool
@@ -48,57 +46,41 @@ struct CalendarHeaderBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(state.title).font(.headline)
+            if state.hasArrows {
+                Button(action: state.onPrevious) { Image(systemName: "chevron.left") }
+                    .buttonStyle(.borderless)
+                    .help(state.previousLabel)
+                    .accessibilityLabel(state.previousLabel)
+            }
+            CalendarTodayButton(state: state).fixedSize()
+            if state.hasArrows {
+                Button(action: state.onNext) { Image(systemName: "chevron.right") }
+                    .buttonStyle(.borderless)
+                    .help(state.nextLabel)
+                    .accessibilityLabel(state.nextLabel)
+            }
+            // The title gives way before the button does.
+            Text(state.title).font(.headline).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
 
             // The result of the user's last create/edit/delete: a spinner while it settles, a
             // check when saved, a tap-to-retry warning when it could not be confirmed. The retry
             // is a refresh, a full sync reconciles the local view (see CalendarWriteStatus).
             CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
-
-            if !state.todayVisible {
-                CalendarBackToTodayButton(state: state).buttonStyle(.plain)
-            }
-
-            if state.hasArrows {
-                Button(action: state.onPrevious) { Image(systemName: "chevron.left") }
-                    .buttonStyle(.borderless)
-                    .help(state.previousLabel)
-                    .accessibilityLabel(state.previousLabel)
-                Button(action: state.onNext) { Image(systemName: "chevron.right") }
-                    .buttonStyle(.borderless)
-                    .help(state.nextLabel)
-                    .accessibilityLabel(state.nextLabel)
-            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 }
 
-/// Today's date in a calendar glyph, which takes the calendar back to today.
-///
-/// The system's own numbered symbol (`15.calendar`) where the OS has it: borderless, so it sits in a
-/// toolbar's container as the guidelines ask. Before iOS and macOS 26 there is no such symbol, and
-/// the date is drawn in a box instead.
-struct CalendarBackToTodayButton: View {
+/// "Today", which takes the calendar back to today.
+struct CalendarTodayButton: View {
     let state: CalendarHeaderState
 
     var body: some View {
-        let day = state.calendar.component(.day, from: state.today)
-        Button(action: state.onBackToToday) {
-            if #available(iOS 26, macOS 26, *) {
-                Label(L10n.calendar_back_to_today(), systemImage: "\(day).calendar")
-                    .labelStyle(.iconOnly)
-            } else {
-                Text("\(day)")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 22, height: 22)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(lineWidth: 1.5))
-            }
-        }
-        .help(L10n.calendar_back_to_today())
-        .accessibilityLabel(L10n.calendar_back_to_today())
+        Button(L10n.calendar_today(), action: state.onBackToToday)
+            .help(L10n.calendar_back_to_today())
+            .accessibilityLabel(L10n.calendar_back_to_today())
     }
 }
 

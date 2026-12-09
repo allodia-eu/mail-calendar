@@ -19,11 +19,13 @@ import Combine
 import MailcalBindings
 import SwiftUI
 
-/// One field's floating list: the input's frame to hang it under, the addresses to offer, and how
-/// to apply the one that is picked.
+/// One field's floating list: the input's frame to hang it under, the addresses to offer, the one
+/// highlighted, and how to move the highlight and apply the one that is picked.
 struct RecipientSuggestionOverlay {
     let anchor: Anchor<CGRect>
     let matches: [RecipientMatch]
+    let highlighted: Int?
+    let highlight: (Int?) -> Void
     let accept: (String) -> Void
 }
 
@@ -103,7 +105,12 @@ private struct RecipientSuggestionLayer: ViewModifier {
             // belongs to.
             let box = placement.box(field: input, minX: input.minX, width: input.width)
         #endif
-        RecipientSuggestionList(matches: open.matches, accept: open.accept)
+        RecipientSuggestionList(
+            matches: open.matches,
+            highlighted: open.highlighted,
+            highlight: open.highlight,
+            accept: open.accept
+        )
             // A box as tall as the room, with the list at the edge nearest the field: above, it
             // then ends just over the input whatever its own height. The box's height is also what
             // the list measures itself against, and scrolls past.
@@ -184,6 +191,8 @@ func recipientSuggestionPlacement(
 /// two texts on top of each other once the list floats.
 private struct RecipientSuggestionList: View {
     let matches: [RecipientMatch]
+    let highlighted: Int?
+    let highlight: (Int?) -> Void
     let accept: (String) -> Void
 
     var body: some View {
@@ -191,7 +200,15 @@ private struct RecipientSuggestionList: View {
         // that height when they do not, so a short list is not padded out to the full room.
         ViewThatFits(in: .vertical) {
             surface(rows)
-            surface(ScrollView { rows })
+            surface(
+                ScrollViewReader { proxy in
+                    ScrollView { rows }
+                        // The row Up and Down move to stays in view.
+                        .onChange(of: highlighted) { _, row in
+                            if let row, matches.indices.contains(row) { proxy.scrollTo(matches[row].email) }
+                        }
+                }
+            )
         }
     }
 
@@ -210,7 +227,7 @@ private struct RecipientSuggestionList: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(matches, id: \.email) { match in
+            ForEach(Array(matches.enumerated()), id: \.element.email) { index, match in
                 VStack(alignment: .leading, spacing: 1) {
                     // A suggestion that came only from sent mail carries no name. It is as valid as
                     // one from a saved card, and usually the more useful, so it shows its address
@@ -227,14 +244,19 @@ private struct RecipientSuggestionList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
+                // The row Return adds; the pointer moves the same highlight as Up and Down.
+                .background(index == highlighted ? Color.accentColor.opacity(0.2) : .clear)
                 .contentShape(Rectangle())
+                .onHover { inside in
+                    if inside { highlight(index) }
+                }
                 // A tap, not a `Button`: a button fires when the finger lifts anywhere inside it,
                 // and a slow drag through the list is not always taken by the scroll view first,
                 // so scrolling picked whichever address the finger came to rest on. A tap fails
                 // the moment the finger moves. Still a button to assistive technology.
                 .onTapGesture { accept(match.email) }
                 .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(index == highlighted ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { accept(match.email) }
             }
         }

@@ -60,7 +60,7 @@ struct RichComposeView: View {
     /// Ranked address suggestions for a partially-typed recipient, answered by the core from synced
     /// contacts **and** from people the user has written to before, so it works on an account with
     /// no address book at all. `nil` disables autosuggest (a preview or a screenshot run).
-    var suggestionsFor: ((String) async -> [RecipientMatch])?
+    var suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// The signature library + lookups, or `nil` to disable signatures for this composer.
     var signatures: ComposerSignatures?
     /// The core verbs this composer keeps its draft on the server with, or `nil` to turn draft
@@ -163,7 +163,7 @@ struct RichComposeView: View {
         quoteAttribution: String? = nil,
         quoteStyle: QuoteStyleKind = .indented,
         quoteStylePerMessage: Bool = false,
-        suggestionsFor: ((String) async -> [RecipientMatch])? = nil,
+        suggestionsFor: ((String) async -> RecipientSuggestions)? = nil,
         signatures: ComposerSignatures? = nil,
         drafts: ComposerDrafts? = nil,
         /// The core verbs this composer's files go through (`docs/composer-layout.md`, rule 3).
