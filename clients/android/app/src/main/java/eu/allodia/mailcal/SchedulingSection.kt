@@ -107,8 +107,7 @@ private fun SchedulingSuggestions(snapshot: SchedulingSnapshot, editor: EventEdi
     val ctx = LocalContext.current
     val locale = formattingLocale(LocalConfiguration.current)
     if (snapshot.suggestions.isEmpty()) {
-        // Said only once everyone has been asked, and never for an all-day event, which has none.
-        if (!editor.allDay && !snapshot.isLoading()) {
+        if (snapshot.noTimeFound) {
             Text(
                 text = L10n.scheduling_suggestions_none(ctx),
                 style = MaterialTheme.typography.bodySmall,

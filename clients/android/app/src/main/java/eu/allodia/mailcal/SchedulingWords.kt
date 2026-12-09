@@ -57,9 +57,6 @@ internal fun schedulingSummary(ctx: Context, everyoneFree: Boolean?): String = w
 /** The name a row shows: the name the server or contacts give, else the address. */
 internal fun SchedulingRow.shownName(): String = name?.ifEmpty { null } ?: address
 
-/** Whether any row is still being asked for. */
-internal fun SchedulingSnapshot.isLoading(): Boolean = rows.any { it.state is SchedulingRowState.Loading }
-
 /** The kinds the shown rows draw, in the legend's order, so the legend names only what is there. */
 internal fun SchedulingSnapshot.legendKinds(): List<SchedulingBlockKind> {
     val present = rows.flatMap { (it.state as? SchedulingRowState.Answered)?.blocks.orEmpty() }

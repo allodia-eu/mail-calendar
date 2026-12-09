@@ -70,6 +70,7 @@ internal fun snapshotOf(
     rows: List<SchedulingRow>,
     everyoneFree: Boolean? = true,
     suggestions: List<SchedulingSuggestion> = emptyList(),
+    noTimeFound: Boolean = false,
 ) = SchedulingSnapshot(
     notOffered = null,
     days = listOf(GridDay("2026-08-03"), GridDay("2026-08-04")),
@@ -77,6 +78,7 @@ internal fun snapshotOf(
     chosen = SchedulingChosen(0, 600u, 0, 660u),
     everyoneFree = everyoneFree,
     suggestions = suggestions,
+    noTimeFound = noTimeFound,
     timezone = "Europe/Amsterdam",
 )
 

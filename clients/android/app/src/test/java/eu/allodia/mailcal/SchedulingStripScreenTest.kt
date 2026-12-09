@@ -160,6 +160,19 @@ class SchedulingStripScreenTest {
     }
 
     @Test
+    fun no_time_found_is_said_only_where_the_core_says_so() {
+        val host = FakeSchedulingHost()
+        screen(schedulingEditor(), host)
+        host.snapshot = snapshotOf(rows, everyoneFree = false)
+        compose.waitForIdle()
+        compose.onNodeWithTag("scheduling-suggestions-none").assertDoesNotExist()
+
+        host.snapshot = snapshotOf(rows, everyoneFree = false, noTimeFound = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("scheduling-suggestions-none").assertExists()
+    }
+
+    @Test
     fun choosing_a_suggestion_sets_start_and_end() {
         val host = FakeSchedulingHost()
         val editor = schedulingEditor()
