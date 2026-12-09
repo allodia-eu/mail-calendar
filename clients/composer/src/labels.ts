@@ -9,58 +9,7 @@
 // never touched: it is the size, family or heading the document is keyed on; only its visible text
 // changes, through the label its `data-label` names.
 
-export interface Labels {
-  placeholder: string;
-  bold: string;
-  italic: string;
-  underline: string;
-  fontSize: string;
-  sizeNormal: string;
-  sizeSmall: string;
-  sizeLarge: string;
-  sizeHuge: string;
-  fontFamily: string;
-  fontDefault: string;
-  blockStyle: string;
-  blockNormal: string;
-  heading1: string;
-  heading2: string;
-  heading3: string;
-  heading4: string;
-  heading5: string;
-  heading6: string;
-  bulletedList: string;
-  numberedList: string;
-  indent: string;
-  outdent: string;
-  align: string;
-  alignLeft: string;
-  alignCentre: string;
-  alignRight: string;
-  alignJustify: string;
-  horizontalRule: string;
-  textColour: string;
-  colourAutomatic: string;
-  highlight: string;
-  highlightNone: string;
-  table: string;
-  insertTable: string;
-  insertRowAbove: string;
-  insertRowBelow: string;
-  insertColumnLeft: string;
-  insertColumnRight: string;
-  deleteRow: string;
-  deleteColumn: string;
-  deleteTable: string;
-  link: string;
-  linkText: string;
-  linkAddress: string;
-  linkApply: string;
-  linkRemove: string;
-  moreFormatting: string;
-  lightBackground: string;
-  darkBackground: string;
-}
+import type { Labels } from "./wire";
 
 export const DEFAULT_LABELS: Labels = {
   placeholder: "Write your message",

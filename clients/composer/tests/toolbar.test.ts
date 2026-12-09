@@ -13,7 +13,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
-import { DEFAULT_LABELS, type Labels } from "../src/labels";
+import { DEFAULT_LABELS } from "../src/labels";
+import type { Labels } from "../src/wire";
 import { installToolbar, type Toolbar } from "../src/toolbar";
 
 const SHELL = await Bun.file(new URL("../src/index.html", import.meta.url)).text();

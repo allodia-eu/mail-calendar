@@ -4,7 +4,7 @@ import { documentOf, windowOf } from "./dom";
 import { applyColor, applyFontFamily, applyFontSize, applyMark, type ColorKind } from "./format";
 import { buildLinkMenu } from "./link_menu";
 import { indentSelection } from "./lists";
-import { type Labels } from "./labels";
+import type { Labels } from "./wire";
 import { installOverflow } from "./toolbar_overflow";
 import { asWritten } from "./page";
 import { indentLines, insertRule, setAlign, setHeading } from "./paragraphs";

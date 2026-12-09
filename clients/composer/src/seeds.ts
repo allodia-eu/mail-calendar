@@ -5,6 +5,7 @@ import { setBlocks } from "./blocks_dom";
 import { caretInto, documentOf, focusEditor, rangeWithin } from "./dom";
 import { blocksFromHtml } from "./read_html";
 import type { ComposerDocument } from "./types";
+import type { BodySeed } from "./wire";
 
 /// Focuses the message area so the composer opens ready to type; a host calls this when it opens a
 /// reply or forward, where the addresses and subject are already filled in and writing is the only
@@ -41,13 +42,6 @@ export function setPlainText(editor: HTMLElement, text: unknown): void {
     else div.appendChild(doc.createElement("br"));
     editor.appendChild(div);
   }
-}
-
-/// A stored message's body, as the core hands it over to reopen in the composer: its HTML,
-/// sanitised and with its pictures inline, or its text when it has no HTML.
-export interface BodySeed {
-  html?: string;
-  text?: string;
 }
 
 /// Seeds the body with a message that already exists: a draft reopened from Drafts, or a message

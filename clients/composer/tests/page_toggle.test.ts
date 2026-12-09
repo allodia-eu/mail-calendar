@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 import { DEFAULT_LABELS } from "../src/labels";
-import type { PageScheme } from "../src/page";
+import type { PageScheme } from "../src/wire";
 import { installPageToggle } from "../src/page_toggle";
 import { harness } from "./support";
 

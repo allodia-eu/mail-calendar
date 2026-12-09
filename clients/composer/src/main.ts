@@ -1,21 +1,24 @@
-// The editor's entry point: resolves the singletons, wires the events, and installs the `window.*`
-// seams the four native hosts drive the composer through.
+// The editor's entry point: resolves the singletons, wires the events, and installs its commands
+// (`wire.ts`) on both transports: the `window.*` seams the four native hosts drive the composer
+// through (`bindings.ts`), and the port a web page that frames it connects (`embedding.ts`).
 //
 // This is the only module that touches the `document`/`window` globals. Everything else takes the
 // editor element and derives what it needs from it, which is what lets the commands be tested
 // against an isolated DOM.
 
-import { Attachments, type AttachmentMeta, type InlineImageMeta, insertAtCaret, safePreviewUrl } from "./attachments";
+import { Attachments, insertAtCaret, safePreviewUrl } from "./attachments";
 import { autoformatBulletList } from "./autoformat";
+import { installWindowSeams, nativeChannel } from "./bindings";
 import { documentBlocks, referencedAttachmentIds } from "./document";
 import { ancestorOf, focusEditor, rangeWithin, saveSelection } from "./dom";
+import { type Embedding, installEmbedding } from "./embedding";
 import { applyMark } from "./format";
 import { installFramed } from "./framed";
 import { installNativeChrome } from "./host";
 import { HostRequests } from "./host_requests";
 import { historyChord, installHistory } from "./history";
-import { type CapturedImage, insertCapturedImage, insertImageFiles } from "./images";
-import { DEFAULT_LABELS, type Labels, mergeLabels } from "./labels";
+import { insertCapturedImage, insertImageFiles } from "./images";
+import { DEFAULT_LABELS, mergeLabels } from "./labels";
 import { editLinkThroughHost } from "./link_menu";
 import { autolinkBeforeCaret } from "./links";
 import { indentSelection } from "./lists";
@@ -25,7 +28,6 @@ import {
   completeComposerQuoteAttribution,
   setComposerQuote,
   setComposerQuoteStyle,
-  type QuoteSeed,
 } from "./quote";
 import { asWritten, installPage } from "./page";
 import { installPageToggle } from "./page_toggle";
@@ -33,7 +35,7 @@ import { installImageResize } from "./resize";
 import { splitRegionLine } from "./region_lines";
 import { installRevisionCounter } from "./revision";
 import { setScheme } from "./scheme";
-import { type BodySeed, focusComposerBody, setComposerBody, setComposerDocument, setPlainText } from "./seeds";
+import { focusComposerBody, setComposerBody, setComposerDocument, setPlainText } from "./seeds";
 import {
   openLineAboveSignature,
   routeClickBelowSignature,
@@ -44,13 +46,24 @@ import {
 import { moveToAdjacentCell } from "./tables";
 import { installToolbar } from "./toolbar";
 import type { ComposerDocument, QuoteAttribution, SignatureValue } from "./types";
+import type {
+  BodySeed,
+  CapturedImage,
+  EditorCommands,
+  Labels,
+  QuoteSeed,
+  SignatureImage,
+} from "./wire";
 
 const doc = document;
 const editor = doc.getElementById("editor") as HTMLElement;
 const toolbarRoot = doc.querySelector(".toolbar") as HTMLElement;
 const attachments = new Attachments();
 
-const hostRequests = new HostRequests(window);
+// A native host's channel when its WebView offers one; else the port of a page that frames the
+// editor, once it has connected.
+let embedding: Embedding | null = null;
+const hostRequests = new HostRequests(() => nativeChannel(window) ?? embedding?.channel() ?? null);
 const history = installHistory(editor);
 /// Whether this is an Apple host, whose chords are ⌘ rather than Ctrl. iPadOS reports a Mac.
 const apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -209,189 +222,159 @@ editor.addEventListener("mousedown", (event) => {
   if (routeClickBelowSignature(editor, event.target)) event.preventDefault();
 });
 
-declare global {
-  interface Window {
-    addComposerAttachment: (meta: AttachmentMeta) => void;
-    addComposerInlineImage: (meta: InlineImageMeta) => void;
-    insertComposerImage: (image: string | CapturedImage) => void;
-    pasteComposerHtml: (html: unknown) => boolean;
-    setComposerQuote: (quote: string | QuoteSeed) => void;
-    setComposerQuoteStyle: (style: string) => void;
-    completeComposerQuoteAttribution: (attribution: string | Partial<QuoteAttribution>) => void;
-    setComposerSignature: (signature: string | SignatureValue | null) => void;
-    setSignatureBody: (html: unknown, placeholder?: unknown) => void;
-    signatureBody: () => string;
-    insertSignatureImage: (image: string | Record<string, unknown>) => void;
-    focusComposerBody: () => void;
-    setPlainText: (text: unknown) => void;
-    setComposerBody: (seed: string | BodySeed) => void;
-    setComposerDocument: (document: string | ComposerDocument) => void;
-    setComposerDraftText: (seed: unknown) => boolean;
-    useNativeComposerChrome: () => void;
-    useFramedComposer: () => void;
-    holdComposerWheelDown: (hold: unknown) => void;
-    setComposerTopInset: (cssPx: unknown) => void;
-    setComposerLabels: (labels: unknown) => void;
-    setComposerScheme: (scheme: unknown) => void;
-    setComposerPage: (page: unknown) => void;
-    setComposerPicturesAllowed: (allowed: unknown) => void;
-    setComposerHostRequests: (kinds: unknown) => void;
-    answerComposerRequest: (id: unknown, answer: unknown) => void;
-    composerDocument: () => string;
-    composerRevision: () => number;
-    composerHistorySteps: () => string;
-    stepComposerHistory: (step: unknown) => boolean;
-  }
-}
-
 function parsed<T>(value: string | T): T {
   return typeof value === "string" ? (JSON.parse(value) as T) : value;
 }
 
-window.addComposerAttachment = (meta) => attachments.add(meta);
-window.addComposerInlineImage = (meta) => {
-  if (picturesAllowed) attachments.addInlineImage(editor, meta);
-};
-/// Shows a picture the HOST read in the message body: the "show it in the message" answer to a
-/// dropped image. The same path a paste takes, so the two cannot behave differently; the host
-/// supplies the bytes because only it can resolve a dropped file to something readable.
-window.insertComposerImage = (image) => {
-  if (picturesAllowed) insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
-};
-/// Pastes formatted text the HOST read off the clipboard, answering whether any went in. A host calls
-/// it where its WebView will not hand the page the clipboard as it is: Linux, whose WebView hides the
-/// pictures and holds one back until this says the HTML beside it carried nothing (`pasteContent`),
-/// and iPhone and iPad, whose WebView rewrites another app's HTML and loses Word's lists.
-window.pasteComposerHtml = (html) => {
-  // A paste into the link panel's fields is the field's own: answering false hands it back to the
-  // host, which runs WebKit's paste there.
-  if (!rangeWithin(editor)) return false;
-  const kept = picturesAllowed ? attachments : null;
-  const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
-  return markup !== null && insertHtml(markup);
-};
-// Each seed that loads the body (the quote, the signature, a body or a document, plain text) tells
-// the host where the reply stands once it has run (`docs/ai.md` rule 22).
-window.setComposerQuote = (quote) =>
-  replyDraft.loaded(() => history.restart(() => setComposerQuote(editor, parsed<QuoteSeed>(quote))));
-window.setComposerQuoteStyle = (style) => history.outside(() => setComposerQuoteStyle(editor, style));
-window.completeComposerQuoteAttribution = (attribution) =>
-  history.outside(() =>
-    completeComposerQuoteAttribution(editor, parsed<Partial<QuoteAttribution>>(attribution) ?? {}),
-  );
-window.setComposerSignature = (signature) =>
-  replyDraft.loaded(() =>
+const commands: EditorCommands = {
+  addComposerAttachment: (meta) => attachments.add(meta),
+  addComposerInlineImage: (meta) => {
+    if (picturesAllowed) attachments.addInlineImage(editor, meta);
+  },
+  /// Shows a picture the HOST read in the message body: the "show it in the message" answer to a
+  /// dropped image. The same path a paste takes, so the two cannot behave differently; the host
+  /// supplies the bytes because only it can resolve a dropped file to something readable.
+  insertComposerImage: (image) => {
+    if (picturesAllowed) insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
+  },
+  /// Pastes formatted text the HOST read off the clipboard, answering whether any went in. A host calls
+  /// it where its WebView will not hand the page the clipboard as it is: Linux, whose WebView hides the
+  /// pictures and holds one back until this says the HTML beside it carried nothing (`pasteContent`),
+  /// and iPhone and iPad, whose WebView rewrites another app's HTML and loses Word's lists.
+  pasteComposerHtml: (html) => {
+    // A paste into the link panel's fields is the field's own: answering false hands it back to the
+    // host, which runs WebKit's paste there.
+    if (!rangeWithin(editor)) return false;
+    const kept = picturesAllowed ? attachments : null;
+    const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
+    return markup !== null && insertHtml(markup);
+  },
+  // Each seed that loads the body (the quote, the signature, a body or a document, plain text) tells
+  // the host where the reply stands once it has run (`docs/ai.md` rule 22).
+  setComposerQuote: (quote) =>
+    replyDraft.loaded(() => history.restart(() => setComposerQuote(editor, parsed<QuoteSeed>(quote)))),
+  setComposerQuoteStyle: (style) => history.outside(() => setComposerQuoteStyle(editor, style)),
+  completeComposerQuoteAttribution: (attribution) =>
     history.outside(() =>
-      setComposerSignature(editor, signature == null ? null : parsed<SignatureValue>(signature)),
+      completeComposerQuoteAttribution(editor, parsed<Partial<QuoteAttribution>>(attribution) ?? {}),
     ),
-  );
-window.setSignatureBody = (html, placeholder) => {
-  // The whole editor is the signature, kept as written.
-  page.setWhole(true);
-  history.restart(() => setSignatureBody(editor, html, placeholder));
-};
-window.signatureBody = () => JSON.stringify(signatureBody(editor));
-// The HOST decides where the caret opens, never this document. A composer opens in the body or in
-// its empty To field (docs/contacts.md §4), and only the host knows which; so the bundle focuses
-// nothing on load and waits to be asked. Focusing here as well was invisible on iOS, where DOM
-// focus alone neither raises the keyboard nor makes the web view first responder, and stole the
-// caret out of To on macOS the moment the bundle finished parsing.
-window.focusComposerBody = () => focusComposerBody(editor);
-window.setPlainText = (text) => replyDraft.loaded(() => history.restart(() => setPlainText(editor, text)));
-window.setComposerBody = (seed) =>
-  replyDraft.loaded(() =>
-    history.restart(() => setComposerBody(editor, attachments, parsed<BodySeed>(seed) ?? {})),
-  );
-window.setComposerDocument = (document) =>
-  replyDraft.loaded(() =>
-    history.restart(() => setComposerDocument(editor, attachments, parsed<ComposerDocument>(document) ?? {})),
-  );
-/// An assistant's draft, from the script the core builds (`docs/ai.md` rule 21): above the
-/// signature and the quote, as one step of the history. Answers whether it was taken.
-window.setComposerDraftText = (seed) => replyDraft.setDraft(seed);
-/// The body's history for a host whose right-click menu carries Undo and Redo (Windows): the
-/// WebView's own items would read the engine's stack, which this editor never uses
-/// (`docs/undo.md` rule 3), so the host draws them and asks here.
-window.composerHistorySteps = () => JSON.stringify(history.steps());
-window.stepComposerHistory = (step) =>
-  step === "undo" ? history.undo() : step === "redo" ? history.redo() : false;
-window.useNativeComposerChrome = () => {
-  chrome.useNativeComposerChrome();
-  // A touch screen's row scrolls sideways, so every control goes back into it.
-  toolbar.fit();
-};
-window.useFramedComposer = () => framed.useFramedComposer();
-/// For a host whose web view scrolls the page by a wheel step before the host sees it: while the
-/// host's column takes a step down (`composer_scroller`), the page lets it pass unscrolled.
-window.holdComposerWheelDown = (hold) => framed.holdWheelDown(hold === true);
-window.setComposerTopInset = (cssPx) => chrome.setComposerTopInset(cssPx);
+  setComposerSignature: (signature) =>
+    replyDraft.loaded(() =>
+      history.outside(() =>
+        setComposerSignature(editor, signature == null ? null : parsed<SignatureValue>(signature)),
+      ),
+    ),
+  setSignatureBody: (html, placeholder) => {
+    // The whole editor is the signature, kept as written.
+    page.setWhole(true);
+    history.restart(() => setSignatureBody(editor, html, placeholder));
+  },
+  signatureBody: () => JSON.stringify(signatureBody(editor)),
+  // The HOST decides where the caret opens, never this document. A composer opens in the body or in
+  // its empty To field (docs/contacts.md §4), and only the host knows which; so the bundle focuses
+  // nothing on load and waits to be asked. Focusing here as well was invisible on iOS, where DOM
+  // focus alone neither raises the keyboard nor makes the web view first responder, and stole the
+  // caret out of To on macOS the moment the bundle finished parsing.
+  focusComposerBody: () => focusComposerBody(editor),
+  setPlainText: (text) => replyDraft.loaded(() => history.restart(() => setPlainText(editor, text))),
+  setComposerBody: (seed) =>
+    replyDraft.loaded(() =>
+      history.restart(() => setComposerBody(editor, attachments, parsed<BodySeed>(seed) ?? {})),
+    ),
+  setComposerDocument: (document) =>
+    replyDraft.loaded(() =>
+      history.restart(() => setComposerDocument(editor, attachments, parsed<ComposerDocument>(document) ?? {})),
+    ),
+  /// An assistant's draft, from the script the core builds (`docs/ai.md` rule 21): above the
+  /// signature and the quote, as one step of the history. Answers whether it was taken.
+  setComposerDraftText: (seed) => replyDraft.setDraft(seed),
+  /// The body's history for a host whose right-click menu carries Undo and Redo (Windows): the
+  /// WebView's own items would read the engine's stack, which this editor never uses
+  /// (`docs/undo.md` rule 3), so the host draws them and asks here.
+  composerHistorySteps: () => JSON.stringify(history.steps()),
+  stepComposerHistory: (step) =>
+    step === "undo" ? history.undo() : step === "redo" ? history.redo() : false,
+  useNativeComposerChrome: () => {
+    chrome.useNativeComposerChrome();
+    // A touch screen's row scrolls sideways, so every control goes back into it.
+    toolbar.fit();
+  },
+  useFramedComposer: () => framed.useFramedComposer(),
+  /// For a host whose web view scrolls the page by a wheel step before the host sees it: while the
+  /// host's column takes a step down (`composer_scroller`), the page lets it pass unscrolled.
+  holdComposerWheelDown: (hold) => framed.holdWheelDown(hold === true),
+  setComposerTopInset: (cssPx) => chrome.setComposerTopInset(cssPx),
 
-/// The requests this host answers with its own UI, and the notices it keeps (`host_requests.ts`);
-/// and its answers.
-window.setComposerHostRequests = (kinds) => {
-  hostRequests.setAnswered(kinds);
-  history.watch((steps) => hostRequests.tell("history", steps));
-  framed.resend();
-  replyDraft.resend();
-  pageToggle.update();
+  /// The requests this host answers with its own UI, and the notices it keeps (`host_requests.ts`);
+  /// and its answers.
+  setComposerHostRequests: (kinds) => {
+    hostRequests.setAnswered(kinds);
+    history.watch((steps) => hostRequests.tell("history", steps));
+    framed.resend();
+    replyDraft.resend();
+    pageToggle.update();
+  },
+  answerComposerRequest: (id, answer) => hostRequests.answer(id, answer),
+
+  setComposerLabels: (incoming) => {
+    labels = mergeLabels(labels, incoming);
+    toolbar.applyLabels(labels);
+    pageToggle.update();
+  },
+
+  /// The app's light or dark, which the chrome follows (`scheme.ts`).
+  setComposerScheme: (scheme) => {
+    setScheme(doc.documentElement, scheme);
+    pageToggle.update();
+  },
+
+  /// Whether this editor takes pictures; allowed until a host says otherwise, so the composer and
+  /// the signature editor need not ask. Told `false`, a pasted picture is dropped (one inside pasted
+  /// markup, and one on its own, which gives way to the clipboard's text), and a host's
+  /// `insertComposerImage`, `addComposerInlineImage` and `insertSignatureImage` do nothing. A drop is
+  /// the host's already, and so is whether it offers a file picker.
+  setComposerPicturesAllowed: (allowed) => {
+    picturesAllowed = allowed !== false;
+  },
+
+  /// The page the message is written on, as the core builds it (`page.ts`).
+  setComposerPage: (value) => page.set(value),
+
+  /// Inserts an image at the caret as a self-contained `data:` URI: which is what a signature stores
+  /// (one file, no side-car blobs to lose) and NOT what the composer's `addComposerInlineImage` does
+  /// (that mints an attachment id backed by a host blob handle, which a stored signature has no way to
+  /// keep). On the way out the core rewrites this to a `cid:` part, because Outlook's reader blocks
+  /// `data:` images.
+  ///
+  /// The `data:image/` check is the same one `safePreviewUrl` makes: a `data:text/html` here would be
+  /// an executable document, and the alt text is set as a property so it cannot carry markup into the
+  /// attribute. A media type is matched without regard to case, as the core's picture rule matches
+  /// it, and stored lower case.
+  insertSignatureImage: (image) => {
+    if (!picturesAllowed) return;
+    const data: Partial<Record<keyof SignatureImage, unknown>> = (image ? parsed(image) : {}) ?? {};
+    const given = String(data.data_url ?? "");
+    const head = given.indexOf(",");
+    const url = head < 0 ? given : given.slice(0, head).toLowerCase() + given.slice(head);
+    if (!url.startsWith("data:image/") || safePreviewUrl(url) === "") return;
+    const node = doc.createElement("img");
+    node.src = url;
+    node.alt = String(data.alt_text ?? "");
+    if (data.width_px) node.width = Number(data.width_px);
+    focusEditor(editor);
+    insertAtCaret(editor, node);
+  },
+
+  composerRevision: () => revision(),
+
+  composerDocument: () => {
+    const blocks = documentBlocks(editor);
+    return JSON.stringify({
+      blocks,
+      attachments: attachments.list(referencedAttachmentIds(blocks)),
+    });
+  },
 };
-window.answerComposerRequest = (id, answer) => hostRequests.answer(id, answer);
 
-window.setComposerLabels = (incoming) => {
-  labels = mergeLabels(labels, incoming);
-  toolbar.applyLabels(labels);
-  pageToggle.update();
-};
-
-/// The app's light or dark, which the chrome follows (`scheme.ts`).
-window.setComposerScheme = (scheme) => {
-  setScheme(doc.documentElement, scheme);
-  pageToggle.update();
-};
-
-/// Whether this editor takes pictures; allowed until a host says otherwise, so the composer and
-/// the signature editor need not ask. Told `false`, a pasted picture is dropped (one inside pasted
-/// markup, and one on its own, which gives way to the clipboard's text), and a host's
-/// `insertComposerImage`, `addComposerInlineImage` and `insertSignatureImage` do nothing. A drop is
-/// the host's already, and so is whether it offers a file picker.
-window.setComposerPicturesAllowed = (allowed) => {
-  picturesAllowed = allowed !== false;
-};
-
-/// The page the message is written on, as the core builds it (`page.ts`).
-window.setComposerPage = (value) => page.set(value);
-
-/// Inserts an image at the caret as a self-contained `data:` URI: which is what a signature stores
-/// (one file, no side-car blobs to lose) and NOT what the composer's `addComposerInlineImage` does
-/// (that mints an attachment id backed by a host blob handle, which a stored signature has no way to
-/// keep). On the way out the core rewrites this to a `cid:` part, because Outlook's reader blocks
-/// `data:` images.
-///
-/// The `data:image/` check is the same one `safePreviewUrl` makes: a `data:text/html` here would be
-/// an executable document, and the alt text is set as a property so it cannot carry markup into the
-/// attribute. A media type is matched without regard to case, as the core's picture rule matches
-/// it, and stored lower case.
-window.insertSignatureImage = (image) => {
-  if (!picturesAllowed) return;
-  const data = (image ? parsed<Record<string, unknown>>(image) : {}) ?? {};
-  const given = String(data.data_url ?? "");
-  const head = given.indexOf(",");
-  const url = head < 0 ? given : given.slice(0, head).toLowerCase() + given.slice(head);
-  if (!url.startsWith("data:image/") || safePreviewUrl(url) === "") return;
-  const node = doc.createElement("img");
-  node.src = url;
-  node.alt = String(data.alt_text ?? "");
-  if (data.width_px) node.width = Number(data.width_px);
-  focusEditor(editor);
-  insertAtCaret(editor, node);
-};
-
-window.composerRevision = () => revision();
-
-window.composerDocument = () => {
-  const blocks = documentBlocks(editor);
-  return JSON.stringify({
-    blocks,
-    attachments: attachments.list(referencedAttachmentIds(blocks)),
-  });
-};
+installWindowSeams(window, commands);
+embedding = installEmbedding(window, commands);

@@ -115,7 +115,10 @@ port:
    included, before a client acts on it, and the host answers through the script the core builds.
    A host turns the channel on only where it answers (`setComposerHostRequests`); everywhere else
    the editor asks for nothing and draws its own UI. A new request is a variant there, a handler
-   in every host that announces it, and a row in the matrix below.
+   in every host that announces it, and a row in the matrix below. The commands a host gives the
+   editor are one table, `EditorCommands` (`clients/composer/src/wire.ts`), installed on both of
+   its transports: the `window` functions a native host runs as script, and the port a web page
+   connects (Layer 4). A command exists on both or on neither.
 3. **No network egress.** Block `http(s)` and protocol-relative sub-resources. The composer cannot
    fetch remote images, fonts, CSS, scripts, or uploads directly.
 4. **All top-level navigation blocked.** Link clicks and attempted redirects are cancelled.
@@ -430,6 +433,38 @@ port:
     - **The two raw-HTML regions stay what they always were.** A quoted original and a signature
       keep their markup, and both are re-sanitised on submit (Gate 10).
 
+### Layer 4: Framed by a web page
+
+A web page shows the same `editor.html` in an `<iframe>` and drives it through
+`clients/composer/dist/composer-host.js` (`ComposerFrame`), built from the same commit and checked
+by `bun run check` like the editor. Each gate holds there as follows; a page that cannot meet one
+does not ship the composer.
+
+1. **The frame is sandboxed with `allow-scripts` alone** (Gates 1, 4, 5 and 6). Without
+   `allow-same-origin` the editor runs in an opaque origin: it reads none of the page's cookies
+   or storage and calls none of its endpoints, and the page cannot reach into it. Without
+   `allow-top-navigation`, `allow-popups` and `allow-forms` it navigates nothing and opens
+   nothing, whatever the editor's own guards do. The page shows no message body in the same
+   frame.
+2. **One port, handed over once** (Gate 2). Window messages carry the handshake alone (`ready`,
+   `probe`, `connect`) and no content. The editor keeps the first port its parent hands over and
+   ignores every other window; the page hears only its frame's own window. On the port the page
+   calls `EditorCommands`, and the editor sends back the same `composerHost` JSON a native host
+   receives. The page hands that to the core's parser unread and answers through
+   `answerComposerRequest` with what the core builds, as a native host runs the script it builds.
+   A page that has no core to parse with announces no requests, and the editor draws its own UI.
+3. **The editor document is served with its own policy** (Gate 3). The response carries a
+   `Content-Security-Policy` header at least as strict as the document's own `<meta>`
+   (`default-src 'none'`, `connect-src 'none'`, scripts and styles only inline) plus
+   `frame-ancestors` naming the page's origin, so no other site can frame it. The page's own
+   policy allows the frame by `frame-src`.
+4. **Files come from the page** (Gate 6). A dropped file is refused inside the frame as on every
+   host; the page stages a file the user picked and hands its handle to `addComposerAttachment`.
+5. **The scheme is named in the URL's fragment** (`editor.html#scheme=dark`), since a page
+   cannot run script in the frame before it paints, and by `setComposerScheme` afterwards.
+6. **A frame loaded again is connected afresh** and holds nothing; calls in flight are refused,
+   and the page seeds it again (`onReconnect`).
+
 ## Per-platform implementation matrix
 
 Every row is mandatory on every column. A new platform may not ship the rich composer until every
@@ -438,8 +473,8 @@ cell is filled.
 The "editor chrome localised" row is the one whose failure is invisible: the bundle ships English
 defaults, so a host that sends nothing, sends a key the bundle does not know, or omits one it does,
 just shows English for that control. `cargo xtask check-composer-labels` holds it: every client
-must send exactly the keys `clients/composer/src/labels.ts` declares, and must actually call the
-hook. Add a toolbar control and the label goes in all four clients in the same change.
+must send exactly the keys `Labels` declares (`clients/composer/src/wire.ts`), and must actually
+call the hook. Add a toolbar control and the label goes in all four clients in the same change.
 
 | Gate | Apple · `WKWebView` | Android · `WebView` | Windows · `WebView2` | Linux · `WebKitGTK` |
 |---|---|---|---|---|

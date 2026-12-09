@@ -8,12 +8,7 @@ import { caretInto, documentOf, emptyLine, focusEditor } from "./dom";
 import { writtenHtml } from "./page_regions";
 import { plainText } from "./plain_text";
 import type { Block, QuoteAttribution, QuoteHeader, QuoteStyle, QuoteValue } from "./types";
-
-/// The seed a host passes to `setComposerQuote`. `initial_text` pre-fills the lead paragraph and
-/// is assigned as TEXT, never parsed as markup (`docs/composer-security.md`, Gate 11).
-export interface QuoteSeed extends Partial<QuoteValue> {
-  initial_text?: string;
-}
+import type { QuoteSeed } from "./wire";
 
 function readStyle(value: string | undefined): QuoteStyle {
   return value === "LineAndHeader" ? "LineAndHeader" : "Indented";

@@ -3,17 +3,7 @@
 // the script in the document's head (`preset.ts`), which draws a page the host handed over before
 // any of the editor's markup is painted.
 
-export type PageScheme = "light" | "dark";
-
-/// `mailcal_composer::ComposerPage`.
-export interface PageColours {
-  background: string;
-  text: string;
-  link: string;
-  quote_rule: string;
-  header_rule: string;
-  table_rule: string;
-}
+import type { PageColours, PageScheme } from "./wire";
 
 /// The custom properties the page's colours are drawn through (`editor.css`).
 export const PROPERTIES: Record<keyof PageColours, string> = {

@@ -14,10 +14,9 @@
 // A host that never names a page keeps the light page the stylesheet starts on, and is never asked.
 
 import { windowOf } from "./dom";
-import { COLOUR, type PageColours, type PageScheme, pageOf, paintPage, unpaintPage } from "./page_paint";
+import { COLOUR, pageOf, paintPage, unpaintPage } from "./page_paint";
 import { planRegions, type RegionPiece, restoreRegions, showsRegions, touchesRegions } from "./page_regions";
-
-export type { PageScheme } from "./page_paint";
+import type { PageColours, PageScheme } from "./wire";
 
 /// `mailcal_composer::ColourPiece`.
 export type ColourPiece = { ink: string } | { fill: string } | RegionPiece;

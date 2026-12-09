@@ -2,7 +2,7 @@
 //!
 //! The composer's chrome lives in one bundle shared by four clients, so its strings cannot be baked
 //! per-language. Each client passes its own translations through `window.setComposerLabels`, and
-//! `clients/composer/src/labels.ts` is the list of what there is to pass.
+//! `Labels` in `clients/composer/src/wire.ts` is the list of what there is to pass.
 //!
 //! Every way of getting this wrong is silent:
 //!
@@ -24,7 +24,7 @@ use std::path::Path;
 use crate::git;
 
 /// The list every client is measured against.
-const BUNDLE: &str = "clients/composer/src/labels.ts";
+const BUNDLE: &str = "clients/composer/src/wire.ts";
 
 /// The hook a client has to call.
 const HOOK: &str = "setComposerLabels";

@@ -1,5 +1,5 @@
 // Bundles the TypeScript editor sources and the stylesheet into the single `editor.html` every
-// client loads.
+// client loads, and the library a web page drives it through (`composer-host.js`, with its types).
 //
 // The output is ONE self-contained file because that is what the four hosts can load: Apple's
 // `loadHTMLString` and Linux's `include_str!` + `load_html` both hand WebKit a document with no
@@ -14,10 +14,16 @@
 // `--check` buys back the guarantee that would otherwise be lost: it rebuilds and diffs, so a
 // source edit that was never rebuilt fails the gate loudly instead of shipping stale.
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 // `import.meta.dir`, not `new URL(".", import.meta.url).pathname`: the latter yields `/C:/…` on
 // Windows, which no file API here can open.
 const ROOT = `${import.meta.dir}/`;
 const OUTPUT = `${ROOT}dist/editor.html`;
+const HOST_SCRIPT = `${ROOT}dist/composer-host.js`;
+const HOST_TYPES = `${ROOT}dist/composer-host.d.ts`;
 const PLACEHOLDER = "<!--EDITOR_BUNDLE-->";
 const STYLES = "<!--EDITOR_STYLES-->";
 const PRESET = "<!--EDITOR_PRESET-->";
@@ -96,21 +102,102 @@ async function render(): Promise<string> {
   );
 }
 
-const rendered = await render();
+/// The library a web page that frames the editor drives it through (`src/composer_host.ts`), as one
+/// ES module.
+async function hostScript(): Promise<string> {
+  const built = await Bun.build({
+    entrypoints: [`${ROOT}src/composer_host.ts`],
+    target: "browser",
+    format: "esm",
+    minify: false,
+  });
+  const [artifact] = built.outputs;
+  if (!built.success || !artifact || built.outputs.length !== 1) {
+    for (const log of built.logs) console.error(log);
+    throw new Error("composer-host.js failed to build");
+  }
+  return `${HOST_BANNER}\n${(await artifact.text()).trimEnd()}\n`;
+}
+
+/// The library's types: the declarations of it and of the two modules it takes types from, as one
+/// file, since a page loads it as one.
+async function hostTypes(): Promise<string> {
+  const out = mkdtempSync(join(tmpdir(), "composer-host-"));
+  try {
+    const tsc = Bun.spawnSync(
+      [
+        process.execPath,
+        "--bun",
+        "tsc",
+        "--ignoreConfig",
+        "--declaration",
+        "--emitDeclarationOnly",
+        "--strict",
+        "--skipLibCheck",
+        "--types",
+        "",
+        "--target",
+        "esnext",
+        "--module",
+        "esnext",
+        "--moduleResolution",
+        "bundler",
+        "--lib",
+        "esnext,dom",
+        "--newLine",
+        "lf",
+        "--outDir",
+        out,
+        `${ROOT}src/composer_host.ts`,
+      ],
+      { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
+    );
+    if (tsc.exitCode !== 0) {
+      console.error(tsc.stdout.toString(), tsc.stderr.toString());
+      throw new Error("composer-host.d.ts failed to build");
+    }
+    const parts = await Promise.all(
+      ["types", "wire", "composer_host"].map((name) => Bun.file(join(out, `${name}.d.ts`)).text()),
+    );
+    // The three are one file now: what they import from and re-export of each other goes.
+    const local = /^(?:import|export)(?: type)? [^;]*from "\.\/\w+";\n/gm;
+    const body = parts.map((part) => part.replace(local, "").trim()).join("\n\n");
+    return `${HOST_BANNER}\n${body}\n`;
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}
+
+const HOST_BANNER = `// GENERATED FILE; do not edit. Built from clients/composer/src/composer_host.ts by
+// "cd clients/composer && bun run build", and checked by "bun run check" like editor.html.`;
+
+const outputs: [string, string][] = [
+  [OUTPUT, await render()],
+  [HOST_SCRIPT, await hostScript()],
+  [HOST_TYPES, await hostTypes()],
+];
 
 if (Bun.argv.includes("--check")) {
-  const existing = await Bun.file(OUTPUT)
-    .text()
-    .catch(() => "");
-  if (existing !== rendered) {
-    console.error(
-      "clients/composer/dist/editor.html is stale: it does not match src/.\n" +
-        "Rebuild it with:  cd clients/composer && bun run build",
-    );
+  let stale = false;
+  for (const [path, rendered] of outputs) {
+    const name = path.slice(ROOT.length);
+    const existing = await Bun.file(path)
+      .text()
+      .catch(() => "");
+    if (existing !== rendered) {
+      console.error(`clients/composer/${name} is stale: it does not match src/.`);
+      stale = true;
+    } else {
+      console.log(`OK: clients/composer/${name} matches src/.`);
+    }
+  }
+  if (stale) {
+    console.error("Rebuild with:  cd clients/composer && bun run build");
     process.exit(1);
   }
-  console.log("OK: clients/composer/dist/editor.html matches src/.");
 } else {
-  await Bun.write(OUTPUT, rendered);
-  console.log(`wrote editor.html (${rendered.length} bytes)`);
+  for (const [path, rendered] of outputs) {
+    await Bun.write(path, rendered);
+    console.log(`wrote ${path.slice(ROOT.length)} (${rendered.length} bytes)`);
+  }
 }

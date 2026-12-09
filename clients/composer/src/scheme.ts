@@ -9,8 +9,6 @@
 // Set on the root, never on the editor: the revision counter watches the editor's attributes, and a
 // scheme change is not an edit.
 
-export type Scheme = "light" | "dark";
-
 /// Names the scheme the chrome follows. Anything but "light" or "dark" hands it back to the
 /// system's, which is also what a page no host has spoken to yet uses.
 export function setScheme(root: HTMLElement, scheme: unknown): void {
