@@ -15,6 +15,7 @@ using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.mailcal_bindings;
 
@@ -91,7 +92,7 @@ internal sealed class SchedulingPeople
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        line.Children.Add(new AvatarView
+        line.Children.Add(row.Group == SchedulingGroup.Rooms ? RoomMark() : new AvatarView
         {
             Avatar = AvatarItem.From(row.Avatar),
             Diameter = 28,
@@ -150,6 +151,29 @@ internal sealed class SchedulingPeople
         AutomationProperties.SetAutomationId(line, $"SchedulingPerson:{row.Address}");
         AutomationProperties.SetName(line, said.Length > 0 ? $"{who}, {said}" : who);
         return line;
+    }
+
+    // A room has no face or initials: its mark is a place (docs/icons.md), in the avatar's circle.
+    private Border RoomMark()
+    {
+        var mark = new Border
+        {
+            Width = 28,
+            Height = 28,
+            CornerRadius = new CornerRadius(14),
+            Background = _brushes.Of(ThemePalette.CardBackground),
+            BorderBrush = _brushes.Of(ThemePalette.ControlStroke),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new FontIcon
+            {
+                Glyph = "\uE707",
+                FontSize = 14,
+                Foreground = _brushes.Of(ThemePalette.SecondaryText),
+            },
+        };
+        AutomationProperties.SetAccessibilityView(mark, AccessibilityView.Raw);
+        return mark;
     }
 
     // A group's field and the note under it, kept across redraws as one element: the field keeps

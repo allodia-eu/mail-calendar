@@ -85,6 +85,7 @@ internal static class SchedulingSpoken
     {
         SchedulingRowState.Loading => L10n.SchedulingLoading(),
         SchedulingRowState.Unknown unknown => frame.Unknown(unknown.Reason),
+        SchedulingRowState.Answered { Blocks.Length: 0 } => L10n.SchedulingRowFree(),
         _ => string.Empty,
     };
 

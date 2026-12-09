@@ -194,10 +194,22 @@ internal static class SchedulingDraw
                 }
                 break;
             case SchedulingRowState.Unknown unknown:
-                // Nothing is drawn as free: the row says in words why nothing is known.
-                ds.DrawText(
-                    frame.Unknown(unknown.Reason),
-                    8f, top + band.Top + ((band.Height - 16f) / 2f), theme.Muted, label);
+                // Never drawn as free: the shown days are No information, and the row says in words
+                // why nothing is known.
+                var left = SchedulingLayout.X(first, 0) - scrollX;
+                var span = new Rect(
+                    left, top + band.Top + BlockInset,
+                    SchedulingLayout.X(last + 1, 0) - scrollX - left, band.Height - (BlockInset * 2));
+                Block(ds, span, SchedulingBlockKind.NoInformation, palette);
+                var said = frame.Unknown(unknown.Reason);
+                using (var layout = new CanvasTextLayout(ds, said, label, 1000f, 20f))
+                {
+                    var bounds = layout.LayoutBounds;
+                    var y = top + band.Top + ((band.Height - (float)bounds.Height) / 2f);
+                    ds.FillRoundedRectangle(
+                        new Rect(4f, y - 2f, bounds.Width + 8f, bounds.Height + 4f), Corner, Corner, theme.Surface);
+                    ds.DrawTextLayout(layout, 8f, y, theme.Muted);
+                }
                 break;
         }
     }
