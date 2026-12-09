@@ -10,7 +10,7 @@
 use engine_core::{
     calendar::{
         Calendar, Conference, ConferenceKey, ConferenceOrigin, ConferenceService, ConferenceUri,
-        EntryPoint, Event, NativeState,
+        EntryPoint, Event, NativeState, Participant, ParticipantRole, ParticipationStatus,
     },
     ids::{CalendarId, EventId, Uid},
     membership::Memberships,
@@ -228,4 +228,20 @@ pub(super) fn with_meeting(events: &mut [Event]) {
         meeting_id: Some("990 000 000 001".to_owned()),
         notes: None,
     }];
+    // The account organises it, so its roster is editable: the scheduling assistant opens on it.
+    sync.participants = std::iter::once(("Eva Jansen", super::REPLY_ACCOUNT, true))
+        .chain([
+            ("Sofia Ruiz", "sofia.ruiz@northwind.example", false),
+            ("Tom de Vries", "tom.devries@northwind.example", false),
+        ])
+        .map(|(name, address, organiser)| {
+            let mut participant = Participant::attendee(address);
+            participant.name = Some(name.to_owned());
+            if organiser {
+                participant.roles.insert(ParticipantRole::Owner);
+                participant.participation_status = ParticipationStatus::Accepted;
+            }
+            participant
+        })
+        .collect();
 }

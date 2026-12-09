@@ -21,10 +21,14 @@ use engine_core::{
     sync::{JmapDataType, MailboxWindows, SyncScope, SyncState, SyncUpdate},
 };
 use engine_provider::{
-    CalendarListing, Capabilities, ConnectionInfo, EmailChunk, EmailStream, EventRsvp,
-    EventWriteReceipt, Provider, ProviderError, ProviderResult, RsvpControls, ScopeSync,
-    WriteGuard,
+    CalendarListing, Capabilities, ConnectionInfo, EmailChunk, EmailStream, EventDeletion,
+    EventDraft, EventEdit, EventRsvp, EventWriteReceipt, OverrideSurvival, PatchTarget, Provider,
+    ProviderError, ProviderResult, RsvpControls, ScopeSync, WriteGuard,
 };
+
+mod writes;
+#[cfg(test)]
+mod writes_tests;
 
 /// A mail provider serving one account's showcase mailbox: several folders of realistic
 /// messages, each with a tailored body, in one account-wide snapshot. The screenshot twin of
@@ -176,6 +180,10 @@ impl ShowcaseCalendarProvider {
         Self {
             caps: Capabilities::none()
                 .with_calendars()
+                // The diary takes creates, edits and deletes in memory. Nothing else writes to
+                // it, so there is no lost update to guard against; a series edit has no
+                // per-occurrence changes to lose, because the diary holds no repeating events.
+                .with_calendar_writes(WriteGuard::Absent, OverrideSurvival::kept())
                 .with_calendar_rsvp(
                     // No note, and no way to keep the organiser out of it: this is a
                     // server-scheduled transport in the shape of CalDAV
@@ -283,6 +291,72 @@ impl engine_api::MailboxWrites for ShowcaseCalendarProvider {}
 
 #[async_trait::async_trait]
 impl CalendarWrites for ShowcaseCalendarProvider {
+    fn new_event_id(
+        &self,
+        _calendar: &engine_api::CalendarId,
+        uid: &engine_api::Uid,
+    ) -> ProviderResult<engine_api::EventId> {
+        engine_api::EventId::try_from(uid.as_str())
+            .map_err(|_| ProviderError::invalid_state("that uid names no event"))
+    }
+
+    async fn create_event(
+        &self,
+        _account: &AccountId,
+        draft: &EventDraft,
+    ) -> ProviderResult<EventWriteReceipt> {
+        let id = self.new_event_id(&draft.calendar, &draft.uid)?;
+        let event = writes::event_from(draft, id)?;
+        let receipt =
+            EventWriteReceipt::new(event.id.clone(), event.uid.clone(), event.revisions.clone());
+        let (events, revision) = &mut *self.events();
+        events.push(event);
+        *revision += 1;
+        Ok(receipt)
+    }
+
+    async fn patch_event(
+        &self,
+        _account: &AccountId,
+        base: &Event,
+        edit: &EventEdit,
+    ) -> ProviderResult<EventWriteReceipt> {
+        if !matches!(edit.target, PatchTarget::Series) {
+            return Err(ProviderError::invalid_state(
+                "the showcase diary does not repeat events",
+            ));
+        }
+        let (events, revision) = &mut *self.events();
+        let event = events
+            .iter_mut()
+            .find(|event| event.id == edit.event)
+            .ok_or_else(|| ProviderError::invalid_state("no such event in the showcase diary"))?;
+        writes::apply_patch(event, &edit.patch)?;
+        *revision += 1;
+        Ok(EventWriteReceipt::new(
+            base.id.clone(),
+            base.uid.clone(),
+            base.revisions.clone(),
+        ))
+    }
+
+    async fn delete_event(
+        &self,
+        _account: &AccountId,
+        _base: Option<&Event>,
+        deletion: &EventDeletion,
+    ) -> ProviderResult<()> {
+        if !matches!(deletion.target, engine_provider::DeleteTarget::Series) {
+            return Err(ProviderError::invalid_state(
+                "the showcase diary does not repeat events",
+            ));
+        }
+        let (events, revision) = &mut *self.events();
+        events.retain(|event| event.id != deletion.event);
+        *revision += 1;
+        Ok(())
+    }
+
     /// Answers an invitation by patching the named attendee's participation status, the way an
     /// auto-scheduling server does; then bumps the revision so the reconcile that follows the
     /// write actually brings the new status back.
