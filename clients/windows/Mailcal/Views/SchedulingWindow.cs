@@ -29,7 +29,7 @@ internal sealed class SchedulingWindow : ReusableWindow
         var view = new SchedulingView(model, state, session);
         _view = view;
         Fill(view, L10n.SchedulingTitle(), new SizeInt32(DefaultWidth, DefaultHeight));
-        AppearanceApplied(model.CurrentAppearance);
+        AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
     }
 
     /// <summary>Repaints this window when the app's appearance changes under it.</summary>

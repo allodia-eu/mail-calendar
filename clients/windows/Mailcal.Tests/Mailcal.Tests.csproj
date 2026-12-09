@@ -182,6 +182,7 @@
          themes without touching the developer's desktop, and a spelling it silently ignores would
          look exactly like a working one, so the rule is pinned here rather than trusted. -->
     <Compile Include="..\Mailcal\Services\AppearanceChoice.cs" Link="Services\AppearanceChoice.cs" />
+    <Compile Include="..\Mailcal\Services\PaintedAppearance.cs" Link="Services\PaintedAppearance.cs" />
     <!-- The folder pane's width bounds (docs/folder-pane.md). The drag itself needs a window AND a
          real mouse, synthetic pointer input does not reach this client's content at all, as the
          shipped list|reading splitter demonstrates, so the arithmetic is split out to be reachable

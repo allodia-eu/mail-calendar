@@ -38,7 +38,7 @@ internal sealed class ComposerWindow : ReusableWindow
             view,
             string.IsNullOrWhiteSpace(request.InitialSubject) ? request.Title : request.InitialSubject,
             new SizeInt32(DefaultWidth, DefaultHeight));
-        AppearanceApplied(model.CurrentAppearance);
+        AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
 
         // Send and Discard both finish the draft, and both close the window: the composer has no
         // pane to give back here.
