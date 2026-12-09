@@ -39,7 +39,8 @@ struct RecipientInput: NSViewRepresentable {
         field.bezelStyle = .roundedBezel
         field.font = .systemFont(ofSize: NSFont.systemFontSize)
         field.placeholderString = label
-        field.setAccessibilityLabel(label)
+        // The cell is the element VoiceOver reads, so it carries the label.
+        field.cell?.setAccessibilityLabel(label)
         field.cell?.isScrollable = true
         field.cell?.usesSingleLineMode = true
         field.isAutomaticTextCompletionEnabled = false

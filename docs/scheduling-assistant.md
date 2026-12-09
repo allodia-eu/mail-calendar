@@ -136,11 +136,11 @@ the editor is open.
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
-| The full view (rule 14) | — | ⬜ | ⬜ (iPad) | ⬜ | — | ✅ |
-| The strip under the invitees (rule 15) | — | — | ⬜ (iPhone) | — | ✅ | — |
+| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| The full view (rule 14) | — | ✅ | ✅ (iPad) | ⬜ | — | ✅ |
+| The strip under the invitees (rule 15) | — | — | ✅ (iPhone) | — | ✅ | — |
 
 ## Enforcement
 

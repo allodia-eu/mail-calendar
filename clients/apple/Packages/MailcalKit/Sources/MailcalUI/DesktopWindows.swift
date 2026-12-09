@@ -4,10 +4,11 @@
 #if os(macOS)
 import SwiftUI
 
-/// The scene ids the two extra window groups are registered under, and which `openWindow` names.
+/// The scene ids the extra windows are registered under, and which `openWindow` names.
 public enum DesktopWindow {
     public static let reading = "reading"
     public static let composer = "composer"
+    public static let scheduling = "scheduling"
 }
 
 /// Which message a reading window is for.

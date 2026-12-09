@@ -218,7 +218,8 @@ struct CalendarScreenView: View {
                 onCreate: { model.createEvent($0); editor = nil },
                 onUpdate: { model.updateEvent($0); editor = nil },
                 warningFor: { model.seriesEditWarning($0) },
-                suggestionsFor: model.recipientSuggestions
+                suggestionsFor: model.recipientSuggestions,
+                model: model
             )
         }
         // "This event, or all of them?", the one question a drag on a series must ask, and the

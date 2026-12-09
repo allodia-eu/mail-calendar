@@ -105,6 +105,15 @@ struct AllodiaApp: App {
             }
         }
         .restorationBehavior(.disabled)
+
+        // The scheduling assistant beside the event editor open in the main window: one at a time,
+        // as there is one editor (docs/scheduling-assistant.md, rule 14). Opened from the editor,
+        // so the Window menu does not offer it.
+        Window(L10n.scheduling_title(), id: DesktopWindow.scheduling) {
+            SchedulingWindow(session: session)
+        }
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
         #endif
     }
 }

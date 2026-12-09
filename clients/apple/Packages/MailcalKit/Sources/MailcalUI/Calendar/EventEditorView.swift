@@ -26,6 +26,9 @@ struct EventEditorView: View {
     let warningFor: (UpdateArgs) -> SeriesEditWarning?
     /// The invitee field's completions, the composer's own; `nil` offers none.
     var suggestionsFor: ((String) async -> [RecipientMatch])?
+    /// Where the scheduling assistant reads and sends (docs/scheduling-assistant.md); `nil` offers
+    /// none.
+    var model: MailboxModel?
 
     @State private var picking = false
     /// A Save on an occurrence of a series, waiting for the user to say which occurrences they
@@ -167,6 +170,8 @@ struct EventEditorView: View {
                     EventInviteesSection(editor: $editor, suggestionsFor: suggestionsFor) { focused in
                         if focused { keepInviteeFieldInView(proxy) }
                     }
+
+                    if let model { SchedulingEditorSection(editor: $editor, model: model) }
                 }
             }
             // The invitee field's suggestions float over the form rather than pushing it down; see
@@ -175,6 +180,7 @@ struct EventEditorView: View {
             // holding Cancel and Save: at the top on a phone, at the foot of a Mac's sheet.
             .recipientSuggestionLayer()
             .formStyle(.grouped)
+            .schedulingSession(editor: $editor, model: model)
             .navigationTitle(editor.isEditing ? L10n.event_edit_title() : L10n.event_new_title())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
