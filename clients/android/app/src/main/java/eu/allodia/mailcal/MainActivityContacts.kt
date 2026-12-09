@@ -1,5 +1,5 @@
-// The contacts-write half of the running app: the two sheets the contacts tab can raise, and the
-// off-UI-thread read that seeds the editor.
+// The contacts-write half of the running app: the sheets and the confirmation the contacts tab can
+// raise, and the off-UI-thread read that seeds the editor.
 //
 // Split out of MainActivityMailboxTab.kt, which is at the file-length limit; and because this is
 // the one place the "an edit names a card, never a person" rule turns into control flow. A person
@@ -7,15 +7,23 @@
 // there is more than one, and never from the merged detail on screen (docs/contacts.md §3).
 package eu.allodia.mailcal
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.mailcal_bindings.ContactWriteStatus
+import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 
 /** The contacts surface's write state: what a create may file into, and what is open over it. */
@@ -30,8 +38,11 @@ internal class ContactWriteState {
     /** The open editor, or null. */
     var editor by mutableStateOf<ContactEditorState?>(null)
 
-    /** The "which account?" question that precedes it for a person filed in more than one. */
-    var cardChoice by mutableStateOf<List<ContactCardChoice>?>(null)
+    /** The "which account?" question that precedes an edit or a delete of a person filed in more than one. */
+    var cardChoice by mutableStateOf<ContactCardQuestion?>(null)
+
+    /** The confirmation before a delete, naming the account. */
+    var deleteQuestion by mutableStateOf<ContactDeleteQuestion?>(null)
 
     /**
      * The person whose card is being chosen or edited: the row's id, which an edit carries so a
@@ -49,7 +60,45 @@ internal class ContactWriteState {
     fun close() {
         editor = null
         cardChoice = null
+        deleteQuestion = null
         person = null
+    }
+
+    /** The Delete button on [person]'s detail, whose editable cards are [cards]. */
+    fun beginDelete(person: String, cards: List<ContactCardChoice>) {
+        when (val step = ContactDeleteStep.of(person, cards)) {
+            ContactDeleteStep.None -> {}
+            is ContactDeleteStep.Choose -> {
+                cardChoice = step.question
+                this.person = person
+            }
+            is ContactDeleteStep.Confirm -> deleteQuestion = step.question
+        }
+    }
+
+    /**
+     * The answer to "which account?". A delete goes on to its confirmation and returns null; an
+     * edit returns the card, which the caller opens the editor on.
+     */
+    fun pickCard(card: ContactCardChoice): ContactCardChoice? {
+        val question = cardChoice ?: return null
+        val person = person ?: return null
+        cardChoice = null
+        return when (question.purpose) {
+            ContactCardPurpose.EDIT -> card
+            ContactCardPurpose.DELETE -> {
+                this.person = null
+                deleteQuestion = ContactDeleteQuestion(person, card)
+                null
+            }
+        }
+    }
+
+    /** The confirmation's answer: the intent to dispatch for Delete, null for Cancel. */
+    fun answerDelete(delete: Boolean): Intent? {
+        val question = deleteQuestion
+        deleteQuestion = null
+        return if (delete) question?.intent() else null
     }
 }
 
@@ -75,20 +124,26 @@ internal fun contactWriteLine(
     ContactWriteStatus.IDLE, ContactWriteStatus.INVALID -> null
 }
 
-/** The editor and the "which account?" question, whichever is open. */
+/** The editor, the "which account?" question and the delete confirmation, whichever is open. */
 @Composable
 internal fun MainActivity.ContactWriteSheets(instance: MailcalApp, scope: CoroutineScope) {
-    contactWrites.cardChoice?.let { cards ->
+    contactWrites.cardChoice?.let { question ->
         ContactCardChoiceSheet(
-            cards = cards,
+            question = question,
             onPick = { card ->
-                contactWrites.cardChoice = null
-                contactWrites.person?.let { person ->
-                    openContactEditor(instance, scope, person, card)
+                val person = contactWrites.person
+                val editing = contactWrites.pickCard(card)
+                if (editing != null && person != null) {
+                    openContactEditor(instance, scope, person, editing)
                 }
             },
             onDismiss = { contactWrites.close() },
         )
+    }
+    contactWrites.deleteQuestion?.let { question ->
+        ContactDeleteDialog(question) { delete ->
+            contactWrites.answerDelete(delete)?.let(instance::dispatch)
+        }
     }
     contactWrites.editor?.let { state ->
         ContactEditorSheet(
@@ -128,4 +183,26 @@ internal fun MainActivity.openContactEditor(
             seed,
         )
     }
+}
+
+/** Asks before a card is deleted, naming its account; back or a tap outside cancels. */
+@Composable
+private fun ContactDeleteDialog(question: ContactDeleteQuestion, onAnswer: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(question.title(ctx)) },
+        text = { Text(question.message(ctx)) },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("contact-delete-confirm")) {
+                Text(L10n.action_delete(ctx), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }, modifier = Modifier.testTag("contact-delete-cancel")) {
+                Text(L10n.action_cancel(ctx))
+            }
+        },
+        modifier = Modifier.testTag("contact-delete-question"),
+    )
 }

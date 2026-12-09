@@ -39,12 +39,9 @@ leg_contacts() {
   ui_gone role=list-item text="Ahmed El Amrani" timeoutMs=30000
   capture contacts-searched
 
-  # The editor, driven up to the point of a write and no further: this suite runs against the shared
-  # harness and the app offers no delete, so a create would leave a card behind every run. What it
-  # asserts is that the create affordance is offered at all (it is hidden unless the core reports a
-  # writable address book), that the form opens empty, and that Save on an empty form REFUSES rather
-  # than closing over a card nobody could find again. The write itself is gated in `mailcal-app`'s
-  # contacts suite against a real engine.
+  # The editor: the create affordance is offered at all (it is hidden unless the core reports a
+  # writable address book), and Save on an empty form REFUSES rather than closing over a card nobody
+  # could find again.
   search_for ""
   ui_press text="New contact" role=button
   ui_wait text="First name" type=AdwEntryRow
@@ -52,8 +49,29 @@ leg_contacts() {
   # Still open, and saying why: the message is the client's, because the core has no locale.
   ui_wait text="Enter a name, an organisation or an email address."
   capture contacts-editor
-  ui_press text=Cancel role=button window="New contact"
+
+  # A create and a delete through the detail (docs/contacts.md §3), read back over JMAP. The session's
+  # cleanup removes the card if this stops half-way, so the harness is left as it was found.
+  ui_fill type=AdwEntryRow text="First name" value="Linux"
+  ui_fill type=AdwEntryRow text="Last name" value="Acceptance"
+  ui_fill type=AdwEntryRow text="Email" value="$CONTACT_PROBE_EMAIL"
+  ui_press text=Save role=button window="New contact"
   ui_gone text="First name" type=AdwEntryRow
+  contact_on_server 1 || die "the created contact never reached the server"
+  search_for "$CONTACT_PROBE_EMAIL"
+  ui_press role=list-item text="$CONTACT_PROBE_EMAIL" timeoutMs=45000
+  ui_press text="Delete contact" role=button
+  # One card, so no "which account?": straight to the confirmation, which names the account.
+  ui_one type=AdwAlertDialog text="Delete this contact from alice@test.local?"
+  capture contacts-delete-question
+  ui_press under="$UI_H" text=Delete role=button
+  ui_gone role=list-item text="$CONTACT_PROBE_EMAIL" timeoutMs=45000
+  # Its last card gone, the person is: the detail closes rather than showing a ghost.
+  ui_gone text="Delete contact" role=button
+  ui_wait text=Deleted role=label
+  contact_on_server 0 || die "the deleted contact is still on the server"
+  capture contacts-deleted
+  search_for ""
 
   # The address books beside the list (docs/contacts-pane.md): the pane takes the folder pane's
   # column, a book chosen there narrows the list in the core, and the list is titled with its name.
@@ -65,6 +83,16 @@ leg_contacts() {
   capture contacts-book
   ui_press id=contacts-pane-all
   ui_within gone type=AdwWindowTitle -- textLike="$book"
+}
+
+# Waits up to thirty seconds for Alice's server to hold <count> cards carrying this run's probe
+# address.
+contact_on_server() { # <count>
+  for _ in {1..60}; do
+    [[ "$(alice_contacts_with "$CONTACT_PROBE_EMAIL")" == "$1" ]] && return 0
+    sleep 0.5
+  done
+  return 1
 }
 
 # Autosuggest reads the same people index the contacts leg has just synced, so a seeded contact is

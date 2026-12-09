@@ -167,7 +167,7 @@ internal fun ContactEditorSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ContactCardChoiceSheet(
-    cards: List<ContactCardChoice>,
+    question: ContactCardQuestion,
     onPick: (ContactCardChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -184,11 +184,11 @@ internal fun ContactCardChoiceSheet(
                 .testTag("contact-card-choice"),
         ) {
             Text(
-                text = L10n.contacts_pick_card(ctx),
+                text = question.prompt(ctx),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            cards.forEach { card ->
+            question.cards.forEach { card ->
                 TextButton(onClick = { onPick(card) }, modifier = Modifier.fillMaxWidth()) {
                     Text(card.label, modifier = Modifier.fillMaxWidth())
                 }

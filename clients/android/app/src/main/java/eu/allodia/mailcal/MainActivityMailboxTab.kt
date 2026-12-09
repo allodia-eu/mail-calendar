@@ -137,9 +137,17 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                     if (cards.size == 1) {
                                         openContactEditor(instance, scope, detail.id, cards[0])
                                     } else if (cards.size > 1) {
-                                        contactWrites.cardChoice = cards
+                                        contactWrites.cardChoice =
+                                            ContactCardQuestion(ContactCardPurpose.EDIT, cards)
                                         contactWrites.person = detail.id
                                     }
+                                },
+                                // A delete names one card too, and always asks first.
+                                onDelete = { detail ->
+                                    contactWrites.beginDelete(
+                                        detail.id,
+                                        ContactCardChoice.from(detail.editableCards, accountLabels),
+                                    )
                                 },
                             )
                             ContactWriteSheets(instance, scope)

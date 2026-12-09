@@ -32,7 +32,7 @@ declare -A LEG_ABOUT=(
   [meeting]="organising a meeting whose invitations and cancellations reach the invitees"
   [answer]="answering an invitation from the event in the calendar"
   [invitations]="the three invitation fixtures: the card, its day preview, and the published .ics"
-  [contacts]="contacts: sections, namesakes staying two rows, search, the editor's refusal, choosing an address book"
+  [contacts]="contacts: sections, namesakes staying two rows, search, the editor's refusal, a create and a delete, choosing an address book"
   [autosuggest]="recipient autosuggest from the people index, over a composer Settings opened on"
   [mail-actions]="read, flag and archive on a message the leg delivers for itself"
   [conversation-menu]="a conversation row's menu: Flag and Unflag across the thread"
@@ -139,6 +139,7 @@ session_cleanup() {
   ui_stop
   stop_app 0
   bob_withdraws
+  remove_probe_contact
   for pid in "${PORTAL_PID:-}" "${ATSPI_REGISTRY_PID:-}" "${ATSPI_BUS_PID:-}"; do
     [[ -z "$pid" ]] || kill -TERM "$pid" 2>/dev/null || true
   done

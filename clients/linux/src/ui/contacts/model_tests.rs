@@ -1,10 +1,14 @@
 //! What the contacts projection must decide, and what it must leave to the core.
 
 use mailcal_bindings::{
-    AccountRow, AddressBookGroup, AddressBookRow, ContactDetail, ContactRow, ContactValue,
+    AccountRow, AddressBookGroup, AddressBookRow, ContactCardRef, ContactDetail, ContactRow,
+    ContactValue,
 };
 
-use super::{super::books, ContactsModel, ListState, people};
+use super::{
+    super::{books, editor::EditTarget},
+    CardPurpose, ContactsModel, ListState, people,
+};
 
 fn row(id: &str, name: &str, section: &str, accounts: u32) -> ContactRow {
     ContactRow {
@@ -239,4 +243,84 @@ fn a_chosen_book_words_its_empty_states_and_its_change_is_noticed_once() {
     model.set_books(books::project(&one_book(false)));
     assert!(model.take_book_change());
     assert_eq!(model.state(), ListState::NoResults);
+}
+
+/// A person filed in `accounts`, with an editable card in each.
+fn writable(accounts: &[AccountRow]) -> ContactDetail {
+    let mut person = detail(
+        "Eva Meijer",
+        &accounts.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+    );
+    person.editable_cards = accounts
+        .iter()
+        .map(|account| ContactCardRef {
+            account: account.id.clone(),
+            card: format!("card-{}", account.id),
+        })
+        .collect();
+    person
+}
+
+/// One card: no question, straight to the confirmation, which names the account by address and
+/// carries the person so the delete still resolves after a merge (`docs/contacts.md` §3).
+#[test]
+fn a_delete_of_one_card_asks_only_to_confirm_naming_the_account() {
+    let accounts = [account("work", "eva@work.test")];
+    let mut model = ContactsModel::fixture(&[], "", Some(&writable(&accounts)), &accounts);
+    let before = model.delete_generation();
+    model.begin_delete();
+    assert!(model.card_choice().is_none(), "one card is not a question");
+    let question = model.delete_question().expect("a delete always confirms");
+    assert_eq!(question.account, "eva@work.test");
+    assert_eq!(
+        question.target,
+        EditTarget {
+            person: "person".to_owned(),
+            account: "work".to_owned(),
+            card: "card-work".to_owned(),
+        }
+    );
+    assert_ne!(model.delete_generation(), before, "the dialog is presented");
+    model.close_delete_question();
+    assert!(model.delete_question().is_none());
+}
+
+/// Several cards: which one first, then the confirmation for the one picked; never a delete of
+/// a card the user did not name.
+#[test]
+fn a_delete_of_a_merged_person_asks_which_account_then_confirms() {
+    let accounts = [
+        account("home", "eva@home.test"),
+        account("work", "eva@work.test"),
+    ];
+    let mut model = ContactsModel::fixture(&[], "", Some(&writable(&accounts)), &accounts);
+    model.begin_delete();
+    assert!(
+        model.delete_question().is_none(),
+        "not before the user picks"
+    );
+    let question = model.card_choice().expect("which account?").clone();
+    assert_eq!(question.purpose, CardPurpose::Delete);
+    let labels: Vec<_> = question.choices.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(labels, ["eva@home.test", "eva@work.test"]);
+
+    assert_eq!(
+        question.person, "person",
+        "the question holds whom it asks about"
+    );
+    model.confirm_delete(question.person.clone(), &question.choices[1]);
+    assert!(model.card_choice().is_none(), "the question is answered");
+    let confirm = model.delete_question().expect("then it confirms");
+    assert_eq!(confirm.account, "eva@work.test");
+    assert_eq!(confirm.target.card, "card-work");
+}
+
+/// A person nothing here can write offers no delete, so the button's press does nothing.
+#[test]
+fn a_read_only_person_raises_no_delete_question() {
+    let accounts = [account("work", "eva@work.test")];
+    let mut model = ContactsModel::fixture(&[], "", Some(&detail("Eva", &["work"])), &accounts);
+    model.begin_delete();
+    assert!(model.card_choice().is_none());
+    assert!(model.delete_question().is_none());
 }

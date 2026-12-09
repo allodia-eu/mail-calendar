@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -193,6 +196,7 @@ class ContactsScreenTest {
         compose.onNodeWithText("This contact can't be edited here.")
             .performScrollTo()
             .assertIsDisplayed()
+        compose.onNodeWithTag("contact-delete").assertDoesNotExist()
     }
 
     /**
@@ -228,5 +232,65 @@ class ContactsScreenTest {
         compose.onNodeWithTag("contact-edit").performScrollTo().performClick()
         // The edit names the person whose card it is; which card is resolved above this screen.
         assertEquals("1", edited?.id)
+    }
+
+    /** Delete sits beside Edit, on the same condition, and leaves the sheet open under its question. */
+    @Test
+    fun `delete is offered beside edit and names the person`() {
+        val detail = ContactDetail(
+            id = "1",
+            displayName = "Ada Lovelace",
+            avatar = stubAvatar("AL"),
+            emails = listOf(ContactValue("ada@example.test", listOf("work"))),
+            phones = emptyList(),
+            organizations = emptyList(),
+            titles = emptyList(),
+            accounts = listOf("work"),
+            editableCards = listOf(ContactCardRef(account = "work", card = "c-work")),
+        )
+        var deleted: ContactDetail? = null
+        compose.setContent {
+            ContactsScreen(
+                rows = listOf(row("1", "Ada Lovelace")),
+                onSearch = {},
+                detailFor = { detail },
+                onDelete = { deleted = it },
+            )
+        }
+        compose.onNodeWithText("Ada Lovelace").performClick()
+        compose.onNodeWithTag("contact-delete").performScrollTo().performClick()
+        assertEquals("1", deleted?.id)
+        compose.onNodeWithTag("contact-detail").assertExists()
+    }
+
+    /** A delete that leaves the list row unchanged still re-reads the open sheet, and closes it. */
+    @Test
+    fun `a settled delete re-reads the open detail even when the row did not change`() {
+        val detail = ContactDetail(
+            id = "1",
+            displayName = "Ada Lovelace",
+            avatar = stubAvatar("AL"),
+            emails = listOf(ContactValue("ada@example.test", listOf("work"))),
+            phones = emptyList(),
+            organizations = emptyList(),
+            titles = emptyList(),
+            accounts = listOf("work"),
+            editableCards = listOf(
+                ContactCardRef(account = "work", card = "c-1"),
+                ContactCardRef(account = "work", card = "c-2"),
+            ),
+        )
+        var current: ContactDetail? = detail
+        var line by mutableStateOf<String?>(null)
+        val rows = listOf(row("1", "Ada Lovelace"))
+        compose.setContent {
+            ContactsScreen(rows = rows, onSearch = {}, detailFor = { current }, writeLine = line)
+        }
+        compose.onNodeWithText("Ada Lovelace").performClick()
+        compose.onNodeWithTag("contact-detail").assertExists()
+        current = null
+        line = "Deleted"
+        compose.waitForIdle()
+        compose.onNodeWithTag("contact-detail").assertDoesNotExist()
     }
 }
