@@ -22,7 +22,6 @@
 // recipient already typed is destroyed).
 
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using Allodia.Mailcal.Services;
@@ -82,7 +81,7 @@ public sealed partial class RecipientField : UserControl
         // A Popup lives in its own layer, rooted at the XamlRoot rather than at this control, so
         // it does NOT go away with the composer that owned it. Close it explicitly, or a draft
         // cancelled with the list open leaves it floating over the reading pane.
-        Unloaded += (_, _) => SuggestionPopup.IsOpen = false;
+        Unloaded += (_, _) => CloseSuggestions();
     }
 
     /// <summary>The field's label ("To", "Cc", "Bcc"), set by the composer from the catalog.</summary>
@@ -167,7 +166,7 @@ public sealed partial class RecipientField : UserControl
     /// off the UI thread, the call is network-free but blocks on the core's runtime and reaches the
     /// store's connection thread three times.
     /// </remarks>
-    internal Func<string, Task<IReadOnlyList<RecipientMatch>>>? SuggestionsFor { get; set; }
+    internal Func<string, Task<RecipientSuggestions>>? SuggestionsFor { get; set; }
 
     /// <summary>Raised whenever the field's value changes, however it changed.</summary>
     public event EventHandler? RecipientsChanged;
@@ -229,7 +228,7 @@ public sealed partial class RecipientField : UserControl
         else
         {
             _generation++;
-            SuggestionPopup.IsOpen = false;
+            CloseSuggestions();
         }
     }
 
@@ -261,16 +260,31 @@ public sealed partial class RecipientField : UserControl
 
     // Escape dismisses the list without touching what has been typed, an overlay with no keyboard
     // way out is a trap, and the composer binds Escape to nothing else (it is a pane, not a dialog).
+    // Down, Up and Enter answer the list while it is open (docs/contacts.md §4); an Enter that
+    // confirms an input method's composition is the input method's.
     private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Escape && SuggestionPopup.IsOpen)
         {
-            SuggestionPopup.IsOpen = false;
+            CloseSuggestions();
+            e.Handled = true;
+        }
+        else if ((e.Key is VirtualKey.Down or VirtualKey.Up) && SuggestionPopup.IsOpen)
+        {
+            StepHighlight(down: e.Key == VirtualKey.Down);
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter && IsComposing(e))
+        {
+            return;
+        }
+        else if (e.Key == VirtualKey.Enter && AcceptHighlighted())
+        {
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Enter && Input.Text.Trim().Length > 0)
         {
-            SuggestionPopup.IsOpen = false;
+            CloseSuggestions();
             e.Handled = true;
             if (Submitted is { } submitted)
             {
@@ -290,7 +304,7 @@ public sealed partial class RecipientField : UserControl
     {
         if (!IsInsideSuggestions(e.NewFocusedElement as DependencyObject))
         {
-            SuggestionPopup.IsOpen = false;
+            CloseSuggestions();
         }
     }
 
@@ -341,19 +355,6 @@ public sealed partial class RecipientField : UserControl
     private void OnInputSizeChanged(object sender, SizeChangedEventArgs e) =>
         SuggestionSurface.Width = Input.ActualWidth;
 
-    private void OnSuggestionPicked(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is not RecipientSuggestionItem match)
-        {
-            return;
-        }
-        // The address goes in BARE, not as `Name <address>`: the core parses addresses, a display
-        // name adds nothing it uses, and a name containing a comma would split into two invalid
-        // recipients, which the user would not discover until the send failed.
-        Change(RecipientTokens.Accept(_text, match.Email), typed: false);
-        Input.Focus(FocusState.Programmatic);
-    }
-
     /// <summary>
     /// Puts the caret in this field's input, the composer opens with it in To on a new message
     /// the caller did not address.
@@ -369,54 +370,5 @@ public sealed partial class RecipientField : UserControl
             _pills.Add(new RecipientPillItem { Text = committed[index], Index = index });
         }
         Pills.Visibility = _pills.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    // Debounced, off-the-UI-thread lookup. A per-keystroke call would stall the composer whenever a
-    // sync held the store's connection; the generation guard means a burst of keystrokes costs one
-    // query and a superseded result is dropped rather than overwriting a newer one.
-    private async Task QuerySuggestionsAsync(string token, int generation)
-    {
-        if (SuggestionsFor is null || token.Length == 0)
-        {
-            ShowSuggestions([]);
-            return;
-        }
-        await Task.Delay(SuggestionDebounceMs);
-        if (generation != _generation)
-        {
-            return;
-        }
-        var matches = await SuggestionsFor(token);
-        if (generation != _generation)
-        {
-            return;
-        }
-        ShowSuggestions(matches);
-    }
-
-    private void ShowSuggestions(IReadOnlyList<RecipientMatch> matches)
-    {
-        _matches.Clear();
-        var emails = new List<string>(matches.Count);
-        foreach (var match in matches)
-        {
-            _matches.Add(new RecipientSuggestionItem
-            {
-                Email = match.Email,
-                DisplayName = match.DisplayName,
-            });
-            emails.Add(match.Email);
-        }
-        // Closed once the current token is exactly one of them: the user has finished that
-        // recipient, and a list offering what is already typed covers the next field for nothing.
-        var show = RecipientTokens.ShouldShowSuggestions(_text, emails);
-        if (show)
-        {
-            // Width is set here as well as on SizeChanged: the first open usually happens without
-            // the input ever having resized, so the handler alone would leave the surface at its
-            // content width.
-            SuggestionSurface.Width = Input.ActualWidth;
-        }
-        SuggestionPopup.IsOpen = show;
     }
 }
