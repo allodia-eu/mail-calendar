@@ -69,6 +69,8 @@ internal sealed class SchedulingView : Grid
         body.Children.Add(_grid);
         body.Children.Add(_refusal);
         var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroller.ViewChanged += (_, _) =>
+            _timeline.Pin(scroller.VerticalOffset - _timeline.TransformToVisual(body).TransformPoint(default).Y);
         SetRow(scroller, 1);
         Children.Add(scroller);
         SetRow(_footer.View, 2);

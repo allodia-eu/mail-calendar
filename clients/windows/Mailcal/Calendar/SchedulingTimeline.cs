@@ -68,7 +68,7 @@ internal sealed partial class SchedulingTimeline : Grid
                 var drawn = _preview is null ? frame : frame with { Chosen = _preview };
                 SchedulingDraw.Frame(
                     args.DrawingSession, drawn, _theme, _palette, _label, Use24Hour, Offset,
-                    (float)sender.ActualWidth, (float)sender.ActualHeight);
+                    (float)sender.ActualWidth, (float)sender.ActualHeight, _pinned);
             }
         };
         _scroll.ValueChanged += (_, _) => _canvas.Invalidate();
@@ -96,6 +96,21 @@ internal sealed partial class SchedulingTimeline : Grid
     internal event Action<DateTime, DateTime>? Moved;
 
     private float Offset => (float)_scroll.Value;
+
+    // How far the people column has scrolled the canvas up: the headings are drawn there.
+    private float _pinned;
+
+    /// <summary>Keeps the hour and day headings at the top of the view when the column holding
+    /// this timeline has scrolled <paramref name="offset"/> down.</summary>
+    internal void Pin(double offset)
+    {
+        var pinned = (float)Math.Clamp(offset, 0d, Math.Max(_canvas.ActualHeight - SchedulingLayout.HeaderHeight, 0d));
+        if (pinned != _pinned)
+        {
+            _pinned = pinned;
+            _canvas.Invalidate();
+        }
+    }
 
     /// <summary>Draws <paramref name="frame"/>, whose first day is <paramref name="first"/>; with
     /// <paramref name="reveal"/>, scrolled so the chosen time is in view.</summary>

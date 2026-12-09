@@ -85,7 +85,8 @@ internal static class SchedulingDraw
     private const float DayHeadingRoom = 220f;
 
     /// <summary>One frame, scrolled <paramref name="scrollX"/> along, in a viewport
-    /// <paramref name="width"/> wide.</summary>
+    /// <paramref name="width"/> wide, with the hour and day headings drawn at <paramref name="pinned"/>:
+    /// the top of the part of the canvas in view, so they stay while the people scroll.</summary>
     internal static void Frame(
         CanvasDrawingSession ds,
         SchedulingFrame frame,
@@ -95,7 +96,8 @@ internal static class SchedulingDraw
         bool use24Hour,
         float scrollX,
         float width,
-        float height)
+        float height,
+        float pinned)
     {
         ds.Clear(theme.Surface);
         var top = SchedulingLayout.HeaderHeight;
@@ -110,25 +112,16 @@ internal static class SchedulingDraw
             }
             ds.DrawLine(0, top + band.Bottom, width, top + band.Bottom, theme.HourLine, 1f);
         }
-
         for (var day = first; day <= last; day++)
         {
             var left = SchedulingLayout.X(day, 0) - scrollX;
             for (var hour = 1; hour < 24; hour++)
             {
                 var x = left + (hour * SchedulingLayout.HourWidth);
-                ds.DrawLine(x, top - 6f, x, height, theme.HourLine, 1f);
-                ds.DrawText(
-                    CalendarFormat.HourLabel(hour, use24Hour, CultureInfo.CurrentCulture),
-                    x + 3f, top - 20f, theme.Muted, label);
+                ds.DrawLine(x, top, x, height, theme.HourLine, 1f);
             }
             ds.DrawLine(left, 0, left, height, theme.Line, 1f);
-            // A day scrolled partly out of view keeps its heading at the left edge, until the next
-            // day's heading pushes it out.
-            var heading = Math.Min(Math.Max(left, 0f), left + SchedulingLayout.DayWidth - DayHeadingRoom) + 6f;
-            ds.DrawText(frame.Days[day], heading, 4f, theme.Text, label);
         }
-        ds.DrawLine(0, top, width, top, theme.Line, 1f);
 
         foreach (var band in frame.Bands)
         {
@@ -138,12 +131,51 @@ internal static class SchedulingDraw
             }
         }
 
+        Headings(ds, frame, theme, label, use24Hour, scrollX, width, pinned, first, last);
+
         if (frame.Chosen is { } chosen)
         {
             var rect = ChosenRect(chosen, frame.Bands, scrollX);
+            var cut = Math.Min(pinned, (float)rect.Height - 1f);
+            rect = new Rect(rect.X, rect.Y + cut, rect.Width, rect.Height - cut);
             ds.FillRectangle(rect, SchedulingPalette.Faded(palette.Chosen, 28));
             ds.DrawRectangle(rect, palette.Chosen, FrameThickness);
         }
+    }
+
+    // The hour and day headings over whatever has scrolled under them.
+    private static void Headings(
+        CanvasDrawingSession ds,
+        SchedulingFrame frame,
+        SurfaceTheme theme,
+        CanvasTextFormat label,
+        bool use24Hour,
+        float scrollX,
+        float width,
+        float pinned,
+        int first,
+        int last)
+    {
+        var top = pinned + SchedulingLayout.HeaderHeight;
+        ds.FillRectangle(new Rect(0, pinned, width, SchedulingLayout.HeaderHeight), theme.Surface);
+        for (var day = first; day <= last; day++)
+        {
+            var left = SchedulingLayout.X(day, 0) - scrollX;
+            for (var hour = 1; hour < 24; hour++)
+            {
+                var x = left + (hour * SchedulingLayout.HourWidth);
+                ds.DrawLine(x, top - 6f, x, top, theme.HourLine, 1f);
+                ds.DrawText(
+                    CalendarFormat.HourLabel(hour, use24Hour, CultureInfo.CurrentCulture),
+                    x + 3f, top - 20f, theme.Muted, label);
+            }
+            ds.DrawLine(left, pinned, left, top, theme.Line, 1f);
+            // A day scrolled partly out of view keeps its heading at the left edge, until the next
+            // day's heading pushes it out.
+            var heading = Math.Min(Math.Max(left, 0f), left + SchedulingLayout.DayWidth - DayHeadingRoom) + 6f;
+            ds.DrawText(frame.Days[day], heading, pinned + 4f, theme.Text, label);
+        }
+        ds.DrawLine(0, top, width, top, theme.Line, 1f);
     }
 
     /// <summary>The chosen time's frame, from the day headings to the last band, in viewport
