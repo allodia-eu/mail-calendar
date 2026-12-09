@@ -121,3 +121,24 @@ internal fun ControlSwitchTitle(
         )
     }
 }
+
+/**
+ * The progress of work a row stands for rather than a control: a spinner while [control] runs,
+ * drawn only once it has run longer than the page's held look, so an answer that comes at once
+ * flashes nothing (`docs/waiting.md` rule 8). Nothing is drawn for a control that is not running.
+ */
+@Composable
+internal fun ControlRunningMark(control: ControlState, tag: String, modifier: Modifier = Modifier) {
+    val after = LocalHeldLookAfterMs.current ?: 0L
+    var shown by remember { mutableStateOf(after == 0L) }
+    LaunchedEffect(control.running) {
+        if (control.running && !shown) {
+            delay(after)
+            shown = true
+        }
+        if (!control.running) shown = after == 0L
+    }
+    if (control.running && shown) {
+        CircularProgressIndicator(modifier = modifier.size(16.dp).testTag("$tag-running"), strokeWidth = 2.dp)
+    }
+}

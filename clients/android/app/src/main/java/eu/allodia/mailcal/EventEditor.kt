@@ -75,11 +75,14 @@ internal data class CalendarChoice(
     val meetingChoices: List<MeetingOption> = emptyList(),
     /** The one of them a new event here takes once it has an invitee: `CalendarRow.defaultMeeting`. */
     val defaultMeeting: String? = null,
+    /** `CalendarRow.canCheckAvailability`: whether the scheduling strip is offered here. */
+    val canCheckAvailability: Boolean = false,
 )
 
 /** The choice a calendar row offers. */
-internal fun CalendarRow.choice(): CalendarChoice =
-    CalendarChoice(account, id, name, accountAddress, canInvite, meetingChoices, defaultMeeting)
+internal fun CalendarRow.choice(): CalendarChoice = CalendarChoice(
+    account, id, name, accountAddress, canInvite, meetingChoices, defaultMeeting, canCheckAvailability,
+)
 
 /** The event an editor is editing (absent when creating). */
 internal data class EditTarget(
@@ -108,6 +111,8 @@ internal data class EditTarget(
     val canEditInvitees: Boolean = false,
     /** The video meeting the event has, as the core says the editor opens on it. */
     val meeting: EditorMeeting? = null,
+    /** The span the meeting had when the editor opened; `null` for an all-day event. */
+    val originalSpan: Pair<String, String>? = null,
 )
 
 /** The arguments a create dispatches (`EventIntent.Create`). */
@@ -421,6 +426,7 @@ internal class EventEditorState private constructor(
             inviteeCheckOf: InviteeCheckOf = coreInviteeCheckOf,
             // Last, so a caller passing the core's seams by position is not shifted by it.
             meetingChoices: List<MeetingOption> = emptyList(),
+            canCheckAvailability: Boolean = false,
         ): EventEditorState {
             val start = parseWall(detail.start)
             // The detail's all-day end is exclusive; show the inclusive last day.
@@ -439,6 +445,7 @@ internal class EventEditorState private constructor(
                     attendees = detail.attendees,
                     canEditInvitees = detail.canEditInvitees,
                     meeting = detail.editorMeeting,
+                    originalSpan = (detail.start to detail.end).takeIf { !detail.allDay },
                 ),
                 zone = detail.timezone,
                 initialTitle = detail.title,
@@ -449,6 +456,7 @@ internal class EventEditorState private constructor(
                 initialNotes = detail.notes ?: "",
                 initialCalendar = CalendarChoice(
                     detail.account, detail.calendar, calendarName, meetingChoices = meetingChoices,
+                    canCheckAvailability = canCheckAvailability,
                 ),
                 initialRepeat = detail.repeatDraft,
                 repeatChangeOf = repeatChangeOf,
