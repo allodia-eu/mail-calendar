@@ -1,8 +1,9 @@
 // The scheduling assistant's timeline: the day and hour ruler, one line per person drawn on a
-// Canvas from the core's unit-free blocks, and the chosen time as one frame across every line,
-// dragged on 15-minute steps with its length kept (docs/scheduling-assistant.md, rules 4, 5 and 10).
-// The Canvas speaks through accessibility children: every block, and the frame, which VoiceOver
-// moves a step at a time.
+// Canvas from the core's unit-free blocks, and the chosen time as one frame across every line. In
+// the full view the frame is dragged on 15-minute steps with its length kept; on a phone it is not
+// (docs/scheduling-assistant.md, rules 4, 5 and 10). The Canvas speaks through accessibility
+// children: every block, a free person, and the frame, which VoiceOver moves a step at a time
+// where it can be dragged.
 
 import MailcalBindings
 import SwiftUI
@@ -13,8 +14,9 @@ struct SchedulingTimeline: View {
     let geometry: SchedulingGeometry
     let lineHeight: CGFloat
     let use24Hour: Bool
-    /// The chosen time moved to start this many minutes after the first column's midnight.
-    let move: (Int) -> Void
+    /// The chosen time moved to start this many minutes after the first column's midnight; `nil`
+    /// on a phone, where the frame is not dragged.
+    let move: ((Int) -> Void)?
     /// The timeline was scrolled to its end; `nil` where it shows no more days.
     var nearEnd: (() -> Void)?
 
@@ -130,21 +132,27 @@ struct SchedulingTimeline: View {
         case .answered(let blocks):
             for block in blocks { paint(block, in: context, top: top) }
         case .unknown(let reason):
-            // Nothing is drawn, so the reason is said every six hours, wherever the timeline is.
+            // Never drawn as free: the whole line is No information, and the reason is said every
+            // six hours, wherever the timeline is scrolled.
+            paint(.noInformation, CGRect(x: 0, y: top + 4, width: width, height: lineHeight - 8), in: context)
             let text = context.resolve(Text(reason.text).font(.caption).foregroundStyle(.secondary))
+            let size = text.measure(in: CGSize(width: geometry.width(360), height: lineHeight))
             for quarter in 0..<(snapshot.days.count * 4) {
-                context.draw(
-                    text, at: CGPoint(x: geometry.x(quarter * 360) + 8, y: top + lineHeight / 2),
-                    anchor: .leading
-                )
+                let at = CGPoint(x: geometry.x(quarter * 360) + 8, y: top + (lineHeight - size.height) / 2)
+                let backing = CGRect(origin: at, size: size).insetBy(dx: -4, dy: -1)
+                context.fill(Path(roundedRect: backing, cornerRadius: 3), with: .style(.background))
+                context.draw(text, in: CGRect(origin: at, size: size))
             }
         }
     }
 
     private func paint(_ block: SchedulingBlock, in context: GraphicsContext, top: CGFloat) {
-        let rect = blockRect(block, top: top)
-        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(block.kind.fill))
-        if let hatch = block.kind.hatch {
+        paint(block.kind, blockRect(block, top: top), in: context)
+    }
+
+    private func paint(_ kind: SchedulingBlockKind, _ rect: CGRect, in context: GraphicsContext) {
+        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(kind.fill))
+        if let hatch = kind.hatch {
             var hatched = context
             hatched.clip(to: Path(roundedRect: rect, cornerRadius: 3))
             hatched.translateBy(x: rect.minX, y: rect.minY)
@@ -165,6 +173,12 @@ struct SchedulingTimeline: View {
                 if case .person(let row) = line, snapshot.rows.indices.contains(row),
                     case .answered(let blocks) = snapshot.rows[row].state
                 {
+                    if blocks.isEmpty {
+                        Rectangle()
+                            .frame(width: width, height: lineHeight)
+                            .offset(y: lineHeight * CGFloat(index))
+                            .accessibilityLabel("\(snapshot.rows[row].shown), \(L10n.scheduling_row_free())")
+                    }
                     ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                         let rect = blockRect(block, top: lineHeight * CGFloat(index))
                         Rectangle()
@@ -181,7 +195,7 @@ struct SchedulingTimeline: View {
     }
 
     /// The chosen time: one frame across every line. An all-day event's is drawn but not dragged:
-    /// its time is whole days, set above.
+    /// its time is whole days, set above. Without `move` it is only drawn.
     private var frame: some View {
         let x = geometry.x(start)
         let frameWidth = max(geometry.width(length), 2)
@@ -191,7 +205,6 @@ struct SchedulingTimeline: View {
             .frame(width: frameWidth, height: height)
             .contentShape(Rectangle())
             .offset(x: x)
-            .modifier(FrameDrag(drag: drag))
             .accessibilityElement()
             .accessibilityIdentifier("scheduling-chosen")
             .accessibilityLabel(
@@ -199,14 +212,10 @@ struct SchedulingTimeline: View {
                     + "\(L10n.event_end()) "
                     + clockTime((start + length) % schedulingDayMinutes, use24Hour: use24Hour)
             )
-            .accessibilityAdjustableAction { direction in
+            .modifier(FrameMove(drag: move == nil ? nil : drag) { steps in
                 guard !isAllDay else { return }
-                switch direction {
-                case .increment: moveTo(start + schedulingSnapMinutes)
-                case .decrement: moveTo(start - schedulingSnapMinutes)
-                @unknown default: break
-                }
-            }
+                moveTo(start + steps * schedulingSnapMinutes)
+            })
     }
 
     /// Whether the chosen time is whole days: it starts and ends on a midnight.
@@ -225,17 +234,35 @@ struct SchedulingTimeline: View {
     }
 
     private func moveTo(_ offset: Int) {
+        guard let move else { return }
         held = offset
         move(offset)
     }
 }
 
-/// How the frame is taken hold of. With a pointer, at once. On a touch screen after a short hold,
-/// as an event on the calendar grid is, so a swipe that starts on the frame still scrolls.
-private struct FrameDrag<Drag: Gesture>: ViewModifier {
-    let drag: Drag
+/// How the frame is moved, when it can be. With a pointer it is taken hold of at once; on a touch
+/// screen after a short hold, as an event on the calendar grid is, so a swipe that starts on the
+/// frame still scrolls. VoiceOver moves it a step at a time.
+private struct FrameMove<Drag: Gesture>: ViewModifier {
+    let drag: Drag?
+    /// Moves the frame this many 15-minute steps.
+    let step: (Int) -> Void
 
     func body(content: Content) -> some View {
+        if let drag {
+            held(content, drag).accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(1)
+                case .decrement: step(-1)
+                @unknown default: break
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    private func held(_ content: Content, _ drag: Drag) -> some View {
         #if os(macOS)
             content.highPriorityGesture(drag)
         #else

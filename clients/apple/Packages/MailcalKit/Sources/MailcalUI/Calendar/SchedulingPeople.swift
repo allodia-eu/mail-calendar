@@ -49,6 +49,25 @@ struct SchedulingPeople: View {
     }
 }
 
+/// A person's avatar, or a room's glyph in its place.
+struct SchedulingRowMark: View {
+    let row: SchedulingRow
+    let diameter: CGFloat
+
+    var body: some View {
+        if row.group == .rooms {
+            Image(systemName: "building.2")
+                .font(.system(size: diameter * 0.5))
+                .foregroundStyle(.secondary)
+                .frame(width: diameter, height: diameter)
+                .background(Circle().fill(.quaternary))
+                .accessibilityHidden(true)
+        } else {
+            AvatarView(avatar: row.avatar, diameter: diameter)
+        }
+    }
+}
+
 /// One person or room: the avatar, the name, and what is known or being asked.
 struct SchedulingPersonLine: View {
     let row: SchedulingRow
@@ -58,7 +77,7 @@ struct SchedulingPersonLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AvatarView(avatar: row.avatar, diameter: avatar)
+            SchedulingRowMark(row: row, diameter: avatar)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.shown).lineLimit(1).truncationMode(.middle)
                 if let note = row.note {

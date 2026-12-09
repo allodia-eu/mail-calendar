@@ -20,6 +20,16 @@ var schedulingUsesStrip: Bool {
     #endif
 }
 
+/// The colour of the form's cell the strip sits on. What the timeline draws over its own content
+/// (the pinned day heading, the backing of an unknown reason) is filled with it.
+private var stripSurface: Color {
+    #if os(iOS)
+        Color(uiColor: .secondarySystemGroupedBackground)
+    #else
+        Color(nsColor: .controlBackgroundColor)
+    #endif
+}
+
 extension View {
     /// Keeps the scheduling session in step with `editor`: opened while a meeting can be organised
     /// and for the calendar chosen, told every change to the time or the people, and closed with
@@ -139,7 +149,7 @@ struct SchedulingStrip: View {
                 VStack(spacing: 0) {
                     ForEach(lines, id: \.self) { line in
                         if case .person(let index) = line {
-                            AvatarView(avatar: snapshot.rows[index].avatar, diameter: 28)
+                            SchedulingRowMark(row: snapshot.rows[index], diameter: 28)
                                 .frame(height: lineHeight)
                                 .accessibilityElement()
                                 .accessibilityLabel(
@@ -153,11 +163,9 @@ struct SchedulingStrip: View {
                 .padding(.trailing, 8)
                 SchedulingTimeline(
                     snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
-                    use24Hour: model.use24Hour,
-                    move: { offset in
-                        apply(schedulingMoved(snapshot.chosen, to: offset, first: snapshot.days.first?.date ?? fields.firstDay))
-                    }
+                    use24Hour: model.use24Hour, move: nil
                 )
+                .backgroundStyle(stripSurface)
                 .frame(height: SchedulingTimeline.rulerHeight + lineHeight * CGFloat(lines.count))
             }
             unknownNotes(snapshot)
