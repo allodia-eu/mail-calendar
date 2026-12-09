@@ -4,9 +4,14 @@
 // page cannot run script in it and it cannot reach into the page. The two talk over one
 // `MessagePort` the page hands over in a handshake, so no other window ever hears a word. The
 // handshake travels as window messages and carries no content: the editor says `ready` to its
-// parent once its commands are installed, and again when the page asks (`probe`, for a page that
-// attached after the frame loaded); the page answers `connect`, with the port. The first port from
-// the parent is kept for the life of the document; anything from any other window is ignored.
+// parent once its commands are installed, and again whenever the page asks (`probe`, for a page
+// that attached after the frame loaded or connects again); the page answers `connect`, with the
+// port and the name of the document it answers (`load`), so a `connect` meant for a document this
+// frame held before is refused. A later `connect` from the parent replaces the port: a page that
+// closed its side, or mounted again, connects afresh. Anything from any other window is ignored.
+//
+// The editor accepts any parent: who may frame it is the server's to say, by the `frame-ancestors`
+// of the response that serves it (`docs/composer-security.md`, Layer 4).
 //
 // On the port the page calls the commands a native host calls on `window` (`EmbedCall`), and each
 // is answered with its result or why it failed (`EmbedReply`). The editor's `composerHost`
@@ -37,13 +42,16 @@ export function installEmbedding(win: Window, commands: EditorCommands): Embeddi
   const ready = embedSignal("ready", loadId(win));
   const post: Post = (message) => port?.postMessage({ host: message } satisfies EmbedHostMessage);
   win.addEventListener("message", (event) => {
-    if (port || event.source !== parent) return;
+    if (event.source !== parent) return;
     if (isEmbedSignal(event.data, "probe")) {
       parent.postMessage(ready, "*");
       return;
     }
     const [given] = event.ports;
-    if (!isEmbedSignal(event.data, "connect") || event.data.version !== EMBED_VERSION || !given) return;
+    const data: unknown = event.data;
+    if (!isEmbedSignal(data, "connect") || data.version !== EMBED_VERSION || data.load !== ready.load) return;
+    if (!given) return;
+    port?.close();
     port = given;
     given.onmessage = (message: MessageEvent) => {
       const reply = run(commands, message.data);

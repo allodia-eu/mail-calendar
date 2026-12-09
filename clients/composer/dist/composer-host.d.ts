@@ -294,6 +294,7 @@ export declare function embedSignal(type: EmbedSignal["type"], load?: string): E
 export interface ComposerFrameOptions {
     onHostMessage?: (message: string) => void;
     onReconnect?: () => void;
+    onError?: (error: ComposerFrameError) => void;
     timeoutMs?: number;
 }
 export declare class ComposerFrameError extends Error {

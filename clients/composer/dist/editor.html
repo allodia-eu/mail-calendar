@@ -2781,15 +2781,19 @@
     const ready = embedSignal("ready", loadId(win));
     const post = (message) => port?.postMessage({ host: message });
     win.addEventListener("message", (event) => {
-      if (port || event.source !== parent)
+      if (event.source !== parent)
         return;
       if (isEmbedSignal(event.data, "probe")) {
         parent.postMessage(ready, "*");
         return;
       }
       const [given] = event.ports;
-      if (!isEmbedSignal(event.data, "connect") || event.data.version !== EMBED_VERSION || !given)
+      const data = event.data;
+      if (!isEmbedSignal(data, "connect") || data.version !== EMBED_VERSION || data.load !== ready.load)
         return;
+      if (!given)
+        return;
+      port?.close();
       port = given;
       given.onmessage = (message) => {
         const reply = run(commands, message.data);

@@ -445,18 +445,22 @@ does not ship the composer.
    or storage and calls none of its endpoints, and the page cannot reach into it. Without
    `allow-top-navigation`, `allow-popups` and `allow-forms` it navigates nothing and opens
    nothing, whatever the editor's own guards do. The page shows no message body in the same
-   frame.
-2. **One port, handed over once** (Gate 2). Window messages carry the handshake alone (`ready`,
-   `probe`, `connect`) and no content. The editor keeps the first port its parent hands over and
-   ignores every other window; the page hears only its frame's own window. On the port the page
-   calls `EditorCommands`, and the editor sends back the same `composerHost` JSON a native host
+   frame. `ComposerFrame.connect` refuses a frame sandboxed any other way.
+2. **One port at a time** (Gate 2). Window messages carry the handshake alone (`ready`, `probe`,
+   `connect`) and no content. The editor takes a port only from its parent and only in a
+   `connect` naming its own document, and a later one replaces it; it ignores every other window.
+   The page hears only its frame's window, which is the editor only while the frame holds it: the
+   page sets the frame's address and nothing else does (item 1). On the port the page calls
+   `EditorCommands`, and the editor sends back the same `composerHost` JSON a native host
    receives. The page hands that to the core's parser unread and answers through
    `answerComposerRequest` with what the core builds, as a native host runs the script it builds.
    A page that has no core to parse with announces no requests, and the editor draws its own UI.
-3. **The editor document is served with its own policy** (Gate 3). The response carries a
-   `Content-Security-Policy` header at least as strict as the document's own `<meta>`
-   (`default-src 'none'`, `connect-src 'none'`, scripts and styles only inline) plus
-   `frame-ancestors` naming the page's origin, so no other site can frame it. The page's own
+3. **The editor document is served with its own policy** (Gate 3). The editor accepts any
+   parent, and a `<meta>` policy cannot say who may frame a document, so this is the server's to
+   hold. The response carries a `Content-Security-Policy` header at least as strict as the
+   document's own `<meta>` (`default-src 'none'`, `connect-src 'none'`, scripts and styles only
+   inline), plus `frame-ancestors` naming the page's origin, so no other site can frame it, and
+   `sandbox allow-scripts`, so the document is sandboxed however it is opened. The page's own
    policy allows the frame by `frame-src`.
 4. **Files come from the page** (Gate 6). A dropped file is refused inside the frame as on every
    host; the page stages a file the user picked and hands its handle to `addComposerAttachment`.

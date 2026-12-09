@@ -48,6 +48,9 @@ class ComposerFrame {
     if (!page || !editor) {
       return Promise.reject(new ComposerFrameError("the frame is not in a document"));
     }
+    if (!frame.sandbox.contains("allow-scripts") || frame.sandbox.contains("allow-same-origin")) {
+      return Promise.reject(new ComposerFrameError("the frame must be sandboxed with allow-scripts alone"));
+    }
     return new Promise((resolve, reject) => {
       const timer = page.setTimeout(() => host.fail(new ComposerFrameError("the editor did not answer")), options.timeoutMs ?? 1e4);
       const host = new ComposerFrame(page, editor, options, (error) => {
@@ -69,7 +72,12 @@ class ComposerFrame {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      port.postMessage({ id, call: command, args });
+      try {
+        port.postMessage({ id, call: command, args });
+      } catch (error) {
+        this.pending.delete(id);
+        reject(new ComposerFrameError(`${command} could not be sent: ${String(error)}`));
+      }
     });
   }
   close() {
@@ -99,7 +107,11 @@ class ComposerFrame {
     if (!isEmbedSignal(data, "ready"))
       return;
     if (data.version !== EMBED_VERSION) {
-      this.fail(new ComposerFrameError(`the editor speaks version ${data.version}, not ${EMBED_VERSION}`));
+      const error = new ComposerFrameError(`the editor speaks version ${data.version}, not ${EMBED_VERSION}`);
+      const wasConnected = this.port !== null;
+      this.fail(error);
+      if (wasConnected)
+        this.options.onError?.(error);
       return;
     }
     if (this.port && data.load === this.load)
@@ -111,7 +123,7 @@ class ComposerFrame {
     const channel = new MessageChannel;
     this.port = channel.port1;
     channel.port1.onmessage = (message) => this.received(message.data);
-    this.editor.postMessage(embedSignal("connect"), "*", [channel.port2]);
+    this.editor.postMessage(embedSignal("connect", data.load), "*", [channel.port2]);
     if (reloaded)
       this.options.onReconnect?.();
     this.connected?.(null);

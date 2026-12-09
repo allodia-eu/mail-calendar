@@ -23,15 +23,25 @@ class StandInWindow extends EventTarget {
   }
 }
 
-/// A page and the editor window it frames.
-function pair() {
+/// A page and the editor window it frames, sandboxed with `sandbox`.
+function pair(sandbox = "allow-scripts") {
   const page = new StandInWindow();
   const editor = new StandInWindow();
   editor.parent = page;
   editor.sender = page;
   page.sender = editor;
-  const frame = { ownerDocument: { defaultView: page }, contentWindow: editor };
+  const tokens = sandbox.split(" ");
+  const frame = {
+    ownerDocument: { defaultView: page },
+    contentWindow: editor,
+    sandbox: { contains: (token: string) => tokens.includes(token) },
+  };
   return { page, editor, frame: frame as unknown as HTMLIFrameElement };
+}
+
+/// The `ready` the editor in `win` last posted to its parent.
+function readyOf(win: StandInWindow): { load: string } {
+  return win.parent.posted.at(-1) as { load: string };
 }
 
 /// Commands that record what they were given, and answer as the editor's do.
@@ -134,6 +144,43 @@ describe("a page framing the editor", () => {
     for (const port of kept) port.close();
   });
 
+  test("refuses a frame that is not sandboxed with allow-scripts alone", () => {
+    for (const sandbox of ["allow-scripts allow-same-origin", "", "allow-forms"]) {
+      expect(ComposerFrame.connect(pair(sandbox).frame)).rejects.toThrow(
+        "the frame must be sandboxed with allow-scripts alone",
+      );
+    }
+  });
+
+  test("connects again to the same editor once the page closed its first connection", async () => {
+    const { editor, frame } = pair();
+    installEmbedding(asWindow(editor), commands().table);
+    const first = await ComposerFrame.connect(frame);
+    first.close();
+    const second = await ComposerFrame.connect(frame);
+    expect(await second.call("composerRevision")).toBe(7);
+  });
+
+  test("refuses a call whose arguments cannot be sent, and keeps nothing waiting for it", async () => {
+    const { editor, frame } = pair();
+    installEmbedding(asWindow(editor), commands().table);
+    const host = await ComposerFrame.connect(frame);
+    const unsendable = { labels: () => "a function" } as unknown as Record<string, string>;
+    expect(host.call("setComposerLabels", unsendable)).rejects.toThrow("setComposerLabels could not be sent");
+    expect(await host.call("composerRevision")).toBe(7);
+  });
+
+  test("tells the page when the frame loads an editor of another version", async () => {
+    const { page, editor, frame } = pair();
+    installEmbedding(asWindow(editor), commands().table);
+    const errors: string[] = [];
+    const host = await ComposerFrame.connect(frame, { onError: (error) => errors.push(error.message) });
+    page.postMessage({ protocol: EMBED_PROTOCOL, version: 2, type: "ready", load: "other" }, "*");
+    await tick();
+    expect(errors).toEqual(["the editor speaks version 2, not 1"]);
+    expect(host.call("composerRevision")).rejects.toThrow("the editor is not connected");
+  });
+
   test("refuses every call once closed", async () => {
     const { editor, frame } = pair();
     installEmbedding(asWindow(editor), commands().table);
@@ -151,25 +198,36 @@ describe("the editor's side", () => {
     expect(embedding.channel()).toBeNull();
   });
 
-  test("keeps the first port its parent hands over, and hears no other window", async () => {
+  test("takes a port only from its parent, and only for this document", async () => {
     const { page, editor } = pair();
     const embedding = installEmbedding(asWindow(editor), commands().table);
+    const { load } = readyOf(editor);
     const stranger = new StandInWindow();
     editor.sender = stranger;
-    editor.postMessage(embedSignal("connect"), "*", [new MessageChannel().port2]);
+    editor.postMessage(embedSignal("connect", load), "*", [new MessageChannel().port2]);
     await tick();
     expect(embedding.channel()).toBeNull();
 
     editor.sender = page;
+    // A connect answering the document this frame held before.
+    editor.postMessage(embedSignal("connect", "earlier"), "*", [new MessageChannel().port2]);
+    await tick();
+    expect(embedding.channel()).toBeNull();
+  });
+
+  test("replaces its port when the page connects again, and talks on the latest alone", async () => {
+    const { editor } = pair();
+    const embedding = installEmbedding(asWindow(editor), commands().table);
+    const { load } = readyOf(editor);
     const first = new MessageChannel();
-    editor.postMessage(embedSignal("connect"), "*", [first.port2]);
+    editor.postMessage(embedSignal("connect", load), "*", [first.port2]);
     await tick();
     const second = new MessageChannel();
-    editor.postMessage(embedSignal("connect"), "*", [second.port2]);
+    editor.postMessage(embedSignal("connect", load), "*", [second.port2]);
     await tick();
     const heard: unknown[] = [];
-    first.port1.onmessage = (event) => heard.push(event.data);
-    second.port1.onmessage = () => heard.push("second");
+    first.port1.onmessage = () => heard.push("first");
+    second.port1.onmessage = (event) => heard.push(event.data);
     embedding.channel()?.("{}");
     await tick();
     expect(heard).toEqual([{ host: "{}" }]);
@@ -177,7 +235,7 @@ describe("the editor's side", () => {
     second.port1.close();
   });
 
-  test("answers a probe with ready until connected, and refuses a connect of another version", async () => {
+  test("answers every probe with its ready, and refuses a connect of another version", async () => {
     const { page, editor } = pair();
     const embedding = installEmbedding(asWindow(editor), commands().table);
     editor.postMessage(embedSignal("probe"), "*");
@@ -187,7 +245,8 @@ describe("the editor's side", () => {
     expect(first?.type).toBe("ready");
     expect(again).toEqual(first as never);
     expect(first?.load).toMatch(/^[0-9a-f]{16}$/);
-    editor.postMessage({ ...embedSignal("connect"), version: 2 }, "*", [new MessageChannel().port2]);
+    const { load } = readyOf(editor);
+    editor.postMessage({ ...embedSignal("connect", load), version: 2 }, "*", [new MessageChannel().port2]);
     await tick();
     expect(embedding.channel()).toBeNull();
   });
