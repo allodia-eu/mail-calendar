@@ -77,6 +77,8 @@ class SchedulingStripShotTest {
             }
         }
         compose.waitForIdle()
+        // The spinner is drawn a little way into its turn, not at its first frame.
+        compose.mainClock.advanceTimeBy(900)
         val bitmap = compose.onNodeWithTag("shot").captureToImage().asAndroidBitmap()
         assertTrue(bitmap.width > 0 && bitmap.height > 0)
         System.getenv("SCHEDULING_SHOTS")?.let { dir ->

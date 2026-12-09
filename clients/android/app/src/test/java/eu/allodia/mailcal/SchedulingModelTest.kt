@@ -20,6 +20,8 @@ import uniffi.mailcal_bindings.SchedulingRoom
 import uniffi.mailcal_bindings.SchedulingRooms
 import uniffi.mailcal_bindings.SchedulingRoomsCoverage
 import uniffi.mailcal_bindings.SchedulingRoomsState
+import uniffi.mailcal_bindings.SchedulingRowState
+import uniffi.mailcal_bindings.SchedulingUnknownReason
 
 class SchedulingModelTest {
     private val geometry = SchedulingGeometry(pxPerHour = 60f)
@@ -196,14 +198,97 @@ class SchedulingModelTest {
     @Test
     fun a_pull_after_the_editor_closed_is_dropped() {
         val state = SchedulingState()
-        state.apply(snapshotOf(emptyList()), NO_ROOMS)
+        state.apply(state.session, snapshotOf(emptyList()), NO_ROOMS)
         assertNull(state.snapshot)
         state.send(SchedulingIntent.Open("a", "c", "UTC"))
-        state.apply(snapshotOf(emptyList()), NO_ROOMS)
+        state.apply(state.session, snapshotOf(emptyList()), NO_ROOMS)
         assertNotNull(state.snapshot)
         state.send(SchedulingIntent.Close)
         assertNull(state.snapshot)
-        state.apply(snapshotOf(emptyList()), NO_ROOMS)
+        state.apply(state.session, snapshotOf(emptyList()), NO_ROOMS)
         assertNull(state.snapshot)
     }
+
+    @Test
+    fun an_unknown_row_is_hatched_as_no_information_and_a_loading_row_faintly_so() {
+        assertEquals(RowFill.NO_INFORMATION, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_FOUND)))
+        assertEquals(RowFill.NO_INFORMATION, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_ANSWERED)))
+        assertEquals(RowFill.NO_INFORMATION_FAINT, rowFill(loading))
+        assertEquals(RowFill.NONE, rowFill(answered()))
+        assertTrue(RowFill.NO_INFORMATION_FAINT.alpha < RowFill.NO_INFORMATION.alpha)
+    }
+
+    @Test
+    fun a_room_shows_a_room_glyph_and_a_person_shows_initials() {
+        val room = schedulingRow("board@example.org", "Boardroom", SchedulingGroup.ROOMS, answered())
+        val person = schedulingRow("bob@example.org", "Bob", SchedulingGroup.OPTIONAL, answered())
+        assertTrue(room.showsRoomGlyph())
+        assertFalse(person.showsRoomGlyph())
+    }
+
+    @Test
+    fun the_chosen_time_is_followed_once_per_change_and_never_after_the_user_scrolled() {
+        val follow = ChosenFollow(geometry)
+        val chosen = SchedulingChosen(0, 600u, 0, 660u)
+        assertNull(follow.target(chosen, scroll = 0, viewport = 0))
+        assertEquals(510, follow.target(chosen, scroll = 0, viewport = 300))
+        // The window grew or the user scrolled: the same chosen time pulls nobody back.
+        assertNull(follow.target(chosen, scroll = 2000, viewport = 300))
+        // A span wider than the viewport is followed once, not on every key change.
+        val wide = SchedulingChosen(0, 600u, 0, 1000u)
+        assertEquals(510, follow.target(wide, scroll = 0, viewport = 300))
+        assertNull(follow.target(wide, scroll = 0, viewport = 300))
+        // A new time already in view is left alone.
+        assertNull(follow.target(SchedulingChosen(0, 600u, 0, 660u), scroll = 510, viewport = 300))
+    }
+
+    @Test
+    fun the_strip_heights_grow_with_the_font_and_never_shrink_below_the_base() {
+        assertEquals(48f, StripSizes(1f).row.value, 0f)
+        assertEquals(96f, StripSizes(2f).row.value, 0f)
+        assertEquals(24f, StripSizes(0.85f).heading.value, 0f)
+        assertEquals(72f, StripSizes(2f).header.value, 0f)
+    }
+
+    @Test
+    fun a_pull_queued_for_an_earlier_session_is_dropped_by_the_next_editor() {
+        val state = SchedulingState()
+        state.send(SchedulingIntent.Open("a", "c", "UTC"))
+        val earlier = state.session
+        state.send(SchedulingIntent.Close)
+        state.send(SchedulingIntent.Open("a", "c", "UTC"))
+        state.apply(earlier, snapshotOf(emptyList()), NO_ROOMS)
+        assertNull(state.snapshot)
+        state.apply(state.session, snapshotOf(emptyList()), NO_ROOMS)
+        assertNotNull(state.snapshot)
+    }
+
+    @Test
+    fun people_on_the_meeting_with_no_role_still_get_a_row() {
+        val detail = uniffi.mailcal_bindings.EventDetail(
+            account = "acct", key = "k", calendar = "work", title = "Planning", allDay = false,
+            timezone = "Europe/Amsterdam", start = "2026-08-03T10:00:00", end = "2026-08-03T11:00:00",
+            location = null, notes = null, reminderMinutes = null, recurrence = null, repeatSummary = null,
+            repeatDraft = null, isRecurring = false, canWrite = true, canEditInvitees = true, myAnswer = null,
+            occurrenceStart = "",
+            attendees = listOf(
+                attendee("me@example.org", null, organizer = true),
+                attendee("grace@example.org", MeetingInviteeRole.REQUIRED),
+                attendee("chair@example.org", null),
+            ),
+        )
+        val editor = EventEditorState.edit(detail, "Work", canCheckAvailability = true,
+            inviteePatchOf = { _, _ -> null }, inviteeCheckOf = schedulingCheck)
+        assertEquals(
+            listOf("grace@example.org", "chair@example.org"),
+            editor.schedulingUpdate().people.map { it.email },
+        )
+        assertEquals("2026-08-03T10:00:00", editor.schedulingOpen()?.originalStart)
+    }
+
+    private fun attendee(email: String, role: MeetingInviteeRole?, organizer: Boolean = false) =
+        uniffi.mailcal_bindings.EventAttendee(
+            name = "", email = email, isOrganizer = organizer, role = role,
+            response = uniffi.mailcal_bindings.ResponseStatus.NEEDS_ACTION,
+        )
 }

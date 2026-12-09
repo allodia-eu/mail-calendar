@@ -9,9 +9,13 @@ package eu.allodia.mailcal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import uniffi.mailcal_bindings.MeetingInvitee
+import uniffi.mailcal_bindings.MeetingInviteeKind
+import uniffi.mailcal_bindings.MeetingInviteeRole
 import uniffi.mailcal_bindings.SchedulingChosen
 import uniffi.mailcal_bindings.SchedulingIntent
 import uniffi.mailcal_bindings.SchedulingRooms
@@ -42,8 +46,15 @@ internal class SchedulingState : SchedulingHost {
 
     private var open = false
 
+    /** Counts the sessions opened, so a pull made for an earlier one is told apart from this one. */
+    var session = 0
+        private set
+
     override fun send(intent: SchedulingIntent) {
-        if (intent is SchedulingIntent.Open) open = true
+        if (intent is SchedulingIntent.Open) {
+            open = true
+            session += 1
+        }
         // What a closed editor held is gone, so the next one never draws the last one's rows.
         if (intent is SchedulingIntent.Close) {
             open = false
@@ -54,8 +65,8 @@ internal class SchedulingState : SchedulingHost {
     }
 
     /** A pull's result; one that arrives after the editor closed is dropped. */
-    fun apply(snapshot: SchedulingSnapshot?, rooms: SchedulingRooms) {
-        if (!open) return
+    fun apply(forSession: Int, snapshot: SchedulingSnapshot?, rooms: SchedulingRooms) {
+        if (!open || forSession != session) return
         this.snapshot = snapshot
         this.rooms = rooms
     }
@@ -131,17 +142,49 @@ internal fun EventEditorState.schedulingOpen(): SchedulingIntent.Open? {
 }
 
 /** What the editor holds now: the span as it would be saved, and everyone invited. */
-internal fun EventEditorState.schedulingUpdate(): SchedulingIntent.Update =
-    if (allDay) {
-        SchedulingIntent.Update(startDate.toString(), endDate.plusDays(1).toString(), true, roster.invitees)
+internal fun EventEditorState.schedulingUpdate(): SchedulingIntent.Update {
+    // People the editor shows but cannot change (a chair, a non-participant) are on the meeting
+    // too, so they are asked about as required.
+    val fixed = editing?.attendees.orEmpty()
+        .filter { !it.isOrganizer && it.role == null }
+        .map {
+            MeetingInvitee(
+                it.name.ifEmpty { null }, it.email, MeetingInviteeRole.REQUIRED,
+                if (it.isRoom) MeetingInviteeKind.ROOM else null,
+            )
+        }
+    val people = roster.invitees + fixed
+    return if (allDay) {
+        SchedulingIntent.Update(startDate.toString(), endDate.plusDays(1).toString(), true, people)
     } else {
         SchedulingIntent.Update(
             LocalDateTime.of(startDate, startTime).format(WALL),
             LocalDateTime.of(endDate, endTime).format(WALL),
             false,
-            roster.invitees,
+            people,
         )
     }
+}
+
+/** The row heights, which grow with the font so a second line of text is not clipped. */
+internal class StripSizes(fontScale: Float) {
+    private val scale = maxOf(1f, fontScale)
+    val row = (48f * scale).dp
+    val heading = (24f * scale).dp
+    val header = (36f * scale).dp
+}
+
+/** Keeps the chosen time in view when it changes, and lets the person scroll away otherwise. */
+internal class ChosenFollow(private val geometry: SchedulingGeometry) {
+    private var followed: SchedulingChosen? = null
+
+    /** The scroll to move to, or `null` to leave the strip where it is. */
+    fun target(chosen: SchedulingChosen, scroll: Int, viewport: Int): Int? {
+        if (viewport <= 0 || chosen == followed) return null
+        followed = chosen
+        return geometry.scrollFor(chosen).takeIf { !geometry.isVisible(chosen, scroll, viewport) }
+    }
+}
 
 /** A suggestion chosen: start and end move together, so the duration is the one it was made for. */
 internal fun EventEditorState.applySuggestion(suggestion: SchedulingSuggestion) {

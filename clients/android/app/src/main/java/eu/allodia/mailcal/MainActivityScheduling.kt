@@ -15,10 +15,11 @@ private val schedulingPulls = Executors.newSingleThreadExecutor { task ->
 
 /** Reads the snapshot and the rooms again, off the main thread, and hands them to the editor. */
 internal fun MainActivity.pullScheduling(app: MailcalApp) {
+    val session = scheduling.session
     schedulingPulls.execute {
         val snapshot = app.schedulingSnapshot()
         val rooms = app.schedulingRooms()
-        mainHandler.post { scheduling.apply(snapshot, rooms) }
+        mainHandler.post { scheduling.apply(session, snapshot, rooms) }
     }
 }
 

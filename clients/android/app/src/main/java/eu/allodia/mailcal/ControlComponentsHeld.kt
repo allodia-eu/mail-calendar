@@ -139,6 +139,6 @@ internal fun ControlRunningMark(control: ControlState, tag: String, modifier: Mo
         if (!control.running) shown = after == 0L
     }
     if (control.running && shown) {
-        CircularProgressIndicator(modifier = modifier.size(16.dp).testTag("$tag-running"), strokeWidth = 2.dp)
+        CircularProgressIndicator(modifier = modifier.size(20.dp).testTag("$tag-running"), strokeWidth = 2.5.dp)
     }
 }

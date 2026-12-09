@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.SchedulingBlock
 import uniffi.mailcal_bindings.SchedulingBlockKind
 import uniffi.mailcal_bindings.SchedulingChosen
+import uniffi.mailcal_bindings.SchedulingGroup
+import uniffi.mailcal_bindings.SchedulingRow
+import uniffi.mailcal_bindings.SchedulingRowState
 
 /** How a kind is filled. */
 internal enum class BlockLook { SOLID, HOLD, HATCHED, OUTLINED, THIS_MEETING }
@@ -33,6 +36,25 @@ internal fun kindStyle(kind: SchedulingBlockKind, scheme: ColorScheme): KindStyl
     SchedulingBlockKind.THIS_MEETING -> KindStyle(scheme.secondary, BlockLook.THIS_MEETING)
     SchedulingBlockKind.NO_INFORMATION -> KindStyle(scheme.onSurfaceVariant, BlockLook.HATCHED)
 }
+
+/**
+ * What a row's strip holds besides its blocks. A row with no answer is never left empty, which
+ * reads as free: an unknown one is hatched as No information, a loading one the same, fainter.
+ */
+internal enum class RowFill(val alpha: Float) {
+    NONE(0f),
+    NO_INFORMATION(0.55f),
+    NO_INFORMATION_FAINT(0.25f),
+}
+
+internal fun rowFill(state: SchedulingRowState): RowFill = when (state) {
+    is SchedulingRowState.Answered -> RowFill.NONE
+    is SchedulingRowState.Unknown -> RowFill.NO_INFORMATION
+    is SchedulingRowState.Loading -> RowFill.NO_INFORMATION_FAINT
+}
+
+/** Whether the row stands for a room, which is drawn with a room glyph instead of initials. */
+internal fun SchedulingRow.showsRoomGlyph(): Boolean = group == SchedulingGroup.ROOMS
 
 private val HATCH_STEP = 5.dp
 private val CORNER = 3.dp

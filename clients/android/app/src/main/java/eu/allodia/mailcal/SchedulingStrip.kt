@@ -7,6 +7,12 @@
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +37,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.mailcal_bindings.SchedulingGroup
@@ -51,9 +60,6 @@ import uniffi.mailcal_bindings.SchedulingRowState
 import uniffi.mailcal_bindings.SchedulingSnapshot
 
 private val LABEL_WIDTH = 112.dp
-private val ROW_HEIGHT = 48.dp
-private val HEADING_HEIGHT = 24.dp
-private val HEADER_HEIGHT = 36.dp
 private const val PX_PER_HOUR_DP = 40f
 
 /** One line of the strip: a group's heading, or a person or room. */
@@ -93,7 +99,9 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
     val ctx = LocalContext.current
     val locale = formattingLocale(LocalConfiguration.current)
     val density = LocalDensity.current
+    val sizes = remember(density.fontScale) { StripSizes(density.fontScale) }
     val geometry = remember(density) { SchedulingGeometry(with(density) { PX_PER_HOUR_DP.dp.toPx() }) }
+    val follow = remember(geometry) { ChosenFollow(geometry) }
     val scheme = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
     var viewport by remember { mutableIntStateOf(0) }
@@ -108,11 +116,9 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
     val dayStyle = MaterialTheme.typography.labelMedium.copy(color = scheme.onSurface)
 
     LaunchedEffect(editor.startDate) { window.eventDayChanged(editor.startDate.toString())?.let(host::send) }
-    // The chosen time is kept in view: opened on, and followed when a suggestion or a field moves it.
-    LaunchedEffect(chosen, viewport, days) {
-        if (viewport > 0 && !geometry.isVisible(chosen, scroll.value, viewport)) {
-            scroll.scrollTo(geometry.scrollFor(chosen))
-        }
+    // The chosen time is kept in view when it changes, and the person's own scrolling is left alone.
+    LaunchedEffect(chosen, viewport > 0) {
+        follow.target(chosen, scroll.value, viewport)?.let { scroll.scrollTo(it) }
     }
     // Reaching the last day shown asks for the next.
     LaunchedEffect(first, days) {
@@ -125,17 +131,17 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
 
     Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("scheduling-strip")) {
         Column(modifier = Modifier.width(LABEL_WIDTH)) {
-            Spacer(Modifier.height(HEADER_HEIGHT))
+            Spacer(Modifier.height(sizes.header))
             items.forEach { item ->
                 when (item) {
-                    is StripItem.Heading -> Box(Modifier.height(HEADING_HEIGHT), contentAlignment = Alignment.BottomStart) {
+                    is StripItem.Heading -> Box(Modifier.height(sizes.heading), contentAlignment = Alignment.BottomStart) {
                         Text(
                             schedulingGroupLabel(ctx, item.group),
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    is StripItem.Person -> PersonLabel(item.row, snapshot, locale)
+                    is StripItem.Person -> key(item.row.address) { PersonLabel(item.row, snapshot, locale, sizes.row) }
                 }
             }
         }
@@ -146,16 +152,18 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
                 .horizontalScroll(scroll),
         ) {
             Column(modifier = Modifier.width(with(density) { geometry.width(days).toDp() })) {
-                Canvas(Modifier.fillMaxWidth().height(HEADER_HEIGHT).semantics { hideFromAccessibility() }) {
+                Canvas(Modifier.fillMaxWidth().height(sizes.header).semantics { hideFromAccessibility() }) {
                     for (day in 0 until days) {
                         val date = parseIsoDate(snapshot.days[day].date)
                         val heading = weekdayShort(date, locale) + " " + date.dayOfMonth
-                        drawText(measurer, heading, Offset(geometry.x(day, 0) + 4.dp.toPx(), 2.dp.toPx()), dayStyle)
+                        val top = 2.dp.toPx()
+                        val headingHeight = measurer.measure(heading, dayStyle).size.height
+                        drawText(measurer, heading, Offset(geometry.x(day, 0) + 4.dp.toPx(), top), dayStyle)
                         for (hour in 3 until 24 step 3) {
                             drawText(
                                 measurer,
                                 hourLabel(hour, use24),
-                                Offset(geometry.x(day, hour * 60) + 3.dp.toPx(), 20.dp.toPx()),
+                                Offset(geometry.x(day, hour * 60) + 3.dp.toPx(), top + headingHeight + 2.dp.toPx()),
                                 labelStyle,
                             )
                         }
@@ -163,16 +171,24 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
                 }
                 items.forEach { item ->
                     when (item) {
-                        is StripItem.Heading -> Spacer(Modifier.height(HEADING_HEIGHT))
-                        is StripItem.Person -> Canvas(
-                            Modifier.fillMaxWidth().height(ROW_HEIGHT).semantics { hideFromAccessibility() },
+                        is StripItem.Heading -> Spacer(Modifier.height(sizes.heading))
+                        is StripItem.Person -> key(item.row.address) { Canvas(
+                            Modifier.fillMaxWidth().height(sizes.row).semantics { hideFromAccessibility() },
                         ) {
                             drawHourLines(geometry, days, scheme.outlineVariant)
+                            val fill = rowFill(item.row.state)
+                            if (fill != RowFill.NONE) {
+                                val inset = 8.dp.toPx()
+                                drawHatchFill(
+                                    Rect(0f, inset, size.width, size.height - inset),
+                                    scheme.onSurfaceVariant.copy(alpha = fill.alpha),
+                                )
+                            }
                             (item.row.state as? SchedulingRowState.Answered)?.blocks?.forEach { block ->
                                 val rect = geometry.blockRect(block, size.height, 8.dp.toPx(), MIN_BLOCK_WIDTH.toPx())
                                 drawSchedulingBlock(rect, kindStyle(block.kind, scheme), scheme.surface)
                             }
-                        }
+                        } }
                     }
                 }
             }
@@ -184,19 +200,36 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
 }
 
 @Composable
-private fun PersonLabel(row: SchedulingRow, snapshot: SchedulingSnapshot, locale: java.util.Locale) {
+private fun PersonLabel(row: SchedulingRow, snapshot: SchedulingSnapshot, locale: java.util.Locale, height: Dp) {
     val ctx = LocalContext.current
     val state = row.state
     Row(
         modifier = Modifier
-            .height(ROW_HEIGHT)
+            .height(height)
             .fillMaxWidth()
             .testTag("scheduling-row-${row.address}")
             // The whole row is one announcement: who, which group, and what is known of their time.
             .clearAndSetSemantics { contentDescription = schedulingRowSpoken(ctx, row, snapshot, locale) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarView(row.avatar, diameter = 28.dp)
+        if (row.showsRoomGlyph()) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_meeting_room),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp).testTag("room-glyph"),
+                )
+            }
+        } else {
+            AvatarView(row.avatar, diameter = 28.dp)
+        }
         Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
             Text(
                 row.shownName(),
@@ -215,7 +248,7 @@ private fun PersonLabel(row: SchedulingRow, snapshot: SchedulingSnapshot, locale
             }
         }
         if (state is SchedulingRowState.Loading) {
-            ControlRunningMark(state.control, "scheduling-row-${row.address}")
+            ControlRunningMark(state.control, "scheduling-row-${row.address}", Modifier.padding(end = 4.dp))
         }
     }
 }

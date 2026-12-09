@@ -65,7 +65,6 @@ internal fun RoomAdd(editor: EventEditorState, host: SchedulingHost) {
     val ctx = LocalContext.current
     val roster = editor.roster
     val rooms = host.rooms
-    var asked by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.Top) {
         OutlinedTextField(
@@ -80,11 +79,9 @@ internal fun RoomAdd(editor: EventEditorState, host: SchedulingHost) {
                 .testTag("room-input")
                 .onFocusChanged {
                     focused = it.isFocused
-                    // The listing is read once per session, on the first wish to see it.
-                    if (it.isFocused && !asked) {
-                        asked = true
-                        host.send(SchedulingIntent.ListRooms)
-                    }
+                    // Asked on every focus: the core reads the listing once per session and ignores
+                    // the intent unless it is wanted, so a new session or a failed read is retried.
+                    if (it.isFocused) host.send(SchedulingIntent.ListRooms)
                 },
         )
         TextButton(
