@@ -312,7 +312,7 @@ async fn a_miss_offline_or_across_a_wake_counts_for_nothing() {
         assert!(!app.note_account_pass(&id, 0, false, &app.pass_clock()));
     }
     app.note_network_reachable(true);
-    assert!(app.connectivity().unreachable_accounts.is_empty());
+    assert_eq!(app.connectivity().unreachable_accounts, [] as [String; 0]);
 
     assert!(app.note_account_pass(&id, 0, false, &app.pass_clock()));
     assert!(app.note_account_pass(&id, 0, true, &app.pass_clock()));
