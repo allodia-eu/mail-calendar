@@ -49,7 +49,7 @@ internal sealed class ReadingWindow : ReusableWindow
             view,
             reader.Opened is { Subject.Length: > 0 } opened ? opened.Subject : L10n.MailNoSubject(),
             new SizeInt32(DefaultWidth, DefaultHeight));
-        AppearanceApplied(model.CurrentAppearance);
+        AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
 
         view.Init(model, reader, WindowActions(model, reader));
     }

@@ -81,6 +81,10 @@ impl MailcalApp {
             self.dispatch_automatic_replies(intent);
             return;
         }
+        if let Intent::Scheduling { intent } = intent {
+            self.dispatch_scheduling(intent);
+            return;
+        }
         if let Intent::Ai { intent } = intent {
             self.dispatch_ai(intent);
             return;

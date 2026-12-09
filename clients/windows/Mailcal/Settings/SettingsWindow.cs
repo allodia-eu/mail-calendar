@@ -65,7 +65,7 @@ internal sealed class SettingsWindow : ReusableWindow
             shell.ShowBackdrop();
             SettingsView.WatchStepOut(shell, () => _view);
         }
-        AppearanceApplied(model.CurrentAppearance);
+        AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
         RestorePlacement();
         // Coming back to either window is what tells the subscription card to look again. The
         // subscription is changed in places this app is not: a checkout finishes in a browser, and

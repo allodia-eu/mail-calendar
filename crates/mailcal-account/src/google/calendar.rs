@@ -69,10 +69,14 @@ impl ReconnectingGoogleCalendarProvider {
 /// own), and the engine naming the window a snapshot opens over.
 #[async_trait]
 impl Provider for ReconnectingGoogleCalendarProvider {
+    crate::free_busy_forward::offer_free_busy!(delegate);
+
     fn connection_info(&self) -> ConnectionInfo {
         self.delegate.last().connection_info()
     }
 }
+
+crate::free_busy_forward::forward_free_busy!(ReconnectingGoogleCalendarProvider, delegate);
 
 #[async_trait]
 impl CalendarSync for ReconnectingGoogleCalendarProvider {

@@ -36,6 +36,9 @@ pub(super) type Invitees = Rc<RefCell<Vec<MeetingInvitee>>>;
 /// be invited, and the section has said why.
 pub(super) type TakeTyped = Rc<dyn Fn() -> bool>;
 
+/// Draws the rows again from the list, after something else (the scheduling assistant) changed it.
+pub(super) type Redraw = Rc<dyn Fn()>;
+
 /// Appends the attendee section to `form`, beneath the calendar picker it depends on. `invited`
 /// hears whether anybody is on the list, at the start and each time the list changes.
 pub(super) fn append_invitee_section(
@@ -44,7 +47,7 @@ pub(super) fn append_invitee_section(
     calendar: &gtk::DropDown,
     app: Option<Arc<MailcalApp>>,
     invited: Rc<dyn Fn(bool)>,
-) -> (Invitees, TakeTyped) {
+) -> (Invitees, TakeTyped, Redraw) {
     let invitees: Invitees = Rc::new(RefCell::new(editor.initial_invitees()));
     let attendees = editor
         .editing
@@ -57,7 +60,7 @@ pub(super) fn append_invitee_section(
             form.append(&group);
             form.append(&dim_note(l10n::event_attendees_read_only()));
         }
-        return (invitees, Rc::new(|| true));
+        return (invitees, Rc::new(|| true), Rc::new(|| {}));
     }
 
     let group = adw::PreferencesGroup::builder()
@@ -130,8 +133,12 @@ pub(super) fn append_invitee_section(
         let editor = editor.clone();
         calendar.connect_selected_notify(move |calendar| show(&editor, calendar.selected()));
     }
+    let redraw: Redraw = {
+        let section = Rc::clone(&section);
+        Rc::new(move || section.rebuild())
+    };
     let take: TakeTyped = Rc::new(move || section.take_typed());
-    (invitees, take)
+    (invitees, take, redraw)
 }
 
 struct Section {
@@ -201,6 +208,7 @@ impl Section {
                     name: None,
                     email: address,
                     role: MeetingInviteeRole::Required,
+                    kind: None,
                 });
                 self.error.set_visible(false);
                 self.rebuild();

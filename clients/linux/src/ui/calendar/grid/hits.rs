@@ -126,7 +126,7 @@ pub(super) fn rebuild_hits_with(
     }
 }
 
-pub(super) fn semantic_nodes_active() -> bool {
+pub(in crate::ui::calendar) fn semantic_nodes_active() -> bool {
     semantic_nodes_enabled(
         gtk::gio::Settings::new("org.gnome.desktop.interface").boolean("toolkit-accessibility"),
         std::env::var("GTK_A11Y").ok().as_deref(),

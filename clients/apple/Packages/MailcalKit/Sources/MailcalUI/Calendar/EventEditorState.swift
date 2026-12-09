@@ -61,6 +61,9 @@ struct EditTarget {
     let canEditInvitees: Bool
     /// The video meeting the event has, as the core says the editor opens on it.
     var meeting: EditorMeeting? = nil
+    /// The time the meeting had when the editor opened, as the detail gave it; `nil` for an
+    /// all-day event. The scheduling assistant draws its own busy period as the meeting itself.
+    var original: (start: String, end: String)? = nil
 }
 
 /// The arguments a create dispatches.
@@ -346,7 +349,8 @@ struct EventEditorState: Identifiable {
             occurrence: detail.occurrenceStart,
             attendees: detail.attendees,
             canEditInvitees: detail.canEditInvitees,
-            meeting: detail.editorMeeting
+            meeting: detail.editorMeeting,
+            original: detail.allDay ? nil : (detail.start, detail.end)
         )
         return EventEditorState(
             editing: target,

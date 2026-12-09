@@ -169,6 +169,7 @@ mod repeat_editor;
 mod row_menu;
 mod runtime;
 pub mod save;
+mod scheduling;
 mod setup;
 mod setup_choices;
 mod share;
@@ -291,11 +292,7 @@ pub use records_calendar::*;
 pub use records_calendar_pane::*;
 pub use records_conference::{ConferenceDialIn, ConferenceState, EventConference};
 pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, TlsVersion};
-pub use records_contacts::{
-    AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
-    ContactRow, ContactTarget, ContactValue, ContactWriteStatus, ContactsSnapshot, RecipientMatch,
-    RecipientSuggestions,
-};
+pub use records_contacts::*;
 pub use records_event_detail::{EventAttendee, EventDetail};
 pub(crate) use records_folders::FolderNotice;
 pub use records_folders::{
@@ -304,7 +301,7 @@ pub use records_folders::{
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus,
 };
-pub use records_meeting::{MeetingInvitee, MeetingInviteePatch, MeetingInviteeRole};
+pub use records_meeting::*;
 pub use records_notices::{
     Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity, NoticeText, NoticesSnapshot,
 };
@@ -326,6 +323,7 @@ pub use repeat_editor::repeat_change_of;
 pub use reply_draft::*;
 pub use row_menu::{MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection};
 pub use rules::*;
+pub use scheduling::*;
 pub use setup::{
     AccountSetup, ConnectionSecurity, JmapSetup, MailServerKind, RejectedCertificate,
     ServerAddressParts, account_config_toml, jmap_account_config_toml, server_address,

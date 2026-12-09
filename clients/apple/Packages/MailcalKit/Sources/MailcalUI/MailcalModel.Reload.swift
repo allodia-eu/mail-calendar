@@ -89,6 +89,11 @@ extension MailboxModel {
             reloadAutomaticReplies()
             return
         }
+        // The scheduling assistant beside the open event editor, and nothing else.
+        if case .scheduling = surface {
+            reloadScheduling()
+            return
+        }
         // The own endpoint's form: a change to it starting or ending, and nothing else.
         if case .aiEndpoint = surface {
             aiEndpoint = app?.aiEndpointForm()

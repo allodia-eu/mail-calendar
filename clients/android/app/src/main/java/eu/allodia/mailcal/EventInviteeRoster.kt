@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingInvitee
+import uniffi.mailcal_bindings.MeetingInviteeKind
 import uniffi.mailcal_bindings.MeetingInviteeRole
 
 internal class InviteeRoster(
@@ -27,7 +28,12 @@ internal class InviteeRoster(
             if (attendee.isOrganizer || role == null) {
                 null
             } else {
-                MeetingInvitee(attendee.name.ifEmpty { null }, attendee.email, role)
+                MeetingInvitee(
+                    attendee.name.ifEmpty { null },
+                    attendee.email,
+                    role,
+                    if (attendee.isRoom) MeetingInviteeKind.ROOM else null,
+                )
             }
         },
     )
@@ -85,18 +91,46 @@ internal class InviteeRoster(
         }
     }
 
+    /** The Add room field's value: one address, as typed. */
+    var roomField by mutableStateOf("")
+        private set
+
+    /** Why the last room could not be added, or `null`. */
+    var roomRefusal by mutableStateOf<InviteeCheck?>(null)
+        private set
+
+    /** The room field changed. */
+    fun roomFieldChanged(value: String) {
+        roomField = value
+        roomRefusal = null
+    }
+
+    /** Invites a room by its address, as a room: from the listing (with its [name]) or typed. */
+    fun addRoom(address: String, name: String? = null): Boolean {
+        val check = tryAdd(address.trim(), name, MeetingInviteeKind.ROOM)
+        roomRefusal = check.takeIf { it !is InviteeCheck.Valid }
+        if (check is InviteeCheck.Valid) roomField = ""
+        return check is InviteeCheck.Valid
+    }
+
+    /** Adds the room still being typed, as [takeTyped] does for a person; `false` when refused. */
+    fun takeTypedRoom(): Boolean = roomField.isBlank() || addRoom(roomField)
+
     private fun add(typed: String): Boolean {
+        val check = tryAdd(typed, null, null)
+        refusal = check.takeIf { it !is InviteeCheck.Valid }
+        return check is InviteeCheck.Valid
+    }
+
+    private fun tryAdd(typed: String, name: String?, kind: MeetingInviteeKind?): InviteeCheck {
         // The rows nobody edits here are on the meeting too, so typing one is not a new invitee.
         val fixed = editing?.attendees.orEmpty()
             .filter { !it.isOrganizer && it.role == null }
             .map { it.email }
         val check = checkOf(typed, fixed + invitees.map { it.email }, organiser())
         if (check is InviteeCheck.Valid) {
-            invitees = invitees + MeetingInvitee(null, check.address, MeetingInviteeRole.REQUIRED)
-            refusal = null
-            return true
+            invitees = invitees + MeetingInvitee(name, check.address, MeetingInviteeRole.REQUIRED, kind)
         }
-        refusal = check
-        return false
+        return check
     }
 }

@@ -28,6 +28,7 @@ fn to_app(surface: Surface) -> AppSurface {
         Surface::WritingStyle => AppSurface::WritingStyle,
         Surface::Rules => AppSurface::Rules,
         Surface::AutomaticReplies => AppSurface::AutomaticReplies,
+        Surface::Scheduling => AppSurface::Scheduling,
         Surface::ReplyDraft => AppSurface::ReplyDraft,
         Surface::AiEndpoint => AppSurface::AiEndpoint,
         Surface::Reading => AppSurface::Reading,

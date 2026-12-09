@@ -7,6 +7,7 @@
 // core's answer (`checkMeetingInvitee`), and what a save sends is worked out from the list by the
 // core too (`meetingInviteePatch`), so this type decides neither.
 
+import Foundation
 import MailcalBindings
 
 struct InviteeRoster {
@@ -31,7 +32,8 @@ struct InviteeRoster {
             ? stored.compactMap { attendee in
                 guard !attendee.isOrganizer, let role = attendee.role else { return nil }
                 return MeetingInvitee(
-                    name: attendee.name.isEmpty ? nil : attendee.name, email: attendee.email, role: role
+                    name: attendee.name.isEmpty ? nil : attendee.name, email: attendee.email, role: role,
+                    kind: attendee.isRoom ? .room : nil
                 )
             }
             : []
@@ -70,6 +72,21 @@ struct InviteeRoster {
     mutating func setOptional(_ optional: Bool, at index: Int) {
         guard invitees.indices.contains(index) else { return }
         invitees[index].role = optional ? .optional : .required
+    }
+
+    /// Invites a person or room as the scheduling assistant names it, in the role and kind its
+    /// group gives; `false` when the core refuses the address, and `refusal` says why.
+    mutating func invite(_ invitee: MeetingInvitee, organiser: String) -> Bool {
+        guard add(invitee.email, organiser: organiser) else { return false }
+        invitees[invitees.count - 1].name = invitee.name
+        invitees[invitees.count - 1].role = invitee.role
+        invitees[invitees.count - 1].kind = invitee.kind
+        return true
+    }
+
+    /// The row inviting `email`, as the scheduling assistant names it by its address.
+    func index(of email: String) -> Int? {
+        invitees.firstIndex { $0.email.caseInsensitiveCompare(email) == .orderedSame }
     }
 
     private mutating func add(_ typed: String, organiser: String) -> Bool {

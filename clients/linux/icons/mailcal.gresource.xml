@@ -14,6 +14,7 @@
     <file preprocess="xml-stripblanks">scalable/actions/mailcal-archive-symbolic.svg</file>
     <file preprocess="xml-stripblanks">scalable/actions/mailcal-inbox-symbolic.svg</file>
     <file alias="scalable/actions/mailcal-bell-symbolic.svg" preprocess="xml-stripblanks">idk/bell.svg</file>
+    <file alias="scalable/actions/mailcal-building-symbolic.svg" preprocess="xml-stripblanks">idk/building.svg</file>
     <file alias="scalable/actions/mailcal-cogged-wheel-symbolic.svg" preprocess="xml-stripblanks">idk/cogged-wheel.svg</file>
     <file alias="scalable/actions/mailcal-external-link-symbolic.svg" preprocess="xml-stripblanks">idk/external-link.svg</file>
     <file alias="scalable/actions/mailcal-filter-symbolic.svg" preprocess="xml-stripblanks">idk/filter.svg</file>

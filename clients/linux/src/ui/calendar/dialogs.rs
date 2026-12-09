@@ -15,7 +15,7 @@ use super::{
     editor_fields::{append_fields, append_notes},
     invitees_editor, meeting_row,
     model::{CalendarDialog, DeleteRequest},
-    repeat_editor,
+    repeat_editor, scheduling,
 };
 use crate::l10n;
 
@@ -98,12 +98,29 @@ fn present_editor(
         note.set_xalign(0.0);
         form.append(&note);
     }
-    let (invitees, take_typed) = invitees_editor::append_invitee_section(
+    let (invitees, take_typed, redraw_invitees) = invitees_editor::append_invitee_section(
         &form,
         editor,
         &calendar,
         app.clone(),
         Rc::clone(&meeting.invited),
+    );
+    let stack = gtk::Stack::new();
+    let assistant_hooks = scheduling::entry::install(
+        &window,
+        &header,
+        &stack,
+        &form,
+        &scheduling::entry::Form {
+            editor,
+            calendar: &calendar,
+            when: fields.when.clone(),
+            all_day: &fields.all_day,
+            invitees: &invitees,
+            redraw_invitees: &redraw_invitees,
+            app: app.clone(),
+            use_24_hour,
+        },
     );
     let error = gtk::Label::new(Some(l10n::event_editor_invalid()));
     error.add_css_class("error");
@@ -113,7 +130,9 @@ fn present_editor(
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_child(Some(&form));
     scroll.set_vexpand(true);
-    shell.append(&scroll);
+    stack.add_named(&scroll, Some("form"));
+    stack.set_vexpand(true);
+    shell.append(&stack);
     window.set_child(Some(&shell));
 
     let editor = editor.clone();
@@ -123,7 +142,11 @@ fn present_editor(
     save.connect_clicked(move |_| {
         // An address typed but not yet added is meant to be on the list; one that cannot be
         // invited stops the save, with the field saying why.
+        if !assistant_hooks.take_typed.as_ref()() {
+            return;
+        }
         if !take_typed() {
+            assistant_hooks.show_form.as_ref()();
             return;
         }
         let buffer = notes.buffer();
@@ -143,7 +166,12 @@ fn present_editor(
             meeting_chosen: meeting.chosen.get(),
         };
         if editor.intent(&form, false).is_err() {
+            // Said on the form, so Save on the assistant goes back to it.
+            assistant_hooks.show_form.as_ref()();
             error.set_visible(true);
+            if form.title.trim().is_empty() {
+                fields.title.grab_focus();
+            }
             return;
         }
         let submit: Rc<dyn Fn(EventForm, bool)> = {

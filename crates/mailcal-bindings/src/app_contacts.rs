@@ -96,11 +96,7 @@ impl MailcalApp {
         let found = self
             .runtime
             .block_on(|| self.app.recipient_suggestions(&query));
-        RecipientSuggestions {
-            highlighted: mailcal_app::starting_highlight(&query, &found)
-                .and_then(|index| u32::try_from(index).ok()),
-            matches: found.into_iter().map(Into::into).collect(),
-        }
+        suggestions_for(query, found.into_iter().map(Into::into).collect())
     }
 }
 
@@ -227,5 +223,25 @@ impl From<AppRecipientMatch> for RecipientMatch {
             display_name: found.display_name,
             is_saved: found.is_saved,
         }
+    }
+}
+
+/// `matches` a client filtered for `typed` itself (an account's rooms), with the row the list
+/// starts on by the same rule the core's own suggestions follow (`docs/contacts.md` §4).
+#[must_use]
+#[uniffi::export]
+pub fn suggestions_for(typed: String, matches: Vec<RecipientMatch>) -> RecipientSuggestions {
+    let found: Vec<AppRecipientMatch> = matches
+        .iter()
+        .map(|found| AppRecipientMatch {
+            email: found.email.clone(),
+            display_name: found.display_name.clone(),
+            is_saved: found.is_saved,
+        })
+        .collect();
+    RecipientSuggestions {
+        highlighted: mailcal_app::starting_highlight(&typed, &found)
+            .and_then(|index| u32::try_from(index).ok()),
+        matches,
     }
 }

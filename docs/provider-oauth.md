@@ -880,6 +880,12 @@ be made anywhere else: through a relay, at a service the person has no account w
 credential that is not the account's. Such a service goes through the jurisdiction check, which
 sits in `App::make_meeting`, the one place every meeting service is called from.
 
+**The busy times of the people and rooms on a meeting are asked of the account's own server**,
+under its own grant: free/busy from the calendar's account, the room listing likewise
+([`scheduling-assistant.md`](scheduling-assistant.md) rule 1). What leaves is the invitees' and
+rooms' addresses and a time range, to a provider the person signed in to; nothing goes through a
+relay or to a service the person has no account with, and the answer is never stored.
+
 ## Known gaps
 
 - **Graph mail: read/sync + mail actions + sending.** The engine's Graph adapter does mail folders

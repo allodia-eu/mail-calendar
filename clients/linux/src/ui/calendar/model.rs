@@ -432,6 +432,8 @@ impl CalendarModel {
                     can_invite: calendar.can_invite,
                     meeting_choices: calendar.meeting_choices.clone(),
                     default_meeting: calendar.default_meeting.clone(),
+                    can_check_availability: calendar.can_check_availability,
+                    can_list_rooms: calendar.can_list_rooms,
                 });
                 choices
             })

@@ -66,6 +66,8 @@ fn inviting(id: &str, choices: Vec<MeetingOption>, default: Option<&str>) -> Cal
     CalendarChoice {
         can_invite: true,
         default_meeting: default.map(str::to_owned),
+        can_check_availability: false,
+        can_list_rooms: false,
         ..calendar(id, choices)
     }
 }
@@ -77,6 +79,7 @@ fn invited() -> EventForm {
             name: None,
             email: "grace@test.local".to_owned(),
             role: MeetingInviteeRole::Required,
+            kind: None,
         }],
         ..form(false)
     }

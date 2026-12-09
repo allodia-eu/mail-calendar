@@ -131,5 +131,16 @@ struct TestAgentMacTests {
         #expect(refused["code"] as? String == "not-selectable")
         #expect("\(refused["error"] ?? "")".contains("activate the item"), "\(refused)")
     }
+
+    /// A recipient field's input is named by its label, as VoiceOver reads it, though its cell is
+    /// AppKit's own.
+    @Test func aRecipientFieldIsNamedByItsLabel() async throws {
+        let host = window(
+            "Recipients", NSSize(width: 320, height: 80),
+            RecipientField(label: "Invite by email address", text: .constant("")).padding())
+        host.orderFront(nil)
+        defer { host.orderOut(nil) }
+        _ = try await only(["text": "Invite by email address", "role": "AXTextField"])
+    }
 }
 #endif

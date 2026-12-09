@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingInvitee
+import uniffi.mailcal_bindings.MeetingInviteeKind
 import uniffi.mailcal_bindings.MeetingInviteeRole
 import uniffi.mailcal_bindings.RecipientSuggestions
 
@@ -38,6 +39,7 @@ import uniffi.mailcal_bindings.RecipientSuggestions
 internal fun InviteeSection(
     editor: EventEditorState,
     suggestionsFor: ((String) -> RecipientSuggestions)?,
+    scheduling: SchedulingHost? = null,
 ) {
     val ctx = LocalContext.current
     val editing = editor.editing
@@ -59,6 +61,7 @@ internal fun InviteeSection(
     // The rows no control here may change: the organiser, and a role the editor cannot state.
     AttendeeList(attendees.filter { it.isOrganizer || it.role == null })
     roster.invitees.forEachIndexed { index, invitee ->
+        if (invitee.kind == MeetingInviteeKind.ROOM) return@forEachIndexed
         InviteeRow(
             invitee = invitee,
             answer = attendees.firstOrNull { it.email.equals(invitee.email, ignoreCase = true) }
@@ -90,7 +93,31 @@ internal fun InviteeSection(
             modifier = Modifier.padding(top = 4.dp),
         )
     }
+    RoomSection(editor, scheduling)
+    SchedulingSection(editor, scheduling)
     Note(L10n.event_invitees_send_note(ctx))
+}
+
+/** The rooms on the meeting under a Rooms heading, and the field that adds one. */
+@Composable
+private fun RoomSection(editor: EventEditorState, scheduling: SchedulingHost?) {
+    val ctx = LocalContext.current
+    val roster = editor.roster
+    val offered = editor.schedulingOpen() != null && scheduling != null
+    val rooms = roster.invitees.withIndex().filter { it.value.kind == MeetingInviteeKind.ROOM }
+    if (rooms.isEmpty() && !offered) return
+    Heading(L10n.scheduling_rooms_title(ctx))
+    rooms.forEach { (index, room) ->
+        InviteeRow(
+            invitee = room,
+            answer = null,
+            onOptional = {},
+            onRemove = { roster.remove(index) },
+            removable = !roster.keepsLastInvitee,
+            optionalOffered = false,
+        )
+    }
+    if (offered) RoomAdd(editor, scheduling)
 }
 
 @Composable
@@ -100,6 +127,7 @@ private fun InviteeRow(
     onOptional: (Boolean) -> Unit,
     onRemove: () -> Unit,
     removable: Boolean,
+    optionalOffered: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val shown = invitee.name?.ifEmpty { null } ?: invitee.email
@@ -129,13 +157,15 @@ private fun InviteeRow(
         }
         val optional = invitee.role == MeetingInviteeRole.OPTIONAL
         // One toggle with its label, so a screen reader announces the box and what it means
-        // together.
-        Row(
-            modifier = Modifier.toggleable(value = optional, role = Role.Checkbox, onValueChange = onOptional),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = optional, onCheckedChange = null)
-            Text(L10n.event_attendee_optional(ctx), style = MaterialTheme.typography.bodyMedium)
+        // together. A room is always required.
+        if (optionalOffered) {
+            Row(
+                modifier = Modifier.toggleable(value = optional, role = Role.Checkbox, onValueChange = onOptional),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = optional, onCheckedChange = null)
+                Text(L10n.event_attendee_optional(ctx), style = MaterialTheme.typography.bodyMedium)
+            }
         }
         IconButton(onClick = onRemove, enabled = removable) {
             Icon(

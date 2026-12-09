@@ -13,6 +13,9 @@ namespace Allodia.Mailcal;
 
 public sealed partial class MainWindow
 {
+    /// <summary>What this app's windows are painted in, which a window opening now takes on.</summary>
+    internal PaintedAppearance Painted { get; } = new(AppearanceChoice.AtLaunch);
+
     /// <summary>
     /// Paints the window in <paramref name="appearance"/>. The caption buttons follow through
     /// <c>ActualThemeChanged</c> (MainWindow.TitleBar.cs), and the calendar surface rebuilds its
@@ -24,6 +27,7 @@ public sealed partial class MainWindow
         {
             root.RequestedTheme = Theme(appearance);
         }
+        Painted.Repainted(appearance);
         // A reading or composer window is a view of this app, so it repaints with it rather than
         // staying in the appearance it opened under (docs/reading-window.md). Each window is its
         // own XAML tree, so the setting does not reach them on its own.

@@ -23,7 +23,7 @@ pub(super) mod time;
 mod unsent;
 
 /// A spinner beside a control whose work is running, or nothing.
-fn spinner(control: ControlState) -> Option<adw::Spinner> {
+pub(super) fn spinner(control: ControlState) -> Option<adw::Spinner> {
     control.running.then(|| {
         let spinner = adw::Spinner::new();
         spinner.set_valign(gtk::Align::Center);

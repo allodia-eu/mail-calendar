@@ -42,6 +42,7 @@ use engine_core::{
     membership::Memberships,
     time::UtcDateTime,
 };
+pub(crate) use free_busy::{Availability, availability};
 use time::OffsetDateTime;
 
 use crate::showcase_bodies::body;
@@ -52,6 +53,7 @@ mod de;
 mod en;
 mod es;
 mod fr;
+mod free_busy;
 mod invitation;
 mod it;
 mod nl;

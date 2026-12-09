@@ -490,7 +490,7 @@ Learning always fails as unreachable (Learning → Failed with Try again); a typ
 Without the hook an in-memory boot offers AI to nobody, which keeps it out of store captures.
 
 **`MAILCAL_APPEARANCE`**: Windows' `control.ps1` keeps it between verbs, so a whole suite can run in
-dark. `showcase.sh` sets it per shot (light per screen plus `<locale>-list-dark.png`) and overwrites
+dark. On Windows it paints every window the app opens, until a pick in Settings repaints the app. `showcase.sh` sets it per shot (light per screen plus `<locale>-list-dark.png`) and overwrites
 an ambient one ([`store-screenshots.md`](store-screenshots.md)).
 
 A launch behaviour that is a real product affordance ships as a command-line flag, never a

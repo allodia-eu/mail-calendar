@@ -1,6 +1,6 @@
 # Privacy Policy: Allodia Mail & Calendar
 
-**Version 2.11 · Effective: 2026-11-11**
+**Version 2.12 · Effective: 2026-12-09**
 
 Allodia Mail & Calendar is a mail and calendar app that runs on your device and connects to the
 mail provider **you** choose. This policy explains, in plain language, what that means for your
@@ -120,6 +120,11 @@ app asks for access to calendars shared with you only while that option is ticke
 you type goes to Microsoft alone. Nothing about a shared calendar is sent to
 Allodia, not even with an Allodia account, and switching one off removes its events from your
 device.
+
+**Organising a meeting.** While you organise a meeting, the app asks your own provider when the
+people and rooms you invite are busy. It sends their addresses and the days of the meeting to that
+provider alone, and nothing to Allodia, not even with an Allodia account. The answer is kept in
+memory while the editor is open and is never stored.
 
 **The name you send under.** If you set a sender name for an account in Settings, the app stores
 it on your device and, where your provider lets it, also saves it to that account's own settings,
@@ -243,6 +248,9 @@ the moment you choose, never via Allodia:
 - **Adding a video meeting to an event** has it made where you choose: your calendar's own
   server, an account you connected, or a meeting server you set up. Any service other than the
   calendar's own is sent no more than the event's title and times.
+- **Organising a meeting** asks your own provider when the people and rooms you invite are busy.
+  Their addresses and the days of the meeting go to that provider alone; the answer stays in
+  memory while the editor is open.
 
 These are your dispatches, not ours: Allodia receives nothing from any of them.
 

@@ -199,6 +199,8 @@ final class MailboxModel {
     var mailRules = MailRulesState()
     /// Settings → Automatic replies (MailcalModel.AutomaticReplies.swift); `nil` until opened.
     var automaticReplies: AutomaticRepliesPage?
+    /// The scheduling assistant beside the open event editor (MailcalModel.Scheduling.swift).
+    var scheduling = SchedulingState()
     /// The account whose "your name" step is open, or `nil` when none is.
     ///
     /// Set by `accountWasAdded`, the one hook every add route ends at, so the step follows a
@@ -216,13 +218,11 @@ final class MailboxModel {
     var accountPageState = AccountPageState()
     /// The server-change questions open, by account, as the core drew each last.
     var serverChanges: [String: AccountServerChange] = [:]
-    /// The separate-server form open in setup and on an account's page, as the core last drew
-    /// each.
+    /// The separate-server form open in setup and on an account's page, as the core drew each last.
     var separateServers: [SeparateServerPlace: SeparateServerAsk] = [:]
     /// A removal whose stored sign-in could not be erased, until the person has read it.
     var removalFailure: String?
-    /// The browser opened, or the loopback bound, for the core's browser sign-in
-    /// (MailcalModel.BrowserSignIn.swift).
+    /// The browser opened, or the loopback bound, for the browser sign-in (MailcalModel.BrowserSignIn.swift).
     @ObservationIgnored var signInBrowser: SignInBrowser?
     /// Settings, asked for by something outside it: a prompt that points at an account's page.
     /// The shell presents Settings on this category and clears it.

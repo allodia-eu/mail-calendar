@@ -48,7 +48,10 @@ internal sealed class InviteeRoster
             ? editing.Attendees
                 .Where(attendee => !attendee.IsOrganizer && attendee.Role is not null)
                 .Select(attendee => new MeetingInvitee(
-                    attendee.Name.Length == 0 ? null : attendee.Name, attendee.Email, attendee.Role!.Value))
+                    attendee.Name.Length == 0 ? null : attendee.Name,
+                    attendee.Email,
+                    attendee.Role!.Value,
+                    Kind: attendee.IsRoom ? MeetingInviteeKind.Room : null))
                 .ToList()
             : [];
     }
@@ -129,6 +132,52 @@ internal sealed class InviteeRoster
         Changed?.Invoke();
     }
 
+    /// <summary>Takes <paramref name="address"/> off the list, as <see cref="Remove"/> does; no
+    /// change for an address that is not on it.</summary>
+    internal void Remove(string address)
+    {
+        var index = _invitees.FindIndex(
+            invitee => string.Equals(invitee.Email, address, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+        {
+            Remove(index);
+        }
+    }
+
+    /// <summary>Whether <paramref name="address"/> is on the list this roster edits, and may be taken
+    /// off it.</summary>
+    internal bool CanRemove(string address) =>
+        !KeepsLastInvitee
+        && _invitees.Exists(invitee => string.Equals(invitee.Email, address, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Invites everything in <paramref name="text"/> with <paramref name="role"/>, as a person or,
+    /// with <paramref name="kind"/>, a room, for the scheduling assistant's field of each group.
+    /// Stops at the first address the core refuses: <c>Refusal</c> says why and <c>Left</c> is the
+    /// text from it on, to be corrected; the roster's own field is not touched.
+    /// </summary>
+    internal (InviteeCheck? Refusal, string Left) Invite(
+        string text, MeetingInviteeRole role, MeetingInviteeKind? kind, string? name = null)
+    {
+        var token = RecipientTokens.CurrentToken(text);
+        IReadOnlyList<string> finished = token.Length == 0
+            ? RecipientTokens.Committed(text)
+            : [.. RecipientTokens.Committed(text), token];
+        for (var index = 0; index < finished.Count; index++)
+        {
+            if (!Add(finished[index], role, kind, finished.Count == 1 ? name : null))
+            {
+                var rest = finished.Skip(index).ToList();
+                var refusal = Refusal;
+                Refusal = null;
+                Changed?.Invoke();
+                return (refusal, RecipientTokens.FieldText(rest[..^1], rest[^1]));
+            }
+        }
+        Changed?.Invoke();
+        return (null, string.Empty);
+    }
+
     internal void SetOptional(int index, bool optional)
     {
         var role = optional ? MeetingInviteeRole.Optional : MeetingInviteeRole.Required;
@@ -156,7 +205,11 @@ internal sealed class InviteeRoster
         return true;
     }
 
-    private bool Add(string typed)
+    private bool Add(
+        string typed,
+        MeetingInviteeRole role = MeetingInviteeRole.Required,
+        MeetingInviteeKind? kind = null,
+        string? name = null)
     {
         // The rows nobody edits here are on the meeting too, so typing one is not a new invitee.
         var invited = (_editing?.Attendees ?? [])
@@ -167,7 +220,7 @@ internal sealed class InviteeRoster
         var check = _checkOf(typed, invited, _organiser());
         if (check is InviteeCheck.Valid valid)
         {
-            _invitees.Add(new MeetingInvitee(null, valid.Address, MeetingInviteeRole.Required));
+            _invitees.Add(new MeetingInvitee(name, valid.Address, role, Kind: kind));
             Refusal = null;
             return true;
         }

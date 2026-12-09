@@ -18,9 +18,11 @@ namespace Allodia.Mailcal.Services;
 internal static partial class TestAgent
 {
     // A handle names a peer for as long as the peer lives, and never keeps it alive: a closed
-    // window has to be freed whatever the suite still holds (ReleaseProbe).
+    // window has to be freed whatever the suite still holds (ReleaseProbe). It is found again by the
+    // peer's COM identity, not by the managed wrapper a walk met it through: a collection replaces
+    // the wrapper, and a handle keyed on it would name the same row twice.
     private static readonly Dictionary<int, WeakReference<AutomationPeer>> Handles = new();
-    private static readonly ConditionalWeakTable<AutomationPeer, StrongBox<int>> HandleOf = new();
+    private static readonly Dictionary<nint, int> HandleAt = new();
     private static readonly ConditionalWeakTable<AutomationPeer, WeakReference<AutomationPeer>> ParentOf = new();
     private static readonly ConditionalWeakTable<AutomationPeer, WeakReference<Window>> WindowOf = new();
     private static int _nextHandle;
@@ -294,10 +296,39 @@ internal static partial class TestAgent
 
     private static int HandleFor(AutomationPeer peer)
     {
-        var box = HandleOf.GetValue(peer, _ => new StrongBox<int>(++_nextHandle));
-        Handles[box.Value] = new WeakReference<AutomationPeer>(peer);
-        return box.Value;
+        var identity = Identity(peer);
+        // An address is reused once its object is freed, so a recorded handle counts only while
+        // its peer still answers to that identity.
+        if (HandleAt.TryGetValue(identity, out var known)
+            && Handles[known].TryGetTarget(out var held)
+            && Identity(held) == identity)
+        {
+            return known;
+        }
+        var handle = ++_nextHandle;
+        Handles[handle] = new WeakReference<AutomationPeer>(peer);
+        HandleAt[identity] = handle;
+        return handle;
     }
+
+    /// <summary>The peer's IUnknown, which is the same for every wrapper of one object.</summary>
+    private static nint Identity(AutomationPeer peer)
+    {
+        var inspectable = WinRT.MarshalInspectable<object>.FromManaged(peer);
+        try
+        {
+            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(
+                System.Runtime.InteropServices.Marshal.QueryInterface(inspectable, in IUnknownId, out var unknown));
+            System.Runtime.InteropServices.Marshal.Release(unknown);
+            return unknown;
+        }
+        finally
+        {
+            WinRT.MarshalInspectable<object>.DisposeAbi(inspectable);
+        }
+    }
+
+    private static readonly Guid IUnknownId = new("00000000-0000-0000-C000-000000000046");
 
     private static int HandleIn(JsonObject request, string field = "h") =>
         Number(request, field) ?? throw new AgentException($"bad arguments: no element in '{field}'", "bad-request");

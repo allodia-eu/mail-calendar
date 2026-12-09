@@ -2,8 +2,9 @@
 
 use mailcal_bindings::{
     EditorMeeting, EventAttendee, EventConference, EventDetail, EventIntent, EventRecurrence,
-    Intent, MeetingInvitee, MeetingInviteePatch, MeetingOption, NewEventCalendars,
-    RecurrenceChange, RepeatDraft, RepeatSummary, meeting_invitee_patch, repeat_change_of,
+    Intent, MeetingInvitee, MeetingInviteeKind, MeetingInviteePatch, MeetingOption,
+    NewEventCalendars, RecurrenceChange, RepeatDraft, RepeatSummary, meeting_invitee_patch,
+    repeat_change_of,
 };
 use time::{Duration, PrimitiveDateTime, Time};
 
@@ -15,6 +16,8 @@ use super::{
 
 /// A writable calendar offered by the create form.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// The two flags beside `can_invite` are the core row's, each read by a different control.
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct CalendarChoice {
     pub(super) account: String,
     pub(super) id: String,
@@ -29,6 +32,11 @@ pub(super) struct CalendarChoice {
     /// The one of them a new event here takes once it has an invitee: the core's
     /// `CalendarRow::default_meeting`.
     pub(super) default_meeting: Option<String>,
+    /// Whether the account can be asked when people are busy: the core's
+    /// `CalendarRow::can_check_availability`.
+    pub(super) can_check_availability: bool,
+    /// Whether the account lists the rooms it can book: `CalendarRow::can_list_rooms`.
+    pub(super) can_list_rooms: bool,
 }
 
 /// The core's calendars for a new event as the create form lists them, each labelled with its
@@ -52,6 +60,8 @@ pub(super) fn new_event_choices(offered: NewEventCalendars) -> Vec<CalendarChoic
             can_invite: calendar.can_invite,
             meeting_choices: calendar.meeting_choices,
             default_meeting: calendar.default_meeting,
+            can_check_availability: calendar.can_check_availability,
+            can_list_rooms: calendar.can_list_rooms,
         })
         .collect()
 }
@@ -341,6 +351,7 @@ impl EventEditor {
                     name: Some(attendee.name.clone()).filter(|name| !name.is_empty()),
                     email: attendee.email.clone(),
                     role: attendee.role?,
+                    kind: attendee.is_room.then_some(MeetingInviteeKind::Room),
                 })
             })
             .collect()
@@ -355,7 +366,7 @@ impl EventEditor {
         meeting_invitee_patch(detail.attendees.clone(), form.invitees.clone())
     }
 
-    fn choice(&self, index: u32) -> Option<&CalendarChoice> {
+    pub(super) fn choice(&self, index: u32) -> Option<&CalendarChoice> {
         usize::try_from(index)
             .ok()
             .and_then(|index| self.choices.get(index))

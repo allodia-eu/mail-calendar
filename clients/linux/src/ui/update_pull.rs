@@ -6,7 +6,7 @@
 
 use mailcal_bindings::Surface;
 
-use super::{AppModel, sync_line};
+use super::{AppModel, calendar, sync_line};
 
 impl AppModel {
     pub(super) fn pull(&mut self, surface: &Surface) {
@@ -45,6 +45,8 @@ impl AppModel {
                 self.calendar.refresh(&app);
                 self.calendar_side.pull(&app, &self.calendar);
             }
+            // What the open editor's scheduling assistant draws; nothing when none is open.
+            Surface::Scheduling => calendar::scheduling_pulled(&app),
             Surface::Contacts => self.contacts.refresh(&app),
             Surface::ContactsStatus => self.contacts.refresh_write_status(&app),
             Surface::CalendarStatus => self.calendar.refresh_write_status(&app),

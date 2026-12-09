@@ -23,6 +23,7 @@ fn invitee(email: &str, role: MeetingInviteeRole) -> MeetingInvitee {
         name: None,
         email: email.to_owned(),
         role,
+        kind: None,
     }
 }
 
@@ -33,6 +34,7 @@ fn attendee(email: &str, role: Option<MeetingInviteeRole>, is_organizer: bool) -
         is_organizer,
         role,
         response: ResponseStatus::NeedsAction,
+        is_room: false,
     }
 }
 
@@ -98,6 +100,18 @@ fn a_create_invites_only_on_a_calendar_whose_server_sends_invitations() {
     let off = EventEditor::create(vec![choice()], String::new());
     assert!(!off.can_invite(0));
     assert_eq!(created_invitees(&off, &with_invitees(list)), None);
+}
+
+#[test]
+fn a_room_on_an_existing_meeting_is_listed_as_a_room_so_a_save_does_not_resend_it_as_a_person() {
+    let mut editor = organising("");
+    editor.editing.as_mut().expect("an edit").attendees[1].is_room = true;
+    let kinds: Vec<_> = editor
+        .initial_invitees()
+        .iter()
+        .map(|invitee| invitee.kind)
+        .collect();
+    assert_eq!(kinds, [Some(mailcal_bindings::MeetingInviteeKind::Room)]);
 }
 
 #[test]

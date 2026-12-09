@@ -95,6 +95,53 @@ internal static class CalendarHold
     }
 
     /// <summary>
+    /// The same diagonals across the whole of <paramref name="rect"/>: the scheduling assistant's
+    /// tentative and unknown time (docs/scheduling-assistant.md, rule 4), which is provisional
+    /// across its length rather than down an edge.
+    /// </summary>
+    internal static void HatchArea(CanvasDrawingSession ds, Rect rect, Color color)
+    {
+        var width = (float)rect.Width;
+        var height = (float)rect.Height;
+        if (width <= 0f || height <= 0f)
+        {
+            return;
+        }
+        var left = (float)rect.X;
+        var top = (float)rect.Y;
+        using var layer = ds.CreateLayer(1f, rect);
+        for (var x = left - height; x < left + width; x += HatchStep)
+        {
+            ds.DrawLine(x, top + height, x + height, top, color, EdgeThickness);
+        }
+    }
+
+    /// <summary>The composed twin of <see cref="HatchArea"/>, for a legend's swatch.</summary>
+    internal static FrameworkElement HatchSwatch(Brush brush, double width, double height)
+    {
+        var swatch = new Canvas
+        {
+            Width = width,
+            Height = height,
+            IsHitTestVisible = false,
+            Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) },
+        };
+        for (var x = -height; x < width; x += HatchStep)
+        {
+            swatch.Children.Add(new Line
+            {
+                X1 = x,
+                Y1 = height,
+                X2 = x + height,
+                Y2 = 0,
+                Stroke = brush,
+                StrokeThickness = EdgeThickness,
+            });
+        }
+        return swatch;
+    }
+
+    /// <summary>
     /// The whole treatment for a canvas surface that has <b>no</b> border of its own, the hatched
     /// gutter and the dashed edge in one call. A no-op on a commitment.
     /// </summary>

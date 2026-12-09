@@ -602,6 +602,8 @@ each enforced by the core and mirrored by every client's controls:
   changed repeat rule does (§10): it is saved for the whole series without asking, because one
   occurrence with a different guest list is not something an invitation can describe.
 
+While a meeting is organised, the editor shows when the invitees and rooms are busy and suggests times: [`scheduling-assistant.md`](scheduling-assistant.md).
+
 A client sends what changed, never the whole list: `MeetingInviteePatch` names the invitees added or
 re-roled (`upsert`) and the addresses removed (`remove`), so an answer already given survives a
 change to somebody else's row. An invitee is typed as an address; the core validates it, refuses a

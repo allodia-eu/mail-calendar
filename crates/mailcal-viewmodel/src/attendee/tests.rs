@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use engine_api::{
     CalendarDateTime, CalendarId, Event, EventId, LocalDateTime, Memberships, Participant,
-    ParticipantRole, ParticipationStatus, Uid,
+    ParticipantKind, ParticipantRole, ParticipationStatus, Uid,
 };
 
 use super::{EventAttendee, EventAttendeeRole, effective_response, event_attendees};
@@ -52,9 +52,26 @@ fn an_attendees_name_address_and_answer_all_reach_the_row() {
             is_organizer: false,
             role: Some(EventAttendeeRole::Required),
             response: ResponseStatus::Tentative,
+            is_room: false,
         }],
         "the address is normalized for display, the name is carried verbatim"
     );
+}
+
+#[test]
+fn a_room_is_a_location_or_a_resource_and_a_person_is_neither() {
+    let mut location = attendee("room@example.com", ParticipationStatus::Accepted);
+    location.kind = Some(ParticipantKind::Location);
+    let mut resource = attendee("hall@example.com", ParticipationStatus::Accepted);
+    resource.kind = Some(ParticipantKind::Resource);
+    let person = attendee("anna@example.com", ParticipationStatus::Accepted);
+
+    let rooms: Vec<bool> = event_attendees(&event_with(vec![location, resource, person]))
+        .iter()
+        .map(|attendee| attendee.is_room)
+        .collect();
+
+    assert_eq!(rooms, [true, true, false]);
 }
 
 #[test]

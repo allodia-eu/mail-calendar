@@ -65,22 +65,17 @@ mod invitations_build;
 mod invitations_conflict_tests;
 #[cfg(test)]
 mod invitations_ownership_tests;
-// Trust, then verify: what the server reported about the reply it promised to send, and the
-// offer to send it ourselves when it could not. The report itself is read in the engine, which
-// is where protocol bytes belong (`ReplyDelivery`, on the write receipt).
+// What the server reported about the reply it promised to send, and the offer to send it ourselves.
 mod invitations_fallback;
 mod invitations_identity;
-// Answering when nothing else will tell the organiser: store the meeting, store the answer,
-// then send the iTIP REPLY as mail ourselves.
+// Answering when nothing else will tell the organiser: store, then send the iTIP REPLY as mail.
 mod invitations_imip;
 pub mod invitations_rsvp;
 #[cfg(test)]
 mod invitations_test_support;
 #[cfg(test)]
 mod invitations_tests;
-// Writing iCalendar, which the engine parses but deliberately does not serialize: the
-// `METHOD:REPLY` an answer travels in, and the `METHOD`-less form of an invitation that a
-// calendar server will accept as a stored resource.
+// Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
 mod lifecycle;
 mod live_mailbox;
@@ -104,6 +99,7 @@ mod reset;
 mod row_cache;
 pub mod rules;
 pub mod save_all;
+pub mod scheduling;
 mod scope;
 mod send_settings;
 mod sender_identity;
@@ -284,6 +280,8 @@ pub struct App<P> {
     /// what is being edited, and the work queued on them.
     rules: Box<Mutex<rules::RulesState>>,
     automatic_replies: Box<Mutex<automatic_replies::RepliesState>>,
+    /// The scheduling assistant's session, while an event editor holds one.
+    scheduling: Box<Mutex<scheduling::SchedulingState>>,
     /// The persisted local-MCP (AI assistant access) decisions: whether the server is on, which
     /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]; the
     /// binding layer reads it to (re)configure the server. Off with nothing exposed by default;

@@ -53,6 +53,8 @@ impl ReconnectingJmapProvider {
 
 #[async_trait]
 impl Provider for ReconnectingJmapProvider {
+    crate::free_busy_forward::offer_free_busy!(provider);
+
     fn connection_info(&self) -> ConnectionInfo {
         self.provider.last().connection_info()
     }

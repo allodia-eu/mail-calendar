@@ -178,9 +178,11 @@ pub(crate) fn build_showcase_with(
             primary.bodies,
         )) as Box<dyn Provider>]
         .into(),
-        calendar_provider: Some(
-            Box::new(ShowcaseCalendarProvider::new(calendars, events)) as Box<dyn Provider>
-        ),
+        calendar_provider: Some(Box::new(ShowcaseCalendarProvider::new(
+            calendars,
+            events,
+            showcase_data::availability(locale, now),
+        )) as Box<dyn Provider>),
         meetings: None,
         contact_providers: vec![Box::new(ShowcaseContactsProvider::new(
             crate::showcase_contacts::primary_contacts(),
