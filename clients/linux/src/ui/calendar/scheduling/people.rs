@@ -256,7 +256,12 @@ fn row_widget(row: &SchedulingRow, remove: &Rc<dyn Fn(&str)>) -> gtk::Box {
     line.set_size_request(-1, px(ROW_HEIGHT));
     line.set_margin_start(12);
     line.set_margin_end(8);
-    let face = avatar::view(&avatar::AvatarData::from(&row.avatar), 28);
+    let data = avatar::AvatarData::from(&row.avatar);
+    let face = if row.group == SchedulingGroup::Rooms {
+        avatar::glyph_view(&data, 28, icons::ROOM)
+    } else {
+        avatar::view(&data, 28)
+    };
     face.set_valign(gtk::Align::Center);
     line.append(&face);
 

@@ -158,27 +158,43 @@ pub(crate) fn picture_cached(path: &str) -> bool {
 
 /// Draws a circular photo or the core's monogram, hidden from assistive technology.
 pub(crate) fn view(avatar: &AvatarData, size: i32) -> gtk::Widget {
-    let pixbuf = avatar.image_path.as_deref().and_then(picture);
-    let glyph_fallback = avatar.initials.is_empty() && pixbuf.is_none();
+    circle(avatar, size, None)
+}
+
+/// The avatar's circle with `glyph` in place of a photo or initials: a room is not a person.
+pub(crate) fn glyph_view(avatar: &AvatarData, size: i32, glyph: &'static str) -> gtk::Widget {
+    circle(avatar, size, Some(glyph))
+}
+
+fn circle(avatar: &AvatarData, size: i32, glyph: Option<&'static str>) -> gtk::Widget {
+    let pixbuf = if glyph.is_some() {
+        None
+    } else {
+        avatar.image_path.as_deref().and_then(picture)
+    };
+    let glyph = glyph.or((avatar.initials.is_empty() && pixbuf.is_none()).then_some(icons::PERSON));
+    let mut drawn = avatar.clone();
+    if glyph.is_some() {
+        drawn.initials.clear();
+    }
     let area = gtk::DrawingArea::builder()
         .accessible_role(gtk::AccessibleRole::Presentation)
         .content_width(size)
         .content_height(size)
         .build();
-    let drawn = avatar.clone();
     area.set_draw_func(move |_, context, width, height| {
         draw(context, width, height, &drawn, pixbuf.as_ref());
     });
     redraw_with_scheme(&area);
 
-    if glyph_fallback {
+    if let Some(glyph) = glyph {
         let overlay = gtk::Overlay::builder()
             .accessible_role(gtk::AccessibleRole::Presentation)
             .child(&area)
             .build();
         let glyph = gtk::Image::builder()
             .accessible_role(gtk::AccessibleRole::Presentation)
-            .icon_name(icons::PERSON)
+            .icon_name(glyph)
             .build();
         glyph.set_pixel_size(size / 2);
         overlay.add_overlay(&glyph);
