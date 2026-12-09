@@ -77,23 +77,27 @@ struct SchedulingPersonLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            SchedulingRowMark(row: row, diameter: avatar)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.shown).lineLimit(1).truncationMode(.middle)
-                if let note = row.note {
-                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                if case .loading(let control) = row.state {
-                    ControlRunningNote(control: control, title: L10n.scheduling_loading())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            // The person is one element; their menu, named for them, is another, so the name is
+            // not read twice.
+            HStack(spacing: 8) {
+                SchedulingRowMark(row: row, diameter: avatar)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.shown).lineLimit(1).truncationMode(.middle)
+                    if let note = row.note {
+                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if case .loading(let control) = row.state {
+                        ControlRunningNote(control: control, title: L10n.scheduling_loading())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("scheduling-row-\(row.address)")
             Spacer(minLength: 4)
             if let invitee = fields.editable(row.address) { menu(invitee) }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("scheduling-row-\(row.address)")
     }
 
     /// Optional or required, and remove, for a row the organiser edits.
@@ -116,6 +120,7 @@ struct SchedulingPersonLine: View {
             Image(systemName: "ellipsis.circle")
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(row.shown)
     }
@@ -185,6 +190,7 @@ private struct SchedulingAddField: View {
             Image(systemName: "building.2")
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(L10n.scheduling_rooms_title())
         .accessibilityIdentifier("scheduling-rooms")
