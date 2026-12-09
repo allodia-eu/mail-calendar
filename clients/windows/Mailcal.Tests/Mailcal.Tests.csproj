@@ -74,6 +74,9 @@
     <Compile Include="..\Mailcal\Calendar\EventEditorMeeting.cs" Link="Calendar\EventEditorMeeting.cs" />
     <Compile Include="..\Mailcal\Calendar\ReminderBucket.cs" Link="Calendar\ReminderBucket.cs" />
     <Compile Include="..\Mailcal\Calendar\InviteeRoster.cs" Link="Calendar\InviteeRoster.cs" />
+    <Compile Include="..\Mailcal\Calendar\EventEditorOpened.cs" Link="Calendar\EventEditorOpened.cs" />
+    <Compile Include="..\Mailcal\Calendar\SchedulingLayout.cs" Link="Calendar\SchedulingLayout.cs" />
+    <Compile Include="..\Mailcal\Calendar\SchedulingSession.cs" Link="Calendar\SchedulingSession.cs" />
     <!-- An invitee's answer from the event detail: which button is the answer already given, and
          whether the buttons can be pressed while a write is settling. -->
     <Compile Include="..\Mailcal\Calendar\EventAnswer.cs" Link="Calendar\EventAnswer.cs" />

@@ -466,6 +466,7 @@ internal sealed partial class EventEditorState
             inviteeCheckOf)
         {
             Meeting = MeetingSelection.Of(detail.EditorMeeting),
+            Opened = detail.AllDay ? null : (start, end),
         };
     }
 
