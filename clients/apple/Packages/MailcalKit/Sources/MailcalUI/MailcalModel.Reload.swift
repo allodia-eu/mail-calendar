@@ -89,8 +89,11 @@ extension MailboxModel {
             reloadAutomaticReplies()
             return
         }
-        // The scheduling assistant moved: this client does not draw it yet, and it is no mailbox.
-        if case .scheduling = surface { return }
+        // The scheduling assistant beside the open event editor, and nothing else.
+        if case .scheduling = surface {
+            reloadScheduling()
+            return
+        }
         // The own endpoint's form: a change to it starting or ending, and nothing else.
         if case .aiEndpoint = surface {
             aiEndpoint = app?.aiEndpointForm()
