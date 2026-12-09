@@ -69,6 +69,8 @@
             <!-- The touch keyboard's email layout, `@` on its first page (docs/contacts.md §4). -->
             <TextBox x:Name="Input" Grid.Column="0" TextChanged="OnInputChanged" KeyDown="OnInputKeyDown"
                      LosingFocus="OnInputLosingFocus" SizeChanged="OnInputSizeChanged"
+                     TextCompositionStarted="OnInputCompositionStarted"
+                     TextCompositionEnded="OnInputCompositionEnded"
                      InputScope="EmailSmtpAddress" IsSpellCheckEnabled="False" />
             <ContentPresenter x:Name="TrailingHost" Grid.Column="1" VerticalAlignment="Center" />
         </Grid>
@@ -96,9 +98,14 @@
                 </Border.Shadow>
                 <!-- Stale matches stay on screen for the debounce window rather than blanking, which
                      is what makes the list feel steady instead of flickering on every character. The
-                     count is capped in the core, not here. -->
+                     count is capped in the core, not here.
+
+                     The selection is the highlighted row, the one Return adds. The field sets it from
+                     the input's Down and Up and from the pointer; the list itself never takes focus
+                     (RecipientField.Suggestions.cs). -->
                 <ListView x:Name="SuggestionList" MaxHeight="160"
-                          SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSuggestionPicked"
+                          SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnSuggestionPicked"
+                          PointerMoved="OnSuggestionPointerMoved"
                           AutomationProperties.AutomationId="RecipientSuggestions"
                           AutomationProperties.Name="{x:Bind l10n:L10n.ComposeSuggestions(), Mode=OneTime}">
                     <ListView.ItemContainerStyle>

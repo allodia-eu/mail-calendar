@@ -199,11 +199,11 @@ public sealed partial class MailboxModel
     /// most accounts. A blank query returns nothing: a dropdown of everyone you have ever emailed,
     /// the moment To takes focus, is noise rather than help.
     /// </remarks>
-    internal async Task<IReadOnlyList<RecipientMatch>> RecipientSuggestionsAsync(string query)
+    internal async Task<RecipientSuggestions> RecipientSuggestionsAsync(string query)
     {
         if (_app is null || string.IsNullOrWhiteSpace(query))
         {
-            return [];
+            return NoSuggestions;
         }
         var app = _app;
         try
@@ -213,9 +213,11 @@ public sealed partial class MailboxModel
         catch (Exception ex)
         {
             Log.Warn($"recipient suggestions failed: {ex.GetType().Name}");
-            return [];
+            return NoSuggestions;
         }
     }
+
+    private static readonly RecipientSuggestions NoSuggestions = new([], null);
 
     /// <summary>
     /// Account id → the address the user knows that account by, for the detail pane's provenance

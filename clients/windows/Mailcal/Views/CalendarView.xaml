@@ -18,8 +18,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header: the period on screen, month paging, "back to today", the zoom/shape menu, and
-             new event.
+        <!-- Header: < Today > and the period on screen at the leading end, then the zoom/shape menu
+             and new event at the trailing one.
              The period title is written by the GRID, from the days actually visible, at the day zoom
              the user is looking at one column, and naming the month of a Sunday they cannot see is a
              small lie that reads as a bug. The month grid writes it too, from its anchor month. -->
@@ -58,11 +58,47 @@
                 </Style>
             </Grid.Resources>
 
-            <TextBlock x:Name="PeriodText" Grid.Column="0" VerticalAlignment="Center"
+            <!-- < Today >, at the leading end before the title (docs/calendar.md §3). The only way to
+                 reach next week on a mouse with no horizontal wheel, which is most of them, and the
+                 calm way to do it on any device.
+
+                 Always shown, in every view, and Today never disabled: a navigation control that
+                 moves while you navigate is worse than one that is briefly redundant, and a press
+                 with today in view still brings today and the current time back into view. In the
+                 agenda, which has no previous or next, the chevrons are disabled rather than hidden,
+                 so Today keeps its place.
+
+                 The chevrons step by the VISIBLE SPAN (a day in the day zoom, three in the 3-day, a
+                 week in the work-week and week zooms, a month in the month), so a click never skips
+                 a day the user could not see. Their spoken names follow the zoom; the code-behind
+                 sets them, because XAML cannot. -->
+            <StackPanel x:Name="NavCluster" Grid.Column="0" Orientation="Horizontal" Spacing="2"
+                        Margin="0,0,12,0">
+                <Button x:Name="PrevButton" Click="OnPrevPeriod"
+                        Style="{StaticResource HeaderButton}"
+                        AutomationProperties.AutomationId="CalendarPrev">
+                    <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                </Button>
+                <Button x:Name="TodayButton" Click="OnBackToToday"
+                        Style="{StaticResource HeaderButton}"
+                        AutomationProperties.AutomationId="CalendarToday"
+                        AutomationProperties.Name="{x:Bind l10n:L10n.CalendarBackToToday(), Mode=OneTime}"
+                        ToolTipService.ToolTip="{x:Bind l10n:L10n.CalendarBackToToday(), Mode=OneTime}"
+                        Content="{x:Bind l10n:L10n.CalendarToday(), Mode=OneTime}" />
+                <Button x:Name="NextButton" Click="OnNextPeriod"
+                        Style="{StaticResource HeaderButton}"
+                        AutomationProperties.AutomationId="CalendarNext">
+                    <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                </Button>
+            </StackPanel>
+
+            <!-- The title gives way to the buttons on a narrow pane: it trims, they keep their size. -->
+            <TextBlock x:Name="PeriodText" Grid.Column="1" VerticalAlignment="Center"
                        AutomationProperties.AutomationId="CalendarPeriod"
+                       MaxLines="1" TextTrimming="CharacterEllipsis"
                        Style="{StaticResource SubtitleTextBlockStyle}" />
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
                 <!-- The result of the user's last create/edit/delete: a spinner while it settles, a
                      check when saved, a tap-to-refresh warning when it was not saved or could not be
                      confirmed, its words saying which. The tap is OnRefresh, a full sync reconciles
@@ -84,37 +120,6 @@
                     <FontIcon Glyph="&#xE7BA;" FontSize="14"
                               Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                 </Button>
-
-                <!-- < Today >. The only way to reach next week on a mouse with no horizontal wheel,
-                     which is most of them, and the calm way to do it on any device.
-
-                     "Today" is ALWAYS shown, and that is the whole reason the three are one cluster.
-                     It used to appear only when it would actually move you, which meant it winked in
-                     and out as you scrolled past today's week, taking 90px of the header with it and
-                     shunting the chevrons sideways under the very cursor that was aiming at them. A
-                     navigation control that moves while you navigate is not a navigation control.
-
-                     The chevrons step by the VISIBLE SPAN (a day in the day zoom, three in the 3-day,
-                     a week in the work-week and week zooms, a month in the month), so a click never
-                     skips a day the user could not see. Their spoken names follow the zoom; the code-
-                     behind sets them, because XAML cannot. -->
-                <StackPanel x:Name="NavCluster" Orientation="Horizontal" Spacing="2">
-                    <Button x:Name="PrevButton" Click="OnPrevPeriod"
-                            Style="{StaticResource HeaderButton}"
-                            AutomationProperties.AutomationId="CalendarPrev">
-                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                    </Button>
-                    <Button x:Name="TodayButton" Click="OnBackToToday"
-                            Style="{StaticResource HeaderButton}"
-                            AutomationProperties.AutomationId="CalendarToday"
-                            ToolTipService.ToolTip="{x:Bind l10n:L10n.CalendarBackToToday(), Mode=OneTime}"
-                            Content="{x:Bind l10n:L10n.CalendarToday(), Mode=OneTime}" />
-                    <Button x:Name="NextButton" Click="OnNextPeriod"
-                            Style="{StaticResource HeaderButton}"
-                            AutomationProperties.AutomationId="CalendarNext">
-                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
-                    </Button>
-                </StackPanel>
 
                 <DropDownButton x:Name="ViewButton"
                                 Style="{StaticResource HeaderDropDown}"

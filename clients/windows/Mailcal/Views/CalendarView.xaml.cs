@@ -315,10 +315,10 @@ public sealed partial class CalendarView : UserControl
         AgendaList.Visibility = agenda ? Visibility.Visible : Visibility.Collapsed;
         MonthHost.Visibility = month ? Visibility.Visible : Visibility.Collapsed;
 
-        // The agenda is one forward-running list that always contains today: there is no previous, no
-        // next, and nothing for "today" to jump to. Everywhere else the cluster is always there, its
-        // whole point is that it does not move (see the XAML).
-        NavCluster.Visibility = agenda ? Visibility.Collapsed : Visibility.Visible;
+        // The agenda is one forward-running list: there is no previous and no next. The chevrons stay
+        // in place, disabled, so Today does not move (see the XAML); Today scrolls the list home.
+        PrevButton.IsEnabled = !agenda;
+        NextButton.IsEnabled = !agenda;
         if (agenda)
         {
             return;
@@ -413,11 +413,22 @@ public sealed partial class CalendarView : UserControl
         RefreshMonth();
     }
 
+    // Today does something whether or not today is in view (docs/calendar.md §3): the focus moves
+    // to today, a time grid scrolls the current time into view (the recentre), and the agenda
+    // scrolls back to its start, which is today.
     private void OnBackToToday(object sender, RoutedEventArgs e)
     {
         var today = Today();
-        Log.Info($"cal: back to today (mode={_pager.Mode})");
+        Log.Info($"cal: back to today (mode={_shown})");
         _focus?.Set(today);
+        if (_shown == CalendarMode.Agenda)
+        {
+            if (AgendaList.Items.Count > 0)
+            {
+                AgendaList.ScrollIntoView(AgendaList.Items[0], ScrollIntoViewAlignment.Leading);
+            }
+            return;
+        }
         if (IsMonth)
         {
             _monthAnchor = FirstOfMonth(today);
