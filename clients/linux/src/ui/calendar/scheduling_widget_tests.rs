@@ -107,6 +107,7 @@ fn snapshot(everyone_free: Option<bool>) -> SchedulingSnapshot {
             optional_busy: 1,
             not_checked: 0,
         }],
+        no_time_found: false,
         timezone: "Europe/Amsterdam".to_owned(),
     }
 }
@@ -281,6 +282,28 @@ pub(crate) fn a_suggestion_sets_the_start_and_end() {
     suggestion.emit_clicked();
     assert_eq!(rig.when.borrow().start_value(), "2026-12-10T14:00:00");
     assert_eq!(rig.when.borrow().end_value(), "2026-12-10T15:00:00");
+}
+
+pub(crate) fn no_time_found_is_said_only_where_the_core_says_so() {
+    let rig = rig();
+    let root = rig.assistant.widget().clone().upcast::<gtk::Widget>();
+    let said = |root: &gtk::Widget| {
+        labels(root)
+            .iter()
+            .any(|text| text == l10n::scheduling_suggestions_none())
+    };
+    let searched = |found_nothing| SchedulingSnapshot {
+        suggestions: Vec::new(),
+        no_time_found: found_nothing,
+        ..snapshot(None)
+    };
+    rig.assistant.apply(searched(false));
+    assert!(
+        !said(&root),
+        "an empty list alone is not a search that found nothing"
+    );
+    rig.assistant.apply(searched(true));
+    assert!(said(&root));
 }
 
 pub(crate) fn taking_somebody_off_removes_their_row_before_the_core_answers() {

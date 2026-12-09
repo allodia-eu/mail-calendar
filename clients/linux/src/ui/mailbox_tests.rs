@@ -136,6 +136,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::scheduling_tests::
         the_summary_never_says_everyone_is_free_for_what_was_not_checked();
     crate::ui::calendar::scheduling_tests::a_suggestion_sets_the_start_and_end();
+    crate::ui::calendar::scheduling_tests::no_time_found_is_said_only_where_the_core_says_so();
     crate::ui::calendar::scheduling_tests::
         taking_somebody_off_removes_their_row_before_the_core_answers();
     crate::ui::calendar::scheduling_tests::a_room_is_added_as_a_room_and_a_refused_address_says_why(

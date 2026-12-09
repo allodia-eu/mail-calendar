@@ -148,12 +148,11 @@ impl Footer {
         while let Some(child) = self.suggestions.first_child() {
             self.suggestions.remove(&child);
         }
-        if snapshot.suggestions.is_empty() {
+        if snapshot.no_time_found {
             let none = gtk::Label::new(Some(l10n::scheduling_suggestions_none()));
             none.add_css_class("dim-label");
             none.set_xalign(0.0);
             self.suggestions.append(&none);
-            return;
         }
         for suggestion in &snapshot.suggestions {
             self.suggestions
