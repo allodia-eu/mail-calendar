@@ -36,6 +36,14 @@ public sealed partial class RecipientField
     /// </remarks>
     private int _shownGeneration = -1;
 
+    /// <summary>The token generation an Enter waits on, pressed over a list answering an earlier
+    /// token; <c>null</c> when none waits.</summary>
+    /// <remarks>
+    /// The answer decides the Enter: its highlighted row, else the text as typed. A further keystroke
+    /// starts a new generation, which the answer it waited on never matches, so the Enter is dropped.
+    /// </remarks>
+    private int? _pendingEnter;
+
     /// <summary>Whether an input method is composing in the input.</summary>
     private bool _composing;
 
@@ -64,6 +72,8 @@ public sealed partial class RecipientField
 
     private void ShowSuggestions(RecipientSuggestions found, int generation)
     {
+        var enter = _pendingEnter == generation;
+        _pendingEnter = null;
         _matches.Clear();
         var emails = new string[found.Matches.Length];
         for (var index = 0; index < found.Matches.Length; index++)
@@ -82,18 +92,38 @@ public sealed partial class RecipientField
         if (!RecipientTokens.ShouldShowSuggestions(_text, emails))
         {
             CloseSuggestions();
-            return;
         }
-        // Width is set here as well as on SizeChanged: the first open usually happens without the
-        // input ever having resized, so the handler alone would leave the surface at its content
-        // width.
-        SuggestionSurface.Width = Input.ActualWidth;
-        SuggestionPopup.IsOpen = true;
-        Highlight(SuggestionHighlight.Start(found.Highlighted, _matches.Count), announce: true);
+        else
+        {
+            // Width is set here as well as on SizeChanged: the first open usually happens without
+            // the input ever having resized, so the handler alone would leave the surface at its
+            // content width.
+            SuggestionSurface.Width = Input.ActualWidth;
+            SuggestionPopup.IsOpen = true;
+            Highlight(SuggestionHighlight.Start(found.Highlighted, _matches.Count), announce: !enter);
+        }
+        if (enter && !AcceptHighlighted() && Input.Text.Trim().Length > 0)
+        {
+            EnterOverTyped();
+        }
+    }
+
+    // Enter over a list that answers an earlier token waits for the lookup of the token now typed,
+    // rather than take the old list's highlight. False when no lookup is on its way.
+    private bool HoldEnterForLookup()
+    {
+        if (!SuggestionPopup.IsOpen || _shownGeneration == _generation || SuggestionsFor is null
+            || RecipientTokens.CurrentToken(_text).Length == 0)
+        {
+            return false;
+        }
+        _pendingEnter = _generation;
+        return true;
     }
 
     private void CloseSuggestions()
     {
+        _pendingEnter = null;
         SuggestionPopup.IsOpen = false;
         Highlight(null, announce: false);
     }

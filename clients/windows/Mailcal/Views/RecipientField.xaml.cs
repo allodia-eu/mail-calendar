@@ -278,22 +278,28 @@ public sealed partial class RecipientField : UserControl
         {
             return;
         }
-        else if (e.Key == VirtualKey.Enter && AcceptHighlighted())
+        else if (e.Key == VirtualKey.Enter && (AcceptHighlighted() || HoldEnterForLookup()))
         {
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Enter && Input.Text.Trim().Length > 0)
         {
-            CloseSuggestions();
             e.Handled = true;
-            if (Submitted is { } submitted)
-            {
-                submitted(this, EventArgs.Empty);
-            }
-            else
-            {
-                FinishTyped();
-            }
+            EnterOverTyped();
+        }
+    }
+
+    // Enter over typed text with no row to add: the host takes it, or it becomes a pill.
+    private void EnterOverTyped()
+    {
+        CloseSuggestions();
+        if (Submitted is { } submitted)
+        {
+            submitted(this, EventArgs.Empty);
+        }
+        else
+        {
+            FinishTyped();
         }
     }
 
