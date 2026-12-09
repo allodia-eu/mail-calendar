@@ -287,7 +287,11 @@ async fn a_shared_stores_connect_asks_its_address_and_binds_no_directory() {
         .iter()
         .map(|seen| seen.path.clone())
         .collect();
-    assert!(!paths.is_empty());
+    assert_ne!(
+        paths,
+        Vec::<String>::new(),
+        "the connect asked Graph something"
+    );
     assert!(
         paths
             .iter()
