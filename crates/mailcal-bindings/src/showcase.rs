@@ -163,10 +163,16 @@ pub(crate) struct ShowcaseCalendarProvider {
     /// The events, plus the revision that changes whenever one of them does; see
     /// [`Self::sync_events`] for why a bare `Vec` is not enough here.
     events: Mutex<(Vec<Event>, u64)>,
+    /// What the server says about busy times and rooms, for the scheduling assistant.
+    availability: crate::showcase_data::Availability,
 }
 
 impl ShowcaseCalendarProvider {
-    pub(crate) fn new(calendars: Vec<Calendar>, events: Vec<Event>) -> Self {
+    pub(crate) fn new(
+        calendars: Vec<Calendar>,
+        events: Vec<Event>,
+        availability: crate::showcase_data::Availability,
+    ) -> Self {
         Self {
             caps: Capabilities::none()
                 .with_calendars()
@@ -192,6 +198,7 @@ impl ShowcaseCalendarProvider {
                 .with_calendar_scheduling(),
             calendars,
             events: Mutex::new((events, 0)),
+            availability,
         }
     }
 
@@ -207,6 +214,14 @@ impl ShowcaseCalendarProvider {
 impl Provider for ShowcaseCalendarProvider {
     fn connection_info(&self) -> ConnectionInfo {
         ConnectionInfo::new(self.caps)
+    }
+
+    fn free_busy(&self) -> Option<&dyn engine_api::FreeBusy> {
+        Some(&self.availability)
+    }
+
+    fn rooms(&self) -> Option<&dyn engine_api::Rooms> {
+        Some(&self.availability)
     }
 }
 
