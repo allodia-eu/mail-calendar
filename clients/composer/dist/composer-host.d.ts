@@ -296,6 +296,7 @@ export interface ComposerFrameOptions {
     onReconnect?: () => void;
     onError?: (error: ComposerFrameError) => void;
     timeoutMs?: number;
+    signal?: AbortSignal;
 }
 export declare class ComposerFrameError extends Error {
     name: string;

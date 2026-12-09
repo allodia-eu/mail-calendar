@@ -36,6 +36,9 @@ export interface ComposerFrameOptions {
   onError?: (error: ComposerFrameError) => void;
   /// How long `connect` waits for the editor, in milliseconds. Default ten seconds.
   timeoutMs?: number;
+  /// Gives up connecting, and closes the connection once made: for a view that goes before the
+  /// editor answers. One connection per frame at a time: two would take the port from each other.
+  signal?: AbortSignal;
 }
 
 /// Why a call or a connection failed: the editor refused it, went, or never answered.
@@ -90,6 +93,11 @@ export class ComposerFrame {
         if (error) reject(error);
         else resolve(host);
       });
+      if (options.signal?.aborted) {
+        host.close();
+        return;
+      }
+      options.signal?.addEventListener("abort", () => host.close(), { once: true });
       page.addEventListener("message", host.listener);
       // An editor that loaded before this listener did has said `ready` already: ask again.
       editor.postMessage(embedSignal("probe"), "*");

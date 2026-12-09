@@ -60,6 +60,11 @@ class ComposerFrame {
         else
           resolve(host);
       });
+      if (options.signal?.aborted) {
+        host.close();
+        return;
+      }
+      options.signal?.addEventListener("abort", () => host.close(), { once: true });
       page.addEventListener("message", host.listener);
       editor.postMessage(embedSignal("probe"), "*");
     });

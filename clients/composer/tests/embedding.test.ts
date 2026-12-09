@@ -161,6 +161,18 @@ describe("a page framing the editor", () => {
     expect(await second.call("composerRevision")).toBe(7);
   });
 
+  test("gives up connecting when its view goes first, and sends the editor no port", async () => {
+    const { editor, frame } = pair();
+    installEmbedding(asWindow(editor), commands().table);
+    const abort = new AbortController();
+    const connecting = ComposerFrame.connect(frame, { signal: abort.signal });
+    abort.abort();
+    expect(connecting).rejects.toThrow("the editor was closed");
+    await tick();
+    expect(editor.posted.filter((message) => (message as { type?: string }).type === "connect")).toEqual([]);
+    expect(ComposerFrame.connect(frame, { signal: abort.signal })).rejects.toThrow("the editor was closed");
+  });
+
   test("refuses a call whose arguments cannot be sent, and keeps nothing waiting for it", async () => {
     const { editor, frame } = pair();
     installEmbedding(asWindow(editor), commands().table);
