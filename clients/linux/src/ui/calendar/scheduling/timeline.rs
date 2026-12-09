@@ -368,6 +368,17 @@ impl Timeline {
         self.settle();
     }
 
+    /// A scroll made while the strip is being laid out can leave the viewport where it was; asking
+    /// it to place its child again once the layout is done makes it follow the adjustment.
+    fn reallocate_later(&self) {
+        let viewport = self.scroll.child();
+        gtk::glib::idle_add_local_once(move || {
+            if let Some(viewport) = viewport {
+                viewport.queue_allocate();
+            }
+        });
+    }
+
     /// Does the waiting scrolls when the strip allows them.
     fn settle(&self) {
         let mut pending = self.pending.get();
@@ -382,6 +393,7 @@ impl Timeline {
                 return;
             }
             adjustment.set_value(offset.max(0.0));
+            self.reallocate_later();
             pending.offset = None;
         }
         if let Some(chosen) = pending.reveal {
@@ -394,6 +406,7 @@ impl Timeline {
                 Some(target) if target > room => {}
                 Some(target) => {
                     adjustment.set_value(target);
+                    self.reallocate_later();
                     pending.reveal = None;
                 }
                 None => pending.reveal = None,

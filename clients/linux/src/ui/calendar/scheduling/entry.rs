@@ -165,7 +165,8 @@ fn resize(window: &gtk::Window, header: &adw::HeaderBar, size: (i32, i32), title
     window.set_default_size(width, height);
 }
 
-/// `size`, kept inside the work area of the monitor the window is on (or the first one).
+/// `size`, kept inside the work area of the monitor the window is on (or the first one), and no
+/// wider than the window can grow to the right from where it is.
 fn fitted(window: &gtk::Window, size: (i32, i32)) -> (i32, i32) {
     let display = gtk::prelude::WidgetExt::display(window);
     let monitor = window
@@ -180,7 +181,11 @@ fn fitted(window: &gtk::Window, size: (i32, i32)) -> (i32, i32) {
     match monitor {
         Some(monitor) => {
             let area = monitor.geometry();
-            clamped_size(size, (area.width(), area.height()), SCREEN_MARGIN)
+            // A window grows right and down from where it is, and was put in the middle of the
+            // screen: what it can grow into reaches only so far.
+            let reachable = i32::midpoint(area.width(), window.width());
+            let (_, height) = clamped_size(size, (area.width(), area.height()), SCREEN_MARGIN);
+            (size.0.min(reachable - SCREEN_MARGIN / 4).max(1), height)
         }
         None => size,
     }
