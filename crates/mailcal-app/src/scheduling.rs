@@ -6,7 +6,7 @@
 //! the account of the editor's calendar once for everybody and for every day that is wanted, keeps
 //! the answers by person and day so that scrolling reuses them, and signals
 //! [`Surface::Scheduling`](crate::Surface::Scheduling). A client pulls the projection
-//! ([`App::scheduling_grid`]); nothing here reaches a server on the caller's thread.
+//! ([`crate::App::scheduling_grid`]); nothing here reaches a server on the caller's thread.
 //!
 //! **Privacy.** Busy times are other people's. Nothing is persisted, and nothing logs an
 //! address, a name or a server's status text: counts and the account's log handle only
