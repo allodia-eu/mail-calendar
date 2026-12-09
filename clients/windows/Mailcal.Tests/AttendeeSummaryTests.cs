@@ -15,7 +15,7 @@ public class AttendeeSummaryTests
 
     private static EventAttendee Attendee(
         string name, string email, bool isOrganizer = false, MeetingInviteeRole? role = null) =>
-        new(name, email, isOrganizer, role, ResponseStatus.Accepted);
+        new(name, email, isOrganizer, role, ResponseStatus.Accepted, IsRoom: false);
 
     [Fact]
     public void ANamedAttendeeIsShownByNameWithTheAddressBeneath()

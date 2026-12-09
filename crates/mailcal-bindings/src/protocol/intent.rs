@@ -406,6 +406,12 @@ pub enum Intent {
         /// What it asks.
         intent: crate::AutomaticRepliesIntent,
     },
+    /// Something the scheduling assistant beside the event editor is told
+    /// ([`SchedulingIntent`](crate::SchedulingIntent)).
+    Scheduling {
+        /// What it is told.
+        intent: crate::SchedulingIntent,
+    },
     /// A change to one of the writing assistant's surfaces ([`AiIntent`](super::AiIntent)).
     Ai {
         /// Which change.

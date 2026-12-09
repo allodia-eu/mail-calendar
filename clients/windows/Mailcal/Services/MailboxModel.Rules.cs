@@ -48,6 +48,9 @@ public sealed partial class MailboxModel
             case Surface.AutomaticReplies:
                 RaiseAutomaticRepliesChanged();
                 return true;
+            // The scheduling assistant is not drawn on this client yet.
+            case Surface.Scheduling:
+                return true;
             default:
                 return false;
         }

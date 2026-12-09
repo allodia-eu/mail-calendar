@@ -36,6 +36,7 @@ mod error;
 mod event_conference;
 mod event_detail;
 mod event_meeting;
+mod free_busy_forward;
 mod google;
 mod graph;
 #[cfg(test)]

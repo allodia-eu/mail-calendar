@@ -31,7 +31,8 @@ struct InviteeRoster {
             ? stored.compactMap { attendee in
                 guard !attendee.isOrganizer, let role = attendee.role else { return nil }
                 return MeetingInvitee(
-                    name: attendee.name.isEmpty ? nil : attendee.name, email: attendee.email, role: role
+                    name: attendee.name.isEmpty ? nil : attendee.name, email: attendee.email, role: role,
+                    kind: attendee.isRoom ? .room : nil
                 )
             }
             : []

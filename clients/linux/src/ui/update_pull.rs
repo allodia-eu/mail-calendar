@@ -45,6 +45,8 @@ impl AppModel {
                 self.calendar.refresh(&app);
                 self.calendar_side.pull(&app, &self.calendar);
             }
+            // The scheduling assistant is not drawn on this client yet.
+            Surface::Scheduling => {}
             Surface::Contacts => self.contacts.refresh(&app),
             Surface::ContactsStatus => self.contacts.refresh_write_status(&app),
             Surface::CalendarStatus => self.calendar.refresh_write_status(&app),

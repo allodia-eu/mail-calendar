@@ -57,10 +57,10 @@ pub(crate) struct RecordedPatch {
 }
 
 /// Every patch the provider was asked to apply, in order.
-type RecordedPatches = Arc<Mutex<Vec<RecordedPatch>>>;
+pub(super) type RecordedPatches = Arc<Mutex<Vec<RecordedPatch>>>;
 
 /// The `(attendee, answer, comment, notify-organizer)` a test reads back for each RSVP.
-type RecordedRsvps = Arc<Mutex<Vec<(String, RsvpResponse, Option<String>, bool)>>>;
+pub(super) type RecordedRsvps = Arc<Mutex<Vec<(String, RsvpResponse, Option<String>, bool)>>>;
 
 /// What a server-scheduled transport (CalDAV auto-schedule, JMAP) lets a user control about
 /// an RSVP: the answer, and nothing else. The fake's default, because it is the harness's
@@ -151,6 +151,8 @@ pub(crate) struct CalendarFake {
     pub(super) event_fetches: Arc<Mutex<Vec<String>>>,
     /// How a windowed fake fetches; idle unless its capabilities say it is windowed.
     pub(super) windowed: Arc<super::calendar_windowed::WindowedFetch>,
+    /// What this fake answers about busy times and rooms, where it offers them.
+    pub(super) free_busy: Option<Arc<super::free_busy::FreeBusyFake>>,
 }
 
 impl CalendarFake {
@@ -192,6 +194,7 @@ impl CalendarFake {
             tags: BTreeMap::new(),
             event_fetches: Arc::new(Mutex::new(Vec::new())),
             windowed: Arc::default(),
+            free_busy: None,
         }
     }
 
@@ -216,61 +219,6 @@ impl CalendarFake {
             events: Vec::new(),
             ..Self::with_event("unused")
         }
-    }
-
-    /// A shared handle to the uid of each draft this provider was asked to create.
-    pub(crate) fn creations(&self) -> Arc<Mutex<Vec<String>>> {
-        Arc::clone(&self.creations)
-    }
-
-    /// A shared handle to the calendar key each create was routed into.
-    pub(crate) fn create_targets(&self) -> Arc<Mutex<Vec<String>>> {
-        Arc::clone(&self.create_targets)
-    }
-
-    /// A shared handle to the repeat rule each create carried.
-    pub(crate) fn create_rules(&self) -> Arc<Mutex<Vec<Option<DraftRecurrence>>>> {
-        Arc::clone(&self.create_rules)
-    }
-
-    /// A shared handle to the scheduling data each create carried.
-    pub(crate) fn create_meetings(&self) -> Arc<Mutex<Vec<Option<MeetingDraft>>>> {
-        Arc::clone(&self.create_meetings)
-    }
-
-    /// A shared handle to the video meeting each create carried.
-    pub(crate) fn create_conferences(&self) -> Arc<Mutex<Vec<Option<engine_api::NewConference>>>> {
-        Arc::clone(&self.create_conferences)
-    }
-
-    /// A shared handle to what each delete removed: the event, or one occurrence.
-    pub(crate) fn delete_targets(&self) -> Arc<Mutex<Vec<DeleteTarget>>> {
-        Arc::clone(&self.delete_targets)
-    }
-
-    /// A shared handle to the event keys this provider was asked to delete.
-    pub(crate) fn deletions(&self) -> Arc<Mutex<Vec<String>>> {
-        Arc::clone(&self.deletions)
-    }
-
-    /// A shared handle to the revision guard each delete carried.
-    pub(crate) fn delete_guards(&self) -> Arc<Mutex<Vec<Option<RevisionTokens>>>> {
-        Arc::clone(&self.delete_guards)
-    }
-
-    /// A shared handle to every edit this provider was asked to patch.
-    pub(crate) fn patches(&self) -> RecordedPatches {
-        Arc::clone(&self.patches)
-    }
-
-    /// A shared handle to the `(attendee, answer, comment, notify)` of each RSVP.
-    pub(crate) fn rsvps(&self) -> RecordedRsvps {
-        Arc::clone(&self.rsvps)
-    }
-
-    /// A shared handle to this provider's round-trip count.
-    pub(crate) fn syncs(&self) -> Arc<AtomicUsize> {
-        Arc::clone(&self.syncs)
     }
 
     /// What the calendar's server answers for `calendar`'s events, whatever window was named.
@@ -314,6 +262,18 @@ impl CalendarFake {
 impl Provider for CalendarFake {
     fn connection_info(&self) -> ConnectionInfo {
         ConnectionInfo::new(self.caps)
+    }
+
+    fn free_busy(&self) -> Option<&dyn engine_provider::FreeBusy> {
+        self.free_busy
+            .as_deref()
+            .map(|fake| fake as &dyn engine_provider::FreeBusy)
+    }
+
+    fn rooms(&self) -> Option<&dyn engine_provider::Rooms> {
+        self.free_busy
+            .as_deref()
+            .map(|fake| fake as &dyn engine_provider::Rooms)
     }
 }
 

@@ -52,7 +52,7 @@ public class EventInviteesTests
     }
 
     private static EventAttendee Attendee(string email, MeetingInviteeRole? role, bool isOrganizer = false) =>
-        new(string.Empty, email, isOrganizer, role, ResponseStatus.NeedsAction);
+        new(string.Empty, email, isOrganizer, role, ResponseStatus.NeedsAction, IsRoom: false);
 
     private static EventAttendee[] Roster() =>
     [
@@ -91,7 +91,7 @@ public class EventInviteesTests
         Assert.True(on.CanInvite);
         on.Roster.FieldChanged("grace@example.org");
         Assert.True(on.Roster.TakeTyped());
-        Assert.Equal([new MeetingInvitee(null, "grace@example.org", Required)], on.CreateArgs().Invitees!);
+        Assert.Equal([new MeetingInvitee(null, "grace@example.org", Required, Kind: null)], on.CreateArgs().Invitees!);
 
         var off = Creating(canInvite: false);
         Assert.False(off.CanInvite);
@@ -207,7 +207,7 @@ public class EventInviteesTests
     {
         var editor = Editing(Meeting());
         Assert.True(editor.CanInvite);
-        Assert.Equal([new MeetingInvitee(null, "grace@example.org", Required)], editor.Roster.Invitees);
+        Assert.Equal([new MeetingInvitee(null, "grace@example.org", Required, Kind: null)], editor.Roster.Invitees);
         Assert.Null(editor.UpdateArgs(thisOccurrenceOnly: false).Invitees);
 
         // The chair is on the meeting already, though no control here may change their row.
@@ -220,8 +220,8 @@ public class EventInviteesTests
         var change = editor.UpdateArgs(thisOccurrenceOnly: false).Invitees!;
         Assert.Equal(
             [
-                new MeetingInvitee(null, "grace@example.org", Optional),
-                new MeetingInvitee(null, "ada@example.org", Required),
+                new MeetingInvitee(null, "grace@example.org", Optional, Kind: null),
+                new MeetingInvitee(null, "ada@example.org", Required, Kind: null),
             ],
             change.Upsert);
         Assert.Empty(change.Remove);

@@ -16,7 +16,9 @@
 
 use std::collections::HashMap;
 
-use engine_api::{Event, Participant, ParticipantRole, ParticipationStatus, normalize_address};
+use engine_api::{
+    Event, Participant, ParticipantKind, ParticipantRole, ParticipationStatus, normalize_address,
+};
 
 use crate::{ResponseStatus, text::plain_text};
 
@@ -44,6 +46,9 @@ pub struct EventAttendee {
     pub role: Option<EventAttendeeRole>,
     /// How they answered, with [`effective_response`]'s organiser rule already applied.
     pub response: ResponseStatus,
+    /// Whether this is a room: the engine's `Location` kind, and `Resource`, which Graph and
+    /// Google use for a room because they cannot tell it from equipment.
+    pub is_room: bool,
 }
 
 /// The invitee roles the meeting editor can state in full.
@@ -136,6 +141,7 @@ pub fn event_attendees(event: &Event) -> Vec<EventAttendee> {
                 editable_role(participant)
             },
             response,
+            is_room: is_room(participant),
         });
     }
     // A stable sort, so "organiser first" is the *only* re-ordering: everyone else stays in the
@@ -193,6 +199,13 @@ fn organized_this(participant: &Participant, event_has_owner: bool) -> bool {
 /// is the whole subtlety: [`effective_response`] turns an organiser's *absent* answer into
 /// `Accepted`, so a mapped test would let a bare `ORGANIZER` line overwrite the `DECLINED` its own
 /// `ATTENDEE` line carries; silently re-accepting a meeting the user declined.
+fn is_room(participant: &Participant) -> bool {
+    matches!(
+        participant.kind,
+        Some(ParticipantKind::Location | ParticipantKind::Resource)
+    )
+}
+
 fn merge_into(
     existing: &mut EventAttendee,
     participant: &Participant,

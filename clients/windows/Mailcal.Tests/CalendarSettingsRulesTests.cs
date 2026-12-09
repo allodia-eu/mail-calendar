@@ -18,7 +18,7 @@ public class CalendarSettingsRulesTests
         var swatch = new Swatch("#336699", "#ffffff", "#224466");
         return new CalendarRow(
             "acct-1", "me@example.org", "work", "Work", new CalendarColor("#336699", swatch, swatch),
-            visible, canWrite, false, canWrite);
+            visible, canWrite, false, canWrite, CanCheckAvailability: false, CanListRooms: false);
     }
 
     private static string Drawn(

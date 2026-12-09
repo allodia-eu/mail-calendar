@@ -123,4 +123,8 @@ pub struct EventAttendee {
     /// How they answered. An organiser who never answered reads as `Accepted`; RFC 5546 §3.2.1
     /// has them attending by definition, and the invitation tally counts them the same way.
     pub response: crate::records_invitation::ResponseStatus,
+    /// Whether this is a room rather than a person: a client lists it with the rooms and
+    /// invites it back as `MeetingInviteeKind::Room`.
+    #[uniffi(default = false)]
+    pub is_room: bool,
 }

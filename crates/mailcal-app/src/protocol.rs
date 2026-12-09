@@ -59,6 +59,10 @@ pub enum Surface {
     /// `docs/automatic-replies.md`): an account's reply read, the form changing, and a change
     /// starting or ending.
     AutomaticReplies,
+    /// The scheduling assistant beside an open event editor (pulled via `App::scheduling_grid`
+    /// and `App::scheduling_rooms`): an ask starting, an answer arriving, the editor's time or
+    /// people changing, and the session opening or closing.
+    Scheduling,
     /// Draft a reply in each composer (`docs/ai.md`): a draft starting, arriving, failing or
     /// stopping, and whether the feature is offered.
     ReplyDraft,

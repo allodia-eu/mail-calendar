@@ -24,6 +24,23 @@ impl<P: Provider> App<P> {
             })
     }
 
+    /// Whether `account`'s server can be asked when other people are busy: its calendar provider
+    /// offers it. Whether the account can in fact answer is learnt by asking, and shown then.
+    pub(crate) fn account_can_check_availability(account: &Account<P>) -> bool {
+        account
+            .calendar_provider
+            .as_ref()
+            .is_some_and(|provider| provider.free_busy().is_some())
+    }
+
+    /// Whether `account`'s server lists the rooms it can book.
+    pub(crate) fn account_can_list_rooms(account: &Account<P>) -> bool {
+        account
+            .calendar_provider
+            .as_ref()
+            .is_some_and(|provider| provider.rooms().is_some())
+    }
+
     /// `draft` as a meeting `account` organises, inviting `invitees`; `None`, logged, when the
     /// account may not organise one or the roster is invalid.
     ///

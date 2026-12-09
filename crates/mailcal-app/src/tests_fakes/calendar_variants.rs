@@ -3,11 +3,19 @@
 //! Split from `calendar.rs`, which holds the provider and its default shape, when the two
 //! together crossed the 500-line limit.
 
-use engine_api::CalendarUserAddresses;
-use engine_core::calendar::{ConferenceService, Event};
+use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+
+use engine_api::{CalendarUserAddresses, DeleteTarget, DraftRecurrence, MeetingDraft};
+use engine_core::{
+    calendar::{ConferenceService, Event},
+    version::RevisionTokens,
+};
 use engine_provider::{Capabilities, OverrideSurvival, ProviderError, ReplyDelivery, WriteGuard};
 
-use super::calendar::{CalendarFake, SERVER_SCHEDULED_RSVP};
+use super::{
+    calendar::{CalendarFake, RecordedPatches, RecordedRsvps, SERVER_SCHEDULED_RSVP},
+    free_busy::FreeBusyFake,
+};
 
 impl CalendarFake {
     /// A calendar holding `events` whose RSVP write receipt carries `delivery`; what the server
@@ -188,5 +196,66 @@ impl CalendarFake {
     /// The calendar each event fetch named, in order.
     pub(crate) fn event_fetches(&self) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
         std::sync::Arc::clone(&self.event_fetches)
+    }
+
+    /// A shared handle to the uid of each draft this provider was asked to create.
+    pub(crate) fn creations(&self) -> Arc<Mutex<Vec<String>>> {
+        Arc::clone(&self.creations)
+    }
+
+    /// A shared handle to the calendar key each create was routed into.
+    pub(crate) fn create_targets(&self) -> Arc<Mutex<Vec<String>>> {
+        Arc::clone(&self.create_targets)
+    }
+
+    /// A shared handle to the repeat rule each create carried.
+    pub(crate) fn create_rules(&self) -> Arc<Mutex<Vec<Option<DraftRecurrence>>>> {
+        Arc::clone(&self.create_rules)
+    }
+
+    /// A shared handle to the scheduling data each create carried.
+    pub(crate) fn create_meetings(&self) -> Arc<Mutex<Vec<Option<MeetingDraft>>>> {
+        Arc::clone(&self.create_meetings)
+    }
+
+    /// A shared handle to the video meeting each create carried.
+    pub(crate) fn create_conferences(&self) -> Arc<Mutex<Vec<Option<engine_api::NewConference>>>> {
+        Arc::clone(&self.create_conferences)
+    }
+
+    /// A shared handle to what each delete removed: the event, or one occurrence.
+    pub(crate) fn delete_targets(&self) -> Arc<Mutex<Vec<DeleteTarget>>> {
+        Arc::clone(&self.delete_targets)
+    }
+
+    /// A shared handle to the event keys this provider was asked to delete.
+    pub(crate) fn deletions(&self) -> Arc<Mutex<Vec<String>>> {
+        Arc::clone(&self.deletions)
+    }
+
+    /// A shared handle to the revision guard each delete carried.
+    pub(crate) fn delete_guards(&self) -> Arc<Mutex<Vec<Option<RevisionTokens>>>> {
+        Arc::clone(&self.delete_guards)
+    }
+
+    /// A shared handle to every edit this provider was asked to patch.
+    pub(crate) fn patches(&self) -> RecordedPatches {
+        Arc::clone(&self.patches)
+    }
+
+    /// A shared handle to the `(attendee, answer, comment, notify)` of each RSVP.
+    pub(crate) fn rsvps(&self) -> RecordedRsvps {
+        Arc::clone(&self.rsvps)
+    }
+
+    /// A shared handle to this provider's round-trip count.
+    pub(crate) fn syncs(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.syncs)
+    }
+
+    /// The same fake, answering busy times and rooms as `free_busy` says.
+    pub(crate) fn with_free_busy(mut self, free_busy: Arc<FreeBusyFake>) -> Self {
+        self.free_busy = Some(free_busy);
+        self
     }
 }
