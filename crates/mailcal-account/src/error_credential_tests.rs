@@ -195,8 +195,8 @@ fn a_dav_credential_failure_is_no_gone_start() {
     for failure in [insecure(), not_permitted()] {
         assert_eq!(failure.class(), FailureClass::Permanent);
         let refused = || CalDavError::Credential(failure.reworded(failure.detail()));
-        assert!(!AccountError::CalDav(refused()).is_gone());
-        assert!(!AccountError::CardDav(refused()).is_gone());
+        assert!(!AccountError::CalDav(Box::new(refused())).is_gone());
+        assert!(!AccountError::CardDav(Box::new(refused())).is_gone());
     }
 }
 
