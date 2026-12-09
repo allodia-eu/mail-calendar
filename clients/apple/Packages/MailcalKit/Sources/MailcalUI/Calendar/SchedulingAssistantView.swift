@@ -16,6 +16,8 @@ struct SchedulingAssistantView: View {
 
     @State private var shown: SchedulingShownDays
     @State private var refusal: InviteeCheck?
+    /// How far the timeline is scrolled sideways, which its ruler follows.
+    @State private var scrolled: CGFloat = 0
 
     #if os(macOS)
         private let geometry = SchedulingGeometry(hourWidth: 44)
@@ -86,23 +88,32 @@ struct SchedulingAssistantView: View {
 
     private func grid(_ snapshot: SchedulingSnapshot) -> some View {
         let lines = schedulingLines(snapshot.rows, adds: true)
-        return ScrollView(.vertical) {
-            HStack(alignment: .top, spacing: 0) {
-                SchedulingPeople(
-                    snapshot: snapshot, lines: lines, fields: fields, rooms: model.scheduling.rooms,
-                    lineHeight: lineHeight, apply: apply, suggestionsFor: model.recipientSuggestions,
-                    refused: { refusal = $0 }
-                )
-                .padding(.top, SchedulingTimeline.rulerHeight)
-                .padding(.horizontal, 12)
-                .frame(width: peopleWidth)
+        return VStack(spacing: 0) {
+            // The ruler stays above the people while they scroll.
+            HStack(spacing: 0) {
+                Color.clear.frame(width: peopleWidth)
                 Divider()
-                SchedulingTimeline(
-                    snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
-                    use24Hour: model.use24Hour,
-                    move: { apply(schedulingMoved(snapshot.chosen, to: $0, first: firstColumn(snapshot))) },
-                    nearEnd: widen
-                )
+                SchedulingTimelineHeader(
+                    days: snapshot.days, geometry: geometry, use24Hour: model.use24Hour, offset: scrolled)
+            }
+            .frame(height: SchedulingTimelineHeader.height)
+            ScrollView(.vertical) {
+                HStack(alignment: .top, spacing: 0) {
+                    SchedulingPeople(
+                        snapshot: snapshot, lines: lines, fields: fields, rooms: model.scheduling.rooms,
+                        lineHeight: lineHeight, apply: apply, suggestionsFor: model.recipientSuggestions,
+                        refused: { refusal = $0 }
+                    )
+                    .padding(.horizontal, 12)
+                    .frame(width: peopleWidth)
+                    Divider()
+                    SchedulingTimeline(
+                        snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
+                        use24Hour: model.use24Hour,
+                        move: { apply(schedulingMoved(snapshot.chosen, to: $0, first: firstColumn(snapshot))) },
+                        offset: $scrolled, nearEnd: widen
+                    )
+                }
             }
         }
         .onChange(of: snapshot.chosen.startDay) { _, day in

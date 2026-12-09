@@ -1,5 +1,6 @@
-// The scheduling assistant's timeline: the day and hour ruler, one line per person drawn on a
-// Canvas from the core's unit-free blocks, and the chosen time as one frame across every line. In
+// The scheduling assistant's timeline: one line per person drawn on a Canvas from the core's
+// unit-free blocks, and the chosen time as one frame across every line. Its ruler is drawn apart
+// (SchedulingTimelineHeader), so it stays in view while the lines scroll up and down. In
 // the full view the frame is dragged on 15-minute steps with its length kept; on a phone it is not
 // (docs/scheduling-assistant.md, rules 4, 5 and 10). The Canvas speaks through accessibility
 // children: every block, a free person, and the frame, which VoiceOver moves a step at a time
@@ -17,18 +18,16 @@ struct SchedulingTimeline: View {
     /// The chosen time moved to start this many minutes after the first column's midnight; `nil`
     /// on a phone, where the frame is not dragged.
     let move: ((Int) -> Void)?
+    /// How far the lines are scrolled sideways, which the ruler follows.
+    @Binding var offset: CGFloat
     /// The timeline was scrolled to its end; `nil` where it shows no more days.
     var nearEnd: (() -> Void)?
-
-    static let rulerHeight: CGFloat = 40
 
     /// The start a drag holds, until the snapshot catches up with it.
     @State private var held: Int?
     /// Where the drag began.
     @State private var dragOrigin: Int?
     @State private var position = ScrollPosition(edge: .leading)
-    /// The day at the timeline's leading edge, whose heading stays in view.
-    @State private var leadingDay = 0
 
     private var width: CGFloat { geometry.dayWidth * CGFloat(max(snapshot.days.count, 1)) }
     private var height: CGFloat { lineHeight * CGFloat(lines.count) }
@@ -38,22 +37,18 @@ struct SchedulingTimeline: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            VStack(alignment: .leading, spacing: 0) {
-                SchedulingRuler(days: snapshot.days, geometry: geometry, use24Hour: use24Hour)
-                    .frame(width: width, height: Self.rulerHeight)
-                ZStack(alignment: .topLeading) {
-                    rows
-                    frame
-                }
-                .frame(width: width, height: height)
+            ZStack(alignment: .topLeading) {
+                rows
+                frame
             }
+            .frame(width: width, height: height)
         }
         .scrollPosition($position)
-        .overlay(alignment: .topLeading) { leadingHeading }
-        .onScrollGeometryChange(for: Int.self) { scroll in
-            Int(max(scroll.contentOffset.x, 0) / geometry.dayWidth)
-        } action: { _, day in
-            leadingDay = day
+        .overlay(alignment: .topLeading) { unknownReasons }
+        .onScrollGeometryChange(for: CGFloat.self) { scroll in
+            max(scroll.contentOffset.x, 0)
+        } action: { _, now in
+            offset = now
         }
         .onScrollGeometryChange(for: Bool.self) { scroll in
             scroll.contentOffset.x + scroll.containerSize.width
@@ -74,18 +69,29 @@ struct SchedulingTimeline: View {
         }
     }
 
-    /// The heading of the day scrolled to, held at the leading edge once its midnight has passed
-    /// out of view.
-    @ViewBuilder
-    private var leadingHeading: some View {
-        if snapshot.days.indices.contains(leadingDay) {
-            Text(schedulingDayHeading(snapshot.days[leadingDay]))
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 4)
-                .frame(height: 20)
-                .background(.background)
-                .accessibilityHidden(true)
+    /// Why a line is unknown, once on its band at the visible leading edge, wherever the timeline
+    /// is scrolled. The people column says it to VoiceOver.
+    private var unknownReasons: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                if case .person(let row) = line, snapshot.rows.indices.contains(row),
+                    case .unknown(let reason) = snapshot.rows[row].state
+                {
+                    Text(reason.text)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 3))
+                        .padding(.leading, 8)
+                        .frame(height: lineHeight)
+                        .offset(y: lineHeight * CGFloat(index))
+                }
+            }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Brings the chosen time into view, an hour of context before it.
@@ -131,18 +137,10 @@ struct SchedulingTimeline: View {
             context.fill(Path(rect), with: .color(.secondary.opacity(0.08)))
         case .answered(let blocks):
             for block in blocks { paint(block, in: context, top: top) }
-        case .unknown(let reason):
-            // Never drawn as free: the whole line is No information, and the reason is said every
-            // six hours, wherever the timeline is scrolled.
+        case .unknown:
+            // Never drawn as free: the whole line is No information. Its reason is drawn over it,
+            // pinned to the visible edge (`unknownReasons`).
             paint(.noInformation, CGRect(x: 0, y: top + 4, width: width, height: lineHeight - 8), in: context)
-            let text = context.resolve(Text(reason.text).font(.caption).foregroundStyle(.secondary))
-            let size = text.measure(in: CGSize(width: geometry.width(360), height: lineHeight))
-            for quarter in 0..<(snapshot.days.count * 4) {
-                let at = CGPoint(x: geometry.x(quarter * 360) + 8, y: top + (lineHeight - size.height) / 2)
-                let backing = CGRect(origin: at, size: size).insetBy(dx: -4, dy: -1)
-                context.fill(Path(roundedRect: backing, cornerRadius: 3), with: .style(.background))
-                context.draw(text, in: CGRect(origin: at, size: size))
-            }
         }
     }
 
@@ -268,33 +266,5 @@ private struct FrameMove<Drag: Gesture>: ViewModifier {
         #else
             content.gesture(LongPressGesture(minimumDuration: 0.4, maximumDistance: 12).sequenced(before: drag))
         #endif
-    }
-}
-
-/// The ruler over the timeline: each day's heading, and its hours beneath.
-private struct SchedulingRuler: View {
-    let days: [GridDay]
-    let geometry: SchedulingGeometry
-    let use24Hour: Bool
-
-    var body: some View {
-        Canvas { context, _ in
-            for (index, day) in days.enumerated() {
-                let left = geometry.x(index * schedulingDayMinutes)
-                context.draw(
-                    Text(schedulingDayHeading(day)).font(.caption.weight(.semibold)),
-                    at: CGPoint(x: left + 4, y: 10), anchor: .leading
-                )
-                for hour in 1..<24 {
-                    context.draw(
-                        Text(hourLabel(hour, use24Hour: use24Hour)).font(.caption2)
-                            .foregroundStyle(.secondary),
-                        at: CGPoint(x: left + geometry.x(hour * 60), y: 30), anchor: .center
-                    )
-                }
-            }
-        }
-        // The headings are read from each day's blocks; the hours are decoration.
-        .accessibilityHidden(true)
     }
 }

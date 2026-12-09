@@ -22,7 +22,7 @@ struct SchedulingSummaryLine: View {
 }
 
 /// The suggested times, each a button that moves the meeting there. `wrap` lays them out down the
-/// strip of a phone; otherwise they run across.
+/// strip of a phone; otherwise they run across, onto further lines where the width ends.
 struct SchedulingSuggestions: View {
     let snapshot: SchedulingSnapshot
     let use24Hour: Bool
@@ -44,12 +44,10 @@ struct SchedulingSuggestions: View {
             } else if wrap {
                 ForEach(snapshot.suggestions, id: \.start) { suggestion in button(suggestion) }
             } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(snapshot.suggestions, id: \.start) { suggestion in button(suggestion) }
-                    }
+                // Onto further lines rather than past the edge, so every one is in view.
+                RecipientFlowLayout(spacing: 8) {
+                    ForEach(snapshot.suggestions, id: \.start) { suggestion in button(suggestion) }
                 }
-                .scrollIndicators(.hidden)
             }
         }
     }

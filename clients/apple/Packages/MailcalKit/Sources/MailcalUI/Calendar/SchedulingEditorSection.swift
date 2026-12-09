@@ -129,6 +129,8 @@ struct SchedulingStrip: View {
 
     private let geometry = SchedulingGeometry(hourWidth: 56)
     private let lineHeight: CGFloat = 40
+    /// How far the strip's timeline is scrolled sideways, which its ruler follows.
+    @State private var scrolled: CGFloat = 0
 
     var body: some View {
         Group {
@@ -159,14 +161,18 @@ struct SchedulingStrip: View {
                         }
                     }
                 }
-                .padding(.top, SchedulingTimeline.rulerHeight)
+                .padding(.top, SchedulingTimelineHeader.height)
                 .padding(.trailing, 8)
-                SchedulingTimeline(
-                    snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
-                    use24Hour: model.use24Hour, move: nil
-                )
+                VStack(spacing: 0) {
+                    SchedulingTimelineHeader(
+                        days: snapshot.days, geometry: geometry, use24Hour: model.use24Hour, offset: scrolled)
+                    SchedulingTimeline(
+                        snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
+                        use24Hour: model.use24Hour, move: nil, offset: $scrolled
+                    )
+                    .frame(height: lineHeight * CGFloat(lines.count))
+                }
                 .backgroundStyle(stripSurface)
-                .frame(height: SchedulingTimeline.rulerHeight + lineHeight * CGFloat(lines.count))
             }
             unknownNotes(snapshot)
             SchedulingSummaryLine(everyoneFree: snapshot.everyoneFree)
