@@ -75,6 +75,8 @@ internal fun EventEditorScreen(
     warningFor: (UpdateArgs) -> SeriesEditWarning?,
     /** The invitee field's completions, the composer's own; `null` offers none. */
     suggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    /** The scheduling assistant's strip and rooms; `null` offers neither. */
+    scheduling: SchedulingHost? = null,
 ) {
     val ctx = LocalContext.current
     val locale = currentLocale()
@@ -119,7 +121,7 @@ internal fun EventEditorScreen(
                     onClick = {
                         // An address typed but not added is meant to be on the list; one that
                         // cannot be invited stops the save, with the field saying why.
-                        if (!editor.roster.takeTyped()) return@TextButton
+                        if (!editor.roster.takeTyped() || !editor.roster.takeTypedRoom()) return@TextButton
                         // Straight through on a create, and on an edit of something that can only
                         // mean the whole series. An occurrence of a series is asked about first:
                         // which occurrences, and then what saving all of them costs.
@@ -267,7 +269,7 @@ internal fun EventEditorScreen(
                     )
                 }
 
-                InviteeSection(editor, suggestionsFor)
+                InviteeSection(editor, suggestionsFor, scheduling)
             }
         }
     }

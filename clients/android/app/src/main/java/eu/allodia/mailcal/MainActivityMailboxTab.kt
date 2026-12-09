@@ -11,6 +11,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
@@ -254,6 +255,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                 // singled out, asked with the payload about to be dispatched, so
                                 // the answer is about this edit rather than the worst one.
                                 inviteeSuggestionsFor = recipientSuggestionsFor(instance),
+                                scheduling = remember(instance) { schedulingFor(instance) },
                                 seriesWarningFor = { args ->
                                     instance.seriesEditWarning(
                                         args.account,

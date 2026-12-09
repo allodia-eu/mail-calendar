@@ -99,6 +99,8 @@ internal fun CalendarScreen(
     seriesWarningFor: (UpdateArgs) -> SeriesEditWarning?,
     /** The editor's invitee completions, the composer's own. */
     inviteeSuggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    /** The scheduling assistant the editor's strip draws; `null` offers none. */
+    scheduling: SchedulingHost? = null,
     // The device's IANA zone, so a created timed event is created in it (not UTC).
     deviceZoneId: String,
     onSetVisibleHours: (Int) -> Unit,
@@ -443,6 +445,7 @@ internal fun CalendarScreen(
                 val row = calendars.firstOrNull { it.account == detail.account && it.id == detail.calendar }
                 editor = EventEditorState.edit(
                     detail, row?.name.orEmpty(), meetingChoices = row?.meetingChoices.orEmpty(),
+                    canCheckAvailability = row?.canCheckAvailability == true,
                 )
                 openEventRef = null
             },
@@ -478,6 +481,7 @@ internal fun CalendarScreen(
             },
             warningFor = seriesWarningFor,
             suggestionsFor = inviteeSuggestionsFor,
+            scheduling = scheduling,
         )
     }
 }

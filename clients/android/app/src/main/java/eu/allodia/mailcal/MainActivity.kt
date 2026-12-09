@@ -157,6 +157,10 @@ class MainActivity : AppCompatActivity() {
     // page opens (MainActivityRules.kt).
     internal val rules = RulesState()
 
+    // The scheduling assistant as the open event editor draws it, pulled on the SCHEDULING signal
+    // (MainActivityScheduling.kt).
+    internal val scheduling = SchedulingState()
+
     // Settings → Automatic replies as the core draws it, read on the AUTOMATIC_REPLIES and SETTINGS
     // signals and when the page opens (MainActivityAutomaticReplies.kt).
     internal val automaticReplies = AutomaticRepliesHolder()

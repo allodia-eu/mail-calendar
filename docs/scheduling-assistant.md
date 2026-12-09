@@ -87,8 +87,10 @@ the editor is open.
 
 ## The chosen time and suggestions
 
-10. **The chosen time is one frame across every row** (`ChosenSpan`). Dragging it, or choosing a
-    suggestion, sets the editor's start and end; a suggestion has the chosen duration.
+10. **The chosen time is one frame across every row** (`ChosenSpan`). In the full view
+    (desktop and tablet) dragging it, or choosing a suggestion, sets the editor's start and end. On a
+    phone the time is set by the editor's fields and by the suggestions, and the frame is not
+    dragged. A suggestion has the chosen duration.
 11. **Everyone free** (`everyone_free`) concerns the required people and the rooms; the organiser
     and optional people do not decide it. It is `Some(false)` as soon as one of them is busy over
     the chosen time, `Some(true)` only when each was answered over all of it and is free, and `None`
@@ -134,11 +136,11 @@ the editor is open.
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ✅ |
-| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ✅ |
-| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ⬜ | ⬜ | ⬜ | ⬜ | ✅ |
+| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 | The full view (rule 14) | — | ⬜ | ⬜ (iPad) | ⬜ | — | ✅ |
-| The strip under the invitees (rule 15) | — | — | ⬜ (iPhone) | — | ⬜ | — |
+| The strip under the invitees (rule 15) | — | — | ⬜ (iPhone) | — | ✅ | — |
 
 ## Enforcement
 
