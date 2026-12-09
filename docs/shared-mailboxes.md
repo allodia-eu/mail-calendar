@@ -90,6 +90,9 @@ A Microsoft 365 shared mailbox's contacts are verified live through
 holds Full Access to: the address checked through the account's own contacts, the store's
 folders bound under its address with no directory, a card made in it through the editor's draft
 and found there and not in the account's own contacts, and deleted again.
-Stalwart also lists a shared calendar and a shared address book in the person's own home, so the
-harness shows each there as well as under its store; the person's own account lists what its own
-home holds, as the server gives it.
+Stalwart also lists a shared calendar and a shared address book in the person's own home, at its
+owner's address and with no sign that it is shared, so the harness shows each there as well as
+under its store. That breaks the DAV specifications (the engine's
+[STALWART-14](https://github.com/allodia-eu/email-calendar-sync-engine/blob/main/docs/spec-deviations.md#stalwart));
+the person's own account lists what its own home holds, as the server gives it, since a filter on
+the home's address would hide calendars that other servers list there.
