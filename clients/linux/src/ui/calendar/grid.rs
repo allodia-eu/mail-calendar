@@ -15,7 +15,7 @@ mod create;
 mod draw;
 mod geometry;
 mod glyphs;
-mod hits;
+pub(in crate::ui::calendar) mod hits;
 mod labels;
 #[cfg(test)]
 pub(crate) mod labels_widget_tests;

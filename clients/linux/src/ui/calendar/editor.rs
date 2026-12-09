@@ -30,6 +30,11 @@ pub(super) struct CalendarChoice {
     /// The one of them a new event here takes once it has an invitee: the core's
     /// `CalendarRow::default_meeting`.
     pub(super) default_meeting: Option<String>,
+    /// Whether the account can be asked when people are busy: the core's
+    /// `CalendarRow::can_check_availability`.
+    pub(super) can_check_availability: bool,
+    /// Whether the account lists the rooms it can book: `CalendarRow::can_list_rooms`.
+    pub(super) can_list_rooms: bool,
 }
 
 /// The core's calendars for a new event as the create form lists them, each labelled with its
@@ -53,6 +58,8 @@ pub(super) fn new_event_choices(offered: NewEventCalendars) -> Vec<CalendarChoic
             can_invite: calendar.can_invite,
             meeting_choices: calendar.meeting_choices,
             default_meeting: calendar.default_meeting,
+            can_check_availability: calendar.can_check_availability,
+            can_list_rooms: calendar.can_list_rooms,
         })
         .collect()
 }
@@ -309,6 +316,30 @@ impl EventEditor {
 
     /// Whether the invitee controls are offered with the calendar at `index` picked: on a create,
     /// where its server sends invitations; on an edit, where this account organises the meeting.
+    /// The account and calendar keys the core knows the calendar at `index` by.
+    pub(super) fn calendar_keys(&self, index: u32) -> Option<(String, String)> {
+        self.choice(index)
+            .map(|choice| (choice.account.clone(), choice.id.clone()))
+    }
+
+    /// The addresses on a stored meeting that no invitee control edits: its organiser and any
+    /// row whose role the editor cannot state.
+    pub(super) fn unedited_addresses(&self) -> Vec<String> {
+        self.editing
+            .iter()
+            .flat_map(|detail| &detail.attendees)
+            .filter(|attendee| !attendee.is_organizer && attendee.role.is_none())
+            .map(|attendee| attendee.email.clone())
+            .collect()
+    }
+
+    pub(super) fn can_check_availability(&self, index: u32) -> bool {
+        self.can_invite(index)
+            && self
+                .choice(index)
+                .is_some_and(|choice| choice.can_check_availability)
+    }
+
     pub(super) fn can_invite(&self, index: u32) -> bool {
         match &self.editing {
             Some(detail) => detail.can_edit_invitees,

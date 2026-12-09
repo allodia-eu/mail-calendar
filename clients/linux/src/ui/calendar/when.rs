@@ -98,6 +98,17 @@ impl When {
         self.move_start(PrimitiveDateTime::new(self.start.date(), clock(minutes)));
     }
 
+    /// Moves the start to `minutes` past midnight on `day`, and the end with it.
+    pub(super) fn set_start_at(&mut self, day: Date, minutes: u32) {
+        self.move_start(PrimitiveDateTime::new(day, clock(minutes)));
+    }
+
+    /// Sets both ends, as a suggested time does.
+    pub(super) const fn set_span(&mut self, start: PrimitiveDateTime, end: PrimitiveDateTime) {
+        self.start = start;
+        self.end = end;
+    }
+
     /// Moves the end to `day`; an end before the start is left for Save to refuse.
     pub(super) fn set_end_day(&mut self, day: Date) {
         self.end = PrimitiveDateTime::new(day, self.end.time());
@@ -153,6 +164,8 @@ pub(super) struct WhenRows {
     start: gtk::Box,
     end: gtk::Box,
     use_24_hour: bool,
+    /// Told after the person changes either end.
+    changed: Rc<dyn Fn()>,
 }
 
 /// Adds the start and end rows to `group`, holding `when`.
@@ -165,19 +178,11 @@ pub(super) fn append_when_rows(
     let end_row = adw::ActionRow::builder().title(l10n::event_end()).build();
     start_row.set_widget_name("event-start");
     end_row.set_widget_name("event-end");
-    let (start, end) = (buttons_box(), buttons_box());
-    start_row.add_suffix(&start);
-    end_row.add_suffix(&end);
+    let rows = WhenRows::new(Rc::new(RefCell::new(when)), use_24_hour, Rc::new(|| {}));
+    start_row.add_suffix(&rows.start);
+    end_row.add_suffix(&rows.end);
     group.add(&start_row);
     group.add(&end_row);
-    let rows = WhenRows {
-        when: Rc::new(RefCell::new(when)),
-        start,
-        end,
-        use_24_hour,
-    };
-    rows.draw(Edge::Start);
-    rows.draw(Edge::End);
     rows
 }
 
@@ -188,6 +193,34 @@ fn buttons_box() -> gtk::Box {
 }
 
 impl WhenRows {
+    /// Rows over a [`When`] another set of rows may also hold, drawn into boxes of their own.
+    pub(super) fn new(
+        when: Rc<RefCell<When>>,
+        use_24_hour: bool,
+        changed: Rc<dyn Fn()>,
+    ) -> Self {
+        let rows = Self {
+            when,
+            start: buttons_box(),
+            end: buttons_box(),
+            use_24_hour,
+            changed,
+        };
+        rows.redraw();
+        rows
+    }
+
+    /// The start's buttons and the end's.
+    pub(super) fn boxes(&self) -> (&gtk::Box, &gtk::Box) {
+        (&self.start, &self.end)
+    }
+
+    /// Draws both ends again from the shared value, after something else changed it.
+    pub(super) fn redraw(&self) {
+        self.draw(Edge::Start);
+        self.draw(Edge::End);
+    }
+
     /// Turns all-day on or off, which takes the time buttons away or brings them back.
     pub(super) fn set_all_day(&self, all_day: bool) {
         self.when.borrow_mut().set_all_day(all_day);
@@ -235,6 +268,7 @@ impl WhenRows {
             if matches!(edge, Edge::Start) {
                 rows.draw(Edge::End);
             }
+            (rows.changed)();
         });
         target.append(&day_button);
         if when.all_day() {
@@ -254,6 +288,7 @@ impl WhenRows {
                 }
                 Edge::End => rows.when.borrow_mut().set_end_minutes(minutes),
             }
+            (rows.changed)();
         });
         target.append(&time);
     }

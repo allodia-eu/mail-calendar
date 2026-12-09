@@ -24,6 +24,7 @@ mod pane;
 mod reference;
 mod repeat;
 mod repeat_editor;
+mod scheduling;
 mod side_pane;
 mod side_pane_list;
 mod side_pane_menu;
@@ -35,8 +36,11 @@ pub(crate) use drag::CreateSlot;
 pub(crate) use editor::EventForm;
 #[cfg(test)]
 pub(crate) use grid::{labels_widget_tests, widget_tests};
+#[cfg(test)]
+pub(crate) use scheduling::widget_tests as scheduling_tests;
 pub(crate) use model::{CalendarMode, CalendarModel, EventIdentity};
 pub(crate) use pane::CalendarPane;
+pub(super) use scheduling::pull as scheduling_pulled;
 pub(crate) use side_pane::{CalendarSide, PaneInput};
 
 #[cfg(test)]
