@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.InviteeCheck
 import uniffi.mailcal_bindings.MeetingInvitee
+import uniffi.mailcal_bindings.MeetingInviteeKind
 import uniffi.mailcal_bindings.MeetingInviteeRole
 
 internal class InviteeRoster(
@@ -27,7 +28,12 @@ internal class InviteeRoster(
             if (attendee.isOrganizer || role == null) {
                 null
             } else {
-                MeetingInvitee(attendee.name.ifEmpty { null }, attendee.email, role)
+                MeetingInvitee(
+                    attendee.name.ifEmpty { null },
+                    attendee.email,
+                    role,
+                    if (attendee.isRoom) MeetingInviteeKind.ROOM else null,
+                )
             }
         },
     )

@@ -34,7 +34,7 @@ public class SettingsCalendarPagesTests
         var swatch = new Swatch("#336699", "#ffffff", "#224466");
         return new CalendarRow(
             account, account + "@test.local", id, id, new CalendarColor("#336699", swatch, swatch),
-            true, true, false, isDefault);
+            true, true, false, isDefault, CanCheckAvailability: false, CanListRooms: false);
     }
 
     private static NewEventCalendars Offered(bool named, params CalendarRow[] rows) => new(

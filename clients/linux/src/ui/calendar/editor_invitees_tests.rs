@@ -103,6 +103,18 @@ fn a_create_invites_only_on_a_calendar_whose_server_sends_invitations() {
 }
 
 #[test]
+fn a_room_on_an_existing_meeting_is_listed_as_a_room_so_a_save_does_not_resend_it_as_a_person() {
+    let mut editor = organising("");
+    editor.editing.as_mut().expect("an edit").attendees[1].is_room = true;
+    let kinds: Vec<_> = editor
+        .initial_invitees()
+        .iter()
+        .map(|invitee| invitee.kind)
+        .collect();
+    assert_eq!(kinds, [Some(mailcal_bindings::MeetingInviteeKind::Room)]);
+}
+
+#[test]
 fn a_create_with_nobody_on_the_list_is_an_appointment() {
     let editor = EventEditor::create(vec![inviting()], String::new());
     assert_eq!(created_invitees(&editor, &with_invitees(Vec::new())), None);

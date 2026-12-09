@@ -122,6 +122,7 @@ impl<P: Provider> App<P> {
             first_day,
             day_count,
             now,
+            original: session.original,
             people: &people,
         }))
     }

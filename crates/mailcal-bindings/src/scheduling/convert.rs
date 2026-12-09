@@ -104,6 +104,7 @@ fn block_kind(kind: vm::BlockKind) -> SchedulingBlockKind {
         vm::BlockKind::OutOfOffice => SchedulingBlockKind::OutOfOffice,
         vm::BlockKind::WorkingElsewhere => SchedulingBlockKind::WorkingElsewhere,
         vm::BlockKind::Unavailable => SchedulingBlockKind::Unavailable,
+        vm::BlockKind::ThisMeeting => SchedulingBlockKind::ThisMeeting,
         vm::BlockKind::NoInformation => SchedulingBlockKind::NoInformation,
     }
 }

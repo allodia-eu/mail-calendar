@@ -117,6 +117,9 @@ pub struct Input<'a> {
     pub day_count: u32,
     /// The instant now; nothing earlier is suggested.
     pub now: UtcDateTime,
+    /// The time the meeting being edited had when it was opened, where it is an existing one:
+    /// a busy period of exactly that span is the meeting itself, drawn as such and never a clash.
+    pub original: Option<(LocalDateTime, LocalDateTime)>,
     /// Everybody on the grid, in drawing order.
     pub people: &'a [Person],
 }
@@ -210,17 +213,20 @@ pub fn project(input: &Input<'_>) -> SchedulingGrid {
         .collect();
     let shape = Shape::of(input.chosen, first);
     let span = shape.span(zone);
+    let original = input
+        .original
+        .and_then(|(start, end)| Some((from_wall(start, zone)?, from_wall(end, zone)?)));
     let rows = match input.offer {
-        Offer::Offered => rows(input, zone, first, &shape),
+        Offer::Offered => rows(input, zone, first, &shape, original),
         Offer::NotOffered(_) => Vec::new(),
     };
     let everyone_free = match (input.offer, span) {
-        (Offer::Offered, Some(span)) => everyone_free(input, zone, &shape, span),
+        (Offer::Offered, Some(span)) => everyone_free(input, zone, &shape, span, original),
         _ => None,
     };
     let suggestions = match (input.offer, &input.chosen, span) {
         (Offer::Offered, Chosen::Timed { start, end }, Some(span)) => {
-            suggestions(input, zone, first, (start, end), span.0)
+            suggestions(input, zone, first, (start, end), (span.0, original))
         }
         _ => Vec::new(),
     };
@@ -291,7 +297,13 @@ impl Shape {
     }
 }
 
-fn rows(input: &Input<'_>, zone: &TimeZoneId, first: i64, shape: &Shape) -> Vec<Row> {
+fn rows(
+    input: &Input<'_>,
+    zone: &TimeZoneId,
+    first: i64,
+    shape: &Shape,
+    original: Option<(i64, i64)>,
+) -> Vec<Row> {
     let mut people: Vec<&Person> = input.people.iter().collect();
     people.sort_by_key(|person| person.group);
     people
@@ -311,7 +323,7 @@ fn rows(input: &Input<'_>, zone: &TimeZoneId, first: i64, shape: &Shape) -> Vec<
                 ),
                 name,
                 group: person.group,
-                state: state(person, zone, first, input.day_count, shape),
+                state: state(person, zone, (first, input.day_count), shape, original),
             }
         })
         .collect()
@@ -320,9 +332,9 @@ fn rows(input: &Input<'_>, zone: &TimeZoneId, first: i64, shape: &Shape) -> Vec<
 fn state(
     person: &Person,
     zone: &TimeZoneId,
-    first: i64,
-    day_count: u32,
+    (first, day_count): (i64, u32),
     shape: &Shape,
+    original: Option<(i64, i64)>,
 ) -> RowState {
     let mut unknown = None;
     for day in shape.days.0..=shape.days.1 {
@@ -331,7 +343,7 @@ fn state(
                 reason: UnknownReason::NotAnswered,
             };
         };
-        match knowledge(&person.held, bounds) {
+        match knowledge(&person.held, bounds, original) {
             Knowledge::Unasked => return RowState::Loading,
             Knowledge::Unknown(reason) => unknown = unknown.or(Some(reason)),
             Knowledge::Answered { .. } => {}
@@ -346,7 +358,7 @@ fn state(
             continue;
         };
         blocks.extend(day_blocks(
-            &knowledge(&person.held, bounds),
+            &knowledge(&person.held, bounds, original),
             column,
             bounds,
             zone,
@@ -360,6 +372,7 @@ fn everyone_free(
     zone: &TimeZoneId,
     shape: &Shape,
     span: (i64, i64),
+    original: Option<(i64, i64)>,
 ) -> Option<bool> {
     let mut unchecked = false;
     let mut asked = false;
@@ -369,9 +382,9 @@ fn everyone_free(
         .filter(|person| matches!(person.group, RowGroup::Required | RowGroup::Rooms))
     {
         asked = true;
-        match suggest::over(&person.held, span, zone, shape.days) {
+        match suggest::over(&person.held, span, zone, shape.days, original) {
             Span::Busy => return Some(false),
-            Span::Unchecked => unchecked = true,
+            Span::Unchecked | Span::Partial => unchecked = true,
             Span::Free => {}
         }
     }
@@ -383,7 +396,7 @@ fn suggestions(
     zone: &TimeZoneId,
     first: i64,
     (start, end): (&LocalDateTime, &LocalDateTime),
-    chosen_start: i64,
+    (chosen_start, original): (i64, Option<(i64, i64)>),
 ) -> Vec<Suggestion> {
     let people: Vec<Candidate<'_>> = input
         .people
@@ -404,6 +417,7 @@ fn suggestions(
             minutes,
             chosen_start,
             now: floor(input.now),
+            original,
         },
     )
 }

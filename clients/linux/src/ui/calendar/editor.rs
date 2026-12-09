@@ -2,8 +2,9 @@
 
 use mailcal_bindings::{
     EditorMeeting, EventAttendee, EventConference, EventDetail, EventIntent, EventRecurrence,
-    Intent, MeetingInvitee, MeetingInviteePatch, MeetingOption, NewEventCalendars,
-    RecurrenceChange, RepeatDraft, RepeatSummary, meeting_invitee_patch, repeat_change_of,
+    Intent, MeetingInvitee, MeetingInviteeKind, MeetingInviteePatch, MeetingOption,
+    NewEventCalendars, RecurrenceChange, RepeatDraft, RepeatSummary, meeting_invitee_patch,
+    repeat_change_of,
 };
 use time::{Duration, PrimitiveDateTime, Time};
 
@@ -341,7 +342,7 @@ impl EventEditor {
                     name: Some(attendee.name.clone()).filter(|name| !name.is_empty()),
                     email: attendee.email.clone(),
                     role: attendee.role?,
-                    kind: None,
+                    kind: attendee.is_room.then_some(MeetingInviteeKind::Room),
                 })
             })
             .collect()

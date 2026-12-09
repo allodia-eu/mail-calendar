@@ -68,6 +68,11 @@ public sealed partial class MailboxModel
             RaiseAiEndpointChanged();
             return;
         }
+        // The scheduling assistant moved: this client does not draw it yet.
+        if (changed == Surface.Scheduling)
+        {
+            return;
+        }
         // A composer's Draft a reply moved: only open composers read theirs again.
         if (changed == Surface.ReplyDraft)
         {

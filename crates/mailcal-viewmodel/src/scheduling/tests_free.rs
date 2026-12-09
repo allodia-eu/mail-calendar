@@ -227,6 +227,7 @@ fn weekends_are_skipped_after_the_event_day() {
         first_day: CalendarDate::new(2026, 7, 10).unwrap(),
         day_count: 1,
         now: at("2026-07-01T00:00:00Z"),
+        original: None,
         people: &[required("a@x.test", whole(vec![all_friday]))],
     });
     assert_eq!(grid.suggestions[0].start, "2026-07-13T08:00:00");
@@ -271,6 +272,7 @@ fn nothing_is_suggested_for_a_meeting_longer_than_the_day_window() {
         first_day: CalendarDate::new(2026, 7, 8).unwrap(),
         day_count: 1,
         now: at("2026-07-01T00:00:00Z"),
+        original: None,
         people: &[required("a@x.test", whole(Vec::new()))],
     });
     assert_eq!(grid.suggestions.len(), 0);

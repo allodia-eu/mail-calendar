@@ -31,7 +31,10 @@ pub(super) enum Span {
     Free,
     /// Answered, and something that stops a meeting lies inside it.
     Busy,
-    /// Not answered over all of it: loading, unknown, or outside the window answered for.
+    /// Answered, but not over all of it: the rest is outside the window answered for. It blocks
+    /// a meeting that needs the person, since it cannot be called free.
+    Partial,
+    /// Not answered at all: loading, or the server gave no busy times.
     Unchecked,
 }
 
@@ -40,17 +43,26 @@ pub(super) fn within_day(knowledge: &Knowledge, span: (i64, i64)) -> Span {
     let Knowledge::Answered { window, periods } = knowledge else {
         return Span::Unchecked;
     };
-    if span.0 < window.0 || window.1 < span.1 {
-        return Span::Unchecked;
-    }
     let stops = periods
         .iter()
         .any(|&(from, to, kind)| kind.blocks() && from < span.1 && span.0 < to);
-    if stops { Span::Busy } else { Span::Free }
+    if stops {
+        Span::Busy
+    } else if span.0 < window.0 || window.1 < span.1 {
+        Span::Partial
+    } else {
+        Span::Free
+    }
 }
 
 /// Whether `held` leaves `span` free, over every local day it touches.
-pub(super) fn over(held: &[Held], span: (i64, i64), zone: &TimeZoneId, days: (i64, i64)) -> Span {
+pub(super) fn over(
+    held: &[Held],
+    span: (i64, i64),
+    zone: &TimeZoneId,
+    days: (i64, i64),
+    original: Option<(i64, i64)>,
+) -> Span {
     let mut result = Span::Free;
     for day in days.0..=days.1 {
         let Some(bounds) = day_span(date_of(day), zone) else {
@@ -60,9 +72,9 @@ pub(super) fn over(held: &[Held], span: (i64, i64), zone: &TimeZoneId, days: (i6
         if part.0 >= part.1 {
             continue;
         }
-        match within_day(&knowledge(held, bounds), part) {
+        match within_day(&knowledge(held, bounds, original), part) {
             Span::Busy => return Span::Busy,
-            Span::Unchecked => result = Span::Unchecked,
+            Span::Unchecked | Span::Partial => result = Span::Unchecked,
             Span::Free => {}
         }
     }
@@ -108,6 +120,8 @@ pub(super) struct Ask<'a> {
     pub(super) chosen_start: i64,
     /// Now, in epoch minutes; nothing earlier is suggested.
     pub(super) now: i64,
+    /// The span of the meeting being edited, in epoch minutes.
+    pub(super) original: Option<(i64, i64)>,
 }
 
 /// Up to [`SUGGESTION_LIMIT`] times of the chosen duration, on [`SUGGESTION_STEP_MINUTES`] steps
@@ -115,10 +129,11 @@ pub(super) struct Ask<'a> {
 /// and the working days (Monday to Friday) up to [`SUGGESTION_DAYS_AHEAD`] days after it.
 ///
 /// A time is suggested only where every required person and room that was answered is free
-/// then. Somebody not answered blocks nothing and is counted, so a client can say how many could
-/// not be checked; where nobody required or no room was answered at all, nothing is suggested,
-/// and nothing is while any of them is still loading. Ranked by fewer busy optional people, then
-/// earlier. Times are chosen so that none overlaps one chosen before it.
+/// then, and an answer that stops part way through a time blocks it. Somebody whose server gave
+/// no busy times blocks nothing and is counted, so a client can say how many could not be
+/// checked; where nobody required or no room was answered at all, nothing is suggested, and
+/// nothing is while any of them is still loading. Ranked by fewer not checked, then fewer busy
+/// optional people, then earlier. Times are chosen so that none overlaps one chosen before it.
 pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Suggestion> {
     let must: Vec<&Candidate<'_>> = people
         .iter()
@@ -129,7 +144,7 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
     if must.is_empty() || duration <= 0 || duration > window {
         return Vec::new();
     }
-    let mut found: Vec<(u32, i64, Suggestion, i64)> = Vec::new();
+    let mut found: Vec<(u32, u32, i64, Suggestion, i64)> = Vec::new();
     let mut answered_anyone = false;
     for offset in 0..=i64::from(SUGGESTION_DAYS_AHEAD) {
         let day = ask.first_day + offset;
@@ -141,7 +156,7 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
         };
         let known: Vec<(&Candidate<'_>, Knowledge)> = people
             .iter()
-            .map(|person| (person, knowledge(person.held, bounds)))
+            .map(|person| (person, knowledge(person.held, bounds, ask.original)))
             .collect();
         if known.iter().any(|(person, known)| {
             matches!(person.group, RowGroup::Required | RowGroup::Rooms)
@@ -164,7 +179,13 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
                 && let Some(suggestion) = judge(&known, (from, to), (start, duration), day, ask)
             {
                 answered_anyone = true;
-                found.push((suggestion.optional_busy, from, suggestion, to));
+                found.push((
+                    suggestion.not_checked,
+                    suggestion.optional_busy,
+                    from,
+                    suggestion,
+                    to,
+                ));
             }
             start += step;
         }
@@ -172,9 +193,9 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
     if !answered_anyone {
         return Vec::new();
     }
-    found.sort_by_key(|(busy, from, ..)| (*busy, *from));
+    found.sort_by_key(|(unchecked, busy, from, ..)| (*unchecked, *busy, *from));
     let mut chosen: Vec<(i64, i64, Suggestion)> = Vec::new();
-    for (_, from, suggestion, to) in found {
+    for (_, _, from, suggestion, to) in found {
         if chosen
             .iter()
             .all(|&(other_from, other_to, _)| to <= other_from || other_to <= from)
@@ -203,9 +224,11 @@ fn judge(
     let (mut optional_busy, mut not_checked, mut checked) = (0, 0, 0);
     for (person, known) in known {
         match (person.group, within_day(known, span)) {
-            (RowGroup::Required | RowGroup::Rooms, Span::Busy) => return None,
+            (RowGroup::Required | RowGroup::Rooms, Span::Busy | Span::Partial) => return None,
             (RowGroup::Required | RowGroup::Rooms, Span::Free) => checked += 1,
-            (_, Span::Unchecked) if person.group != RowGroup::Organiser => not_checked += 1,
+            (_, Span::Unchecked | Span::Partial) if person.group != RowGroup::Organiser => {
+                not_checked += 1;
+            }
             (RowGroup::Optional, Span::Busy) => optional_busy += 1,
             _ => {}
         }

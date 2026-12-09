@@ -24,6 +24,9 @@ use crate::{
 #[path = "tests_logging.rs"]
 mod logging;
 
+#[path = "tests_retry.rs"]
+mod retry;
+
 /// Far enough ahead that no time in these cases has passed.
 const DAY: &str = "2030-07-08";
 
@@ -66,6 +69,7 @@ fn open(app: &App<CalendarFake>) {
         account: "work".to_owned(),
         calendar: "cal".to_owned(),
         zone: "Europe/Amsterdam".to_owned(),
+        original: None,
     });
 }
 

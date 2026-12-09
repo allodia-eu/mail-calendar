@@ -52,6 +52,30 @@ fn an_update_carries_each_persons_role_and_whether_it_is_a_room() {
 }
 
 #[test]
+fn an_open_carries_the_time_an_existing_meeting_had() {
+    let open = |original_start, original_end| {
+        AppIntent::from(SchedulingIntent::Open {
+            account: "work".to_owned(),
+            calendar: "cal".to_owned(),
+            zone: "Europe/Amsterdam".to_owned(),
+            original_start,
+            original_end,
+        })
+    };
+    let AppIntent::Open { original, .. } = open(
+        Some("2030-07-08T10:00:00".to_owned()),
+        Some("2030-07-08T11:00:00".to_owned()),
+    ) else {
+        panic!("an open");
+    };
+    assert_eq!(original.unwrap().end, "2030-07-08T11:00:00");
+    let AppIntent::Open { original, .. } = open(None, None) else {
+        panic!("an open");
+    };
+    assert_eq!(original, None);
+}
+
+#[test]
 fn the_other_intents_pass_their_values_through() {
     assert_eq!(
         AppIntent::from(SchedulingIntent::ShowDays {

@@ -82,6 +82,8 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
         CoreSurface.RULES -> pullRules(app)
         // Settings → Automatic replies moved: its page (MainActivityAutomaticReplies.kt).
         CoreSurface.AUTOMATIC_REPLIES -> pullAutomaticReplies(app)
+        // The scheduling assistant moved: this client does not draw it yet.
+        CoreSurface.SCHEDULING -> Unit
         // The own endpoint's form moved: a change started, waited or ended.
         CoreSurface.AI_ENDPOINT -> pullAiEndpoint(app)
         // Draft a reply moved for some composition: every open composer reads its own again.

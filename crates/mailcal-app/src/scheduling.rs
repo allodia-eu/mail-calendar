@@ -62,6 +62,8 @@ struct Session {
     /// The address the account organises as, read when the first ask is made.
     organiser: Option<String>,
     span: Option<Chosen>,
+    /// The time an existing meeting had when the editor opened.
+    original: Option<(engine_api::LocalDateTime, engine_api::LocalDateTime)>,
     people: Vec<SchedulingPerson>,
     /// The days the client's timeline shows, once it has said.
     shown: Option<(engine_api::CalendarDate, u32)>,

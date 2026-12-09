@@ -79,6 +79,7 @@ fn grid_of(people: &[Person], now: &str) -> SchedulingGrid {
         first_day: CalendarDate::new(2026, 7, 8).unwrap(),
         day_count: 2,
         now: at(now),
+        original: None,
         people,
     })
 }
@@ -260,6 +261,7 @@ fn blocks_are_wall_clock_on_the_spring_forward_day() {
         first_day: CalendarDate::new(2026, 3, 29).unwrap(),
         day_count: 1,
         now: at("2026-03-01T00:00:00Z"),
+        original: None,
         people: &[person("a@x.test", RowGroup::Required, held)],
     });
     assert_eq!(
@@ -322,6 +324,7 @@ fn an_account_that_cannot_ask_shows_no_rows_and_says_why() {
         first_day: CalendarDate::new(2026, 7, 8).unwrap(),
         day_count: 2,
         now: at("2026-07-01T00:00:00Z"),
+        original: None,
         people: &[person("a@x.test", RowGroup::Required, whole(Vec::new()))],
     });
     assert_eq!(grid.offer, Offer::NotOffered(NotOffered::AccountCannot));
@@ -358,6 +361,7 @@ fn an_all_day_span_covers_whole_columns_and_an_end_on_midnight_belongs_to_the_da
         first_day: CalendarDate::new(2026, 7, 8).unwrap(),
         day_count: 3,
         now: at("2026-07-01T00:00:00Z"),
+        original: None,
         people: &[],
     });
     assert_eq!(
@@ -374,3 +378,6 @@ fn an_all_day_span_covers_whole_columns_and_an_end_on_midnight_belongs_to_the_da
 
 #[path = "tests_free.rs"]
 mod free;
+
+#[path = "tests_edit.rs"]
+mod edit;

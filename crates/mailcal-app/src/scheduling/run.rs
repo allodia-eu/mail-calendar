@@ -14,7 +14,7 @@ use engine_api::{
 };
 use mailcal_viewmodel::scheduling::{Held, NotOffered, Offer};
 
-use super::{Session, Stamped, plan, plan::Query, view::RoomsSlot};
+use super::{RETRY_AFTER, Session, Stamped, Timer, plan, plan::Query, view::RoomsSlot};
 use crate::{App, Surface};
 
 /// A piece of work, decided under the lock and done outside it.
@@ -70,7 +70,11 @@ impl<P: Provider> App<P> {
                     session,
                     account,
                     queries,
-                } => self.ask(session, &account, queries).await,
+                } => {
+                    if self.ask(session, &account, queries).await {
+                        self.retry_later(session);
+                    }
+                }
                 Step::Rooms { session, account } => self.list_rooms(session, &account).await,
                 Step::Names { addresses, session } => self.find_names(session, &addresses).await,
             }
@@ -92,10 +96,14 @@ impl<P: Provider> App<P> {
         let Some((id, account)) = wanted else {
             return;
         };
-        let address = self
+        // A missing handle leaves it unread, so the next piece of work reads it again.
+        let Some(address) = self
             .account_handle(&account)
             .await
-            .map_or_else(String::new, |handle| handle.identity.email.clone());
+            .map(|handle| handle.identity.email.clone())
+        else {
+            return;
+        };
         if let Some(session) = self.scheduling_state().session.as_mut()
             && session.id == id
         {
@@ -103,8 +111,10 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Asks for each of `queries`, in turn, and keeps what comes back.
-    async fn ask(&self, session: u64, account: &AccountId, queries: Vec<Query>) {
+    /// Asks for each of `queries`, in turn, and keeps what comes back; stops as soon as the
+    /// session is no longer the open one. `true` when an ask failed, for the caller to retry.
+    async fn ask(&self, session: u64, account: &AccountId, queries: Vec<Query>) -> bool {
+        let mut failed = false;
         let handle = self.account_handle(account).await;
         let free_busy = handle
             .as_ref()
@@ -112,11 +122,14 @@ impl<P: Provider> App<P> {
             .and_then(Provider::free_busy);
         let Some(free_busy) = free_busy else {
             self.refuse(session, NotOffered::ServerCannot);
-            return;
+            return false;
         };
         let log = mailcal_account::account_log_handle(account.as_str());
         for query in queries {
             for chunk in query.addresses.chunks(FreeBusyQuery::MAX_ADDRESSES) {
+                if !self.scheduling_session_is(session) {
+                    return false;
+                }
                 let Ok(asked) = FreeBusyQuery::new(query.range, chunk.iter().cloned()) else {
                     continue;
                 };
@@ -138,7 +151,7 @@ impl<P: Provider> App<P> {
                     Err(error) if error.class() == FailureClass::InvalidState => {
                         log::info!("scheduling[{log}]: the account cannot show busy times");
                         self.refuse(session, NotOffered::AccountCannot);
-                        return;
+                        return false;
                     }
                     Err(error) => log::warn!(
                         "scheduling[{log}]: the ask for {} address(es) failed ({:?})",
@@ -151,9 +164,35 @@ impl<P: Provider> App<P> {
                         chunk.len() - unknown,
                     ),
                 }
+                failed |= answer.is_err();
                 self.keep(session, serial, query.range, chunk, &answer);
                 self.observer.surface_changed(Surface::Scheduling);
             }
+        }
+        failed
+    }
+
+    /// Whether `session` is the one open.
+    fn scheduling_session_is(&self, session: u64) -> bool {
+        self.scheduling_state()
+            .session
+            .as_ref()
+            .is_some_and(|open| open.id == session)
+    }
+
+    /// After a failed ask, wakes the session once [`RETRY_AFTER`] has passed, so it asks again
+    /// without needing another change. The timer carries the debounce generation as it stands, so
+    /// it never cancels a change still waiting to be asked.
+    fn retry_later(&self, session: u64) {
+        let state = self.scheduling_state();
+        if state.session.as_ref().is_none_or(|open| open.id != session) {
+            return;
+        }
+        let generation = state.debounce;
+        let timer = state.timer.clone();
+        drop(state);
+        if let Some(Timer(wake)) = timer {
+            wake(RETRY_AFTER, generation);
         }
     }
 
@@ -183,6 +222,11 @@ impl<P: Provider> App<P> {
             return;
         };
         for address in addresses {
+            // A failed ask says nothing new: an answer already held over these days stays the
+            // server's last word, and is asked for again when it is stale.
+            if answer.is_err() && open.holds_any(address.as_str(), &range) {
+                continue;
+            }
             let busy = match answer {
                 Ok(report) => report.get(address).cloned(),
                 Err(_) => None,
@@ -263,6 +307,15 @@ impl<P: Provider> App<P> {
 }
 
 impl Session {
+    /// Whether an answer is held for `address` that covers all of `range`.
+    fn holds_any(&self, address: &str, range: &UtcRange) -> bool {
+        self.held.get(address).is_some_and(|all| {
+            all.iter().any(|old| {
+                old.held.range.start() <= range.start() && range.end() <= old.held.range.end()
+            })
+        })
+    }
+
     /// Keeps `stamped` as the newest word on `address`, dropping what it makes redundant: older
     /// answers over days it covers entirely.
     fn record(&mut self, address: &str, stamped: Stamped) {

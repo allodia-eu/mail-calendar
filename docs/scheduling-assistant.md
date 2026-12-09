@@ -40,7 +40,8 @@ the editor is open.
 
 3. **One row per person, grouped**: Organiser, Required, Optional, Rooms (`SchedulingGroup`). The
    organiser's row comes from the same server question as the others, so every row tells the same
-   truth. An address appears once.
+   truth. An address appears once. A day with 25 hours (the clock going back) is drawn on the wall
+   clock like any other, and a period inside the repeated hour keeps its real length.
 4. **Unknown is never drawn as free.** A row is **Loading**, **Answered** with its blocks, or
    **Unknown** with a reason a client words: not found on this server, not shared with you, too many
    days to check, no answer from the server. Any time on a shown day outside the window the server
@@ -48,15 +49,19 @@ the editor is open.
    answered window, with no block, is free. This is the rule `is_materialized` follows
    ([`calendar.md`](calendar.md) §4).
 5. **Block kinds**: Busy, Tentative, Out of office, Working elsewhere, Unavailable (outside working
-   hours or not bookable, as the server folds them in) and No information. Where two periods
-   overlap the stronger is drawn, in this order: Out of office, Busy, Unavailable, Tentative,
-   Working elsewhere (`BlockKind::strength`). A period of a kind the engine does not name is Busy.
+   hours or not bookable, as the server folds them in), This meeting (rule 7) and No information.
+   Where two periods overlap the stronger is drawn, in this order: Out of office, Busy, This
+   meeting, Unavailable, Tentative, Working elsewhere (`BlockKind::strength`). A period of a kind the engine does not name is Busy.
    A legend names every kind a client draws.
 6. **Busy times only.** The subject, location or attendees of a busy period are never asked for and
    never shown, and no address, name or server status text reaches the log
    ([`logging.md`](logging.md)); the log holds counts and the account's handle.
-7. **Editing an existing meeting**: its own time shows as busy for those who accepted it. No server
-   says which busy period is which event; the chosen-time frame lies over it.
+7. **Editing an existing meeting**: `Open` carries the time the meeting had when the editor opened
+   (`original_start`, `original_end`; none for a new or an all-day event). A busy or tentative
+   period of the organiser, an invitee or a room whose span equals it exactly is almost certainly
+   the meeting itself, so it is drawn as **This meeting** (`scheduling_block_this_meeting`) and
+   not counted as busy by Everyone free or by the suggestions. It stays visible: nothing is hidden.
+   A period that differs by a minute is an ordinary busy period.
 
 ## When the core asks
 
@@ -66,13 +71,19 @@ the editor is open.
    when the editor closes. The core waits until the changes stop (`DEBOUNCE`, 300 ms), asks once,
    and drops an answer to an earlier session. A client needs no debounce of its own. Nothing waits on
    a UI thread ([`waiting.md`](waiting.md)); a row being asked is **Loading**, drawn through the
-   client's control components and held only after `held_look_after_ms()`.
+   client's control components and held only after `held_look_after_ms()`. Closing the editor, or
+   opening another, stops the asks still to be made; an answer to an earlier session is dropped.
 9. **What is asked**: whole days in the editor's zone: the event's days, the seven days after the
    last, and any other days the timeline shows (the event's first day and the next, until the client
    says). One request covers a run of missing days for everybody who lacks them; the engine splits
-   it to what the server answers. A day's answer is reused while it is younger than five minutes,
-   and asked again after that or when the editor opens again; an ask that got no answer is retried
-   after 15 seconds. A client may show up to 31 days at once.
+   it to what the server answers. A day's answer is reused while it is younger than five minutes.
+   After that it is **still drawn** until the next ask replaces it, and the next ask is made on the
+   next change the editor sends (a new time, person or day), or when the editor opens again; it
+   does not run by itself. A client needs nothing for this: a stale answer is the server's last
+   word. An ask that failed on the way keeps an answer already held (a failed ask says nothing
+   new), and the core asks again by itself after 15 seconds, with no intent needed and no retry
+   control to draw; a person who has no answer yet shows the unknown reason "no answer from the
+   server" until it succeeds. A client may show up to 31 days at once.
 
 ## The chosen time and suggestions
 
@@ -81,17 +92,20 @@ the editor is open.
 11. **Everyone free** (`everyone_free`) concerns the required people and the rooms; the organiser
     and optional people do not decide it. It is `Some(false)` as soon as one of them is busy over
     the chosen time, `Some(true)` only when each was answered over all of it and is free, and `None`
-    otherwise (loading, unknown, or nobody to ask). The summary never says everyone is free for
-    `None`: it says not everyone could be checked. A period of Working elsewhere does not make
-    anyone busy; every other kind does.
+    otherwise (loading, unknown, an answer that stops part way through, or nobody to ask). The summary never says everyone is free for
+    `None`: it says not everyone could be checked. A period of Working elsewhere or of This
+    meeting does not make anyone busy; every other kind does.
 12. **Suggested times**: up to five (`SUGGESTION_LIMIT`) of the chosen duration, on 15-minute
     steps, between 08:00 and 18:00 in the editor's zone, on the event's day and on each Monday to
     Friday in the seven days after it, never before now and never the chosen start itself, none
     overlapping another. A time is offered only where every required person and room that was
-    answered is free; one that could not be checked blocks nothing and is counted under the
-    suggestion (`not_checked`). Nothing is offered while any of them is loading, nor when none was
-    answered, nor for an all-day event. Fewer busy optional people (`optional_busy`) ranks first,
-    then earlier.
+    answered is free over the whole time. A required person or room whose answer stops part way
+    through a time (some of it is No information) blocks that time, because it cannot be called
+    free. Only one whose server gave no busy times at all (**Unknown**: not found, not shared, no
+    answer) blocks nothing and is counted under the suggestion (`not_checked`), as an optional
+    person who cannot be checked is. Nothing is offered while any of them is loading, nor when
+    none was answered, nor for an all-day event. Ranked by fewer not checked, then fewer busy
+    optional people (`optional_busy`), then earlier.
 
 ## Rooms
 

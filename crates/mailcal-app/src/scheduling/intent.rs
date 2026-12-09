@@ -56,6 +56,9 @@ pub enum SchedulingIntent {
         calendar: String,
         /// The editor's zone.
         zone: String,
+        /// The time an existing meeting had when the editor opened, so that its own busy period
+        /// is drawn as the meeting itself and is no clash; `None` for a new event.
+        original: Option<SchedulingSpan>,
     },
     /// The editor's time or people changed. Asked about once the changes stop for
     /// [`DEBOUNCE`](super::DEBOUNCE).

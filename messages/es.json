@@ -1727,7 +1727,7 @@
 	"scheduling_block_no_information": "Sin información",
 	"scheduling_loading": "Comprobando la disponibilidad",
 	"scheduling_unknown_not_found": "No se encuentra en este servidor",
-	"scheduling_unknown_not_permitted": "Calendario no compartido con usted",
+	"scheduling_unknown_not_permitted": "Calendario no compartido contigo",
 	"scheduling_unknown_range_too_large": "Demasiados días para comprobar",
 	"scheduling_unknown_not_answered": "El servidor no ha respondido",
 	"scheduling_not_offered_server": "El servidor de este calendario no puede mostrar cuándo están ocupadas las personas.",
@@ -1745,7 +1745,8 @@
 	"scheduling_rooms_loading": "Leyendo las salas",
 	"scheduling_rooms_none": "Esta cuenta no muestra ninguna sala.",
 	"scheduling_rooms_failed": "No se pudieron leer las salas.",
-	"scheduling_rooms_visible_only": "Solo se muestran las salas que esta cuenta puede ver. Aún puede escribir la dirección de otra sala.",
+	"scheduling_rooms_visible_only": "Solo se muestran las salas que esta cuenta puede ver. Aún puedes escribir la dirección de otra sala.",
 	"scheduling_room_capacity": "{count} plazas",
-	"scheduling_rooms_not_listed": "Este servidor no muestra ninguna sala. Escriba la dirección de una sala para invitarla."
+	"scheduling_rooms_not_listed": "Este servidor no muestra ninguna sala. Escribe la dirección de una sala para invitarla.",
+	"scheduling_block_this_meeting": "Esta reunión"
 }

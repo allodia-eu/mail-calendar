@@ -1727,7 +1727,7 @@
 	"scheduling_block_no_information": "Geen gegevens",
 	"scheduling_loading": "Beschikbaarheid controleren",
 	"scheduling_unknown_not_found": "Niet gevonden op deze server",
-	"scheduling_unknown_not_permitted": "Agenda niet met u gedeeld",
+	"scheduling_unknown_not_permitted": "Agenda niet met je gedeeld",
 	"scheduling_unknown_range_too_large": "Te veel dagen om te controleren",
 	"scheduling_unknown_not_answered": "Geen antwoord van de server",
 	"scheduling_not_offered_server": "De server van deze agenda kan niet tonen wanneer mensen bezet zijn.",
@@ -1745,7 +1745,8 @@
 	"scheduling_rooms_loading": "Ruimtes ophalen",
 	"scheduling_rooms_none": "Dit account toont geen ruimtes.",
 	"scheduling_rooms_failed": "De ruimtes konden niet worden gelezen.",
-	"scheduling_rooms_visible_only": "Alleen de ruimtes die dit account kan zien worden getoond. U kunt nog steeds het adres van een andere ruimte typen.",
+	"scheduling_rooms_visible_only": "Alleen de ruimtes die dit account kan zien worden getoond. Je kunt nog steeds het adres van een andere ruimte typen.",
 	"scheduling_room_capacity": "{count} plaatsen",
-	"scheduling_rooms_not_listed": "Deze server toont geen ruimtes. Typ het adres van een ruimte om die uit te nodigen."
+	"scheduling_rooms_not_listed": "Deze server toont geen ruimtes. Typ het adres van een ruimte om die uit te nodigen.",
+	"scheduling_block_this_meeting": "Deze afspraak"
 }

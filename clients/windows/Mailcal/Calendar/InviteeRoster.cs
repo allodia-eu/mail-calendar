@@ -48,7 +48,10 @@ internal sealed class InviteeRoster
             ? editing.Attendees
                 .Where(attendee => !attendee.IsOrganizer && attendee.Role is not null)
                 .Select(attendee => new MeetingInvitee(
-                    attendee.Name.Length == 0 ? null : attendee.Name, attendee.Email, attendee.Role!.Value))
+                    attendee.Name.Length == 0 ? null : attendee.Name,
+                    attendee.Email,
+                    attendee.Role!.Value,
+                    Kind: attendee.IsRoom ? MeetingInviteeKind.Room : null))
                 .ToList()
             : [];
     }
@@ -167,7 +170,7 @@ internal sealed class InviteeRoster
         var check = _checkOf(typed, invited, _organiser());
         if (check is InviteeCheck.Valid valid)
         {
-            _invitees.Add(new MeetingInvitee(null, valid.Address, MeetingInviteeRole.Required));
+            _invitees.Add(new MeetingInvitee(null, valid.Address, MeetingInviteeRole.Required, Kind: null));
             Refusal = null;
             return true;
         }

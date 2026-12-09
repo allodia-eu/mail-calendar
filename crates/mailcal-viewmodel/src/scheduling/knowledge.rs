@@ -35,9 +35,9 @@ impl From<&BusyUnknown> for UnknownReason {
 /// What a block of a row says about its time.
 ///
 /// The strength order, strongest first, decides what is drawn where two periods overlap:
-/// out of office, busy, unavailable, tentative, working elsewhere ([`Self::strength`]).
-/// [`Self::NoInformation`] never overlaps a period: it is the time outside the window the server
-/// answered for.
+/// out of office, busy, this meeting, unavailable, tentative, working elsewhere
+/// ([`Self::strength`]). [`Self::NoInformation`] never overlaps a period: it is the time outside
+/// the window the server answered for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockKind {
     /// Busy.
@@ -50,6 +50,9 @@ pub enum BlockKind {
     WorkingElsewhere,
     /// Not bookable: outside working hours, or blocked by the server.
     Unavailable,
+    /// The meeting being edited, where the server holds it as a busy period of exactly its own
+    /// span. Drawn, and never a clash with itself.
+    ThisMeeting,
     /// Nothing is known about this time.
     NoInformation,
 }
@@ -71,8 +74,9 @@ impl BlockKind {
     #[must_use]
     pub const fn strength(self) -> u8 {
         match self {
-            Self::OutOfOffice => 5,
-            Self::Busy => 4,
+            Self::OutOfOffice => 6,
+            Self::Busy => 5,
+            Self::ThisMeeting => 4,
             Self::Unavailable => 3,
             Self::Tentative => 2,
             Self::WorkingElsewhere => 1,
@@ -84,7 +88,10 @@ impl BlockKind {
     /// not stop one.
     #[must_use]
     pub const fn blocks(self) -> bool {
-        !matches!(self, Self::WorkingElsewhere | Self::NoInformation)
+        !matches!(
+            self,
+            Self::WorkingElsewhere | Self::NoInformation | Self::ThisMeeting
+        )
     }
 }
 
@@ -114,7 +121,10 @@ pub(super) enum Knowledge {
 }
 
 /// What the newest answer holding the day `[start, end)` (epoch minutes) says.
-pub(super) fn knowledge(held: &[Held], day: (i64, i64)) -> Knowledge {
+///
+/// `original` is the span, in epoch minutes, of the meeting being edited: a busy or tentative
+/// period of exactly that span is [`BlockKind::ThisMeeting`].
+pub(super) fn knowledge(held: &[Held], day: (i64, i64), original: Option<(i64, i64)>) -> Knowledge {
     let newest = held
         .iter()
         .filter(|answer| floor(answer.range.start()) <= day.0 && day.1 <= ceil(answer.range.end()))
@@ -127,11 +137,14 @@ pub(super) fn knowledge(held: &[Held], day: (i64, i64)) -> Knowledge {
             periods: periods
                 .iter()
                 .map(|period| {
-                    (
-                        floor(period.span.start()),
-                        ceil(period.span.end()),
-                        BlockKind::of(&period.kind),
-                    )
+                    let (from, to) = (floor(period.span.start()), ceil(period.span.end()));
+                    let kind = match BlockKind::of(&period.kind) {
+                        BlockKind::Busy | BlockKind::Tentative if original == Some((from, to)) => {
+                            BlockKind::ThisMeeting
+                        }
+                        kind => kind,
+                    };
+                    (from, to, kind)
                 })
                 .collect(),
         },
@@ -191,6 +204,10 @@ pub(super) fn day_blocks(
         ) else {
             return vec![whole(BlockKind::NoInformation)];
         };
+        // Where the clock goes back, a stretch of the repeated hour ends at a wall clock that is
+        // not after its start, and a stretch crossing it shows shorter than it is: it keeps its
+        // real length from where it starts.
+        let end = end.max((start + (to - from)).min(DAY_MINUTES));
         if end <= start {
             continue;
         }

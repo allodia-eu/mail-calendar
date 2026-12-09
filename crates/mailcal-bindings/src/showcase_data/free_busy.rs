@@ -22,6 +22,15 @@ use super::{
 /// The address whose calendar the account cannot read.
 const NOT_SHARED: &str = "daniel.owusu@northwind.example";
 
+/// The accounts of the dataset, free throughout.
+const OWN_ACCOUNTS: [&str; 2] = ["eva.jansen@example.com", "eva@northwind.example"];
+
+/// Whether the showcase directory holds `address` with nothing in the diary: the accounts and
+/// everybody with a portrait. Anybody else is not found.
+fn is_known_and_free(address: &str) -> bool {
+    OWN_ACCOUNTS.contains(&address) || crate::showcase_people::portrait(address).is_some()
+}
+
 /// A person's busy times on weekdays: (weekday, start hour:minute, end hour:minute, kind).
 type Busy = (i64, (u8, u8), (u8, u8), BusyKind);
 
@@ -143,9 +152,13 @@ impl FreeBusy for Availability {
             let key = address.as_str().to_ascii_lowercase();
             let _ = if key == NOT_SHARED {
                 report.unknown(address, BusyUnknown::NotPermitted, None)
+            } else if let Some(periods) = self.busy.get(key.as_str()) {
+                report.answered(address, *query.range(), periods.clone())
+            } else if is_known_and_free(&key) {
+                report.answered(address, *query.range(), Vec::new())
             } else {
-                let periods = self.busy.get(key.as_str()).cloned().unwrap_or_default();
-                report.answered(address, *query.range(), periods)
+                // An address the directory does not hold is not free: it is not found.
+                report.unknown(address, BusyUnknown::NotFound, None)
             };
         }
         Ok(report.finish())
@@ -210,6 +223,18 @@ mod tests {
             assert!(matches!(
                 report.get(&sofia),
                 Some(engine_api::PersonBusy::Answered { periods, .. }) if periods.len() == 5
+            ));
+            let stranger = CalendarAddress::parse("nobody@nowhere.example").unwrap();
+            let lost = data
+                .busy_times(&account, &query(&["nobody@nowhere.example"]))
+                .await
+                .unwrap();
+            assert!(matches!(
+                lost.get(&stranger),
+                Some(engine_api::PersonBusy::Unknown {
+                    reason: BusyUnknown::NotFound,
+                    ..
+                })
             ));
             let owusu = CalendarAddress::parse(NOT_SHARED).unwrap();
             assert!(matches!(

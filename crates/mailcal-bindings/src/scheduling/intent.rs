@@ -20,6 +20,14 @@ pub enum SchedulingIntent {
         calendar: String,
         /// The editor's IANA zone.
         zone: String,
+        /// The start of an existing meeting being edited, as the editor holds it
+        /// (`2026-07-01T10:00:00`), so that its own busy period is drawn as the meeting itself
+        /// and is no clash; `None` for a new event or an all-day one. Sent with `original_end`.
+        #[uniffi(default = None)]
+        original_start: Option<String>,
+        /// The end of that meeting.
+        #[uniffi(default = None)]
+        original_end: Option<String>,
     },
     /// The editor's time or people changed. Sent as they change: the core waits until they stop
     /// before it asks.
@@ -55,10 +63,19 @@ impl From<SchedulingIntent> for AppIntent {
                 account,
                 calendar,
                 zone,
+                original_start,
+                original_end,
             } => Self::Open {
                 account,
                 calendar,
                 zone,
+                original: original_start
+                    .zip(original_end)
+                    .map(|(start, end)| SchedulingSpan {
+                        start,
+                        end,
+                        all_day: false,
+                    }),
             },
             SchedulingIntent::Update {
                 start,

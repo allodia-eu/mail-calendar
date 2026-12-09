@@ -32,6 +32,9 @@ pub enum SchedulingBlockKind {
     WorkingElsewhere,
     /// Not bookable.
     Unavailable,
+    /// The meeting being edited, held by the server as a busy period of exactly its own span.
+    /// Drawn, and not a clash.
+    ThisMeeting,
     /// Nothing is known about this time; drawn hatched, never as free.
     NoInformation,
 }

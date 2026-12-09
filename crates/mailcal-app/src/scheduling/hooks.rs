@@ -33,8 +33,13 @@ impl<P: Provider> App<P> {
                 account,
                 calendar,
                 zone,
+                original,
             } => {
-                self.open_scheduling(&account, &calendar, &zone);
+                let original = original.as_ref().and_then(|span| match parse_span(span) {
+                    Some(Chosen::Timed { start, end }) => Some((start, end)),
+                    _ => None,
+                });
+                self.open_scheduling(&account, &calendar, &zone, original);
                 false
             }
             SchedulingIntent::Update { span, people } => {
@@ -87,7 +92,13 @@ impl<P: Provider> App<P> {
 
     /// Opens the session for the editor of `calendar` of `account`, in `zone`, replacing any
     /// other. Nothing is opened for a calendar the core does not list or a zone it cannot place.
-    fn open_scheduling(&self, account: &str, calendar: &str, zone: &str) {
+    fn open_scheduling(
+        &self,
+        account: &str,
+        calendar: &str,
+        zone: &str,
+        original: Option<(LocalDateTime, LocalDateTime)>,
+    ) {
         let zone = TimeZoneId::iana(zone).ok().filter(is_supported_zone);
         let account = AccountId::try_from(account).ok();
         let offer = {
@@ -105,7 +116,7 @@ impl<P: Provider> App<P> {
         state.debounce += 1;
         state.sessions += 1;
         let (Some(zone), Some(account), Some(offered)) = (zone, account, offer) else {
-            log::warn!("scheduling: the editor's calendar or zone is not one the core knows");
+            log::warn!("scheduling: the editor's calendar or zone is not known");
             state.session = None;
             return;
         };
@@ -120,6 +131,7 @@ impl<P: Provider> App<P> {
             },
             organiser: None,
             span: None,
+            original,
             people: Vec::new(),
             shown: None,
             held: HashMap::new(),

@@ -248,6 +248,9 @@ the moment you choose, never via Allodia:
 - **Adding a video meeting to an event** has it made where you choose: your calendar's own
   server, an account you connected, or a meeting server you set up. Any service other than the
   calendar's own is sent no more than the event's title and times.
+- **Organising a meeting** asks your own provider when the people and rooms you invite are busy.
+  Their addresses and the days of the meeting go to that provider alone; the answer stays in
+  memory while the editor is open.
 
 These are your dispatches, not ours: Allodia receives nothing from any of them.
 

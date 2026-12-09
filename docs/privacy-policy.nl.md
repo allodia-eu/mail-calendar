@@ -272,6 +272,9 @@ naar partijen die **jij** kiest, op het moment dat jij kiest, nooit via Allodia:
   server van je agenda, een account dat je hebt gekoppeld of een vergaderserver die je hebt
   ingesteld. Een andere dienst dan de eigen server van de agenda krijgt niet meer dan de titel en
   tijden van de afspraak.
+- **Een afspraak organiseren** vraagt je eigen provider wanneer de mensen en ruimtes die je
+  uitnodigt bezet zijn. Hun adressen en de dagen van de afspraak gaan alleen naar die provider; het
+  antwoord blijft in het geheugen zolang de editor open is.
 
 Dit zijn jouw verzendingen, niet de onze: Allodia ontvangt van geen van alle iets.
 
