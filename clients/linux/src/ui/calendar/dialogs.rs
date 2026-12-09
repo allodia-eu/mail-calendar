@@ -111,7 +111,7 @@ fn present_editor(
         &header,
         &stack,
         &form,
-        scheduling::entry::Form {
+        &scheduling::entry::Form {
             editor,
             calendar: &calendar,
             when: fields.when.clone(),

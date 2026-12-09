@@ -13,6 +13,7 @@ mod drag;
 mod editor;
 mod editor_fields;
 pub(super) mod editor_meeting;
+mod editor_scheduling;
 mod grid;
 pub(super) mod invitees_editor;
 mod loading;
@@ -36,11 +37,11 @@ pub(crate) use drag::CreateSlot;
 pub(crate) use editor::EventForm;
 #[cfg(test)]
 pub(crate) use grid::{labels_widget_tests, widget_tests};
-#[cfg(test)]
-pub(crate) use scheduling::widget_tests as scheduling_tests;
 pub(crate) use model::{CalendarMode, CalendarModel, EventIdentity};
 pub(crate) use pane::CalendarPane;
 pub(super) use scheduling::pull as scheduling_pulled;
+#[cfg(test)]
+pub(crate) use scheduling::widget_tests as scheduling_tests;
 pub(crate) use side_pane::{CalendarSide, PaneInput};
 
 #[cfg(test)]

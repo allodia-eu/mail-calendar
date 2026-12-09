@@ -16,6 +16,8 @@ use super::{
 
 /// A writable calendar offered by the create form.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// The two flags beside `can_invite` are the core row's, each read by a different control.
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct CalendarChoice {
     pub(super) account: String,
     pub(super) id: String,
@@ -316,30 +318,6 @@ impl EventEditor {
 
     /// Whether the invitee controls are offered with the calendar at `index` picked: on a create,
     /// where its server sends invitations; on an edit, where this account organises the meeting.
-    /// The account and calendar keys the core knows the calendar at `index` by.
-    pub(super) fn calendar_keys(&self, index: u32) -> Option<(String, String)> {
-        self.choice(index)
-            .map(|choice| (choice.account.clone(), choice.id.clone()))
-    }
-
-    /// The addresses on a stored meeting that no invitee control edits: its organiser and any
-    /// row whose role the editor cannot state.
-    pub(super) fn unedited_addresses(&self) -> Vec<String> {
-        self.editing
-            .iter()
-            .flat_map(|detail| &detail.attendees)
-            .filter(|attendee| !attendee.is_organizer && attendee.role.is_none())
-            .map(|attendee| attendee.email.clone())
-            .collect()
-    }
-
-    pub(super) fn can_check_availability(&self, index: u32) -> bool {
-        self.can_invite(index)
-            && self
-                .choice(index)
-                .is_some_and(|choice| choice.can_check_availability)
-    }
-
     pub(super) fn can_invite(&self, index: u32) -> bool {
         match &self.editing {
             Some(detail) => detail.can_edit_invitees,
@@ -388,7 +366,7 @@ impl EventEditor {
         meeting_invitee_patch(detail.attendees.clone(), form.invitees.clone())
     }
 
-    fn choice(&self, index: u32) -> Option<&CalendarChoice> {
+    pub(super) fn choice(&self, index: u32) -> Option<&CalendarChoice> {
         usize::try_from(index)
             .ok()
             .and_then(|index| self.choices.get(index))

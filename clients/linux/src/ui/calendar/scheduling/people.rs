@@ -10,8 +10,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, glib};
 use mailcal_bindings::{
-    MailcalApp, SchedulingGroup, SchedulingRoom, SchedulingRooms, SchedulingRow,
-    SchedulingRowState,
+    MailcalApp, SchedulingGroup, SchedulingRoom, SchedulingRooms, SchedulingRow, SchedulingRowState,
 };
 
 use super::{
@@ -23,12 +22,15 @@ use crate::{
     ui::{avatar, controls, icons, recipients::RecipientField},
 };
 
+/// Adds an address under a group.
+pub(super) type Add = Rc<dyn Fn(SchedulingGroup, &str, Option<String>) -> bool>;
+
 /// What the column asks of the assistant.
 #[derive(Clone)]
 pub(super) struct Actions {
     /// Adds an address typed under a group, with its name when the room list gave one; `false`
     /// when it was refused.
-    pub(super) add: Rc<dyn Fn(SchedulingGroup, &str, Option<String>) -> bool>,
+    pub(super) add: Add,
     pub(super) remove: Rc<dyn Fn(&str)>,
     /// The room list is wanted.
     pub(super) list_rooms: Rc<dyn Fn()>,
@@ -49,9 +51,11 @@ struct GroupWidgets {
 }
 
 impl People {
-    pub(super) fn new(app: Option<Arc<MailcalApp>>, actions: &Actions) -> Self {
+    pub(super) fn new(app: Option<&Arc<MailcalApp>>, actions: &Actions) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.set_size_request(300, -1);
+        root.set_hexpand_set(true);
+        root.set_hexpand(false);
         let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         spacer.set_size_request(-1, px(HEADER));
         root.append(&spacer);
@@ -65,7 +69,7 @@ impl People {
         .into_iter()
         .map(|group| {
             let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let heading = heading(group, app.clone(), actions, &rooms);
+            let heading = heading(group, app.cloned(), actions, &rooms);
             container.append(&heading);
             let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
             container.append(&rows);
@@ -239,6 +243,7 @@ struct RoomsMenu {
     button: gtk::MenuButton,
     note: gtk::Label,
     list: gtk::Box,
+    scroll: gtk::ScrolledWindow,
     error: gtk::Label,
     actions: Actions,
     shown: RefCell<Vec<SchedulingRoom>>,
@@ -271,6 +276,7 @@ impl RoomsMenu {
         scroll.set_propagate_natural_height(true);
         scroll.set_max_content_height(220);
         content.append(&scroll);
+        let scroll = scroll.clone();
         let error = gtk::Label::new(None);
         error.add_css_class("error");
         error.set_xalign(0.0);
@@ -290,6 +296,7 @@ impl RoomsMenu {
             button,
             note,
             list,
+            scroll,
             error,
             actions: actions.clone(),
             shown: RefCell::new(Vec::new()),
@@ -328,6 +335,7 @@ impl RoomsMenu {
         if *self.shown.borrow() == rooms.rooms {
             return;
         }
+        self.scroll.set_visible(!rooms.rooms.is_empty());
         self.shown.replace(rooms.rooms.clone());
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);

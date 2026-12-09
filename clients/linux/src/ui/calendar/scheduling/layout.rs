@@ -249,10 +249,8 @@ pub(super) fn update_span(start: &str, end: &str, all_day: bool) -> (String, Str
     if !all_day {
         return (start.to_owned(), end.to_owned());
     }
-    let after = parse_date(end).map_or_else(
-        || end.to_owned(),
-        |last| add_days(last, 1).to_string(),
-    );
+    let after =
+        parse_date(end).map_or_else(|| end.to_owned(), |last| add_days(last, 1).to_string());
     (start.to_owned(), after)
 }
 

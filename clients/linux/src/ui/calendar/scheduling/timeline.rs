@@ -69,7 +69,7 @@ pub(super) struct Timeline {
 
 impl Timeline {
     /// `moved` is told where the person put the frame; `scrolled` after the strip scrolled.
-    pub(super) fn new(moved: Moved, scrolled: Rc<dyn Fn()>, use_24_hour: bool) -> Rc<Self> {
+    pub(super) fn new(moved: &Moved, scrolled: Rc<dyn Fn()>, use_24_hour: bool) -> Rc<Self> {
         let state = Rc::new(RefCell::new(State {
             use_24_hour,
             ..State::default()
@@ -96,15 +96,18 @@ impl Timeline {
             pending: Cell::new(Pending::default()),
         });
         timeline.connect_draw();
-        timeline.connect_drag(&moved);
-        timeline.connect_keys(&moved);
+        timeline.connect_drag(moved);
+        timeline.connect_keys(moved);
         let weak = Rc::downgrade(&timeline);
-        timeline.scroll.hadjustment().connect_value_changed(move |_| {
-            if let Some(timeline) = weak.upgrade() {
-                timeline.area.queue_draw();
-            }
-            scrolled();
-        });
+        timeline
+            .scroll
+            .hadjustment()
+            .connect_value_changed(move |_| {
+                if let Some(timeline) = weak.upgrade() {
+                    timeline.area.queue_draw();
+                }
+                scrolled();
+            });
         let weak = Rc::downgrade(&timeline);
         timeline.scroll.hadjustment().connect_changed(move |_| {
             if let Some(timeline) = weak.upgrade() {
@@ -180,10 +183,7 @@ impl Timeline {
                 return;
             };
             let all_day = state.data.as_ref().is_some_and(|data| data.all_day);
-            state.preview = Some(shifted(
-                from,
-                dragged_minutes(dx, PIXELS_PER_HOUR, all_day),
-            ));
+            state.preview = Some(shifted(from, dragged_minutes(dx, PIXELS_PER_HOUR, all_day)));
             area.queue_draw();
         });
         let state = Rc::clone(&self.state);
@@ -254,12 +254,7 @@ impl Timeline {
     }
 
     /// Draws `snapshot`, listing only `listed` of its rows (the others are on their way out).
-    pub(super) fn show(
-        &self,
-        snapshot: Rc<SchedulingSnapshot>,
-        listed: Vec<usize>,
-        all_day: bool,
-    ) {
+    pub(super) fn show(&self, snapshot: Rc<SchedulingSnapshot>, listed: Vec<usize>, all_day: bool) {
         let groups: Vec<_> = listed
             .iter()
             .filter_map(|index| snapshot.rows.get(*index))

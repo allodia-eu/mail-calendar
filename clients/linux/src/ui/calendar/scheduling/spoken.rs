@@ -16,6 +16,7 @@ pub(super) fn kind_name(kind: SchedulingBlockKind) -> &'static str {
         SchedulingBlockKind::Tentative => l10n::scheduling_block_tentative(),
         SchedulingBlockKind::OutOfOffice => l10n::scheduling_block_out_of_office(),
         SchedulingBlockKind::WorkingElsewhere => l10n::scheduling_block_working_elsewhere(),
+        SchedulingBlockKind::ThisMeeting => l10n::scheduling_block_this_meeting(),
         SchedulingBlockKind::Unavailable => l10n::scheduling_block_unavailable(),
         SchedulingBlockKind::NoInformation => l10n::scheduling_block_no_information(),
     }

@@ -11,7 +11,7 @@ use mailcal_bindings::{
 
 use super::{
     super::{
-        date::{clock, medium_date, parse_date, weekday_short},
+        date::{clock, medium_date, parse_date},
         paint::{Rect, Rgb, set_source},
     },
     layout::{
@@ -62,6 +62,12 @@ fn look(kind: SchedulingBlockKind, dark: bool) -> Look {
         SchedulingBlockKind::WorkingElsewhere => (
             Rgb::from_hex(if dark { "#33b7b0" } else { "#1a8a85" }),
             0.14,
+            false,
+            true,
+        ),
+        SchedulingBlockKind::ThisMeeting => (
+            Rgb::from_hex(if dark { "#99c1f1" } else { "#1a5fb4" }),
+            0.35,
             false,
             true,
         ),
@@ -160,7 +166,12 @@ fn hatch(context: &cairo::Context, rect: Rect, color: Rgb, alpha: f64) {
 }
 
 /// One block of `kind` in `rect`: what the strip and the legend both draw.
-pub(super) fn paint_kind(context: &cairo::Context, rect: Rect, kind: SchedulingBlockKind, dark: bool) {
+pub(super) fn paint_kind(
+    context: &cairo::Context,
+    rect: Rect,
+    kind: SchedulingBlockKind,
+    dark: bool,
+) {
     if rect.width <= 0.0 || rect.height <= 0.0 {
         return;
     }
@@ -171,7 +182,12 @@ pub(super) fn paint_kind(context: &cairo::Context, rect: Rect, kind: SchedulingB
     let _ = context.fill_preserve();
     context.clip();
     if style.hatched {
-        hatch(context, rect, style.color, if style.outline { 0.9 } else { 0.55 });
+        hatch(
+            context,
+            rect,
+            style.color,
+            if style.outline { 0.9 } else { 0.55 },
+        );
     }
     let _ = context.restore();
     if style.outline {
@@ -274,11 +290,7 @@ fn draw_row(
         SchedulingRowState::Answered { blocks } => {
             for block in blocks {
                 let day = i32::try_from(block.day).unwrap_or(0);
-                let from = x_of(
-                    day,
-                    f64::from(block.start_minutes),
-                    scene.pixels_per_hour,
-                );
+                let from = x_of(day, f64::from(block.start_minutes), scene.pixels_per_hour);
                 let to = x_of(day, f64::from(block.end_minutes), scene.pixels_per_hour);
                 paint_kind(
                     context,
@@ -357,7 +369,7 @@ fn draw_headers(context: &cairo::Context, scene: &Scene<'_>, visible: (f64, f64)
         let Some(date) = parse_date(&day.date) else {
             continue;
         };
-        let label = format!("{} {}", weekday_short(date), medium_date(date));
+        let label = medium_date(date);
         let extents = context.text_extents(&label).ok();
         let x = pinned_label_x(
             day_left,

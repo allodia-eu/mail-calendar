@@ -6,8 +6,8 @@ use adw::prelude::*;
 use mailcal_bindings::{
     Avatar, ControlState, GridDay, MeetingInvitee, MeetingInviteeKind, MeetingInviteeRole,
     SchedulingBlock, SchedulingBlockKind, SchedulingChosen, SchedulingGroup, SchedulingNotOffered,
-    SchedulingRow, SchedulingRowState, SchedulingSnapshot, SchedulingSuggestion, Swatch,
-    SchedulingUnknownReason,
+    SchedulingRow, SchedulingRowState, SchedulingSnapshot, SchedulingSuggestion,
+    SchedulingUnknownReason, Swatch,
 };
 
 use super::{Assistant, Hand};
@@ -30,7 +30,12 @@ fn avatar() -> Avatar {
     }
 }
 
-fn row(address: &str, name: &str, group: SchedulingGroup, state: SchedulingRowState) -> SchedulingRow {
+fn row(
+    address: &str,
+    name: &str,
+    group: SchedulingGroup,
+    state: SchedulingRowState,
+) -> SchedulingRow {
     SchedulingRow {
         address: address.to_owned(),
         name: Some(name.to_owned()),
@@ -59,7 +64,12 @@ fn snapshot(everyone_free: Option<bool>) -> SchedulingSnapshot {
             })
             .collect(),
         rows: vec![
-            row("me@test.local", "Me", SchedulingGroup::Organiser, busy.clone()),
+            row(
+                "me@test.local",
+                "Me",
+                SchedulingGroup::Organiser,
+                busy.clone(),
+            ),
             row("ana@test.local", "Ana", SchedulingGroup::Required, busy),
             row(
                 "bo@test.local",
@@ -138,6 +148,7 @@ fn rig() -> Rig {
         organiser: Rc::new(|| "me@test.local".to_owned()),
         others: Vec::new(),
         back: Rc::new(|| {}),
+        original: None,
     });
     Rig {
         assistant,
@@ -201,9 +212,7 @@ pub(crate) fn the_assistant_draws_each_person_in_their_group_with_what_is_known_
         );
     }
     assert!(
-        descendants(&root)
-            .iter()
-            .any(|widget| widget.is::<adw::Spinner>()),
+        descendants(&root).iter().any(ObjectExt::is::<adw::Spinner>),
         "the row still being asked shows a spinner"
     );
     // The organiser has no remove button; the others do.
@@ -217,7 +226,10 @@ pub(crate) fn the_assistant_draws_each_person_in_their_group_with_what_is_known_
         })
         .count();
     assert_eq!(removes, 1);
-    assert!(buttons_named(&root, &l10n::event_invitee_remove("Me")).is_empty());
+    assert_eq!(
+        buttons_named(&root, &l10n::event_invitee_remove("Me")).len(),
+        0
+    );
 }
 
 pub(crate) fn the_summary_never_says_everyone_is_free_for_what_was_not_checked() {
@@ -225,10 +237,21 @@ pub(crate) fn the_summary_never_says_everyone_is_free_for_what_was_not_checked()
     let root = rig.assistant.widget().clone().upcast::<gtk::Widget>();
     rig.assistant.apply(snapshot(None));
     let said = labels(&root);
-    assert!(said.iter().any(|text| text == l10n::scheduling_not_everyone_checked()));
-    assert!(!said.iter().any(|text| text == l10n::scheduling_everyone_free()));
+    assert!(
+        said.iter()
+            .any(|text| text == l10n::scheduling_not_everyone_checked())
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|text| text == l10n::scheduling_everyone_free())
+    );
     rig.assistant.apply(snapshot(Some(true)));
-    assert!(labels(&root).iter().any(|text| text == l10n::scheduling_everyone_free()));
+    assert!(
+        labels(&root)
+            .iter()
+            .any(|text| text == l10n::scheduling_everyone_free())
+    );
 }
 
 pub(crate) fn a_suggestion_sets_the_start_and_end() {
@@ -255,24 +278,32 @@ pub(crate) fn taking_somebody_off_removes_their_row_before_the_core_answers() {
     rig.assistant.apply(snapshot(Some(false)));
     buttons_named(&root, &l10n::event_invitee_remove("Bo"))[0].emit_clicked();
     settle();
-    assert!(rig
-        .invitees
-        .borrow()
-        .iter()
-        .all(|invitee| invitee.email != "bo@test.local"));
+    assert!(
+        rig.invitees
+            .borrow()
+            .iter()
+            .all(|invitee| invitee.email != "bo@test.local")
+    );
     assert!(!labels(&root).iter().any(|text| text == "Bo"));
     assert!(labels(&root).iter().any(|text| text == "Ana"));
 }
 
 pub(crate) fn a_room_is_added_as_a_room_and_a_refused_address_says_why() {
     let rig = rig();
-    assert!(rig.assistant.add(SchedulingGroup::Rooms, "room.2@test.local", Some("Room 2".to_owned())));
+    assert!(rig.assistant.add(
+        SchedulingGroup::Rooms,
+        "room.2@test.local",
+        Some("Room 2".to_owned())
+    ));
     let invitees = rig.invitees.borrow();
     let added = invitees.last().expect("the room was added");
     assert_eq!(added.email, "room.2@test.local");
     assert_eq!(added.kind, Some(MeetingInviteeKind::Room));
     drop(invitees);
-    assert!(!rig.assistant.add(SchedulingGroup::Required, "me@test.local", None));
+    assert!(
+        !rig.assistant
+            .add(SchedulingGroup::Required, "me@test.local", None)
+    );
     assert_eq!(rig.assistant.notice.text(), l10n::event_invitee_organiser());
     assert!(rig.assistant.notice.is_visible());
 }
@@ -288,7 +319,9 @@ pub(crate) fn an_account_that_cannot_ask_shows_one_line_and_no_rows() {
         rig.assistant.pages.visible_child_name().as_deref(),
         Some("not-offered")
     );
-    assert!(labels(&root)
-        .iter()
-        .any(|text| text == l10n::scheduling_not_offered_server()));
+    assert!(
+        labels(&root)
+            .iter()
+            .any(|text| text == l10n::scheduling_not_offered_server())
+    );
 }

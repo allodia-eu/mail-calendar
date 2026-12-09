@@ -1,6 +1,6 @@
 use mailcal_bindings::{
-    ControlState, GridDay, SchedulingBlock, SchedulingBlockKind, SchedulingChosen,
-    SchedulingGroup, SchedulingRow, SchedulingRowState, SchedulingUnknownReason,
+    ControlState, GridDay, SchedulingBlock, SchedulingBlockKind, SchedulingChosen, SchedulingGroup,
+    SchedulingRow, SchedulingRowState, SchedulingUnknownReason,
 };
 
 use super::{chosen_text, row_text};
@@ -119,7 +119,10 @@ fn a_meeting_over_two_days_names_the_day_of_each_block() {
     );
     assert_eq!(
         row_text(&answered, &days(), chosen(0, 1), true),
-        format!("Ed, {} 09:00–10:00, 2026-12-11", l10n::scheduling_block_busy())
+        format!(
+            "Ed, {} 09:00–10:00, 2026-12-11",
+            l10n::scheduling_block_busy()
+        )
     );
 }
 

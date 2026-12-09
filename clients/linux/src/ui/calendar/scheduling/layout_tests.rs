@@ -5,9 +5,9 @@ use mailcal_bindings::{
 use time::{Date, Month};
 
 use super::{
-    HEADING_HEIGHT, Item, MAX_DAYS, PIXELS_PER_HOUR, ROW_HEIGHT, Shown, arrange,
-    dragged_minutes, frame_span, in_frame, moved_start, pinned_label_x, reveal,
-    shift_for_first_day, shifted, strip_width, total_height, update_span, x_of,
+    HEADING_HEIGHT, Item, MAX_DAYS, PIXELS_PER_HOUR, ROW_HEIGHT, Shown, arrange, dragged_minutes,
+    frame_span, in_frame, moved_start, pinned_label_x, reveal, shift_for_first_day, shifted,
+    strip_width, total_height, update_span, x_of,
 };
 
 fn day(month: u8, day: u8) -> Date {

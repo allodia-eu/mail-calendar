@@ -38,7 +38,7 @@ pub(in crate::ui::calendar) fn install(
     header: &adw::HeaderBar,
     stack: &gtk::Stack,
     form_box: &gtk::Box,
-    form: Form<'_>,
+    form: &Form<'_>,
 ) {
     let Some(when) = form.when.clone() else {
         return;
@@ -86,6 +86,11 @@ pub(in crate::ui::calendar) fn install(
                 Rc::new(move || editor.organiser(calendar.selected()))
             },
             others: editor.unedited_addresses(),
+            original: editor
+                .editing
+                .as_ref()
+                .filter(|detail| !detail.all_day)
+                .map(|detail| (detail.start.clone(), detail.end.clone())),
             back: {
                 let (stack, window, header, assistant, editor) = (
                     stack.clone(),

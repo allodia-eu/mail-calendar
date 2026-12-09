@@ -1,6 +1,6 @@
 //! The scheduling assistant inside the event editor's window (`docs/scheduling-assistant.md`,
-//! rule 14): the people on the left, one timeline scrolling sideways across days, the chosen time as
-//! a frame across every row, whether everyone is free, and times that suit.
+//! rule 14): the people on the left, one timeline scrolling sideways across days, the chosen time
+//! as a frame across every row, whether everyone is free, and times that suit.
 //!
 //! The editor stays the owner of what the event holds: the assistant edits its start, end and
 //! invitee list in place, and sends the core what they are as they change. The core decides every
@@ -13,12 +13,16 @@ use std::{
 };
 
 use adw::prelude::*;
+use footer::Footer;
 use gtk::accessible::Property as AccessibleProperty;
+use layout::{Shown, shift_for_first_day, update_span};
 use mailcal_bindings::{
-    Intent, MailcalApp, SchedulingGroup, SchedulingIntent, SchedulingNotOffered,
-    SchedulingRooms, SchedulingSnapshot, SchedulingSuggestion,
+    Intent, MailcalApp, SchedulingGroup, SchedulingIntent, SchedulingNotOffered, SchedulingRooms,
+    SchedulingSnapshot, SchedulingSuggestion,
 };
+use people::{Actions, People};
 use time::Date;
+use timeline::Timeline;
 
 use super::{
     date::{parse_date, parse_wall},
@@ -26,14 +30,9 @@ use super::{
     invitees_editor::{Invitees, Redraw},
     when::WhenRows,
 };
-use crate::{l10n, ui::icons};
-use {
-    footer::Footer,
-    layout::{Shown, shift_for_first_day, update_span},
-    people::{Actions, People},
-    timeline::Timeline,
-};
+use crate::l10n;
 
+mod chrome;
 pub(in crate::ui::calendar) mod entry;
 mod footer;
 mod layout;
@@ -64,6 +63,8 @@ pub(super) struct Hand {
     pub(super) others: Vec<String>,
     /// Goes back to the form.
     pub(super) back: Rc<dyn Fn()>,
+    /// The start and end of the stored meeting being edited, so its own busy time is not a clash.
+    pub(super) original: Option<(String, String)>,
 }
 
 /// What the form's calendar picker and invitees say about offering the assistant.
@@ -132,8 +133,11 @@ impl Assistant {
                     }
                 }) as Rc<dyn Fn()>
             };
-            let header_rows =
-                WhenRows::new(Rc::clone(&hand.form_rows.when), hand.use_24_hour, after_change);
+            let header_rows = WhenRows::new(
+                Rc::clone(&hand.form_rows.when),
+                hand.use_24_hour,
+                after_change,
+            );
             let moved: timeline::Moved = {
                 let me = me.clone();
                 Rc::new(move |day, minutes| {
@@ -150,7 +154,7 @@ impl Assistant {
                     }
                 })
             };
-            let timeline = Timeline::new(moved, scrolled, hand.use_24_hour);
+            let timeline = Timeline::new(&moved, scrolled, hand.use_24_hour);
             let footer = Footer::new({
                 let me = me.clone();
                 Rc::new(move |suggestion: &SchedulingSuggestion| {
@@ -184,7 +188,7 @@ impl Assistant {
                     })
                 },
             };
-            let people = People::new(hand.app.clone(), &actions);
+            let people = People::new(hand.app.as_ref(), &actions);
             Self {
                 hand,
                 root,
@@ -208,87 +212,6 @@ impl Assistant {
         &self.root
     }
 
-    fn assemble(self: &Rc<Self>) {
-        self.root.append(&self.top_bar());
-        self.root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        self.notice.add_css_class("error");
-        self.notice.set_xalign(0.0);
-        self.notice.set_wrap(true);
-        self.notice.set_margin_start(12);
-        self.notice.set_visible(false);
-        self.root.append(&self.notice);
-
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        body.append(self.people.widget());
-        body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        body.append(self.timeline.widget());
-        let scroll = gtk::ScrolledWindow::new();
-        scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroll.set_child(Some(&body));
-        scroll.set_vexpand(true);
-        self.pages.add_named(&scroll, Some("view"));
-        self.not_offered.set_wrap(true);
-        self.not_offered.add_css_class("dim-label");
-        self.not_offered.set_vexpand(true);
-        self.not_offered.set_valign(gtk::Align::Center);
-        self.pages.add_named(&self.not_offered, Some("not-offered"));
-        self.root.append(&self.pages);
-        self.root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        self.root.append(self.footer.widget());
-    }
-
-    fn top_bar(self: &Rc<Self>) -> gtk::Box {
-        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        bar.set_margin_start(12);
-        bar.set_margin_end(12);
-        bar.set_margin_top(8);
-        bar.set_margin_bottom(8);
-        let back = gtk::Button::new();
-        let content = adw::ButtonContent::new();
-        content.set_icon_name(icons::PREVIOUS);
-        content.set_label(l10n::action_done());
-        back.set_child(Some(&content));
-        back.update_property(&[AccessibleProperty::Label(l10n::action_done())]);
-        let leave = Rc::clone(&self.hand.back);
-        back.connect_clicked(move |_| leave());
-        bar.append(&back);
-
-        let (start, end) = self.header_rows.boxes();
-        for (label, buttons) in [(l10n::event_start(), start), (l10n::event_end(), end)] {
-            let field = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let name = gtk::Label::new(Some(label));
-            name.add_css_class("dim-label");
-            field.append(&name);
-            field.append(buttons);
-            bar.append(&field);
-        }
-        let all_day = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let name = gtk::Label::new(Some(l10n::calendar_all_day()));
-        all_day.append(&name);
-        all_day.append(&self.all_day);
-        bar.append(&all_day);
-        let weak = Rc::downgrade(self);
-        self.all_day.connect_active_notify(move |switch| {
-            let Some(assistant) = weak.upgrade() else {
-                return;
-            };
-            if assistant.syncing.get() {
-                return;
-            }
-            assistant.header_rows.set_all_day(switch.is_active());
-            assistant.hand.form_all_day.set_active(switch.is_active());
-            assistant.edited(true);
-        });
-
-        let zone = gtk::Label::new(Some(&self.hand.zone));
-        zone.add_css_class("dim-label");
-        zone.set_hexpand(true);
-        zone.set_halign(gtk::Align::End);
-        zone.set_tooltip_text(Some(l10n::tz_picker_label()));
-        bar.append(&zone);
-        bar
-    }
-
     /// The assistant comes on screen: the form's time and people are what it starts from.
     pub(super) fn enter(self: &Rc<Self>) {
         OPEN.with(|open| *open.borrow_mut() = Rc::downgrade(self));
@@ -307,6 +230,8 @@ impl Assistant {
                 account,
                 calendar,
                 zone: self.hand.zone.clone(),
+                original_start: self.hand.original.as_ref().map(|span| span.0.clone()),
+                original_end: self.hand.original.as_ref().map(|span| span.1.clone()),
             });
             let mut state = self.state.borrow_mut();
             state.opened = now;
@@ -512,12 +437,14 @@ impl Assistant {
         };
         match snapshot.not_offered {
             Some(SchedulingNotOffered::ServerCannot) => {
-                self.not_offered.set_text(l10n::scheduling_not_offered_server());
+                self.not_offered
+                    .set_text(l10n::scheduling_not_offered_server());
                 self.pages.set_visible_child_name("not-offered");
                 return;
             }
             Some(SchedulingNotOffered::AccountCannot) => {
-                self.not_offered.set_text(l10n::scheduling_not_offered_account());
+                self.not_offered
+                    .set_text(l10n::scheduling_not_offered_account());
                 self.pages.set_visible_child_name("not-offered");
                 return;
             }

@@ -194,11 +194,7 @@ fn buttons_box() -> gtk::Box {
 
 impl WhenRows {
     /// Rows over a [`When`] another set of rows may also hold, drawn into boxes of their own.
-    pub(super) fn new(
-        when: Rc<RefCell<When>>,
-        use_24_hour: bool,
-        changed: Rc<dyn Fn()>,
-    ) -> Self {
+    pub(super) fn new(when: Rc<RefCell<When>>, use_24_hour: bool, changed: Rc<dyn Fn()>) -> Self {
         let rows = Self {
             when,
             start: buttons_box(),

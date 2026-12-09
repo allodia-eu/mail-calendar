@@ -11,7 +11,7 @@ use crate::{
     l10n,
     ui::{
         calendar::{
-            date::{clock, medium_date, parse_wall, weekday_short},
+            date::{clock, medium_date, parse_wall},
             paint::Rect,
         },
         icons,
@@ -41,9 +41,8 @@ pub(super) fn suggestion_text(
     suggestion: &SchedulingSuggestion,
     use_24_hour: bool,
 ) -> (String, Option<String>) {
-    let day = parse_wall(&suggestion.start).map_or_else(String::new, |at| {
-        format!("{} {}, ", weekday_short(at.date()), medium_date(at.date()))
-    });
+    let day = parse_wall(&suggestion.start)
+        .map_or_else(String::new, |at| format!("{}, ", medium_date(at.date())));
     let when = format!(
         "{day}{}–{}",
         clock(suggestion.start_minutes, use_24_hour),
@@ -63,7 +62,9 @@ pub(super) fn suggestion_text(
     (when, (!notes.is_empty()).then(|| notes.join(", ")))
 }
 
-pub(super) const LEGEND: [(SchedulingBlockKind, fn() -> &'static str); 6] = [
+type Name = fn() -> &'static str;
+
+pub(super) const LEGEND: [(SchedulingBlockKind, Name); 7] = [
     (SchedulingBlockKind::Busy, l10n::scheduling_block_busy),
     (
         SchedulingBlockKind::Tentative,
@@ -80,6 +81,10 @@ pub(super) const LEGEND: [(SchedulingBlockKind, fn() -> &'static str); 6] = [
     (
         SchedulingBlockKind::NoInformation,
         l10n::scheduling_block_no_information,
+    ),
+    (
+        SchedulingBlockKind::ThisMeeting,
+        l10n::scheduling_block_this_meeting,
     ),
     (
         SchedulingBlockKind::Unavailable,
@@ -137,7 +142,8 @@ impl Footer {
     }
 
     pub(super) fn show(self: &Rc<Self>, snapshot: &SchedulingSnapshot, use_24_hour: bool) {
-        self.icon.set_icon_name(Some(summary_icon(snapshot.everyone_free)));
+        self.icon
+            .set_icon_name(Some(summary_icon(snapshot.everyone_free)));
         self.summary.set_text(summary_text(snapshot.everyone_free));
         while let Some(child) = self.suggestions.first_child() {
             self.suggestions.remove(&child);
@@ -190,7 +196,7 @@ impl Footer {
 fn legend() -> gtk::FlowBox {
     let flow = gtk::FlowBox::new();
     flow.set_selection_mode(gtk::SelectionMode::None);
-    flow.set_max_children_per_line(6);
+    flow.set_max_children_per_line(7);
     flow.set_column_spacing(14);
     flow.set_row_spacing(4);
     flow.set_homogeneous(false);
