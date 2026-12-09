@@ -1,6 +1,6 @@
 # Privacybeleid: Allodia Mail & Calendar
 
-**Versie 2.11 · Van kracht: 2026-11-11**
+**Versie 2.12 · Van kracht: 2026-12-09**
 
 Allodia Mail & Calendar is een e-mail- en agenda-app die op je eigen apparaat draait en verbinding
 maakt met de e-mailprovider die **jij** kiest. Dit beleid legt in gewone taal uit wat dat betekent
@@ -129,6 +129,12 @@ het zoals bij mailboxen: de app vraagt alleen toegang tot agenda’s die met je 
 optie is aangevinkt, en het adres dat je typt gaat alleen naar Microsoft. Er gaat niets over een
 gedeelde agenda naar Allodia, ook niet met een Allodia-account, en zet je er een uit, dan verdwijnen
 de afspraken ervan van je apparaat.
+
+**Een afspraak organiseren.** Terwijl je een afspraak organiseert, vraagt de app aan je eigen
+provider wanneer de mensen en ruimtes die je uitnodigt bezet zijn. Daarbij gaan hun adressen en de
+dagen van de afspraak naar die provider alleen, en niets naar Allodia, ook niet met een
+Allodia-account. Het antwoord blijft in het geheugen zolang de editor open is en wordt nooit
+opgeslagen.
 
 **De naam waaronder je verstuurt.** Stel je bij Instellingen een afzendernaam in voor een account,
 dan bewaart de app die op je apparaat en, waar je provider dat toestaat, ook in de instellingen van
