@@ -31,18 +31,30 @@ pub(in crate::ui::calendar) struct Form<'a> {
     pub(in crate::ui::calendar) use_24_hour: bool,
 }
 
+/// What Save needs from the assistant.
+pub(in crate::ui::calendar) struct SaveHooks {
+    /// Takes in the addresses typed into the assistant's add fields; `false` when one is refused,
+    /// with the field saying why.
+    pub(in crate::ui::calendar) take_typed: Rc<dyn Fn() -> bool>,
+    /// Shows the form again, sized for it: a refusal the form states is not seen behind the
+    /// assistant.
+    pub(in crate::ui::calendar) show_form: Rc<dyn Fn()>,
+}
+
 /// Adds the button to `form`, and the assistant as a second page of `stack` once it is first asked
-/// for. The form is the stack's page named `form`. Returns what Save runs to take in the addresses
-/// typed into the assistant's add fields; `false` when one is refused.
+/// for. The form is the stack's page named `form`.
 pub(in crate::ui::calendar) fn install(
     window: &gtk::Window,
     header: &adw::HeaderBar,
     stack: &gtk::Stack,
     form_box: &gtk::Box,
     form: &Form<'_>,
-) -> Rc<dyn Fn() -> bool> {
+) -> SaveHooks {
     let Some(when) = form.when.clone() else {
-        return Rc::new(|| true);
+        return SaveHooks {
+            take_typed: Rc::new(|| true),
+            show_form: Rc::new(|| {}),
+        };
     };
     let editor = form.editor.clone();
     let button = gtk::Button::with_label(l10n::scheduling_title());
@@ -59,11 +71,30 @@ pub(in crate::ui::calendar) fn install(
     form_box.append(&button);
 
     let assistant: Rc<RefCell<Option<Rc<Assistant>>>> = Rc::default();
+    let back: Rc<dyn Fn()> = {
+        // Weak: the slot holds the assistant, which holds this closure.
+        let (stack, window, header, assistant, editor) = (
+            stack.clone(),
+            window.clone(),
+            header.clone(),
+            Rc::downgrade(&assistant),
+            editor.clone(),
+        );
+        Rc::new(move || {
+            if stack.visible_child_name().as_deref() != Some("assistant") {
+                return;
+            }
+            if let Some(assistant) = assistant.upgrade().and_then(|slot| slot.borrow().clone()) {
+                assistant.leave();
+            }
+            stack.set_visible_child_name("form");
+            resize(&window, &header, FORM_SIZE, &editor_title(&editor));
+        })
+    };
     let hand = {
+        let back = Rc::clone(&back);
         let editor = editor.clone();
         let calendar = form.calendar.clone();
-        let (stack, window, header) = (stack.clone(), window.clone(), header.clone());
-        let assistant = Rc::clone(&assistant);
         let (all_day, invitees, redraw) = (
             form.all_day.clone(),
             Rc::clone(form.invitees),
@@ -93,25 +124,7 @@ pub(in crate::ui::calendar) fn install(
                 .as_ref()
                 .filter(|detail| !detail.all_day)
                 .map(|detail| (detail.start.clone(), detail.end.clone())),
-            back: {
-                // Weak: the slot holds the assistant, which holds this closure.
-                let (stack, window, header, assistant, editor) = (
-                    stack.clone(),
-                    window.clone(),
-                    header.clone(),
-                    Rc::downgrade(&assistant),
-                    editor.clone(),
-                );
-                Rc::new(move || {
-                    if let Some(assistant) =
-                        assistant.upgrade().and_then(|slot| slot.borrow().clone())
-                    {
-                        assistant.leave();
-                    }
-                    stack.set_visible_child_name("form");
-                    resize(&window, &header, FORM_SIZE, &editor_title(&editor));
-                })
-            },
+            back: Rc::clone(&back),
         }
     };
 
@@ -147,7 +160,10 @@ pub(in crate::ui::calendar) fn install(
         }
         gtk::glib::Propagation::Proceed
     });
-    take_typed
+    SaveHooks {
+        take_typed,
+        show_form: back,
+    }
 }
 
 fn editor_title(editor: &EventEditor) -> String {

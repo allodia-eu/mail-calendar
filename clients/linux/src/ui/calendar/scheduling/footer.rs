@@ -96,7 +96,7 @@ pub(super) struct Footer {
     root: gtk::Box,
     icon: gtk::Image,
     summary: gtk::Label,
-    suggestions: gtk::Box,
+    suggestions: adw::WrapBox,
     pick: Rc<dyn Fn(&SchedulingSuggestion)>,
 }
 
@@ -121,12 +121,12 @@ impl Footer {
         title.add_css_class("caption-heading");
         title.set_xalign(0.0);
         root.append(&title);
-        let suggestions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let scroll = gtk::ScrolledWindow::new();
-        scroll.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
-        scroll.set_child(Some(&suggestions));
-        scroll.set_propagate_natural_height(true);
-        root.append(&scroll);
+        // Wrapped, not scrolled sideways: a scroller's bar shows only under the pointer, so the
+        // last suggestion reads as cut off.
+        let suggestions = adw::WrapBox::new();
+        suggestions.set_child_spacing(8);
+        suggestions.set_line_spacing(8);
+        root.append(&suggestions);
         root.append(&legend());
         Rc::new(Self {
             root,

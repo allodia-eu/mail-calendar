@@ -288,7 +288,8 @@ leg_invitations() {
 # The scheduling assistant's chosen-time frame, dragged with a **real pointer** on the showcase
 # (docs/scheduling-assistant.md, rule 10). A press beside the frame is refused and must leave the
 # app running and the time where it was; the frame dragged by its own width must start where it
-# ended, with the strip holding still under the pointer. Measured where the frame is drawn: the
+# ended, with the strip holding still under the pointer. Save with no title goes back to the
+# form, which says why. Measured where the frame is drawn: the
 # strip has a node over it, so no coordinate is stored. The twins are
 # clients/windows/Mailcal.UiTests/Suites/SchedulingAssistantTests.cs and
 # clients/apple/UITests/SchedulingAssistantTests.swift.
@@ -326,5 +327,13 @@ leg_scheduling() {
   after="$(ui_first_text)" || die "the chosen time has no text"
   [[ "$after" == "$end"* ]] || die "the frame moved to '$after', not to start at $end"
   capture scheduling-dragged
+
+  # Save with no title: refused, and said where it can be seen. The refusal is on the form, so
+  # the assistant gives way to it; a Save that does nothing visible reads as broken.
+  ui_press text=Save role=button
+  ui_wait text="Enter a title and an end after the start."
+  ui_gone id=scheduling-chosen
+  ui_wait id=event-title
+  capture scheduling-save-refused
   ui_press text=Cancel role=button
 }

@@ -106,7 +106,7 @@ fn present_editor(
         Rc::clone(&meeting.invited),
     );
     let stack = gtk::Stack::new();
-    let take_assistant_typed = scheduling::entry::install(
+    let assistant_hooks = scheduling::entry::install(
         &window,
         &header,
         &stack,
@@ -142,7 +142,11 @@ fn present_editor(
     save.connect_clicked(move |_| {
         // An address typed but not yet added is meant to be on the list; one that cannot be
         // invited stops the save, with the field saying why.
-        if !take_typed() || !take_assistant_typed() {
+        if !assistant_hooks.take_typed.as_ref()() {
+            return;
+        }
+        if !take_typed() {
+            assistant_hooks.show_form.as_ref()();
             return;
         }
         let buffer = notes.buffer();
@@ -162,7 +166,12 @@ fn present_editor(
             meeting_chosen: meeting.chosen.get(),
         };
         if editor.intent(&form, false).is_err() {
+            // Said on the form, so Save on the assistant goes back to it.
+            assistant_hooks.show_form.as_ref()();
             error.set_visible(true);
+            if form.title.trim().is_empty() {
+                fields.title.grab_focus();
+            }
             return;
         }
         let submit: Rc<dyn Fn(EventForm, bool)> = {
