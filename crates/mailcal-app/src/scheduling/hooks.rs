@@ -130,6 +130,7 @@ impl<P: Provider> App<P> {
                 Offer::NotOffered(NotOffered::ServerCannot)
             },
             organiser: None,
+            organiser_name: None,
             span: None,
             original,
             people: Vec::new(),

@@ -210,4 +210,11 @@ fn the_scheduling_assistant_has_rows_for_design_sync() {
                     .all(|row| !matches!(row.state, SchedulingRowState::Loading { .. }))
         })
     });
+    let snapshot = app.scheduling_snapshot().expect("a snapshot");
+    let organiser = snapshot
+        .rows
+        .iter()
+        .find(|row| matches!(row.group, SchedulingGroup::Organiser))
+        .expect("an organiser row");
+    assert_eq!(organiser.name.as_deref(), Some("Eva Jansen"));
 }

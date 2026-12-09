@@ -97,17 +97,14 @@ impl<P: Provider> App<P> {
             return;
         };
         // A missing handle leaves it unread, so the next piece of work reads it again.
-        let Some(address) = self
-            .account_handle(&account)
-            .await
-            .map(|handle| handle.identity.email.clone())
-        else {
+        let Some(identity) = self.sender_identity(&account).await else {
             return;
         };
         if let Some(session) = self.scheduling_state().session.as_mut()
             && session.id == id
         {
-            session.organiser = Some(address);
+            session.organiser = Some(identity.email);
+            session.organiser_name = identity.name;
         }
     }
 

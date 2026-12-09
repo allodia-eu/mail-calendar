@@ -61,6 +61,8 @@ struct Session {
     offer: Offer,
     /// The address the account organises as, read when the first ask is made.
     organiser: Option<String>,
+    /// The name the account sends under, the one the event editor shows for the organiser.
+    organiser_name: Option<String>,
     span: Option<Chosen>,
     /// The time an existing meeting had when the editor opened.
     original: Option<(engine_api::LocalDateTime, engine_api::LocalDateTime)>,
@@ -158,10 +160,13 @@ impl Session {
     fn everybody(&self, image: impl Fn(&str) -> Option<String>) -> Vec<Person> {
         let mut seen: Vec<String> = Vec::new();
         let mut out = Vec::new();
-        let organiser = self
-            .organiser
-            .iter()
-            .map(|address| (address.clone(), None, RowGroup::Organiser));
+        let organiser = self.organiser.iter().map(|address| {
+            (
+                address.clone(),
+                self.organiser_name.clone(),
+                RowGroup::Organiser,
+            )
+        });
         let roster = self.people.iter().map(|person| {
             (
                 person.address.clone(),

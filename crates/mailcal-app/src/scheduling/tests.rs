@@ -23,7 +23,8 @@ use crate::{
 
 #[path = "tests_logging.rs"]
 mod logging;
-
+#[path = "tests_names.rs"]
+mod names;
 #[path = "tests_retry.rs"]
 mod retry;
 
@@ -98,8 +99,7 @@ fn update(app: &App<CalendarFake>, people: Vec<SchedulingPerson>) -> bool {
     })
 }
 
-/// Opens, updates with `people` and runs what was asked, which the absence of a timer makes at
-/// once.
+/// Opens, updates with `people` and runs what was asked (no timer, so at once).
 async fn asked(rig: &Rig, people: Vec<SchedulingPerson>) -> SchedulingGrid {
     open(&rig.app);
     assert!(
