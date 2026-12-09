@@ -35,7 +35,8 @@ struct SchedulingSuggestions: View {
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             if snapshot.suggestions.isEmpty {
-                if answeredSomebody {
+                // Said only where the core's search ran and found nothing (`noTimeFound`).
+                if snapshot.noTimeFound {
                     Text(L10n.scheduling_suggestions_none())
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -50,15 +51,6 @@ struct SchedulingSuggestions: View {
                 }
                 .scrollIndicators(.hidden)
             }
-        }
-    }
-
-    /// "No time found" is said only once there was something to find it in: not while everybody is
-    /// still being asked, and not for an all-day event.
-    private var answeredSomebody: Bool {
-        snapshot.rows.contains { row in
-            if case .answered = row.state { return row.group != .organiser }
-            return false
         }
     }
 
