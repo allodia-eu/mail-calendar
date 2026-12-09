@@ -83,6 +83,8 @@ icons! {
     VIDEO_MEETING = "camera-video-symbolic";
     COPY = "edit-copy-symbolic";
     DIAL_IN = "call-start-symbolic";
+    /// A room on a meeting, in place of an avatar in the scheduling assistant.
+    ROOM = "mailcal-building-symbolic";
     /// The mark in the corner of an occurrence of a repeating event on the grid
     /// (docs/calendar.md §4): Adwaita's repeat arrows, the same artwork its media players use.
     REPEATS = "media-playlist-repeat-symbolic";

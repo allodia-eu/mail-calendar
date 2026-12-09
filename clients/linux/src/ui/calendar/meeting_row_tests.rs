@@ -138,6 +138,8 @@ pub(crate) fn a_new_events_row_takes_the_default_while_somebody_is_invited_until
     let work = CalendarChoice {
         can_invite: true,
         default_meeting: Some("jitsi".to_owned()),
+        can_check_availability: false,
+        can_list_rooms: false,
         ..calendar(
             "work",
             vec![

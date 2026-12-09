@@ -21,6 +21,8 @@ pub(in crate::ui::calendar) fn choice() -> CalendarChoice {
         can_invite: false,
         meeting_choices: Vec::new(),
         default_meeting: None,
+        can_check_availability: false,
+        can_list_rooms: false,
     }
 }
 

@@ -77,6 +77,8 @@ fn choice(id: &str, can_invite: bool) -> CalendarChoice {
         can_invite,
         meeting_choices: Vec::new(),
         default_meeting: None,
+        can_check_availability: false,
+        can_list_rooms: false,
     }
 }
 
@@ -122,7 +124,7 @@ pub(crate) fn the_invitee_list_takes_what_is_typed_and_follows_the_calendar() {
     );
     let calendar = gtk::DropDown::from_strings(&["work", "feeds"]);
     calendar.set_selected(0);
-    let (invitees, take_typed) = append_invitee_section(
+    let (invitees, take_typed, _) = append_invitee_section(
         &form,
         &editor,
         &calendar,
