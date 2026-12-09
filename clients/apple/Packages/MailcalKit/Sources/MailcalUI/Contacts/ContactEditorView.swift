@@ -155,26 +155,26 @@ struct ContactEditorView: View {
     }
 }
 
-/// Asks which account's card to edit, when the person is filed in more than one.
+/// Asks which account's card to edit or delete, when the person is filed in more than one.
 ///
 /// Its own step rather than a picker inside the editor, because the answer decides what the form
 /// is *seeded with*: a merged person's values belong to different cards, and letting the user
 /// change accounts mid-edit would have to throw away what they had typed.
 struct ContactCardChoiceView: View {
-    let cards: [ContactCardChoice]
+    let question: ContactCardQuestion
     let onPick: (ContactCardChoice) -> Void
     let onCancel: () -> Void
 
     var body: some View {
         NavigationStack {
             List {
-                Section(L10n.contacts_pick_card()) {
-                    ForEach(cards) { card in
+                Section(question.prompt) {
+                    ForEach(question.cards) { card in
                         Button(card.label) { onPick(card) }
                     }
                 }
             }
-            .navigationTitle(L10n.contacts_edit())
+            .navigationTitle(question.title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

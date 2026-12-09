@@ -7,6 +7,7 @@
 // so that three clients cannot disagree about them.
 
 import MailcalBindings
+import Observation
 
 /// One A–Z section of the contacts list: its letter, and the people filed under it.
 struct ContactSection: Identifiable {
@@ -44,8 +45,15 @@ func contactSections(_ rows: [ContactRow]) -> [ContactSection] {
 ///
 /// A wrapper rather than the FFI record itself, so the shell can drive an iPhone push
 /// (`navigationDestination(item:)`) and a macOS/iPad selection from one piece of state.
-struct OpenedContact: Identifiable, Hashable {
-    let detail: ContactDetail
+///
+/// A reference whose `detail` is observed: a re-read of the same person replaces `detail` in
+/// place. Assigning a new wrapper equal by person would not redraw, since SwiftUI skips a state
+/// change to an equal value, and the screen would keep offering cards that have gone.
+@Observable
+final class OpenedContact: Identifiable, Hashable {
+    var detail: ContactDetail
+
+    init(detail: ContactDetail) { self.detail = detail }
 
     /// The **resolved** person's id, which need not be the row id it was opened from: merging
     /// retires ids, and the core keeps the retired ones pointing at the surviving person.
@@ -54,6 +62,6 @@ struct OpenedContact: Identifiable, Hashable {
     // `navigationDestination(item:)` needs `Hashable`, and identity here is the person, not the
     // values on their card. Two reads of the same person that differ only because a sync landed
     // between them must not read as two different pushes.
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    static func == (lhs: OpenedContact, rhs: OpenedContact) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }

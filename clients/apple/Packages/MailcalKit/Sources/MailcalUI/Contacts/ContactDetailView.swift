@@ -17,6 +17,9 @@ struct ContactDetailView: View {
     /// Editing one of this person's cards. Absent from the screen entirely when the person has no
     /// writable card: a directory contact, or a shared book this account may only read.
     var onEdit: (() -> Void)?
+    /// Deleting one of this person's cards, after asking which and confirming. Shown exactly where
+    /// Edit is: the cards a delete may remove are the ones an edit may write.
+    var onDelete: (() -> Void)?
 
     /// How many accounts the whole person spans. With only one there is nothing to disambiguate,
     /// so the per-value account tags are suppressed rather than repeating the same account name
@@ -61,8 +64,17 @@ struct ContactDetailView: View {
                     Text(L10n.contacts_not_editable())
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else if let onEdit {
-                    Button(L10n.contacts_edit(), action: onEdit)
+                } else {
+                    HStack(spacing: 16) {
+                        if let onEdit {
+                            Button(L10n.contacts_edit(), action: onEdit)
+                                .accessibilityIdentifier("ContactEdit")
+                        }
+                        if let onDelete {
+                            Button(L10n.contacts_delete(), role: .destructive, action: onDelete)
+                                .accessibilityIdentifier("ContactDelete")
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
