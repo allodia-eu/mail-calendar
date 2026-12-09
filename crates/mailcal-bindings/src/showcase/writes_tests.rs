@@ -7,8 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::tests::{ChannelObserver, NullLogger};
-use crate::*;
+use crate::{
+    tests::{ChannelObserver, NullLogger},
+    *,
+};
 
 fn showcase_app() -> (std::sync::Arc<MailcalApp>, mpsc::Receiver<Surface>) {
     let (tx, rx) = mpsc::channel();
