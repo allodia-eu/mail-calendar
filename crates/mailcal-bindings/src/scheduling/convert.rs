@@ -5,8 +5,8 @@ use mailcal_viewmodel::scheduling as vm;
 
 use super::records::{
     SchedulingBlock, SchedulingBlockKind, SchedulingChosen, SchedulingGroup, SchedulingNotOffered,
-    SchedulingRoom, SchedulingRooms, SchedulingRoomsState, SchedulingRow, SchedulingRowState,
-    SchedulingSnapshot, SchedulingSuggestion, SchedulingUnknownReason,
+    SchedulingRoom, SchedulingRooms, SchedulingRoomsCoverage, SchedulingRoomsState, SchedulingRow,
+    SchedulingRowState, SchedulingSnapshot, SchedulingSuggestion, SchedulingUnknownReason,
 };
 use crate::{ControlState, GridDay};
 
@@ -126,6 +126,10 @@ pub(super) fn rooms(listing: RoomListing) -> SchedulingRooms {
                 capacity: room.capacity,
             })
             .collect(),
-        visible_only: listing.coverage == RoomsCoverage::VisibleOnly,
+        coverage: match listing.coverage {
+            RoomsCoverage::Complete => SchedulingRoomsCoverage::Complete,
+            RoomsCoverage::VisibleOnly => SchedulingRoomsCoverage::VisibleOnly,
+            RoomsCoverage::NotListed => SchedulingRoomsCoverage::NotListed,
+        },
     }
 }

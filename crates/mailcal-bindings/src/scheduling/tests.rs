@@ -79,5 +79,5 @@ fn rooms_are_not_asked_for_until_a_session_asks() {
     });
     assert_eq!(rooms.state, SchedulingRoomsState::NotAsked);
     assert!(rooms.rooms.is_empty());
-    assert!(!rooms.visible_only);
+    assert_eq!(rooms.coverage, super::SchedulingRoomsCoverage::Complete);
 }

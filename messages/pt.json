@@ -1746,5 +1746,6 @@
 	"scheduling_rooms_none": "Esta conta não lista nenhuma sala.",
 	"scheduling_rooms_failed": "Não foi possível ler as salas.",
 	"scheduling_rooms_visible_only": "Só são listadas as salas que esta conta consegue ver. Pode ainda escrever o endereço de outra sala.",
-	"scheduling_room_capacity": "{count} lugares"
+	"scheduling_room_capacity": "{count} lugares",
+	"scheduling_rooms_not_listed": "Este servidor não lista nenhuma sala. Escreva o endereço de uma sala para a convidar."
 }

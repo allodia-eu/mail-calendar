@@ -1746,5 +1746,6 @@
 	"scheduling_rooms_none": "This account lists no rooms.",
 	"scheduling_rooms_failed": "The rooms couldn’t be read.",
 	"scheduling_rooms_visible_only": "Only the rooms this account can see are listed. You can still type another room’s address.",
-	"scheduling_room_capacity": "Seats {count}"
+	"scheduling_room_capacity": "Seats {count}",
+	"scheduling_rooms_not_listed": "This server lists no rooms. Type a room’s address to invite it."
 }

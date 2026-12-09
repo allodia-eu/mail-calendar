@@ -441,6 +441,18 @@ async fn a_failed_ask_leaves_everybody_unknown_and_is_tried_again_a_little_later
 }
 
 #[tokio::test]
+async fn a_server_that_lists_no_rooms_says_so_and_the_list_is_empty() {
+    let rig = rig().await;
+    rig.fake.list(&[], RoomCoverage::NotListed);
+    open(&rig.app);
+    rig.app.scheduling_intent(SchedulingIntent::ListRooms);
+    rig.app.run_scheduling().await;
+    let rooms = rig.app.scheduling_rooms();
+    assert_eq!(rooms.coverage, RoomsCoverage::NotListed);
+    assert_eq!(rooms.rooms.len(), 0);
+}
+
+#[tokio::test]
 async fn rooms_are_asked_like_people_and_listed_once_per_session() {
     let rig = rig().await;
     rig.fake.list(

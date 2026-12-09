@@ -13,6 +13,7 @@ fn attendee(name: &str, email: &str, is_organizer: bool) -> EventAttendee {
         name: name.to_owned(),
         email: email.to_owned(),
         response: ResponseStatus::Accepted,
+        is_room: false,
         is_organizer,
         role: None,
     }

@@ -8,6 +8,7 @@ fn attendee(email: &str, role: Option<MeetingInviteeRole>, is_organizer: bool) -
         is_organizer,
         role,
         response: ResponseStatus::NeedsAction,
+        is_room: false,
     }
 }
 

@@ -179,6 +179,10 @@ mod tests {
         .unwrap()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+    )]
     #[tokio::test]
     async fn every_locale_lists_three_named_rooms_and_one_person_is_not_shared() {
         let account = AccountId::try_from("me@northwind.example").unwrap();

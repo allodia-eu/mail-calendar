@@ -175,6 +175,7 @@ impl From<AppEventDetail> for EventDetail {
                         }
                     }),
                     response: attendee.response.into(),
+                    is_room: attendee.is_room,
                 })
                 .collect(),
         }

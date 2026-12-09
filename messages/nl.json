@@ -1746,5 +1746,6 @@
 	"scheduling_rooms_none": "Dit account toont geen ruimtes.",
 	"scheduling_rooms_failed": "De ruimtes konden niet worden gelezen.",
 	"scheduling_rooms_visible_only": "Alleen de ruimtes die dit account kan zien worden getoond. U kunt nog steeds het adres van een andere ruimte typen.",
-	"scheduling_room_capacity": "{count} plaatsen"
+	"scheduling_room_capacity": "{count} plaatsen",
+	"scheduling_rooms_not_listed": "Deze server toont geen ruimtes. Typ het adres van een ruimte om die uit te nodigen."
 }

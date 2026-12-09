@@ -40,6 +40,7 @@ fn an_existing_meeting_keeps_its_last_invitee_and_a_create_does_not_have_to() {
         is_organizer,
         role,
         response: mailcal_bindings::ResponseStatus::NeedsAction,
+        is_room: false,
     };
     let meeting = [
         row("me@example.org", None, true),

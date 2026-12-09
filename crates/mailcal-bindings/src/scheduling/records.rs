@@ -177,6 +177,17 @@ pub enum SchedulingRoomsState {
     Failed,
 }
 
+/// How much of the directory a room listing holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SchedulingRoomsCoverage {
+    /// Every room the server has.
+    Complete,
+    /// Only the rooms the account can see.
+    VisibleOnly,
+    /// The server lists no rooms: they are invited by typing their address.
+    NotListed,
+}
+
 /// One room an account can book.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SchedulingRoom {
@@ -195,7 +206,8 @@ pub struct SchedulingRooms {
     pub state: SchedulingRoomsState,
     /// The rooms, once listed.
     pub rooms: Vec<SchedulingRoom>,
-    /// Whether the list is only the rooms the account can see: a client says so beside it
-    /// (`scheduling_rooms_visible_only`), and still takes a typed room address.
-    pub visible_only: bool,
+    /// How much of the directory the list is; a client words `VisibleOnly` and `NotListed`
+    /// (`scheduling_rooms_visible_only`, `scheduling_rooms_not_listed`), and still takes a typed
+    /// room address.
+    pub coverage: SchedulingRoomsCoverage,
 }

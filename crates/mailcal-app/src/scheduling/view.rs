@@ -24,6 +24,8 @@ pub enum RoomsCoverage {
     /// Only the rooms the account can see; a room missing from it may still exist, and its
     /// address may still be typed.
     VisibleOnly,
+    /// The server lists no rooms; a room can still be invited by its address.
+    NotListed,
 }
 
 /// Where the room listing stands.
@@ -83,6 +85,7 @@ impl RoomsSlot {
             .collect();
         let coverage = match list.coverage {
             RoomCoverage::Complete => RoomsCoverage::Complete,
+            RoomCoverage::NotListed => RoomsCoverage::NotListed,
             _ => RoomsCoverage::VisibleOnly,
         };
         Self::Listed(rooms, coverage)
