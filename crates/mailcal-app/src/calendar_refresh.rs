@@ -9,7 +9,7 @@ use crate::{
     accounts::Account,
     calendar_unexpandable::unexpandable_line,
     sync_account::{reach_of, reach_of_api, reachability, signin_expired},
-    use_problems::refresh::{PassClock, RefreshedUse},
+    use_problems::refresh::RefreshedUse,
 };
 
 #[path = "calendar_listed.rs"]
@@ -132,7 +132,7 @@ impl<P: Provider> App<P> {
     ) -> CalendarPass {
         let mut pass = CalendarPass::default();
         if let Some(provider) = account.calendar_provider.as_ref().filter(|_| sync) {
-            let clock = PassClock::start();
+            let clock = self.pass_clock();
             let started = Instant::now();
             // The engine says the list is stored from inside the pass, where nothing can be
             // awaited, so the redraw runs beside the pass and waits for that word.

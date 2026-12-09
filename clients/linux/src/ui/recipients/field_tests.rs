@@ -115,10 +115,13 @@ pub(crate) fn accepting_a_suggestion_inserts_the_address_bare() {
     let to = field("To");
     to.seed("bestuur@example.test");
     to.inner.entry.set_text("gr");
-    to.inner.show_suggestions(&[
-        found("Greta Vos", "greta@example.test"),
-        found("", "gregor@example.test"),
-    ], None);
+    to.inner.show_suggestions(
+        &[
+            found("Greta Vos", "greta@example.test"),
+            found("", "gregor@example.test"),
+        ],
+        None,
+    );
 
     let shown = rendered_labels(to.inner.list.upcast_ref::<gtk::Widget>());
     assert!(shown.iter().any(|label| label == "Greta Vos"));
@@ -142,10 +145,13 @@ pub(crate) fn accepting_a_suggestion_inserts_the_address_bare() {
         "an address that is also its own name is drawn once: {repeated:?}"
     );
     to.inner.entry.set_text("gr");
-    to.inner.show_suggestions(&[
-        found("Greta Vos", "greta@example.test"),
-        found("", "gregor@example.test"),
-    ], None);
+    to.inner.show_suggestions(
+        &[
+            found("Greta Vos", "greta@example.test"),
+            found("", "gregor@example.test"),
+        ],
+        None,
+    );
 
     let row = to
         .inner
@@ -402,7 +408,8 @@ pub(crate) fn the_list_starts_on_the_row_the_core_names() {
     let selected = || to.inner.list.selected_row().map(|row| row.index());
     assert_eq!(selected(), Some(0), "Return would add the top suggestion");
 
-    to.inner.show_suggestions(&[found("", "jan@example.test")], None);
+    to.inner
+        .show_suggestions(&[found("", "jan@example.test")], None);
     assert_eq!(selected(), None, "a whole new address starts on nothing");
 
     // A Return pressed over an older list waits for this token's answer, then takes its highlight.
@@ -425,8 +432,16 @@ pub(crate) fn the_list_starts_on_the_row_the_core_names() {
     let stepped = super::keys::stepped;
     assert_eq!(stepped(None, 1, 2), Some(0));
     assert_eq!(stepped(Some(0), 1, 2), Some(1));
-    assert_eq!(stepped(Some(1), 1, 2), Some(1), "Down stops at the last row");
-    assert_eq!(stepped(Some(0), -1, 2), None, "Up from the first row clears it");
+    assert_eq!(
+        stepped(Some(1), 1, 2),
+        Some(1),
+        "Down stops at the last row"
+    );
+    assert_eq!(
+        stepped(Some(0), -1, 2),
+        None,
+        "Up from the first row clears it"
+    );
     assert_eq!(stepped(None, -1, 2), None);
     assert_eq!(stepped(None, 1, 0), None);
 }

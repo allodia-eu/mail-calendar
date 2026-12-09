@@ -434,6 +434,9 @@ pub enum Intent {
         /// Whether the device can currently reach the network.
         reachable: bool,
     },
+    /// Report that the device has just woken from sleep, on a host whose monotonic clock runs on
+    /// through sleep (Windows). A sync that failed across the sleep then counts for nothing.
+    ReportDeviceWoke,
     /// Report the device's current OS timezone (an IANA id); dispatched on launch and
     /// on the OS's zone-change signal. Adopted on first boot, else raised as a pending
     /// change when it differs from the active zone.

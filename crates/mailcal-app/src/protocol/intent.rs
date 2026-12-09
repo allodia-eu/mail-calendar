@@ -286,6 +286,9 @@ pub enum Intent {
     /// changes. Going offline stops the app attempting network syncs (and shows a banner);
     /// coming back online triggers a refresh so mail catches up and dead connections heal.
     ReportNetworkReachable(bool),
+    /// Report that the device has just woken from sleep, where the host's monotonic clock does
+    /// not stop for it; a pass that failed across the sleep counts for nothing.
+    ReportDeviceWoke,
     /// An action on the Outbox: show it, or act on one queued send.
     ///
     /// Its own family for the reason [`Contacts`](Self::Contacts) is one: a surface with a

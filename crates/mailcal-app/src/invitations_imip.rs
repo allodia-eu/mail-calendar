@@ -285,9 +285,7 @@ impl<P: Provider> App<P> {
                         crate::calendar_status::failure_words(&err)
                     ));
                 }
-                log::info!(
-                    "respond_to_invitation: the meeting was already on {place}; using it"
-                );
+                log::info!("respond_to_invitation: the meeting was already on {place}; using it");
                 let _ = self
                     .engine
                     .reconcile_calendar_events(provider, account, &collection.id)

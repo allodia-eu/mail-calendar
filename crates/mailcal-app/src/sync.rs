@@ -89,7 +89,7 @@ impl<P: Provider> App<P> {
             // future, and every account's sync reports progress through the same one.
             let progress = &progress;
             async move {
-                let clock = PassClock::start();
+                let clock = self.pass_clock();
                 let started = Instant::now();
                 let outcome = self.sync_account_pass(account, tuning, progress, i).await;
                 let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -134,7 +134,7 @@ impl<P: Provider> App<P> {
         let progress = self.begin_sync_labeled(true, true, account.providers.len(), "account-add");
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
-        let clock = PassClock::start();
+        let clock = self.pass_clock();
         let outcome = self
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;
@@ -354,7 +354,7 @@ impl<P: Provider> App<P> {
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
-        let clock = PassClock::start();
+        let clock = self.pass_clock();
         let outcome = self
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;

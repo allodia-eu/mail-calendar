@@ -43,26 +43,24 @@ pub(crate) struct Misses {
 /// to have slept through it. Far above a clock's drift over a pass, far below a nap.
 const SLEPT_AFTER: Duration = Duration::from_secs(30);
 
-/// When a pass started, on two clocks: the wall clock runs on while the device sleeps, and the
-/// monotonic one stops on macOS, iOS, Linux and Android. A pass whose wall time is well past its
-/// awake time was frozen by a sleep, and its failures are the network the device woke without.
+/// When a pass started, on two clocks and the host's count of wakes. The wall clock runs on while
+/// the device sleeps, and the monotonic one stops on macOS, iOS, Linux and Android, so a pass whose
+/// wall time is well past its awake time was frozen by a sleep. Windows' monotonic clock runs on
+/// through sleep, so its host reports each wake instead (`Intent::ReportDeviceWoke`). Either way
+/// the pass's failures are the network the device woke without.
 pub(crate) struct PassClock {
     wall: SystemTime,
     awake: Instant,
+    wakes: u64,
 }
 
 impl PassClock {
-    pub(crate) fn start() -> Self {
-        Self {
-            wall: SystemTime::now(),
-            awake: Instant::now(),
-        }
-    }
-
-    /// How long the device slept during the pass, when it plainly did.
-    pub(crate) fn slept(&self) -> Option<Duration> {
-        let wall = SystemTime::now().duration_since(self.wall).ok()?;
-        slept(wall, self.awake.elapsed())
+    /// Whether the device slept during the pass, judged against `wakes` now.
+    fn slept(&self, wakes: u64) -> bool {
+        wakes != self.wakes
+            || SystemTime::now()
+                .duration_since(self.wall)
+                .is_ok_and(|wall| slept(wall, self.awake.elapsed()).is_some())
     }
 }
 
@@ -142,6 +140,29 @@ impl UseState {
 }
 
 impl<P: Provider> App<P> {
+    /// The clock a pass starts on.
+    pub(crate) fn pass_clock(&self) -> PassClock {
+        PassClock {
+            wall: SystemTime::now(),
+            awake: Instant::now(),
+            wakes: self
+                .use_problems
+                .lock()
+                .expect("use-problems mutex poisoned")
+                .wakes,
+        }
+    }
+
+    /// Counts a wake the host reported, so a pass running across it counts for nothing.
+    pub(crate) fn note_device_woke(&self) {
+        log::info!("device: woke from sleep");
+        let mut state = self
+            .use_problems
+            .lock()
+            .expect("use-problems mutex poisoned");
+        state.wakes = state.wakes.wrapping_add(1);
+    }
+
     /// Records whether a pass of `account` (`a{acct}` in the log) `reached` its server: reached
     /// clears the outage at once, and two counted misses in a row raise it, so one lost pass is
     /// not an outage. A miss counts for nothing while the device is offline or when the device
@@ -158,11 +179,13 @@ impl<P: Provider> App<P> {
                 log::info!("a{acct}: reached nothing while offline; counts for nothing");
                 return false;
             }
-            if let Some(slept) = clock.slept() {
-                log::info!(
-                    "a{acct}: reached nothing across a sleep of about {}s; counts for nothing",
-                    slept.as_secs(),
-                );
+            let wakes = self
+                .use_problems
+                .lock()
+                .expect("use-problems mutex poisoned")
+                .wakes;
+            if clock.slept(wakes) {
+                log::info!("a{acct}: reached nothing across a sleep; counts for nothing");
                 return false;
             }
         }
@@ -211,15 +234,30 @@ mod tests;
 
 #[cfg(test)]
 mod clock_tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant, SystemTime};
 
-    use super::slept;
+    use super::{PassClock, slept};
+
+    #[test]
+    fn a_wake_the_host_reported_is_a_sleep() {
+        let clock = PassClock {
+            wall: SystemTime::now(),
+            awake: Instant::now(),
+            wakes: 3,
+        };
+        assert!(!clock.slept(3));
+        assert!(clock.slept(4));
+    }
 
     #[test]
     fn a_pass_frozen_by_a_sleep_is_told_from_a_slow_one() {
         let secs = Duration::from_secs;
         assert_eq!(slept(secs(1290), secs(76)), Some(secs(1214)));
         assert_eq!(slept(secs(80), secs(76)), None, "a slow pass did not sleep");
-        assert_eq!(slept(secs(70), secs(76)), None, "a clock set back is no sleep");
+        assert_eq!(
+            slept(secs(70), secs(76)),
+            None,
+            "a clock set back is no sleep"
+        );
     }
 }

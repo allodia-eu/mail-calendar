@@ -73,6 +73,8 @@ pub(super) struct Inner {
     /// Whether the owner takes what is typed on Enter (`connect_activate`). Without one, Enter and
     /// leaving the entry finish the typed address as a comma would (docs/contacts.md).
     owner_activates: Cell<bool>,
+    /// Whether an input method is composing: its Return, arrows and Escape are its own.
+    composing: Cell<bool>,
 }
 
 impl RecipientField {
@@ -142,6 +144,7 @@ impl RecipientField {
             app,
             on_changed: RefCell::new(None),
             owner_activates: Cell::new(false),
+            composing: Cell::new(false),
         });
         connect(&inner);
         Self { root, inner }
@@ -273,6 +276,14 @@ fn connect(inner: &Rc<Inner>) {
         inner.key_pressed(key, keycode, state)
     });
     inner.entry.add_controller(keys);
+    if let Some(text) = inner.entry.delegate().and_downcast::<gtk::Text>() {
+        let weak = Rc::downgrade(inner);
+        text.connect_preedit_changed(move |_, preedit| {
+            if let Some(inner) = weak.upgrade() {
+                inner.composing.set(!preedit.is_empty());
+            }
+        });
+    }
 
     let focus = gtk::EventControllerFocus::new();
     let weak: Weak<Inner> = Rc::downgrade(inner);

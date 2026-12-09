@@ -30,7 +30,11 @@ pub(super) fn stepped(current: Option<i32>, step: i32, count: i32) -> Option<i32
 
 impl Inner {
     /// Draws `matches`, starting on the row the core named, the one Return adds.
-    pub(super) fn show_suggestions(self: &Rc<Self>, matches: &[RecipientMatch], highlighted: Option<u32>) {
+    pub(super) fn show_suggestions(
+        self: &Rc<Self>,
+        matches: &[RecipientMatch],
+        highlighted: Option<u32>,
+    ) {
         mailbox::clear(&self.list);
         let mut offered = Vec::with_capacity(matches.len());
         for found in matches {
@@ -67,10 +71,11 @@ impl Inner {
         }
         match self.list.selected_row() {
             Some(row) => self.accept(row.index()),
-            None if !self.owner_activates.get() => {
+            // The Return the owner would have had, had it not waited.
+            None if self.owner_activates.get() => self.entry.emit_activate(),
+            None => {
                 self.finish_typed();
             }
-            None => {}
         }
     }
 
@@ -89,6 +94,10 @@ impl Inner {
         if let Some(step) = history::chord(named, state) {
             self.step(step);
             return glib::Propagation::Stop;
+        }
+        // A key that confirms or leaves an input method's composition is the input method's.
+        if self.composing.get() {
+            return glib::Propagation::Proceed;
         }
         let enter = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter);
         if self.popover.is_visible() {

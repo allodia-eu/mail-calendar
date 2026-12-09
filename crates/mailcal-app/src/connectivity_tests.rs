@@ -88,6 +88,11 @@ async fn an_account_that_cannot_reach_its_server_is_badged_unreachable() {
     );
 
     app.dispatch(Intent::RefreshMail).await;
+    assert!(
+        app.connectivity().unreachable_accounts.is_empty(),
+        "one pass that reached nothing is not an outage",
+    );
+    app.dispatch(Intent::RefreshMail).await;
 
     let snapshot = app.connectivity();
     assert!(!snapshot.offline, "the device itself is online");
@@ -245,6 +250,7 @@ async fn going_offline_suppresses_per_account_warnings() {
     );
 
     app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::RefreshMail).await;
     assert_eq!(
         app.connectivity().unreachable_accounts,
         vec!["b".to_string()]
@@ -285,4 +291,36 @@ async fn an_offline_refresh_keeps_the_cached_mailbox_visible() {
         cached,
         "an offline refresh keeps the cached mailbox visible, never wiping it",
     );
+}
+
+/// A pass that reached nothing while the device was offline, or across a wake the host reported,
+/// says nothing about the server: two such passes raise no outage, and a reached pass resets the
+/// count of real misses.
+#[tokio::test]
+async fn a_miss_offline_or_across_a_wake_counts_for_nothing() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account("b", FakeProvider::new())], &surfaces);
+    let id = AccountId::try_from("b").unwrap();
+
+    for _ in 0..2 {
+        let clock = app.pass_clock();
+        app.note_device_woke();
+        assert!(!app.note_account_pass(&id, 0, false, &clock));
+    }
+    app.note_network_reachable(false);
+    for _ in 0..2 {
+        assert!(!app.note_account_pass(&id, 0, false, &app.pass_clock()));
+    }
+    app.note_network_reachable(true);
+    assert!(app.connectivity().unreachable_accounts.is_empty());
+
+    assert!(app.note_account_pass(&id, 0, false, &app.pass_clock()));
+    assert!(app.note_account_pass(&id, 0, true, &app.pass_clock()));
+    assert!(app.note_account_pass(&id, 0, false, &app.pass_clock()));
+    assert!(
+        app.connectivity().unreachable_accounts.is_empty(),
+        "a reached pass between two misses resets the count",
+    );
+    assert!(app.note_account_pass(&id, 0, false, &app.pass_clock()));
+    assert_eq!(app.connectivity().unreachable_accounts, ["b"]);
 }
