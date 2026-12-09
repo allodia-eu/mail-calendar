@@ -136,10 +136,10 @@ the editor is open.
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
-| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
-| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ⬜ | ✅ | ✅ |
-| The full view (rule 14) | — | ✅ | ✅ (iPad) | ⬜ | — | ✅ |
+| Rows, block kinds, No information, Loading, unknown reasons, not offered (rules 2 to 9) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The full view (rule 14) | — | ✅ | ✅ (iPad) | ✅ | — | ✅ |
 | The strip under the invitees (rule 15) | — | — | ✅ (iPhone) | — | ✅ | — |
 
 ## Enforcement
@@ -148,5 +148,6 @@ the editor is open.
   window, the strength order, Everyone free, the suggestions.
 - `mailcal-app` scheduling tests: the debounce and the session guard, staleness and retry, a
   whole-account refusal, rooms invited as rooms, and the logging test.
-- Each client's UI test against the showcase dataset, whose "Design sync" carries a person not on
-  the server.
+- Each client's UI test against the showcase dataset: its "Design sync" is organised by the
+  showcase account, and its server knows a person whose calendar is not shared
+  (`daniel.owusu@northwind.example`) and lists every room.

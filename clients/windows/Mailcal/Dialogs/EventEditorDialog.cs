@@ -27,7 +27,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Dialogs;
 
 /// <summary>The create/edit event form. Read the mutated <see cref="State"/> after a Primary result.</summary>
-public sealed class EventEditorDialog : ContentDialog
+public sealed partial class EventEditorDialog : ContentDialog
 {
     private readonly MailboxModel _model;
     private readonly EventEditorState _state;
@@ -45,6 +45,7 @@ public sealed class EventEditorDialog : ContentDialog
     private readonly TimePicker _endTime = new() { ClockIdentifier = "24HourClock" };
     private readonly DatePicker _startDate = new();
     private readonly DatePicker _endDate = new();
+    private readonly ToggleSwitch _allDay;
     private readonly Button _calendarButton = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly EventInviteeSection _invitees;
     private readonly StackPanel _meetingRow = new();
@@ -62,6 +63,7 @@ public sealed class EventEditorDialog : ContentDialog
         _model = model;
         _state = state;
         _brushes = new ThemeBrushes(this);
+        _allDay = ControlComponents.BareSwitch(state.AllDay, L10n.CalendarAllDay());
         // The picker offers the calendars the core says a new event can be put on.
         var offered = model.NewEventCalendars();
         _offered = offered?.Groups ?? [];
@@ -81,6 +83,7 @@ public sealed class EventEditorDialog : ContentDialog
         {
             _invitees.Detach();
             _state.Roster.Changed -= FollowMeetingDefault;
+            EndScheduling();
         };
 
         // The default ContentDialog max-width (548) is narrower than the Start/End row needs, and would
@@ -137,10 +140,14 @@ public sealed class EventEditorDialog : ContentDialog
 
         // All-day is set at create and frozen on edit (the patcher refuses a form change), so the toggle
         // is disabled while editing, and toggling it hides the time-of-day pickers.
-        var allDay = ControlComponents.BareSwitch(_state.AllDay, L10n.CalendarAllDay());
+        var allDay = _allDay;
         allDay.IsEnabled = _state.CanEditForm;
         allDay.Toggled += (_, _) =>
         {
+            if (_seeding)
+            {
+                return;
+            }
             _state.AllDay = allDay.IsOn;
             _startTime.Visibility = _endTime.Visibility = allDay.IsOn ? Visibility.Collapsed : Visibility.Visible;
             Revalidate();
@@ -167,6 +174,7 @@ public sealed class EventEditorDialog : ContentDialog
 
         panel.Children.Add(TimeRow(L10n.EventStart(), _startDate, _startTime));
         panel.Children.Add(TimeRow(L10n.EventEnd(), _endDate, _endTime));
+        panel.Children.Add(SchedulingButton());
 
         // Calendar, a picker on create, display-only on edit (no cross-calendar move yet).
         RefreshCalendarButton();
@@ -249,6 +257,10 @@ public sealed class EventEditorDialog : ContentDialog
     // so a created event reads back the same clock it was typed in (its zone is tracked separately).
     private void ReadTimes()
     {
+        if (_seeding)
+        {
+            return;
+        }
         _state.Start = WallClock(_startDate.Date, _startTime.Time);
         _state.End = WallClock(_endDate.Date, _endTime.Time);
         Revalidate();
