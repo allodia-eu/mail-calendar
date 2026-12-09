@@ -84,13 +84,6 @@ struct CalendarScreenView: View {
                 visibleDays: settings.layout.mode.gridColumns
             )
         )
-        // Today's column before the first render, against the origin the first render uses, so the
-        // first frame already knows whether "back to today" belongs in the toolbar.
-        let today = ShowcaseMode.now ?? Date()
-        let calendar = model.gridCalendar
-        position.todayColumn = calendar.dateComponents(
-            [.day], from: model.weekStart(of: today), to: calendar.startOfDay(for: today)
-        ).day
         _position = State(initialValue: position)
     }
 
@@ -113,7 +106,6 @@ struct CalendarScreenView: View {
             title: title(pager: pager, anchor: anchor, calendar: calendar),
             mode: pager.mode,
             today: today,
-            todayVisible: todayVisible(pager: pager, anchor: anchor, calendar: calendar),
             calendar: calendar,
             writeStatus: model.calendarWriteStatus,
             canCreateEvent: !model.newEventCalendars().groups.isEmpty,
@@ -156,9 +148,6 @@ struct CalendarScreenView: View {
         .onChange(of: paneGrid(pager, calendar), initial: true) { model.calendarPaneState.follow($1) }
         .onChange(of: model.calendarSeatRequest) { applySeat($1, calendar: calendar) }
         .onChange(of: position.restingDay) { settleFocus(restingDay: $1, today: today) }
-        .onChange(of: todayColumn(pager: pager, calendar: calendar), initial: true) { _, column in
-            position.todayColumn = column
-        }
         .onChange(of: model.displaySettings.visibleHours) { _, hours in
             position.zoom.resetHours(Int(hours))
             // A horizon arriving from the core (or changed in Settings) resizes the content under
@@ -332,7 +321,7 @@ struct CalendarScreenView: View {
     ) -> some View {
         switch pager.mode {
         case .agenda:
-            CalendarAgendaList(model: model, onOpen: open)
+            CalendarAgendaList(model: model, onOpen: open, todayToken: recentreToken)
         case .month:
             if let month = model.monthPage(anchor: anchor) {
                 CalendarMonthView(
@@ -425,25 +414,6 @@ struct CalendarScreenView: View {
             }
             return periodTitle(days: days, calendar: calendar)
         }
-    }
-
-    private func todayVisible(pager: CalendarPager, anchor: Date, calendar: Calendar) -> Bool {
-        switch pager.mode {
-        case .agenda:
-            return true
-        case .month:
-            return calendar.isDate(anchor, equalTo: now, toGranularity: .month)
-        default:
-            return position.todayInView
-        }
-    }
-
-    /// Today's column, counted from the origin week's first day, which the grid position judges "in
-    /// view" against.
-    private func todayColumn(pager: CalendarPager, calendar: Calendar) -> Int? {
-        calendar.dateComponents(
-            [.day], from: pager.anchor(forPage: 0), to: calendar.startOfDay(for: now)
-        ).day
     }
 
     func currentCalendars(pager: CalendarPager, anchor: Date) -> [CalendarRow] {

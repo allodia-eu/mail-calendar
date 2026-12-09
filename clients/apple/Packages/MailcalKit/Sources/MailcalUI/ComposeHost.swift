@@ -27,7 +27,7 @@ struct ComposeHost: View {
     #endif
 
     /// The composer's recipient autosuggest.
-    private var recipientSuggestions: (String) async -> [RecipientMatch] {
+    private var recipientSuggestions: (String) async -> RecipientSuggestions {
         { query in await model.recipientSuggestions(query) }
     }
 

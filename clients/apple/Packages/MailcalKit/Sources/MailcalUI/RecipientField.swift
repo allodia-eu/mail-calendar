@@ -35,7 +35,7 @@ private let suggestionDebounce: Duration = .milliseconds(120)
 struct RecipientField<Trailing: View>: View {
     let label: String
     @Binding var text: String
-    var suggestionsFor: ((String) async -> [RecipientMatch])?
+    var suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// Whether the composer opens with the caret in this field.
     var focusesOnAppear = false
     /// Told when the input gains or loses focus, for a host that must keep it in view.
@@ -53,6 +53,16 @@ struct RecipientField<Trailing: View>: View {
     /// progress while the finished ones render as pills.
     @State private var input = ""
     @State private var matches: [RecipientMatch] = []
+    /// The suggestion Return adds, an index into `matches` (docs/contacts.md §4).
+    @State private var highlighted: Int?
+    /// Escape closed the list; the next answer from the core opens it again.
+    @State private var listDismissed = false
+    /// The token `matches` and `highlighted` answer.
+    @State private var matchesQuery = ""
+    /// Return arrived before the answer for the token it was pressed on, and waits for it: the
+    /// list still on screen is the previous token's, and its highlight may be a row the core would
+    /// not start on for this one (docs/contacts.md §4).
+    @State private var returnPending = false
     @State private var inputFocused = false
     /// The pill whose remove button has the keyboard: Full Keyboard Access reaches it by Tab.
     @FocusState private var focusedPill: Int?
@@ -64,7 +74,7 @@ struct RecipientField<Trailing: View>: View {
     init(
         label: String,
         text: Binding<String>,
-        suggestionsFor: ((String) async -> [RecipientMatch])? = nil,
+        suggestionsFor: ((String) async -> RecipientSuggestions)? = nil,
         focusesOnAppear: Bool = false,
         onFocusChange: ((Bool) -> Void)? = nil,
         onSubmit: (() -> Void)? = nil,
@@ -92,7 +102,7 @@ struct RecipientField<Trailing: View>: View {
     /// platform (a plain SwiftUI button takes no responder), so the list is still up when the tap
     /// lands.
     private var showsSuggestions: Bool {
-        inputFocused && shouldShowRecipientSuggestions(text, matches.map(\.email))
+        inputFocused && !listDismissed && shouldShowRecipientSuggestions(text, matches.map(\.email))
     }
 
     var body: some View {
@@ -124,11 +134,14 @@ struct RecipientField<Trailing: View>: View {
                     },
                     // In an empty field Return is the platform's, whoever finishes the address.
                     onReturn: {
-                        guard let onSubmit else { return finishTyped() }
-                        guard !token.isEmpty else { return false }
-                        onSubmit()
-                        return true
+                        if !listDismissed, suggestionsFor != nil, !token.isEmpty, matchesQuery != token {
+                            returnPending = true
+                            return true
+                        }
+                        return pressReturn()
                     },
+                    onListKey: listKey,
+                    listOpen: showsSuggestions,
                     bordered: bordered
                 )
                 trailing
@@ -145,9 +158,13 @@ struct RecipientField<Trailing: View>: View {
             // body moved too.
             .anchorPreference(key: RecipientSuggestionOverlayKey.self, value: .bounds) { anchor in
                 guard showsSuggestions else { return nil }
-                return RecipientSuggestionOverlay(anchor: anchor, matches: matches) { email in
-                    change(acceptRecipientSuggestion(text, email), typed: false)
-                }
+                return RecipientSuggestionOverlay(
+                    anchor: anchor,
+                    matches: matches,
+                    highlighted: highlighted,
+                    highlight: { highlighted = $0 },
+                    accept: { email in change(acceptRecipientSuggestion(text, email), typed: false) }
+                )
             }
         }
         .onAppear {
@@ -189,6 +206,8 @@ struct RecipientField<Trailing: View>: View {
         // resets the field, and the user's own whitespace is left alone.
         .onChange(of: token) { _, updated in
             if input.trimmingCharacters(in: .whitespaces) != updated { input = updated }
+            // A Return waiting on an answer was for the token before this one.
+            returnPending = false
         }
         // Keyed on the TOKEN alone: `.task(id:)` cancels and restarts the query when it changes, so
         // a burst of keystrokes costs one lookup and a result whose token has been superseded can
@@ -206,6 +225,39 @@ struct RecipientField<Trailing: View>: View {
         return true
     }
 
+    /// Return: the highlighted suggestion goes in exactly as a click puts it in; with none, the
+    /// typed address is finished.
+    @discardableResult
+    private func pressReturn() -> Bool {
+        if showsSuggestions, let row = highlighted, matches.indices.contains(row) {
+            change(acceptRecipientSuggestion(text, matches[row].email), typed: false)
+            return true
+        }
+        guard let onSubmit else { return finishTyped() }
+        guard !token.isEmpty else { return false }
+        onSubmit()
+        return true
+    }
+
+    /// Up and Down move the highlight with the caret left in the input; Escape closes the list. Keys
+    /// the list does not take go on to the input.
+    private func listKey(_ key: RecipientListKey) -> Bool {
+        guard showsSuggestions else { return false }
+        switch key {
+        case .up, .down:
+            highlighted = steppedRecipientHighlight(highlighted, down: key == .down, count: matches.count)
+            // The caret stays in the input, so a screen reader hears the row rather than reaching it.
+            if let row = highlighted {
+                let match = matches[row]
+                let spoken = match.displayName.isEmpty ? match.email : "\(match.displayName), \(match.email)"
+                AccessibilityNotification.Announcement(spoken).post()
+            }
+        case .escape:
+            listDismissed = true
+        }
+        return true
+    }
+
     /// Files a change the user made in this field as a step of its history, and makes it.
     private func change(_ value: String, typed: Bool) {
         undo.history.record(value, typed: typed)
@@ -219,11 +271,22 @@ struct RecipientField<Trailing: View>: View {
     private func loadSuggestions(_ query: String) async {
         guard let suggestionsFor, !query.isEmpty else {
             matches = []
+            highlighted = nil
+            matchesQuery = ""
             return
         }
         try? await Task.sleep(for: suggestionDebounce)
         guard !Task.isCancelled else { return }
-        matches = await suggestionsFor(query)
+        let found = await suggestionsFor(query)
+        guard !Task.isCancelled else { return }
+        matches = found.matches
+        highlighted = startingRecipientHighlight(found.highlighted, count: found.matches.count)
+        matchesQuery = query
+        listDismissed = false
+        if returnPending {
+            returnPending = false
+            pressReturn()
+        }
     }
 }
 
@@ -232,7 +295,7 @@ extension RecipientField where Trailing == EmptyView {
     init(
         label: String,
         text: Binding<String>,
-        suggestionsFor: ((String) async -> [RecipientMatch])? = nil,
+        suggestionsFor: ((String) async -> RecipientSuggestions)? = nil,
         focusesOnAppear: Bool = false,
         onFocusChange: ((Bool) -> Void)? = nil,
         onSubmit: (() -> Void)? = nil,

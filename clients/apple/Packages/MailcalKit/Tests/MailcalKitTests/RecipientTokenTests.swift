@@ -153,4 +153,24 @@ import Testing
         #expect(!shouldShowRecipientSuggestions("ada@example.test, ", ["grace@example.test"]))
         #expect(!shouldShowRecipientSuggestions("ad", []))
     }
+
+    @Test func downAndUpStepTheHighlightAndUpFromTheTopClearsIt() {
+        #expect(steppedRecipientHighlight(nil, down: true, count: 3) == 0)
+        #expect(steppedRecipientHighlight(0, down: true, count: 3) == 1)
+        // Down stops at the last row rather than wrapping to the first.
+        #expect(steppedRecipientHighlight(2, down: true, count: 3) == 2)
+        #expect(steppedRecipientHighlight(2, down: false, count: 3) == 1)
+        // Up from the first row goes back to the token as typed, and stays there.
+        #expect(steppedRecipientHighlight(0, down: false, count: 3) == nil)
+        #expect(steppedRecipientHighlight(nil, down: false, count: 3) == nil)
+        // A highlight left over from a longer list starts again from the top.
+        #expect(steppedRecipientHighlight(5, down: true, count: 2) == 0)
+        #expect(steppedRecipientHighlight(nil, down: true, count: 0) == nil)
+    }
+
+    @Test func theCoreStartingHighlightIsTakenOnlyWhenItNamesARow() {
+        #expect(startingRecipientHighlight(0, count: 2) == 0)
+        #expect(startingRecipientHighlight(nil, count: 2) == nil)
+        #expect(startingRecipientHighlight(2, count: 2) == nil)
+    }
 }
