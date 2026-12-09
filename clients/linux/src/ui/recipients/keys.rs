@@ -1,13 +1,84 @@
-//! The keys a recipient field answers ahead of its entry: the history's chords, the suggestion
-//! list's Escape, Up, Down and Enter, and Enter over a typed address.
+//! The suggestion list and the keys a recipient field answers ahead of its entry: the history's
+//! chords, the list's Escape, Up, Down and Enter, and Enter over a typed address
+//! (`docs/contacts.md` §4, "Suggestions answer the keyboard").
 
 use std::rc::Rc;
 
 use gtk::{gdk, glib, prelude::*};
+use mailcal_bindings::RecipientMatch;
 
-use super::{super::history, Inner};
+use super::{
+    super::{history, rows, tokens},
+    Inner,
+};
+use crate::ui::mailbox;
+
+/// The highlight after one press of Down (`step` 1) or Up (`step` -1) over `count` rows. Down from
+/// none takes the first row and stops at the last; Up from the first clears it, back to the token
+/// as typed.
+pub(super) fn stepped(current: Option<i32>, step: i32, count: i32) -> Option<i32> {
+    if count <= 0 {
+        return None;
+    }
+    match current {
+        None if step > 0 => Some(0),
+        None => None,
+        Some(index) if index + step < 0 => None,
+        Some(index) => Some((index + step).min(count - 1)),
+    }
+}
 
 impl Inner {
+    /// Draws `matches`, starting on the row the core named, the one Return adds.
+    pub(super) fn show_suggestions(self: &Rc<Self>, matches: &[RecipientMatch], highlighted: Option<u32>) {
+        mailbox::clear(&self.list);
+        let mut offered = Vec::with_capacity(matches.len());
+        for found in matches {
+            self.list.append(&rows::suggestion_row(found, self));
+            offered.push(found.email.clone());
+        }
+        let show = tokens::should_show_suggestions(&self.text.borrow(), &offered);
+        self.offered.replace(offered);
+        let start = highlighted
+            .and_then(|index| i32::try_from(index).ok())
+            .and_then(|index| self.list.row_at_index(index));
+        self.list.select_row(start.as_ref());
+        // `root()` is `None` once the composer's tree has been taken down. Raising a popover from
+        // a detached widget is not a no-op; GTK asks GDK for a popup surface whose parent has
+        // none, and the process dies on the assertion.
+        if !show || self.entry.root().is_none() {
+            self.popover.popdown();
+            return;
+        }
+        // Sized to the entry rather than to its longest address, which would hang a wide list off
+        // the edge of a narrow composer pane.
+        let width = self.entry.width();
+        if width > 0 {
+            self.popover.set_size_request(width, -1);
+        }
+        self.popover.popup();
+    }
+
+    /// Lands a Return that waited for the answer to `generation`: the highlighted row, or the
+    /// token as typed. A keystroke since has moved the generation on, and cancelled it.
+    pub(super) fn answer_waiting_return(self: &Rc<Self>, generation: u64) {
+        if self.return_waiting.take() != Some(generation) {
+            return;
+        }
+        match self.list.selected_row() {
+            Some(row) => self.accept(row.index()),
+            None if !self.owner_activates.get() => {
+                self.finish_typed();
+            }
+            None => {}
+        }
+    }
+
+    pub(super) fn hide_suggestions(&self) {
+        self.offered.replace(Vec::new());
+        self.popover.popdown();
+    }
+
     pub(super) fn key_pressed(
         self: &Rc<Self>,
         key: gdk::Key,
@@ -30,6 +101,11 @@ impl Inner {
                 }
                 gdk::Key::Down => return self.step_selection(1),
                 gdk::Key::Up => return self.step_selection(-1),
+                // The list on screen answers an earlier token: wait for the current one's.
+                _ if enter && self.answered.get() != self.generation.get() => {
+                    self.return_waiting.set(Some(self.generation.get()));
+                    return glib::Propagation::Stop;
+                }
                 _ if enter => {
                     if let Some(row) = self.list.selected_row() {
                         self.accept(row.index());
@@ -51,13 +127,9 @@ impl Inner {
         if count == 0 {
             return glib::Propagation::Proceed;
         }
-        let next = match self.list.selected_row() {
-            Some(row) => (row.index() + step).clamp(0, count - 1),
-            // Arriving from the entry: Down takes the first, Up the last.
-            None if step > 0 => 0,
-            None => count - 1,
-        };
-        self.list.select_row(self.list.row_at_index(next).as_ref());
+        let current = self.list.selected_row().map(|row| row.index());
+        let next = stepped(current, step, count).and_then(|index| self.list.row_at_index(index));
+        self.list.select_row(next.as_ref());
         glib::Propagation::Stop
     }
 }

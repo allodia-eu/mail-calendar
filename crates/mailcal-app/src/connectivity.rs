@@ -287,6 +287,8 @@ impl<P: Provider> App<P> {
             changed
         });
         if changed {
+            let state = if reachable { "online" } else { "offline" };
+            log::info!("network: the device reports it is {state}");
             self.observer.surface_changed(Surface::Connectivity);
         }
         changed && reachable

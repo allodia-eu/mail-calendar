@@ -1,4 +1,5 @@
-//! What a refresh says about a calendar or address book that connected beside a working account.
+//! What a refresh says about a calendar or address book that connected beside a working account,
+//! and what a pass says about the account's own server.
 //!
 //! A dial records why a use did not connect. A use that connected and then stops answering is
 //! dialled by nobody, so its refreshes say it instead (`docs/accounts.md` rule 16): two refreshes
@@ -7,6 +8,11 @@
 //! it away. Unreachable is the only problem a refresh raises or clears, since every other one is
 //! an answer only a dial gets. A refresh while the device is offline says nothing about the
 //! server, and counts for nothing.
+//!
+//! The account's own passes (its mail, or the use it learns its connectivity from) take the same
+//! rule ([`App::note_account_pass`]), and a pass the device slept through counts for nothing too.
+
+use std::time::{Duration, Instant, SystemTime};
 
 use engine_api::{AccountId, Provider};
 
@@ -25,11 +31,43 @@ pub(crate) enum RefreshedUse {
     Contacts,
 }
 
-/// Refreshes in a row that reached nothing, per use.
+/// Refreshes in a row that reached nothing, per use, and the account's own passes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Misses {
     calendar: u8,
     contacts: u8,
+    account: u8,
+}
+
+/// How much longer a pass may have taken on the wall clock than awake before the device is taken
+/// to have slept through it. Far above a clock's drift over a pass, far below a nap.
+const SLEPT_AFTER: Duration = Duration::from_secs(30);
+
+/// When a pass started, on two clocks: the wall clock runs on while the device sleeps, and the
+/// monotonic one stops on macOS, iOS, Linux and Android. A pass whose wall time is well past its
+/// awake time was frozen by a sleep, and its failures are the network the device woke without.
+pub(crate) struct PassClock {
+    wall: SystemTime,
+    awake: Instant,
+}
+
+impl PassClock {
+    pub(crate) fn start() -> Self {
+        Self {
+            wall: SystemTime::now(),
+            awake: Instant::now(),
+        }
+    }
+
+    /// How long the device slept during the pass, when it plainly did.
+    pub(crate) fn slept(&self) -> Option<Duration> {
+        let wall = SystemTime::now().duration_since(self.wall).ok()?;
+        slept(wall, self.awake.elapsed())
+    }
+}
+
+fn slept(wall: Duration, awake: Duration) -> Option<Duration> {
+    wall.checked_sub(awake).filter(|gap| *gap > SLEPT_AFTER)
 }
 
 impl UseState {
@@ -82,7 +120,64 @@ impl UseState {
     }
 }
 
+impl UseState {
+    /// Folds one counted pass of the account's own server: `Some(true)` when it was reached,
+    /// `Some(false)` at the second miss in a row, `None` at a first miss, which changes nothing.
+    fn account_pass(&mut self, account: &str, reached: bool) -> Option<bool> {
+        let mut misses = self.misses.get(account).copied().unwrap_or_default();
+        let verdict = if reached {
+            misses.account = 0;
+            Some(true)
+        } else {
+            misses.account = misses.account.saturating_add(1);
+            (misses.account >= MISSES_BEFORE_UNREACHABLE).then_some(false)
+        };
+        if misses == Misses::default() {
+            self.misses.remove(account);
+        } else {
+            self.misses.insert(account.to_owned(), misses);
+        }
+        verdict
+    }
+}
+
 impl<P: Provider> App<P> {
+    /// Records whether a pass of `account` (`a{acct}` in the log) `reached` its server: reached
+    /// clears the outage at once, and two counted misses in a row raise it, so one lost pass is
+    /// not an outage. A miss counts for nothing while the device is offline or when the device
+    /// slept through the pass (`clock`). Returns whether the pass counted.
+    pub(crate) fn note_account_pass(
+        &self,
+        account: &AccountId,
+        acct: usize,
+        reached: bool,
+        clock: &PassClock,
+    ) -> bool {
+        if !reached {
+            if !self.is_online() {
+                log::info!("a{acct}: reached nothing while offline; counts for nothing");
+                return false;
+            }
+            if let Some(slept) = clock.slept() {
+                log::info!(
+                    "a{acct}: reached nothing across a sleep of about {}s; counts for nothing",
+                    slept.as_secs(),
+                );
+                return false;
+            }
+        }
+        let verdict = self
+            .use_problems
+            .lock()
+            .expect("use-problems mutex poisoned")
+            .account_pass(account.as_str(), reached);
+        match verdict {
+            Some(reachable) => self.set_account_reachable(account, reachable),
+            None => log::info!("a{acct}: reached nothing once; said if the next pass does too"),
+        }
+        true
+    }
+
     /// Records what a refresh of `account`'s `refreshed` use learned: `reached` is the pass's
     /// verdict (`sync_account::reachability`), `None` when it says nothing. Signals
     /// [`Surface::Connectivity`] and returns `true` only when the use's problem changed.
@@ -113,3 +208,18 @@ impl<P: Provider> App<P> {
 #[cfg(test)]
 #[path = "use_refresh_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod clock_tests {
+    use std::time::Duration;
+
+    use super::slept;
+
+    #[test]
+    fn a_pass_frozen_by_a_sleep_is_told_from_a_slow_one() {
+        let secs = Duration::from_secs;
+        assert_eq!(slept(secs(1290), secs(76)), Some(secs(1214)));
+        assert_eq!(slept(secs(80), secs(76)), None, "a slow pass did not sleep");
+        assert_eq!(slept(secs(70), secs(76)), None, "a clock set back is no sleep");
+    }
+}

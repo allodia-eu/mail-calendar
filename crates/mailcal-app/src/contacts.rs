@@ -23,7 +23,7 @@ use mailcal_viewmodel::{AddressBookRef, ContactDetail, ContactsSnapshot, contact
 use crate::{
     App, Surface,
     sync_account::{Reach, reach_of_api, reachability, signin_expired},
-    use_problems::refresh::RefreshedUse,
+    use_problems::refresh::{PassClock, RefreshedUse},
 };
 
 #[path = "contacts_pane.rs"]
@@ -129,6 +129,7 @@ impl<P: Provider> App<P> {
             }
             sources += account.contact_providers.len();
             contributing += 1;
+            let clock = PassClock::start();
             // Discover the account's address books ONCE, then sync each bound adapter's cards.
             //
             // Not `Engine::sync_contacts`, which is the *account-global* convenience entry: it
@@ -219,7 +220,7 @@ impl<P: Provider> App<P> {
                 }
             } else if account.calendar_provider.is_none() {
                 if let Some(reachable) = verdict {
-                    self.set_account_reachable(&account.id, reachable);
+                    self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
                 self.apply_signin_expired(
                     &account.id,

@@ -370,6 +370,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     recipients::typing_edits_only_the_trailing_token();
     recipients::removing_a_pill_keeps_what_is_still_being_typed();
     recipients::accepting_a_suggestion_inserts_the_address_bare();
+    recipients::the_list_starts_on_the_row_the_core_names();
     recipients::the_key_handler_runs_before_the_entrys_own();
     recipients::a_recipients_own_text_is_never_parsed_as_markup();
     recipients::an_ampersand_survives_into_the_pill_and_the_suggestion();

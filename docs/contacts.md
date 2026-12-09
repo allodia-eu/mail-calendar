@@ -279,7 +279,7 @@ row Return adds. The core says which row the list starts on (`RecipientSuggestio
 from `starting_highlight`): the top suggestion, since the engine ranks the list and the first row is
 usually the person meant, so `ad` and Return adds `ada@example.org`. When the token is already a
 whole address, only a row holding that address starts highlighted, and otherwise none does: a new
-`jan@example.co` beside a known `jan@example.com` is never swapped for the known one. Six things
+`jan@example.co` beside a known `jan@example.com` is never swapped for the known one. Seven things
 this binds:
 
 - **Down and Up move the highlight; the caret stays in the field.** Down from no highlight goes to
@@ -290,6 +290,10 @@ this binds:
 - **Return adds the highlighted row**, exactly as a click on it does: a pill, the token gone, the
   caret in the field for the next recipient. With nothing highlighted, Return finishes the token
   as typed (the rule above).
+- **Return decides on the list for the text as typed.** A Return pressed while the list on
+  screen still answers an earlier token (the lookup for the current one has not come back) waits
+  for that answer and then decides; a further keystroke cancels it. Otherwise a fast
+  `jan@example.co` and Return adds the stale list's `jan@example.com`.
 - **Escape closes the list**, and Return then finishes the token as typed: the way out when the
   highlighted row is not the person meant.
 - **Tab and leaving the field ignore the highlight**: they finish the token as typed, as they do
