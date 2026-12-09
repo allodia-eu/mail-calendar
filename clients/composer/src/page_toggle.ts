@@ -7,8 +7,7 @@
 // drawn only where there is something to switch: the host has named a page, the app is dark, and
 // the host listens for the choice.
 
-import type { Labels } from "./labels";
-import type { PageScheme } from "./page";
+import type { Labels, PageScheme } from "./wire";
 
 export interface PageToggle {
   /// Draws it, or takes it away, for the page, the app's scheme and the labels as they are now.

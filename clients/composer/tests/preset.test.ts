@@ -36,6 +36,22 @@ describe("the head's script", () => {
     expect(root.style.getPropertyValue("--text")).toBe("#e3e3e3");
   });
 
+  test("takes the scheme a framing page names in the fragment", () => {
+    const window = new Window({ url: "https://webmail.test/editor.html#scheme=dark" });
+    applyPreset(window as unknown as globalThis.Window);
+    expect(window.document.documentElement.dataset.scheme).toBe("dark");
+  });
+
+  test("lets a preset scheme win over the fragment, and ignores a fragment's other words", () => {
+    const window = new Window({ url: "https://webmail.test/editor.html#scheme=dark" });
+    Object.assign(window, { composerScheme: "light" });
+    applyPreset(window as unknown as globalThis.Window);
+    expect(window.document.documentElement.dataset.scheme).toBe("light");
+    const other = new Window({ url: "https://webmail.test/editor.html#scheme=sepia" });
+    applyPreset(other as unknown as globalThis.Window);
+    expect(other.document.documentElement.dataset.scheme).toBeUndefined();
+  });
+
   test("takes the page as the preload hands it over, as JSON text too", () => {
     expect(preset({ composerPage: JSON.stringify(DARK) }).dataset.page).toBe("dark");
   });

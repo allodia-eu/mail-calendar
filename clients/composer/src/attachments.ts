@@ -2,24 +2,7 @@
 
 import { documentOf, focusEditor } from "./dom";
 import type { DraftAttachment } from "./types";
-
-/// Metadata a host passes for a file it has staged behind a blob handle.
-export interface AttachmentMeta {
-  id: string;
-  blob: string;
-  file_name: string;
-  media_type: string;
-  size?: number | null;
-}
-
-/// An inline image adds the CID its `<img src="cid:…">` will reference, plus a local preview URL
-/// the editor can actually display before the bytes ever become a MIME part.
-export interface InlineImageMeta extends AttachmentMeta {
-  cid: string;
-  alt_text?: string;
-  width_px?: number | null;
-  preview_url?: string;
-}
+import type { AttachmentMeta, InlineImageMeta } from "./wire";
 
 /// The bytes and metadata for a picture the editor captured itself; it mints the id and the
 /// content id, because there is no host staging step to mint them.

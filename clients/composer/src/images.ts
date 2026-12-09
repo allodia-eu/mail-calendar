@@ -20,6 +20,7 @@ import {
   restoreSelection,
   type SavedSelection,
 } from "./dom";
+import type { CapturedImage } from "./wire";
 
 /// The largest picture the editor will carry in a document.
 ///
@@ -29,16 +30,6 @@ import {
 /// would accept. A file over it is dropped rather than truncated; see `docs/composer-security.md`
 /// under "Known gaps".
 export const MAX_CAPTURED_BYTES = 20 * 1024 * 1024;
-
-/// A picture ready to go into the document: its bytes as a `data:` URI, plus the metadata the
-/// outgoing MIME part needs.
-export interface CapturedImage {
-  data_url: string;
-  file_name?: string;
-  media_type?: string;
-  alt_text?: string;
-  width_px?: number | null;
-}
 
 /// The picture formats a message body may carry: the raster set every platform decodes natively,
 /// and the same closed list the core sniffs a dropped file against

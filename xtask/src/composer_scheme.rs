@@ -2,7 +2,8 @@
 //! message is written on (`docs/reading-dark-mode.md`, "Writing in a dark app").
 //!
 //! The bundle draws its toolbar and panels in the scheme its host names through
-//! `window.setComposerScheme` (`clients/composer/src/scheme.ts`), and falls back to the web view's
+//! `setComposerScheme` (`clients/composer/src/scheme.ts`; in the command table of `main.ts`, set
+//! on the window and on a framing page's port), and falls back to the web view's
 //! `prefers-color-scheme` until one does. That fallback is right on some engines and wrong on
 //! others: WebView2, Android's WebView and WebKitGTK answer the system, so a Light or Dark chosen
 //! in the app is missed. A host that stops naming the scheme still draws a toolbar, in the system's
@@ -30,13 +31,13 @@ const SITES: &[Site] = &[
     Site {
         client: "bundle",
         file: "clients/composer/src/main.ts",
-        needle: "window.setComposerScheme =",
+        needle: "  setComposerScheme: (",
         what: "the hook every host calls",
     },
     Site {
         client: "bundle",
         file: "clients/composer/src/main.ts",
-        needle: "window.setComposerPage =",
+        needle: "  setComposerPage: (",
         what: "the hook a host puts the message on its page through",
     },
     Site {

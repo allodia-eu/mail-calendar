@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { nativeChannel } from "../src/bindings";
 import { HostRequests } from "../src/host_requests";
 import { editLinkThroughHost } from "../src/link_menu";
 import { harness } from "./support";
@@ -21,7 +22,7 @@ function editorWithHost(body: string) {
   const posted: string[] = [];
   const win = h.editor.ownerDocument.defaultView as unknown as Record<string, unknown>;
   win.webkit = { messageHandlers: { composerHost: { postMessage: (m: string) => posted.push(m) } } };
-  const requests = new HostRequests(win as unknown as Window);
+  const requests = new HostRequests(() => nativeChannel(win as unknown as Window));
   requests.setAnswered(["link"]);
   return { h, posted, requests };
 }
@@ -40,20 +41,20 @@ function selectWords(h: ReturnType<typeof harness>, selector: string, from: numb
 describe("the request channel", () => {
   test("asks for nothing until the host names what it answers", async () => {
     const { win, posted } = hostWindow("webkit");
-    const requests = new HostRequests(win);
+    const requests = new HostRequests(() => nativeChannel(win));
     expect(requests.answers("link")).toBe(false);
     expect(await requests.request("link", { text: "", address: "", removable: false })).toBeNull();
     expect(posted).toEqual([]);
   });
 
   test("asks for nothing where the WebView offers no channel", () => {
-    const requests = new HostRequests(hostWindow("none").win);
+    const requests = new HostRequests(() => nativeChannel(hostWindow("none").win));
     requests.setAnswered(["link"]);
     expect(requests.answers("link")).toBe(false);
   });
 
   test("ignores a kind outside its vocabulary", () => {
-    const requests = new HostRequests(hostWindow("webkit").win);
+    const requests = new HostRequests(() => nativeChannel(hostWindow("webkit").win));
     requests.setAnswered(["open_url", 7, null]);
     expect(requests.answers("link")).toBe(false);
   });
@@ -61,7 +62,7 @@ describe("the request channel", () => {
   for (const channel of ["webkit", "webview2", "android"] as const) {
     test(`posts an externally tagged request and resolves its answer (${channel})`, async () => {
       const { win, posted } = hostWindow(channel);
-      const requests = new HostRequests(win);
+      const requests = new HostRequests(() => nativeChannel(win));
       requests.setAnswered(["link"]);
       const answer = requests.request("link", { text: "docs", address: "", removable: false });
       expect(posted.map((message) => JSON.parse(message))).toEqual([
@@ -74,7 +75,7 @@ describe("the request channel", () => {
 
   test("tells the history state only to a host that named it", () => {
     const { win, posted } = hostWindow("webkit");
-    const requests = new HostRequests(win);
+    const requests = new HostRequests(() => nativeChannel(win));
     requests.setAnswered(["link"]);
     requests.tell("history", { undo: true, redo: false });
     expect(posted).toEqual([]);
@@ -87,7 +88,7 @@ describe("the request channel", () => {
 
   test("an answer of the wrong shape is no answer, and a stray id is ignored", async () => {
     const { win } = hostWindow("webkit");
-    const requests = new HostRequests(win);
+    const requests = new HostRequests(() => nativeChannel(win));
     requests.setAnswered(["link"]);
     const answer = requests.request("link", { text: "", address: "", removable: false });
     requests.answer(99, { link: "remove" });

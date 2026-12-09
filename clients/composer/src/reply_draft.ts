@@ -14,16 +14,7 @@
 import { caretInto, documentOf, emptyLine, windowOf } from "./dom";
 import { draftBlocks } from "./drafttext";
 import type { History } from "./history";
-
-/// What a host hands over: `mailcal_app::ai::ReplyDraftScript`'s payload.
-export interface DraftSeed {
-  serial: number;
-  text: string;
-  gaps: string[];
-  /// False for an editor opened later on the same composition, which only follows the draft
-  /// already in its body.
-  insert: boolean;
-}
+import type { DraftSeed } from "./wire";
 
 /// `mailcal_composer::LeadText`.
 export type Lead = "empty" | "draft" | "written";

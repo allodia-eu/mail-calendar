@@ -4,7 +4,8 @@ import { describe, expect, test } from "bun:test";
 
 import { documentBlocks } from "../src/document";
 import { installHistory } from "../src/history";
-import { asWritten, type ColourPiece, installPage, MAX_BATCH_BYTES, type PageScheme } from "../src/page";
+import { asWritten, type ColourPiece, installPage, MAX_BATCH_BYTES } from "../src/page";
+import type { PageScheme } from "../src/wire";
 import { writtenHtml } from "../src/page_regions";
 import { setComposerQuote } from "../src/quote";
 import { installRevisionCounter } from "../src/revision";

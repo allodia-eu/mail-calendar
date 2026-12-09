@@ -1,16 +1,19 @@
 // Asking the host for what only it can do well: a dialog over the window, rather than a panel
 // inside this WebView's own frame, which a small window makes too small to use.
 //
-// One channel, `composerHost`, reached through whatever the platform's WebView offers. Its
+// One channel, `composerHost`, reached through whatever the platform's WebView offers, or the port a
+// page that frames the editor handed it (`bindings.ts`, `embedding.ts`). Its
 // vocabulary is `mailcal_composer::HostRequestKind`, and every host parses a message there and
 // nowhere else, so a request this file can send is one the core has a type for. A host answers by
 // calling `answerComposerRequest` with the request's id. Until a host names the requests it
 // answers (`setComposerHostRequests`), the editor asks for nothing and draws its own UI. A notice
 // travels the same way, to a host that named it, and nothing answers it.
 
+import type { Post } from "./bindings";
 import type { Steps } from "./history";
-import type { ColourPiece, PageScheme } from "./page";
+import type { ColourPiece } from "./page";
 import type { ReplyDraftReport } from "./reply_draft";
+import { HOST_CHANNEL_KINDS, type HostChannelKind, type PageScheme } from "./wire";
 
 /// `mailcal_composer::LinkRequest`.
 export interface LinkRequest {
@@ -45,62 +48,33 @@ interface Notices {
 
 export type HostNoticeKind = keyof Notices;
 
-const KINDS: readonly (HostRequestKind | HostNoticeKind)[] = [
-  "link",
-  "history",
-  "caret",
-  "scroll",
-  "reply_draft",
-  "colours",
-  "background",
-];
-
-type Post = (message: string) => void;
-
-/// The channel this WebView offers, or `null` when it offers none.
-function channelOf(win: Window): Post | null {
-  const scope = win as unknown as {
-    webkit?: { messageHandlers?: { composerHost?: { postMessage(message: string): void } } };
-    chrome?: { webview?: { postMessage(message: string): void } };
-    composerHost?: { postMessage(message: string): void };
-  };
-  // A `WKScriptMessageHandler` (Apple) or a script-message handler (WebKitGTK).
-  const handler = scope.webkit?.messageHandlers?.composerHost;
-  if (handler) return (message) => handler.postMessage(message);
-  // WebView2's web message, present only when the host enabled it.
-  const webview = scope.chrome?.webview;
-  if (webview) return (message) => webview.postMessage(message);
-  // Android's injected object.
-  const injected = scope.composerHost;
-  if (injected) return (message) => injected.postMessage(message);
-  return null;
-}
-
 export class HostRequests {
-  private readonly answered = new Set<HostRequestKind | HostNoticeKind>();
+  private readonly answered = new Set<HostChannelKind>();
   private readonly pending = new Map<number, (answer: unknown) => void>();
   private nextId = 1;
 
-  constructor(private readonly win: Window) {}
+  /// `channel` is the transport to the host at the moment of asking (`bindings.ts`, `embedding.ts`),
+  /// or `null` while there is none.
+  constructor(private readonly channel: () => Post | null) {}
 
   /// The host's list of what it answers. Anything not in this editor's vocabulary is ignored.
   setAnswered(kinds: unknown): void {
     this.answered.clear();
     if (!Array.isArray(kinds)) return;
     for (const kind of kinds) {
-      const known = KINDS.find((name) => name === kind);
+      const known = HOST_CHANNEL_KINDS.find((name) => name === kind);
       if (known) this.answered.add(known);
     }
   }
 
   /// Whether `kind` should go to the host rather than be drawn here.
   answers(kind: HostRequestKind): boolean {
-    return this.answered.has(kind) && channelOf(this.win) !== null;
+    return this.answered.has(kind) && this.channel() !== null;
   }
 
   /// Whether a notice of `kind` reaches the host, for a control that exists only to send one.
   hears(kind: HostNoticeKind): boolean {
-    return this.answered.has(kind) && channelOf(this.win) !== null;
+    return this.answered.has(kind) && this.channel() !== null;
   }
 
   /// Sends one request and resolves with the host's answer, or `null` when it cannot be sent or
@@ -109,7 +83,7 @@ export class HostRequests {
     kind: K,
     payload: Vocabulary[K]["request"],
   ): Promise<Vocabulary[K]["answer"] | null> {
-    const post = channelOf(this.win);
+    const post = this.channel();
     if (!post || !this.answered.has(kind)) return Promise.resolve(null);
     const id = this.nextId++;
     return new Promise((resolve) => {
@@ -120,7 +94,7 @@ export class HostRequests {
 
   /// Posts a notice to a host that named its kind. Its id is 0, which no request is given.
   tell<K extends HostNoticeKind>(kind: K, notice: Notices[K]): void {
-    const post = channelOf(this.win);
+    const post = this.channel();
     if (!post || !this.answered.has(kind)) return;
     post(JSON.stringify({ id: 0, request: { [kind]: notice } }));
   }

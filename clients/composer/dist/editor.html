@@ -827,6 +827,8 @@
     const root = win.document.documentElement;
     if (win.composerScheme !== undefined)
       setScheme(root, win.composerScheme);
+    else
+      setScheme(root, new URLSearchParams(win.location.hash.slice(1)).get("scheme"));
     const page = pageOf(win.composerPage);
     if (page)
       paintPage(root, page.scheme, page.colours);
@@ -1215,6 +1217,24 @@
       editor.appendChild(list);
     caretInto(item, true);
     return true;
+  }
+
+  // src/bindings.ts
+  function installWindowSeams(win, commands) {
+    Object.assign(win, commands);
+  }
+  function nativeChannel(win) {
+    const scope = win;
+    const handler = scope.webkit?.messageHandlers?.composerHost;
+    if (handler)
+      return (message) => handler.postMessage(message);
+    const webview = scope.chrome?.webview;
+    if (webview)
+      return (message) => webview.postMessage(message);
+    const injected = scope.composerHost;
+    if (injected)
+      return (message) => injected.postMessage(message);
+    return null;
   }
 
   // src/types.ts
@@ -2732,6 +2752,80 @@
     return ids;
   }
 
+  // src/wire.ts
+  var HOST_CHANNEL_KINDS = [
+    "link",
+    "history",
+    "caret",
+    "scroll",
+    "reply_draft",
+    "colours",
+    "background"
+  ];
+  var EMBED_PROTOCOL = "allodia-composer";
+  var EMBED_VERSION = 1;
+  function isEmbedSignal(value, type) {
+    const signal = value;
+    return typeof signal === "object" && signal !== null && signal.protocol === EMBED_PROTOCOL && typeof signal.version === "number" && signal.type === type;
+  }
+  function embedSignal(type, load) {
+    return load === undefined ? { protocol: EMBED_PROTOCOL, version: EMBED_VERSION, type } : { protocol: EMBED_PROTOCOL, version: EMBED_VERSION, type, load };
+  }
+
+  // src/embedding.ts
+  function installEmbedding(win, commands) {
+    const parent = win.parent;
+    if (!parent || parent === win)
+      return { channel: () => null };
+    let port = null;
+    const ready = embedSignal("ready", loadId(win));
+    const post = (message) => port?.postMessage({ host: message });
+    win.addEventListener("message", (event) => {
+      if (event.source !== parent)
+        return;
+      if (isEmbedSignal(event.data, "probe")) {
+        parent.postMessage(ready, "*");
+        return;
+      }
+      const [given] = event.ports;
+      const data = event.data;
+      if (!isEmbedSignal(data, "connect") || data.version !== EMBED_VERSION || data.load !== ready.load)
+        return;
+      if (!given)
+        return;
+      port?.close();
+      port = given;
+      given.onmessage = (message) => {
+        const reply = run(commands, message.data);
+        if (reply)
+          given.postMessage(reply);
+      };
+    });
+    parent.postMessage(ready, "*");
+    return { channel: () => port ? post : null };
+  }
+  function loadId(win) {
+    const bytes = win.crypto.getRandomValues(new Uint8Array(8));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  function run(commands, data) {
+    const call = data;
+    if (!call || typeof call !== "object" || typeof call.id !== "number" || !Array.isArray(call.args)) {
+      return null;
+    }
+    const name = call.call;
+    if (typeof name !== "string" || !Object.hasOwn(commands, name)) {
+      return { reply: call.id, error: `no command ${String(name)}` };
+    }
+    try {
+      const command = commands[name];
+      const value = command(...call.args);
+      return { reply: call.id, value: value ?? null };
+    } catch (error) {
+      return { reply: call.id, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   // src/format.ts
   function exec(editor, command, value) {
     focusEditor(editor);
@@ -3054,55 +3148,32 @@
   }
 
   // src/host_requests.ts
-  var KINDS = [
-    "link",
-    "history",
-    "caret",
-    "scroll",
-    "reply_draft",
-    "colours",
-    "background"
-  ];
-  function channelOf(win) {
-    const scope = win;
-    const handler = scope.webkit?.messageHandlers?.composerHost;
-    if (handler)
-      return (message) => handler.postMessage(message);
-    const webview = scope.chrome?.webview;
-    if (webview)
-      return (message) => webview.postMessage(message);
-    const injected = scope.composerHost;
-    if (injected)
-      return (message) => injected.postMessage(message);
-    return null;
-  }
-
   class HostRequests {
-    win;
+    channel;
     answered = new Set;
     pending = new Map;
     nextId = 1;
-    constructor(win) {
-      this.win = win;
+    constructor(channel) {
+      this.channel = channel;
     }
     setAnswered(kinds) {
       this.answered.clear();
       if (!Array.isArray(kinds))
         return;
       for (const kind of kinds) {
-        const known = KINDS.find((name) => name === kind);
+        const known = HOST_CHANNEL_KINDS.find((name) => name === kind);
         if (known)
           this.answered.add(known);
       }
     }
     answers(kind) {
-      return this.answered.has(kind) && channelOf(this.win) !== null;
+      return this.answered.has(kind) && this.channel() !== null;
     }
     hears(kind) {
-      return this.answered.has(kind) && channelOf(this.win) !== null;
+      return this.answered.has(kind) && this.channel() !== null;
     }
     request(kind, payload) {
-      const post = channelOf(this.win);
+      const post = this.channel();
       if (!post || !this.answered.has(kind))
         return Promise.resolve(null);
       const id = this.nextId++;
@@ -3112,7 +3183,7 @@
       });
     }
     tell(kind, notice) {
-      const post = channelOf(this.win);
+      const post = this.channel();
       if (!post || !this.answered.has(kind))
         return;
       post(JSON.stringify({ id: 0, request: { [kind]: notice } }));
@@ -6084,7 +6155,8 @@
   var editor = doc.getElementById("editor");
   var toolbarRoot = doc.querySelector(".toolbar");
   var attachments = new Attachments;
-  var hostRequests = new HostRequests(window);
+  var embedding = null;
+  var hostRequests = new HostRequests(() => nativeChannel(window) ?? embedding?.channel() ?? null);
   var history = installHistory(editor);
   var apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
   var labels = DEFAULT_LABELS;
@@ -6198,91 +6270,95 @@
   function parsed(value) {
     return typeof value === "string" ? JSON.parse(value) : value;
   }
-  window.addComposerAttachment = (meta) => attachments.add(meta);
-  window.addComposerInlineImage = (meta) => {
-    if (picturesAllowed)
-      attachments.addInlineImage(editor, meta);
+  var commands = {
+    addComposerAttachment: (meta) => attachments.add(meta),
+    addComposerInlineImage: (meta) => {
+      if (picturesAllowed)
+        attachments.addInlineImage(editor, meta);
+    },
+    insertComposerImage: (image) => {
+      if (picturesAllowed)
+        insertCapturedImage(editor, attachments, parsed(image));
+    },
+    pasteComposerHtml: (html) => {
+      if (!rangeWithin(editor))
+        return false;
+      const kept = picturesAllowed ? attachments : null;
+      const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
+      return markup !== null && insertHtml(markup);
+    },
+    setComposerQuote: (quote) => replyDraft.loaded(() => history.restart(() => setComposerQuote(editor, parsed(quote)))),
+    setComposerQuoteStyle: (style) => history.outside(() => setComposerQuoteStyle(editor, style)),
+    completeComposerQuoteAttribution: (attribution) => history.outside(() => completeComposerQuoteAttribution(editor, parsed(attribution) ?? {})),
+    setComposerSignature: (signature) => replyDraft.loaded(() => history.outside(() => setComposerSignature(editor, signature == null ? null : parsed(signature)))),
+    setSignatureBody: (html, placeholder) => {
+      page.setWhole(true);
+      history.restart(() => setSignatureBody(editor, html, placeholder));
+    },
+    signatureBody: () => JSON.stringify(signatureBody(editor)),
+    focusComposerBody: () => focusComposerBody(editor),
+    setPlainText: (text) => replyDraft.loaded(() => history.restart(() => setPlainText(editor, text))),
+    setComposerBody: (seed) => replyDraft.loaded(() => history.restart(() => setComposerBody(editor, attachments, parsed(seed) ?? {}))),
+    setComposerDocument: (document2) => replyDraft.loaded(() => history.restart(() => setComposerDocument(editor, attachments, parsed(document2) ?? {}))),
+    setComposerDraftText: (seed) => replyDraft.setDraft(seed),
+    composerHistorySteps: () => JSON.stringify(history.steps()),
+    stepComposerHistory: (step) => step === "undo" ? history.undo() : step === "redo" ? history.redo() : false,
+    useNativeComposerChrome: () => {
+      chrome.useNativeComposerChrome();
+      toolbar.fit();
+    },
+    useFramedComposer: () => framed.useFramedComposer(),
+    holdComposerWheelDown: (hold) => framed.holdWheelDown(hold === true),
+    setComposerTopInset: (cssPx) => chrome.setComposerTopInset(cssPx),
+    setComposerHostRequests: (kinds) => {
+      hostRequests.setAnswered(kinds);
+      history.watch((steps) => hostRequests.tell("history", steps));
+      framed.resend();
+      replyDraft.resend();
+      pageToggle.update();
+    },
+    answerComposerRequest: (id, answer) => hostRequests.answer(id, answer),
+    setComposerLabels: (incoming) => {
+      labels = mergeLabels(labels, incoming);
+      toolbar.applyLabels(labels);
+      pageToggle.update();
+    },
+    setComposerScheme: (scheme) => {
+      setScheme(doc.documentElement, scheme);
+      pageToggle.update();
+    },
+    setComposerPicturesAllowed: (allowed) => {
+      picturesAllowed = allowed !== false;
+    },
+    setComposerPage: (value) => page.set(value),
+    insertSignatureImage: (image) => {
+      if (!picturesAllowed)
+        return;
+      const data = (image ? parsed(image) : {}) ?? {};
+      const given = String(data.data_url ?? "");
+      const head = given.indexOf(",");
+      const url = head < 0 ? given : given.slice(0, head).toLowerCase() + given.slice(head);
+      if (!url.startsWith("data:image/") || safePreviewUrl(url) === "")
+        return;
+      const node = doc.createElement("img");
+      node.src = url;
+      node.alt = String(data.alt_text ?? "");
+      if (data.width_px)
+        node.width = Number(data.width_px);
+      focusEditor(editor);
+      insertAtCaret(editor, node);
+    },
+    composerRevision: () => revision(),
+    composerDocument: () => {
+      const blocks = documentBlocks(editor);
+      return JSON.stringify({
+        blocks,
+        attachments: attachments.list(referencedAttachmentIds(blocks))
+      });
+    }
   };
-  window.insertComposerImage = (image) => {
-    if (picturesAllowed)
-      insertCapturedImage(editor, attachments, parsed(image));
-  };
-  window.pasteComposerHtml = (html) => {
-    if (!rangeWithin(editor))
-      return false;
-    const kept = picturesAllowed ? attachments : null;
-    const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
-    return markup !== null && insertHtml(markup);
-  };
-  window.setComposerQuote = (quote) => replyDraft.loaded(() => history.restart(() => setComposerQuote(editor, parsed(quote))));
-  window.setComposerQuoteStyle = (style) => history.outside(() => setComposerQuoteStyle(editor, style));
-  window.completeComposerQuoteAttribution = (attribution) => history.outside(() => completeComposerQuoteAttribution(editor, parsed(attribution) ?? {}));
-  window.setComposerSignature = (signature) => replyDraft.loaded(() => history.outside(() => setComposerSignature(editor, signature == null ? null : parsed(signature))));
-  window.setSignatureBody = (html, placeholder) => {
-    page.setWhole(true);
-    history.restart(() => setSignatureBody(editor, html, placeholder));
-  };
-  window.signatureBody = () => JSON.stringify(signatureBody(editor));
-  window.focusComposerBody = () => focusComposerBody(editor);
-  window.setPlainText = (text) => replyDraft.loaded(() => history.restart(() => setPlainText(editor, text)));
-  window.setComposerBody = (seed) => replyDraft.loaded(() => history.restart(() => setComposerBody(editor, attachments, parsed(seed) ?? {})));
-  window.setComposerDocument = (document2) => replyDraft.loaded(() => history.restart(() => setComposerDocument(editor, attachments, parsed(document2) ?? {})));
-  window.setComposerDraftText = (seed) => replyDraft.setDraft(seed);
-  window.composerHistorySteps = () => JSON.stringify(history.steps());
-  window.stepComposerHistory = (step) => step === "undo" ? history.undo() : step === "redo" ? history.redo() : false;
-  window.useNativeComposerChrome = () => {
-    chrome.useNativeComposerChrome();
-    toolbar.fit();
-  };
-  window.useFramedComposer = () => framed.useFramedComposer();
-  window.holdComposerWheelDown = (hold) => framed.holdWheelDown(hold === true);
-  window.setComposerTopInset = (cssPx) => chrome.setComposerTopInset(cssPx);
-  window.setComposerHostRequests = (kinds) => {
-    hostRequests.setAnswered(kinds);
-    history.watch((steps) => hostRequests.tell("history", steps));
-    framed.resend();
-    replyDraft.resend();
-    pageToggle.update();
-  };
-  window.answerComposerRequest = (id, answer) => hostRequests.answer(id, answer);
-  window.setComposerLabels = (incoming) => {
-    labels = mergeLabels(labels, incoming);
-    toolbar.applyLabels(labels);
-    pageToggle.update();
-  };
-  window.setComposerScheme = (scheme) => {
-    setScheme(doc.documentElement, scheme);
-    pageToggle.update();
-  };
-  window.setComposerPicturesAllowed = (allowed) => {
-    picturesAllowed = allowed !== false;
-  };
-  window.setComposerPage = (value) => page.set(value);
-  window.insertSignatureImage = (image) => {
-    if (!picturesAllowed)
-      return;
-    const data = (image ? parsed(image) : {}) ?? {};
-    const given = String(data.data_url ?? "");
-    const head = given.indexOf(",");
-    const url = head < 0 ? given : given.slice(0, head).toLowerCase() + given.slice(head);
-    if (!url.startsWith("data:image/") || safePreviewUrl(url) === "")
-      return;
-    const node = doc.createElement("img");
-    node.src = url;
-    node.alt = String(data.alt_text ?? "");
-    if (data.width_px)
-      node.width = Number(data.width_px);
-    focusEditor(editor);
-    insertAtCaret(editor, node);
-  };
-  window.composerRevision = () => revision();
-  window.composerDocument = () => {
-    const blocks = documentBlocks(editor);
-    return JSON.stringify({
-      blocks,
-      attachments: attachments.list(referencedAttachmentIds(blocks))
-    });
-  };
+  installWindowSeams(window, commands);
+  embedding = installEmbedding(window, commands);
 })();
   </script>
 </body>

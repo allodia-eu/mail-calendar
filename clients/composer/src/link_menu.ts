@@ -8,7 +8,7 @@
 
 import { type SavedSelection, focusEditor, rangeWithin, restoreSelection, saveSelection } from "./dom";
 import { type HostRequests } from "./host_requests";
-import { type Labels } from "./labels";
+import type { Labels } from "./wire";
 import {
   applyLink,
   linkAtCaret,
