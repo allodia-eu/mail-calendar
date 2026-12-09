@@ -22,7 +22,7 @@ pub enum AccountError {
     MailboxList(String),
     /// The IMAP connection or login failed.
     #[error("imap: {0}")]
-    Imap(#[from] provider_imap::ImapError),
+    Imap(#[source] Box<ImapError>),
     /// The server presented a certificate that did not verify, and this is the certificate
     /// it presented.
     ///
@@ -91,11 +91,11 @@ pub enum AccountError {
     NoImap,
     /// The CalDAV connection or discovery failed.
     #[error("caldav: {0}")]
-    CalDav(#[from] provider_caldav::CalDavError),
+    CalDav(#[source] Box<provider_caldav::CalDavError>),
     /// The CardDAV connection or discovery failed. The adapter shares CalDAV's error type, so
     /// this variant is what says the address book was the server dialled.
     #[error("carddav: {0}")]
-    CardDav(provider_caldav::CalDavError),
+    CardDav(Box<provider_caldav::CalDavError>),
     /// DAV discovery could not be prepared or completed.
     #[error("dav discovery: {0}")]
     CalDavDiscovery(String),
@@ -134,6 +134,19 @@ pub enum AccountError {
     MissingCredential(&'static str),
 }
 
+// The engine's errors are boxed so that every `Result` carrying this one stays small.
+impl From<ImapError> for AccountError {
+    fn from(err: ImapError) -> Self {
+        Self::Imap(Box::new(err))
+    }
+}
+
+impl From<provider_caldav::CalDavError> for AccountError {
+    fn from(err: provider_caldav::CalDavError) -> Self {
+        Self::CalDav(Box::new(err))
+    }
+}
+
 impl AccountError {
     /// Re-reads a connect failure as a certificate refusal when `tls` recorded one.
     ///
@@ -170,7 +183,7 @@ impl AccountError {
                 cause,
                 detail: err.to_string(),
             },
-            Verdict::NotPermitted | Verdict::Other => Self::Imap(err),
+            Verdict::NotPermitted | Verdict::Other => Self::Imap(Box::new(err)),
         }
     }
 
@@ -210,7 +223,7 @@ impl AccountError {
             Self::CalDav(err) | Self::CardDav(err)
                 if err.failure_class() == FailureClass::Permanent
                     && !matches!(
-                        err,
+                        **err,
                         CalDavError::UnsupportedAuthentication(_) | CalDavError::Credential(_)
                     )
         )
@@ -238,7 +251,7 @@ impl AccountError {
     /// [`Self::from_first_imap_login`] gives.
     pub(crate) fn from_first_dav_connect(
         err: provider_caldav::CalDavError,
-        failed: fn(provider_caldav::CalDavError) -> Self,
+        failed: fn(Box<provider_caldav::CalDavError>) -> Self,
         grant: Option<mailcal_oauth::DavUse>,
     ) -> Self {
         let credential = match &err {
@@ -256,7 +269,7 @@ impl AccountError {
                 detail: err.to_string(),
             },
             (Verdict::NotPermitted, Some(dav_use)) => Self::dav_needs_own_sign_in(dav_use),
-            _ => failed(err),
+            _ => failed(Box::new(err)),
         }
     }
 }

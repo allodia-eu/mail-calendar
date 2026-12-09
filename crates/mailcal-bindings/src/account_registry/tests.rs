@@ -426,11 +426,12 @@ fn a_refused_credential_of_any_family_is_not_an_outage() {
 #[test]
 fn nothing_short_of_a_refused_credential_asks_for_a_new_signin() {
     for err in [
-        AccountError::Imap(ImapError::Auth("[AUTHENTICATIONFAILED]".to_owned())),
-        AccountError::Imap(ImapError::Io(std::io::Error::new(
+        ImapError::Auth("[AUTHENTICATIONFAILED]".into()).into(),
+        ImapError::Io(std::io::Error::new(
             std::io::ErrorKind::ConnectionRefused,
             "refused",
-        ))),
+        ))
+        .into(),
         AccountError::Jmap("JMAP HTTP 503: unavailable".to_owned()),
         AccountError::Graph("token refresh: timed out".to_owned()),
         AccountError::MailboxList("LIST failed".to_owned()),

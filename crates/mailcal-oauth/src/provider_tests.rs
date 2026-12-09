@@ -262,9 +262,8 @@ fn google_requests_full_gmail_and_calendar_scopes() {
 /// The photo a mail row draws comes from the directory rather than from a saved card for
 /// most correspondents, so both scopes are load-bearing.
 ///
-/// Contacts are asked for read **and write** because the app adds and edits a Microsoft
-/// account's own cards. It never deletes one; that promise lives in the privacy policy and in
-/// what the code does, not in the narrowness of the scope.
+/// Contacts are asked for read **and write** because the app adds, edits and deletes a
+/// Microsoft account's own cards.
 #[test]
 fn requests_the_contact_scopes_so_saved_and_directory_people_resolve() {
     assert!(MICROSOFT_GRAPH_SCOPES.contains(&"https://graph.microsoft.com/Contacts.ReadWrite"));

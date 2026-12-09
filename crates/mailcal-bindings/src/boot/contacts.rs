@@ -163,7 +163,7 @@ pub(crate) async fn connect_google_contacts(
 
 /// Binds a Microsoft account's Graph contact adapters: one per personal contacts folder, then
 /// the tenant directory when `directory` says the person chose colleagues from their
-/// organisation.
+/// organisation. `shared` binds the folders of a store shared with the account instead.
 ///
 /// The folder listing is the one network call before binding, and it is what an account whose
 /// grant lacks the contact scopes fails on, so that account connects with mail and calendar and
@@ -172,10 +172,11 @@ pub(crate) async fn connect_graph_contacts(
     id: &AccountId,
     tokens: Arc<GraphTokenSource>,
     directory: bool,
+    shared: Option<&engine_api::SharedAccountId>,
 ) -> Bound {
     bounded(
         "graph",
-        mailcal_account::connect_graph_contact_providers(id, tokens, directory),
+        mailcal_account::connect_graph_contact_providers(id, tokens, directory, shared),
     )
     .await
 }

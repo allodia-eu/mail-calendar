@@ -11,8 +11,8 @@ use crate::{Capabilities, Capability};
 /// The scope groups `capability` asks for at `provider` within `capabilities`: none for one it
 /// has no scopes for. Colleagues are asked only beside contacts, because the directory is only
 /// ever read as part of the address book; shared mailboxes and calendars ask for the shared mail
-/// scopes beside mail and the shared calendar scope beside calendar, since each opens that much of
-/// a store.
+/// scopes beside mail, the shared calendar scope beside calendar and the shared contacts scope
+/// beside contacts, since each opens that much of a store.
 fn groups<'a>(
     provider: &'a ProviderScopes,
     capabilities: &Capabilities,
@@ -28,6 +28,7 @@ fn groups<'a>(
         Capability::SharedMailboxes => [
             (Capability::Mail, provider.shared_mailboxes.as_ref()),
             (Capability::Calendar, provider.shared_calendars.as_ref()),
+            (Capability::Contacts, provider.shared_contacts.as_ref()),
         ]
         .into_iter()
         .filter(|(with, _)| beside(*with))

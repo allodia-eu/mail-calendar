@@ -238,3 +238,49 @@ fn a_grant_holding_either_shared_scope_keeps_shared_stores() {
         set(&[Capability::SharedMailboxes])
     );
 }
+
+#[test]
+fn shared_stores_ask_for_the_shared_contacts_scope_beside_contacts_and_only_at_microsoft() {
+    let shared = "https://graph.microsoft.com/Contacts.ReadWrite.Shared";
+    let with_contacts = requested_scopes(
+        &MICROSOFT,
+        &set(&[
+            Capability::Mail,
+            Capability::Contacts,
+            Capability::SharedMailboxes,
+        ]),
+    );
+    assert!(as_set(&with_contacts).contains(shared));
+    let without_contacts = requested_scopes(
+        &MICROSOFT,
+        &set(&[Capability::Mail, Capability::SharedMailboxes]),
+    );
+    assert!(!as_set(&without_contacts).contains(shared));
+    // Contacts on but the shared use off: the account's own contacts alone.
+    let not_chosen = requested_scopes(&MICROSOFT, &set(&[Capability::Mail, Capability::Contacts]));
+    assert!(!as_set(&not_chosen).contains(shared));
+    assert_eq!(
+        requested_scopes(
+            &GOOGLE,
+            &set(&[Capability::Contacts, Capability::SharedMailboxes])
+        ),
+        requested_scopes(&GOOGLE, &set(&[Capability::Contacts]))
+    );
+}
+
+#[test]
+fn a_grant_from_before_shared_contacts_keeps_its_shared_stores() {
+    let chosen = set(&[
+        Capability::Mail,
+        Capability::Contacts,
+        Capability::SharedMailboxes,
+    ]);
+    let before: Vec<String> = [
+        "Mail.ReadWrite",
+        "Contacts.ReadWrite",
+        "Mail.ReadWrite.Shared",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert!(withheld(&MICROSOFT, &chosen, Some(&before)).is_empty());
+}

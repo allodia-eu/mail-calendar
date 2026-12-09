@@ -18,7 +18,7 @@ use super::{AccountError, error::SignsIn};
 /// The addresses the accounts under test store.
 /// What Dovecot answers a refused `LOGIN`, verbatim.
 fn refused_login() -> ImapError {
-    ImapError::Auth("[AUTHENTICATIONFAILED] Authentication failed.".to_owned())
+    ImapError::Auth("[AUTHENTICATIONFAILED] Authentication failed.".into())
 }
 
 /// A JMAP HTTP status failure. Built variant-first because the engine's own constructor is
@@ -72,8 +72,8 @@ fn a_first_login_that_never_got_an_answer_is_not_a_rejected_signin() {
 #[test]
 fn a_first_login_refused_on_other_grounds_keeps_its_own_variant() {
     for err in [
-        ImapError::No("SELECT nonexistent".to_owned()),
-        ImapError::Bad("bad command".to_owned()),
+        ImapError::No("SELECT nonexistent".into()),
+        ImapError::Bad("bad command".into()),
         ImapError::Protocol("not a FETCH".to_owned()),
     ] {
         let class = err.failure_class();
@@ -102,7 +102,7 @@ fn a_refusal_converted_the_ordinary_way_is_never_a_rejected_signin() {
 fn dav_status(status: u16) -> CalDavError {
     CalDavError::Status {
         status,
-        body: String::new(),
+        body: String::new().into(),
         retry_after: None,
     }
 }
@@ -143,11 +143,11 @@ fn a_dav_connect_that_failed_some_other_way_is_not_a_rejected_signin() {
 /// calendar's is.
 #[test]
 fn a_gone_address_book_start_is_gone() {
-    assert!(AccountError::CardDav(dav_status(404)).is_gone());
+    assert!(AccountError::CardDav(Box::new(dav_status(404))).is_gone());
     // A server that does not implement the request (a CardDAV `PROPFIND` to one with no address
     // books) answers the same every time, so it is gone too, not an outage to retry.
-    assert!(AccountError::CardDav(dav_status(501)).is_gone());
-    assert!(!AccountError::CardDav(dav_status(503)).is_gone());
+    assert!(AccountError::CardDav(Box::new(dav_status(501))).is_gone());
+    assert!(!AccountError::CardDav(Box::new(dav_status(503))).is_gone());
 }
 
 /// The DAV side of the corroboration rule: only the connect decides.

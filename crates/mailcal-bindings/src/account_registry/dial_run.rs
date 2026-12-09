@@ -226,6 +226,7 @@ impl AccountDial {
                             id,
                             Arc::clone(&tokens),
                             on(Capability::Colleagues),
+                            shared.as_ref(),
                         ),
                     ),
                     async {
