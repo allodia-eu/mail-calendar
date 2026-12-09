@@ -104,7 +104,9 @@ the editor is open.
     free. Only one whose server gave no busy times at all (**Unknown**: not found, not shared, no
     answer) blocks nothing and is counted under the suggestion (`not_checked`), as an optional
     person who cannot be checked is. Nothing is offered while any of them is loading, nor when
-    none was answered, nor for an all-day event. Ranked by fewer not checked, then fewer busy
+    none was answered, nor for an all-day event. Clients say "No time found" only where the core
+    says the search found nothing (`no_time_found`): the search ran under those conditions and
+    returned no time. Ranked by fewer not checked, then fewer busy
     optional people (`optional_busy`), then earlier.
 
 ## Rooms

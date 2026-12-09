@@ -188,6 +188,10 @@ pub struct SchedulingGrid {
     pub everyone_free: Option<bool>,
     /// Up to five times that suit; none for an all-day event.
     pub suggestions: Vec<Suggestion>,
+    /// Whether the search for times ran and found none: `false` while any required person or
+    /// room is loading, when none was answered, for an all-day event and where the account
+    /// cannot be asked. The one place a client may say no time was found.
+    pub no_time_found: bool,
     /// The IANA zone everything is in.
     pub timezone: String,
 }
@@ -224,12 +228,14 @@ pub fn project(input: &Input<'_>) -> SchedulingGrid {
         (Offer::Offered, Some(span)) => everyone_free(input, zone, &shape, span, original),
         _ => None,
     };
-    let suggestions = match (input.offer, &input.chosen, span) {
+    let searched = match (input.offer, &input.chosen, span) {
         (Offer::Offered, Chosen::Timed { start, end }, Some(span)) => {
             suggestions(input, zone, first, (start, end), (span.0, original))
         }
-        _ => Vec::new(),
+        _ => None,
     };
+    let no_time_found = searched.as_ref().is_some_and(Vec::is_empty);
+    let suggestions = searched.unwrap_or_default();
     SchedulingGrid {
         offer: input.offer,
         days,
@@ -237,6 +243,7 @@ pub fn project(input: &Input<'_>) -> SchedulingGrid {
         chosen: shape.chosen,
         everyone_free,
         suggestions,
+        no_time_found,
         timezone: zone.as_str().to_owned(),
     }
 }
@@ -397,7 +404,7 @@ fn suggestions(
     first: i64,
     (start, end): (&LocalDateTime, &LocalDateTime),
     (chosen_start, original): (i64, Option<(i64, i64)>),
-) -> Vec<Suggestion> {
+) -> Option<Vec<Suggestion>> {
     let people: Vec<Candidate<'_>> = input
         .people
         .iter()

@@ -161,6 +161,8 @@ pub struct SchedulingSnapshot {
     pub everyone_free: Option<bool>,
     /// Up to five times that suit; none for an all-day event.
     pub suggestions: Vec<SchedulingSuggestion>,
+    /// Whether the search for times ran and found none; the only case a client says so.
+    pub no_time_found: bool,
     /// The IANA zone everything is in.
     pub timezone: String,
 }

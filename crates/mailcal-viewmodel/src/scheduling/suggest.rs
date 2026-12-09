@@ -134,7 +134,11 @@ pub(super) struct Ask<'a> {
 /// checked; where nobody required or no room was answered at all, nothing is suggested, and
 /// nothing is while any of them is still loading. Ranked by fewer not checked, then fewer busy
 /// optional people, then earlier. Times are chosen so that none overlaps one chosen before it.
-pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Suggestion> {
+///
+/// `None` where the search did not run (nobody to ask, a time longer than the day, somebody
+/// still loading, nobody required or no room answered); `Some` holds what it found, which may
+/// be nothing.
+pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Option<Vec<Suggestion>> {
     let must: Vec<&Candidate<'_>> = people
         .iter()
         .filter(|person| matches!(person.group, RowGroup::Required | RowGroup::Rooms))
@@ -142,10 +146,11 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
     let duration = ask.minutes;
     let window = i64::from(SUGGESTION_DAY_END_MINUTE - SUGGESTION_DAY_START_MINUTE);
     if must.is_empty() || duration <= 0 || duration > window {
-        return Vec::new();
+        return None;
     }
     let mut found: Vec<(u32, u32, i64, Suggestion, i64)> = Vec::new();
     let mut answered_anyone = false;
+    let mut answered_a_must = false;
     for offset in 0..=i64::from(SUGGESTION_DAYS_AHEAD) {
         let day = ask.first_day + offset;
         if offset > 0 && crate::calendar::days::weekday(day) >= 5 {
@@ -163,8 +168,12 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
                 && *known == Knowledge::Unasked
         }) {
             // Still being read: nothing is proposed from half an answer.
-            return Vec::new();
+            return None;
         }
+        answered_a_must |= known.iter().any(|(person, known)| {
+            matches!(person.group, RowGroup::Required | RowGroup::Rooms)
+                && matches!(known, Knowledge::Answered { .. })
+        });
         let mut start = i64::from(SUGGESTION_DAY_START_MINUTE);
         while start + duration <= i64::from(SUGGESTION_DAY_END_MINUTE) {
             let (Some(from), Some(to)) = (
@@ -191,7 +200,7 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
         }
     }
     if !answered_anyone {
-        return Vec::new();
+        return answered_a_must.then(Vec::new);
     }
     found.sort_by_key(|(unchecked, busy, from, ..)| (*unchecked, *busy, *from));
     let mut chosen: Vec<(i64, i64, Suggestion)> = Vec::new();
@@ -206,10 +215,12 @@ pub(super) fn suggestions(people: &[Candidate<'_>], ask: &Ask<'_>) -> Vec<Sugges
             break;
         }
     }
-    chosen
-        .into_iter()
-        .map(|(_, _, suggestion)| suggestion)
-        .collect()
+    Some(
+        chosen
+            .into_iter()
+            .map(|(_, _, suggestion)| suggestion)
+            .collect(),
+    )
 }
 
 /// The suggestion for `span` (epoch minutes), or `None` where somebody required is busy then or

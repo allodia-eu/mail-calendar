@@ -45,6 +45,7 @@ pub(super) fn snapshot(grid: vm::SchedulingGrid) -> SchedulingSnapshot {
                 not_checked: suggestion.not_checked,
             })
             .collect(),
+        no_time_found: grid.no_time_found,
         timezone: grid.timezone,
     }
 }

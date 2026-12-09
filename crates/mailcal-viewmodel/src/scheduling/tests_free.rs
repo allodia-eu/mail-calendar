@@ -286,3 +286,52 @@ fn the_constants_the_contract_states() {
     assert_eq!(SUGGESTION_LIMIT, 5);
     assert_eq!(SUGGESTION_DAYS_AHEAD, 7);
 }
+
+fn no_time_found(people: &[Person]) -> bool {
+    grid(people).no_time_found
+}
+
+#[test]
+fn no_time_found_only_where_the_search_ran_and_found_nothing() {
+    let every_day = (0..30)
+        .map(|day| {
+            let date = format!("2026-07-{:02}", 8 + day % 20);
+            period(
+                &format!("{date}T00:00:00Z"),
+                &format!("{date}T23:59:00Z"),
+                BusyKind::Busy,
+            )
+        })
+        .collect::<Vec<_>>();
+    // Answered and busy through the working day of every day searched.
+    assert!(no_time_found(&[required("a@x.test", whole(every_day))]));
+    // Answered with a slot, still loading, nobody answered, nobody required.
+    assert!(!no_time_found(&[required(
+        "a@x.test",
+        whole(vec![busy_morning()])
+    )]));
+    assert!(!no_time_found(&[required("a@x.test", Vec::new())]));
+    assert!(!no_time_found(&[required(
+        "a@x.test",
+        unknown(BusyUnknown::NotFound)
+    )]));
+    assert!(!no_time_found(&[]));
+}
+
+#[test]
+fn an_all_day_event_never_says_no_time_found() {
+    let grid = project(&Input {
+        zone: &zone(),
+        offer: Offer::Offered,
+        chosen: Chosen::AllDay {
+            first: CalendarDate::new(2026, 7, 8).unwrap(),
+            end: CalendarDate::new(2026, 7, 9).unwrap(),
+        },
+        first_day: CalendarDate::new(2026, 7, 8).unwrap(),
+        day_count: 2,
+        now: at("2026-07-01T00:00:00Z"),
+        original: None,
+        people: &[required("a@x.test", whole(Vec::new()))],
+    });
+    assert!(!grid.no_time_found);
+}
