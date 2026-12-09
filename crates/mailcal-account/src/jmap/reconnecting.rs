@@ -252,6 +252,8 @@ impl Provider for ReconnectingJmapProvider {
     fn mail_rules(&self) -> Option<&dyn MailRules> {
         self.provider.last().mail_rules().is_some().then_some(self)
     }
+
+    crate::free_busy_forward::offer_free_busy!(provider);
 }
 
 #[async_trait]

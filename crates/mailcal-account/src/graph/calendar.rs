@@ -83,7 +83,11 @@ impl Provider for ReconnectingGraphCalendarProvider {
             .retrying(|provider| async move { provider.resolve_shared_account(address).await })
             .await
     }
+
+    crate::free_busy_forward::offer_free_busy!(delegate);
 }
+
+crate::free_busy_forward::forward_free_busy!(ReconnectingGraphCalendarProvider, delegate);
 
 #[async_trait]
 impl CalendarSync for ReconnectingGraphCalendarProvider {

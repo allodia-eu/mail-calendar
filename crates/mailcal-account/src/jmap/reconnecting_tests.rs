@@ -92,6 +92,22 @@ async fn the_contact_book_stays_bound_on_a_provider_connected_again() {
     assert_eq!(destination.address_book.as_str(), BOOK);
 }
 
+/// A wrapper offers busy times and rooms only where the provider behind it does; without an
+/// adapter that asks, the account is shown as unable to.
+#[tokio::test]
+async fn busy_times_and_rooms_are_offered_only_where_the_provider_offers_them() {
+    let server = FakeJmap::start();
+    let providers = crate::connect_jmap_mail_providers(&account(server.url()), None, None)
+        .await
+        .unwrap();
+    let [provider] = providers.as_slice() else {
+        panic!("one mail provider");
+    };
+
+    assert!(provider.free_busy().is_none());
+    assert!(provider.rooms().is_none());
+}
+
 #[tokio::test]
 async fn a_shared_mailbox_stays_bound_on_a_provider_connected_again() {
     let server = FakeJmap::start();

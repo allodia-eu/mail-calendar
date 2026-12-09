@@ -72,7 +72,11 @@ impl Provider for ReconnectingGoogleCalendarProvider {
     fn connection_info(&self) -> ConnectionInfo {
         self.delegate.last().connection_info()
     }
+
+    crate::free_busy_forward::offer_free_busy!(delegate);
 }
+
+crate::free_busy_forward::forward_free_busy!(ReconnectingGoogleCalendarProvider, delegate);
 
 #[async_trait]
 impl CalendarSync for ReconnectingGoogleCalendarProvider {

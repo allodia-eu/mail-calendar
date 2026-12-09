@@ -107,3 +107,5 @@ impl MailRules for ReconnectingJmapProvider {
             .await
     }
 }
+
+crate::free_busy_forward::forward_free_busy!(ReconnectingJmapProvider, provider);
