@@ -287,29 +287,43 @@ landing is never a surprise, and a step into today's week or month lands on toda
 | Windows | `Calendar/CalendarFocus.cs` (the arrows step it and the strip slides to its seat; a swipe that takes the days off it takes it along); the ring in `MonthGridView.cs` and `CalendarPane.xaml.cs` |
 | Apple | `CalendarPager` in `CalendarPaging.swift` (the strip settles the focus as it comes to rest, `CalendarScreenView+Focus.swift`); the ring in `CalendarMonthView.swift` and `CalendarPaneMonth.swift` |
 
-### "Back to today" appears only when it would move you: *unless it lives in a cluster*
+### Today is a labelled button at the leading end, always shown
 
-A cross-platform product decision (Apple and Android): the "back to today" affordance is shown **only
-when today is not already in view**, so it never sits in the bar as dead chrome. "In view" is the
-current *period*, not the sub-set of columns a narrow zoom shows:
+One rule for every client. The way back to today is a **button labelled "Today"** in the app's
+language (`calendar_today`, spoken as `calendar_back_to_today`), at the **leading end** of the
+calendar's header, **before the title**, and it is **always shown, in every view, and never
+disabled**:
 
-- **Grid**: on Apple, today is within the current **week page** (`today ∈ [anchor, anchor+7)`), so on
-  today's week the button is hidden at every zoom. **On Android it is today among the days on
-  screen**: a strip has no current page, and the title already names exactly those days. Back to
-  today jumps (it re-origins on today's week and frames it, §3) rather than animating, since Android
-  has no chevrons to animate from.
-- **Month**: the anchored month is today's month.
-- **Agenda**: always hidden, the agenda always contains today, so the jump would be a no-op.
+- **Desktop and tablet** (macOS, iPad, Windows, Linux): `‹ Today ›` followed by the title. Where a
+  client has a view menu or a sidebar toggle in that row, it stays at the very edge and the cluster
+  follows it.
+- **Phone** (iPhone, Android): `Today` followed by the title, at the leading end of the navigation
+  bar or header row. A phone has no arrows: the days move by a swipe. Where a narrow screen runs
+  short of room, the title gives way (it truncates), never the button.
 
-It reappears the instant a swipe takes today off screen, and disappears again on the way home.
+**A press always does something**, so the button is never dead chrome:
 
-**Windows shows it always, and that is not a lapse; it is the same principle one level up.** On a
-desktop the button is not alone: it is the middle of a `< Today >` cluster, because a mouse with no
-horizontal wheel (which is most of them) has no other way to reach next week. Hide the middle of three
-buttons and the other two *move*: the chevrons slide 90px sideways, under the very cursor that was
-aiming at them, every time the user scrolls past today's week. **A navigation control that moves while
-you navigate is worse than one that is briefly redundant.** The rule is really "no dead chrome"; where
-the button stands alone, hiding it serves that, and where it anchors a cluster, hiding it defeats it.
+- Today out of view: the focus (above) moves to today, and the view shows the period holding it.
+- Today in view: the focus moves to today if another day of the period holds it; a time grid
+  scrolls the current time into view; the agenda scrolls back to today.
+
+View → Back to Today (⌘T on a Mac) follows the button: always enabled, the same action.
+
+Why: every calendar people already know puts Today in one fixed place and never hides it (Google
+Calendar, Outlook and Thunderbird at the top left, Apple Calendar beside its arrows). A small
+glyph at the far end that came and went with the period did not read as a button, and because it
+moved, nobody learned where it was. GNOME Calendar disabled its Today while today's week was shown
+and had to undo it: after picking another day in that week there was no way back. **A navigation
+control that moves while you navigate is worse than one that is briefly redundant**, and with a
+press that always moves something it is never redundant.
+
+| Client | Where |
+|---|---|
+| macOS | `CalendarHeaderBar` in `CalendarChrome.swift`; the menu command in `MailcalCommands.swift` |
+| iOS/iPadOS | `CalendarToolbar.swift` |
+| Android | `CalendarChrome.kt` |
+| Windows | `CalendarView.xaml` |
+| Linux | `clients/linux/src/ui/calendar/pane.rs` |
 
 ---
 
@@ -1796,6 +1810,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | A wheel notch asks for **travel**, not a jump (eased, any cadence) | — | ✅ ⁴ | — | ✅ ⁴ | — | ⬜ |
 | Free vertical scroll: hours, by wheel, trackpad or finger ⁷ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Horizontal **touch** pan across weeks, landing on a day | — | — | ✅ ⁴ | ✅ | ✅ ⁴ | ⬜ |
+| **Today**: a labelled button at the leading end, before the title, always shown; a press in view brings today and the current time into view (§3) | — | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | `< Today >` header navigation (steps by the visible span ⁵) | — | ⬜ | ⬜ | ✅ | ⬜ | ✅ |
 | Drawn (canvas) grid, not composed | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Events in the tinted style: a tint, the calendar's colour down the leading edge, a deep-shade title (§1) ¹⁸ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

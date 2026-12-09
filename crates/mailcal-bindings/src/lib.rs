@@ -294,6 +294,7 @@ pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, Tls
 pub use records_contacts::{
     AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
     ContactRow, ContactTarget, ContactValue, ContactWriteStatus, ContactsSnapshot, RecipientMatch,
+    RecipientSuggestions,
 };
 pub use records_event_detail::{EventAttendee, EventDetail};
 pub(crate) use records_folders::FolderNotice;

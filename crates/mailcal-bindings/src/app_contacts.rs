@@ -26,6 +26,7 @@ use mailcal_viewmodel::{
 use crate::{
     AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
     ContactRow, ContactTarget, ContactValue, ContactsSnapshot, MailcalApp, RecipientMatch,
+    RecipientSuggestions,
 };
 
 #[uniffi::export]
@@ -90,13 +91,16 @@ impl MailcalApp {
     /// Empty for a blank query. No network, but it is three store reads (people, interaction
     /// history, coverage), so call it off the UI thread and debounce it rather than firing one
     /// per keystroke. Results include people known only from **sent mail**, so this is useful
-    /// on an account with no address book at all.
-    pub fn recipient_suggestions(&self, query: String) -> Vec<RecipientMatch> {
-        self.runtime
-            .block_on(|| self.app.recipient_suggestions(&query))
-            .into_iter()
-            .map(Into::into)
-            .collect()
+    /// on an account with no address book at all. `highlighted` names the row the list starts on.
+    pub fn recipient_suggestions(&self, query: String) -> RecipientSuggestions {
+        let found = self
+            .runtime
+            .block_on(|| self.app.recipient_suggestions(&query));
+        RecipientSuggestions {
+            highlighted: mailcal_app::starting_highlight(&query, &found)
+                .and_then(|index| u32::try_from(index).ok()),
+            matches: found.into_iter().map(Into::into).collect(),
+        }
     }
 }
 
