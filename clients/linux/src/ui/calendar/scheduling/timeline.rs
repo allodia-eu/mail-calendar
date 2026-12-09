@@ -89,6 +89,11 @@ impl Timeline {
         scroll.set_hexpand(true);
         scroll.set_propagate_natural_height(true);
         scroll.set_child(Some(&overlay));
+        // The strip takes focus when its frame is grabbed, and a viewport scrolls to show a focused
+        // child: the strip would jump under the pointer as the drag begins.
+        if let Some(viewport) = scroll.child().and_downcast::<gtk::Viewport>() {
+            viewport.set_scroll_to_focus(false);
+        }
         let timeline = Rc::new(Self {
             scroll,
             area,
@@ -163,13 +168,20 @@ impl Timeline {
         drag.set_button(gtk::gdk::BUTTON_PRIMARY);
         let state = Rc::clone(&self.state);
         let area = self.area.clone();
+        // No borrow of the state is held across a call into GTK: denying the gesture ends it at
+        // once, and its drag-end handler borrows the state again.
         drag.connect_drag_begin(move |gesture, x, y| {
-            let mut state = state.borrow_mut();
-            let Some(chosen) = state.chosen() else {
-                return;
+            let grabbed = {
+                let mut state = state.borrow_mut();
+                let grabbed = state.chosen().is_some_and(|chosen| {
+                    y >= DAY_HEADER && in_frame(x, frame_span(chosen, PIXELS_PER_HOUR))
+                });
+                if grabbed {
+                    state.dragging_from = state.chosen();
+                }
+                grabbed
             };
-            if y >= DAY_HEADER && in_frame(x, frame_span(chosen, PIXELS_PER_HOUR)) {
-                state.dragging_from = Some(chosen);
+            if grabbed {
                 area.grab_focus();
                 area.set_cursor_from_name(Some("grabbing"));
             } else {
@@ -179,12 +191,14 @@ impl Timeline {
         let state = Rc::clone(&self.state);
         let area = self.area.clone();
         drag.connect_drag_update(move |_, dx, _| {
-            let mut state = state.borrow_mut();
-            let Some(from) = state.dragging_from else {
-                return;
-            };
-            let all_day = state.data.as_ref().is_some_and(|data| data.all_day);
-            state.preview = Some(shifted(from, dragged_minutes(dx, PIXELS_PER_HOUR, all_day)));
+            {
+                let mut state = state.borrow_mut();
+                let Some(from) = state.dragging_from else {
+                    return;
+                };
+                let all_day = state.data.as_ref().is_some_and(|data| data.all_day);
+                state.preview = Some(shifted(from, dragged_minutes(dx, PIXELS_PER_HOUR, all_day)));
+            }
             area.queue_draw();
         });
         let state = Rc::clone(&self.state);
@@ -215,13 +229,15 @@ impl Timeline {
         let state = Rc::clone(&self.state);
         let area = self.area.clone();
         motion.connect_motion(move |_, x, y| {
-            let state = state.borrow();
-            if state.dragging_from.is_some() {
-                return;
-            }
-            let over = state.chosen().is_some_and(|chosen| {
-                y >= DAY_HEADER && in_frame(x, frame_span(chosen, PIXELS_PER_HOUR))
-            });
+            let over = {
+                let state = state.borrow();
+                if state.dragging_from.is_some() {
+                    return;
+                }
+                state.chosen().is_some_and(|chosen| {
+                    y >= DAY_HEADER && in_frame(x, frame_span(chosen, PIXELS_PER_HOUR))
+                })
+            };
             area.set_cursor_from_name(over.then_some("grab"));
         });
         self.area.add_controller(motion);
@@ -346,6 +362,19 @@ impl Timeline {
             node.set_size_request(px(width), px(band.height));
             self.nodes.put(&node, 0.0, HEADER + band.top);
         }
+        // The chosen time is a node of its own, over the frame, so it can be found where it is.
+        let chosen = data.snapshot.chosen;
+        let (from, to) = frame_span(chosen, PIXELS_PER_HOUR);
+        let spoken = chosen_text(chosen, state.use_24_hour);
+        let frame = gtk::Label::new(Some(&spoken));
+        frame.set_widget_name("scheduling-chosen");
+        frame.set_opacity(0.0);
+        // Its text may be wider than a short meeting; the node keeps the frame's own width.
+        frame.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        frame.set_max_width_chars(1);
+        frame.update_property(&[AccessibleProperty::Label(&spoken)]);
+        frame.set_size_request(px(to - from), px(total_height(&data.bands)));
+        self.nodes.put(&frame, from, HEADER);
     }
 
     /// Scrolls so the chosen time is in view, once the strip is laid out.

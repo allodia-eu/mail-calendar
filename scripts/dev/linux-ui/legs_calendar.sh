@@ -284,3 +284,47 @@ leg_invitations() {
   capture invitation-free-day
   search_for ""
 }
+
+# The scheduling assistant's chosen-time frame, dragged with a **real pointer** on the showcase
+# (docs/scheduling-assistant.md, rule 10). A press beside the frame is refused and must leave the
+# app running and the time where it was; the frame dragged by its own width must start where it
+# ended, with the strip holding still under the pointer. Measured where the frame is drawn: the
+# strip has a node over it, so no coordinate is stored. The twins are
+# clients/windows/Mailcal.UiTests/Suites/SchedulingAssistantTests.cs and
+# clients/apple/UITests/SchedulingAssistantTests.swift.
+leg_scheduling() {
+  stop_app
+  MAILCAL_SHOWCASE=1 MAILCAL_SHOWCASE_SCREEN=calendar launch_app "" "$ARTIFACT_DIR/scheduling"
+  app_ready
+  ui_press text="New Event" role=button timeoutMs=60000
+  ui_press id=scheduling-assistant
+  # Measured once the strip has scrolled the chosen time into view.
+  ui settle
+  ui_wait id=scheduling-chosen
+  local before number='([0-9]+)(\.[0-9]+)?'
+  before="$(ui_first_text)" || die "the chosen time has no text"
+  [[ "$UI_REPLY" =~ \"bounds\":\ \[$number,\ $number,\ $number,\ $number\] ]] ||
+    die "the chosen time has no bounds: $UI_REPLY"
+  local width="${BASH_REMATCH[5]}" x y
+  read -r x y < <(ui_centre)
+  info "the frame '$before' is ${width} px wide, centred at $x,$y"
+  capture scheduling-before
+
+  # Beside the frame: refused, and nothing moves.
+  linux_session_pointer drag "$((x + 2 * width))" "$y" "$((x + 3 * width))" "$y"
+  ui settle
+  ui_wait id=scheduling-chosen text="$before"
+
+  # On the frame: by its own width, so the new start is the old end.
+  linux_session_pointer drag "$x" "$y" "$((x + width))" "$y"
+  ui settle
+  [[ "$before" =~ ([0-9]{1,2}:[0-9]{2})$ ]] || die "the chosen time reads '$before'"
+  local end="${BASH_REMATCH[1]}"
+  ui_gone id=scheduling-chosen text="$before"
+  ui_wait id=scheduling-chosen
+  local after
+  after="$(ui_first_text)" || die "the chosen time has no text"
+  [[ "$after" == "$end"* ]] || die "the frame moved to '$after', not to start at $end"
+  capture scheduling-dragged
+  ui_press text=Cancel role=button
+}

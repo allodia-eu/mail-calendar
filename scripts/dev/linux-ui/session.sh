@@ -12,7 +12,7 @@ LEGS=(
   calendar jitsi events meeting answer invitations contacts autosuggest mail-actions
   conversation-menu draft-resume signatures mailto-warm contacts-merge mailto-cold
   notification-click server-change reauth-notices question-notices writing-style-absent
-  writing-style
+  writing-style scheduling
 )
 
 declare -A LEG_ABOUT=(
@@ -47,6 +47,7 @@ declare -A LEG_ABOUT=(
   [question-notices]="the showcase's three questions, answered from Issues and the banner"
   [writing-style-absent]="the showcase without the writing assistant: no control, category or form"
   [writing-style]="the writing assistant on the showcase: styles, the reveal, the endpoint, a draft"
+  [scheduling]="the scheduling assistant on the showcase: its frame dragged by a real pointer, and a press beside it"
 )
 
 # What a leg needs to have run first, beyond the welcome and the time zone question.
