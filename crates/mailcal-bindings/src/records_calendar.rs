@@ -325,6 +325,13 @@ pub struct CalendarRow {
     /// Whether a meeting may be organised here: the calendar can be written and its server sends
     /// the invitations. The editor offers invitees only on such a calendar.
     pub can_invite: bool,
+    /// Whether the calendar's account can be asked when other people are busy: the scheduling
+    /// assistant is offered only then.
+    #[uniffi(default = false)]
+    pub can_check_availability: bool,
+    /// Whether the calendar's account can list the rooms it can book.
+    #[uniffi(default = false)]
+    pub can_list_rooms: bool,
     /// The video meetings the editor's Video meeting row offers here, in order; empty for a
     /// calendar that cannot be written. The row is drawn only while this has one
     /// (`docs/conferencing.md`, rule 9).

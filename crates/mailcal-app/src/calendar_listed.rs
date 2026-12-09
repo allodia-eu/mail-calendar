@@ -49,6 +49,8 @@ pub(crate) fn cached_calendars<P: Provider>(
             may_write: calendar.access.may_write,
             can_write: false,
             can_invite: false,
+            can_check_availability: false,
+            can_list_rooms: false,
             writes_meetings: false,
             server_meetings: calendar.native_conferences,
             account_meetings: Vec::new(),

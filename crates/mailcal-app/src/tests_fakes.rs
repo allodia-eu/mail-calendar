@@ -49,6 +49,8 @@ mod calendar_windowed;
 mod connectors;
 #[path = "tests_fakes/fixtures.rs"]
 mod fixtures;
+#[path = "tests_fakes/free_busy.rs"]
+mod free_busy;
 #[path = "tests_fakes/invitation.rs"]
 mod invitation;
 #[path = "tests_fakes/provider.rs"]
@@ -68,6 +70,7 @@ pub(super) use connectors::{
     FakeConnector, FlakyConnector, ObservingConnector, SyncFailingConnector,
 };
 pub(super) use fixtures::{evt, message, msg, open_folder, thread_ref, threaded, unthreaded};
+pub(super) use free_busy::{FreeBusyFake, Says};
 pub(super) use invitation::{
     ALIAS, CALENDAR_ACCOUNT, EVENT_KEY, InvitationFake, MEETING_UID, MESSAGE_KEY, MINTED_NAME,
     OTHER_MAILBOX, RecordedPuts, RecordedRsvps as InvitationRsvps, RecordedSends, invitation_app,

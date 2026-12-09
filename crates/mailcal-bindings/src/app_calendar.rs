@@ -258,6 +258,8 @@ impl From<AppCalendarRow> for CalendarRow {
             visible: row.visible,
             can_write: row.can_write,
             can_invite: row.can_invite,
+            can_check_availability: row.can_check_availability,
+            can_list_rooms: row.can_list_rooms,
             meeting_choices: row.meeting_choices.into_iter().map(Into::into).collect(),
             default_meeting: row.default_meeting,
             is_default: row.is_default,

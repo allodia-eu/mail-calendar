@@ -124,6 +124,7 @@ impl<P: Provider> App<P> {
             automatic_replies: Box::new(Mutex::new(crate::automatic_replies::RepliesState::new(
                 prefs.clone(),
             ))),
+            scheduling: Box::default(),
             ai: Box::new(crate::ai::AiState::new(
                 prefs_path.as_ref().and_then(|path| path.parent()),
                 prefs.clone(),

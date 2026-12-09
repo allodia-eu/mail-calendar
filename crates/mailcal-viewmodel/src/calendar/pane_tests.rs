@@ -186,6 +186,8 @@ fn row(account: &str, id: &str) -> CalendarRow {
         visible: true,
         can_write: true,
         can_invite: false,
+        can_check_availability: false,
+        can_list_rooms: false,
         meeting_choices: Vec::new(),
         default_meeting: None,
         is_default: false,

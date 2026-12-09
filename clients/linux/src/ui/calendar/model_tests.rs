@@ -63,6 +63,8 @@ fn calendar(account: &str, address: &str, id: &str) -> CalendarRow {
         visible: true,
         can_write: true,
         can_invite: true,
+        can_check_availability: false,
+        can_list_rooms: false,
         meeting_choices: Vec::new(),
         default_meeting: None,
         is_default: false,

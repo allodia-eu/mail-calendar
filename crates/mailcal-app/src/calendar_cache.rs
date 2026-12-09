@@ -83,6 +83,10 @@ pub(crate) struct CachedCalendar {
     pub(crate) can_write: bool,
     /// Whether a meeting may be organised here (`App::account_can_invite`).
     pub(crate) can_invite: bool,
+    /// Whether the account asks its server for busy times (`App::account_can_check_availability`).
+    pub(crate) can_check_availability: bool,
+    /// Whether the account lists the rooms it can book (`App::account_can_list_rooms`).
+    pub(crate) can_list_rooms: bool,
     /// Whether a video meeting can be put on its events: the calendar may be written, and its
     /// account's provider writes meetings.
     pub(crate) writes_meetings: bool,

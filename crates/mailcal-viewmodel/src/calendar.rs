@@ -58,6 +58,12 @@ pub struct CalendarRow {
     /// Whether a meeting may be organised here: the calendar can be written **and** its server
     /// sends the invitations a meeting write implies. A client offers invitees only then.
     pub can_invite: bool,
+    /// Whether the calendar's account can be asked when other people are busy, which the
+    /// scheduling assistant needs. Independent of `can_invite`: the answer is about the account's
+    /// server, not about whether this calendar may take a meeting.
+    pub can_check_availability: bool,
+    /// Whether the calendar's account can list the rooms it can book.
+    pub can_list_rooms: bool,
     /// The video meetings the editor may put on an event here, in order: the services the
     /// calendar's own server makes, then Jitsi once a Jitsi server is set; empty for a calendar
     /// that cannot be written (`docs/conferencing.md`, rule 9).
