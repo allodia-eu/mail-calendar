@@ -5,9 +5,9 @@ use mailcal_bindings::{
 use time::{Date, Month};
 
 use super::{
-    HEADING_HEIGHT, Item, MAX_DAYS, PIXELS_PER_HOUR, ROW_HEIGHT, Shown, arrange, dragged_minutes,
-    frame_span, in_frame, moved_start, pinned_label_x, reveal, shift_for_first_day, shifted,
-    strip_width, total_height, update_span, x_of,
+    HEADING_HEIGHT, Item, MAX_DAYS, Metrics, PIXELS_PER_HOUR, ROW_HEIGHT, Shown, arrange,
+    clamped_size, dragged_minutes, frame_span, in_frame, moved_start, pinned_label_x, reveal,
+    shift_for_first_day, shifted, strip_width, total_height, update_span, x_of,
 };
 
 fn day(month: u8, day: u8) -> Date {
@@ -25,7 +25,7 @@ fn chosen(start: (i32, u32), end: (i32, u32)) -> SchedulingChosen {
 
 #[test]
 fn groups_are_in_order_and_an_empty_one_keeps_its_heading() {
-    let bands = arrange(&[Organiser, Required, Required, Rooms]);
+    let bands = arrange(&[Organiser, Required, Required, Rooms], Metrics::default());
     let items: Vec<Item> = bands.iter().map(|band| band.item).collect();
     assert_eq!(
         items,
@@ -48,7 +48,7 @@ fn groups_are_in_order_and_an_empty_one_keeps_its_heading() {
 
 #[test]
 fn without_an_organiser_row_there_is_no_organiser_heading() {
-    let bands = arrange(&[]);
+    let bands = arrange(&[], Metrics::default());
     assert_eq!(bands.len(), 3);
     assert_eq!(bands[0].item, Item::Heading(Required));
 }
@@ -181,4 +181,20 @@ fn a_shifted_frame_keeps_its_length() {
     let across = shifted(chosen((0, 23 * 60), (1, 60)), 60);
     assert_eq!((across.start_day, across.start_minutes), (1, 0));
     assert_eq!((across.end_day, across.end_minutes), (1, 120));
+}
+
+#[test]
+fn bands_follow_the_measured_heights_and_never_the_smaller() {
+    let large = Metrics::measured(70.0, 60.0);
+    let bands = arrange(&[Required, Required], large);
+    assert!((bands[1].top - 70.0).abs() < f64::EPSILON);
+    assert!((total_height(&bands) - (3.0 * 70.0 + 2.0 * 60.0)).abs() < f64::EPSILON);
+    assert_eq!(Metrics::measured(10.0, 10.0), Metrics::default());
+}
+
+#[test]
+fn the_window_never_outgrows_the_monitor() {
+    assert_eq!(clamped_size((1100, 720), (1440, 900), 40), (1100, 720));
+    assert_eq!(clamped_size((1100, 720), (1024, 768), 40), (984, 720));
+    assert_eq!(clamped_size((1100, 720), (800, 600), 40), (760, 560));
 }

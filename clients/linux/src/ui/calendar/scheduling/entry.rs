@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use adw::prelude::*;
 use mailcal_bindings::MailcalApp;
 
-use super::{Assistant, Hand, offered};
+use super::{Assistant, Hand, layout::clamped_size, offered};
 use crate::{
     l10n,
     ui::calendar::{
@@ -32,16 +32,17 @@ pub(in crate::ui::calendar) struct Form<'a> {
 }
 
 /// Adds the button to `form`, and the assistant as a second page of `stack` once it is first asked
-/// for. The form is the stack's page named `form`.
+/// for. The form is the stack's page named `form`. Returns what Save runs to take in the addresses
+/// typed into the assistant's add fields; `false` when one is refused.
 pub(in crate::ui::calendar) fn install(
     window: &gtk::Window,
     header: &adw::HeaderBar,
     stack: &gtk::Stack,
     form_box: &gtk::Box,
     form: &Form<'_>,
-) {
+) -> Rc<dyn Fn() -> bool> {
     let Some(when) = form.when.clone() else {
-        return;
+        return Rc::new(|| true);
     };
     let editor = form.editor.clone();
     let button = gtk::Button::with_label(l10n::scheduling_title());
@@ -86,21 +87,25 @@ pub(in crate::ui::calendar) fn install(
                 Rc::new(move || editor.organiser(calendar.selected()))
             },
             others: editor.unedited_addresses(),
+            sink: None,
             original: editor
                 .editing
                 .as_ref()
                 .filter(|detail| !detail.all_day)
                 .map(|detail| (detail.start.clone(), detail.end.clone())),
             back: {
+                // Weak: the slot holds the assistant, which holds this closure.
                 let (stack, window, header, assistant, editor) = (
                     stack.clone(),
                     window.clone(),
                     header.clone(),
-                    Rc::clone(&assistant),
+                    Rc::downgrade(&assistant),
                     editor.clone(),
                 );
                 Rc::new(move || {
-                    if let Some(assistant) = assistant.borrow().as_ref() {
+                    if let Some(assistant) =
+                        assistant.upgrade().and_then(|slot| slot.borrow().clone())
+                    {
                         assistant.leave();
                     }
                     stack.set_visible_child_name("form");
@@ -129,12 +134,20 @@ pub(in crate::ui::calendar) fn install(
         );
         current.enter();
     });
+    let typed = Rc::clone(&assistant);
+    let take_typed: Rc<dyn Fn() -> bool> = Rc::new(move || {
+        let open = typed.borrow().clone();
+        open.is_none_or(|assistant| assistant.take_typed())
+    });
     window.connect_close_request(move |_| {
-        if let Some(assistant) = assistant.borrow().as_ref() {
+        // Taken, so the window's last reference to the assistant goes with it.
+        let closing = assistant.borrow_mut().take();
+        if let Some(assistant) = closing {
             assistant.close();
         }
         gtk::glib::Propagation::Proceed
     });
+    take_typed
 }
 
 fn editor_title(editor: &EventEditor) -> String {
@@ -148,5 +161,30 @@ fn editor_title(editor: &EventEditor) -> String {
 fn resize(window: &gtk::Window, header: &adw::HeaderBar, size: (i32, i32), title: &str) {
     header.set_title_widget(Some(&adw::WindowTitle::new(title, "")));
     window.set_title(Some(title));
-    window.set_default_size(size.0, size.1);
+    let (width, height) = fitted(window, size);
+    window.set_default_size(width, height);
 }
+
+/// `size`, kept inside the work area of the monitor the window is on (or the first one).
+fn fitted(window: &gtk::Window, size: (i32, i32)) -> (i32, i32) {
+    let display = gtk::prelude::WidgetExt::display(window);
+    let monitor = window
+        .surface()
+        .and_then(|surface| display.monitor_at_surface(&surface))
+        .or_else(|| {
+            display
+                .monitors()
+                .item(0)
+                .and_then(|item| item.downcast::<gtk::gdk::Monitor>().ok())
+        });
+    match monitor {
+        Some(monitor) => {
+            let area = monitor.geometry();
+            clamped_size(size, (area.width(), area.height()), SCREEN_MARGIN)
+        }
+        None => size,
+    }
+}
+
+/// Left for the desktop's own panels and the window's frame.
+const SCREEN_MARGIN: i32 = 80;

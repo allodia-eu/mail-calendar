@@ -222,9 +222,16 @@ fn legend() -> gtk::FlowBox {
             );
         });
         let weak = swatch.downgrade();
-        adw::StyleManager::default().connect_dark_notify(move |_| {
+        let manager = adw::StyleManager::default();
+        let handler = manager.connect_dark_notify(move |_| {
             if let Some(swatch) = weak.upgrade() {
                 swatch.queue_draw();
+            }
+        });
+        let handler = std::cell::RefCell::new(Some(handler));
+        swatch.connect_destroy(move |_| {
+            if let Some(handler) = handler.take() {
+                manager.disconnect(handler);
             }
         });
         entry.append(&swatch);

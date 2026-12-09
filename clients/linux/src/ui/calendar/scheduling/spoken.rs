@@ -73,7 +73,7 @@ pub(super) fn row_text(
                 })
                 .collect();
             if told.is_empty() {
-                name.to_owned()
+                format!("{name}, {}", l10n::scheduling_row_free())
             } else {
                 format!("{name}, {}", told.join("; "))
             }

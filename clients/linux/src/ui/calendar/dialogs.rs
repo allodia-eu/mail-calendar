@@ -106,7 +106,7 @@ fn present_editor(
         Rc::clone(&meeting.invited),
     );
     let stack = gtk::Stack::new();
-    scheduling::entry::install(
+    let take_assistant_typed = scheduling::entry::install(
         &window,
         &header,
         &stack,
@@ -142,7 +142,7 @@ fn present_editor(
     save.connect_clicked(move |_| {
         // An address typed but not yet added is meant to be on the list; one that cannot be
         // invited stops the save, with the field saying why.
-        if !take_typed() {
+        if !take_typed() || !take_assistant_typed() {
             return;
         }
         let buffer = notes.buffer();

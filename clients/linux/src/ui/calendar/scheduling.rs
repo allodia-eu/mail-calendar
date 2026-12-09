@@ -65,6 +65,8 @@ pub(super) struct Hand {
     pub(super) back: Rc<dyn Fn()>,
     /// The start and end of the stored meeting being edited, so its own busy time is not a clash.
     pub(super) original: Option<(String, String)>,
+    /// Where intents go instead of the core, for a test that reads them.
+    pub(super) sink: Option<Rc<dyn Fn(SchedulingIntent)>>,
 }
 
 /// What the form's calendar picker and invitees say about offering the assistant.
@@ -141,9 +143,8 @@ impl Assistant {
             let moved: timeline::Moved = {
                 let me = me.clone();
                 Rc::new(move |day, minutes| {
-                    if let Some(assistant) = me.upgrade() {
-                        assistant.moved_to(day, minutes);
-                    }
+                    me.upgrade()
+                        .is_some_and(|assistant| assistant.moved_to(day, minutes))
                 })
             };
             let scrolled: Rc<dyn Fn()> = {
@@ -168,7 +169,7 @@ impl Assistant {
                     let me = me.clone();
                     Rc::new(move |group, typed: &str, name| {
                         me.upgrade()
-                            .is_some_and(|assistant| assistant.add(group, typed, name))
+                            .map_or(Ok(()), |assistant| assistant.add(group, typed, name))
                     })
                 },
                 remove: {
@@ -206,6 +207,11 @@ impl Assistant {
         });
         assistant.assemble();
         assistant
+    }
+
+    /// Adds what is typed in the assistant's own add fields; `false` when one is refused.
+    pub(super) fn take_typed(&self) -> bool {
+        self.people.take_typed()
     }
 
     pub(super) fn widget(&self) -> &gtk::Box {
@@ -265,7 +271,9 @@ impl Assistant {
     }
 
     fn send(&self, intent: SchedulingIntent) {
-        if let Some(app) = &self.hand.app {
+        if let Some(sink) = &self.hand.sink {
+            sink(intent);
+        } else if let Some(app) = &self.hand.app {
             app.dispatch(Intent::Scheduling { intent });
         }
     }
@@ -308,18 +316,23 @@ impl Assistant {
         });
     }
 
-    /// The frame was put at a day column and a time.
-    fn moved_to(&self, day: i32, minutes: u32) {
+    /// The frame was put at a day column and a time; whether that changed the editor's time.
+    fn moved_to(&self, day: i32, minutes: u32) -> bool {
         let Some(first) = self.first_day() else {
-            return;
+            return false;
         };
         let date = layout::date_of(first, day);
-        {
+        let changed = {
             let mut when = self.hand.form_rows.when.borrow_mut();
+            let before = when.clone();
             when.set_start_at(date, minutes);
+            *when != before
+        };
+        if changed {
+            self.header_rows.redraw();
+            self.edited(false);
         }
-        self.header_rows.redraw();
-        self.edited(false);
+        changed
     }
 
     fn suggested(&self, suggestion: &SchedulingSuggestion) {
@@ -366,7 +379,12 @@ impl Assistant {
         self.show_days(wider);
     }
 
-    fn add(&self, group: SchedulingGroup, typed: &str, name: Option<String>) -> bool {
+    fn add(
+        &self,
+        group: SchedulingGroup,
+        typed: &str,
+        name: Option<String>,
+    ) -> Result<(), &'static str> {
         let organiser = (self.hand.organiser)();
         let added = roster::admit(
             &mut self.hand.invitees.borrow_mut(),
@@ -381,12 +399,12 @@ impl Assistant {
                 self.notice.set_visible(false);
                 self.edited(false);
                 self.render();
-                true
+                Ok(())
             }
             Err(said) => {
                 self.notice.set_text(said);
                 self.notice.set_visible(true);
-                false
+                Err(said)
             }
         }
     }
@@ -457,9 +475,10 @@ impl Assistant {
                 .collect()
         };
         let rows: Vec<_> = listed.iter().map(|index| &snapshot.rows[*index]).collect();
-        self.people.show(&rows);
+        let metrics = self.people.show(&rows);
         let all_day = self.hand.form_rows.when.borrow().all_day();
-        self.timeline.show(Rc::clone(&snapshot), listed, all_day);
+        self.timeline
+            .show(Rc::clone(&snapshot), listed, all_day, metrics);
         self.footer.show(&snapshot, self.hand.use_24_hour);
     }
 }

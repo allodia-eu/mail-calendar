@@ -14,7 +14,7 @@ use mailcal_bindings::{
 };
 
 use super::{
-    layout::{HEADER, HEADING_HEIGHT, ROW_HEIGHT},
+    layout::{HEADER, HEADING_HEIGHT, Metrics, ROW_HEIGHT},
     roster::{group_title, rooms_note, shown_name, subtitle},
 };
 use crate::{
@@ -23,13 +23,13 @@ use crate::{
 };
 
 /// Adds an address under a group.
-pub(super) type Add = Rc<dyn Fn(SchedulingGroup, &str, Option<String>) -> bool>;
+pub(super) type Add = Rc<dyn Fn(SchedulingGroup, &str, Option<String>) -> Result<(), &'static str>>;
 
 /// What the column asks of the assistant.
 #[derive(Clone)]
 pub(super) struct Actions {
-    /// Adds an address typed under a group, with its name when the room list gave one; `false`
-    /// when it was refused.
+    /// Adds an address typed under a group, with its name when the room list gave one; the reason
+    /// in words when it was refused.
     pub(super) add: Add,
     pub(super) remove: Rc<dyn Fn(&str)>,
     /// The room list is wanted.
@@ -42,6 +42,9 @@ pub(super) struct People {
     groups: Vec<GroupWidgets>,
     rooms: Rc<RoomsMenu>,
     remove: Rc<dyn Fn(&str)>,
+    /// The add fields under the headings, for what is typed and not yet added.
+    fields: Vec<(SchedulingGroup, Rc<RecipientField>)>,
+    add: Add,
 }
 
 struct GroupWidgets {
@@ -60,6 +63,7 @@ impl People {
         spacer.set_size_request(-1, px(HEADER));
         root.append(&spacer);
         let rooms = RoomsMenu::new(actions);
+        let mut fields = Vec::new();
         let groups = [
             SchedulingGroup::Organiser,
             SchedulingGroup::Required,
@@ -69,7 +73,8 @@ impl People {
         .into_iter()
         .map(|group| {
             let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let heading = heading(group, app.cloned(), actions, &rooms);
+            let (heading, field) = heading(group, app.cloned(), actions, &rooms);
+            fields.extend(field.map(|field| (group, field)));
             container.append(&heading);
             let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
             container.append(&rows);
@@ -86,15 +91,35 @@ impl People {
             groups,
             rooms,
             remove: Rc::clone(&actions.remove),
+            fields,
+            add: Rc::clone(&actions.add),
         }
+    }
+
+    /// Adds what is typed in any add field and not yet added. `false` when one is refused; its
+    /// field then says why.
+    pub(super) fn take_typed(&self) -> bool {
+        for (group, field) in &self.fields {
+            let text = field.typed();
+            if text.trim().is_empty() {
+                continue;
+            }
+            if (self.add)(*group, text.trim(), None).is_err() {
+                return false;
+            }
+            field.clear();
+        }
+        self.rooms.add_typed()
     }
 
     pub(super) fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
-    /// Draws the rows again. The organiser's heading shows only with an organiser row.
-    pub(super) fn show(&self, rows: &[&SchedulingRow]) {
+    /// Draws the rows again. The organiser's heading shows only with an organiser row. Returns the
+    /// band heights the widgets really take, so the timeline's bands stay level with them at any
+    /// text size.
+    pub(super) fn show(&self, rows: &[&SchedulingRow]) -> Metrics {
         for group in &self.groups {
             while let Some(child) = group.rows.first_child() {
                 group.rows.remove(&child);
@@ -108,6 +133,46 @@ impl People {
                 .container
                 .set_visible(group.group != SchedulingGroup::Organiser || !mine.is_empty());
         }
+        self.level()
+    }
+
+    /// Gives every heading the height of the tallest, and every row likewise.
+    fn level(&self) -> Metrics {
+        let headings: Vec<gtk::Widget> = self
+            .groups
+            .iter()
+            .filter_map(|group| group.container.first_child())
+            .collect();
+        let lines: Vec<gtk::Widget> = self
+            .groups
+            .iter()
+            .flat_map(|group| {
+                std::iter::successors(
+                    group.rows.first_child(),
+                    gtk::prelude::WidgetExt::next_sibling,
+                )
+            })
+            .collect();
+        for widget in &headings {
+            widget.set_size_request(-1, px(HEADING_HEIGHT));
+        }
+        for widget in &lines {
+            widget.set_size_request(-1, px(ROW_HEIGHT));
+        }
+        let tallest = |widgets: &[gtk::Widget], least: f64| {
+            widgets
+                .iter()
+                .map(|widget| f64::from(widget.measure(gtk::Orientation::Vertical, -1).0))
+                .fold(least, f64::max)
+        };
+        let metrics = Metrics::measured(tallest(&headings, 0.0), tallest(&lines, 0.0));
+        for widget in &headings {
+            widget.set_size_request(-1, px(metrics.heading));
+        }
+        for widget in &lines {
+            widget.set_size_request(-1, px(metrics.row));
+        }
+        metrics
     }
 
     pub(super) fn show_rooms(&self, rooms: &SchedulingRooms) {
@@ -126,7 +191,7 @@ fn heading(
     app: Option<Arc<MailcalApp>>,
     actions: &Actions,
     rooms: &RoomsMenu,
-) -> gtk::Box {
+) -> (gtk::Box, Option<Rc<RecipientField>>) {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     line.set_size_request(-1, px(HEADING_HEIGHT));
     line.set_margin_start(12);
@@ -137,6 +202,7 @@ fn heading(
     title.set_valign(gtk::Align::Center);
     title.set_width_chars(8);
     line.append(&title);
+    let mut added = None;
     match group {
         SchedulingGroup::Organiser => {}
         SchedulingGroup::Rooms => {
@@ -154,9 +220,10 @@ fn heading(
             field.widget().set_valign(gtk::Align::Center);
             line.append(field.widget());
             connect_field(&field, group, actions);
+            added = Some(field);
         }
     }
-    line
+    (line, added)
 }
 
 /// An address finished in the field moves straight into the list, as in the form. Deferred: it is
@@ -166,7 +233,7 @@ fn connect_field(field: &Rc<RecipientField>, group: SchedulingGroup, actions: &A
     let taken = Rc::clone(field);
     let take = Rc::new(move || {
         for address in taken.take_finished() {
-            add(group, &address, None);
+            let _ = add(group, &address, None);
         }
     });
     let on_change = Rc::clone(&take);
@@ -178,7 +245,7 @@ fn connect_field(field: &Rc<RecipientField>, group: SchedulingGroup, actions: &A
     let typed = Rc::clone(field);
     field.connect_activate(move || {
         let text = typed.typed();
-        if !text.is_empty() && add(group, &text, None) {
+        if !text.is_empty() && add(group, &text, None).is_ok() {
             typed.clear();
         }
     });
@@ -245,6 +312,7 @@ struct RoomsMenu {
     list: gtk::Box,
     scroll: gtk::ScrolledWindow,
     error: gtk::Label,
+    typed: gtk::Entry,
     actions: Actions,
     shown: RefCell<Vec<SchedulingRoom>>,
 }
@@ -298,30 +366,40 @@ impl RoomsMenu {
             list,
             scroll,
             error,
+            typed: typed.clone(),
             actions: actions.clone(),
             shown: RefCell::new(Vec::new()),
         });
         let asking = Rc::clone(&menu.actions.list_rooms);
         popover.connect_show(move |_| asking());
         let owner = Rc::downgrade(&menu);
-        let entry = typed.clone();
         typed.connect_activate(move |_| {
             let Some(menu) = owner.upgrade() else {
                 return;
             };
-            let text = entry.text().to_string();
-            if text.trim().is_empty() {
-                return;
-            }
-            if (menu.actions.add)(SchedulingGroup::Rooms, text.trim(), None) {
-                entry.set_text("");
-                menu.error.set_visible(false);
-            } else {
-                menu.error.set_text(l10n::event_invitee_not_an_address());
-                menu.error.set_visible(true);
-            }
+            menu.add_typed();
         });
         menu
+    }
+
+    /// Adds the address typed in the popover, saying why when it cannot be.
+    fn add_typed(&self) -> bool {
+        let text = self.typed.text().to_string();
+        if text.trim().is_empty() {
+            return true;
+        }
+        match (self.actions.add)(SchedulingGroup::Rooms, text.trim(), None) {
+            Ok(()) => {
+                self.typed.set_text("");
+                self.error.set_visible(false);
+                true
+            }
+            Err(said) => {
+                self.error.set_text(said);
+                self.error.set_visible(true);
+                false
+            }
+        }
     }
 
     fn button(&self) -> &gtk::MenuButton {
@@ -370,14 +448,17 @@ impl RoomsMenu {
             let Some(menu) = owner.upgrade() else {
                 return;
             };
-            if (menu.actions.add)(SchedulingGroup::Rooms, &address, named.clone()) {
-                menu.error.set_visible(false);
-                if let Some(popover) = menu.button.popover() {
-                    popover.popdown();
+            match (menu.actions.add)(SchedulingGroup::Rooms, &address, named.clone()) {
+                Ok(()) => {
+                    menu.error.set_visible(false);
+                    if let Some(popover) = menu.button.popover() {
+                        popover.popdown();
+                    }
                 }
-            } else {
-                menu.error.set_text(l10n::event_invitee_already_invited());
-                menu.error.set_visible(true);
+                Err(said) => {
+                    menu.error.set_text(said);
+                    menu.error.set_visible(true);
+                }
             }
         });
         button

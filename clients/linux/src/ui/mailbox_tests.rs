@@ -141,6 +141,10 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::scheduling_tests::a_room_is_added_as_a_room_and_a_refused_address_says_why(
     );
     crate::ui::calendar::scheduling_tests::an_account_that_cannot_ask_shows_one_line_and_no_rows();
+    crate::ui::calendar::scheduling_tests::
+        the_assistant_tells_the_core_what_it_opens_with_and_what_changes();
+    crate::ui::calendar::scheduling_tests::
+        what_is_typed_in_an_add_field_is_taken_in_when_the_form_is_saved();
     crate::ui::calendar::meeting_row::tests::
         the_meeting_row_follows_the_calendar_and_holds_the_pick();
     crate::ui::calendar::meeting_row::tests::

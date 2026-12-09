@@ -9,9 +9,9 @@ use super::super::date::{add_days, parse_date};
 
 /// Pixels for one hour on the timeline.
 pub(super) const PIXELS_PER_HOUR: f64 = 56.0;
-/// A person's or a room's row, in the list and on the timeline alike.
+/// A person's or a room's row, in the list and on the timeline alike, at the default text size.
 pub(super) const ROW_HEIGHT: f64 = 44.0;
-/// A group's heading, which holds its add field.
+/// A group's heading, which holds its add field, at the default text size.
 pub(super) const HEADING_HEIGHT: f64 = 44.0;
 /// The day names above the hours.
 pub(super) const DAY_HEADER: f64 = 24.0;
@@ -45,9 +45,36 @@ pub(super) struct Band {
     pub(super) height: f64,
 }
 
+/// How tall the left column's bands really are, measured from its widgets so the drawn bands stay
+/// level with them at any text size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Metrics {
+    pub(super) heading: f64,
+    pub(super) row: f64,
+}
+
+impl Default for Metrics {
+    fn default() -> Self {
+        Self {
+            heading: HEADING_HEIGHT,
+            row: ROW_HEIGHT,
+        }
+    }
+}
+
+impl Metrics {
+    /// Never shorter than the defaults.
+    pub(super) fn measured(heading: f64, row: f64) -> Self {
+        Self {
+            heading: heading.max(HEADING_HEIGHT),
+            row: row.max(ROW_HEIGHT),
+        }
+    }
+}
+
 /// The bands for rows in the given groups, in order. The organiser's heading appears only with an
 /// organiser row; the other three always do, so somebody can be added to an empty group.
-pub(super) fn arrange(groups: &[SchedulingGroup]) -> Vec<Band> {
+pub(super) fn arrange(groups: &[SchedulingGroup], metrics: Metrics) -> Vec<Band> {
     let mut bands: Vec<Band> = Vec::new();
     let mut top = 0.0;
     for group in [
@@ -67,16 +94,16 @@ pub(super) fn arrange(groups: &[SchedulingGroup]) -> Vec<Band> {
         bands.push(Band {
             item: Item::Heading(group),
             top,
-            height: HEADING_HEIGHT,
+            height: metrics.heading,
         });
-        top += HEADING_HEIGHT;
+        top += metrics.heading;
         for (index, _) in members {
             bands.push(Band {
                 item: Item::Row(index),
                 top,
-                height: ROW_HEIGHT,
+                height: metrics.row,
             });
-            top += ROW_HEIGHT;
+            top += metrics.row;
         }
     }
     bands
@@ -257,6 +284,14 @@ pub(super) fn update_span(start: &str, end: &str, all_day: bool) -> (String, Str
 /// Whether `x`, in strip coordinates, is inside the chosen frame.
 pub(super) fn in_frame(x: f64, frame: (f64, f64)) -> bool {
     x >= frame.0 && x <= frame.1
+}
+
+/// The size the editor window takes for `wanted`, kept `margin` inside a monitor of `monitor`.
+pub(super) fn clamped_size(wanted: (i32, i32), monitor: (i32, i32), margin: i32) -> (i32, i32) {
+    (
+        wanted.0.min((monitor.0 - margin).max(1)),
+        wanted.1.min((monitor.1 - margin).max(1)),
+    )
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ use mailcal_bindings::{SchedulingChosen, SchedulingRow, SchedulingSnapshot};
 
 use super::{
     layout::{
-        Band, DAY_HEADER, HEADER, Item, PIXELS_PER_HOUR, SNAP_MINUTES, arrange, day_width,
+        Band, DAY_HEADER, HEADER, Item, Metrics, PIXELS_PER_HOUR, SNAP_MINUTES, arrange, day_width,
         dragged_minutes, frame_span, in_frame, moved_start, reveal, shifted, strip_width,
         total_height,
     },
@@ -48,8 +48,9 @@ impl State {
     }
 }
 
-/// Where the frame starts after a move: a day column and the minutes in it.
-pub(super) type Moved = Rc<dyn Fn(i32, u32)>;
+/// Where the frame starts after a move: a day column and the minutes in it. Says whether the
+/// editor's time changed by it.
+pub(super) type Moved = Rc<dyn Fn(i32, u32) -> bool>;
 
 /// Scrolls that wait for the strip to be as wide as they need: first the offset, then showing the
 /// chosen time.
@@ -196,12 +197,17 @@ impl Timeline {
                     return;
                 };
                 let all_day = state.data.as_ref().is_some_and(|data| data.all_day);
-                state.preview = None;
-                moved_start(from, dragged_minutes(dx, PIXELS_PER_HOUR, all_day))
+                let minutes = dragged_minutes(dx, PIXELS_PER_HOUR, all_day);
+                state.preview = Some(shifted(from, minutes));
+                moved_start(from, minutes)
             };
             area.set_cursor_from_name(None);
+            // The frame stays where it was put until the next snapshot says so; it goes back only
+            // when the time did not change.
+            if !moved(landed.0, landed.1) {
+                state.borrow_mut().preview = None;
+            }
             area.queue_draw();
-            moved(landed.0, landed.1);
         });
         self.area.add_controller(drag);
 
@@ -225,6 +231,7 @@ impl Timeline {
     fn connect_keys(self: &Rc<Self>, moved: &Moved) {
         let keys = gtk::EventControllerKey::new();
         let state = Rc::clone(&self.state);
+        let area = self.area.clone();
         let moved = Rc::clone(moved);
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let direction = match key {
@@ -232,12 +239,14 @@ impl Timeline {
                 gtk::gdk::Key::Right => 1,
                 _ => return gtk::glib::Propagation::Proceed,
             };
+            // From where the frame is drawn, which a held key has already moved on from the last
+            // snapshot.
             let (chosen, all_day) = {
                 let state = state.borrow();
-                let Some(data) = state.data.as_ref() else {
+                let (Some(chosen), Some(data)) = (state.chosen(), state.data.as_ref()) else {
                     return gtk::glib::Propagation::Proceed;
                 };
-                (data.snapshot.chosen, data.all_day)
+                (chosen, data.all_day)
             };
             let step = if all_day {
                 1440
@@ -247,20 +256,30 @@ impl Timeline {
                 SNAP_MINUTES
             };
             let landed = moved_start(chosen, direction * step);
-            moved(landed.0, landed.1);
+            state.borrow_mut().preview = Some(shifted(chosen, direction * step));
+            area.queue_draw();
+            if !moved(landed.0, landed.1) {
+                state.borrow_mut().preview = None;
+            }
             gtk::glib::Propagation::Stop
         });
         self.area.add_controller(keys);
     }
 
     /// Draws `snapshot`, listing only `listed` of its rows (the others are on their way out).
-    pub(super) fn show(&self, snapshot: Rc<SchedulingSnapshot>, listed: Vec<usize>, all_day: bool) {
+    pub(super) fn show(
+        &self,
+        snapshot: Rc<SchedulingSnapshot>,
+        listed: Vec<usize>,
+        all_day: bool,
+        metrics: Metrics,
+    ) {
         let groups: Vec<_> = listed
             .iter()
             .filter_map(|index| snapshot.rows.get(*index))
             .map(|row| row.group)
             .collect();
-        let bands = arrange(&groups);
+        let bands = arrange(&groups, metrics);
         let width = strip_width(snapshot.days.len(), PIXELS_PER_HOUR);
         let height = HEADER + total_height(&bands);
         self.area.set_content_width(px(width));
@@ -270,7 +289,13 @@ impl Timeline {
             .update_property(&[AccessibleProperty::Description(&spoken)]);
         {
             let mut state = self.state.borrow_mut();
-            if state.dragging_from.is_none() {
+            // A snapshot the core just made says where the time is; drawing the same one again
+            // leaves a frame the person has moved where it is.
+            let fresh = state
+                .data
+                .as_ref()
+                .is_none_or(|data| !Rc::ptr_eq(&data.snapshot, &snapshot));
+            if fresh && state.dragging_from.is_none() {
                 state.preview = None;
             }
             state.data = Some(Data {

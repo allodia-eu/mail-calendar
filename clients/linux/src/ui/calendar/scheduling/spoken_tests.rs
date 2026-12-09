@@ -106,7 +106,10 @@ fn an_answered_row_names_its_blocks_on_the_meetings_day_only() {
         )
     );
     let free = row("Di", SchedulingRowState::Answered { blocks: Vec::new() });
-    assert_eq!(row_text(&free, &days(), chosen(0, 0), true), "Di");
+    assert_eq!(
+        row_text(&free, &days(), chosen(0, 0), true),
+        format!("Di, {}", l10n::scheduling_row_free())
+    );
 }
 
 #[test]

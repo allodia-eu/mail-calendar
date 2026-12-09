@@ -317,9 +317,11 @@ fn draw_row(
             SchedulingBlockKind::NoInformation,
             scene.dark,
         ),
+        // Not answered yet: the same hatching as no information, fainter, so it never reads as
+        // free time while the spinner beside the name says it is being asked.
         SchedulingRowState::Loading { .. } => {
-            with_alpha(context, foreground(scene.dark), 0.06);
-            rounded(
+            context.push_group();
+            paint_kind(
                 context,
                 Rect {
                     x: 0.0,
@@ -327,12 +329,21 @@ fn draw_row(
                     width,
                     height: inner,
                 },
-                CORNER,
+                SchedulingBlockKind::NoInformation,
+                scene.dark,
             );
-            let _ = context.fill();
+            let _ = context.pop_group_to_source();
+            let _ = context.paint_with_alpha(LOADING_ALPHA);
         }
     }
 }
+
+/// How much of the no-information hatching a row still being asked is drawn with.
+const LOADING_ALPHA: f64 = 0.5;
+
+#[cfg(test)]
+#[path = "paint_tests.rs"]
+mod tests;
 
 fn draw_frame(context: &cairo::Context, scene: &Scene<'_>, height: f64) {
     let (left, right) = frame_span(scene.chosen, scene.pixels_per_hour);

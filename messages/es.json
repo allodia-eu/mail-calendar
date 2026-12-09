@@ -1748,5 +1748,6 @@
 	"scheduling_rooms_visible_only": "Solo se muestran las salas que esta cuenta puede ver. Aún puedes escribir la dirección de otra sala.",
 	"scheduling_room_capacity": "{count} plazas",
 	"scheduling_rooms_not_listed": "Este servidor no muestra ninguna sala. Escribe la dirección de una sala para invitarla.",
-	"scheduling_block_this_meeting": "Esta reunión"
+	"scheduling_block_this_meeting": "Esta reunión",
+	"scheduling_row_free": "Libre"
 }

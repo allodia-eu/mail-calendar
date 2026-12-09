@@ -1748,5 +1748,6 @@
 	"scheduling_rooms_visible_only": "Es werden nur die Räume angezeigt, die dieses Konto sehen kann. Sie können weiterhin die Adresse eines anderen Raums eingeben.",
 	"scheduling_room_capacity": "{count} Plätze",
 	"scheduling_rooms_not_listed": "Dieser Server listet keine Räume auf. Geben Sie die Adresse eines Raums ein, um ihn einzuladen.",
-	"scheduling_block_this_meeting": "Dieser Termin"
+	"scheduling_block_this_meeting": "Dieser Termin",
+	"scheduling_row_free": "Frei"
 }

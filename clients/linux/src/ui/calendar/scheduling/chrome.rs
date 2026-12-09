@@ -41,8 +41,11 @@ impl Assistant {
         self.root.append(self.footer.widget());
     }
 
-    fn top_bar(self: &Rc<Self>) -> gtk::Box {
-        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    fn top_bar(self: &Rc<Self>) -> adw::WrapBox {
+        // Wraps onto a second line in a narrow window, so no control is cut off.
+        let bar = adw::WrapBox::new();
+        bar.set_child_spacing(16);
+        bar.set_line_spacing(8);
         bar.set_margin_start(12);
         bar.set_margin_end(12);
         bar.set_margin_top(8);
@@ -86,9 +89,9 @@ impl Assistant {
 
         let zone = gtk::Label::new(Some(&self.hand.zone));
         zone.add_css_class("dim-label");
-        zone.set_hexpand(true);
-        zone.set_halign(gtk::Align::End);
-        zone.set_tooltip_text(Some(l10n::tz_picker_label()));
+        zone.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        zone.set_max_width_chars(24);
+        zone.set_tooltip_text(Some(&self.hand.zone));
         bar.append(&zone);
         bar
     }
