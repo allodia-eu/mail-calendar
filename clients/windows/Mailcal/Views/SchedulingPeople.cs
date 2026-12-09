@@ -270,7 +270,7 @@ internal sealed class SchedulingPeople
     private Task<RecipientSuggestions> RoomSuggestions(string query)
     {
         var rooms = _rooms?.Rooms ?? [];
-        List<RecipientMatch> matches = rooms
+        RecipientMatch[] matches = rooms
             .Where(room => room.Address.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || (room.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
             .Select(room => new RecipientMatch(
@@ -279,7 +279,7 @@ internal sealed class SchedulingPeople
                     ? $"{room.Name ?? room.Address} · {L10n.SchedulingRoomCapacity((int)seats)}"
                     : room.Name ?? string.Empty,
                 false))
-            .ToList();
+            .ToArray();
         return Task.FromResult(MailcalBindingsMethods.SuggestionsFor(query, matches));
     }
 
