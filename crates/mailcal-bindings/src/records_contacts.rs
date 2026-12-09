@@ -15,9 +15,9 @@ pub struct ContactsSnapshot {
     /// The people, ordered by display name (case-insensitively), then by id: every contact, or
     /// those in the chosen address book, narrowed by the search.
     pub rows: Vec<ContactRow>,
-    /// The address books under their accounts, in the account order, for a desktop's pane
-    /// (`docs/contacts-pane.md`). A client that draws no pane ignores it and never chooses a
-    /// book.
+    /// The address books under their accounts, in the account order, for a desktop's pane or a
+    /// phone's menu on the list's title (`docs/contacts-pane.md`). A client that draws neither
+    /// ignores it and never chooses a book.
     pub address_books: Vec<AddressBookGroup>,
 }
 

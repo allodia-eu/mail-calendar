@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.mailcal_bindings.ContactWriteStatus
+import uniffi.mailcal_bindings.ContactsSnapshot
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 
@@ -155,6 +156,12 @@ internal fun MainActivity.ContactWriteSheets(instance: MailcalApp, scope: Corout
             onDismiss = { contactWrites.close() },
         )
     }
+}
+
+/** Files a contacts snapshot: the people, and the address books the title's menu offers. */
+internal fun MainActivity.showContacts(snapshot: ContactsSnapshot) {
+    contacts = snapshot.rows
+    contactBooks = snapshot.addressBooks
 }
 
 /**

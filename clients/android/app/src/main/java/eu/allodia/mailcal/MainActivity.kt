@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.AddressBookGroup
 import uniffi.mailcal_bindings.AdvancedPage
 import uniffi.mailcal_bindings.AllodiaAccountOffer
 import uniffi.mailcal_bindings.AllodiaDevices
@@ -201,6 +202,8 @@ class MainActivity : AppCompatActivity() {
     // The contacts list, one row per unified PERSON (the core merges cards sharing an address,
     // across accounts), pulled on a CONTACTS surface change and when switching to the tab.
     internal var contacts by mutableStateOf<List<ContactRow>>(emptyList())
+    // The address books under their accounts, the one the list is narrowed to marked.
+    internal var contactBooks by mutableStateOf<List<AddressBookGroup>>(emptyList())
     // Everything the contacts surface needs to WRITE: the books a create may file into, the open
     // editor, the "which account?" question before it, and the last write's outcome. One holder
     // (MainActivityContacts.kt) rather than five slots here, because they are one feature and

@@ -383,6 +383,7 @@ change updates in every catalog locale.
 | Contacts search (matched in the core) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Every contact listed, however many | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The address book pane on a desktop ([`contacts-pane.md`](contacts-pane.md)) | ✅ | ✅ | — | ✅ | — | ✅ |
+| The address books from the list's title on a phone ([`contacts-pane.md`](contacts-pane.md), rule 11) | ✅ | — | ⬜ | — | ✅ | — |
 | Create a contact, into a chosen writable address book | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit one **source card** of a person, chosen when there are several | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Both write affordances hidden where no write could land | — | ✅ | ✅ | ✅ | ✅ | ✅ |
