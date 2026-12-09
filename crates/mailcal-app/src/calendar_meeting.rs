@@ -26,7 +26,7 @@ impl<P: Provider> App<P> {
 
     /// Whether `account`'s server can be asked when other people are busy: its calendar provider
     /// offers it. Whether the account can in fact answer is learnt by asking, and shown then.
-    pub(crate) fn account_can_check_availability(&self, account: &Account<P>) -> bool {
+    pub(crate) fn account_can_check_availability(account: &Account<P>) -> bool {
         account
             .calendar_provider
             .as_ref()
@@ -34,7 +34,7 @@ impl<P: Provider> App<P> {
     }
 
     /// Whether `account`'s server lists the rooms it can book.
-    pub(crate) fn account_can_list_rooms(&self, account: &Account<P>) -> bool {
+    pub(crate) fn account_can_list_rooms(account: &Account<P>) -> bool {
         account
             .calendar_provider
             .as_ref()

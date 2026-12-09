@@ -40,10 +40,9 @@ pub(super) fn wanted_days(session: &Session) -> BTreeSet<i64> {
         ),
     };
     days.extend(first..=last + i64::from(SUGGESTION_DAYS_AHEAD));
-    let (shown_first, count) = session.shown.map_or_else(
-        || (date_at(first), SHOWN_DAYS_DEFAULT),
-        |(date, count)| (date, count),
-    );
+    let (shown_first, count) = session
+        .shown
+        .unwrap_or_else(|| (date_at(first), SHOWN_DAYS_DEFAULT));
     let shown_first = day_number(shown_first);
     days.extend(shown_first..shown_first + i64::from(count));
     days

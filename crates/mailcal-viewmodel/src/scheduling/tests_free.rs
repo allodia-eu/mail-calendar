@@ -251,12 +251,12 @@ fn somebody_who_could_not_be_checked_blocks_nothing_and_is_counted() {
 #[test]
 fn nothing_is_suggested_from_nobody_answered_or_while_anybody_required_is_loading() {
     let none_answered = grid(&[required("a@x.test", unknown(BusyUnknown::NotFound))]);
-    assert!(none_answered.suggestions.is_empty());
+    assert_eq!(none_answered.suggestions.len(), 0);
     let loading = grid(&[
         required("a@x.test", whole(Vec::new())),
         required("b@x.test", Vec::new()),
     ]);
-    assert!(loading.suggestions.is_empty());
+    assert_eq!(loading.suggestions.len(), 0);
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn nothing_is_suggested_for_a_meeting_longer_than_the_day_window() {
         now: at("2026-07-01T00:00:00Z"),
         people: &[required("a@x.test", whole(Vec::new()))],
     });
-    assert!(grid.suggestions.is_empty());
+    assert_eq!(grid.suggestions.len(), 0);
 }
 
 #[test]

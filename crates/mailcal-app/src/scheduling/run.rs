@@ -95,8 +95,7 @@ impl<P: Provider> App<P> {
         let address = self
             .account_handle(&account)
             .await
-            .map(|handle| handle.identity.email.clone())
-            .unwrap_or_default();
+            .map_or_else(String::new, |handle| handle.identity.email.clone());
         if let Some(session) = self.scheduling_state().session.as_mut()
             && session.id == id
         {
@@ -152,7 +151,7 @@ impl<P: Provider> App<P> {
                         chunk.len() - unknown,
                     ),
                 }
-                self.keep(session, serial, query.range, chunk, answer);
+                self.keep(session, serial, query.range, chunk, &answer);
                 self.observer.surface_changed(Surface::Scheduling);
             }
         }
@@ -175,7 +174,7 @@ impl<P: Provider> App<P> {
         serial: u64,
         range: UtcRange,
         addresses: &[CalendarAddress],
-        answer: Result<engine_api::FreeBusyReport, ProviderError>,
+        answer: &Result<engine_api::FreeBusyReport, ProviderError>,
     ) {
         let mut state = self.scheduling_state();
         let at = state.now();
@@ -184,7 +183,7 @@ impl<P: Provider> App<P> {
             return;
         };
         for address in addresses {
-            let busy = match &answer {
+            let busy = match answer {
                 Ok(report) => report.get(address).cloned(),
                 Err(_) => None,
             }

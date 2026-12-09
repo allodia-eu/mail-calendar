@@ -42,6 +42,11 @@ pub enum Surface {
     /// starting or ending, and a reply starting or stopping being sent. A host redraws Settings →
     /// Automatic replies, and nothing else.
     AutomaticReplies,
+    /// The scheduling assistant beside an open event editor (pulled via
+    /// `MailcalApp::scheduling_snapshot` and `MailcalApp::scheduling_rooms`): an ask starting, an
+    /// answer arriving, the editor's time or people changing, and the session opening or closing.
+    /// A host redraws the assistant, and nothing else.
+    Scheduling,
     /// Draft a reply in each composer (`docs/ai.md`): a draft starting, arriving, failing or
     /// stopping, and whether the assistant is offered.
     ReplyDraft,

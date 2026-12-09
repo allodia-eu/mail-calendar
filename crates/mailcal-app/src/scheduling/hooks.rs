@@ -50,7 +50,7 @@ impl<P: Provider> App<P> {
                     session.span = span;
                 }
                 session.people = people;
-                self.debounced(state)
+                Self::debounced(state)
             }
             SchedulingIntent::ShowDays { first, count } => {
                 let Ok(first) = first.parse::<CalendarDate>() else {
@@ -62,7 +62,7 @@ impl<P: Provider> App<P> {
                     return false;
                 };
                 session.shown = Some((first, count.clamp(1, SHOWN_DAYS_MAX)));
-                self.debounced(state)
+                Self::debounced(state)
             }
             SchedulingIntent::ListRooms => {
                 let mut state = self.scheduling_state();
@@ -131,7 +131,7 @@ impl<P: Provider> App<P> {
 
     /// Starts the debounce for the change just applied: a timer that, once it is the last one
     /// asked for, makes the ask wanted. `true` when there is no timer and nothing runs the ask.
-    fn debounced(&self, mut state: std::sync::MutexGuard<'_, super::SchedulingState>) -> bool {
+    fn debounced(mut state: std::sync::MutexGuard<'_, super::SchedulingState>) -> bool {
         state.debounce += 1;
         let generation = state.debounce;
         let timer = state.timer.clone();
@@ -141,17 +141,13 @@ impl<P: Provider> App<P> {
         if !matches!(session.offer, Offer::Offered) {
             return false;
         }
-        match timer {
-            Some(Timer(wake)) => {
-                drop(state);
-                wake(DEBOUNCE, generation);
-                false
-            }
-            None => {
-                session.wanted = true;
-                state.claim()
-            }
+        if let Some(Timer(wake)) = timer {
+            drop(state);
+            wake(DEBOUNCE, generation);
+            return false;
         }
+        session.wanted = true;
+        state.claim()
     }
 
     /// Gives the core what starts [`App::run_scheduling`] off the caller's thread, for the ask it

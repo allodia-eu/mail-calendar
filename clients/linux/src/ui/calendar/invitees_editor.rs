@@ -201,6 +201,7 @@ impl Section {
                     name: None,
                     email: address,
                     role: MeetingInviteeRole::Required,
+                    kind: None,
                 });
                 self.error.set_visible(false);
                 self.rebuild();

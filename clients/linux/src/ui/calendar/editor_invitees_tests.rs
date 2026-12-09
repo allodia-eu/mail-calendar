@@ -23,6 +23,7 @@ fn invitee(email: &str, role: MeetingInviteeRole) -> MeetingInvitee {
         name: None,
         email: email.to_owned(),
         role,
+        kind: None,
     }
 }
 

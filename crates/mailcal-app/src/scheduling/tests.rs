@@ -225,7 +225,7 @@ async fn changes_in_a_burst_ask_once_for_where_they_came_to_rest() {
     let timers: Arc<Mutex<Vec<(Duration, u64)>>> = Arc::default();
     let seen = Arc::clone(&timers);
     rig.app.set_scheduling_timer(move |after, generation| {
-        seen.lock().unwrap().push((after, generation))
+        seen.lock().unwrap().push((after, generation));
     });
     open(&rig.app);
     for people in [
@@ -389,7 +389,7 @@ async fn an_account_found_unable_to_answer_is_not_offered_and_is_not_asked_again
     *rig.fake.failure.lock().unwrap() = Some(|| ProviderError::invalid_state("personal account"));
     let grid = asked(&rig, vec![required("ada@x.test")]).await;
     assert_eq!(grid.offer, Offer::NotOffered(NotOffered::AccountCannot));
-    assert!(grid.rows.is_empty());
+    assert_eq!(grid.rows.len(), 0);
 
     assert!(!update(&rig.app, vec![required("ada@x.test")]));
     assert_eq!(rig.fake.ask_count(), 1);

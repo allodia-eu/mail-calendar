@@ -77,6 +77,7 @@ fn invited() -> EventForm {
             name: None,
             email: "grace@test.local".to_owned(),
             role: MeetingInviteeRole::Required,
+            kind: None,
         }],
         ..form(false)
     }

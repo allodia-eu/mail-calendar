@@ -1,6 +1,6 @@
 //! Meeting invitee records accepted by calendar write intents.
 
-use engine_api::{CalendarAddress, Invitee, InviteePatch, SchedulingIdentity};
+use engine_api::{CalendarAddress, Invitee, InviteePatch, ParticipantKind, SchedulingIdentity};
 
 /// Whether attendance is requested or optional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -11,7 +11,16 @@ pub enum MeetingInviteeRole {
     Optional,
 }
 
-/// One person to invite to a meeting.
+/// Whether an invitee is a person or a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MeetingInviteeKind {
+    /// A person.
+    Person,
+    /// A room: invited as a place, so a server books it instead of mailing somebody.
+    Room,
+}
+
+/// One person or room to invite to a meeting.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct MeetingInvitee {
     /// The display name, if known.
@@ -20,6 +29,9 @@ pub struct MeetingInvitee {
     pub email: String,
     /// Whether attendance is requested or optional.
     pub role: MeetingInviteeRole,
+    /// A person or a room; `None` is a person.
+    #[uniffi(default = None)]
+    pub kind: Option<MeetingInviteeKind>,
 }
 
 /// Invitee changes for an existing meeting.
@@ -45,9 +57,13 @@ impl TryFrom<MeetingInvitee> for Invitee {
             Some(name) => SchedulingIdentity::named(address, name),
             None => SchedulingIdentity::new(address),
         };
-        Ok(match invitee.role {
+        let invitee_of = match invitee.role {
             MeetingInviteeRole::Required => Self::required(identity),
             MeetingInviteeRole::Optional => Self::optional(identity),
+        };
+        Ok(match invitee.kind {
+            Some(MeetingInviteeKind::Room) => invitee_of.with_kind(ParticipantKind::Location),
+            Some(MeetingInviteeKind::Person) | None => invitee_of,
         })
     }
 }
@@ -92,7 +108,45 @@ mod tests {
             name: Some(name.to_owned()),
             email: email.to_owned(),
             role: MeetingInviteeRole::Required,
+            kind: None,
         }
+    }
+
+    fn room(email: &str) -> MeetingInvitee {
+        MeetingInvitee {
+            kind: Some(MeetingInviteeKind::Room),
+            ..required(email, "Boardroom")
+        }
+    }
+
+    fn converted_invitees(invitees: Vec<MeetingInvitee>) -> Vec<Invitee> {
+        let mailcal_app::Intent::Events(mailcal_app::EventIntent::Create { invitees, .. }) =
+            mailcal_app::Intent::try_from(create(invitees)).unwrap()
+        else {
+            panic!("a create");
+        };
+        invitees.expect("invitees")
+    }
+
+    #[test]
+    fn a_room_is_invited_as_a_room_and_a_person_as_a_person_on_a_create() {
+        let invited = converted_invitees(vec![
+            required("grace@example.com", "Grace"),
+            room("room@example.com"),
+        ]);
+        assert_eq!(invited[0].kind(), None);
+        assert_eq!(invited[1].kind(), Some(&ParticipantKind::Location));
+    }
+
+    #[test]
+    fn a_room_keeps_its_kind_on_the_invitee_patch() {
+        let patch: InviteePatch = MeetingInviteePatch {
+            upsert: vec![room("room@example.com")],
+            remove: Vec::new(),
+        }
+        .try_into()
+        .unwrap();
+        assert_eq!(patch.upserts()[0].kind(), Some(&ParticipantKind::Location));
     }
 
     fn create(invitees: Vec<MeetingInvitee>) -> Intent {
@@ -161,6 +215,7 @@ mod tests {
                         name: None,
                         email: "optional@example.com".to_owned(),
                         role: MeetingInviteeRole::Optional,
+                        kind: None,
                     }],
                     remove: vec!["old@example.com".to_owned()],
                 }),

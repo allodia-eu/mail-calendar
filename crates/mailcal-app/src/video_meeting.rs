@@ -126,8 +126,8 @@ impl<P: Provider> App<P> {
             };
             calendar.can_write = self.account_can_write(account) && calendar.may_write;
             calendar.can_invite = self.account_can_invite(account);
-            calendar.can_check_availability = self.account_can_check_availability(account);
-            calendar.can_list_rooms = self.account_can_list_rooms(account);
+            calendar.can_check_availability = Self::account_can_check_availability(account);
+            calendar.can_list_rooms = Self::account_can_list_rooms(account);
             calendar.writes_meetings = self.account_writes_meetings(account) && calendar.may_write;
             calendar.account_meetings.clone_from(&meetings);
             true

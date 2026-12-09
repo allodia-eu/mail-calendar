@@ -388,6 +388,7 @@ pub(crate) fn build_accounts(
     // pass has no notice to draw.
     if start_live_sync {
         mailcal.install_automatic_replies();
+        mailcal.install_scheduling();
     }
     #[cfg(feature = "allodia-license")]
     mailcal.install_allodia_relay();

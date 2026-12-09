@@ -177,11 +177,9 @@ impl Session {
             seen.push(key.clone());
             out.push(Person {
                 image_path: image(&address),
-                held: self
-                    .held
-                    .get(&key)
-                    .map(|answers| answers.iter().map(|s| s.held.clone()).collect())
-                    .unwrap_or_default(),
+                held: self.held.get(&key).map_or_else(Vec::new, |answers| {
+                    answers.iter().map(|s| s.held.clone()).collect()
+                }),
                 indexed_name: self.names.get(&key).cloned().flatten(),
                 given_name: name,
                 address,

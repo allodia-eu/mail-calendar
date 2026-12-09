@@ -298,9 +298,9 @@ fn the_people_index_names_a_row_before_the_name_it_was_given() {
     given.given_name = Some("Bea Given".to_owned());
     let bare = person("c@x.test", RowGroup::Required, whole(Vec::new()));
     let grid = grid(&[named, given, bare]);
-    let names: Vec<_> = grid.rows.iter().map(|row| row.name.clone()).collect();
+    let shown: Vec<_> = grid.rows.iter().map(|row| row.name.clone()).collect();
     assert_eq!(
-        names,
+        shown,
         [
             Some("Ada Indexed".to_owned()),
             Some("Bea Given".to_owned()),
@@ -325,9 +325,9 @@ fn an_account_that_cannot_ask_shows_no_rows_and_says_why() {
         people: &[person("a@x.test", RowGroup::Required, whole(Vec::new()))],
     });
     assert_eq!(grid.offer, Offer::NotOffered(NotOffered::AccountCannot));
-    assert!(grid.rows.is_empty());
+    assert_eq!(grid.rows.len(), 0);
     assert_eq!(grid.everyone_free, None);
-    assert!(grid.suggestions.is_empty());
+    assert_eq!(grid.suggestions.len(), 0);
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn an_all_day_span_covers_whole_columns_and_an_end_on_midnight_belongs_to_the_da
             end_minutes: 1440
         }
     );
-    assert!(all_day.suggestions.is_empty());
+    assert_eq!(all_day.suggestions.len(), 0);
 }
 
 #[path = "tests_free.rs"]

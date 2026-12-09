@@ -341,6 +341,7 @@ impl EventEditor {
                     name: Some(attendee.name.clone()).filter(|name| !name.is_empty()),
                     email: attendee.email.clone(),
                     role: attendee.role?,
+                    kind: None,
                 })
             })
             .collect()
