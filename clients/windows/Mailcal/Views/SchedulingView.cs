@@ -324,6 +324,6 @@ internal sealed class SchedulingView : Grid
             first,
             _reveal);
         _reveal = false;
-        _footer.Draw(snapshot, _state.AllDay, _model.Use24Hour, settled: !loading);
+        _footer.Draw(snapshot, _model.Use24Hour);
     }
 }

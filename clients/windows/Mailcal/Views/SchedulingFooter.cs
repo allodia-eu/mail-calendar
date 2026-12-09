@@ -4,7 +4,6 @@
 // file words it.
 using System;
 using System.Globalization;
-using System.Linq;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
@@ -64,9 +63,8 @@ internal sealed class SchedulingFooter
     /// <summary>A suggested time was chosen: its start and end, as the editor's wall clock.</summary>
     internal event Action<SchedulingSuggestion>? Chosen;
 
-    /// <summary>Draws what <paramref name="snapshot"/> says. <paramref name="settled"/> is false while
-    /// a row is still being asked about, when no suggestion can be made yet.</summary>
-    internal void Draw(SchedulingSnapshot snapshot, bool allDay, bool use24Hour, bool settled)
+    /// <summary>Draws what <paramref name="snapshot"/> says.</summary>
+    internal void Draw(SchedulingSnapshot snapshot, bool use24Hour)
     {
         _summary.Text = snapshot.EveryoneFree switch
         {
@@ -79,12 +77,8 @@ internal sealed class SchedulingFooter
         {
             _suggestions.Children.Add(Suggestion(snapshot.Suggestions[i], i, use24Hour));
         }
-        // Said only where an answer could rule times out: with no required person or room
-        // answered, the core looks for no time (rule 12) and the summary already says why.
-        var decided = snapshot.Rows.Any(row =>
-            row.Group is SchedulingGroup.Required or SchedulingGroup.Rooms
-            && row.State is SchedulingRowState.Answered);
-        if (snapshot.Suggestions.Length == 0 && settled && !allDay && decided)
+        // The core says whether its search ran and found nothing (rule 12).
+        if (snapshot.NoTimeFound)
         {
             var none = Secondary(L10n.SchedulingSuggestionsNone());
             AutomationProperties.SetAutomationId(none, "SchedulingSuggestionsNone");
