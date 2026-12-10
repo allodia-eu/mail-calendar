@@ -18,7 +18,8 @@ struct SchedulingFindTimeButton: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.scheduling_find_time()).foregroundStyle(Color.accentColor)
-                        Text(verdict).font(.footnote).foregroundStyle(.secondary)
+                        // `Color.secondary`, not the button's own tint at a lower strength.
+                        Text(verdict).font(.footnote).foregroundStyle(Color.secondary)
                     }
                 } icon: {
                     Image(systemName: "calendar.badge.clock").foregroundStyle(Color.accentColor)
