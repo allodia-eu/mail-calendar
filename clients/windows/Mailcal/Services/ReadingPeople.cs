@@ -13,7 +13,12 @@ namespace Allodia.Mailcal.Services;
 /// <param name="Address">The person's address, which the menu acts on; null for words.</param>
 /// <param name="Name">What a screen reader calls the person, or the "+N more" target; empty for words.</param>
 /// <param name="Hidden">For the "+N more" target, how many people it expands to; zero for every other piece.</param>
-internal readonly record struct PersonPiece(string Text, string? Address, string Name = "", int Hidden = 0);
+internal readonly record struct PersonPiece(string Text, string? Address, string Name = "", int Hidden = 0)
+{
+    /// <summary>Whether it is words, drawn as text: neither a person nor the "+N more" target,
+    /// which has no address of its own but is pressed all the same.</summary>
+    internal bool IsWords => Address is null && Hidden == 0;
+}
 
 /// <summary>Builds the lines of the reading header from the core's structured people.</summary>
 internal static class ReadingPeople

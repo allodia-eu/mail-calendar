@@ -89,7 +89,7 @@ public sealed partial class ReadingView
         var paragraph = new Paragraph();
         foreach (var piece in pieces)
         {
-            if (piece.Address is null)
+            if (piece.IsWords)
             {
                 paragraph.Inlines.Add(new Run { Text = piece.Text + " " });
                 continue;
@@ -125,9 +125,12 @@ public sealed partial class ReadingView
     {
         if (piece.Hidden > 0)
         {
+            var label = CaptionText(piece.Text);
+            // Inked as a link, so it reads as something to press among the names beside it.
+            label.Foreground = PeopleBrushes().Of(ThemePalette.AccentText);
             var more = new Button
             {
-                Content = CaptionText(piece.Text),
+                Content = label,
                 Padding = new Thickness(0),
                 MinHeight = 0,
                 MinWidth = 0,
@@ -160,8 +163,10 @@ public sealed partial class ReadingView
     {
         Text = text,
         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-        Foreground = _peopleInk ??= (_peopleBrushes ??= new ThemeBrushes(this)).Of(ThemePalette.SecondaryText),
+        Foreground = _peopleInk ??= PeopleBrushes().Of(ThemePalette.SecondaryText),
     };
+
+    private ThemeBrushes PeopleBrushes() => _peopleBrushes ??= new ThemeBrushes(this);
 
     private Button PersonButton(PersonPiece piece)
     {
