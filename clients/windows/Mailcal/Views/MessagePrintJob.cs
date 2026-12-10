@@ -32,6 +32,7 @@ internal sealed class MessagePrintJob
     private const double DipsPerInch = 96;
 
     private readonly CoreWebView2 _page;
+    private readonly WebViewRelease _release;
     private readonly string _title;
     private readonly IntPtr _window;
     private readonly PrintDocument _document = new();
@@ -47,11 +48,14 @@ internal sealed class MessagePrintJob
     private PrintTask? _task;
 
     /// <param name="page">A web view holding the page to print, already loaded.</param>
+    /// <param name="release">The page's release, which holds its close until a PDF in the making
+    /// is done.</param>
     /// <param name="title">The job's name in the dialog and the print queue: the subject.</param>
     /// <param name="window">The window the dialog opens in front of.</param>
-    public MessagePrintJob(CoreWebView2 page, string title, IntPtr window)
+    public MessagePrintJob(CoreWebView2 page, WebViewRelease release, string title, IntPtr window)
     {
         _page = page;
+        _release = release;
         _title = title;
         _window = window;
         // Read here, on the UI thread: the dialog asks for it from one of its own.
@@ -187,7 +191,7 @@ internal sealed class MessagePrintJob
         // As Edge and the other clients print: a message's own background colours stay on screen.
         settings.ShouldPrintBackgrounds = false;
 
-        using var pdfStream = await _page.PrintToPdfStreamAsync(settings);
+        using var pdfStream = await _release.Call(_page.PrintToPdfStreamAsync(settings));
         var pdf = await PdfDocument.LoadFromStreamAsync(pdfStream);
         var sheets = new List<UIElement>((int)pdf.PageCount);
         var width = (uint)Math.Round(size.Width / DipsPerInch * RenderDpi);

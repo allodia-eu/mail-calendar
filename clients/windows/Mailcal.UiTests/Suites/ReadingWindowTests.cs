@@ -263,6 +263,11 @@ public sealed class ReadingWindowTests(DebugLogHarnessApp harness)
             app.CloseExtraWindows();
             Assert.True(app.Running, $"round {round}: the app is still running after both windows closed");
         }
+        // A web view's close is queued until nothing of it is in flight, five seconds at most, so
+        // the last round's closes may still be to come: wait past that, then ask the app something
+        // a dead process cannot answer.
+        Thread.Sleep(TimeSpan.FromSeconds(6));
+        Assert.True(app.Running && app.ExtraWindows().Count == 0, "the app is still running once every close has run");
     });
 
     [HarnessFact]

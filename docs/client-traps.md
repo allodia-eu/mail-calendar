@@ -306,8 +306,8 @@ that same file.
   navigation and call of the app's goes through: it closes once all of them have finished, never
   from inside one of the view's own event handlers. The usual case is a composer closed as soon
   as its fields appear: its editor is still being seeded, which is a chain of script calls after
-  the load. A reading view's print page is closed by its print, once the job is done, never by the view's
-  teardown.
+  the load, and a closing editor refuses any further call. A reading view's print page has a
+  release of its own, which its print closes once the job is done, never the view's teardown.
   `AppWindow.SetIcon(path)` also loads an icon per call and never frees it (three GDI objects and
   one USER object), so `WindowChrome.SetAppIcon` loads the brand icon once. The tell is
   `GetGuiResources` on the app's process climbing with every window opened and closed.

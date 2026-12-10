@@ -64,8 +64,8 @@ public sealed partial class ReadingView
             // On the page's own canvas: the composer covers this view a frame or more after it
             // is blanked, and a document with no background is drawn white in a dark app.
             var canvas = MailcalBindingsMethods.MessageCanvas(Scheme).Background;
-            Body.CoreWebView2.NavigateToString(
-                $"<!doctype html><html style=\"background:{canvas}\"><body></body></html>");
+            _bodyRelease!.Navigate(() => Body.CoreWebView2!.NavigateToString(
+                $"<!doctype html><html style=\"background:{canvas}\"><body></body></html>"));
         }
         catch (Exception ex)
         {

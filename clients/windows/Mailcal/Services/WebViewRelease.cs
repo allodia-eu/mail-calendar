@@ -94,7 +94,7 @@ internal sealed class WebViewRelease
         Settle();
         if (await Task.WhenAny(_done.Task, Task.Delay(Bound)) != _done.Task)
         {
-            Log.Warn("web view: closed with work still in flight after waiting for it");
+            Log.Warn("web view: closed before everything it was doing had finished");
             CloseNow();
         }
     }

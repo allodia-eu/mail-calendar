@@ -27,11 +27,8 @@ namespace Allodia.Mailcal.Services;
 /// the single navigation the host is allowed to perform, so a caller only ever loads the bundle and
 /// talks to it through <c>window.*</c> hooks.
 /// </summary>
-internal sealed class EditorWebViewHost
+internal sealed partial class EditorWebViewHost
 {
-    // How long the right-click menu waits for the page to say what there is to undo and redo.
-    private static readonly TimeSpan HistoryAnswerTimeout = TimeSpan.FromMilliseconds(300);
-
     private readonly WebView2 _view;
     private Task? _init;
 
@@ -122,6 +119,10 @@ internal sealed class EditorWebViewHost
     /// use it to tell "the page is up" from "nothing has loaded yet".</summary>
     internal CoreWebView2? Core => _view.CoreWebView2;
 
+    /// <summary>Whether <see cref="Close"/> has been called. From then on every script call is
+    /// refused with an <see cref="OperationCanceledException"/>.</summary>
+    internal bool IsClosing => _closing.IsCancellationRequested;
+
     /// <summary>Applies the gates (once) and loads the shared editor bundle.</summary>
     internal async Task LoadAsync()
     {
@@ -163,6 +164,7 @@ internal sealed class EditorWebViewHost
     // a registration for every later document, so the one made for an earlier load goes first.
     private async Task PreloadAsync()
     {
+        _closing.Token.ThrowIfCancellationRequested();
         var core = _view.CoreWebView2!;
         if (_preload is { } previous)
         {
@@ -278,7 +280,13 @@ internal sealed class EditorWebViewHost
     // From the view's creation on, so a close waits for every load and script in flight.
     private WebViewRelease? _release;
 
-    private Task<string> Script(string script) => _release!.Call(_view.CoreWebView2!.ExecuteScriptAsync(script));
+    // A closing editor runs nothing more: the call is refused rather than racing the close.
+    private Task<string> Script(string script) => IsClosing
+        ? Task.FromCanceled<string>(_closing.Token)
+        : _release!.Call(_view.CoreWebView2!.ExecuteScriptAsync(script));
+
+    // A script on the CoreWebView2 an event of its own handed in, counted like every other.
+    private Task<string> ScriptOn(CoreWebView2 core, string script) => _release!.Call(core.ExecuteScriptAsync(script));
 
     private async Task InitAsync()
     {
@@ -309,82 +317,6 @@ internal sealed class EditorWebViewHost
         core.NewWindowRequested += (_, args) => args.Handled = true;
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnWebResourceRequested;
-    }
-
-    // WebView2's default menu carries items this composer must not offer: opening a link,
-    // saving one, reloading the document, and Inspect Element. Filtering rather than replacing
-    // keeps each remaining item the platform's, with its own label and accelerator. Undo and Redo
-    // are the exception (EditorMenu.Classify says why): each is replaced in its own place.
-    private void OnContextMenuRequested(
-        CoreWebView2 sender,
-        CoreWebView2ContextMenuRequestedEventArgs args)
-    {
-        var items = args.MenuItems;
-        var history = new List<(int At, HistoryStep Step, string Label)>();
-        var kept = 0;
-        for (var index = 0; index < items.Count;)
-        {
-            var name = items[index].Name;
-            if (EditorMenu.Keeps(name))
-            {
-                kept++;
-                index++;
-                continue;
-            }
-            if (EditorMenu.Step(name) is { } step)
-            {
-                history.Add((kept + history.Count, step, items[index].Label));
-            }
-            items.RemoveAt(index);
-        }
-        if (history.Count > 0)
-        {
-            _ = AddHistoryItemsAsync(sender, items, history, args.GetDeferral());
-        }
-    }
-
-    // The menu waits on the deferral, so the page is asked what there is to undo before it opens.
-    // A page too busy to answer in time gets both items disabled rather than a menu that never opens.
-    private async Task AddHistoryItemsAsync(
-        CoreWebView2 sender,
-        IList<CoreWebView2ContextMenuItem> items,
-        List<(int At, HistoryStep Step, string Label)> history,
-        Windows.Foundation.Deferral deferral)
-    {
-        try
-        {
-            var asked = _release!.Call(sender.ExecuteScriptAsync("window.composerHistorySteps?.()"));
-            var answered = await Task.WhenAny(asked, Task.Delay(HistoryAnswerTimeout)) == asked;
-            var steps = EditorMenu.ParseSteps(answered ? await asked : null);
-            foreach (var (at, step, label) in history)
-            {
-                var item = sender.Environment.CreateContextMenuItem(label, null, CoreWebView2ContextMenuItemKind.Command);
-                item.IsEnabled = steps.Contains(step);
-                item.CustomItemSelected += (_, _) => _ = StepHistoryAsync(sender, step);
-                items.Insert(Math.Min(at, items.Count), item);
-            }
-        }
-        catch (Exception ex)
-        {
-            // A menu without Undo and Redo is still a menu; one held open forever is not.
-            Log.Warn($"editor: history menu items ({ex.GetType().Name})");
-        }
-        finally
-        {
-            deferral.Complete();
-        }
-    }
-
-    private async Task StepHistoryAsync(CoreWebView2 sender, HistoryStep step)
-    {
-        try
-        {
-            await _release!.Call(sender.ExecuteScriptAsync(EditorMenu.Script(step)));
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"editor: {step} from the menu ({ex.GetType().Name})");
-        }
     }
 
     /// A message that is not a string, or not a request the core has a type for, is dropped.
@@ -428,7 +360,7 @@ internal sealed class EditorWebViewHost
     {
         try
         {
-            await _release!.Call(sender.ExecuteScriptAsync(answer));
+            await ScriptOn(sender, answer);
         }
         catch (Exception ex)
         {
@@ -462,6 +394,10 @@ internal sealed class EditorWebViewHost
         try
         {
             await ready();
+        }
+        catch (OperationCanceledException) when (IsClosing)
+        {
+            // Closed while it was being seeded: there is nothing left to seed.
         }
         catch (Exception ex)
         {
