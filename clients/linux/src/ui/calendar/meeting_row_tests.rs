@@ -5,7 +5,7 @@
 //! Called from the crate's single `gtk::init` test.
 
 use adw::prelude::*;
-use mailcal_bindings::{EventDraftChange, EventDraftScope, MeetingPick};
+use mailcal_bindings::{DraftMeetingPick, EventDraftChange, EventDraftScope};
 
 use super::meeting_row;
 use crate::ui::calendar::editor::{
@@ -67,7 +67,7 @@ pub(crate) fn the_meeting_row_follows_the_calendar_and_writes_the_pick() {
     dropdown.set_selected(1);
     assert_eq!(
         editor.draft().values.meeting,
-        MeetingPick::Choice {
+        DraftMeetingPick::Choice {
             id: "server:teams".to_owned()
         }
     );

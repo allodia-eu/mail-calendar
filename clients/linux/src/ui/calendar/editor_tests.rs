@@ -5,9 +5,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use mailcal_bindings::{
-    CalendarColor, CalendarRow, EditorMeeting, EventAttendee, EventDraft, EventDraftChange,
-    EventDraftOrigin, EventDraftScope, EventDraftValues, MeetingInvitee, MeetingInviteeRole,
-    MeetingOption, MeetingPick, RecurrenceDay, RecurrenceEnd, RecurrenceFrequency,
+    CalendarColor, CalendarRow, DraftMeetingPick, EditorMeeting, EventAttendee, EventDraft,
+    EventDraftChange, EventDraftOrigin, EventDraftScope, EventDraftValues, MeetingInvitee,
+    MeetingInviteeRole, MeetingOption, RecurrenceDay, RecurrenceEnd, RecurrenceFrequency,
     RecurrenceWeekday, RepeatDraft, ResponseStatus, SimpleRecurrence, Swatch,
 };
 
@@ -65,7 +65,7 @@ fn values(calendar: u32) -> EventDraftValues {
         notes: String::new(),
         repeat: None,
         invitees: Vec::new(),
-        meeting: MeetingPick::None,
+        meeting: DraftMeetingPick::None,
         meeting_chosen: false,
     }
 }

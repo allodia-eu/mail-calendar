@@ -3,8 +3,8 @@
 use time::Duration;
 
 use super::{
-    EventDraft, EventDraftAt, EventDraftOrigin, EventDraftScope, EventDraftValues, EventEditScope,
-    MeetingPick, event_draft_save,
+    DraftMeetingPick, EventDraft, EventDraftAt, EventDraftOrigin, EventDraftScope,
+    EventDraftValues, EventEditScope, event_draft_save,
     times::{HOUR, at, date, date_string, next_hour, parse_wall, split},
 };
 use crate::{
@@ -177,7 +177,7 @@ pub(super) fn new_values(at_: EventDraftAt, calendar: u32) -> Option<EventDraftV
         notes: String::new(),
         repeat: None,
         invitees: Vec::new(),
-        meeting: MeetingPick::None,
+        meeting: DraftMeetingPick::None,
         meeting_chosen: false,
     })
 }
@@ -212,11 +212,13 @@ fn edit_values(detail: &EventDetail) -> Option<EventDraftValues> {
         })
         .collect();
     let meeting = match &detail.editor_meeting {
-        None => MeetingPick::None,
+        None => DraftMeetingPick::None,
         Some(meeting) => meeting
             .choice
             .clone()
-            .map_or(MeetingPick::Current, |id| MeetingPick::Choice { id }),
+            .map_or(DraftMeetingPick::Current, |id| DraftMeetingPick::Choice {
+                id,
+            }),
     };
     Some(EventDraftValues {
         calendar: 0,

@@ -7,7 +7,9 @@ use std::{cell::Cell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{EventDraftChange, EventDraftMeetingOption, MeetingOption, MeetingPick};
+use mailcal_bindings::{
+    DraftMeetingPick, EventDraftChange, EventDraftMeetingOption, MeetingOption,
+};
 
 use super::editor::EventEditor;
 use crate::l10n;
@@ -24,7 +26,7 @@ pub(crate) fn choice_label(choice: &MeetingOption) -> String {
 /// What one entry of the row says.
 pub(super) fn option_label(option: &EventDraftMeetingOption) -> String {
     match (&option.pick, &option.name, &option.through) {
-        (MeetingPick::None, ..) => l10n::event_meeting_none().to_owned(),
+        (DraftMeetingPick::None, ..) => l10n::event_meeting_none().to_owned(),
         (_, Some(name), Some(account)) => l10n::event_meeting_through(name, account),
         (_, Some(name), None) => name.clone(),
         (_, None, _) => l10n::event_video_meeting().to_owned(),

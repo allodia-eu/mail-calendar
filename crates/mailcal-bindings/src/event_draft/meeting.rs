@@ -1,15 +1,15 @@
 //! The draft's video meeting row (`docs/conferencing.md`, rules 9 to 14): which meetings it
 //! offers, what it shows, and what a save sends.
 
-use super::{EventDraft, EventDraftScope, MeetingPick};
+use super::{DraftMeetingPick, EventDraft, EventDraftScope};
 use crate::{MeetingChange, MeetingOption, MeetingWords};
 
 /// One entry of the video meeting row.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct EventDraftMeetingOption {
     /// What picking it sends back as `EventDraftChange::Meeting`.
-    pub pick: MeetingPick,
-    /// The service's brand name. `None` for [`MeetingPick::None`], which the client words as
+    pub pick: DraftMeetingPick,
+    /// The service's brand name. `None` for [`DraftMeetingPick::None`], which the client words as
     /// "None", and for a meeting the event has that nothing names, worded "Video meeting".
     pub name: Option<String>,
     /// The account a choice is made through, so two work accounts are two entries a person can
@@ -32,17 +32,19 @@ pub struct EventDraftMeetingRow {
 
 impl EventDraft {
     /// The meeting this draft opened with.
-    fn opened_meeting(&self) -> MeetingPick {
+    fn opened_meeting(&self) -> DraftMeetingPick {
         match self
             .origin
             .as_ref()
             .and_then(|origin| origin.editor_meeting.as_ref())
         {
-            None => MeetingPick::None,
+            None => DraftMeetingPick::None,
             Some(meeting) => meeting
                 .choice
                 .clone()
-                .map_or(MeetingPick::Current, |id| MeetingPick::Choice { id }),
+                .map_or(DraftMeetingPick::Current, |id| DraftMeetingPick::Choice {
+                    id,
+                }),
         }
     }
 
@@ -53,20 +55,20 @@ impl EventDraft {
 
     /// `pick` as the calendar allows it: one it does not offer goes back to None (rule 9), unless
     /// it is what the draft opened with.
-    fn allowed(&self, pick: &MeetingPick) -> MeetingPick {
-        let MeetingPick::Choice { id } = pick else {
+    fn allowed(&self, pick: &DraftMeetingPick) -> DraftMeetingPick {
+        let DraftMeetingPick::Choice { id } = pick else {
             return pick.clone();
         };
         if *pick == self.opened_meeting() || self.meeting_choices().iter().any(|c| c.id == *id) {
             return pick.clone();
         }
-        MeetingPick::None
+        DraftMeetingPick::None
     }
 
     /// What the row shows and a save reads (rule 10): the person's pick once they made one, and
     /// until then, on a new event with somebody invited, the calendar's default. An event being
     /// edited keeps the meeting it has.
-    pub(super) fn held_meeting(&self) -> MeetingPick {
+    pub(super) fn held_meeting(&self) -> DraftMeetingPick {
         let values = &self.values;
         let held = if self.origin.is_some() || values.meeting_chosen {
             values.meeting.clone()
@@ -74,7 +76,7 @@ impl EventDraft {
             self.calendar()
                 .filter(|calendar| !values.invitees.is_empty() && calendar.can_invite)
                 .and_then(|calendar| calendar.default_meeting.clone())
-                .map_or(MeetingPick::None, |id| MeetingPick::Choice { id })
+                .map_or(DraftMeetingPick::None, |id| DraftMeetingPick::Choice { id })
         };
         self.allowed(&held)
     }
@@ -106,13 +108,13 @@ impl EventDraft {
                 through: None,
             });
         let options: Vec<EventDraftMeetingOption> = std::iter::once(EventDraftMeetingOption {
-            pick: MeetingPick::None,
+            pick: DraftMeetingPick::None,
             name: None,
             through: None,
         })
         .chain(own)
         .chain(choices.iter().map(|choice| EventDraftMeetingOption {
-            pick: MeetingPick::Choice {
+            pick: DraftMeetingPick::Choice {
                 id: choice.id.clone(),
             },
             name: Some(choice.name.clone()),
@@ -128,7 +130,8 @@ impl EventDraft {
         Some(EventDraftMeetingRow {
             options,
             selected,
-            announces: matches!(held, MeetingPick::Choice { .. }) && held != self.opened_meeting(),
+            announces: matches!(held, DraftMeetingPick::Choice { .. })
+                && held != self.opened_meeting(),
         })
     }
 
@@ -143,9 +146,9 @@ impl EventDraft {
             return None;
         }
         match held {
-            MeetingPick::None => self.origin.is_some().then_some(MeetingChange::Remove),
-            MeetingPick::Current => None,
-            MeetingPick::Choice { id } => Some(MeetingChange::Set { choice: id, words }),
+            DraftMeetingPick::None => self.origin.is_some().then_some(MeetingChange::Remove),
+            DraftMeetingPick::Current => None,
+            DraftMeetingPick::Choice { id } => Some(MeetingChange::Set { choice: id, words }),
         }
     }
 }

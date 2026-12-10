@@ -76,7 +76,7 @@ pub enum EventDraftAt {
 
 /// The video meeting a draft holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Enum)]
-pub enum MeetingPick {
+pub enum DraftMeetingPick {
     /// No meeting.
     #[default]
     None,
@@ -113,7 +113,7 @@ pub struct EventDraftValues {
     /// Who is invited, organiser excluded.
     pub invitees: Vec<MeetingInvitee>,
     /// The meeting the person picked.
-    pub meeting: MeetingPick,
+    pub meeting: DraftMeetingPick,
     /// Whether they picked one, None included. Until they do, a new event takes its calendar's
     /// default meeting once somebody is invited.
     pub meeting_chosen: bool,

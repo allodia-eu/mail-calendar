@@ -137,7 +137,7 @@ fn minutes(at: PrimitiveDateTime) -> u32 {
 /// An empty draft on no calendar, for a test that needs only its times.
 #[cfg(test)]
 fn placeholder() -> EventDraft {
-    use mailcal_bindings::{EventDraftScope, EventDraftValues, MeetingPick};
+    use mailcal_bindings::{DraftMeetingPick, EventDraftScope, EventDraftValues};
     let values = EventDraftValues {
         calendar: 0,
         title: String::new(),
@@ -150,7 +150,7 @@ fn placeholder() -> EventDraft {
         notes: String::new(),
         repeat: None,
         invitees: Vec::new(),
-        meeting: MeetingPick::None,
+        meeting: DraftMeetingPick::None,
         meeting_chosen: false,
     };
     EventDraft {

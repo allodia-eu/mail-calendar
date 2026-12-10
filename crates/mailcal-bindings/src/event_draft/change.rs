@@ -3,7 +3,7 @@
 use time::Duration;
 
 use super::{
-    EventDraft, EventDraftScope, EventDraftValues, MeetingPick,
+    DraftMeetingPick, EventDraft, EventDraftScope, EventDraftValues,
     times::{DAY, HOUR, at, date, date_string, minutes_between, split},
 };
 use crate::{MeetingInvitee, RepeatDraft};
@@ -57,7 +57,7 @@ pub enum EventDraftChange {
     },
     /// The person's pick in the video meeting row.
     Meeting {
-        pick: MeetingPick,
+        pick: DraftMeetingPick,
     },
 }
 

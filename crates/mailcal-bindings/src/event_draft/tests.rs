@@ -1,8 +1,8 @@
 //! The draft's rules, driven as a client drives them: open, change, view, save.
 
 use super::{
-    EventDraft, EventDraftAt, EventDraftChange, EventDraftOrigin, EventDraftProblem,
-    EventDraftScope, EventDraftValues, MeetingPick, app::new_values, event_draft_change,
+    DraftMeetingPick, EventDraft, EventDraftAt, EventDraftChange, EventDraftOrigin,
+    EventDraftProblem, EventDraftScope, EventDraftValues, app::new_values, event_draft_change,
     event_draft_save, event_draft_view,
 };
 use crate::{
@@ -117,7 +117,7 @@ fn edit_draft(scope: EventDraftScope) -> EventDraft {
         calendar: 0,
         title: "Standup".into(),
         invitees: vec![person("ann@test.local")],
-        meeting: MeetingPick::Choice { id: "jitsi".into() },
+        meeting: DraftMeetingPick::Choice { id: "jitsi".into() },
         repeat: Some(weekly()),
         ..new_values(
             EventDraftAt::Slot {
@@ -379,7 +379,7 @@ fn inviting_someone_brings_the_calendars_meeting_until_one_is_picked() {
     assert!(row.announces);
     assert_eq!(
         row.options[row.selected as usize].pick,
-        MeetingPick::Choice { id: "jitsi".into() }
+        DraftMeetingPick::Choice { id: "jitsi".into() }
     );
     let EventIntent::Create {
         invitees, meeting, ..
@@ -393,7 +393,7 @@ fn inviting_someone_brings_the_calendars_meeting_until_one_is_picked() {
     let none = change(
         invited,
         EventDraftChange::Meeting {
-            pick: MeetingPick::None,
+            pick: DraftMeetingPick::None,
         },
     );
     let EventIntent::Create { meeting, .. } = create(none) else {

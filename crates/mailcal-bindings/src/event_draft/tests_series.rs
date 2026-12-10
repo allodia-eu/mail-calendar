@@ -1,7 +1,7 @@
 //! An edit of a repeating meeting: what each scope offers and what its save carries.
 
 use super::{
-    EventDraftChange, EventDraftScope, MeetingPick, change, edit_draft, event_draft_save,
+    DraftMeetingPick, EventDraftChange, EventDraftScope, change, edit_draft, event_draft_save,
     event_draft_view, person, words,
 };
 use crate::{EventIntent, Intent, MeetingChange, RecurrenceChange};
@@ -83,7 +83,7 @@ fn taking_the_meeting_off_an_event_removes_it() {
     let draft = change(
         edit_draft(EventDraftScope::Series),
         EventDraftChange::Meeting {
-            pick: MeetingPick::None,
+            pick: DraftMeetingPick::None,
         },
     );
     let Some(Intent::Events {
