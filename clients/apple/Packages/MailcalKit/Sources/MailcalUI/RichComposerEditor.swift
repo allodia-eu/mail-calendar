@@ -315,19 +315,25 @@ final class RichComposerEditor: NSObject {
 
     /// Whether the editor document differs from the seed it opened with, i.e. the user has written
     /// something, or restyled the quote. Until the seed is captured the bundle is still loading, so
-    /// nothing can have been typed into it: not dirty. A read that fails is likewise not dirty; the
-    /// header fields are checked separately and are the common case.
-    func bodyChangedFromSeed() async -> Bool {
+    /// nothing can have been typed into it: not dirty. A read that fails, or outlasts `bound`, is
+    /// likewise not dirty; the header fields are checked separately and are the common case.
+    func bodyChangedFromSeed(within bound: Duration? = nil) async -> Bool {
         guard let seed = seedDocument else { return false }
-        return await withCheckedContinuation { continuation in
+        return await firstAnswer(within: bound, otherwise: false) { once in
             documentJSON { result in
-                switch result {
-                case let .success(document):
-                    continuation.resume(returning: document != seed)
-                case .failure:
-                    continuation.resume(returning: false)
+                if case let .success(document) = result {
+                    once.resume(document != seed)
+                } else {
+                    once.resume(false)
                 }
             }
+        }
+    }
+
+    /// The editor document, or a failure when it cannot be read within `bound`.
+    func documentJSON(within bound: Duration) async -> Result<String, any Error> {
+        await firstAnswer(within: bound, otherwise: .failure(RichComposerError.scriptFailed)) { once in
+            documentJSON { once.resume($0) }
         }
     }
 
@@ -336,11 +342,13 @@ final class RichComposerEditor: NSObject {
     /// Sampled rather than pushed: the page has no channel back to this host, so the bundle counts
     /// its own mutations and the host reads the count. What it is for is telling a composer still
     /// being typed in from one that has gone quiet, which is what decides when a draft is saved
-    /// (`docs/drafts.md`). `-1` when it cannot be read, which `EditorRevisionWatch` ignores.
+    /// (`docs/drafts.md`). `-1` when it cannot be read, which `EditorRevisionWatch` ignores, and
+    /// at once when the asking task is cancelled, so a composer that has gone is not held until
+    /// WebKit answers.
     func revision() async -> Int {
-        await withCheckedContinuation { continuation in
+        await firstAnswer(otherwise: -1) { once in
             host.evaluate("window.composerRevision()") { value, _ in
-                continuation.resume(returning: (value as? NSNumber)?.intValue ?? -1)
+                once.resume((value as? NSNumber)?.intValue ?? -1)
             }
         }
     }
