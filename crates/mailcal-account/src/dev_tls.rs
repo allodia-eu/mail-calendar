@@ -1,6 +1,6 @@
 //! Dev-only TLS trust extension; compiled **only** into non-production builds: a debug build
-//! (via `debug_assertions`), or a release build with the `dev-harness` Cargo feature (the Android
-//! dev loop, whose core is `--release`). A production release **without** that feature excludes it
+//! (via `debug_assertions`), or a release build with the `dev-harness` Cargo feature (a
+//! development core built `--release`). A production release **without** that feature excludes it
 //! entirely. The gate is `#[cfg(any(debug_assertions, feature = "dev-harness"))]` (see `lib.rs`).
 //!
 //! It loads the extra CA certificates named by the `MAILCAL_EXTRA_CA` environment variable and

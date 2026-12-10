@@ -9,10 +9,9 @@ license.workspace = true
 
 [features]
 # Compiles the dev-only extra-CA TLS trust path (`src/dev_tls.rs`) into a build regardless of
-# profile; used by the Android dev loop, whose core is built `--release` (so `debug_assertions`
-# is off) yet still needs to trust the local Stalwart harness's self-signed IMAP cert. Off by
-# default, so a production release build excludes it; Apple debug builds already get it via
-# `debug_assertions`.
+# profile, for a development core built `--release` (so `debug_assertions` is off) that still has
+# to trust the local Stalwart harness's self-signed IMAP cert. Off by default, so a production
+# release build excludes it; a debug build gets the path through `debug_assertions`.
 dev-harness = []
 
 [dependencies]

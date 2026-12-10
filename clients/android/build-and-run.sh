@@ -2,7 +2,22 @@
 # Android client build: cross-compile the cdylib -> generate Kotlin bindings ->
 # Gradle APK -> install + run on a connected device/emulator. Mirrors ../macos/build-and-run.sh.
 # (A real Android Studio project is the next step; this proves the binding renders.)
+#
+#   build-and-run.sh            the core in Cargo's dev profile, as every other client's dev loop
+#   build-and-run.sh --release  the core optimised, for timing something; still a development core
 set -euo pipefail
+
+# The dev profile rebuilds the core after a change in one of our crates in about a third of the
+# release profile's time; the slower core is not noticeable in a hand check.
+# Measuring speed wants the release core, and a store build wants build-release.sh.
+CORE_PROFILE=dev
+for arg in "$@"; do
+  case "$arg" in
+    --release) CORE_PROFILE=release ;;
+    -h | --help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "build-and-run.sh: unknown option '$arg' (want: --release)" >&2; exit 2 ;;
+  esac
+done
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)" # the repository root
@@ -48,9 +63,10 @@ command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk
 # Android build after a toolchain bump fails deep in a dependency with "can't find crate for `core`".
 # Idempotent, and a no-op once the target is present.
 rustup target add "${RUST_TARGET[$ABI]}" >/dev/null
-# `dev-harness` compiles the dev-only custom-root TLS path into this release core, so the debug
-# APK can drive the local Stalwart harness over IMAP (--account stalwart-imap). It stays inert
-# unless MAILCAL_EXTRA_CA is set at runtime, and a production release build omits the feature.
+# `dev-harness` compiles the dev-only paths a debug core has anyway into a `--release` one: the
+# custom-root TLS trust, so the debug APK can drive the local Stalwart harness over IMAP
+# (--account stalwart-imap), and the showcase's staged hooks. The TLS path stays inert unless
+# MAILCAL_EXTRA_CA is set at runtime, and a production release build omits the feature.
 #
 # The Allodia sign-in rides along when this build was given the registration that turns it on --
 # derived from that registration rather than asked for separately, so the two halves cannot
@@ -62,7 +78,10 @@ ALLODIA_FEATURE="$(core_cargo_features)"
 if [ -n "$ALLODIA_FEATURE" ]; then
   CORE_FEATURES="$CORE_FEATURES,$ALLODIA_FEATURE"
 fi
-(cd "$ROOT" && cargo ndk -t "$ABI" -o "$HERE/app/src/main/jniLibs" build -p mailcal-ffi --release --features "$CORE_FEATURES")
+CORE_PROFILE_ARGS=()
+[[ "$CORE_PROFILE" == release ]] && CORE_PROFILE_ARGS=(--release)
+echo "    core profile: $CORE_PROFILE"
+(cd "$ROOT" && cargo ndk -t "$ABI" -o "$HERE/app/src/main/jniLibs" build -p mailcal-ffi "${CORE_PROFILE_ARGS[@]}" --features "$CORE_FEATURES")
 # Another ABI's library is from an earlier build, of whatever revision that was: packaged, it adds
 # its size to every install, and it would satisfy the APK's own check (checkCoreLibrary) for a
 # device it cannot run on.
