@@ -106,10 +106,11 @@ extension ReadingView {
             }
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // A 44-point target without a taller line.
-            .padding(.vertical, 12)
+            // A taller target without a taller line, grown downwards only: the sender's lines
+            // above it are targets of their own.
+            .padding(.bottom, 12)
             .contentShape(Rectangle())
-            .padding(.vertical, -12)
+            .padding(.bottom, -12)
         }
         .buttonStyle(.plain)
         // Who received it is what the line says, so it is what VoiceOver reads; what a press

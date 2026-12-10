@@ -52,11 +52,12 @@ struct PersonMenu<Label: View>: View {
                 label()
             }
             .menuIndicator(.hidden)
-            #if os(macOS)
-            .menuStyle(.borderlessButton)
-            .contextMenu { items(actions) }
-            #else
+            // A plain button draws the label as it is, colour and all; a borderless menu button
+            // would draw it in its own colour, unlike the header text around it.
+            .menuStyle(.button)
             .buttonStyle(.plain)
+            #if os(macOS)
+            .contextMenu { items(actions) }
             #endif
             .accessibilityLabel(Text(L10n.a11y_person_actions(name: personCalledBy(person))))
         }
