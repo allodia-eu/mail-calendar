@@ -23,7 +23,6 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider};
-use engine_provider::WatchEvent;
 use mailcal_app::App;
 use mailcal_viewmodel::{AccountSyncRow, SyncStrategyKind};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
@@ -138,8 +137,19 @@ impl BackgroundManager {
         let mut handles = Vec::new();
         match row.strategy {
             SyncStrategyKind::Push => {
-                // One standing IDLE connection per subscribed folder (capped in the core).
-                for folder in row.folders.iter().filter(|folder| folder.subscribed) {
+                // One standing IDLE connection per subscribed folder (capped in the core). A JMAP
+                // account has one stream for the whole account, whichever folders are subscribed.
+                let streams = if self.registry.jmap_store(account_id).is_some() {
+                    1
+                } else {
+                    usize::MAX
+                };
+                for folder in row
+                    .folders
+                    .iter()
+                    .filter(|folder| folder.subscribed)
+                    .take(streams)
+                {
                     handles.push(self.handle.spawn(watch_loop(
                         Arc::clone(&self.app),
                         Arc::clone(&self.registry),
@@ -220,8 +230,9 @@ pub(crate) async fn sync_added_account(
     app.warm_added_account(id).await;
 }
 
-/// A standing IMAP `IDLE` watch on one folder: connect, sync once, then sync on every
-/// `Changed`; on a dropped connection reconnect after a backoff. Runs until aborted.
+/// A standing push watch on one folder (IMAP `IDLE`) or on a whole account (a JMAP `EventSource`
+/// stream): connect, sync once, then sync on every `Changed`; on a dropped connection reconnect
+/// after a backoff. Runs until aborted.
 async fn watch_loop(
     app: SharedApp,
     registry: SharedRegistry,
@@ -242,69 +253,38 @@ async fn watch_loop(
             async move { sync_watched(&app, &account_id, &folder_key).await }
         }
     });
-    loop {
-        // Don't even attempt a connect while the device is offline; park until it returns,
-        // so an overnight outage doesn't retry every few seconds against a dead resolver.
-        await_online(&mut online).await;
-        let Some(((config, connections, tokens), shared)) = registry.imap_store(&account_id) else {
-            // The account's config is gone (removed), or it's a Microsoft account (Graph
-            // has no IMAP IDLE; it polls), nothing to watch here.
-            return;
-        };
-        match mailcal_account::connect_imap_watcher(
-            &connections,
-            &config,
-            tokens.as_ref(),
-            &folder_key,
-            shared.as_ref(),
-        )
-        .await
-        {
-            Ok(mut watch) => {
-                // Sync once before trusting the watch, to catch anything that changed while
-                // we were not idling (the engine's prescribed host loop).
-                refresher.request();
-                let idling_since = Instant::now();
-                loop {
-                    match watch.next().await {
-                        Ok(WatchEvent::Changed) => refresher.request(),
-                        // KeepAlive (and any future non-exhaustive variant): the watch is
-                        // healthy and re-issued IDLE, nothing to do until the next change.
-                        Ok(_) => {}
-                        Err(err) => {
-                            let uptime = idling_since.elapsed();
-                            if ended_routinely(uptime, err.class()) {
-                                log::info!(
-                                    "watch[{log_scope}] closed after {}s ({err}); reconnecting",
-                                    uptime.as_secs(),
-                                );
-                            } else {
-                                log::warn!("watch[{log_scope}] dropped ({err}); reconnecting");
-                            }
-                            break;
-                        }
-                    }
-                }
-                // Clear the backoff only if the watch stayed up long enough to be healthy; a
-                // connection that dropped almost immediately is a flapping server, so keep the
-                // escalated delay rather than resetting to the 2s base and busy-looping it.
-                if idling_since.elapsed() >= HEALTHY_WATCH_UPTIME {
-                    backoff.reset();
-                }
-            }
-            // The account at its connection limit, which lifts by itself: a line for the log,
-            // not a warning on every retry.
-            Err(err @ mailcal_account::AccountError::NoWatchConnection) => {
-                log::info!("watch[{log_scope}] waiting ({err}); retrying");
-            }
-            Err(err) => {
-                log::warn!("watch[{log_scope}] connect failed ({err}); retrying");
-            }
-        }
-        // Back off before the next attempt (escalating while the failure persists); if the
-        // device goes offline during the wait, the top-of-loop gate parks the retry entirely.
-        tokio::time::sleep(backoff.next_delay()).await;
+    driver::run(
+        || connect_watch(&registry, &account_id, &folder_key),
+        &mut online,
+        &refresher,
+        &mut backoff,
+        &log_scope,
+    )
+    .await;
+}
+
+/// Opens the account's watch, asking the registry for its credentials afresh each time so a
+/// reconnect presents what is current. `None` when there is nothing to watch: the account was
+/// removed, or it polls (Graph and Google have no push stream here).
+async fn connect_watch(
+    registry: &SharedRegistry,
+    account_id: &str,
+    folder_key: &str,
+) -> Option<Result<Box<dyn engine_provider::Watch>, mailcal_account::AccountError>> {
+    if let Some(((config, connections, tokens), shared)) = registry.imap_store(account_id) {
+        return Some(
+            mailcal_account::connect_imap_watcher(
+                &connections,
+                &config,
+                tokens.as_ref(),
+                folder_key,
+                shared.as_ref(),
+            )
+            .await,
+        );
     }
+    let (config, tokens, shared) = registry.jmap_store(account_id)?;
+    Some(mailcal_account::connect_jmap_watcher(&config, tokens.as_ref(), shared.as_ref()).await)
 }
 
 /// Whether a watch that idled for `uptime` and then failed with `class` ended routinely: a session
@@ -411,6 +391,8 @@ async fn poll_loop(app: SharedApp, account_id: String, minutes: u16) {
 fn poll_log_scope(account_id: &str) -> String {
     format!("poll:{}", mailcal_account::account_log_handle(account_id))
 }
+
+mod driver;
 
 #[cfg(test)]
 #[path = "background_tests.rs"]

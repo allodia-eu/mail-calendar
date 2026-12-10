@@ -7,11 +7,24 @@
 //! replaced password, a rotated grant or a new connection pool reaches the shared store with
 //! nothing to keep in step.
 
+use std::sync::Arc;
+
 use engine_api::{AccountId, EmailAddress, SharedAccountId};
-use mailcal_account::{Capabilities, Capability, SharedStoreChoice, SharedUse, SharedUses};
+use mailcal_account::{
+    Capabilities, Capability, GraphTokenSource, JmapAccountConfig, SharedStoreChoice, SharedUse,
+    SharedUses,
+};
 
 use super::{AccountDial, AccountRegistry};
 use crate::connected_account::ConnectedAccount;
+
+/// One JMAP account's config, token source and (for a shared mailbox) handle, as a watch needs
+/// them.
+pub(crate) type JmapStore = (
+    JmapAccountConfig,
+    Option<Arc<GraphTokenSource>>,
+    Option<SharedAccountId>,
+);
 
 /// What a dial of a shared store binds beside its parent account's credential.
 #[derive(Debug, Clone)]
@@ -200,6 +213,35 @@ impl AccountRegistry {
         let (parent, child) = self.shared_parent(id)?;
         child.choice.holds.contains(SharedUse::Mail).then_some(())?;
         Some((self.imap(&parent)?, Some(child.choice.handle)))
+    }
+
+    /// `id`'s JMAP config and (for an OAuth account) token source, or `None` for an account that
+    /// is not JMAP.
+    fn jmap(&self, id: &str) -> Option<(JmapAccountConfig, Option<Arc<GraphTokenSource>>)> {
+        match self
+            .entries
+            .lock()
+            .expect("account registry mutex poisoned")
+            .get(id)
+        {
+            Some(ConnectedAccount::Jmap { config, tokens, .. }) => {
+                Some((config.clone(), tokens.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// What a push watch on `id` needs when it is a JMAP account, or a mailbox shared with one:
+    /// the config, the OAuth token source (`None` for a stored secret) and, for a shared mailbox,
+    /// its handle. `None` for an account with no JMAP half.
+    pub(crate) fn jmap_store(&self, id: &str) -> Option<JmapStore> {
+        if let Some((config, tokens)) = self.jmap(id) {
+            return Some((config, tokens, None));
+        }
+        let (parent, child) = self.shared_parent(id)?;
+        child.choice.holds.contains(SharedUse::Mail).then_some(())?;
+        let (config, tokens) = self.jmap(&parent)?;
+        Some((config, tokens, Some(child.choice.handle)))
     }
 
     /// The provider-less accounts the app lists for `parent`'s shared stores until each is

@@ -34,12 +34,14 @@ mod reconnecting;
 mod reconnecting_pim;
 mod reconnecting_settings;
 mod setup;
+mod watch;
 
 pub use connect::{
     connect_jmap_calendar_provider, connect_jmap_contact_providers, connect_jmap_folder,
     connect_jmap_mail_providers,
 };
 pub use setup::{JmapSetup, build_jmap_config_toml, jmap_base_url};
+pub use watch::connect_jmap_watcher;
 
 use crate::{
     AccountError, ConfigError, OAuthGrant, Secret, connect_log::connect_logger,

@@ -175,6 +175,28 @@ fn a_store_holding_calendars_alone_is_in_no_mail_surface() {
     assert_eq!(placeholder.identity.email, "dave@example.org");
     // A push watch is a mailbox's alone.
     assert!(registry.imap_store(child.as_str()).is_none());
+    assert!(registry.jmap_store(child.as_str()).is_none());
+}
+
+#[test]
+fn a_jmap_account_and_its_shared_mailbox_are_watched_through_the_one_sign_in() {
+    let registry = AccountRegistry::new();
+    let (parent, entry) = jmap("alice@example.org");
+    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.set_shared_store(&parent, support(None), true);
+    let [child] = chosen(&registry, &parent).try_into().unwrap();
+
+    let (_, _, own_handle) = registry
+        .jmap_store(&parent)
+        .expect("the account's own stream");
+    assert!(own_handle.is_none());
+    let (config, _, handle) = registry
+        .jmap_store(child.as_str())
+        .expect("the shared mailbox's stream");
+    assert_eq!(config.email, "alice@example.org");
+    assert_eq!(handle.as_ref().map(SharedAccountId::as_str), Some("f"));
+    assert!(registry.imap_store(&parent).is_none());
+    assert!(registry.jmap_store("nobody").is_none());
 }
 
 #[test]

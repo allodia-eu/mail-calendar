@@ -24,6 +24,8 @@ pub(crate) enum Reply {
     Status(&'static str, String),
     /// A `401` whose challenge offers `Bearer`: the token was refused.
     RefusedBearer,
+    /// A `200` event stream (`text/event-stream`) carrying this text, then closed.
+    EventStream(String),
     /// The connection is closed with no answer, as a socket the OS killed is.
     HangUp,
 }
@@ -82,6 +84,9 @@ pub(crate) fn serve_with(
                     "401 Unauthorized",
                     "WWW-Authenticate: Bearer error=\"invalid_token\"\r\n",
                     "",
+                ),
+                Reply::EventStream(body) => format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{body}"
                 ),
                 Reply::HangUp => continue,
             };

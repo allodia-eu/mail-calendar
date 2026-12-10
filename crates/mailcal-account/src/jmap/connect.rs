@@ -229,7 +229,7 @@ async fn connect_one(
 }
 
 /// `config` bound to the mailbox `shared` names, or to the account's own when it is `None`.
-fn bind_shared(config: JmapConfig, shared: Option<&SharedAccountId>) -> JmapConfig {
+pub(super) fn bind_shared(config: JmapConfig, shared: Option<&SharedAccountId>) -> JmapConfig {
     match shared {
         Some(handle) => config.with_shared_account(handle.clone()),
         None => config,

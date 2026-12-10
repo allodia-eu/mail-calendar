@@ -187,6 +187,8 @@ case "$cmd" in
       STALWART_PASSWORD="harness-alice-pw" \
       live_suite live_jmap
     STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
+      live_suite live_jmap_watch
+    STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
       STALWART_OAUTH_HTTP_ADDR="$STALWART_OAUTH_HTTP_ADDR" \
       live_suite live_jmap_oauth
     STALWART_HTTP_ADDR="$STALWART_HTTP_ADDR" \
