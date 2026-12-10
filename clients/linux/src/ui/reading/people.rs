@@ -2,8 +2,8 @@
 //! the menu the core defines (`../../../docs/reading-actions.md`, "People in the header").
 //!
 //! A person is a flat menu button, so the keyboard reaches it with Tab and opens it with Enter or
-//! Space, a screen reader names it "Actions for <person>", and a right click or the Menu key
-//! opens it as well.
+//! Space, a screen reader names it "Actions for" and the person's name, and a right click or the
+//! Menu key opens it as well.
 
 use std::{
     cell::{Cell, RefCell},
