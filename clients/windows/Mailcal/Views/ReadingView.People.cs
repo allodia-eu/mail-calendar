@@ -94,10 +94,29 @@ public sealed partial class ReadingView
                 paragraph.Inlines.Add(new Run { Text = piece.Text + " " });
                 continue;
             }
-            paragraph.Inlines.Add(new InlineUIContainer { Child = PieceControl(block, piece) });
+            paragraph.Inlines.Add(new InlineUIContainer { Child = OnBaseline(PieceControl(block, piece)) });
             paragraph.Inlines.Add(new Run { Text = " " });
         }
         block.Blocks.Add(paragraph);
+    }
+
+    // A control in a line stands on the baseline by its bottom edge, which lifts its text by the
+    // font's descent and makes the line taller; dropped by that much, its text shares the baseline.
+    private static FrameworkElement OnBaseline(FrameworkElement control)
+    {
+        var text = control as TextBlock ?? (control as Button)?.Content as TextBlock;
+        if (text is not null)
+        {
+            text.SizeChanged += (_, _) =>
+            {
+                var drop = text.BaselineOffset - text.ActualHeight;
+                if (control.Margin.Bottom != drop)
+                {
+                    control.Margin = new Thickness(0, 0, 0, drop);
+                }
+            };
+        }
+        return control;
     }
 
     // The "+N more" target expands its line in place; a person is a menu button, or plain text when
@@ -131,11 +150,17 @@ public sealed partial class ReadingView
             : PersonButton(piece);
     }
 
-    private static TextBlock CaptionText(string text) => new()
+    // The ink of the people, in the theme the pane is drawn in, which the appearance setting can set
+    // apart from the application's (ThemePalette.cs); one brush, repainted when that theme changes,
+    // since a line the header already shows is kept as drawn.
+    private ThemeBrushes? _peopleBrushes;
+    private Brush? _peopleInk;
+
+    private TextBlock CaptionText(string text) => new()
     {
         Text = text,
         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        Foreground = _peopleInk ??= (_peopleBrushes ??= new ThemeBrushes(this)).Of(ThemePalette.SecondaryText),
     };
 
     private Button PersonButton(PersonPiece piece)

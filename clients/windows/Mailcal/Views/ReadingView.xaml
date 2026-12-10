@@ -46,7 +46,8 @@
                         <!-- The sender once the body has arrived: the author (and the delegate who
                              sent it for them), each a person with a menu (ReadingView.People.cs). -->
                         <RichTextBlock x:Name="FromPeople" Style="{StaticResource BodyRichTextBlockStyle}"
-                                       FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
+                                       FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock Grid.Column="2" x:Name="DateText" VerticalAlignment="Center"
                                Style="{StaticResource CaptionTextBlockStyle}"
