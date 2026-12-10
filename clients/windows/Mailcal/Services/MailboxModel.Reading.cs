@@ -385,6 +385,11 @@ public sealed partial class MailboxModel
             To = snapshot.To,
             Cc = snapshot.Cc,
             Bcc = snapshot.Bcc,
+            FromPerson = new(snapshot.FromName, snapshot.FromAddress),
+            SentBy = snapshot.SentByAddress.Length == 0 ? null : new(snapshot.SentByName, snapshot.SentByAddress),
+            ToPeople = snapshot.ToPeople,
+            CcPeople = snapshot.CcPeople,
+            BccPeople = snapshot.BccPeople,
             Html = snapshot.Html,
             Plain = snapshot.Plain,
             Attachments = snapshot.Attachments

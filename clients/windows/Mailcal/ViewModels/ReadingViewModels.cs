@@ -88,6 +88,24 @@ public sealed class ReadingBody
     /// </summary>
     public string Bcc { get; init; } = string.Empty;
 
+    /// <summary>The author, name and address apart; both empty when there is none.</summary>
+    internal uniffi.mailcal_bindings.MailPerson FromPerson { get; init; } = new(string.Empty, string.Empty);
+
+    /// <summary>
+    /// Who sent the message when its <c>Sender</c> is not its <c>From</c>, else null: the header
+    /// then reads "sender on behalf of author".
+    /// </summary>
+    internal uniffi.mailcal_bindings.MailPerson? SentBy { get; init; }
+
+    /// <summary>The people of <see cref="To"/>, name and address apart.</summary>
+    internal IReadOnlyList<uniffi.mailcal_bindings.MailPerson> ToPeople { get; init; } = [];
+
+    /// <summary>The people of <see cref="Cc"/>, as <see cref="ToPeople"/>.</summary>
+    internal IReadOnlyList<uniffi.mailcal_bindings.MailPerson> CcPeople { get; init; } = [];
+
+    /// <summary>The people of <see cref="Bcc"/>, as <see cref="ToPeople"/>.</summary>
+    internal IReadOnlyList<uniffi.mailcal_bindings.MailPerson> BccPeople { get; init; } = [];
+
     /// <summary>The sanitised HTML body, or null when the message has no HTML part.</summary>
     public string? Html { get; init; }
 

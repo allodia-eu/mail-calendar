@@ -39,6 +39,7 @@ mod list_rows;
 mod more_on_server;
 #[cfg(feature = "engine")]
 mod outbox;
+mod participant;
 mod places;
 #[cfg(feature = "engine")]
 pub mod reading;
@@ -94,6 +95,7 @@ pub use list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow};
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
+pub use participant::{ParticipantAction, participant_actions};
 pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};

@@ -51,6 +51,15 @@ public struct ReadingWindow: View {
                     onDelete: {
                         model.delete(window.account, window.key)
                         dismiss()
+                    },
+                    onNewMessage: { link in
+                        openDraft(
+                            .new(account: nil),
+                            prefill: ComposePrefill(
+                                to: link.to, cc: link.cc, bcc: link.bcc, subject: link.subject,
+                                bodyText: link.body, signed: false, account: nil
+                            )
+                        )
                     }
                 )
                 .navigationTitle(

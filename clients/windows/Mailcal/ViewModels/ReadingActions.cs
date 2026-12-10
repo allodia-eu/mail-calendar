@@ -27,12 +27,14 @@ namespace Allodia.Mailcal.ViewModels;
 /// <param name="Archive">Archive it, and settle whatever was showing it.</param>
 /// <param name="Delete">Delete it as the command bar would (<see cref="DeleteAsync"/>), and settle whatever was showing it.</param>
 /// <param name="Retry">Re-run the open behind the load-error panel, into this host's own slot.</param>
+/// <param name="NewMessage">Open a new message to a person named in the header, pre-filled as a mail link fills it.</param>
 internal sealed record ReadingActions(
     Action<OpenedMessage, bool> Reply,
     Action<OpenedMessage> Forward,
     Action<OpenedMessage> Archive,
     Action<OpenedMessage> Delete,
-    Action Retry)
+    Action Retry,
+    Action<MailtoPrefill> NewMessage)
 {
     /// <summary>
     /// The reading pane's own actions: the composer opens in this pane's slot, and archive/delete
@@ -54,7 +56,8 @@ internal sealed record ReadingActions(
         opened => App.Shell?.ComposeForward(opened.Account, opened.Key),
         opened => _ = MoveOnAsync(model, opened, () => model.Archive(opened.Account, opened.Key)),
         opened => _ = DeleteAsync(model, opened, App.Shell?.Content?.XamlRoot, remove => MoveOnAsync(model, opened, remove)),
-        model.RetryOpen);
+        model.RetryOpen,
+        prefill => App.Shell?.ComposeNewTo(prefill));
 
     /// <summary>
     /// A reading view's Delete, which is the command bar's Delete over that message's row

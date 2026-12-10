@@ -73,6 +73,9 @@ struct ReadingView: View {
     let onForward: () -> Void
     let onArchive: () -> Void
     let onDelete: () -> Void
+    /// Opens a new message to a person named in the header (the menu on their address): the host
+    /// opens its composer with the pre-fill, as it does for a mail link.
+    var onNewMessage: (MailtoPrefill) -> Void = { _ in }
 
     /// The scheme the app is painted in, the window's resolved one. Not `private`:
     /// ReadingView.Body.swift draws the page from it.
@@ -207,13 +210,42 @@ struct ReadingView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(message.subject.isEmpty ? L10n.mail_no_subject() : message.subject)
                     .font(.headline).lineLimit(2)
-                Text(senderLine).font(.subheadline).foregroundStyle(.secondary)
+                senderPeople
             }
             Spacer()
             Text(headerDate).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, readingInset)
         .padding(.top, 12)
+    }
+
+    /// The sender line: the author as a person with a menu, preceded by whoever sent it on their
+    /// behalf. Until the body arrives, the list row's name is all there is, with no address to act
+    /// on. Not `private`, see [`identityHeader`].
+    @ViewBuilder
+    var senderPeople: some View {
+        if let body = bodySnapshot, !body.pending, !body.loadError, !body.fromAddress.isEmpty {
+            WrappingRow {
+                if let sentBy = body.sentByPerson {
+                    personText(sentBy, full: personLine(sentBy))
+                    Text(L10n.reading_on_behalf_of()).font(.subheadline).foregroundStyle(.secondary)
+                }
+                personText(body.fromPerson, full: senderLine)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(senderLine).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private func personLine(_ person: MailPerson) -> String {
+        person.name.isEmpty ? person.address : "\(person.name) <\(person.address)>"
+    }
+
+    private func personText(_ person: MailPerson, full: String, font: Font = .subheadline) -> some View {
+        PersonMenu(person: person, onNewMessage: onNewMessage) {
+            Text(full).font(font).foregroundStyle(.secondary)
+        }
     }
 
     /// The meeting-invitation card, empty unless the core's RSVP gate called this message an
@@ -259,11 +291,11 @@ struct ReadingView: View {
     @ViewBuilder
     var recipientsHeader: some View {
         if let body = bodySnapshot,
-            !(body.to.isEmpty && body.cc.isEmpty && body.bcc.isEmpty) {
+            !(body.toPeople.isEmpty && body.ccPeople.isEmpty && body.bccPeople.isEmpty) {
             VStack(alignment: .leading, spacing: 1) {
-                recipientRow(L10n.compose_to(), body.to)
-                recipientRow(L10n.compose_cc(), body.cc)
-                recipientRow(L10n.compose_bcc(), body.bcc)
+                recipientRow(L10n.compose_to(), body.toPeople)
+                recipientRow(L10n.compose_cc(), body.ccPeople)
+                recipientRow(L10n.compose_bcc(), body.bccPeople)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, readingInset)
@@ -272,15 +304,17 @@ struct ReadingView: View {
     }
 
     @ViewBuilder
-    private func recipientRow(_ label: String, _ value: String) -> some View {
-        if !value.isEmpty {
-            HStack(alignment: .top, spacing: 4) {
+    private func recipientRow(_ label: String, _ people: [MailPerson]) -> some View {
+        if !people.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(label):").font(.caption).foregroundStyle(.secondary)
-                Text(value)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
+                // Each person is a separate target, wrapping as the one line of text did.
+                WrappingRow {
+                    ForEach(Array(people.enumerated()), id: \.offset) { index, person in
+                        let line = personLine(person) + (index < people.count - 1 ? "," : "")
+                        personText(person, full: line, font: .caption)
+                    }
+                }
             }
         }
     }

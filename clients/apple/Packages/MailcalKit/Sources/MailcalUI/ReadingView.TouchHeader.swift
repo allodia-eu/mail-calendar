@@ -20,7 +20,11 @@ extension ReadingView {
                 AvatarView(avatar: senderAvatar, diameter: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(senderName).font(.headline)
+                        // The author is the person this line acts on; the delegate, when there
+                        // is one, is a target in the details.
+                        PersonMenu(person: authorPerson, onNewMessage: onNewMessage) {
+                            Text(senderTitle).font(.headline)
+                        }
                         Spacer(minLength: 0)
                         // The list's own label; the full date is in the details
                         // (`docs/timestamps.md`).
@@ -30,10 +34,11 @@ extension ReadingView {
                             .layoutPriority(1)
                     }
                     if let address = senderAddress {
-                        Text(address)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                        PersonMenu(person: authorPerson, onNewMessage: onNewMessage) {
+                            Text(address)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if loadedSnapshot != nil {
                         detailsToggle
@@ -63,6 +68,18 @@ extension ReadingView {
         if !body.fromName.isEmpty { return body.fromName }
         if !body.fromAddress.isEmpty { return body.fromAddress }
         return message.from
+    }
+
+    /// The name line: the sender, preceded by whoever sent it on their behalf when the header says
+    /// so ("Dee on behalf of Shared Team").
+    private var senderTitle: String {
+        guard let body = loadedSnapshot, let sentBy = body.sentByPerson else { return senderName }
+        return onBehalfLine(sentBy: sentBy, author: senderName)
+    }
+
+    /// The person the sender lines act on.
+    private var authorPerson: MailPerson {
+        bodySnapshot?.fromPerson ?? MailPerson(name: "", address: "")
     }
 
     /// The sender's address, when the name line is not already it.
@@ -134,10 +151,10 @@ extension ReadingView {
     /// Every person with their address, and the full date under the label a printout gives it.
     private func details(_ body: ReadingSnapshot) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
-            detailRow(L10n.compose_from(), [MailPerson(name: body.fromName, address: body.fromAddress)])
-            detailRow(L10n.compose_to(), body.toPeople)
-            detailRow(L10n.compose_cc(), body.ccPeople)
-            detailRow(L10n.compose_bcc(), body.bccPeople)
+            detailRow(L10n.compose_from(), fromEntries(body))
+            detailRow(L10n.compose_to(), body.toPeople.map(DetailEntry.who))
+            detailRow(L10n.compose_cc(), body.ccPeople.map(DetailEntry.who))
+            detailRow(L10n.compose_bcc(), body.bccPeople.map(DetailEntry.who))
             GridRow {
                 detailLabel(L10n.quote_sent())
                 Text(headerDate).font(.subheadline).textSelection(.enabled)
@@ -149,24 +166,45 @@ extension ReadingView {
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
+    /// A line of a details row: a person with a menu, or the words between two of them.
+    enum DetailEntry {
+        case who(MailPerson)
+        case words(String)
+    }
+
+    /// The delegate first, then the connective, then the author, as the name line reads.
+    private func fromEntries(_ body: ReadingSnapshot) -> [DetailEntry] {
+        guard let sentBy = body.sentByPerson else { return [.who(body.fromPerson)] }
+        return [.who(sentBy), .words(L10n.reading_on_behalf_of()), .who(body.fromPerson)]
+    }
+
     @ViewBuilder
-    private func detailRow(_ label: String, _ people: [MailPerson]) -> some View {
-        let people = people.filter { !$0.address.isEmpty || !$0.name.isEmpty }
-        if !people.isEmpty {
+    private func detailRow(_ label: String, _ entries: [DetailEntry]) -> some View {
+        let entries = entries.filter {
+            if case .who(let person) = $0 { return !person.address.isEmpty || !person.name.isEmpty }
+            return true
+        }
+        if !entries.isEmpty {
             GridRow {
                 detailLabel(label)
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(people.enumerated()), id: \.offset) { _, person in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(person.name.isEmpty ? person.address : person.name)
-                                .font(.subheadline)
-                            if !person.name.isEmpty {
-                                Text(person.address)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                        switch entry {
+                        case .words(let text):
+                            Text(text).font(.subheadline).foregroundStyle(.secondary)
+                        case .who(let person):
+                            PersonMenu(person: person, onNewMessage: onNewMessage) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(personCalledBy(person)).font(.subheadline)
+                                    if !person.name.isEmpty {
+                                        Text(person.address)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
                             }
                         }
-                        .textSelection(.enabled)
                     }
                 }
             }

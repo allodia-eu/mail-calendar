@@ -40,6 +40,8 @@
   <ItemGroup>
     <!-- The pure calendar layer, under test. Deliberately an explicit list and not a wildcard: a new
          file here is a deliberate act, and a WinUI-flavoured one must not be swept in by accident. -->
+    <!-- The people in the reading header: the pieces each line is drawn from. -->
+    <Compile Include="..\Mailcal\Services\ReadingPeople.cs" Link="Services\ReadingPeople.cs" />
     <Compile Include="..\Mailcal\Calendar\CalendarGeometry.cs" Link="Calendar\CalendarGeometry.cs" />
     <Compile Include="..\Mailcal\Calendar\CalendarZoom.cs" Link="Calendar\CalendarZoom.cs" />
     <Compile Include="..\Mailcal\Calendar\CalendarAllDay.cs" Link="Calendar\CalendarAllDay.cs" />

@@ -46,6 +46,7 @@ import uniffi.mailcal_bindings.Avatar
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.ComposeOrigin
 import uniffi.mailcal_bindings.InvitationResponse
+import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.MessageScheme
 import uniffi.mailcal_bindings.ReadingSnapshot
 import uniffi.mailcal_bindings.ThreadMessage
@@ -115,6 +116,8 @@ internal fun ReadingScreen(
     // the activity's (MainActivityComposer.kt), and quotes what the core fetches, so it does not
     // wait for this screen's body.
     onCompose: (ComposeOrigin) -> Unit,
+    // Opens a new message to a person named in the header (the menu on their address).
+    onNewMessage: (MailtoPrefill) -> Unit,
     onSaveAttachment: (
         account: String,
         key: String,
@@ -249,7 +252,7 @@ internal fun ReadingScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
-                    ReadingSender(message, reading, activeZoneId)
+                    ReadingSender(message, reading, activeZoneId, onNewMessage)
                     HorizontalDivider()
                     // The sender's importance, under the header it qualifies (docs/importance.md).
                     ImportanceBanner(body?.importanceBanner)
