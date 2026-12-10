@@ -104,3 +104,23 @@ async fn a_slow_ask_delays_no_read() {
     };
     tokio::join!(ask, meanwhile);
 }
+
+#[tokio::test]
+async fn opening_a_folder_asks_once_for_its_account_and_connecting_asks_nothing() {
+    let rules = rules();
+    let (app, _) = fixture(&rules);
+    app.rules_account_changed(&sieve());
+    app.run_offer_asks().await;
+    assert_eq!(rules.held().asks, 0, "connect alone asks nothing");
+
+    let folder = crate::FolderRef {
+        account: sieve(),
+        key: "a".to_owned(),
+    };
+    app.dispatch(crate::Intent::SelectFolder { folder }).await;
+    // The list pulled meanwhile starts nothing more.
+    let _ = app.mailbox_list();
+    app.run_offer_asks().await;
+    assert_eq!(rules.held().asks, 1);
+    assert!(app.rules_offered("sieve"));
+}

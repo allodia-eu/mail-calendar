@@ -75,6 +75,27 @@ impl<P: Provider> App<P> {
         false
     }
 
+    /// Asks, once each, the accounts whose mail the list in view shows (a folder, an account, or
+    /// every account on the unified list), so the answer is there before the first row menu. Run
+    /// when a folder or account is opened and when the list is pulled, never by a sync or a
+    /// connect.
+    pub(crate) fn ask_offers_in_view(&self) {
+        let scope = self.scope.lock().expect("scope mutex poisoned").clone();
+        let shown: Vec<AccountId> = match scope.account() {
+            Some(account) => vec![account.clone()],
+            None if scope == crate::Scope::Outbox => Vec::new(),
+            None => self
+                .accounts
+                .senders()
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect(),
+        };
+        for account in shown {
+            let _ = self.rules_offered(account.as_str());
+        }
+    }
+
     /// Gives the core what starts [`App::run_offer_asks`] off the caller's thread.
     pub fn set_rules_offer_runner(&self, runner: impl Fn() + Send + Sync + 'static) {
         self.rules_state().offer_runner = Some(Runner(Arc::new(runner)));

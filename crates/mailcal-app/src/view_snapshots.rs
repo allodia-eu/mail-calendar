@@ -15,6 +15,9 @@ impl<P: Provider> App<P> {
     /// The current mailbox-list snapshot (pulled after a `surface_changed` signal).
     #[must_use]
     pub fn mailbox_list(&self) -> MailboxListSnapshot {
+        // The first need for an account's answer to what its rules offer is its mail being shown
+        // (`docs/mail-rules.md`, rule 24): a row menu built before it would lack Create rule.
+        self.ask_offers_in_view();
         self.mailbox_list.get()
     }
 

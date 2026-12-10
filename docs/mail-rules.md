@@ -268,9 +268,10 @@ opens.
 24. **Only where the account offers rules**, by the answer the page's picker gives
     (`MailcalApp::rules_offered(account)`, `RulesOffer::Offered`); where it does not, the item is
     left out of a menu, never disabled, and the intent is refused for an account that does not.
-    **Nothing is asked when an account connects.** The first time something needs the answer
-    (`rules_offered`: the reading view drawing a message of the account, or a row menu built for
-    it) the account is asked, on a task of its own that the page's queue never waits for, so a
+    **Nothing is asked when an account connects, and a sync or a connect-only wakeup asks
+    nothing.** The first time something needs the answer the account is asked: its mail being
+    shown (a folder or an account opened, or the list pulled, the unified list asking for each
+    account it shows), the reading view drawing a message of it, or a row menu built for it, on a task of its own that the page's queue never waits for, so a
     slow server delays no read, write or rule made from a message. One ask runs per account: a
     need that arrives meanwhile starts nothing. Until the answer arrives `rules_offered` says
     `false`, and the answer raises `Surface::Reading`, so a reading view draws the item then; a
