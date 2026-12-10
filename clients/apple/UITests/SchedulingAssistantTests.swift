@@ -1,6 +1,7 @@
 // The scheduling assistant against the showcase (docs/scheduling-assistant.md): the Monday design
 // sync, opened in the editor, with an invitee whose calendar is not shared with the account. An
-// iPhone draws the strip under the invitees (rule 15); an iPad opens the full view (rule 14).
+// iPhone shows one summary line under the invitees that opens a sheet (rule 15); an iPad opens the
+// full view (rule 14).
 //
 // Reached through the Agenda, which lists the whole week whatever day the test runs on.
 
@@ -13,23 +14,16 @@ final class SchedulingAssistantTests: XCTestCase {
     /// Somebody whose busy times cannot be read is said in words, never drawn as free, so the
     /// summary does not say everyone is free; and a suggested time moves the meeting.
     func testUnknownIsSaidAndASuggestionMovesTheMeeting() throws {
+        try XCTSkipIf(!ShowcaseApp.pad, "an iPhone shows the summary line and its sheet")
         let app = try ShowcaseApp.launch(["MAILCAL_CALENDAR": "1"])
         try openDesignSyncEditor(app)
         try invite(notShared, in: app)
 
-        if ShowcaseApp.pad {
-            try app.activate(try reveal(.id("scheduling-open"), in: app))
-            let row = try app.wait(
-                .id("scheduling-row-\(notShared)"), "the assistant drew no row for the invitee")
-            XCTAssertTrue(
-                row.text.joined(separator: " ").contains("Calendar not shared with you"),
-                "the row did not say why the busy times are unknown")
-        } else {
-            try reveal(.id("scheduling-summary"), in: app)
-            XCTAssertTrue(
-                try app.appears(.textLike("Calendar not shared with you")),
-                "the strip did not say why the busy times are unknown")
-        }
+        try app.activate(try reveal(.id("scheduling-open"), in: app))
+        let row = try app.wait(.id("scheduling-row-\(notShared)"), "the assistant drew no row for the invitee")
+        XCTAssertTrue(
+            row.text.joined(separator: " ").contains("Calendar not shared with you"),
+            "the row did not say why the busy times are unknown")
 
         let summary = try app.wait(.id("scheduling-summary"), "there is no summary line")
         XCTAssertEqual(
@@ -42,6 +36,50 @@ final class SchedulingAssistantTests: XCTestCase {
         XCTAssertNotEqual(
             try reveal(.id("scheduling-chosen"), in: app, back: true).label, before,
             "the suggestion did not move the meeting")
+    }
+
+    /// The phone's form holds one line with the verdict, never the strip; the line opens a sheet
+    /// that says why a person is unknown, and a suggestion chosen there moves the meeting and closes
+    /// the sheet.
+    func testThePhoneSummaryLineOpensASheet() throws {
+        try XCTSkipIf(ShowcaseApp.pad, "an iPad opens the full view")
+        let app = try ShowcaseApp.launch(["MAILCAL_CALENDAR": "1"])
+        try openDesignSyncEditor(app)
+        try invite(notShared, in: app)
+
+        let line = try reveal(.id("scheduling-find-time"), in: app)
+        XCTAssertEqual(
+            try verdict(of: line, in: app), "Find a time, Not everyone could be checked",
+            "the row does not name its action, or counts an unknown invitee as free")
+        XCTAssertFalse(try app.exists(.id("scheduling-chosen")), "the form holds the strip itself")
+
+        try app.activate(line)
+        let row = try app.wait(.id("scheduling-row-\(notShared)"), "the sheet drew no row for the invitee")
+        XCTAssertTrue(
+            row.text.joined(separator: " ").contains("Calendar not shared with you"),
+            "the row did not say why the busy times are unknown")
+        XCTAssertEqual(
+            try app.wait(.id("scheduling-summary")).label, "Not everyone could be checked",
+            "the sheet's summary counts an unknown invitee as free")
+
+        let before = try app.wait(.id("scheduling-chosen"), "the chosen time is not drawn").label
+        try app.activate(try reveal(.id("scheduling-suggestion"), in: app))
+        XCTAssertTrue(try app.goes(.id("scheduling-chosen")), "choosing a suggestion did not close the sheet")
+
+        try app.activate(try reveal(.id("scheduling-find-time"), in: app))
+        XCTAssertNotEqual(
+            try app.wait(.id("scheduling-chosen"), "the sheet did not open again").label, before,
+            "the suggestion did not move the meeting")
+    }
+
+    /// The summary line's verdict once nobody is still being asked.
+    private func verdict(of line: Element, in app: App) throws -> String {
+        var label = line.label
+        for _ in 0..<20 where label.hasSuffix("Checking availability") {
+            try app.settle()
+            label = try app.read(line).label
+        }
+        return label
     }
 
     /// Opens the design sync's editor from the Agenda.

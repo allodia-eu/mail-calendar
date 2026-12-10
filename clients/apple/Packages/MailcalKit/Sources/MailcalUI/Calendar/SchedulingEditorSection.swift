@@ -1,7 +1,7 @@
 // The scheduling assistant inside the event editor (docs/scheduling-assistant.md): the session's
-// life, which follows the editor's, and what the editor's form shows of it. On an iPhone a strip
-// under the invitees (rule 15); on an iPad and a Mac a button that opens the full view, full screen
-// or in a window of its own (rule 14).
+// life, which follows the editor's, and what the editor's form shows of it. On an iPhone a summary
+// line under the invitees that opens a sheet (rule 15); on an iPad and a Mac a button that opens
+// the full view, full screen or in a window of its own (rule 14).
 
 import MailcalBindings
 import SwiftUI
@@ -10,23 +10,13 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Whether this device draws the phone's strip rather than the full view.
+/// Whether this device draws the phone's summary line and sheet rather than the full view.
 @MainActor
 var schedulingUsesStrip: Bool {
     #if os(iOS)
         UIDevice.current.userInterfaceIdiom == .phone
     #else
         false
-    #endif
-}
-
-/// The colour of the form's cell the strip sits on. What the timeline draws over its own content
-/// (the pinned day heading, the backing of an unknown reason) is filled with it.
-private var stripSurface: Color {
-    #if os(iOS)
-        Color(uiColor: .secondarySystemGroupedBackground)
-    #else
-        Color(nsColor: .controlBackgroundColor)
     #endif
 }
 
@@ -82,23 +72,30 @@ struct SchedulingEditorSection: View {
     let model: MailboxModel
 
     @State private var fullScreen = false
+    @State private var sheet = false
     #if os(macOS)
         @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some View {
-        if editor.schedulingOpen != nil {
+        // On a phone, only while there is someone besides the organiser to ask.
+        if editor.schedulingOpen != nil, !schedulingUsesStrip || !editor.schedulingFields.invited.isEmpty {
             Section {
                 if let notOffered = model.scheduling.snapshot?.notOffered {
                     Text(notOffered.text).font(.footnote).foregroundStyle(.secondary)
                 } else if schedulingUsesStrip {
-                    SchedulingStrip(model: model, fields: editor.schedulingFields) { editor.apply($0) }
+                    SchedulingFindTimeButton(snapshot: model.scheduling.snapshot) { sheet = true }
                 } else {
                     Button(L10n.scheduling_title(), systemImage: "calendar.badge.clock", action: show)
                         .accessibilityIdentifier("scheduling-open")
                 }
-            } header: {
-                if schedulingUsesStrip { Text(L10n.scheduling_title()) }
+            }
+            .sheet(isPresented: $sheet) {
+                SchedulingSheet(
+                    model: model, fields: editor.schedulingFields, apply: { editor.apply($0) },
+                    done: { sheet = false }
+                )
+                .presentationDetents([.medium, .large])
             }
             #if os(iOS)
                 .fullScreenCover(isPresented: $fullScreen) {
@@ -117,92 +114,5 @@ struct SchedulingEditorSection: View {
         #else
             fullScreen = true
         #endif
-    }
-}
-
-/// The phone's strip: the event's day around the chosen time, one line per person, and the
-/// summary and suggestions under it (rule 15).
-struct SchedulingStrip: View {
-    let model: MailboxModel
-    let fields: SchedulingFields
-    let apply: (SchedulingEdit) -> Void
-
-    private let geometry = SchedulingGeometry(hourWidth: 56)
-    private let lineHeight: CGFloat = 40
-    /// How far the strip's timeline is scrolled sideways, which its ruler follows.
-    @State private var scrolled: CGFloat = 0
-
-    var body: some View {
-        Group {
-            if let snapshot = model.scheduling.snapshot, !snapshot.rows.isEmpty {
-                strip(snapshot)
-            } else {
-                ProgressView().frame(maxWidth: .infinity)
-            }
-        }
-        .onAppear { showDay() }
-        .onChange(of: fields.firstDay) { showDay() }
-    }
-
-    private func strip(_ snapshot: SchedulingSnapshot) -> some View {
-        let lines = schedulingLines(snapshot.rows, adds: false)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    ForEach(lines, id: \.self) { line in
-                        if case .person(let index) = line {
-                            SchedulingRowMark(row: snapshot.rows[index], diameter: 28)
-                                .frame(height: lineHeight)
-                                .accessibilityElement()
-                                .accessibilityLabel(
-                                    [snapshot.rows[index].shown, snapshot.rows[index].group.title]
-                                        .joined(separator: ", ")
-                                )
-                        }
-                    }
-                }
-                .padding(.top, SchedulingTimelineHeader.height)
-                .padding(.trailing, 8)
-                VStack(spacing: 0) {
-                    SchedulingTimelineHeader(
-                        days: snapshot.days, geometry: geometry, use24Hour: model.use24Hour, offset: scrolled)
-                    SchedulingTimeline(
-                        snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
-                        use24Hour: model.use24Hour, move: nil, offset: $scrolled
-                    )
-                    .frame(height: lineHeight * CGFloat(lines.count))
-                }
-                .backgroundStyle(stripSurface)
-            }
-            unknownNotes(snapshot)
-            SchedulingSummaryLine(everyoneFree: snapshot.everyoneFree)
-            SchedulingSuggestions(snapshot: snapshot, use24Hour: model.use24Hour, wrap: true, apply: apply)
-        }
-        .padding(.vertical, 4)
-    }
-
-    /// Who could not be checked and why, and whether anybody is still being asked: the strip has
-    /// no room for names beside the timeline.
-    @ViewBuilder
-    private func unknownNotes(_ snapshot: SchedulingSnapshot) -> some View {
-        let unknown = snapshot.rows.filter { $0.note != nil }
-        let asking = snapshot.rows.lazy.compactMap { row -> ControlState? in
-            if case .loading(let control) = row.state { return control }
-            return nil
-        }.first
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(unknown, id: \.address) { row in
-                Text("\(row.shown): \(row.note ?? "")").font(.footnote).foregroundStyle(.secondary)
-            }
-            if let asking {
-                ControlRunningNote(control: asking, title: L10n.scheduling_loading())
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func showDay() {
-        model.sendScheduling(.showDays(first: fields.firstDay, count: 1))
     }
 }

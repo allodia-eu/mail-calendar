@@ -1,4 +1,4 @@
-// What the scheduling assistant says under its timeline, on the full view and the phone's strip
+// What the scheduling assistant says under its timeline, on the full view and the phone's sheet
 // alike: whether everyone is free at the chosen time (rule 11), the times that suit (rule 12), each
 // of which sets the editor's start and end, and the legend naming every kind drawn (rule 5).
 
@@ -104,13 +104,7 @@ private struct SchedulingSwatch: View {
 
     var body: some View {
         Canvas { context, size in
-            let rect = CGRect(origin: .zero, size: size)
-            context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(kind.fill))
-            if let hatch = kind.hatch {
-                var hatched = context
-                hatched.clip(to: Path(roundedRect: rect, cornerRadius: 3))
-                hatched.stroke(holdHatchPath(size: size), with: .color(hatch), lineWidth: 1)
-            }
+            kind.look.paint(CGRect(origin: .zero, size: size), in: context)
         }
         .accessibilityHidden(true)
     }
