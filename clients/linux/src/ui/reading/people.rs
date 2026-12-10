@@ -116,13 +116,19 @@ pub(super) struct PeopleLine {
 }
 
 impl PeopleLine {
-    pub(super) fn new(source: ReadingSource) -> Self {
+    /// `from` is the sender's line, whose people are drawn bold; a recipient line's are regular.
+    pub(super) fn new(source: ReadingSource, from: bool) -> Self {
         install_styles();
         // A run of text that wraps where it must: natural widths, the label first on its line.
         let flow = adw::WrapBox::new();
         flow.set_child_spacing(4);
         flow.set_line_spacing(0);
         flow.set_halign(gtk::Align::Start);
+        flow.add_css_class(if from {
+            "reading-from"
+        } else {
+            "reading-recipients"
+        });
         flow.set_visible(false);
         Self {
             flow,
@@ -194,7 +200,7 @@ impl PeopleLine {
         let count = i64::try_from(hidden).unwrap_or(i64::MAX);
         let button = gtk::Button::with_label(&l10n::reading_people_more(count));
         button.set_has_frame(false);
-        button.add_css_class("dim-label");
+        button.add_css_class("link");
         button.add_css_class("reading-person");
         button.update_property(&[AccessibleProperty::Label(&l10n::a11y_people_more(count))]);
         let this = Rc::clone(self);
@@ -235,7 +241,8 @@ fn person_button(
 ) -> gtk::MenuButton {
     let shown = label.trim_end_matches(',');
     let button = gtk::MenuButton::new();
-    button.set_label(label);
+    // A label as the child, not `set_label`, which adds a dropdown arrow beside it.
+    button.set_child(Some(&gtk::Label::new(Some(label))));
     button.set_has_frame(false);
     button.add_css_class("dim-label");
     button.add_css_class("reading-person");
@@ -317,7 +324,9 @@ mod tests;
 
 /// A person in the header is as tall and as padded as the text around it.
 const CSS: &str = ".reading-person { padding: 0; min-height: 0; min-width: 0; }
-.reading-person > * { padding: 0; min-height: 0; }";
+.reading-person > * { padding: 0; min-height: 0; }
+.reading-from .reading-person label { font-weight: 700; }
+.reading-recipients .reading-person label { font-weight: 400; }";
 
 fn install_styles() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();

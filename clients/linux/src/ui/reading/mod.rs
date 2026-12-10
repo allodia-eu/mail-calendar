@@ -140,8 +140,8 @@ impl ReadingPane {
         content.set_margin_end(18);
         let subject = heading_label();
         let avatar = AvatarSlot::new(48);
-        let from = Rc::new(PeopleLine::new(source.clone()));
-        let recipients = [(); 3].map(|()| Rc::new(PeopleLine::new(source.clone())));
+        let from = Rc::new(PeopleLine::new(source.clone(), true));
+        let recipients = [(); 3].map(|()| Rc::new(PeopleLine::new(source.clone(), false)));
         let date = metadata_label();
         content.append(&subject);
         let identity = gtk::Box::new(gtk::Orientation::Horizontal, 12);
