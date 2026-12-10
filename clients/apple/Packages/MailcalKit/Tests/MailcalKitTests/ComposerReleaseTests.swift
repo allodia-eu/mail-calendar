@@ -66,7 +66,7 @@ import WebKit
         // handler, the link dialog and draft saving all attached, and two accounts so From is a
         // pop-up button. Anything among them that keeps the editor alive keeps this web view, and
         // its WebContent process, alive with it.
-        weak var webView: WKWebView?
+        let released = ReleaseWatch()
         let presence = Presence()
         let frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         let host = NSHostingView(rootView: ComposerOnScreen(presence: presence, kind: kind))
@@ -76,17 +76,15 @@ import WebKit
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         await Task.yield()
-        webView = webViews(in: host).first
-        #expect(webView != nil)
+        // Watched, not held: a reference kept here would be the leak under test.
+        let webViewFound = webViews(in: host).first.map { released.watch($0) } != nil
+        #expect(webViewFound)
 
         presence.shown = false
         host.layoutSubtreeIfNeeded()
         // Leaving runs the draft's close in a task of its own, which holds the editor until it has
-        // read the body; give it the turns it needs rather than a wall-clock guess.
-        for _ in 0..<200 where webView != nil {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(webView == nil)
+        // read the body, so the release is awaited, not looked for once.
+        #expect(await released.allReleased())
         window.contentView = nil
         window.close()
     }
@@ -95,8 +93,8 @@ import WebKit
         // The window as the app's scene builds it, with a body in its slot so the web view loads a
         // document. Closing the window takes its hosting view away; anything that keeps the view
         // alive keeps the web view, and its WebContent process, alive with it.
-        weak var webView: WKWebView?
-        weak var hosted: NSView?
+        let released = ReleaseWatch()
+        var found = false
         let session = AppSession()
         let opened = OpenedMessage(
             account: "acct-1", key: "m1", subject: "A subject", from: "Alice <alice@example.test>",
@@ -120,18 +118,17 @@ import WebKit
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             await Task.yield()
-            hosted = host
-            webView = webViews(in: host).first
+            released.watch(host)
+            if let webView = webViews(in: host).first {
+                released.watch(webView)
+                found = true
+            }
         }
-        #expect(webView != nil)
+        #expect(found)
 
         window.contentView = nil
         window.close()
-        for _ in 0..<200 where webView != nil || hosted != nil {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(webView == nil)
-        #expect(hosted == nil)
+        #expect(await released.allReleased())
         // The close told the model, which forgets the header and asks the core to drop the body.
         #expect(session.model.readingWindows[id] == nil)
     }
