@@ -45,12 +45,14 @@ struct CalendarToolbar: ToolbarContent {
                 }
                 ToolbarItem(placement: .principal) { modePicker }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 8) {
-                    CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
-                    if state.refresh.running {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel(L10n.action_refreshing())
+            if state.hasStatus {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 8) {
+                        CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
+                        if state.refresh.running {
+                            ProgressView().controlSize(.small)
+                                .accessibilityLabel(L10n.action_refreshing())
+                        }
                     }
                 }
             }

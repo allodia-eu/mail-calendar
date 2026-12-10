@@ -37,6 +37,10 @@ struct CalendarHeaderState {
     /// arrows there would be buttons that do nothing.
     var hasArrows: Bool { mode != .agenda }
 
+    /// Whether the write badge or the refresh spinner has anything to draw. The iPhone and iPad
+    /// toolbar leaves their item out otherwise: an item with nothing in it still draws its glass.
+    var hasStatus: Bool { CalendarWriteIndicator.of(writeStatus) != .hidden || refresh.running }
+
     /// What the arrows step by, said: a month on the month grid, a week everywhere else.
     var previousLabel: String { mode.isMonth ? L10n.calendar_prev_month() : L10n.calendar_prev_week() }
     var nextLabel: String { mode.isMonth ? L10n.calendar_next_month() : L10n.calendar_next_week() }

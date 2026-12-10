@@ -4,6 +4,7 @@
 // this side only turns it into what the header shows. A pure test pins it without rendering (a
 // rendered SwiftUI badge cannot tell you the mapping is right, only that it did not crash).
 
+import Foundation
 import MailcalBindings
 import Testing
 
@@ -35,6 +36,23 @@ import Testing
         #expect(!CalendarWriteIndicator.spinner.offersRetry)
         #expect(!CalendarWriteIndicator.saved.offersRetry)
         #expect(!CalendarWriteIndicator.hidden.offersRetry)
+    }
+
+    @Test func theToolbarHasAStatusItemOnlyWhenItDrawsSomething() {
+        // An empty toolbar item still draws its glass on iOS 26, an empty bubble beside New event.
+        func header(_ status: CalendarWriteStatus, running: Bool) -> CalendarHeaderState {
+            CalendarHeaderState(
+                title: "", mode: .week, today: Date(), calendar: .current, writeStatus: status,
+                canCreateEvent: true, onMode: { _ in }, onBackToToday: {}, onNewEvent: {},
+                onManage: nil, onRefresh: {}, refresh: ControlState(enabled: true, running: running),
+                onPrevious: {}, onNext: {}
+            )
+        }
+        #expect(!header(.idle, running: false).hasStatus)
+        #expect(header(.idle, running: true).hasStatus)
+        for status: CalendarWriteStatus in [.saving, .saved, .notSaved, .unconfirmed] {
+            #expect(header(status, running: false).hasStatus)
+        }
     }
 }
 
