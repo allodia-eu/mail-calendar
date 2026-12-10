@@ -263,6 +263,14 @@ for f in "$MAIL_DIR"/22-long-thread-*.eml "$MAIL_DIR/23-long-message.eml"; do
   imap_append "$f" INBOX
 done
 
+# The reading header's people (docs/reading-actions.md, "People in the header"): a Sender that is
+# not the From, a To and a Cc line long enough to fold, and a Cc address the composer refuses. In a
+# folder of its own, so no suite that counts or takes the first or newest row of the Inbox meets it.
+log "appending the header-people fixture to its own folder, People"
+imap_cmd INBOX "CREATE People" >/dev/null 2>&1 || true
+imap_clear People
+imap_append "$MAIL_DIR/24-header-people.eml" People
+
 # The HTML fixture is appended LAST, after every STORE/COPY/MOVE above has run.
 # Those steps address messages by IMAP sequence number, and an APPEND earlier in
 # the list would renumber the ones after it, silently re-pointing "STORE 6"

@@ -1,0 +1,14 @@
+From: Carol Example <carol@example.org>
+Sender: Dee Assistant <dee@test.local>
+To: Alice Tester <alice@test.local>, Person 01 <person01@test.local>, Person 02 <person02@test.local>, Person 03 <person03@test.local>, Person 04 <person04@test.local>, Person 05 <person05@test.local>, Person 06 <person06@test.local>, Person 07 <person07@test.local>, Person 08 <person08@test.local>, Person 09 <person09@test.local>, Person 10 <person10@test.local>
+Cc: cc01@test.local, cc02@test.local, cc03@test.local, cc04@test.local, cc05@test.local, cc06@test.local, "not valid"@test.local
+Subject: Header people: sender on behalf, long recipient lines
+Date: Mon, 12 Jan 2026 09:10:00 +0000
+Message-ID: <header-people-0024@test.local>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+The Sender header names Dee, not Carol, so the reading header says it was sent on behalf
+of Carol. The To line holds 11 people and the Cc line 7, so each folds behind "+N more"
+(docs/reading-actions.md, "People in the header"). The last Cc address is a quoted local part,
+which the composer refuses as a recipient, so it is drawn as plain text with no menu.

@@ -329,6 +329,7 @@ Archive/2025
 Archive/2026
 Projects/Clients/Acme      "Kickoff notes" (13-nested-folder.eml)
 Projects/Internal
+People                     "Header people: sender on behalf, long recipient lines" (24-header-people.eml)
 ```
 
 `Archive`'s children are the load-bearing part: `Archive` sorts near the top of the pane, so a pane
