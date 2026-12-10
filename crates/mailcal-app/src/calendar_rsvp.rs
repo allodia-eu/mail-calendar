@@ -136,14 +136,7 @@ impl<P: Provider> App<P> {
                         )
                         .await
                         .map_err(|err| err.to_string())?;
-                    let status = self
-                        .settle_calendar_write(
-                            provider,
-                            &event.account,
-                            &crate::calendar_status::calendars_of(&stored),
-                            write.reconciled,
-                        )
-                        .await;
+                    let status = Self::settle_calendar_write(&event.account, write.reconciled);
                     self.set_calendar_write_status(status);
                 }
                 self.send_reply_letter(&letter).await?;
@@ -168,14 +161,7 @@ impl<P: Provider> App<P> {
                     )
                     .await
                     .map_err(|err| self.answer_write_failed(&err))?;
-                let status = self
-                    .settle_calendar_write(
-                        provider,
-                        &event.account,
-                        &crate::calendar_status::calendars_of(&stored),
-                        write.reconciled,
-                    )
-                    .await;
+                let status = Self::settle_calendar_write(&event.account, write.reconciled);
                 let mail = letter.account.clone();
                 let outcome = self
                     .resolve_reply_delivery(&mail, Ok(letter), &write.write.reply_delivery)

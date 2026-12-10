@@ -4,7 +4,6 @@ use engine_api::{LocalDateTime, Provider};
 
 use crate::{
     App, CalendarWriteStatus,
-    calendar_status::calendars_of,
     helpers::{generated_idempotency, now_utc},
     reference::EventRef,
 };
@@ -72,15 +71,7 @@ impl<P: Provider> App<P> {
                 )
                 .await;
             status = Some(match delete {
-                Ok(delete) => {
-                    self.settle_calendar_write(
-                        provider,
-                        &event.account,
-                        &calendars_of(&stored),
-                        delete.reconciled,
-                    )
-                    .await
-                }
+                Ok(delete) => Self::settle_calendar_write(&event.account, delete.reconciled),
                 Err(err) => {
                     log::warn!(
                         "delete_calendar_event failed for {}: {err}",

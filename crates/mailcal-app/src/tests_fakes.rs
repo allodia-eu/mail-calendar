@@ -44,6 +44,8 @@ mod calendar_builders;
 mod calendar_variants;
 #[path = "tests_fakes/calendar_windowed.rs"]
 mod calendar_windowed;
+#[path = "tests_fakes/calendar_written.rs"]
+mod calendar_written;
 
 #[path = "tests_fakes/connectors.rs"]
 mod connectors;
