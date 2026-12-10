@@ -210,6 +210,12 @@ impl MailcalApp {
         self.app.mailbox_list().into()
     }
 
+    /// The unified Inbox's unread count, read without asking any account anything: for a
+    /// background pass, which shows no mail (`docs/mail-rules.md`, rule 24).
+    pub fn unified_unread(&self) -> u32 {
+        self.app.unified_unread()
+    }
+
     /// The current calendar agenda snapshot (pulled after a `Surface::Calendar` signal).
     pub fn calendar_list(&self) -> CalendarSnapshot {
         self.app.calendar_list().into()

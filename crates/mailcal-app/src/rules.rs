@@ -177,6 +177,11 @@ pub(crate) struct RulesState {
     /// Asks queued and not started yet.
     to_ask: Vec<(AccountId, u64)>,
     ask_token: u64,
+    /// When an ask last failed to reach each account, so a list redrawn on every sync does not
+    /// dial it again at once (`asks.rs`).
+    unreached: HashMap<AccountId, std::time::Instant>,
+    /// How long an unreached account is left alone; `None` is [`asks::OFFER_BACKOFF`].
+    offer_backoff: Option<std::time::Duration>,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
     /// The rule the page gives focus back to once the editor closes; `None` gives it to New.

@@ -124,3 +124,49 @@ async fn opening_a_folder_asks_once_for_its_account_and_connecting_asks_nothing(
     assert_eq!(rules.held().asks, 1);
     assert!(app.rules_offered("sieve"));
 }
+
+/// An account whose mail provider is not there, so nothing can be asked of it.
+fn unreachable_app() -> crate::App<crate::tests_fakes::FakeProvider> {
+    let surfaces = Arc::new(std::sync::Mutex::new(Vec::new()));
+    crate::tests_fakes::app(
+        vec![crate::tests_fakes::account_with("down", Vec::new())],
+        &surfaces,
+    )
+}
+
+fn queued(app: &crate::App<crate::tests_fakes::FakeProvider>) -> usize {
+    app.rules_state().to_ask.len()
+}
+
+#[tokio::test]
+async fn an_unreached_account_is_left_alone_for_the_backoff() {
+    let app = unreachable_app();
+    assert!(!app.rules_offered("down"));
+    assert_eq!(queued(&app), 1);
+    app.run_offer_asks().await;
+
+    // Every redraw pulls the list, which asks for the accounts in view.
+    for _ in 0..3 {
+        app.ask_offers_in_view();
+        assert!(!app.rules_offered("down"));
+    }
+    assert_eq!(queued(&app), 0, "nothing is asked within the backoff");
+
+    // The backoff passes, with no sleep: it is the state's own length.
+    app.rules_state().offer_backoff = Some(std::time::Duration::ZERO);
+    assert!(!app.rules_offered("down"));
+    assert_eq!(queued(&app), 1, "one more ask once it has passed");
+}
+
+#[tokio::test]
+async fn a_change_of_uses_ends_the_backoff() {
+    let app = unreachable_app();
+    assert!(!app.rules_offered("down"));
+    app.run_offer_asks().await;
+    assert!(!app.rules_offered("down"));
+    assert_eq!(queued(&app), 0);
+
+    app.rules_account_changed(&AccountId::try_from("down").unwrap());
+    assert!(!app.rules_offered("down"));
+    assert_eq!(queued(&app), 1);
+}

@@ -4,13 +4,19 @@
 //! write or rule made from a message. The answer is kept in memory until the account's uses or
 //! credentials change or it goes.
 
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use engine_api::{AccountId, Provider};
 use mailcal_viewmodel::rules::RulesOffer;
 
 use super::{RulesState, Runner};
 use crate::{App, Surface};
+
+/// How long an account that could not be reached is left alone before it is asked again.
+pub(super) const OFFER_BACKOFF: Duration = Duration::from_mins(5);
 
 impl RulesState {
     /// The answer kept for `account`, when it is a settled one: a server that was not reached
@@ -26,6 +32,7 @@ impl RulesState {
     /// Drops what is known of `account`'s offer, and the answer an ask on its way would bring.
     /// `answer` also drops the kept answer: the page's own recheck replaces it when it is open.
     pub(super) fn forget_offer(&mut self, account: &AccountId, answer: bool) {
+        self.unreached.remove(account);
         if answer {
             self.offers.remove(account);
         }
@@ -47,6 +54,14 @@ impl<P: Provider> App<P> {
                 return offer == RulesOffer::Offered;
             }
             if state.asking.keys().any(|id| id.as_str() == account) {
+                return false;
+            }
+            let backoff = state.offer_backoff.unwrap_or(OFFER_BACKOFF);
+            let waiting = state
+                .unreached
+                .iter()
+                .any(|(id, at)| id.as_str() == account && at.elapsed() < backoff);
+            if waiting {
                 return false;
             }
             self.accounts
@@ -115,7 +130,11 @@ impl<P: Provider> App<P> {
                 }
                 let settled = matches!(offer, RulesOffer::Offered | RulesOffer::NotOffered);
                 let kept = wanted && settled && self.uses_mail(&id);
+                if wanted && !settled {
+                    state.unreached.insert(id.clone(), Instant::now());
+                }
                 if kept {
+                    state.unreached.remove(&id);
                     state.offers.insert(id, offer);
                 }
                 kept

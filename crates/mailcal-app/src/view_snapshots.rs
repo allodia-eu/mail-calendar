@@ -21,6 +21,13 @@ impl<P: Provider> App<P> {
         self.mailbox_list.get()
     }
 
+    /// The unified Inbox's unread count, read without asking anything: what a background pass
+    /// reads after it ends, when no mail is being shown.
+    #[must_use]
+    pub fn unified_unread(&self) -> u32 {
+        self.mailbox_list.read(|snapshot| snapshot.unified_unread)
+    }
+
     /// The current calendar agenda snapshot (pulled after a `Surface::Calendar` signal), without
     /// the events of a hidden calendar.
     ///

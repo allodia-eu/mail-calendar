@@ -278,8 +278,10 @@ opens.
     row menu reads it as it opens. The answer is kept in memory; the page's own read of the
     account sets it too, and then nothing is asked. It is dropped when the account's uses or
     credentials change or the account is removed, and an ask on its way at that moment brings
-    nothing; the next need asks again. An account that could not be reached gives no answer, and
-    is asked again at the next need. A row menu's item is **disabled**
+    nothing; the next need asks again. An account that could not be reached gives no answer: it is
+    left alone for five minutes, whatever is drawn meanwhile, then asked again at the next need;
+    the wait ends at once when its uses or credentials change or the page's own recheck asks it.
+    A background pass asks nothing: it reads the unread count without the list. A row menu's item is **disabled**
     where the row holds nothing received (a draft, or the owner's own sent copy, names the owner
     as its sender); on a conversation it is about the newest received message. A message that is
     gone opens no editor.

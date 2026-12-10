@@ -88,6 +88,7 @@ impl<P: Provider> App<P> {
             .map(|(id, _)| async move { (id.clone(), self.offer_of(id).await) });
         let offers: Vec<(AccountId, RulesOffer)> = futures::future::join_all(asked).await;
         let mut state = self.rules_state();
+        state.unreached.clear();
         state.offers.extend(offers);
         state.show_by_rule_3(&senders, true);
     }
@@ -98,6 +99,8 @@ impl<P: Provider> App<P> {
         let offer = self.offer_of(account).await;
         let senders = self.accounts.senders();
         let mut state = self.rules_state();
+        // The person asked: an account that was out of reach is tried again at once.
+        state.unreached.remove(account);
         state.offers.insert(account.clone(), offer);
         let shown = state.selected.as_ref() == Some(account);
         state.show_by_rule_3(&senders, shown);
