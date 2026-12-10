@@ -152,9 +152,9 @@ extension ReadingView {
     private func details(_ body: ReadingSnapshot) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
             detailRow(L10n.compose_from(), fromEntries(body))
-            detailRow(L10n.compose_to(), body.toPeople.map(DetailEntry.who))
-            detailRow(L10n.compose_cc(), body.ccPeople.map(DetailEntry.who))
-            detailRow(L10n.compose_bcc(), body.bccPeople.map(DetailEntry.who))
+            detailRow(L10n.compose_to(), body.toPeople.map(DetailEntry.who), folds: true)
+            detailRow(L10n.compose_cc(), body.ccPeople.map(DetailEntry.who), folds: true)
+            detailRow(L10n.compose_bcc(), body.bccPeople.map(DetailEntry.who), folds: true)
             GridRow {
                 detailLabel(L10n.quote_sent())
                 Text(headerDate).font(.subheadline).textSelection(.enabled)
@@ -179,16 +179,17 @@ extension ReadingView {
     }
 
     @ViewBuilder
-    private func detailRow(_ label: String, _ entries: [DetailEntry]) -> some View {
+    private func detailRow(_ label: String, _ entries: [DetailEntry], folds: Bool = false) -> some View {
         let entries = entries.filter {
             if case .who(let person) = $0 { return !person.address.isEmpty || !person.name.isEmpty }
             return true
         }
         if !entries.isEmpty {
+            let hidden = folds ? foldedCount(entries.count, expanded: expandedPeople.contains(label)) : 0
             GridRow {
                 detailLabel(label)
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    ForEach(Array(entries.prefix(entries.count - hidden).enumerated()), id: \.offset) { _, entry in
                         switch entry {
                         case .words(let text):
                             Text(text).font(.subheadline).foregroundStyle(.secondary)
@@ -205,6 +206,12 @@ extension ReadingView {
                                 .multilineTextAlignment(.leading)
                             }
                         }
+                    }
+                    if hidden > 0 {
+                        PeopleMoreButton(hidden: hidden, font: .subheadline) {
+                            withAnimation(.snappy) { _ = expandedPeople.insert(label) }
+                        }
+                        .frame(minHeight: 44, alignment: .leading)
                     }
                 }
             }

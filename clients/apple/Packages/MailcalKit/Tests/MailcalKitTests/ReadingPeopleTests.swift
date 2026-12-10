@@ -70,4 +70,16 @@ import Testing
         #expect(participantNewMessage(address: "ada@example.test")?.to == "ada@example.test")
         #expect(participantNewMessage(address: "a@b.test, c@d.test") == nil)
     }
+
+    @Test func theCoreFoldsAfterTenAndAnExpandedLineFoldsNothing() {
+        #expect(foldedCount(3, expanded: false) == 0)
+        #expect(foldedCount(11, expanded: false) == 0)
+        #expect(foldedCount(40, expanded: false) == 30)
+        #expect(foldedCount(40, expanded: true) == 0)
+    }
+
+    @Test func anAddressTheComposerRefusesIsDrawnAsText() {
+        #expect(participantActions(address: "foo").isEmpty)
+        #expect(participantNewMessage(address: "a@b@c") == nil)
+    }
 }

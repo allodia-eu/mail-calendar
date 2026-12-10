@@ -464,14 +464,17 @@ pub(crate) fn format_addresses(addresses: &[EmailAddress]) -> String {
         .join(", ")
 }
 
-/// The `Sender` of a message as a person, when it names another address than the `From` (case
+/// The `Sender` of a message as a person, when it names none of the `From` addresses (case
 /// aside). IMAP and Graph fill the sender from `From` when no header says otherwise, so equal
 /// addresses mean nobody sent on anyone's behalf.
 fn sent_by(message: &engine_api::Message) -> Option<MailPerson> {
-    let from = message.envelope.from.first()?;
     let sender = message.envelope.sender.first()?;
-    let (from, sender_email) = (from.email.trim(), sender.email.trim());
-    (!sender_email.is_empty() && !sender_email.eq_ignore_ascii_case(from)).then(|| person(sender))
+    let sender_email = sender.email.trim();
+    let authors = &message.envelope.from;
+    let is_an_author = authors
+        .iter()
+        .any(|from| from.email.trim().eq_ignore_ascii_case(sender_email));
+    (!sender_email.is_empty() && !authors.is_empty() && !is_an_author).then(|| person(sender))
 }
 
 /// One address as a person: the display name trimmed, empty when blank, beside the address.

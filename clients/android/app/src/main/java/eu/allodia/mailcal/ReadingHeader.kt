@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,9 +56,13 @@ import uniffi.mailcal_bindings.ReadingSnapshot
 
 internal const val READING_DETAILS_TOGGLE_TAG = "reading-details-toggle"
 internal const val READING_DETAILS_TAG = "reading-details"
+internal const val PEOPLE_MORE_TAG = "people-more"
 
 // The recipients line: a touch target tall, and kept at that height while the header loads.
 private val DETAILS_TOGGLE_HEIGHT = 48.dp
+
+// What a person or the "+N more" row gives a finger (Material's minimum touch target).
+private val PERSON_TARGET_HEIGHT = 48.dp
 
 /** The snapshot that describes `message`, once it carries a header: not a stale or pending one. */
 internal fun loadedHeader(message: OpenedMessage, reading: ReadingSnapshot?): ReadingSnapshot? =
@@ -165,10 +170,14 @@ internal fun ReadingSender(
                             MailPerson(header.fromName, header.fromAddress),
                             onNewMessage,
                             Modifier.weight(1f),
+                            PERSON_TARGET_HEIGHT,
                             nameLine,
                         )
                     } else {
-                        Box(Modifier.weight(1f)) { nameLine() }
+                        Box(
+                            Modifier.weight(1f).heightIn(min = PERSON_TARGET_HEIGHT),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { nameLine() }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     // The list's own label; the full date is in the details (docs/timestamps.md).
@@ -183,7 +192,11 @@ internal fun ReadingSender(
                 val loading = headerLoading(message, reading)
                 val address = readingSenderAddress(header)
                 if (header != null && address != null) {
-                    PersonTarget(MailPerson(header.fromName, header.fromAddress), onNewMessage) {
+                    PersonTarget(
+                        MailPerson(header.fromName, header.fromAddress),
+                        onNewMessage,
+                        minHeight = PERSON_TARGET_HEIGHT,
+                    ) {
                         Text(
                             text = address,
                             style = MaterialTheme.typography.bodySmall,
@@ -195,7 +208,7 @@ internal fun ReadingSender(
                     Text(
                         text = " ",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.clearAndSetSemantics {},
+                        modifier = Modifier.heightIn(min = PERSON_TARGET_HEIGHT).clearAndSetSemantics {},
                     )
                 }
                 if (header != null) {
@@ -266,6 +279,8 @@ private fun MessageDetails(header: ReadingSnapshot, date: String, onNewMessage: 
     } else {
         listOf(DetailEntry.Who(sentBy), DetailEntry.Words(L10n.reading_on_behalf_of(ctx)), DetailEntry.Who(from))
     }
+    // The lines the user has expanded past the core's fold, by label; closed on each open.
+    var expanded by remember(header.key) { mutableStateOf(emptySet<String>()) }
     val rows = listOf(
         L10n.compose_from(ctx) to fromEntries,
         L10n.compose_to(ctx) to header.toPeople.map { DetailEntry.Who(it) },
@@ -288,15 +303,26 @@ private fun MessageDetails(header: ReadingSnapshot, date: String, onNewMessage: 
         ) {
             rows.forEach { (label, entries) ->
                 DetailLabel(label)
+                // The core says how many people a line shows before the rest fold; the From line
+                // holds the author, and the delegate beside them, and never folds.
+                val folded = if (label == L10n.compose_from(ctx) || label in expanded) {
+                    0
+                } else {
+                    ParticipantMenus.current.fold(entries.size).hidden.toInt()
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    entries.forEach { entry ->
+                    entries.take(entries.size - folded).forEach { entry ->
                         when (entry) {
                             is DetailEntry.Words -> Text(
                                 entry.text,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            is DetailEntry.Who -> PersonTarget(entry.person, onNewMessage) {
+                            is DetailEntry.Who -> PersonTarget(
+                                entry.person,
+                                onNewMessage,
+                                minHeight = PERSON_TARGET_HEIGHT,
+                            ) {
                                 Column {
                                     Text(personCalledBy(entry.person), style = MaterialTheme.typography.bodySmall)
                                     if (entry.person.name.isNotEmpty()) {
@@ -308,6 +334,24 @@ private fun MessageDetails(header: ReadingSnapshot, date: String, onNewMessage: 
                                     }
                                 }
                             }
+                        }
+                    }
+                    if (folded > 0) {
+                        val more = L10n.a11y_people_more(ctx, folded)
+                        Box(
+                            Modifier
+                                .heightIn(min = PERSON_TARGET_HEIGHT)
+                                .clickable(onClickLabel = more, role = Role.Button) { expanded = expanded + label }
+                                .semantics { contentDescription = more }
+                                .testTag(PEOPLE_MORE_TAG),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                L10n.reading_people_more(ctx, folded),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
                         }
                     }
                 }

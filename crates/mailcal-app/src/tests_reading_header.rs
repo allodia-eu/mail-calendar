@@ -127,3 +127,25 @@ async fn a_message_without_a_sender_names_nobody() {
         None
     );
 }
+
+#[tokio::test]
+async fn a_sender_equal_to_any_of_several_authors_names_nobody() {
+    let mut m = message("m1", "a", "Two authors");
+    m.envelope.from = vec![
+        EmailAddress::new("first@remote.test"),
+        EmailAddress::new("second@remote.test"),
+    ];
+    m.envelope.sender = vec![EmailAddress::new("Second@remote.test")];
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(vec![m]))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::OpenMessage {
+        reader: ReaderId::Pane,
+        message: msg("acct-1", "m1"),
+    })
+    .await;
+    assert_eq!(app.reading_view().sent_by, None);
+}

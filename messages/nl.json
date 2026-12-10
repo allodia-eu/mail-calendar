@@ -141,6 +141,8 @@
 	"action_new_message": "Nieuw bericht",
 	"reading_on_behalf_of": "namens",
 	"a11y_person_actions": "Acties voor {name}",
+	"reading_people_more": "+{count} meer",
+	"a11y_people_more": "{count} meer personen tonen",
 	"action_paste": "Plakken",
 	"action_remove": "Verwijderen",
 	"action_save": "Opslaan",

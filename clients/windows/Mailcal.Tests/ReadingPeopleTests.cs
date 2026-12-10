@@ -45,6 +45,29 @@ public class ReadingPeopleTests
     }
 
     [Fact]
+    public void AFoldedLineEndsInOneMoreTargetInPlaceOfThePeopleItHides()
+    {
+        MailPerson[] people = [new("", "a@example.test"), new("", "b@example.test"), new("", "c@example.test")];
+        var pieces = ReadingPeople.Line("To", people, hidden: 2, more: "+2 more", moreName: "Show 2 more people");
+        Assert.Equal(
+            [
+                new PersonPiece("To:", null),
+                new PersonPiece("a@example.test,", "a@example.test", "a@example.test"),
+                new PersonPiece("+2 more", null, "Show 2 more people", 2),
+            ],
+            pieces);
+    }
+
+    [Fact]
+    public void ThePrintedSenderReadsAsTheHeaderDoes()
+    {
+        Assert.Equal("Shared Team <team@example.test>", ReadingPeople.SenderText(Author, null, "on behalf of"));
+        Assert.Equal(
+            "Dee <dee@example.test> on behalf of Shared Team <team@example.test>",
+            ReadingPeople.SenderText(Author, Dee, "on behalf of"));
+    }
+
+    [Fact]
     public void AHeaderThatNamesNoOneDrawsNoLine() =>
         Assert.Empty(ReadingPeople.Line("Cc", []));
 }

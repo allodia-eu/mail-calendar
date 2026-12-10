@@ -141,6 +141,8 @@
 	"action_new_message": "Nuovo messaggio",
 	"reading_on_behalf_of": "per conto di",
 	"a11y_person_actions": "Azioni per {name}",
+	"reading_people_more": "+{count} altri",
+	"a11y_people_more": "Mostra altre {count} persone",
 	"action_paste": "Incolla",
 	"action_remove": "Rimuovi",
 	"action_save": "Salva",

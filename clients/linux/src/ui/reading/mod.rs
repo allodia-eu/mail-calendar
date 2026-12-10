@@ -8,6 +8,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    rc::Rc,
     sync::Arc,
 };
 
@@ -68,8 +69,8 @@ pub(crate) struct ReadingPane {
     root: gtk::Box,
     subject: gtk::Label,
     avatar: AvatarSlot,
-    from: PeopleLine,
-    recipients: [PeopleLine; 3],
+    from: Rc<PeopleLine>,
+    recipients: [Rc<PeopleLine>; 3],
     date: gtk::Label,
     actions: [gtk::Button; 6],
     /// The file name the overflow menu's export offers; rewritten on every render, because the
@@ -139,8 +140,8 @@ impl ReadingPane {
         content.set_margin_end(18);
         let subject = heading_label();
         let avatar = AvatarSlot::new(48);
-        let from = PeopleLine::new();
-        let recipients = [PeopleLine::new(), PeopleLine::new(), PeopleLine::new()];
+        let from = Rc::new(PeopleLine::new(source.clone()));
+        let recipients = [(); 3].map(|()| Rc::new(PeopleLine::new(source.clone())));
         let date = metadata_label();
         content.append(&subject);
         let identity = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -305,7 +306,13 @@ impl ReadingPane {
         *self.print_source.borrow_mut() = print;
         self.avatar.set(&opened.avatar);
         if !state.matches_opened() {
-            self.from.set(&[Piece::Text(opened.from.clone())], sender);
+            self.from.set(
+                &people::Line {
+                    shown: vec![Piece::Text(opened.from.clone())],
+                    folded: Vec::new(),
+                },
+                sender,
+            );
             self.set_recipients(&[], sender);
             self.remote_banner.set_revealed(false);
             importance::show(&self.importance_banner, None);
@@ -340,8 +347,13 @@ impl ReadingPane {
             }
             None => self.clear_invitation(),
         }
-        self.from
-            .set(&people::sender_pieces(reading, opened), sender);
+        self.from.set(
+            &people::Line {
+                shown: people::sender_pieces(reading, opened),
+                folded: Vec::new(),
+            },
+            sender,
+        );
         self.set_recipients(&people::recipient_lines(reading), sender);
         self.render_attachments(&reading.attachments, sender);
         if reading.pending {
@@ -413,16 +425,17 @@ impl ReadingPane {
     }
 
     /// Draws the recipient lines, one per header that names someone, hiding the rest.
-    fn set_recipients(&self, lines: &[Vec<Piece>], sender: &relm4::Sender<AppInput>) {
+    fn set_recipients(&self, lines: &[people::Line], sender: &relm4::Sender<AppInput>) {
+        let empty = people::Line::default();
         for (index, line) in self.recipients.iter().enumerate() {
-            line.set(lines.get(index).map_or(&[], Vec::as_slice), sender);
+            line.set(lines.get(index).unwrap_or(&empty), sender);
         }
     }
 
     fn clear_header(&self, sender: &relm4::Sender<AppInput>) {
         self.subject.set_text("");
         self.avatar.clear();
-        self.from.set(&[], sender);
+        self.from.set(&people::Line::default(), sender);
         self.set_recipients(&[], sender);
         self.date.set_text("");
         self.attachments_shown.borrow_mut().clear();

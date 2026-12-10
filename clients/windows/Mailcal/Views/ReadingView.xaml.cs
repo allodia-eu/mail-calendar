@@ -269,6 +269,7 @@ public sealed partial class ReadingView : UserControl
     // force the next HTML render (a different message reuses the same WebView).
     private void OnOpenedChanged()
     {
+        _expandedPeople.Clear();
         _loadRemoteImages = false;
         _lastFragment = null;
         Render();

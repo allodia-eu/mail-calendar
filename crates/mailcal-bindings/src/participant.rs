@@ -1,10 +1,11 @@
 //! FFI surface for the menu on a person in the reading header (`docs/reading-actions.md`).
 
-use std::fmt::Write as _;
+use mailcal_composer::{
+    ParticipantAction as CoreAction, participant_actions as core_actions,
+    participant_new_message as core_new_message,
+};
 
-use mailcal_viewmodel::{ParticipantAction as CoreAction, participant_actions as core_actions};
-
-use crate::{MailtoPrefill, parse_mailto_uri};
+use crate::MailtoPrefill;
 
 /// One entry of the menu on a person in the reading header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -15,8 +16,9 @@ pub enum ParticipantAction {
     NewMessage,
 }
 
-/// The entries of the menu on `address`, in the order to draw them; empty when the address
-/// cannot be acted on, and then a client draws no menu. No client builds its own list.
+/// The entries of the menu on `address`, in the order to draw them; empty when the composer would
+/// not take the address, and then a client draws the person as plain text. No client builds its
+/// own list.
 #[must_use]
 #[uniffi::export]
 pub fn participant_actions(address: String) -> Vec<ParticipantAction> {
@@ -29,24 +31,40 @@ pub fn participant_actions(address: String) -> Vec<ParticipantAction> {
         .collect()
 }
 
-/// What the composer opens with for "New message" to `address`: the same pre-fill a `mailto:`
-/// link to that address gives, through the same decode. `None` when the address offers no
-/// [`ParticipantAction::NewMessage`].
+/// What the composer opens with for "New message" to `address`: what a `mailto:` link to that
+/// address decodes to, through the same function. `None` when the result names no recipient.
 #[must_use]
 #[uniffi::export]
 pub fn participant_new_message(address: String) -> Option<MailtoPrefill> {
-    if !core_actions(&address).contains(&CoreAction::NewMessage) {
-        return None;
+    core_new_message(&address).map(|prefill| MailtoPrefill {
+        to: prefill.to,
+        cc: prefill.cc,
+        bcc: prefill.bcc,
+        subject: prefill.subject,
+        body: prefill.body,
+    })
+}
+
+/// How a header line of `count` people is drawn: `shown` of them, then, when `hidden` is more
+/// than nothing, one "+N more" target that expands the line in place (`docs/reading-actions.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PeopleFold {
+    /// How many people are drawn, from the start of the line.
+    pub shown: u32,
+    /// How many fold into the "+N more" target; zero draws no target.
+    pub hidden: u32,
+}
+
+/// Decides, once for every client, how many people of a To, Cc or Bcc line are shown before the
+/// rest fold.
+#[must_use]
+#[uniffi::export]
+pub fn people_fold(count: u32) -> PeopleFold {
+    let (shown, hidden) = mailcal_viewmodel::people_fold(count as usize);
+    PeopleFold {
+        shown: u32::try_from(shown).unwrap_or(u32::MAX),
+        hidden: u32::try_from(hidden).unwrap_or(u32::MAX),
     }
-    let mut uri = String::from("mailto:");
-    for byte in address.trim().bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'@' | b'.' | b'-' | b'_' | b'+') {
-            uri.push(char::from(byte));
-        } else {
-            let _ = write!(uri, "%{byte:02X}");
-        }
-    }
-    parse_mailto_uri(uri)
 }
 
 #[cfg(test)]
@@ -54,21 +72,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn new_message_addresses_the_person_alone() {
-        let prefill = participant_new_message("ada+news@example.test".to_owned()).expect("offered");
-        assert_eq!(prefill.to, "ada+news@example.test");
-        assert!(prefill.cc.is_empty() && prefill.bcc.is_empty() && prefill.subject.is_empty());
+    fn the_bindings_carry_the_cores_menu_and_prefill() {
+        assert_eq!(
+            participant_actions("ada@example.test".to_owned()),
+            vec![
+                ParticipantAction::CopyAddress,
+                ParticipantAction::NewMessage
+            ]
+        );
+        assert_eq!(
+            participant_new_message("ada@example.test".to_owned()).map(|p| p.to),
+            Some("ada@example.test".to_owned())
+        );
+        assert!(participant_actions("foo".to_owned()).is_empty());
+        assert!(participant_new_message("foo".to_owned()).is_none());
     }
 
     #[test]
-    fn an_address_with_a_query_character_stays_one_address() {
-        let prefill = participant_new_message("a&b?c@example.test".to_owned()).expect("offered");
-        assert_eq!(prefill.to, "a&b?c@example.test");
-    }
-
-    #[test]
-    fn a_blank_address_offers_no_menu() {
-        assert!(participant_actions(String::new()).is_empty());
-        assert!(participant_new_message(String::new()).is_none());
+    fn the_fold_is_the_cores() {
+        assert_eq!(
+            people_fold(3),
+            PeopleFold {
+                shown: 3,
+                hidden: 0
+            }
+        );
+        assert_eq!(
+            people_fold(40),
+            PeopleFold {
+                shown: 10,
+                hidden: 30
+            }
+        );
     }
 }

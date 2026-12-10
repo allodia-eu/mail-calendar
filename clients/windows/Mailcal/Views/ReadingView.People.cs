@@ -49,10 +49,29 @@ public sealed partial class ReadingView
     private void SetRecipients(ReadingBody? body)
     {
         SetImportance(body);
-        Fill(ToText, ReadingPeople.Line(L10n.ComposeTo(), body?.ToPeople ?? []));
-        Fill(CcText, ReadingPeople.Line(L10n.ComposeCc(), body?.CcPeople ?? []));
-        Fill(BccText, ReadingPeople.Line(L10n.ComposeBcc(), body?.BccPeople ?? []));
+        FillRecipients(ToText, L10n.ComposeTo(), body?.ToPeople ?? []);
+        FillRecipients(CcText, L10n.ComposeCc(), body?.CcPeople ?? []);
+        FillRecipients(BccText, L10n.ComposeBcc(), body?.BccPeople ?? []);
     }
+
+    // The lines the reader expanded past the core's fold; a new message folds them again.
+    private readonly HashSet<RichTextBlock> _expandedPeople = [];
+
+    private void FillRecipients(RichTextBlock block, string label, IReadOnlyList<MailPerson> people)
+    {
+        var hidden = _expandedPeople.Contains(block)
+            ? 0
+            : (int)MailcalBindingsMethods.PeopleFold((uint)people.Count).Hidden;
+        Fill(block, ReadingPeople.Line(
+            label, people, hidden, L10n.ReadingPeopleMore(hidden), L10n.A11yPeopleMore(hidden)));
+    }
+
+    // The sender as a printout says it: the header's own words, from the body rather than from the
+    // controls, which a message not yet drawn leaves holding the one before.
+    private static string PrintedSender(ReadingBody body) =>
+        body.FromPerson.Address.Length == 0
+            ? body.From
+            : ReadingPeople.SenderText(body.FromPerson, body.SentBy, L10n.ReadingOnBehalfOf());
 
     // What each line shows now, so a render that changed something else leaves the line, and a menu
     // open on it, alone.
@@ -75,21 +94,55 @@ public sealed partial class ReadingView
                 paragraph.Inlines.Add(new Run { Text = piece.Text + " " });
                 continue;
             }
-            paragraph.Inlines.Add(new InlineUIContainer { Child = PersonButton(piece) });
+            paragraph.Inlines.Add(new InlineUIContainer { Child = PieceControl(block, piece) });
             paragraph.Inlines.Add(new Run { Text = " " });
         }
         block.Blocks.Add(paragraph);
     }
 
+    // The "+N more" target expands its line in place; a person is a menu button, or plain text when
+    // the core offers nothing for the address.
+    private FrameworkElement PieceControl(RichTextBlock block, PersonPiece piece)
+    {
+        if (piece.Hidden > 0)
+        {
+            var more = new Button
+            {
+                Content = CaptionText(piece.Text),
+                Padding = new Thickness(0),
+                MinHeight = 0,
+                MinWidth = 0,
+                BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            };
+            AutomationProperties.SetName(more, piece.Name);
+            more.Click += (_, _) =>
+            {
+                _expandedPeople.Add(block);
+                if (BodySnapshot is { } body)
+                {
+                    SetRecipients(body);
+                }
+            };
+            return more;
+        }
+        return MailcalBindingsMethods.ParticipantActions(piece.Address!).Count == 0
+            ? CaptionText(piece.Text)
+            : PersonButton(piece);
+    }
+
+    private static TextBlock CaptionText(string text) => new()
+    {
+        Text = text,
+        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+    };
+
     private Button PersonButton(PersonPiece piece)
     {
         var address = piece.Address!;
-        var text = new TextBlock
-        {
-            Text = piece.Text,
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        };
+        var text = CaptionText(piece.Text);
+        var menu = PersonMenu(address);
         var button = new Button
         {
             Content = text,
@@ -98,8 +151,8 @@ public sealed partial class ReadingView
             MinWidth = 0,
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Flyout = PersonMenu(address),
-            ContextFlyout = PersonMenu(address),
+            Flyout = menu,
+            ContextFlyout = menu,
         };
         AutomationProperties.SetName(button, L10n.A11yPersonActions(piece.Name));
         return button;

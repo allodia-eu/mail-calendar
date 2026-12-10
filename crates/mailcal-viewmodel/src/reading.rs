@@ -140,6 +140,44 @@ pub fn importance_banner(importance: Importance) -> Option<Importance> {
     (!importance.is_normal()).then_some(importance)
 }
 
+/// How many people of one header line (To, Cc or Bcc) are drawn before the rest fold into one
+/// "+N more" target. Ten keeps a line to about two rows on a typical pane.
+pub const PEOPLE_SHOWN: usize = 10;
+
+/// How a header line of `count` people is drawn: how many are shown, and how many fold into the
+/// "+N more" target that expands the line in place. Nothing folds unless at least two would, as
+/// "+1 more" saves nothing over the person.
+#[must_use]
+pub fn people_fold(count: usize) -> (usize, usize) {
+    if count <= PEOPLE_SHOWN + 1 {
+        (count, 0)
+    } else {
+        (PEOPLE_SHOWN, count - PEOPLE_SHOWN)
+    }
+}
+
+#[cfg(test)]
+mod people_fold_tests {
+    use super::{PEOPLE_SHOWN, people_fold};
+
+    #[test]
+    fn a_short_line_shows_everyone() {
+        assert_eq!(people_fold(0), (0, 0));
+        assert_eq!(people_fold(PEOPLE_SHOWN), (PEOPLE_SHOWN, 0));
+    }
+
+    #[test]
+    fn one_person_over_the_limit_is_shown_rather_than_folded() {
+        assert_eq!(people_fold(PEOPLE_SHOWN + 1), (PEOPLE_SHOWN + 1, 0));
+    }
+
+    #[test]
+    fn a_long_line_folds_the_rest() {
+        assert_eq!(people_fold(PEOPLE_SHOWN + 2), (PEOPLE_SHOWN, 2));
+        assert_eq!(people_fold(500), (PEOPLE_SHOWN, 490));
+    }
+}
+
 #[cfg(test)]
 mod importance_tests {
     use engine_api::Importance;

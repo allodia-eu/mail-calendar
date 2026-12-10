@@ -9,6 +9,7 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -17,13 +18,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.MailPerson
 import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.ParticipantAction
+import uniffi.mailcal_bindings.PeopleFold
+import uniffi.mailcal_bindings.peopleFold
 import uniffi.mailcal_bindings.participantActions
 import uniffi.mailcal_bindings.participantNewMessage
 
@@ -34,12 +40,17 @@ internal interface ParticipantMenu {
     fun actions(address: String): List<ParticipantAction>
 
     fun newMessage(address: String): MailtoPrefill?
+
+    /** How many of a line of [count] people are shown before the rest fold into "+N more". */
+    fun fold(count: Int): PeopleFold
 }
 
 internal object CoreParticipantMenu : ParticipantMenu {
     override fun actions(address: String) = participantActions(address)
 
     override fun newMessage(address: String) = participantNewMessage(address)
+
+    override fun fold(count: Int) = peopleFold(count.toUInt())
 }
 
 /** The menu in force: the core's, which a JVM test replaces because it cannot load the library. */
@@ -67,18 +78,20 @@ internal fun PersonTarget(
     person: MailPerson,
     onNewMessage: (MailtoPrefill) -> Unit,
     modifier: Modifier = Modifier,
+    minHeight: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
     val actions = remember(person.address) { ParticipantMenus.current.actions(person.address) }
     if (actions.isEmpty()) {
-        Box(modifier) { content() }
+        Box(modifier.heightIn(min = minHeight), contentAlignment = Alignment.CenterStart) { content() }
         return
     }
     var open by remember { mutableStateOf(false) }
     val name = L10n.a11y_person_actions(ctx, personCalledBy(person))
     Box(
         modifier
+            .heightIn(min = minHeight)
             .combinedClickable(
                 onClickLabel = name,
                 onLongClickLabel = name,
@@ -87,6 +100,7 @@ internal fun PersonTarget(
                 onClick = { open = true },
             )
             .testTag(PERSON_MENU_TAG),
+        contentAlignment = Alignment.CenterStart,
     ) {
         content()
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

@@ -224,6 +224,9 @@ impl AppModel {
             }
             AppInput::RetryOpen(source) => self.retry_open(&source),
             AppInput::OpenMailto(prefill) => self.open_mailto(*prefill, sender.input_sender()),
+            AppInput::NewMessageTo { source, prefill } => {
+                self.open_mailto_from(&source, *prefill, sender.input_sender());
+            }
             AppInput::OpenShare(prefill) => self.open_share(*prefill, sender.input_sender()),
             AppInput::OpenAgentDraft(draft) => {
                 self.open_agent_draft(*draft, sender.input_sender());

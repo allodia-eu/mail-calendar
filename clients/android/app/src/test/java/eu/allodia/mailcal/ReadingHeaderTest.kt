@@ -16,12 +16,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import android.content.ClipboardManager
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -248,5 +250,25 @@ class ReadingHeaderTest {
         rule.onNodeWithText(L10n.action_new_message(ctx)).performClick()
         assertEquals("dora@example.test", opened?.to)
         assertEquals("", opened?.cc)
+    }
+
+    @Test
+    fun aLongRecipientLineFoldsBehindMoreAndExpandsInPlace() {
+        val many = (1..14).map { MailPerson("", "p$it@example.test") }
+        show(snapshot(to = many, cc = emptyList()))
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        rule.onNodeWithText("p10@example.test").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("p11@example.test").assertDoesNotExist()
+        rule.onNodeWithTag(PEOPLE_MORE_TAG).performScrollTo().performClick()
+        rule.onNodeWithText("p14@example.test").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(PEOPLE_MORE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPersonInTheDetailsIsAFullSizedTouchTarget() {
+        show(snapshot())
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        val bounds = rule.onNodeWithText("Dora").performScrollTo().getBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top >= 48.dp)
     }
 }

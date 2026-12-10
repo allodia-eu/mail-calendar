@@ -46,8 +46,7 @@
                         <!-- The sender once the body has arrived: the author (and the delegate who
                              sent it for them), each a person with a menu (ReadingView.People.cs). -->
                         <RichTextBlock x:Name="FromPeople" Style="{StaticResource BodyRichTextBlockStyle}"
-                                       FontSize="12" TextWrapping="Wrap" MaxLines="2"
-                                       TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                                       FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock Grid.Column="2" x:Name="DateText" VerticalAlignment="Center"
                                Style="{StaticResource CaptionTextBlockStyle}"
@@ -58,16 +57,13 @@
                 <StackPanel Spacing="1">
                     <RichTextBlock x:Name="ToText" Style="{StaticResource BodyRichTextBlockStyle}"
                                    FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                   Visibility="Collapsed" />
+                                   TextWrapping="Wrap" Visibility="Collapsed" />
                     <RichTextBlock x:Name="CcText" Style="{StaticResource BodyRichTextBlockStyle}"
                                    FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                   Visibility="Collapsed" />
+                                   TextWrapping="Wrap" Visibility="Collapsed" />
                     <RichTextBlock x:Name="BccText" Style="{StaticResource BodyRichTextBlockStyle}"
                                    FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                   Visibility="Collapsed" />
+                                   TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
                 <!-- Reply/reply-all/forward, then a divider, then archive/delete (mirrors the
                      list's context menu, surfaced as a toolbar like a desktop mail client). The

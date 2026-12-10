@@ -7,12 +7,17 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.ParticipantAction
+import uniffi.mailcal_bindings.PeopleFold
 
 internal object FakeParticipantMenu : ParticipantMenu {
     override fun actions(address: String) =
         if (address.isBlank()) emptyList() else listOf(ParticipantAction.COPY_ADDRESS, ParticipantAction.NEW_MESSAGE)
 
     override fun newMessage(address: String) = MailtoPrefill(address, "", "", "", "")
+
+    // The core's rule (crates/mailcal-viewmodel/src/reading.rs): ten shown, nothing folded for one.
+    override fun fold(count: Int) =
+        if (count <= 11) PeopleFold(count.toUInt(), 0u) else PeopleFold(10u, (count - 10).toUInt())
 }
 
 class FakeParticipantMenuRule : TestWatcher() {

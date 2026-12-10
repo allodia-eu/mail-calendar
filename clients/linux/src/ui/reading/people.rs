@@ -5,16 +5,19 @@
 //! Space, a screen reader names it "Actions for <person>", and a right click or the Menu key
 //! opens it as well.
 
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, gdk, glib};
 use mailcal_bindings::{
     MailPerson, ReadingSnapshot,
-    participant::{ParticipantAction, participant_actions, participant_new_message},
+    participant::{ParticipantAction, participant_actions, participant_new_message, people_fold},
 };
 
-use super::AppInput;
+use super::{AppInput, ReadingSource};
 use crate::{l10n, ui::model::OpenedMessage};
 
 /// One piece of a header line: words, or a person with a menu.
@@ -63,9 +66,16 @@ pub(super) fn sender_pieces(reading: &ReadingSnapshot, opened: &OpenedMessage) -
     ]
 }
 
+/// A To, Cc or Bcc line: what is drawn at once, and the people the core folds behind "+N more".
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Line {
+    pub(super) shown: Vec<Piece>,
+    pub(super) folded: Vec<Piece>,
+}
+
 /// The To, Cc and Bcc lines, each only when it names someone; every person is a separate piece,
-/// followed by a comma except the last.
-pub(super) fn recipient_lines(reading: &ReadingSnapshot) -> Vec<Vec<Piece>> {
+/// followed by a comma except the last, and as many as the core says are shown at once.
+pub(super) fn recipient_lines(reading: &ReadingSnapshot) -> Vec<Line> {
     [
         (l10n::compose_to(), &reading.to_people),
         (l10n::compose_cc(), &reading.cc_people),
@@ -85,20 +95,28 @@ pub(super) fn recipient_lines(reading: &ReadingSnapshot) -> Vec<Vec<Piece>> {
             }
             line.push(piece);
         }
-        line
+        let shown = people_fold(u32::try_from(people.len()).unwrap_or(u32::MAX)).shown as usize;
+        let folded = line.split_off(1 + shown);
+        Line {
+            shown: line,
+            folded,
+        }
     })
     .collect()
 }
 
 /// A wrapping line of [`Piece`]s, rebuilt only when they change so an open menu is not torn down
-/// by a render that changed something else.
+/// by a render that changed something else. The people the core folds sit behind one "+N more"
+/// button that expands the line in place; a different message folds it again.
 pub(super) struct PeopleLine {
     flow: gtk::FlowBox,
-    shown: RefCell<Vec<Piece>>,
+    source: ReadingSource,
+    drawn: RefCell<Option<Line>>,
+    expanded: Cell<bool>,
 }
 
 impl PeopleLine {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(source: ReadingSource) -> Self {
         let flow = gtk::FlowBox::new();
         flow.set_selection_mode(gtk::SelectionMode::None);
         flow.set_homogeneous(false);
@@ -109,7 +127,9 @@ impl PeopleLine {
         flow.set_visible(false);
         Self {
             flow,
-            shown: RefCell::new(Vec::new()),
+            source,
+            drawn: RefCell::new(None),
+            expanded: Cell::new(false),
         }
     }
 
@@ -117,14 +137,26 @@ impl PeopleLine {
         &self.flow
     }
 
-    pub(super) fn set(&self, pieces: &[Piece], sender: &relm4::Sender<AppInput>) {
-        if self.shown.borrow().as_slice() == pieces {
+    pub(super) fn set(self: &Rc<Self>, line: &Line, sender: &relm4::Sender<AppInput>) {
+        if self.drawn.borrow().as_ref() == Some(line) {
             return;
         }
+        self.expanded.set(false);
+        *self.drawn.borrow_mut() = Some(line.clone());
+        self.rebuild(line, sender);
+    }
+
+    fn rebuild(self: &Rc<Self>, line: &Line, sender: &relm4::Sender<AppInput>) {
         while let Some(child) = self.flow.first_child() {
             self.flow.remove(&child);
         }
-        for (index, piece) in pieces.iter().enumerate() {
+        let expanded = self.expanded.get();
+        let pieces = line
+            .shown
+            .iter()
+            .chain(line.folded.iter().filter(|_| expanded));
+        let mut count = 0;
+        for piece in pieces {
             match piece {
                 Piece::Text(text) => {
                     let label = gtk::Label::new(Some(text));
@@ -132,32 +164,87 @@ impl PeopleLine {
                     self.flow.append(&label);
                 }
                 Piece::Person { label, address } => {
-                    self.flow.append(&person_button(label, address, sender));
+                    self.flow
+                        .append(&person_widget(label, address, &self.source, sender));
                 }
             }
-            // The wrapper takes a focus stop of its own that does nothing.
-            if let Some(child) = self.flow.child_at_index(i32::try_from(index).unwrap_or(0)) {
+            count += 1;
+        }
+        if !expanded && let Some(more) = self.more_button(line, sender) {
+            self.flow.append(&more);
+            count += 1;
+        }
+        // The wrapper takes a focus stop of its own that does nothing.
+        for index in 0..count {
+            if let Some(child) = self.flow.child_at_index(index) {
                 child.set_focusable(false);
             }
         }
-        self.flow.set_visible(!pieces.is_empty());
-        *self.shown.borrow_mut() = pieces.to_vec();
+        self.flow.set_visible(count > 0);
+    }
+
+    /// The "+N more" button, when the core folded someone: the people are `folded`, so N is
+    /// their number.
+    fn more_button(
+        self: &Rc<Self>,
+        line: &Line,
+        sender: &relm4::Sender<AppInput>,
+    ) -> Option<gtk::Button> {
+        let hidden = line
+            .folded
+            .iter()
+            .filter(|piece| matches!(piece, Piece::Person { .. }))
+            .count();
+        if hidden == 0 {
+            return None;
+        }
+        let count = i64::try_from(hidden).unwrap_or(i64::MAX);
+        let button = gtk::Button::with_label(&l10n::reading_people_more(count));
+        button.add_css_class("flat");
+        button.add_css_class("dim-label");
+        button.update_property(&[AccessibleProperty::Label(&l10n::a11y_people_more(count))]);
+        let this = Rc::clone(self);
+        let line = line.clone();
+        let sender = sender.clone();
+        button.connect_clicked(move |_| {
+            this.expanded.set(true);
+            this.rebuild(&line, &sender);
+        });
+        Some(button)
     }
 }
 
-/// The menu button for one person, listing what the core offers for their address.
-fn person_button(label: &str, address: &str, sender: &relm4::Sender<AppInput>) -> gtk::MenuButton {
+/// One person: a menu button listing what the core offers for their address, or plain text when
+/// it offers nothing.
+fn person_widget(
+    label: &str,
+    address: &str,
+    source: &ReadingSource,
+    sender: &relm4::Sender<AppInput>,
+) -> gtk::Widget {
+    let actions = participant_actions(address.to_owned());
+    if actions.is_empty() {
+        let text = gtk::Label::new(Some(label));
+        text.add_css_class("dim-label");
+        return text.upcast();
+    }
+    person_button(label, address, actions, source, sender).upcast()
+}
+
+/// The menu button for one person.
+fn person_button(
+    label: &str,
+    address: &str,
+    actions: Vec<ParticipantAction>,
+    source: &ReadingSource,
+    sender: &relm4::Sender<AppInput>,
+) -> gtk::MenuButton {
     let shown = label.trim_end_matches(',');
     let button = gtk::MenuButton::new();
     button.set_label(label);
     button.set_has_frame(false);
     button.add_css_class("dim-label");
     button.update_property(&[AccessibleProperty::Label(&l10n::a11y_person_actions(shown))]);
-    let actions = participant_actions(address.to_owned());
-    if actions.is_empty() {
-        button.set_sensitive(false);
-        return button;
-    }
     let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
     menu.set_margin_top(6);
     menu.set_margin_bottom(6);
@@ -172,6 +259,7 @@ fn person_button(label: &str, address: &str, sender: &relm4::Sender<AppInput>) -
         item.add_css_class("flat");
         let address = address.to_owned();
         let input_sender = sender.clone();
+        let source = source.clone();
         let menu_popover = popover.downgrade();
         item.connect_clicked(move |item| {
             if let Some(popover) = menu_popover.upgrade() {
@@ -181,7 +269,10 @@ fn person_button(label: &str, address: &str, sender: &relm4::Sender<AppInput>) -
                 ParticipantAction::CopyAddress => item.clipboard().set_text(&address),
                 ParticipantAction::NewMessage => {
                     if let Some(prefill) = participant_new_message(address.clone()) {
-                        input_sender.emit(AppInput::OpenMailto(Box::new(prefill)));
+                        input_sender.emit(AppInput::NewMessageTo {
+                            source: source.clone(),
+                            prefill: Box::new(prefill),
+                        });
                     }
                 }
             }

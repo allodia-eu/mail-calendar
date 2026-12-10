@@ -83,10 +83,36 @@ fn every_recipient_is_its_own_person_and_empty_headers_draw_nothing() {
     let lines = recipient_lines(&reading);
     assert_eq!(lines.len(), 1);
     assert_eq!(
-        lines[0][1..],
+        lines[0].shown[1..],
         [
             person("Bob <bob@example.test>,", "bob@example.test"),
             person("team@example.test", "team@example.test"),
         ]
+    );
+}
+
+#[test]
+fn a_long_line_folds_everyone_past_the_cores_limit() {
+    let mut reading = loaded();
+    reading.cc_people = (0..40)
+        .map(|n| MailPerson {
+            name: String::new(),
+            address: format!("p{n}@example.test"),
+        })
+        .collect();
+    let lines = recipient_lines(&reading);
+    // The label, then the ten the core shows; the other thirty wait behind "+N more".
+    assert_eq!(lines[0].shown.len(), 1 + 10);
+    assert_eq!(lines[0].folded.len(), 30);
+    assert!(
+        matches!(&lines[0].folded[0], Piece::Person { address, .. } if address == "p10@example.test")
+    );
+}
+
+#[test]
+fn an_address_the_composer_refuses_is_drawn_as_text_by_the_core_s_answer() {
+    assert_eq!(
+        mailcal_bindings::participant::participant_actions("foo".to_owned()),
+        Vec::new()
     );
 }

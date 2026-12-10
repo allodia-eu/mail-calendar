@@ -132,6 +132,9 @@ struct ReadingView: View {
     /// Whether the touch header shows every address and the full date. Closed on each open, like
     /// `loadRemoteImages`. Not `private`: ReadingView.TouchHeader.swift draws and sets it.
     @State var showsMessageDetails = false
+    /// The header lines (by label) the reader expanded past the core's fold. Closed on each open.
+    /// Not `private`: ReadingView.TouchHeader.swift draws its details from it too.
+    @State var expandedPeople: Set<String> = []
 
     /// The body snapshot for this message, once it has arrived (ignore a stale one for a
     /// previously-opened message).
@@ -309,10 +312,14 @@ struct ReadingView: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(label):").font(.caption).foregroundStyle(.secondary)
                 // Each person is a separate target, wrapping as the one line of text did.
+                let hidden = foldedCount(people.count, expanded: expandedPeople.contains(label))
                 WrappingRow {
-                    ForEach(Array(people.enumerated()), id: \.offset) { index, person in
+                    ForEach(Array(people.prefix(people.count - hidden).enumerated()), id: \.offset) { index, person in
                         let line = personLine(person) + (index < people.count - 1 ? "," : "")
                         personText(person, full: line, font: .caption)
+                    }
+                    if hidden > 0 {
+                        PeopleMoreButton(hidden: hidden) { expandedPeople.insert(label) }
                     }
                 }
             }

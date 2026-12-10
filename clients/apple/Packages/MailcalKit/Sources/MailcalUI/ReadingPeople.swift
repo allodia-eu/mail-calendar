@@ -88,6 +88,29 @@ struct PersonMenu<Label: View>: View {
     }
 }
 
+/// The "+N more" target a header line ends in when the core folded the rest of its people; it
+/// expands the line in place.
+struct PeopleMoreButton: View {
+    let hidden: Int
+    var font: Font = .caption
+    let expand: () -> Void
+
+    var body: some View {
+        Button(action: expand) {
+            Text(L10n.reading_people_more(count: hidden)).font(font)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .accessibilityLabel(Text(L10n.a11y_people_more(count: hidden)))
+    }
+}
+
+/// How many of a line of `count` people the core folds behind "+N more", none once the line is
+/// expanded.
+func foldedCount(_ count: Int, expanded: Bool) -> Int {
+    expanded ? 0 : Int(peopleFold(count: UInt32(clamping: count)).hidden)
+}
+
 /// Lays its children out left to right, starting a new line when the next one does not fit: a
 /// header's recipients, each its own target, wrapping as the single line of text did.
 struct WrappingRow: Layout {
@@ -104,7 +127,7 @@ struct WrappingRow: Layout {
         for (subview, origin) in zip(subviews, placed.origins) {
             subview.place(
                 at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
-                proposal: .unspecified
+                proposal: ProposedViewSize(width: bounds.width, height: nil)
             )
         }
     }
@@ -116,7 +139,9 @@ struct WrappingRow: Layout {
         var lineHeight: CGFloat = 0
         var widest: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            // Offered the line's width, so one very long name wraps inside it rather than running
+            // off the pane.
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width {
                 x = 0
                 y += lineHeight + 1

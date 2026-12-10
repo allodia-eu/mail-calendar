@@ -16,6 +16,7 @@ mod list;
 mod mailto;
 mod page;
 mod paragraph;
+mod participant;
 mod quote;
 mod render;
 mod render_inline;
@@ -41,6 +42,7 @@ pub use page::{
     page_preload_script, page_script,
 };
 pub use paragraph::{Align, Heading, Paragraph, Rule};
+pub use participant::{ParticipantAction, participant_actions, participant_new_message};
 pub use quote::{Quote, QuoteAttribution, QuoteHeader, QuoteStyle};
 pub use render::render;
 pub use share::{

@@ -262,20 +262,27 @@ Binds every client that draws a reading header.
    makes each one an element a menu can attach to. The look is the same as one line of text:
    `Name <address>`, a comma after all but the last, wrapping where the line did.
 2. **The core decides the menu.** `participant_actions(address)` lists the entries in the order to
-   draw them: **Copy address**, then **New message**. It lists none for an address that cannot be
-   acted on (blank, or one that would break out of a recipient field), and the client then draws no
-   menu. No client builds its own list. *Add to contacts* is not offered yet; nothing in the
+   draw them: **Copy address**, then **New message**. It lists none for an address the composer's
+   own recipient check refuses (the one a `mailto:` link is held to: one `@`, no quotes, brackets,
+   separators, whitespace, control or bidi format characters), and the client then draws that person
+   as plain text, with no menu. No client builds its own list. *Add to contacts* is not offered yet; nothing in the
    contracts says where a message seeds a contact.
 3. **New message** opens the composer through the path a `mailto:` link takes, with the address as
    the only recipient (`participant_new_message(address)` returns that pre-fill, decoded by the same
-   function a link is). A reading window opens it as a composer window, as reply does. Nothing is
-   sent.
+   function a link is, and nothing when it would name no recipient). The reader decides where it
+   opens, as for reply: the pane's composer for the pane, a composer window for a reading window.
+   Nothing is sent.
 4. **How it opens.** A click or tap, the platform's context menu (right click, Menu key,
    Shift+F10, long press) and a screen reader's action list all open the same menu, so it is
    reachable without a pointer. The target is named **Actions for \<person>** (`a11y_person_actions`).
    On a phone the people are in the details under the recipients line, and the sender's name and
    address lines are targets as well.
-5. **On behalf of.** When the message's `Sender` names another address than its `From` (compared
+5. **Long lines fold.** `people_fold(count)` says how many people of a To, Cc or Bcc line are
+   drawn (ten) before the rest fold into one **+N more** target (`reading_people_more`, named
+   `a11y_people_more`), which expands that line in place; one more than the limit is shown, not
+   folded. Folded people are not built, so they are neither on screen nor in the tab order, and a
+   different message folds the line again. A very long name wraps inside the line, never past it.
+6. **On behalf of.** When the message's `Sender` names none of its `From` addresses (compared
    without regard to case), `ReadingSnapshot` carries that person as `sent_by`, and the header reads
    "*sender* on behalf of *author*" (`reading_on_behalf_of`), the author staying the primary name and
    avatar. A message without a `Sender`, or with one equal to the `From`, is drawn as it always was,
@@ -290,3 +297,4 @@ Binds every client that draws a reading header.
 | Menu: Copy address, New message | right click, click | tap, long press | click, right click, Menu key | tap, long press | click, right click, Menu key |
 | Named action for a screen reader | ✅ | ✅ | ✅ | ✅ | ✅ |
 | "On behalf of" | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Long lines fold behind "+N more" | ✅ | ✅ | ✅ | ✅ | ✅ |
