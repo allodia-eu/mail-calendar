@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     row_menu::{
-        RowMenuItem,
+        RowMenuItem, row_menu,
         tests::{mail, threaded_in},
     },
     row_reach::MessageKind,

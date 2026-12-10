@@ -4,7 +4,10 @@
 use engine_core::{ids::MailboxId, mail::Importance};
 
 use super::*;
-use crate::{Avatar, ThreadRow, conversation_opens, stop_after_removing_from};
+use crate::{
+    Avatar, Command, ThreadRow, command_bar_over, conversation_opens, row_hover,
+    stop_after_removing_from,
+};
 
 const ACCOUNT: &str = "a1";
 
@@ -138,6 +141,71 @@ fn in_trash_delete_is_for_good() {
 }
 
 #[test]
+fn a_row_under_the_pointer_offers_its_menus_flag_then_delete() {
+    let rows = inbox();
+    let places = places();
+    let list = ListedRows {
+        rows: &rows,
+        places: &places,
+        showing_drafts: false,
+    };
+    let menu = row_menu_over(list, &[thread("t1")], false);
+    let hover = row_hover(&menu);
+    let actions: Vec<RowAction> = hover.iter().map(|i| i.action).collect();
+    assert_eq!(actions, [RowAction::Flag, RowAction::Delete]);
+    assert_eq!(hover[0], *item(&menu, RowAction::Flag).unwrap());
+
+    let trash = vec![conversation(
+        "t9",
+        vec![message("m9", MessageKind::Received, false, "trash")],
+    )];
+    let list = ListedRows {
+        rows: &trash,
+        places: &places,
+        showing_drafts: false,
+    };
+    let hover = row_hover(&row_menu_over(list, &[thread("t9")], false));
+    assert_eq!(
+        hover.iter().map(|i| i.action).collect::<Vec<_>>(),
+        [RowAction::Flag, RowAction::PermanentlyDelete],
+        "in Trash the row's Delete is for good, as its menu's is"
+    );
+    assert_eq!(row_hover(&RowMenu::default()), Vec::<RowMenuItem>::new());
+}
+
+#[test]
+fn the_bar_over_rows_built_by_hand_is_the_menus_items() {
+    let rows = inbox();
+    let places = places();
+    let list = ListedRows {
+        rows: &rows,
+        places: &places,
+        showing_drafts: false,
+    };
+    let bar = command_bar_over(list, &[thread("t1")], true);
+    let menu = row_menu_over(list, &[thread("t1")], true);
+    let flag = bar.sections[0]
+        .iter()
+        .find(|i| i.command == Command::Act(RowAction::Flag))
+        .unwrap();
+    let from_menu = item(&menu, RowAction::Flag).unwrap();
+    assert_eq!(flag.target, from_menu.target);
+    assert_eq!(flag.enabled, from_menu.enabled);
+    assert_eq!(bar.sections[1][0].command, Command::Sync);
+    assert_eq!(
+        bar.menu[0].command,
+        Command::Act(RowAction::MarkAsSpam),
+        "the report always stands in the overflow"
+    );
+
+    let nothing = command_bar_over(list, &[], true);
+    assert!(
+        nothing.sections[0].iter().all(|i| !i.enabled),
+        "with nothing selected every action is disabled"
+    );
+}
+
+#[test]
 fn the_pane_moves_to_the_next_row_else_the_one_above() {
     let rows = inbox();
     let list = ListedRows {
@@ -182,6 +250,14 @@ fn a_menu_reads_as_json_for_a_host() {
     .unwrap();
     assert_eq!(asked, [thread("t2")]);
     assert_eq!(serde_json::from_value::<RowMenu>(json).unwrap(), menu);
+
+    let bar = command_bar_over(list, &[thread("t2")], true);
+    let json = serde_json::to_value(&bar).unwrap();
+    assert_eq!(
+        json["sections"][0][0]["command"],
+        serde_json::json!({ "act": "delete" })
+    );
+    assert_eq!(json["sections"][1][0]["command"], serde_json::json!("sync"));
 }
 
 #[test]

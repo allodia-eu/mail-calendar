@@ -9,7 +9,8 @@
 //!
 //! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
 //! it the crate is the folder projection ([`sorted_folder_rows`]), the move rules
-//! ([`move_target`], [`conversation_move_to_role`]), the row menu ([`row_menu_over`]), the
+//! ([`move_target`], [`conversation_move_to_role`]), the row menu ([`row_menu_over`]) with the
+//! buttons a row shows under a pointer ([`row_hover`]), the command bar ([`command_bar_over`]), the
 //! reading pane's next stop ([`stop_after_removing_from`]), what a search covers and its order
 //! ([`searched`], [`search_order`]) and the modules beside them, over `engine-core` types alone,
 //! which builds for `wasm32-unknown-unknown`. `serde` derives `Serialize` and `Deserialize` on
@@ -22,7 +23,6 @@ pub mod avatar;
 #[cfg(feature = "engine")]
 pub mod calendar;
 pub mod color;
-#[cfg(feature = "engine")]
 mod command_bar;
 pub mod connectivity;
 #[cfg(feature = "engine")]
@@ -43,6 +43,7 @@ mod places;
 #[cfg(feature = "engine")]
 pub mod reading;
 mod reading_stop;
+mod row_hover;
 mod row_menu;
 mod row_reach;
 pub mod rules;
@@ -66,7 +67,8 @@ pub use avatar::Avatar;
 #[cfg(feature = "engine")]
 pub use calendar::{CalendarSnapshot, EventRow};
 #[cfg(feature = "engine")]
-pub use command_bar::{Command, CommandBar, CommandItem, command_bar};
+pub use command_bar::command_bar;
+pub use command_bar::{Command, CommandBar, CommandItem, command_bar_over};
 pub use connectivity::ConnectivitySnapshot;
 #[cfg(feature = "engine")]
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
@@ -100,6 +102,7 @@ pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, impo
 #[cfg(feature = "engine")]
 pub use reading_stop::stop_after_removing;
 pub use reading_stop::{conversation_opens, stop_after_removing_from};
+pub use row_hover::row_hover;
 #[cfg(feature = "engine")]
 pub use row_menu::row_menu;
 pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over};

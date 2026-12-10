@@ -98,6 +98,23 @@ user should never have to expand a conversation to do something to it.
    ([`list-selection.md`](list-selection.md), rules 5 and 12); none has a target. Move to folder…
    is offered only when every row is in one account.
 
+10. **A row under the pointer shows two of its menu's items as buttons: the flag toggle, then
+    Delete.** They are the menu's own items (`row_hover`), asked of the row they stand on alone,
+    whatever else is selected: a button on a row is about that row, and the batch is the bar's
+    and the selection's menu's (rule 9). So the half of the toggle on offer, Delete permanently in
+    Trash and whether either responds are that menu's answers, and Delete permanently asks first
+    exactly as it does from the menu. They stand at the row's trailing edge while the pointer is
+    over it, while it holds keyboard focus and while its menu is open, and take no room while
+    hidden, so a row's text never ends early for a button nobody sees. Flag and Delete are what
+    Outlook on the web shows there, and the two things done to one message at a time most often
+    without opening it; everything else is a right click away. A client that draws them draws no
+    ⋯ button on the row: a right click, the menu key and a long press all open the menu, so a
+    button that only opens it again is clutter. A touch screen has no hover and shows none; a
+    long press is its menu.
+
+    Drawing them is a choice, not a duty: the webmail, in a browser, draws them; the desktops
+    keep the row's ⋯ button and draw none, and the matrix says so rather than leaving a gap.
+
 ## Per-platform
 
 | | macOS | iOS/iPadOS | Windows | Android | Linux |
@@ -108,8 +125,9 @@ user should never have to expand a conversation to do something to it.
 | One conversation expanded, folding as the selection leaves it (rule 8) | ✅ | ✅ | ✅ | n/a: a screen of its own | ✅ |
 | A conversation row, and each message in it, draws its flag (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The batch reaches what rules 3 and 4 say | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Flag and Delete under the pointer, from `row_hover` (rule 10) | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead |
 
-The last row is the core's, and every client already dispatches into it. On Apple the selection
+The batch row is the core's, and every client already dispatches into it. On Apple the selection
 bar reads its toggles and what responds from the same answer (`RowMenuPresentation.swift`), and
 `RowMenuTests` in the UI suite long-presses the showcase's conversation and leaves it. On Windows
 the bar does the same (`RowMenuPresentation.cs`, pinned by `RowMenuPresentationTests`), and
@@ -130,6 +148,8 @@ strip of its other messages.
 - The menu is decided over the list's rows (`ListedRows`, in
   [`list_rows.rs`](../crates/mailcal-viewmodel/src/list_rows.rs)), not over the store:
   `row_menu_over` builds without the engine facade, for a host that runs the core in a browser
+  (and so does `row_hover`, in [`row_hover.rs`](../crates/mailcal-viewmodel/src/row_hover.rs),
+  which reads its buttons off that menu),
   and builds the rows itself, and `row_menu` is it over the native snapshot's rows.
   [`row_menu_listed_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_listed_tests.rs) asks it
   of rows built by hand.

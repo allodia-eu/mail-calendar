@@ -6,14 +6,18 @@
 //! file decides only what the bar adds: which actions it carries, in which order, and what stands
 //! in the overflow menu whatever the width.
 
+#[cfg(feature = "engine")]
+use crate::view::MailboxListSnapshot;
 use crate::{
-    row_menu::{MenuMessage, MenuRow, RowMenu, row_menu},
+    list_rows::ListedRows,
+    row_menu::{MenuMessage, MenuRow, RowMenu, row_menu_over},
     row_reach::RowAction,
-    view::MailboxListSnapshot,
 };
 
 /// What a bar item does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Command {
     /// An action on the selected rows, exactly as the row menu offers it.
     Act(RowAction),
@@ -24,6 +28,7 @@ pub enum Command {
 
 /// One item of the bar.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CommandItem {
     /// What it does, and so its label and icon.
     pub command: Command,
@@ -40,6 +45,7 @@ pub struct CommandItem {
 /// bar's end, in the order they had on the bar; `menu` follows them there, past a separator,
 /// whatever the width. The overflow button is drawn only while the menu holds something.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CommandBar {
     /// The items on the bar, grouped; never an empty section.
     pub sections: Vec<Vec<CommandItem>>,
@@ -47,13 +53,20 @@ pub struct CommandBar {
     pub menu: Vec<CommandItem>,
 }
 
-/// The bar over `rows`, the selection, against `snapshot`. With no row selected every action is
+/// The bar over `rows`, the selection, against `snapshot`: [`command_bar_over`] its rows.
+#[cfg(feature = "engine")]
+#[must_use]
+pub fn command_bar(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> CommandBar {
+    command_bar_over(snapshot.listed(), rows, desktop)
+}
+
+/// The bar over `rows`, the selection, against `list`. With no row selected every action is
 /// disabled and each toggle names its affirmative half, which is what a bar standing over
 /// nothing says. `desktop` is the standing bar; anything else is a phone's or tablet's selection
 /// mode, which syncs by pulling the list and has no room for a menu of extras.
 #[must_use]
-pub fn command_bar(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> CommandBar {
-    let menu = row_menu(snapshot, rows, desktop);
+pub fn command_bar_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -> CommandBar {
+    let menu = row_menu_over(list, rows, desktop);
     let actions = [
         pick(&menu, &[RowAction::Delete, RowAction::PermanentlyDelete]),
         pick(&menu, &[RowAction::Archive]),
@@ -104,6 +117,6 @@ fn pick(menu: &RowMenu, actions: &[RowAction]) -> CommandItem {
         )
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "engine"))]
 #[path = "command_bar_tests.rs"]
 mod tests;
