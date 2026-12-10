@@ -89,11 +89,13 @@ impl<P: Provider> App<P> {
     /// the unified people index at the end of each provider's sync, so the snapshot read
     /// after the loop already reflects everything that landed.
     pub async fn refresh_contacts(&self) {
+        let said = self.contact_write_said();
         self.sync_contacts_of(None).await;
         // A full refresh clears the last write's word, the way the calendar's does: "Saved" is a
         // sentence about something the user just did, and one still on screen when they come back
-        // to Contacts an hour later is about nothing they remember.
-        self.set_contact_write_status(crate::ContactWriteStatus::Idle);
+        // to Contacts an hour later is about nothing they remember. A word a write set while this
+        // refresh ran is about something they just did, so it stays.
+        self.clear_contact_write_status_since(said);
     }
 
     /// [`Self::refresh_contacts`], syncing the address books of the accounts in `ids` alone and

@@ -305,7 +305,7 @@ pub struct App<P> {
     /// The most recent contact write's status, surfaced via [`Surface::ContactsStatus`]. Its
     /// own slot rather than the calendar's, so the contacts editor does not spin because a
     /// calendar write is settling elsewhere.
-    contact_write_status: Mutex<ContactWriteStatus>,
+    contact_write_status: Mutex<contacts_write::WriteWord>,
     /// Aggregated background-sync download progress, surfaced via [`Surface::SyncProgress`].
     sync_progress: Mutex<SyncProgressState>,
     /// The host-injected port that binds one folder of an account: for a folder the account
