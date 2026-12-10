@@ -176,7 +176,7 @@ public sealed partial class EventDetailDialog
         }
         foreach (var (response, button) in _answerButtons)
         {
-            button.IsEnabled = answer.CanPress(response);
+            button.IsEnabled = answer.CanPress();
         }
         HandFocusToAnswers();
     }
@@ -207,7 +207,7 @@ public sealed partial class EventDetailDialog
         };
         // The answer already given is drawn chosen and stays pressable: answering again can add a note.
         var button = InvitationAnswerButton.Create(title, spoken, answer.IsCurrent(response));
-        button.IsEnabled = answer.CanPress(response);
+        button.IsEnabled = answer.CanPress();
         AutomationProperties.SetAutomationId(button, id);
         button.Click += (_, _) =>
         {

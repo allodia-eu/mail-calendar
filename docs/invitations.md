@@ -764,13 +764,15 @@ card is assembled from a message the app already downloaded.
 
 The card and the event detail ([`calendar.md`](calendar.md), "Answering from the calendar") draw
 Accept, Maybe and Decline. The core decides which of them the answer already given belongs to:
-`chosen_answer(my_response)` (the detail's `my_answer` goes through the same function) returns
+`chosen_answer(status)` returns
 `Accept`, `Tentative` or `Decline`, and `None` for an unanswered and a delegated invitation. A
-client never maps the status to a button itself.
+client calls it on the card's `my_response` and on the detail's `my_answer`, and never maps the
+status to a button itself.
 
 - **The chosen button is the prominent one**, in the accent colour (a chosen Decline too, never
-  red), with a check mark, and exposed to assistive technology as selected. Its spoken name still
-  carries the verb and the meeting.
+  red), with a check mark, and exposed to assistive technology as selected where the toolkit has that
+  state (a Windows button has none, so it announces "Your answer" through its item status). Its
+  spoken name still carries the verb and the meeting.
 - **It stays pressable.** Answering again with the same answer is how a note reaches the organiser
   after the first answer went without one. A press on a chosen Decline asks as any decline does.
 - **With no chosen answer all three buttons are plain**: nothing is recommended before the user has

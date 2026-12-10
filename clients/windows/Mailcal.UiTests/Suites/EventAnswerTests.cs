@@ -72,7 +72,7 @@ public sealed class EventAnswerTests(TwoAccountHarnessApp harness)
         app.Agent.Invoke(AnswerButton(app, "EventAnswerTentative"));
         WaitAnswerLine(app, "invitation_response_tentative");
         Assert.True(app.Agent.Find(Filter.ById("CloseButton", "Button")) is not null, "the detail stays open after Maybe");
-        Assert.True(App.Eventually(() => !AnswerButton(app, "EventAnswerTentative").Enabled, TimeSpan.FromSeconds(5)), "the answer given is inert");
+        Assert.True(AnswerButton(app, "EventAnswerTentative").Enabled, "the answer given stays pressable, to add a note");
         Assert.True(AnswerButton(app, "EventAnswerAccept").Enabled, "the others can still change it");
         Harness.WaitSchedulingMail(Harness.Alice, "Tentative:", Title);
     });

@@ -152,7 +152,7 @@ public sealed partial class CalendarView
         // race a write still saving, goes back to the detail instead.
         const InvitationResponse response = InvitationResponse.Decline;
         var now = Model.EventDetail(detail.Account, detail.Key, detail.OccurrenceStart);
-        if (now is null || EventAnswer.Of(now, Model.CalendarWrite)?.CanPress(response) != true)
+        if (now is null || EventAnswer.Of(now, Model.CalendarWrite)?.CanPress() != true)
         {
             return now is null;
         }

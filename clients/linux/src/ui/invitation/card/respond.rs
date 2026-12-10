@@ -92,13 +92,6 @@ impl InvitationCardView {
             ),
         ] {
             let button = answer_button(label, spoken, is_chosen(card.my_response, response));
-            // Three bare verbs read out of context tell a screen-reader user nothing about which
-            // invitation they belong to, so each one carries what it acts on; as a
-            // `Description`, **not** a `Label`. A `GtkButton` with a label is `labelled-by` its own
-            // `GtkLabel`, and by the ARIA rules GTK follows a relation beats an explicit label: a
-            // `Label` here is silently ignored and the button goes on announcing "Accept" alone.
-            // A description has no competing relation and is announced after the name
-            // (`AGENTS.md`, the same trap `AdwActionRow` sets).
             let input = sender.clone();
             let comment = comment.clone();
             let notify = notify.clone();

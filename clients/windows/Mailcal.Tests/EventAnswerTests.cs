@@ -17,18 +17,22 @@ public class EventAnswerTests
             "2026-08-03T10:00:00", "2026-08-03T11:00:00", null, null, null, null, null, null,
             false, true, false, myAnswer, string.Empty, []);
 
+    // The core's `ChosenAnswer`, as the call sites pass it; Mailcal.Tests loads no native library.
+    private static EventAnswer Answer(ResponseStatus status, InvitationResponse? chosen, bool saving = false) =>
+        new(status, chosen, saving);
+
     [Fact]
     public void Only_the_answer_already_given_is_current()
     {
-        static InvitationResponse[] Current(ResponseStatus status) =>
-            [.. EventAnswer.Choices.Where(new EventAnswer(status, Saving: false).IsCurrent)];
+        static InvitationResponse[] Current(EventAnswer answer) =>
+            [.. EventAnswer.Choices.Where(answer.IsCurrent)];
 
-        Assert.Equal([InvitationResponse.Accept], Current(ResponseStatus.Accepted));
-        Assert.Equal([InvitationResponse.Tentative], Current(ResponseStatus.Tentative));
-        Assert.Equal([InvitationResponse.Decline], Current(ResponseStatus.Declined));
-        // An unanswered meeting offers all three.
-        Assert.Empty(Current(ResponseStatus.NeedsAction));
-        Assert.Empty(Current(ResponseStatus.Delegated));
+        Assert.Equal([InvitationResponse.Accept], Current(Answer(ResponseStatus.Accepted, InvitationResponse.Accept)));
+        Assert.Equal([InvitationResponse.Tentative], Current(Answer(ResponseStatus.Tentative, InvitationResponse.Tentative)));
+        Assert.Equal([InvitationResponse.Decline], Current(Answer(ResponseStatus.Declined, InvitationResponse.Decline)));
+        // An unanswered or delegated meeting offers three plain buttons.
+        Assert.Empty(Current(Answer(ResponseStatus.NeedsAction, null)));
+        Assert.Empty(Current(Answer(ResponseStatus.Delegated, null)));
     }
 
     [Fact]
@@ -38,7 +42,7 @@ public class EventAnswerTests
     [Fact]
     public void Maybe_answers_at_once()
     {
-        var answer = EventAnswer.Of(Meeting(ResponseStatus.Accepted), CalendarWriteStatus.Idle)!;
+        var answer = Answer(ResponseStatus.Accepted, InvitationResponse.Accept);
         Assert.Equal(AnswerStep.Send, answer.Press(InvitationResponse.Tentative));
         // The answer already given can be sent again, to add a note.
         Assert.Equal(AnswerStep.Send, answer.Press(InvitationResponse.Accept));
@@ -47,19 +51,18 @@ public class EventAnswerTests
     [Fact]
     public void Decline_asks_first()
     {
-        var answer = EventAnswer.Of(Meeting(ResponseStatus.NeedsAction), CalendarWriteStatus.Idle)!;
+        var answer = Answer(ResponseStatus.NeedsAction, null);
         Assert.Equal(AnswerStep.ConfirmDecline, answer.Press(InvitationResponse.Decline));
     }
 
     [Fact]
     public void Nothing_can_be_pressed_while_an_answer_is_on_its_way()
     {
-        var saving = EventAnswer.Of(Meeting(ResponseStatus.Tentative), CalendarWriteStatus.Saving)!;
-        Assert.All(EventAnswer.Choices, response => Assert.False(saving.CanPress(response)));
+        var saving = Answer(ResponseStatus.Tentative, InvitationResponse.Tentative, saving: true);
+        Assert.False(saving.CanPress());
         Assert.All(EventAnswer.Choices, response => Assert.Equal(AnswerStep.None, saving.Press(response)));
 
-        var settled = EventAnswer.Of(Meeting(ResponseStatus.Tentative), CalendarWriteStatus.Saved)!;
-        Assert.True(settled.CanPress(InvitationResponse.Accept));
-        Assert.True(settled.CanPress(InvitationResponse.Tentative));
+        var settled = Answer(ResponseStatus.Tentative, InvitationResponse.Tentative);
+        Assert.True(settled.CanPress());
     }
 }

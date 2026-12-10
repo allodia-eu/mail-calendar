@@ -5,8 +5,10 @@
 //! sensitive: answering again with the same answer is how a note reaches the organiser.
 
 use adw::prelude::*;
-use gtk::AccessibleTristate as Tristate;
-use gtk::accessible::{Property as AccessibleProperty, State as AccessibleState};
+use gtk::{
+    AccessibleTristate as Tristate,
+    accessible::{Property as AccessibleProperty, State as AccessibleState},
+};
 use mailcal_bindings::{InvitationResponse, ResponseStatus, chosen_answer};
 
 /// Whether `answer` is the one `status` says was already given.
