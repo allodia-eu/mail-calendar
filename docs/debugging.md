@@ -471,6 +471,11 @@ MAILCAL_SHOWCASE_QUESTIONS=1 MAILCAL_SHOWCASE=1 scripts/dev/boot.sh macos
 # Core, showcase (either dataset) and demo only: the writing assistant offered (ai.md rule 5).
 MAILCAL_OFFER_AI=1 MAILCAL_SHOWCASE=1 scripts/dev/boot.sh macos
 
+# Apple, harness accounts: store an Allodia sign-in for this address that the account service
+# never issued, so it refuses it at launch and the sign-in shows as ended (entitlement.md). It asks
+# the production account service; Sign in again replaces the entry.
+MAILCAL_ALLODIA_ENDED=alice@test.local scripts/dev/boot.sh iphone --account stalwart
+
 # Every platform: start light or dark (`system` restores the machine's); a Settings pick still wins
 # for the session, nothing persisted.
 MAILCAL_APPEARANCE=dark scripts/dev/boot.sh macos
