@@ -51,6 +51,8 @@ struct CalendarScreenView: View {
     /// Bumped whenever the grid should frame itself on today again: a shape from the menu, and
     /// "back to today". `CalendarGridContent` watches it.
     @State var recentreToken = 0
+    /// Whether the agenda's first row, today's, is at the top of the list.
+    @State var agendaAtToday = true
     /// The open editor (create or edit), or nil; and the event whose detail is open, or nil.
     @State private var editor: EventEditorState?
     @State private var openEvent: EventRefID?
@@ -84,6 +86,12 @@ struct CalendarScreenView: View {
                 visibleDays: settings.layout.mode.gridColumns
             )
         )
+        // Today's column before the first render, against the origin the first render uses, so a
+        // phone's first frame already knows whether "back to today" belongs in the toolbar.
+        let today = ShowcaseMode.now ?? Date()
+        position.todayColumn = model.gridCalendar.dateComponents(
+            [.day], from: model.weekStart(of: today), to: model.gridCalendar.startOfDay(for: today)
+        ).day
         _position = State(initialValue: position)
     }
 
@@ -106,6 +114,9 @@ struct CalendarScreenView: View {
             title: title(pager: pager, anchor: anchor, calendar: calendar),
             mode: pager.mode,
             today: today,
+            // Read only where a phone's toolbar asks, so the Mac and the iPad never re-evaluate
+            // this screen as today's column crosses the edge.
+            todayVisible: toolbarIsRegular || todayVisible(pager: pager, anchor: anchor, calendar: calendar),
             calendar: calendar,
             writeStatus: model.calendarWriteStatus,
             canCreateEvent: !model.newEventCalendars().groups.isEmpty,
@@ -149,6 +160,9 @@ struct CalendarScreenView: View {
         .onChange(of: paneGrid(pager, calendar), initial: true) { model.calendarPaneState.follow($1) }
         .onChange(of: model.calendarSeatRequest) { applySeat($1, calendar: calendar) }
         .onChange(of: position.restingDay) { settleFocus(restingDay: $1, today: today) }
+        .onChange(of: todayColumn(pager: pager, calendar: calendar), initial: true) { _, column in
+            position.todayColumn = column
+        }
         .onChange(of: model.displaySettings.visibleHours) { _, hours in
             position.zoom.resetHours(Int(hours))
             // A horizon arriving from the core (or changed in Settings) resizes the content under
@@ -261,6 +275,21 @@ struct CalendarScreenView: View {
         #endif
     }
 
+    /// Whether today is on screen, which decides whether a phone shows "back to today".
+    private func todayVisible(pager: CalendarPager, anchor: Date, calendar: Calendar) -> Bool {
+        switch pager.mode {
+        case .agenda: return agendaAtToday
+        case .month: return calendar.isDate(anchor, equalTo: now, toGranularity: .month)
+        default: return position.todayInView
+        }
+    }
+
+    /// Today's column, counted from the origin week's first day, which the grid position judges "in
+    /// view" against.
+    private func todayColumn(pager: CalendarPager, calendar: Calendar) -> Int? {
+        calendar.dateComponents([.day], from: pager.anchor(forPage: 0), to: calendar.startOfDay(for: now)).day
+    }
+
     /// Opens an event's detail sheet.
     func open(_ ref: EventRefID) {
         openEvent = ref
@@ -323,7 +352,8 @@ struct CalendarScreenView: View {
     ) -> some View {
         switch pager.mode {
         case .agenda:
-            CalendarAgendaList(model: model, onOpen: open, todayToken: recentreToken)
+            CalendarAgendaList(model: model, onOpen: open, todayToken: recentreToken,
+                               onAtToday: { agendaAtToday = $0 })
         case .month:
             if let month = model.monthPage(anchor: anchor) {
                 CalendarMonthView(
