@@ -31,7 +31,7 @@ fn the_menu_and_the_write_take_the_same_members_to_every_destination() {
         account: "a".to_owned(),
         thread_id: "t".to_owned(),
     };
-    let found = find(&snapshot, &row).expect("the conversation is listed");
+    let found = find(snapshot.listed(), &row).expect("the conversation is listed");
     let members: Vec<ConversationMessage> = messages
         .iter()
         .map(|message| ConversationMessage::of(&message.row))

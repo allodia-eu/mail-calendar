@@ -242,7 +242,7 @@ pub(crate) fn plan(root: &Path, clients: bool) -> Plan {
             .env("CARGO_TARGET_DIR", &check_dir),
     ];
     plan.add(
-        "folder projection and move rules for the browser (wasm32 check, serde tests)",
+        "folder projection, move rules and row menu for the browser (wasm32 check, serde tests)",
         &[],
         lint_dir,
         commands(browser),

@@ -138,8 +138,9 @@ Reading the map:
   behaviour "happens". Everything it exposes is a snapshot; everything it accepts is an `Intent`.
 - **`mailcal-viewmodel`** is pure projection: no runtime, no FFI, and it consumes the engine through
   `engine-api`, with one deliberate exception: it reads `engine-core` (the I/O-free model) directly,
-  because the folder projection and the move rules (where a move lands, what a conversation's move
-  takes) must build without the facade's runtime, for `wasm32-unknown-unknown`
+  because the folder projection, the move rules (where a move lands, what a conversation's move
+  takes), the row menu and the reading pane's next stop must build without the facade's runtime,
+  for `wasm32-unknown-unknown`
   (`engine-api` stays behind its default `engine` feature). `mailcal-account` deliberately reaches the
   concrete `provider-*` crates: the engine's facade design has the *host* construct providers and
   hand them in.
