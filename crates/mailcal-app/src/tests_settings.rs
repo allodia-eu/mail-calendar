@@ -12,6 +12,9 @@ use fakes::{
 };
 use mailcal_viewmodel::ViewMode;
 
+#[path = "tests_push_scope.rs"]
+mod push_scope;
+
 use super::{Intent, Surface};
 use crate::{preferences_file::ScratchPreferences, tests_fakes as fakes};
 
@@ -232,25 +235,23 @@ async fn timezone_intents_drive_the_settings_surface_and_reorder_the_agenda() {
 
 #[tokio::test]
 async fn sync_settings_defaults_to_polling_without_idle_support() {
-    // A server that doesn't advertise IDLE: the account defaults to interval polling
-    // (30 min), the push option is gated off, and the folder list is still reported so a
-    // client can render it. The shared limits (4 folders, the interval set) come through.
+    // A server that offers no push: the account defaults to interval polling (30 min), the
+    // push option is gated off and there are no folders to watch. The interval set comes through.
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(vec![account("acct", FakeProvider::with(vec![]))], &surfaces);
     app.dispatch(Intent::RefreshMail).await; // populate the engine's folder list
 
     let settings = app.sync_settings().await;
-    assert_eq!(settings.max_push_folders, 4);
     assert_eq!(settings.poll_intervals, vec![15, 30, 60, 90, 120]);
     let row = &settings.accounts[0];
-    assert!(!row.idle_supported, "the fake server advertises no IDLE");
+    assert_eq!(
+        row.push_scope,
+        mailcal_viewmodel::PushScope::None,
+        "the fake server advertises no push",
+    );
     assert_eq!(row.strategy, mailcal_viewmodel::SyncStrategyKind::Poll);
     assert_eq!(row.poll_interval_mins, 30);
-    assert!(row.folders.iter().any(|f| f.key == "a"), "INBOX is listed");
-    assert!(
-        row.folders.iter().all(|f| !f.subscribed),
-        "no folder is push-subscribed when polling",
-    );
+    assert!(row.folders.is_empty(), "there is no folder to watch");
 }
 
 #[tokio::test]
@@ -260,7 +261,9 @@ async fn a_folder_that_only_holds_folders_is_not_offered_for_push() {
     let app = app(
         vec![account(
             "acct",
-            FakeProvider::imap_inbox(vec![], &["parent", "projects"]).with_container("parent"),
+            FakeProvider::imap_inbox(vec![], &["parent", "projects"])
+                .pushing()
+                .with_container("parent"),
         )],
         &surfaces,
     );
@@ -277,13 +280,16 @@ async fn sync_settings_defaults_to_pushing_the_inbox_when_idle_supported() {
     // subscribed: the "receive emails as they come in" default the product calls for.
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(
-        vec![account("acct", FakeProvider::with_idle(vec![]))],
+        vec![account("acct", FakeProvider::imap_idle(vec![]))],
         &surfaces,
     );
     app.dispatch(Intent::RefreshMail).await;
 
     let row = &app.sync_settings().await.accounts[0];
-    assert!(row.idle_supported);
+    assert_eq!(
+        row.push_scope,
+        mailcal_viewmodel::PushScope::PerFolder { limit: 4 },
+    );
     assert_eq!(row.strategy, mailcal_viewmodel::SyncStrategyKind::Push);
     let inbox = row
         .folders
@@ -302,7 +308,7 @@ async fn a_switch_to_push_is_drawn_with_the_folders_it_will_watch() {
     // While the switch runs, the page draws the row it will store, not the timer's empty one.
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(
-        vec![account("acct", FakeProvider::with_idle(vec![]))],
+        vec![account("acct", FakeProvider::imap_idle(vec![]))],
         &surfaces,
     );
     app.dispatch(Intent::RefreshMail).await;
@@ -334,7 +340,7 @@ async fn a_push_choice_saved_under_the_servers_spelling_still_watches_the_inbox(
     // any sync setting stored `Inbox` as the folder to push. The engine now lists every inbox
     // as `INBOX`; the stored choice has to keep naming it, or push stops without a word.
     let surfaces = Arc::new(Mutex::new(Vec::new()));
-    let provider = FakeProvider::with_idle(vec![])
+    let provider = FakeProvider::imap_idle(vec![])
         .listing_inbox_as("Inbox")
         .with_folder_tree();
     let tree = provider.folder_tree();
@@ -366,14 +372,20 @@ async fn replacing_account_providers_refreshes_idle_support_settings() {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(vec![account("acct", FakeProvider::with(vec![]))], &surfaces);
     app.dispatch(Intent::RefreshMail).await;
-    assert!(!app.sync_settings().await.accounts[0].idle_supported);
+    assert_eq!(
+        app.sync_settings().await.accounts[0].push_scope,
+        mailcal_viewmodel::PushScope::None,
+    );
 
     surfaces.lock().unwrap().clear();
-    app.add_account_deferred(account("acct", FakeProvider::with_idle(vec![])))
+    app.add_account_deferred(account("acct", FakeProvider::imap_idle(vec![])))
         .await;
 
     let settings = app.sync_settings().await;
-    assert!(settings.accounts[0].idle_supported);
+    assert_eq!(
+        settings.accounts[0].push_scope,
+        mailcal_viewmodel::PushScope::PerFolder { limit: 4 },
+    );
     assert_eq!(
         settings.accounts[0].strategy,
         mailcal_viewmodel::SyncStrategyKind::Push
@@ -390,7 +402,7 @@ async fn set_push_folder_caps_subscriptions_at_the_limit() {
     // account is at the limit so a client disables further toggles.
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(
-        vec![account("acct", FakeProvider::with_idle(vec![]))],
+        vec![account("acct", FakeProvider::imap_idle(vec![]))],
         &surfaces,
     );
     app.dispatch(Intent::RefreshMail).await;

@@ -3,11 +3,11 @@
 //! may still be watched, which count is in effect and where a running change takes its control
 //! are decided here, so no client keeps a copy.
 
-use mailcal_account::{MAX_PUSH_FOLDERS, MESSAGE_SIZE_LIMITS_MB, POLL_INTERVALS, SYNC_DEPTHS};
+use mailcal_account::{MESSAGE_SIZE_LIMITS_MB, POLL_INTERVALS, SYNC_DEPTHS};
 
 use crate::{
     AccountCountChoice, AccountMailSettings, AccountSenderName, AccountSyncRow, AccountToggle,
-    AccountWatchedFolder, ControlState, SyncStrategyKind,
+    AccountWatchedFolder, ControlState, PushScope, SyncStrategyKind,
     account_work::{Hold, PageWork},
 };
 
@@ -74,8 +74,9 @@ pub(crate) fn mail_half(
         PageWork::Push(on) => Some(*on),
         _ => None,
     });
-    let pushes = row.idle_supported && pushing_to.unwrap_or(row.strategy == SyncStrategyKind::Push);
-    let push = row.idle_supported.then(|| AccountToggle {
+    let offered = row.push_scope != PushScope::None;
+    let pushes = offered && pushing_to.unwrap_or(row.strategy == SyncStrategyKind::Push);
+    let push = offered.then(|| AccountToggle {
         on: pushes,
         control: control(pushing_to.is_some(), true),
     });
@@ -89,7 +90,7 @@ pub(crate) fn mail_half(
             }),
         )
     });
-    let folders = if pushes {
+    let folders = if pushes && matches!(row.push_scope, PushScope::PerFolder { .. }) {
         row.folders
             .into_iter()
             .map(|folder| {
@@ -117,8 +118,8 @@ pub(crate) fn mail_half(
             size,
             push,
             interval,
+            push_scope: row.push_scope,
             folders,
-            watch_limit: u8::try_from(MAX_PUSH_FOLDERS).unwrap_or(u8::MAX),
         },
     )
 }

@@ -115,11 +115,27 @@ pub struct SwipeSettings {
 /// account-layer dependency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncStrategyKind {
-    /// Receive mail as it arrives via IMAP `IDLE` (offered only when the server supports
-    /// it; see [`AccountSyncRow::idle_supported`]).
+    /// Receive mail as it arrives (offered only where [`AccountSyncRow::push_scope`] is not
+    /// [`PushScope::None`]).
     Push,
     /// Check for new mail on a timer ([`AccountSyncRow::poll_interval_mins`]).
     Poll,
+}
+
+/// What an account's push is switched on: the one place that says how a client draws it.
+/// Decided per account by the core (`mailcal_app::App::sync_settings`); a client draws by this
+/// shape, never by the account's protocol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushScope {
+    /// The server offers no push; the account checks on a timer.
+    None,
+    /// Push is switched on per folder, one standing connection each, at most `limit` folders.
+    PerFolder {
+        /// The most folders the account may watch.
+        limit: u8,
+    },
+    /// Push is one switch for the whole account: the server announces changes to every folder.
+    Account,
 }
 
 /// One folder of an account, with whether it is subscribed for push.
@@ -158,9 +174,9 @@ pub struct AccountSyncRow {
     /// the field. Carried on the row rather than asked per account, so a settings screen draws
     /// itself from one snapshot (`docs/sending.md`).
     pub sender_name_editable: bool,
-    /// Whether the server advertises IMAP `IDLE`; gates whether a client offers the
-    /// "receive emails as they come in" option at all.
-    pub idle_supported: bool,
+    /// What the account's push is switched on; where it is [`PushScope::None`] a client offers
+    /// no "receive emails as they come in" option.
+    pub push_scope: PushScope,
     /// The strategy currently in effect for the account.
     pub strategy: SyncStrategyKind,
     /// The poll interval in minutes (one of [`SyncSettingsSnapshot::poll_intervals`]).
@@ -175,9 +191,11 @@ pub struct AccountSyncRow {
     /// differs between a computer and a phone.
     pub message_size_limit_mb: u16,
     /// Whether the maximum number of push folders is already subscribed: the signal for
-    /// a client to disable further (unchecked) folder toggles.
+    /// a client to disable further (unchecked) folder toggles. Only under
+    /// [`PushScope::PerFolder`].
     pub at_push_limit: bool,
-    /// Every folder of the account, with its push-subscription state.
+    /// Every folder of the account, with its push-subscription state; empty unless the scope is
+    /// [`PushScope::PerFolder`].
     pub folders: Vec<SyncFolderRow>,
 }
 
@@ -188,8 +206,6 @@ pub struct AccountSyncRow {
 pub struct SyncSettingsSnapshot {
     /// One row per configured account.
     pub accounts: Vec<AccountSyncRow>,
-    /// The maximum folders an account may watch for push (the same on every platform).
-    pub max_push_folders: u8,
     /// The selectable poll intervals in minutes, in display order.
     pub poll_intervals: Vec<u16>,
     /// The selectable per-account sync-depth options as month counts, in display order

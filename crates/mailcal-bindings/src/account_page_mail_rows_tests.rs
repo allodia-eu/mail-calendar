@@ -1,7 +1,7 @@
 //! The kept rows: a read changes the page only when it found something else, an older read never
 //! replaces a newer one, one read is out at a time, and a removed account keeps nothing.
 
-use mailcal_viewmodel::{AccountSyncRow, SyncStrategyKind};
+use mailcal_viewmodel::{AccountSyncRow, PushScope, SyncStrategyKind};
 
 use super::MailRows;
 
@@ -13,7 +13,7 @@ fn row(minutes: u16) -> AccountSyncRow {
         email: "alice@example.org".to_owned(),
         sender_name: String::new(),
         sender_name_editable: true,
-        idle_supported: false,
+        push_scope: PushScope::None,
         strategy: SyncStrategyKind::Poll,
         poll_interval_mins: minutes,
         sync_depth_months: 3,

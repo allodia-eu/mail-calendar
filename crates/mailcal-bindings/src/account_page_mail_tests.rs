@@ -1,6 +1,6 @@
 use super::mail_half;
 use crate::{
-    AccountSyncRow, ControlState, FolderRole, SyncFolderRow, SyncStrategyKind,
+    AccountSyncRow, ControlState, FolderRole, PushScope, SyncFolderRow, SyncStrategyKind,
     account_work::{Hold, PageWork},
 };
 
@@ -32,7 +32,7 @@ fn row() -> AccountSyncRow {
         email: "alice@example.com".to_owned(),
         sender_name: String::new(),
         sender_name_editable: true,
-        idle_supported: true,
+        push_scope: PushScope::PerFolder { limit: 4 },
         strategy: SyncStrategyKind::Push,
         poll_interval_mins: 30,
         sync_depth_months: 6,
@@ -89,7 +89,7 @@ fn mail_that_arrives_as_it_comes_lists_its_folders_and_no_interval() {
 #[test]
 fn a_server_that_cannot_push_offers_only_the_interval() {
     let polling = AccountSyncRow {
-        idle_supported: false,
+        push_scope: PushScope::None,
         strategy: SyncStrategyKind::Poll,
         ..row()
     };
@@ -101,6 +101,29 @@ fn a_server_that_cannot_push_offers_only_the_interval() {
     let interval = mail.interval.expect("it checks on a timer");
     assert_eq!(interval.options[interval.selected as usize], 30);
     assert!(mail.folders.is_empty());
+}
+
+#[test]
+fn an_account_that_pushes_as_a_whole_has_one_switch_and_no_folders() {
+    let whole = AccountSyncRow {
+        push_scope: PushScope::Account,
+        folders: Vec::new(),
+        ..row()
+    };
+    let (_, mail) = mail_half(whole, &Hold::default());
+    assert_eq!(mail.push_scope, PushScope::Account);
+    assert_eq!(mail.push.map(|push| push.on), Some(true));
+    assert!(mail.folders.is_empty());
+    assert!(mail.interval.is_none());
+
+    // The switch alone moves it to a timer.
+    let whole = AccountSyncRow {
+        push_scope: PushScope::Account,
+        ..row()
+    };
+    let (_, mail) = mail_half(whole, &own(PageWork::Push(false)));
+    assert_eq!(mail.push.map(|push| push.on), Some(false));
+    assert!(mail.interval.is_some());
 }
 
 #[test]

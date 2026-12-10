@@ -15,10 +15,10 @@ use mailcal_viewmodel::{
 };
 
 use crate::{
-    AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, FolderRole, QuoteSettings,
-    QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,
-    SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind, TimeZoneSnapshot,
-    ViewMode,
+    AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, FolderRole, PushScope,
+    QuoteSettings, QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind,
+    SwipeDirection, SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind,
+    TimeZoneSnapshot, ViewMode,
 };
 
 impl From<AppTimeZoneSnapshot> for TimeZoneSnapshot {
@@ -131,6 +131,17 @@ impl From<AppSwipeSettings> for SwipeSettings {
     }
 }
 
+impl From<mailcal_viewmodel::PushScope> for PushScope {
+    fn from(scope: mailcal_viewmodel::PushScope) -> Self {
+        use mailcal_viewmodel::PushScope as App;
+        match scope {
+            App::None => Self::None,
+            App::PerFolder { limit } => Self::PerFolder { limit },
+            App::Account => Self::Account,
+        }
+    }
+}
+
 impl From<AppSyncFolderRow> for SyncFolderRow {
     fn from(row: AppSyncFolderRow) -> Self {
         Self {
@@ -149,7 +160,7 @@ impl From<AppAccountSyncRow> for AccountSyncRow {
             email: row.email,
             sender_name: row.sender_name,
             sender_name_editable: row.sender_name_editable,
-            idle_supported: row.idle_supported,
+            push_scope: row.push_scope.into(),
             strategy: row.strategy.into(),
             poll_interval_mins: row.poll_interval_mins,
             sync_depth_months: row.sync_depth_months,
@@ -168,7 +179,6 @@ impl From<AppSyncSettings> for SyncSettingsSnapshot {
                 .into_iter()
                 .map(AccountSyncRow::from)
                 .collect(),
-            max_push_folders: snapshot.max_push_folders,
             poll_intervals: snapshot.poll_intervals,
             sync_depths: snapshot.sync_depths,
             message_size_limits_mb: snapshot.message_size_limits_mb,

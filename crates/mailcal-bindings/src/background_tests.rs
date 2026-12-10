@@ -109,19 +109,6 @@ fn the_per_watch_offset_is_bounded_and_stable() {
     assert_eq!(Backoff::new("INBOX").offset, Backoff::new("INBOX").offset);
 }
 
-#[test]
-fn the_first_task_to_connect_holds_a_jmap_stream_and_keeps_it() {
-    let claim = StreamClaim::default();
-    // Every folder's task is spawned before any connects, whenever the account registers.
-    assert!(claim.holds("INBOX"));
-    assert!(!claim.holds("Sent"));
-    assert!(!claim.holds("Archive"));
-    assert!(
-        claim.holds("INBOX"),
-        "a reconnect of the holder is still the holder"
-    );
-}
-
 #[expect(
     clippy::disallowed_methods,
     reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
@@ -129,13 +116,12 @@ fn the_first_task_to_connect_holds_a_jmap_stream_and_keeps_it() {
 #[tokio::test]
 async fn an_account_that_is_not_registered_has_nothing_to_watch() {
     let registry: SharedRegistry = Arc::default();
-    let claim = StreamClaim::default();
-    assert!(
-        connect_watch(&registry, "nobody", "INBOX", &claim)
-            .await
-            .is_none()
-    );
-    assert!(claim.0.lock().unwrap().is_none(), "and claims no stream");
+    for target in [
+        WatchTarget::Account,
+        WatchTarget::Folder("INBOX".to_owned()),
+    ] {
+        assert!(connect_watch(&registry, "nobody", &target).await.is_none());
+    }
 }
 
 mod wake {
@@ -161,17 +147,18 @@ mod wake {
     }
 
     /// Runs one wake and returns what it refreshed: `pass:<account>` and `folder:<key>`.
-    async fn wake(registry: &SharedRegistry, id: &str) -> Vec<String> {
+    async fn wake(registry: &SharedRegistry, id: &str, target: &WatchTarget) -> Vec<String> {
         let calls = Mutex::new(Vec::new());
         run_wake(
             registry,
             id,
+            target,
             |account| {
                 calls.lock().unwrap().push(format!("pass:{account}"));
                 std::future::ready(())
             },
-            || {
-                calls.lock().unwrap().push("folder:INBOX".to_owned());
+            |folder| {
+                calls.lock().unwrap().push(format!("folder:{folder}"));
                 std::future::ready(())
             },
         )
@@ -215,7 +202,7 @@ mod wake {
 
         // The pass, not the folder: a folder created elsewhere is found by it.
         assert_eq!(
-            wake(&registry, &parent).await,
+            wake(&registry, &parent, &WatchTarget::Account).await,
             [format!("pass:{parent}"), format!("pass:{mail_store}")],
             "the account and its mail store, and not the calendar-only one"
         );
@@ -236,7 +223,8 @@ mod wake {
         let id = config.account_id().unwrap().as_str().to_owned();
         let entry = ConnectedAccount::imap_account(config, None);
         registered(&registry, entry, &id);
-        assert_eq!(wake(&registry, &id).await, ["folder:INBOX"]);
-        assert_eq!(wake(&registry, "unknown").await, ["folder:INBOX"]);
+        let inbox = WatchTarget::Folder("INBOX".to_owned());
+        assert_eq!(wake(&registry, &id, &inbox).await, ["folder:INBOX"]);
+        assert_eq!(wake(&registry, "unknown", &inbox).await, ["folder:INBOX"]);
     }
 }

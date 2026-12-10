@@ -35,6 +35,14 @@ struct AccountMailSection: View {
         }
     }
 
+    /// The most folders the page lets the user watch, when it draws a folder list at all: while
+    /// mail arrives as it comes and push is switched on per folder. Under any other scope the
+    /// switch above is the whole of it.
+    static func watchLimit(_ mail: AccountMailSettings) -> Int? {
+        guard case .perFolder(let limit) = mail.pushScope, mail.push?.on == true else { return nil }
+        return Int(limit)
+    }
+
     /// A picker over `choice`'s counts, worded by `label`, asking for the count picked.
     private func count(
         _ heading: String, _ note: String?, _ choice: AccountCountChoice,
@@ -71,10 +79,10 @@ struct AccountMailSection: View {
                 label: { L10n.settings_sync_interval_minutes(count: Int($0)) }
             ) { .setPollInterval(account: entry.id, minutes: $0) }
         }
-        if mail.push?.on == true {
+        if let limit = AccountMailSection.watchLimit(mail) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.settings_sync_folders_heading()).font(.subheadline).bold()
-                Text(L10n.settings_sync_folders_note(count: Int(mail.watchLimit)))
+                Text(L10n.settings_sync_folders_note(count: limit))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ForEach(mail.folders, id: \.key) { folder in

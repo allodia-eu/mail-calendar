@@ -107,7 +107,7 @@ pub use row_reach::{
 pub use sender::{address_label, sender_label};
 pub use settings::{
     AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, McpAccountRow, McpSettings,
-    QuoteSettings, QuoteStyleKind, ResetOutcome, ResetStatus, SendAccountOption,
+    PushScope, QuoteSettings, QuoteStyleKind, ResetOutcome, ResetStatus, SendAccountOption,
     SendAccountSetting, SwipeActionKind, SwipeDirection, SwipeSettings, SyncFolderRow,
     SyncSettingsSnapshot, SyncStrategyKind, TimeZoneSnapshot,
 };

@@ -269,7 +269,7 @@ pub use records::{
     MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow, ThreadMessage,
     ThreadRow, TimeZoneSnapshot, ViewMode,
     settings::{
-        AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, QuoteSettings,
+        AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, PushScope, QuoteSettings,
         QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,
         SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind,
     },

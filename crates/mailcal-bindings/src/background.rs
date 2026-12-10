@@ -5,12 +5,11 @@
 //! This is the *runtime* half of the synchronisation-behaviour feature; the *configuration*
 //! (which account pushes vs. polls, which folders) lives in the product core's
 //! `sync_settings` state machine. The manager reads the core's [`SyncSettingsSnapshot`] to
-//! decide what to run, then spawns one watch task per subscribed folder plus a full pass every
-//! [`PUSH_FULL_PASS_MINUTES`] (push), or one timer per account (poll). A JMAP account's watch
-//! tasks share one stream: the first to connect owns it ([`StreamClaim`]) and the rest end. It
-//! lives here, not in the core, because opening a watch (and polling) needs the account
-//! credentials (the [`SharedRegistry`] registry) and the runtime the bindings own: the core stays
-//! generic over `Provider` and credential-free.
+//! decide what to run: under push, what its [`PushScope`] says (one watch task per subscribed
+//! folder, or one for the account) plus a full pass every [`PUSH_FULL_PASS_MINUTES`]; under poll,
+//! one timer per account. It lives here, not in the core, because opening a watch (and polling)
+//! needs the account credentials (the [`SharedRegistry`] registry) and the runtime the bindings
+//! own: the core stays generic over `Provider` and credential-free.
 //!
 //! Cancellation is by aborting the per-account [`JoinHandle`]s: a settings change re-applies
 //! the account (abort + respawn), and process teardown drops the runtime (which aborts every
@@ -26,7 +25,7 @@ use std::{
 
 use engine_api::{AccountId, Provider};
 use mailcal_app::App;
-use mailcal_viewmodel::{AccountSyncRow, SyncStrategyKind};
+use mailcal_viewmodel::{AccountSyncRow, PushScope, SyncStrategyKind};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
 
 use crate::SharedRegistry;
@@ -140,17 +139,24 @@ impl BackgroundManager {
         let mut handles = Vec::new();
         match row.strategy {
             SyncStrategyKind::Push => {
-                // One standing IDLE connection per subscribed folder (capped in the core). A JMAP
-                // account has one stream whichever folders are subscribed: the loops share a
-                // claim, so the one that connects first owns it however many are spawned.
-                let claim = StreamClaim::default();
-                for folder in row.folders.iter().filter(|folder| folder.subscribed) {
+                // What to watch is the core's decision ([`PushScope`]): a connection per subscribed
+                // folder, or one stream for the account.
+                let targets: Vec<WatchTarget> = match row.push_scope {
+                    PushScope::PerFolder { .. } => row
+                        .folders
+                        .iter()
+                        .filter(|folder| folder.subscribed)
+                        .map(|folder| WatchTarget::Folder(folder.key.clone()))
+                        .collect(),
+                    PushScope::Account => vec![WatchTarget::Account],
+                    PushScope::None => Vec::new(),
+                };
+                for target in targets {
                     handles.push(self.handle.spawn(watch_loop(
                         Arc::clone(&self.app),
                         Arc::clone(&self.registry),
                         account_id.to_owned(),
-                        folder.key.clone(),
-                        claim.clone(),
+                        target,
                     )));
                 }
                 // Every folder the watches do not name, on the same loop a polling account runs.
@@ -186,8 +192,8 @@ impl BackgroundManager {
         self.apply(account_id, row);
     }
 
-    /// How many tasks run for one account: a watch task per subscribed folder (a JMAP account's
-    /// all but one end at once) and the full-pass timer, or one poll timer.
+    /// How many tasks run for one account: a watch task per watch the account's push scope names
+    /// and the full-pass timer, or one poll timer.
     #[cfg(test)]
     pub(crate) fn task_count(&self, account_id: &str) -> usize {
         self.tasks
@@ -226,6 +232,25 @@ pub(crate) async fn sync_added_account(
     app.warm_added_account(id).await;
 }
 
+/// What one standing watch covers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum WatchTarget {
+    /// One folder (IMAP `IDLE`), by its key.
+    Folder(String),
+    /// The whole account (a JMAP `EventSource` stream).
+    Account,
+}
+
+impl WatchTarget {
+    /// The name the watch goes by in the log and the backoff's seed.
+    fn label(&self) -> &str {
+        match self {
+            Self::Folder(key) => key,
+            Self::Account => "account",
+        }
+    }
+}
+
 /// A standing push watch on one folder (IMAP `IDLE`) or on a whole account (a JMAP `EventSource`
 /// stream): connect, sync once, then sync on every `Changed`; on a dropped connection reconnect
 /// after a backoff. Runs until aborted.
@@ -233,33 +258,32 @@ async fn watch_loop(
     app: SharedApp,
     registry: SharedRegistry,
     account_id: String,
-    folder_key: String,
-    claim: StreamClaim,
+    target: WatchTarget,
 ) {
     let mut online = app.online_signal();
-    let mut backoff = Backoff::new(&folder_key);
-    let log_scope = watch_log_scope(&account_id, &folder_key);
+    let mut backoff = Backoff::new(target.label());
+    let log_scope = watch_log_scope(&account_id, target.label());
     // The folder's refreshes run beside the watch, never in it: one can wait minutes for a folder
     // another sync holds, and the watch has to be back in IDLE meanwhile to hear the next change.
     let refresher = Refresher::spawn({
-        let (app, registry, account_id, folder_key) = (
+        let (app, registry, account_id, target) = (
             Arc::clone(&app),
             Arc::clone(&registry),
             account_id.clone(),
-            folder_key.clone(),
+            target.clone(),
         );
         move || {
-            let (app, registry, account_id, folder_key) = (
+            let (app, registry, account_id, target) = (
                 Arc::clone(&app),
                 Arc::clone(&registry),
                 account_id.clone(),
-                folder_key.clone(),
+                target.clone(),
             );
-            async move { sync_pushed(&app, &registry, &account_id, &folder_key).await }
+            async move { sync_pushed(&app, &registry, &account_id, &target).await }
         }
     });
     driver::run(
-        || connect_watch(&registry, &account_id, &folder_key, &claim),
+        || connect_watch(&registry, &account_id, &target),
         &mut online,
         &refresher,
         &mut backoff,
@@ -268,35 +292,18 @@ async fn watch_loop(
     .await;
 }
 
-/// Who holds an account's one JMAP stream: the folder key of the first watch task to connect.
-/// Decided at connect time, not when the tasks are spawned, so it holds whenever the account is
-/// registered relative to them.
-#[derive(Clone, Default)]
-struct StreamClaim(Arc<Mutex<Option<String>>>);
-
-impl StreamClaim {
-    /// Whether `folder_key` holds the stream, taking it if nobody does.
-    fn holds(&self, folder_key: &str) -> bool {
-        self.0
-            .lock()
-            .expect("stream-claim mutex poisoned")
-            .get_or_insert_with(|| folder_key.to_owned())
-            == folder_key
-    }
-}
-
 /// Opens the account's watch, asking the registry for its credentials afresh each time so a
 /// reconnect presents what is current. `None` when there is nothing to watch: the account was
-/// removed, it polls (Graph and Google have no push stream here), or it is a JMAP account whose
-/// stream another task of `claim` holds. A mailbox shared with a JMAP account has no stream: its
-/// parent's wakes it ([`sync_pushed`]).
+/// removed, or `target` is not what the account offers (Graph and Google have no push stream
+/// here). A mailbox shared with a JMAP account has no stream: its parent's wakes it
+/// ([`sync_pushed`]).
 async fn connect_watch(
     registry: &SharedRegistry,
     account_id: &str,
-    folder_key: &str,
-    claim: &StreamClaim,
+    target: &WatchTarget,
 ) -> Option<Result<Box<dyn engine_provider::Watch>, mailcal_account::AccountError>> {
-    if let Some(((config, connections, tokens), shared)) = registry.imap_store(account_id) {
+    if let WatchTarget::Folder(folder_key) = target {
+        let ((config, connections, tokens), shared) = registry.imap_store(account_id)?;
         return Some(
             mailcal_account::connect_imap_watcher(
                 &connections,
@@ -309,7 +316,7 @@ async fn connect_watch(
         );
     }
     let (config, tokens, shared) = registry.jmap_store(account_id)?;
-    if shared.is_some() || !claim.holds(folder_key) {
+    if shared.is_some() {
         return None;
     }
     Some(mailcal_account::connect_jmap_watcher(&config, tokens.as_ref(), None).await)
@@ -373,25 +380,26 @@ impl Drop for Refresher {
     }
 }
 
-/// What a change reported by a watch refreshes. An IMAP watch names its folder. A JMAP stream
-/// hears the whole account, folder list included, so it runs the account pass the poll loop runs,
-/// for the account and for each mailbox shared through its sign-in, which have no stream of their
-/// own.
+/// What a change reported by a watch refreshes. A folder watch (IMAP) names its folder. An
+/// account watch (a JMAP stream) hears the whole account, folder list included, so it runs the
+/// account pass the poll loop runs, for the account and for each mailbox shared through its
+/// sign-in, which have no stream of their own.
 async fn sync_pushed(
     app: &SharedApp,
     registry: &SharedRegistry,
     account_id: &str,
-    folder_key: &str,
+    target: &WatchTarget,
 ) {
     run_wake(
         registry,
         account_id,
+        target,
         |id| async move {
             if let Ok(id) = AccountId::try_from(id.as_str()) {
                 app.refresh_account(&id).await;
             }
         },
-        || sync_watched(app, account_id, folder_key),
+        |folder_key| async move { sync_watched(app, account_id, &folder_key).await },
     )
     .await;
 }
@@ -401,20 +409,23 @@ async fn sync_pushed(
 async fn run_wake<P, PFut, F, FFut>(
     registry: &SharedRegistry,
     account_id: &str,
+    target: &WatchTarget,
     account_pass: P,
     folder: F,
 ) where
     P: Fn(String) -> PFut,
     PFut: std::future::Future<Output = ()>,
-    F: FnOnce() -> FFut,
+    F: FnOnce(String) -> FFut,
     FFut: std::future::Future<Output = ()>,
 {
-    let Some(shared) = registry.jmap_shared_mail(account_id) else {
-        folder().await;
-        return;
-    };
-    for id in std::iter::once(account_id.to_owned()).chain(shared) {
-        account_pass(id).await;
+    match target {
+        WatchTarget::Folder(folder_key) => folder(folder_key.clone()).await,
+        WatchTarget::Account => {
+            let shared = registry.jmap_shared_mail(account_id).unwrap_or_default();
+            for id in std::iter::once(account_id.to_owned()).chain(shared) {
+                account_pass(id).await;
+            }
+        }
     }
 }
 

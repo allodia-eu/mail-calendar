@@ -17,6 +17,7 @@ import uniffi.mailcal_bindings.AccountEntry
 import uniffi.mailcal_bindings.AccountMailSettings
 import uniffi.mailcal_bindings.AccountPageIntent
 import uniffi.mailcal_bindings.AccountSenderName
+import uniffi.mailcal_bindings.PushScope
 
 /**
  * The name this account sends under, drawn directly under the sharing control: the one thing on the
@@ -107,11 +108,12 @@ internal fun AccountMailGroup(entry: AccountEntry, mail: AccountMailSettings, ui
                 label = { minutes -> L10n.settings_sync_interval_minutes(ctx, minutes) },
             ) { minutes -> change(AccountPageIntent.SetPollInterval(entry.id, minutes)) }
         }
-        if (push?.on == true) {
+        val limit = watchLimit(mail)
+        if (limit != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(L10n.settings_sync_folders_heading(ctx), style = MaterialTheme.typography.labelLarge)
             Text(
-                L10n.settings_sync_folders_note(ctx, mail.watchLimit.toInt()),
+                L10n.settings_sync_folders_note(ctx, limit),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -127,6 +129,16 @@ internal fun AccountMailGroup(entry: AccountEntry, mail: AccountMailSettings, ui
             }
         }
     }
+}
+
+/**
+ * The most folders the page lets the user watch, when it draws a folder list at all: while mail
+ * arrives as it comes and push is switched on per folder. Under any other scope the switch above
+ * is the whole of it.
+ */
+internal fun watchLimit(mail: AccountMailSettings): Int? {
+    val scope = mail.pushScope
+    return if (scope is PushScope.PerFolder && mail.push?.on == true) scope.limit.toInt() else null
 }
 
 /** A dropdown over [choice]'s counts, worded by [label], with [note] beneath its title. */
