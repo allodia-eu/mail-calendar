@@ -143,9 +143,10 @@ the detail) and a sender's avatar keep the solid swatch.
 **`is_default`**, and exactly one row has it whenever any calendar can be written to. The order is:
 the user's stored choice (Settings → Calendar) **while that calendar still exists and can still be
 written to**, otherwise the writable calendar its server names the default (Google's primary,
-Graph's default), otherwise the first writable calendar. A calendar is writable when its account's
-provider writes **and** the calendar is not read-only to the account: a share granted read-only, or
-a subscribed feed such as Google's holidays, is listed but never offered for an event.
+Graph's default, the CalDAV calendar a server files scheduling messages in), otherwise the first
+writable calendar. A calendar is writable when its account's provider writes **and** the calendar is
+not read-only to the account: a share granted read-only, or a subscribed feed such as Google's
+holidays, is listed but never offered for an event.
 
 Both halves of that condition are load-bearing. A choice outlives its calendar when an account is
 removed or a calendar is deleted server-side, and it outlives its *writability* when a share is
