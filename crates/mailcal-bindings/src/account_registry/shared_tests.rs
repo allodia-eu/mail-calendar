@@ -197,6 +197,12 @@ fn a_jmap_account_and_its_shared_mailbox_are_watched_through_the_one_sign_in() {
     assert_eq!(handle.as_ref().map(SharedAccountId::as_str), Some("f"));
     assert!(registry.imap_store(&parent).is_none());
     assert!(registry.jmap_store("nobody").is_none());
+    // The account's own stream wakes the mailbox shared through it, and the mailbox wakes nothing.
+    assert_eq!(
+        registry.jmap_shared_mail(&parent),
+        Some(vec![child.as_str().to_owned()])
+    );
+    assert!(registry.jmap_shared_mail(child.as_str()).is_none());
 }
 
 #[test]

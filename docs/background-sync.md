@@ -39,8 +39,10 @@ configured live-runtime cadence.
 
 The live runtime's push is one loop for both protocols (`background/driver.rs`): connect, sync once,
 sync on each change, and on any failure reconnect after a capped exponential backoff, never in a hot
-loop. IMAP holds one `IDLE` watch per subscribed folder; JMAP holds **one `EventSource` stream per
-account**, whichever folders are subscribed ([`jmap.md`](jmap.md) rule 9). Each connect asks the
+loop. IMAP holds one `IDLE` watch per subscribed folder and syncs the folder it names. JMAP holds
+**one `EventSource` stream per account**, whichever folders are subscribed (for it the
+subscription means push on or off, not which folders), and syncs the whole account, folder list
+included, with the mailboxes shared through it ([`jmap.md`](jmap.md) rule 9). Each connect asks the
 account's credentials afresh, so an OAuth token that expired mid-stream is replaced on the
 reconnect. The loop stops with the account's other tasks, when its settings change or it is removed.
 

@@ -108,3 +108,32 @@ fn the_per_watch_offset_is_bounded_and_stable() {
     assert!(Backoff::new("INBOX").offset < Duration::from_secs(1));
     assert_eq!(Backoff::new("INBOX").offset, Backoff::new("INBOX").offset);
 }
+
+#[test]
+fn the_first_task_to_connect_holds_a_jmap_stream_and_keeps_it() {
+    let claim = StreamClaim::default();
+    // Every folder's task is spawned before any connects, whenever the account registers.
+    assert!(claim.holds("INBOX"));
+    assert!(!claim.holds("Sent"));
+    assert!(!claim.holds("Archive"));
+    assert!(
+        claim.holds("INBOX"),
+        "a reconnect of the holder is still the holder"
+    );
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+)]
+#[tokio::test]
+async fn an_account_that_is_not_registered_has_nothing_to_watch() {
+    let registry: SharedRegistry = Arc::default();
+    let claim = StreamClaim::default();
+    assert!(
+        connect_watch(&registry, "nobody", "INBOX", &claim)
+            .await
+            .is_none()
+    );
+    assert!(claim.0.lock().unwrap().is_none(), "and claims no stream");
+}

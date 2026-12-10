@@ -231,6 +231,19 @@ impl AccountRegistry {
         }
     }
 
+    /// The mailboxes shared through `id`'s sign-in that hold mail, when `id` is a JMAP account of
+    /// its own: what its one stream wakes besides it. `None` for any other account.
+    pub(crate) fn jmap_shared_mail(&self, id: &str) -> Option<Vec<String>> {
+        self.jmap(id)?;
+        Some(
+            self.shared_children(id)
+                .into_iter()
+                .filter(|child| child.choice.holds.contains(SharedUse::Mail))
+                .map(|child| child.id.as_str().to_owned())
+                .collect(),
+        )
+    }
+
     /// What a push watch on `id` needs when it is a JMAP account, or a mailbox shared with one:
     /// the config, the OAuth token source (`None` for a stored secret) and, for a shared mailbox,
     /// its handle. `None` for an account with no JMAP half.

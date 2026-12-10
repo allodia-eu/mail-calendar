@@ -122,11 +122,20 @@ optional OAuth sign-in, and secure storage of the resulting config.
    whose server has `IDLE` does, and the push/poll setting is drawn for it by the same core row
    (`idle_supported`); a server without the URL polls. The core opens **one stream per account**
    (`connect_jmap_watcher`), not one per folder, because the mail scope is account-wide: it names
-   `Email` and `Mailbox`, and each change it reports runs the same watched-folder sync an IMAP
-   `IDLE` does (`docs/background-sync.md`). A shared mailbox opened through the account's sign-in
-   has a stream of its own. The stream is only a wake-up: a missed or spurious one costs nothing,
-   since the sync reads the server's own state, and the full pass every
+   `Email` and `Mailbox`. Each change it reports runs the **account pass** the poll timer runs
+   (`refresh_account`), which also discovers folders, so a folder created, renamed, deleted or
+   given another role elsewhere appears as promptly as a message does. The stream is opened by the
+   account's own sign-in only: a mailbox shared through it has none, and the same wake-up runs
+   its pass too, so one change costs one pass per store and never one stream per store. The
+   stream is only a wake-up: a missed or spurious one costs nothing, since the pass reads the
+   server's own state, and the full pass every
    [`PUSH_FULL_PASS_MINUTES`](../crates/mailcal-bindings/src/background.rs) covers the rest.
+
+   **What the folder subscription means.** The settings list offers push per folder because IMAP
+   needs a connection per folder. For a JMAP account the choice is only whether the account pushes:
+   one subscribed folder or four open the same single stream, and the cap of four never binds. An
+   account cannot subscribe to none while it pushes (the Inbox is the default), so the setting that
+   matters is push or poll.
 
    An access token can expire while a stream is open, and the stream does not renew it: it just
    ends, or the server refuses the next connect with a `401`. **Every failure reconnects with the
