@@ -11,6 +11,8 @@ use gtk::{
 };
 use mailcal_bindings::{InvitationResponse, ResponseStatus, chosen_answer};
 
+use crate::ui::icons;
+
 /// Whether `answer` is the one `status` says was already given.
 pub(in crate::ui) fn is_chosen(status: ResponseStatus, answer: InvitationResponse) -> bool {
     chosen_answer(status) == Some(answer)
@@ -24,7 +26,7 @@ pub(in crate::ui) fn answer_button(label: &str, spoken: &str, chosen: bool) -> g
     if chosen {
         let content = adw::ButtonContent::new();
         content.set_label(label);
-        content.set_icon_name("object-select-symbolic");
+        content.set_icon_name(icons::ANSWER_CHOSEN);
         button.set_child(Some(&content));
         button.add_css_class("suggested-action");
         button.update_state(&[AccessibleState::Pressed(Tristate::True)]);

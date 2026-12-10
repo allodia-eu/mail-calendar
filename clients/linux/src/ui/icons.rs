@@ -91,6 +91,9 @@ icons! {
     /// A calendar the calendar pane cannot write: GNOME's own read-only padlock
     /// (docs/calendar-pane.md, rule 8).
     READ_ONLY = "changes-prevent-symbolic";
+    /// The answer already given, on its button on the invitation card and in an event's detail
+    /// (docs/invitations.md).
+    ANSWER_CHOSEN = "object-select-symbolic";
 
     // General controls.
     ADD = "list-add-symbolic";
