@@ -96,6 +96,9 @@ struct SchedulingEditorSection: View {
                     done: { sheet = false }
                 )
                 .presentationDetents([.medium, .large])
+                // Opaque, as the timeline's own backings are (the pinned day heading, an unknown
+                // row's reason): on the default glass each showed as a patch.
+                .presentationBackground(.background)
             }
             #if os(iOS)
                 .fullScreenCover(isPresented: $fullScreen) {

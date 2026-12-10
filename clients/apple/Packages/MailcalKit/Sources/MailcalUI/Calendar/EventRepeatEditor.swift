@@ -125,6 +125,7 @@ struct EventRepeatSection: View {
                 Text(option.label).tag(option)
             }
         }
+        .editorIcon("repeat")
 
         if let draft {
             Stepper(
@@ -132,9 +133,10 @@ struct EventRepeatSection: View {
                 value: intervalBinding,
                 in: 1...repeatCeiling
             )
+            .editorIcon(nil)
 
             if draft.frequency == .weekly {
-                weekdayRow
+                weekdayRow.editorIcon(nil)
             }
 
             Picker(L10n.event_repeat_ends(), selection: endBinding) {
@@ -142,6 +144,7 @@ struct EventRepeatSection: View {
                     Text(option.label).tag(option)
                 }
             }
+            .editorIcon(nil)
 
             switch draft.end {
             case .onDate:
@@ -150,12 +153,14 @@ struct EventRepeatSection: View {
                     selection: endDateBinding,
                     displayedComponents: [.date]
                 )
+                .editorIcon(nil)
             case .afterCount(let count):
                 Stepper(
                     L10n.event_repeat_ends_times(count: Int(count)),
                     value: endCountBinding,
                     in: 1...repeatCeiling
                 )
+                .editorIcon(nil)
             case .never:
                 EmptyView()
             }
@@ -165,6 +170,7 @@ struct EventRepeatSection: View {
             Text(L10n.event_repeat_series_note())
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .editorIcon(nil)
         }
     }
 
