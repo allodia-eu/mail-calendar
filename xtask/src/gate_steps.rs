@@ -91,6 +91,7 @@ const EARLY_CHECKS: &[&str] = &[
 const LATE_CHECKS: &[&str] = &[
     "check-showcase-flag",
     "check-dev-account",
+    "check-app-icon",
     "check-icons",
     "check-automation-ids",
     "check-test-agent",
