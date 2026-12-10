@@ -21,10 +21,10 @@ use crate::{
 
 type SharedApp = Arc<App<Box<dyn Provider>>>;
 
-fn pushing_account() -> Account<Box<dyn Provider>> {
+fn pushing_account(provider: DemoProvider) -> Account<Box<dyn Provider>> {
     Account {
         id: AccountId::try_from("pushing").expect("valid account id"),
-        providers: vec![Box::new(DemoProvider::with_idle()) as Box<dyn Provider>].into(),
+        providers: vec![Box::new(provider) as Box<dyn Provider>].into(),
         calendar_provider: None,
         meetings: None,
         contact_providers: Vec::new(),
@@ -63,7 +63,7 @@ fn an_added_account_watches_its_inbox_once_the_first_sync_has_run() {
         AccountRegistry::new(),
         runtime.handle().clone(),
     );
-    let account = pushing_account();
+    let account = pushing_account(DemoProvider::with_idle_per_folder());
     let id = account.id.clone();
     runtime.block_on(|| app.add_new_account_deferred(account));
 
@@ -95,4 +95,29 @@ fn an_added_account_watches_its_inbox_once_the_first_sync_has_run() {
         2,
         "the first sync ends with one watch, on the Inbox, beside the full pass",
     );
+}
+
+/// An account whose server announces every folder's changes on one stream runs one watch for it,
+/// whatever its folders, and none of them is chosen.
+#[test]
+fn an_account_that_pushes_as_a_whole_runs_one_watch_before_any_folder_is_known() {
+    let runtime = runtime();
+    let app = empty_app();
+    let background = BackgroundManager::new(
+        Arc::clone(&app),
+        AccountRegistry::new(),
+        runtime.handle().clone(),
+    );
+    let account = pushing_account(DemoProvider::with_idle());
+    let id = account.id.clone();
+    runtime.block_on(|| app.add_new_account_deferred(account));
+
+    runtime.block_on(|| background.apply_current(id.as_str()));
+    assert_eq!(
+        background.task_count(id.as_str()),
+        2,
+        "the account's watch beside the full pass",
+    );
+    let settings = runtime.block_on(|| app.sync_settings());
+    assert!(settings.accounts[0].folders.is_empty());
 }

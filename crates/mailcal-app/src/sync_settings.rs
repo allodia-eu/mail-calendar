@@ -13,13 +13,13 @@ use std::collections::BTreeMap;
 
 use engine_api::{AccountId, Mailbox, MailboxRole, Provider};
 use mailcal_account::{
-    AccountSyncSettings, EffectiveSync, MAX_PUSH_FOLDERS, MESSAGE_SIZE_LIMITS_MB, MessageSizeLimit,
-    POLL_INTERVALS, Preferences, SYNC_DEPTHS, SyncDepth, SyncStrategy, cap_push_folders, effective,
+    AccountSyncSettings, EffectiveSync, MESSAGE_SIZE_LIMITS_MB, MessageSizeLimit, POLL_INTERVALS,
+    Preferences, SYNC_DEPTHS, SyncDepth, SyncStrategy, cap_push_folders, effective,
     snap_poll_interval,
 };
-use mailcal_viewmodel::{EmptyReason, SyncSettingsSnapshot, SyncStrategyKind};
+use mailcal_viewmodel::{EmptyReason, PushScope, SyncSettingsSnapshot, SyncStrategyKind};
 
-use crate::{App, Surface, preferences_file::PreferencesFile};
+use crate::{App, Surface, preferences_file::PreferencesFile, push_scope::push_scope};
 
 #[path = "sync_settings_folders.rs"]
 mod folders;
@@ -125,11 +125,11 @@ fn inbox_default(mailboxes: &[Mailbox]) -> Vec<String> {
 /// engine that once took a server's spelling (Yahoo's `Inbox`) as the id left that one stored.
 fn resolve(
     stored: Option<&AccountSyncSettings>,
-    idle_supported: bool,
+    scope: PushScope,
     mailboxes: &[Mailbox],
 ) -> EffectiveSync {
     let inbox = inbox_default(mailboxes);
-    let mut eff = effective(stored, idle_supported, &inbox);
+    let mut eff = effective(stored, scope != PushScope::None, &inbox);
     if let Some(inbox) = inbox.first() {
         for folder in &mut eff.push_folders {
             if folder.eq_ignore_ascii_case("INBOX") {
@@ -172,7 +172,6 @@ impl<P: Provider> App<P> {
         }
         SyncSettingsSnapshot {
             accounts: rows,
-            max_push_folders: u8::try_from(MAX_PUSH_FOLDERS).unwrap_or(u8::MAX),
             poll_intervals: POLL_INTERVALS.to_vec(),
             sync_depths: SYNC_DEPTHS.to_vec(),
             message_size_limits_mb: MESSAGE_SIZE_LIMITS_MB.to_vec(),
@@ -185,17 +184,13 @@ impl<P: Provider> App<P> {
     pub(crate) async fn effective_for(&self, id: &str) -> Option<EffectiveSync> {
         let account_id = AccountId::try_from(id).ok()?;
         let account = self.account_handle(&account_id).await?;
-        let idle_supported = account
-            .providers
-            .iter()
-            .any(|p| p.connection_info().capabilities.idle());
         let mailboxes = self.engine.mailboxes(&account.id).await.unwrap_or_default();
         let stored = self
             .sync_settings
             .lock()
             .expect("sync-settings mutex poisoned")
             .get(id);
-        Some(resolve(stored.as_ref(), idle_supported, &mailboxes))
+        Some(resolve(stored.as_ref(), push_scope(&account), &mailboxes))
     }
 
     /// Switches an account between push and poll. The companion folder set / interval are
@@ -243,12 +238,23 @@ impl<P: Provider> App<P> {
         );
     }
 
-    /// Subscribes or unsubscribes one folder for push. Subscribing past [`MAX_PUSH_FOLDERS`] is
-    /// ignored; the account's page holds an unwatched folder at the limit as well
+    /// Subscribes or unsubscribes one folder for push, for an account whose push is
+    /// [`PushScope::PerFolder`]; any other account has no folders to watch, and this does
+    /// nothing. Subscribing past [`mailcal_account::MAX_PUSH_FOLDERS`] is ignored; the account's
+    /// page holds an unwatched folder at the limit as well
     /// ([`mailcal_viewmodel::AccountSyncRow::at_push_limit`]). Toggling implies push, so the
     /// account is set to push (a no-op if it already is). Persists and signals
     /// [`Surface::AccountPage`].
     pub async fn set_push_folder(&self, id: &str, folder: &str, subscribed: bool) {
+        let Ok(account_id) = AccountId::try_from(id) else {
+            return;
+        };
+        let Some(account) = self.account_handle(&account_id).await else {
+            return;
+        };
+        if !matches!(push_scope(&account), PushScope::PerFolder { .. }) {
+            return;
+        }
         let Some(eff) = self.effective_for(id).await else {
             return;
         };

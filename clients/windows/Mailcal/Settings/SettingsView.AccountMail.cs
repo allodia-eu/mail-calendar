@@ -121,9 +121,9 @@ public sealed partial class SettingsView
         }
         var group = new StackPanel { Spacing = SectionSpacing, Tag = SectionTag };
         group.Children.Add(Section(L10n.NavMail(), L10n.SettingsSyncDescription(), panel));
-        if (mail.Push?.On == true)
+        if (AccountSettingsRules.WatchLimit(mail) is { } limit)
         {
-            group.Children.Add(WatchedFolders(id, mail));
+            group.Children.Add(WatchedFolders(id, mail, limit));
         }
         return group;
     }
@@ -141,7 +141,7 @@ public sealed partial class SettingsView
             note);
     }
 
-    private UIElement WatchedFolders(string id, AccountMailSettings mail)
+    private UIElement WatchedFolders(string id, AccountMailSettings mail, byte limit)
     {
         var panel = new List<UIElement>();
         foreach (var folder in mail.Folders)
@@ -154,6 +154,6 @@ public sealed partial class SettingsView
                 on => _model.ChangeAccount(new AccountPageIntent.SetWatchedFolder(id, key, on)));
             panel.Add(RowCard(toggle));
         }
-        return Section(L10n.SettingsSyncFoldersHeading(), L10n.SettingsSyncFoldersNote(mail.WatchLimit), panel);
+        return Section(L10n.SettingsSyncFoldersHeading(), L10n.SettingsSyncFoldersNote(limit), panel);
     }
 }

@@ -2,7 +2,7 @@
 //! control on it, what it shows, whether it can be used, and whether work it started is still
 //! running (`docs/waiting.md`). A client draws this and keeps no rule of its own about it.
 
-use crate::{AccountCapability, FolderRole, LinkSlot, LinkedAccount, UseProblem};
+use crate::{AccountCapability, FolderRole, LinkSlot, LinkedAccount, PushScope, UseProblem};
 
 /// What a control the person can act on is doing, as every client draws it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -288,14 +288,16 @@ pub struct AccountMailSettings {
     /// The largest message downloaded in full in the background, in megabytes.
     pub size: AccountCountChoice,
     /// Mail arrives as it comes (`on`) or on a timer. `None` where the server cannot push, and the
-    /// page says the account checks on a timer.
+    /// page says the account checks on a timer. Where [`push_scope`](Self::push_scope) is
+    /// `Account` this is the one switch for the whole account.
     pub push: Option<AccountToggle>,
+    /// What push is switched on, which decides what the page draws beneath the switch: the folder
+    /// list and its limit under `PerFolder`, nothing under `Account`.
+    pub push_scope: PushScope,
     /// Minutes between checks, while the account checks on a timer.
     pub interval: Option<AccountCountChoice>,
-    /// The folders watched, while mail arrives as it comes.
+    /// The folders watched, while mail arrives as it comes and the scope is `PerFolder`.
     pub folders: Vec<AccountWatchedFolder>,
-    /// The most folders an account may watch, which the page says above them.
-    pub watch_limit: u8,
 }
 
 /// A setting that is on or off.

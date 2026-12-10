@@ -6,12 +6,12 @@ use std::collections::HashSet;
 use engine_api::{AccountId, Provider};
 use mailcal_account::{AccountSyncSettings, MAX_PUSH_FOLDERS, SyncStrategy};
 use mailcal_viewmodel::{
-    AccountSyncRow, SyncFolderRow, SyncStrategyKind, folder_paths, sorted_folder_rows,
+    AccountSyncRow, PushScope, SyncFolderRow, SyncStrategyKind, folder_paths, sorted_folder_rows,
 };
 
 use super::{kind, resolve};
 use crate::{
-    App, accounts::Account, message_size::default_size_limit_mb,
+    App, accounts::Account, message_size::default_size_limit_mb, push_scope::push_scope,
     sender_identity::sender_name_editable,
 };
 
@@ -41,12 +41,7 @@ impl<P: Provider> App<P> {
         account: &Account<P>,
         going: Option<AccountSyncSettings>,
     ) -> AccountSyncRow {
-        // IDLE is a server property, so any provider's capability answers for the account;
-        // checking all is cheap and robust to which folder bound first.
-        let idle_supported = account
-            .providers
-            .iter()
-            .any(|p| p.connection_info().capabilities.idle());
+        let push_scope = push_scope(account);
         let mailboxes = self.engine.mailboxes(&account.id).await.unwrap_or_default();
         let (stored, sync_depth_months) = {
             let guard = self
@@ -58,9 +53,11 @@ impl<P: Provider> App<P> {
                 u16::from(guard.effective_depth(account.id.as_str())),
             )
         };
-        let eff = resolve(stored.as_ref(), idle_supported, &mailboxes);
+        let eff = resolve(stored.as_ref(), push_scope, &mailboxes);
         let subscribed: HashSet<&str> = eff.push_folders.iter().map(String::as_str).collect();
-        let is_push = matches!(eff.strategy, SyncStrategy::Push);
+        // Only an account that pushes per folder has a folder list to subscribe in.
+        let per_folder = matches!(push_scope, PushScope::PerFolder { .. });
+        let is_push = matches!(eff.strategy, SyncStrategy::Push) && per_folder;
         // The pane's own rows, so this list is in the pane's order rather than the provider's,
         // and each name carries the folders it sits inside: the list is flat, so two folders
         // called `2024` would otherwise read as one word each.
@@ -88,15 +85,15 @@ impl<P: Provider> App<P> {
             email: account.identity.email.clone(),
             sender_name: self.sender_name(account.id.as_str()).unwrap_or_default(),
             sender_name_editable: sender_name_editable(account),
-            idle_supported,
+            push_scope,
             strategy: kind(eff.strategy),
             poll_interval_mins: eff.poll_interval_mins,
             sync_depth_months,
             message_size_limit_mb: self
                 .stored_size_override(account.id.as_str())
                 .map_or_else(default_size_limit_mb, u16::from),
-            at_push_limit: eff.push_folders.len() >= MAX_PUSH_FOLDERS,
-            folders,
+            at_push_limit: per_folder && eff.push_folders.len() >= MAX_PUSH_FOLDERS,
+            folders: if per_folder { folders } else { Vec::new() },
         }
     }
 }

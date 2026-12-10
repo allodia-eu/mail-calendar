@@ -28,6 +28,7 @@ import uniffi.mailcal_bindings.AccountSenderName
 import uniffi.mailcal_bindings.AccountToggle
 import uniffi.mailcal_bindings.AccountWatchedFolder
 import uniffi.mailcal_bindings.AccountsSnapshot
+import uniffi.mailcal_bindings.PushScope
 import uniffi.mailcal_bindings.ControlState
 import uniffi.mailcal_bindings.FolderRole
 
@@ -44,16 +45,19 @@ class SettingsAccountMailTest {
     private fun count(vararg options: Int, selected: Int) =
         AccountCountChoice(options.map { it.toUShort() }, selected.toUInt(), FREE)
 
-    private fun mail(watchedFull: Boolean = false) = AccountMailSettings(
+    private fun mail(
+        watchedFull: Boolean = false,
+        scope: PushScope = PushScope.PerFolder(limit = 1u),
+    ) = AccountMailSettings(
         depth = count(3, 6, 12, 0, selected = 1),
         size = count(2, 5, 0, selected = 1),
         push = AccountToggle(on = true, control = FREE),
+        pushScope = scope,
         interval = null,
         folders = listOf(
             AccountWatchedFolder("INBOX", "INBOX", FolderRole.INBOX, on = true, control = FREE),
             AccountWatchedFolder("Lists", "Lists", null, on = false, control = if (watchedFull) held else FREE),
         ),
-        watchLimit = 1u,
     )
 
     private fun show(name: AccountSenderName, mail: AccountMailSettings = mail()) {
@@ -98,6 +102,17 @@ class SettingsAccountMailTest {
         compose.onNodeWithTag("account-sync-depth").performScrollTo().performClick()
         compose.onNodeWithText(L10n.sync_depth_months(ctx, 12)).performClick()
         assertEquals(listOf(AccountPageIntent.SetSyncDepth(entry.id, 12u)), changes)
+    }
+
+    @Test
+    fun the_folders_are_drawn_by_the_scope_and_not_by_the_list() {
+        assertEquals(1, watchLimit(mail()))
+        // The one switch is the whole of it where push covers the account.
+        assertEquals(null, watchLimit(mail(scope = PushScope.Account)))
+        assertEquals(null, watchLimit(mail(scope = PushScope.None)))
+        show(AccountSenderName("", editable = true, control = FREE), mail(scope = PushScope.Account))
+        compose.onNodeWithTag("account-sync-strategy").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("account-watched-INBOX").assertDoesNotExist()
     }
 
     @Test

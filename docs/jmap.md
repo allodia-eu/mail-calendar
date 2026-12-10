@@ -131,11 +131,9 @@ optional OAuth sign-in, and secure storage of the resulting config.
    server's own state, and the full pass every
    [`PUSH_FULL_PASS_MINUTES`](../crates/mailcal-bindings/src/background.rs) covers the rest.
 
-   **What the folder subscription means.** The settings list offers push per folder because IMAP
-   needs a connection per folder. For a JMAP account the choice is only whether the account pushes:
-   one subscribed folder or four open the same single stream, and the cap of four never binds. An
-   account cannot subscribe to none while it pushes (the Inbox is the default), so the setting that
-   matters is push or poll.
+   **Push is one switch for the account.** The account's push scope is `Account`
+   ([`settings.md`](settings.md) row 13): its page draws the push or poll choice and no folder list,
+   because IMAP needs a connection per folder and JMAP does not. The choice is the whole of it.
 
    An access token can expire while a stream is open, and the stream does not renew it: it just
    ends, or the server refuses the next connect with a `401`. **Every failure reconnects with the

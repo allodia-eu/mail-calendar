@@ -115,9 +115,19 @@ impl FakeProvider {
     /// A provider whose inbox holds `messages` and that advertises IMAP `IDLE` push, so
     /// the sync-settings snapshot offers (and defaults to) "receive as they arrive".
     pub(crate) fn with_idle(messages: Vec<Message>) -> Self {
-        let mut provider = Self::with(messages);
-        provider.caps = provider.caps.with_idle();
-        provider
+        Self::with(messages).pushing()
+    }
+
+    /// The same provider, advertising push.
+    pub(crate) fn pushing(mut self) -> Self {
+        self.caps = self.caps.with_idle();
+        self
+    }
+
+    /// [`with_idle`](Self::with_idle) syncing its mail per folder, the way an IMAP account's push
+    /// is switched on one folder at a time.
+    pub(crate) fn imap_idle(messages: Vec<Message>) -> Self {
+        Self::with_idle(messages).bound_to("a")
     }
 
     /// A provider whose inbox holds `messages` plus an Archive-role mailbox `archive`, so an

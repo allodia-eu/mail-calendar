@@ -34,6 +34,12 @@ internal static class AccountSettingsRules
     private static bool Works(CapabilityState state) =>
         state is CapabilityState.On or CapabilityState.NeedsPermission;
 
+    /// <summary>The most folders an account's page lets the user watch, when it draws a folder list
+    /// at all: while mail arrives as it comes and push is switched on per folder. Under any other
+    /// push scope the switch above is the whole of it.</summary>
+    internal static byte? WatchLimit(AccountMailSettings mail) =>
+        mail.PushScope is PushScope.PerFolder perFolder && mail.Push?.On == true ? perFolder.Limit : null;
+
     /// <summary>The links the account holds, in the order the list row names them.</summary>
     internal static IReadOnlyList<(AccountCapability Use, LinkedAccount Account)> Linked(AccountEntry entry)
     {

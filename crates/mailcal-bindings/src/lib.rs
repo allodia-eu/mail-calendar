@@ -268,7 +268,7 @@ pub use records::{
     MailPerson, MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow,
     SyncProgressSnapshot, ThreadMessage, ThreadRow, ThrottledAccount, TimeZoneSnapshot, ViewMode,
     settings::{
-        AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, QuoteSettings,
+        AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, PushScope, QuoteSettings,
         QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,
         SwipeSettings, SyncFolderRow, SyncSettingsSnapshot, SyncStrategyKind,
     },

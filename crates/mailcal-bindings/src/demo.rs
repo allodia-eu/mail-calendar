@@ -21,6 +21,9 @@ pub(crate) struct DemoProvider {
     caps: Capabilities,
     mailboxes: Vec<Mailbox>,
     messages: Vec<Message>,
+    /// Syncs its mail under the Inbox's own scope, as an IMAP folder does.
+    #[cfg(test)]
+    folder_scoped: bool,
 }
 
 impl DemoProvider {
@@ -30,6 +33,8 @@ impl DemoProvider {
         Self {
             caps: Capabilities::none().with_mail().with_message_source(),
             mailboxes: vec![inbox],
+            #[cfg(test)]
+            folder_scoped: false,
             messages: vec![
                 sample_message(
                     "m1",
@@ -57,11 +62,20 @@ impl DemoProvider {
         }
     }
 
-    /// The same mailbox on a server that offers `IDLE`, so its account defaults to push.
+    /// The same mailbox on a server that offers push for the whole account, so its account
+    /// defaults to push.
     #[cfg(test)]
     pub(crate) fn with_idle() -> Self {
         let mut provider = Self::new();
         provider.caps = provider.caps.with_idle();
+        provider
+    }
+
+    /// [`with_idle`](Self::with_idle) syncing per folder, as an IMAP account does.
+    #[cfg(test)]
+    pub(crate) fn with_idle_per_folder() -> Self {
+        let mut provider = Self::with_idle();
+        provider.folder_scoped = true;
         provider
     }
 }
@@ -100,6 +114,13 @@ impl Provider for DemoProvider {
     }
 
     fn email_scope(&self, account: &AccountId) -> SyncScope {
+        #[cfg(test)]
+        if self.folder_scoped {
+            return SyncScope::ImapMailbox {
+                account: account.clone(),
+                mailbox: MailboxId::try_from("inbox").unwrap(),
+            };
+        }
         SyncScope::JmapType {
             account: account.clone(),
             data_type: JmapDataType::Email,

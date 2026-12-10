@@ -13,11 +13,23 @@ use crate::FolderRole;
 /// How an account receives new mail (pulled in [`SyncSettingsSnapshot`]).
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncStrategyKind {
-    /// Receive mail as it arrives via IMAP `IDLE`; offered only when
-    /// [`AccountSyncRow::idle_supported`].
+    /// Receive mail as it arrives; offered only where [`AccountSyncRow::push_scope`] is not
+    /// [`PushScope::None`].
     Push,
     /// Check for new mail on a timer ([`AccountSyncRow::poll_interval_mins`]).
     Poll,
+}
+
+/// What an account's push is switched on; a client draws by this shape, never by the account's
+/// protocol (`docs/settings.md`).
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushScope {
+    /// The server offers no push: the account checks on a timer.
+    None,
+    /// Push is switched on per folder, at most `limit` of them.
+    PerFolder { limit: u8 },
+    /// Push is one switch for the whole account: no folder is chosen.
+    Account,
 }
 
 /// The default reply/forward quote style (from [`crate::MailcalApp::quote_settings`]).
@@ -136,9 +148,9 @@ pub struct AccountSyncRow {
     /// holder cannot change it: a Microsoft mailbox takes it from the organisation's
     /// directory (`docs/sending.md`).
     pub sender_name_editable: bool,
-    /// Whether the server advertises IMAP `IDLE`, when `false`, a client hides the
+    /// What the account's push is switched on; under [`PushScope::None`] a client hides the
     /// "receive emails as they come in" option and offers only interval polling.
-    pub idle_supported: bool,
+    pub push_scope: PushScope,
     /// The strategy currently in effect.
     pub strategy: SyncStrategyKind,
     /// The poll interval in minutes (one of [`SyncSettingsSnapshot::poll_intervals`]).
@@ -167,8 +179,6 @@ pub struct AccountSyncRow {
 pub struct SyncSettingsSnapshot {
     /// One row per configured account.
     pub accounts: Vec<AccountSyncRow>,
-    /// The maximum folders an account may watch for push (the same on every platform).
-    pub max_push_folders: u8,
     /// The selectable poll intervals in minutes, in display order.
     pub poll_intervals: Vec<u16>,
     /// The selectable per-account sync-depth options as month counts, in display order

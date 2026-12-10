@@ -57,6 +57,7 @@ mod form_factor;
 mod helpers;
 mod hidden_rows;
 mod outbox_ops;
+mod push_scope;
 // The meeting-invitation card: the RSVP gate and the text/conflict rules (pure), and the
 // assembly that reads the account's diary (impure). Split so the contract has tests that can fail.
 mod invitations;
