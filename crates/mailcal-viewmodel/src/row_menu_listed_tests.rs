@@ -31,7 +31,7 @@ fn conversation(thread_id: &str, messages: Vec<ThreadMessage>) -> SnapshotRow {
     SnapshotRow::Thread(ThreadRow {
         account: ACCOUNT.to_owned(),
         thread_id: thread_id.to_owned(),
-        latest_key: messages[0].key.clone(),
+        latest_key: messages.first().map_or_else(String::new, |m| m.key.clone()),
         subject: String::new(),
         latest_from: String::new(),
         latest_from_address: String::new(),
@@ -182,4 +182,24 @@ fn a_menu_reads_as_json_for_a_host() {
     .unwrap();
     assert_eq!(asked, [thread("t2")]);
     assert_eq!(serde_json::from_value::<RowMenu>(json).unwrap(), menu);
+}
+
+#[test]
+fn a_conversation_listed_without_its_messages_gets_an_empty_menu() {
+    let rows = vec![conversation("t0", Vec::new())];
+    let places = places();
+    let list = ListedRows {
+        rows: &rows,
+        places: &places,
+        showing_drafts: false,
+    };
+    assert_eq!(
+        row_menu_over(list, &[thread("t0")], false),
+        RowMenu::default()
+    );
+    let collapsed = |_: &ThreadRow| false;
+    assert_eq!(
+        stop_after_removing_from(list, ACCOUNT, "m1", collapsed),
+        None
+    );
 }

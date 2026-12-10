@@ -172,7 +172,12 @@ fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
                 }
                 _ => None,
             })?;
-            let members = thread.messages.iter().map(Fact::of_thread).collect();
+            let members: Vec<Fact<'s>> = thread.messages.iter().map(Fact::of_thread).collect();
+            // A conversation listed without its messages offers nothing: there is no newest
+            // message for its items to be about.
+            if members.is_empty() {
+                return None;
+            }
             (account, members, true)
         }
     };
