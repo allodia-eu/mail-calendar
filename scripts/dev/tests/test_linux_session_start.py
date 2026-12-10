@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import os
-import socket
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,6 +45,21 @@ FAKE_SWAY = textwrap.dedent(
     with open(fake["env"], "w") as record:
         json.dump(dict(os.environ), record)
     config = sys.argv[sys.argv.index("-c") + 1]
+    if "decoy" in fake:
+        # Another compositor, in no process of ours, opens its socket while this one starts.
+        child = os.fork()
+        if child == 0:
+            if os.fork() == 0:
+                other = socket.socket(socket.AF_UNIX)
+                other.bind(os.path.join(runtime, fake["decoy"]))
+                other.listen()
+                with open(os.path.join(runtime, "decoy.pid"), "w") as record:
+                    record.write(str(os.getpid()))
+                time.sleep(60)
+            os._exit(0)
+        os.waitpid(child, 0)
+        while not os.path.exists(os.path.join(runtime, "decoy.pid")):
+            time.sleep(0.05)
     server = socket.socket(socket.AF_UNIX)
     server.bind(os.path.join(runtime, fake.get("socket", "wayland-1")))
     if fake["mode"] == "exit":
@@ -88,12 +103,18 @@ class LinuxSessionStart(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def start(self, mode: str, socket_name: str = "wayland-1", **extra_env: str) -> subprocess.CompletedProcess[str]:
-        (self.runtime / "fake-sway.json").write_text(
-            json.dumps(
-                {"mode": mode, "socket": socket_name, "record": str(self.record), "nnp": str(self.nnp), "env": str(self.env)}
-            )
-        )
+    def stop_decoy(self) -> None:
+        pid = self.runtime / "decoy.pid"
+        if pid.exists():
+            os.kill(int(pid.read_text()), signal.SIGKILL)
+
+    def start(
+        self, mode: str, socket_name: str = "wayland-1", decoy: str | None = None, **extra_env: str
+    ) -> subprocess.CompletedProcess[str]:
+        fake = {"mode": mode, "socket": socket_name, "record": str(self.record), "nnp": str(self.nnp), "env": str(self.env)}
+        if decoy:
+            fake["decoy"] = decoy
+        (self.runtime / "fake-sway.json").write_text(json.dumps(fake))
         script = "\n".join(
             (
                 "set -euo pipefail",
@@ -121,12 +142,9 @@ class LinuxSessionStart(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), "wayland-1")
 
     def test_the_display_is_the_socket_sway_holds_not_another_compositors(self) -> None:
-        # A compositor started at the same moment owns wayland-1, which a glob lists first.
-        other = socket.socket(socket.AF_UNIX)
-        other.bind(str(self.runtime / "wayland-1"))
-        other.listen()
-        self.addCleanup(other.close)
-        done = self.start("slow", socket_name="wayland-2")
+        # A compositor started at the same moment opens wayland-1, which a glob lists first.
+        self.addCleanup(self.stop_decoy)
+        done = self.start("slow", socket_name="wayland-2", decoy="wayland-1")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "wayland-2")
 
