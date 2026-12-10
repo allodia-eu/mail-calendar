@@ -337,7 +337,8 @@ public sealed partial class ComposerView : UserControl
     // is null and this is a no-op.
     private async void OnQuoteStyleChanged(object sender, RoutedEventArgs e)
     {
-        if (_editor.Core is null)
+        // Closing refuses script calls, and ReflectQuoteStyle can raise this mid-seed.
+        if (_editor.Core is null || _editor.IsClosing)
         {
             return;
         }
@@ -464,6 +465,13 @@ public sealed partial class ComposerView : UserControl
             // A draft already made for this composition reaches this editor now, which in a composer
             // moved here only follows what its body holds.
             RefreshReplyDraft();
+        }
+        catch (OperationCanceledException) when (_editor.IsClosing)
+        {
+            // The composer was closed while its editor was being seeded: nothing more to do, and
+            // nothing to tell the UI suites.
+            Log.Debug("composer: closed before the editor was seeded");
+            return;
         }
         catch (Exception ex)
         {

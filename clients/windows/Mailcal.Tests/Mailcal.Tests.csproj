@@ -135,6 +135,9 @@
          used to reach no gate outside a Windows desktop, so a change to it was unverifiable until
          someone booted the app. -->
     <Compile Include="..\Mailcal\Services\Log.cs" Link="Services\Log.cs" />
+    <!-- When a WebView2's close may run: nothing of it in flight. WebViewRelease.cs is its WinUI
+         half. Pure BCL. -->
+    <Compile Include="..\Mailcal\Services\WebViewWork.cs" Link="Services\WebViewWork.cs" />
     <!-- The crash line's composition, the one rule of the crash log a gate can reach. What it
          guards is a shape, not prose: `unhandled` is the single string support greps across four
          clients, and the three .NET shapes (XAML thread, CLR domain, unobserved task) must all say

@@ -58,16 +58,20 @@ public sealed partial class ReadingView
             body.Plain,
             _loadRemoteImages);
         var page = AddPrintPage();
+        // Every WebView2 in a kept window closes through one (Services/WebViewRelease.cs).
+        var release = new WebViewRelease(page);
+        Task? creation = null;
         try
         {
-            await page.EnsureCoreWebView2Async();
+            creation = page.EnsureCoreWebView2Async().AsTask();
+            await creation;
             var loaded = HardenPrintPage(page.CoreWebView2, _loadRemoteImages);
-            page.CoreWebView2.NavigateToString(document);
+            release.Navigate(() => page.CoreWebView2.NavigateToString(document));
             if (!await loaded)
             {
                 throw new InvalidOperationException("the print page did not load");
             }
-            var outcome = await new MessagePrintJob(page.CoreWebView2, subject, window).RunAsync();
+            var outcome = await new MessagePrintJob(page.CoreWebView2, release, subject, window).RunAsync();
             if (outcome == PrintTaskCompletion.Failed)
             {
                 ShowPrintError(opened.Key);
@@ -83,7 +87,9 @@ public sealed partial class ReadingView
         {
             WindowsPrinting.Remove(window);
             PrintPages.Children.Remove(page);
-            page.Close();
+            // Once anything still in flight has finished, and never from inside the page's own
+            // NavigationCompleted, which a failed load reaches this from.
+            release.Close(creation);
         }
     }
 
@@ -102,7 +108,8 @@ public sealed partial class ReadingView
     // built with, so a later opt-in on the pane cannot reach it. Completes with whether it loaded.
     private static Task<bool> HardenPrintPage(CoreWebView2 core, bool loadRemoteImages)
     {
-        var loaded = new TaskCompletionSource<bool>();
+        // Its continuations run apart from the NavigationCompleted that completes it.
+        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var settings = core.Settings;
         settings.IsScriptEnabled = false;
         settings.AreHostObjectsAllowed = false;
@@ -133,15 +140,6 @@ public sealed partial class ReadingView
             }
         };
         return loaded.Task;
-    }
-
-    private void ClosePrintPages()
-    {
-        foreach (var page in PrintPages.Children.OfType<WebView2>())
-        {
-            page.Close();
-        }
-        PrintPages.Children.Clear();
     }
 
     // The export's error line, which is where this pane reports what the overflow menu could not do.

@@ -153,8 +153,9 @@ public sealed partial class ReadingView : UserControl
             model.PropertyChanged -= OnModelChanged;
         }
         _handoverTimer?.Stop();
+        // A print page in flight is closed by OnPrint, through its own release, once its job has
+        // finished: closed here, mid-print, it would close with a call in flight.
         CloseBody();
-        ClosePrintPages();
     }
 
     private void OnRetry(object sender, RoutedEventArgs e) => _actions?.Retry();
