@@ -3,9 +3,10 @@
 //
 // What goes where follows Apple's Human Interface Guidelines ("Toolbars") and Apple's Calendar:
 // New event (`+`) and a More menu on the trailing edge; on iPad and the Mac the shapes as a
-// segmented control in the centre. Today leads the bar (`docs/calendar.md` §3): `‹ Today ›` on an
-// iPad, then the period. An iPhone has no room for the arrows or the shapes, so its shapes are in
-// the More menu and the week moves by a swipe, on the grid and on the month alike (§12).
+// segmented control in the centre. On an iPad Today leads the bar (`docs/calendar.md` §3):
+// `‹ Today ›`, then the period. An iPhone has no room for the arrows or the shapes, so its shapes are
+// in the More menu, the week moves by a swipe, on the grid and on the month alike (§12), and Today is
+// today's date in a glyph beside New event while today is out of view (CalendarChrome.swift).
 
 import MailcalBindings
 import SwiftUI
@@ -19,22 +20,22 @@ struct CalendarToolbar: ToolbarContent {
         #if os(macOS)
             ToolbarItem(placement: .principal) { modePicker }
             ToolbarItem(placement: .primaryAction) { newEventButton }
-            ToolbarItem(placement: .primaryAction) { moreMenu(withModes: false) }
+            ToolbarItem(placement: .primaryAction) { moreMenu }
         #else
-            ToolbarItemGroup(placement: .topBarLeading) {
-                if regular && state.hasArrows {
-                    Button(action: state.onPrevious) {
-                        Label(state.previousLabel, systemImage: "chevron.left")
-                    }
-                }
-                CalendarTodayButton(state: state)
-                if regular && state.hasArrows {
-                    Button(action: state.onNext) {
-                        Label(state.nextLabel, systemImage: "chevron.right")
-                    }
-                }
-            }
             if regular {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    if state.hasArrows {
+                        Button(action: state.onPrevious) {
+                            Label(state.previousLabel, systemImage: "chevron.left")
+                        }
+                    }
+                    CalendarTodayButton(state: state)
+                    if state.hasArrows {
+                        Button(action: state.onNext) {
+                            Label(state.nextLabel, systemImage: "chevron.right")
+                        }
+                    }
+                }
                 // A centre item takes the title's place, so the period moves to the leading edge,
                 // where iPadOS shows a title beside the sidebar button: as text, not in the glass
                 // a toolbar gives a control, so it does not read as a button.
@@ -45,28 +46,34 @@ struct CalendarToolbar: ToolbarContent {
                 }
                 ToolbarItem(placement: .principal) { modePicker }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 8) {
-                    CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
-                    if state.refresh.running {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel(L10n.action_refreshing())
+            if state.hasStatus {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 8) {
+                        CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
+                        if state.refresh.running {
+                            ProgressView().controlSize(.small)
+                                .accessibilityLabel(L10n.action_refreshing())
+                        }
                     }
                 }
+            }
+            if !regular && !state.todayVisible {
+                ToolbarItem(placement: .topBarTrailing) { CalendarBackToTodayButton(state: state) }
             }
             if #available(iOS 26, *) {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 newEventButton
-                moreMenu(withModes: !regular)
+                moreMenu
             }
         #endif
     }
 
-    /// Truncates rather than pushing Today out of the bar.
+    /// Never truncated: where the bar is short of room it moves the shape picker off centre, and
+    /// past that leaves it out (the More menu offers the shapes too), rather than cutting the period.
     private var title: some View {
-        Text(state.title).font(.headline).lineLimit(1)
+        Text(state.title).font(.headline).fixedSize()
     }
 
     private var newEventButton: some View {
@@ -105,12 +112,19 @@ struct CalendarToolbar: ToolbarContent {
         }
     }
 
-    private func moreMenu(withModes: Bool) -> some View {
+    /// On a phone, whose bar has no picker, the shapes lead the menu; on an iPad they are a submenu,
+    /// for a bar with no room left for its picker. The Mac's toolbar keeps its picker in its own
+    /// overflow menu.
+    private var moreMenu: some View {
         Menu {
-            if withModes {
-                modes.pickerStyle(.inline)
+            #if os(iOS)
+                if regular {
+                    modes.pickerStyle(.menu)
+                } else {
+                    modes.pickerStyle(.inline)
+                }
                 Divider()
-            }
+            #endif
             if let onManage = state.onManage { Button(L10n.calendar_manage(), action: onManage) }
             ControlRefreshButton(
                 title: L10n.action_refresh(), systemImage: "arrow.clockwise", control: state.refresh,

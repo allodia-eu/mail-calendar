@@ -137,12 +137,23 @@ struct CalendarAgendaList: View {
     let onOpen: (EventRefID) -> Void
     /// Raised by Today: the list scrolls back to its first row, today's.
     var todayToken = 0
+    /// Told whether the first row is at the top, as the list scrolls away from it and back.
+    var onAtToday: (Bool) -> Void = { _ in }
 
     var body: some View {
         ScrollViewReader { proxy in
             list.onChange(of: todayToken) { _, _ in
                 if let first = model.events.first { withAnimation { proxy.scrollTo(first.rowID, anchor: .top) } }
             }
+            .onScrollGeometryChange(for: Bool.self) { scroll in
+                // Within a row of the top: scrolled back to its first row, the list keeps its own
+                // top margin under the bar, so it rests a little short of where it opened.
+                scroll.contentOffset.y + scroll.contentInsets.top < 44
+            } action: { _, atTop in
+                onAtToday(atTop)
+            }
+            // A list opens on its first row, and a change is all the geometry reports.
+            .onAppear { onAtToday(true) }
         }
     }
 
