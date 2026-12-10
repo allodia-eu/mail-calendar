@@ -1,15 +1,17 @@
 // The calendar's header: the period title, the view switcher, "back to today", and new-event.
 //
-// "Today" is a text button at the start of the row, before the title, always shown and never
-// disabled (docs/calendar.md §3). A press with today already in view still moves something, so it
-// is never dead chrome. There are no arrows: the days move by a swipe.
+// On a phone the way back to today is a calendar glyph with today's date number in it, beside New
+// event, shown only while today is out of view (docs/calendar.md §3): it says where a press lands
+// and is gone once you are there. There are no arrows: the days move by a swipe.
 package eu.allodia.mailcal
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -17,6 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,9 +33,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.ControlState
 
@@ -42,6 +50,8 @@ internal fun CalendarHeader(
     title: String,
     mode: CalendarMode,
     onModeChange: (CalendarMode) -> Unit,
+    today: LocalDate,
+    todayVisible: Boolean,
     writeStatus: CalendarWriteStatus,
     canCreateEvent: Boolean,
     onBackToToday: () -> Unit,
@@ -56,24 +66,24 @@ internal fun CalendarHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Measured before the title, which takes what is left and truncates, so the button never
-        // loses room to it.
-        BackToTodayButton(onClick = onBackToToday)
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The result of the user's last create/edit/delete: a spinner while it settles, a
             // brief check when saved, a tap-to-retry warning when it did not save or could not be
             // confirmed. The retry is a refresh, never a re-send (see CalendarWriteIndicator).
             CalendarWriteBadge(status = writeStatus, onRetry = onRefresh)
+            if (!todayVisible) {
+                BackToTodayButton(today = today, onClick = onBackToToday)
+            }
             if (refresh.running) {
                 CircularProgressIndicator(
                     strokeWidth = 2.dp,
@@ -151,17 +161,38 @@ internal fun CalendarWriteBadge(status: CalendarWriteStatus, onRetry: () -> Unit
     }
 }
 
+// A calendar-shaped outline with today's date number in it.
 @Composable
-private fun BackToTodayButton(onClick: () -> Unit) {
+private fun BackToTodayButton(today: LocalDate, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val spoken = L10n.calendar_back_to_today(ctx)
-    TextButton(
+    IconButton(
         onClick = onClick,
-        modifier = Modifier.semantics { contentDescription = spoken },
+        modifier = Modifier.semantics { contentDescription = spoken }.testTag(BACK_TO_TODAY_TAG),
     ) {
-        Text(text = L10n.calendar_today(ctx), maxLines = 1, softWrap = false)
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .border(
+                    width = 1.5.dp,
+                    color = LocalContentColor.current,
+                    shape = RoundedCornerShape(6.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "${today.dayOfMonth}",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                color = LocalContentColor.current,
+            )
+        }
     }
 }
+
+internal const val BACK_TO_TODAY_TAG = "back-to-today"
 
 // Day / 3 days / work week / week / agenda, plus Refresh. Every grid shape is one time grid with a
 // different column count, so the views are a single choice, not five features.

@@ -277,14 +277,20 @@ internal fun CalendarScreen(
                 pager.setMode(it, currentPageIndex, today)
                 onSetLayout(it.toLayout())
             },
+            today = today,
+            // The agenda always holds today, so the glyph would take you nowhere there.
+            todayVisible = when {
+                onAgenda -> true
+                pager.mode.isMonth -> anchor.year == today.year && anchor.month == today.month
+                else -> today in visibleDays
+            },
             writeStatus = writeStatus,
             // New events need somewhere to go: the core's `newEventCalendars`, empty while no
             // calendar on any account takes a write, nothing synced yet included.
             canCreateEvent = newEventCalendars.groups.isNotEmpty(),
             // The grid frames itself on the new focus (`recentreToken`), the only thing that knows how
             // wide a column is.
-            // A press with today already in view still moves something: the focus, the time grid to
-            // the current time, the agenda to its first row (`nowRequest`).
+            // The time grid also brings the current time into view (`nowRequest`).
             onBackToToday = {
                 pager.focusOn(today)
                 nowRequest += 1
