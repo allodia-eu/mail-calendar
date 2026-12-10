@@ -2,14 +2,14 @@
 //! and signals the progress surface on both edges.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant},
 };
 
 use super::{RefreshCounts, RefreshSurface, SHOWN_FOR, hold};
 use crate::{
     Surface,
-    tests_fakes::{FakeProvider, RecordingObserver, account, app},
+    tests_fakes::{EditGate, FakeProvider, RecordingObserver, account, app},
 };
 
 type Signals = Arc<Mutex<Vec<Surface>>>;
@@ -112,4 +112,61 @@ fn a_refresh_that_ends_at_once_stays_up_for_the_minimum_time() {
     }
     assert!(began.elapsed() >= SHOWN_FOR);
     assert_eq!(progress_signals(&surfaces), 2);
+}
+
+#[test]
+fn a_hold_that_waits_out_the_floor_releases_exactly_once() {
+    let (_, observer) = observer();
+    let counts = Arc::new(RefreshCounts::default());
+    let pass = hold(
+        Arc::clone(&counts),
+        observer,
+        RefreshSurface::Mail,
+        Duration::from_millis(60),
+    );
+    drop(pass);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        counts.counter(RefreshSurface::Mail).load(Ordering::SeqCst),
+        0
+    );
+    assert!(!counts.snapshot().mail);
+}
+
+#[test]
+fn a_release_below_nought_stays_at_nought() {
+    let (_, observer) = observer();
+    let counts = Arc::new(RefreshCounts::default());
+    let pass = hold(
+        Arc::clone(&counts),
+        observer,
+        RefreshSurface::Mail,
+        Duration::ZERO,
+    );
+    pass.0.release();
+    drop(pass);
+    assert_eq!(
+        counts.counter(RefreshSurface::Mail).load(Ordering::SeqCst),
+        0
+    );
+}
+
+#[tokio::test]
+async fn the_hold_ends_before_the_body_warm_that_follows_a_mail_pass() {
+    let (surfaces, _) = observer();
+    let gate = EditGate::new();
+    let provider = FakeProvider::new().gating_sources(&gate);
+    let app = Arc::new(app(vec![account("acct-1", provider)], &surfaces));
+    let hold = app.begin_requested_refresh(RefreshSurface::Mail);
+    let pass = {
+        let app = Arc::clone(&app);
+        tokio::spawn(async move { app.refresh_mail_requested(hold).await })
+    };
+    gate.await_entry().await;
+    tokio::time::sleep(SHOWN_FOR + Duration::from_millis(400)).await;
+    assert!(
+        !app.sync_progress().requested_refresh.mail,
+        "the warm is still fetching, and the control is free"
+    );
+    pass.abort();
 }

@@ -214,10 +214,11 @@ that did not happen is the outcome it costs most to lose.
 
 ### A refresh someone asked for shows that it is running
 
-`SyncProgressSnapshot::requested_refresh.contacts` is `running` from the moment
-`Intent::RefreshContacts` is dispatched until its pass has ended, the re-dial of an unreachable
-account it started included, and a pass that finds nothing or fails ends it too
-([`sync-progress.md`](sync-progress.md)). A control that asks for a contacts refresh draws it as a
+`SyncProgressSnapshot::requested_refresh.contacts` is `running` from the moment the contacts'
+refresh control calls `MailcalApp::request_refresh(Contacts)` until its pass has ended, the re-dial
+of an unreachable account it started included, and a pass that finds nothing or fails ends it too
+([`sync-progress.md`](sync-progress.md)). Entering the surface dispatches `Intent::RefreshContacts`
+plainly and shows nothing. A control that asks for a contacts refresh draws it as a
 spinner with "Syncing" as its accessible name, held while it runs. Only Linux has such a control,
 in the contacts header: the other clients refresh contacts on entering the surface and on the app
 coming back to the front, which no control on screen asks for, so they draw nothing.

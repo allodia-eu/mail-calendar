@@ -117,7 +117,7 @@ struct CalendarScreenView: View {
                 editor = EventEditorState.create(default: def, zone: TimeZone.current.identifier, now: today)
             },
             onManage: toolbarIsRegular ? nil : { managing = true },
-            onRefresh: { model.showCalendar() },
+            onRefresh: { model.refreshCalendar() },
             refresh: model.syncProgress?.requestedRefresh.calendar ?? .refreshIdle,
             onPrevious: { step(-1, mode: pager.mode, today: today) },
             onNext: { step(1, mode: pager.mode, today: today) }

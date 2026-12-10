@@ -15,7 +15,12 @@ extension MailboxModel {
     /// Keep the current zone (the time zone notice's Keep current).
     func dismissTimeZoneChange() { app?.dispatch(intent: .dismissTimeZoneChange) }
 
-    func refresh() { app?.dispatch(intent: .refreshMail) }
+    /// The Sync control, menu item or pull: a refresh someone asked for, which the core reports
+    /// running (`SyncProgressSnapshot.requestedRefresh`). Launch and coming back dispatch plainly.
+    func refresh() { app?.requestRefresh(surface: .mail) }
+
+    /// The calendar's refresh control, as [`refresh`] is the mail list's.
+    func refreshCalendar() { app?.requestRefresh(surface: .calendar) }
 
     /// Suspends until the mail refresh just dispatched has ended, as the core says: first until it
     /// is reported running (the core signals within a quarter of a second, and never ends a refresh

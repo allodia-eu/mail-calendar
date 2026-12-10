@@ -250,12 +250,12 @@ pub(super) mod widget_tests {
 
     /// How many `ShowMore` the sender has queued, counted up to a marker sent after them.
     fn steps(receiver: &relm4::Receiver<AppInput>, sender: &relm4::Sender<AppInput>) -> usize {
-        sender.emit(AppInput::RefreshRequested);
+        sender.emit(AppInput::SyncPressed);
         let mut steps = 0;
         while let Some(input) = receiver.recv_sync() {
             match input {
                 AppInput::ShowMore => steps += 1,
-                AppInput::RefreshRequested => break,
+                AppInput::SyncPressed => break,
                 _ => {}
             }
         }

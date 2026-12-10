@@ -120,29 +120,36 @@ layout, and needs no copy beyond the control's own accessibility name, which say
 running. A pass that finds nothing still showed it was looked for; one that downloads still gets
 the bar as well.
 
-The core reports a refresh someone asked for as in flight from the moment it is dispatched until
+The core reports a refresh someone asked for as in flight from the moment it is requested until
 its pass ends, so no client keeps its own timer or guesses from a snapshot that did not change.
 
 **What the core holds.** `SyncProgressSnapshot::requested_refresh` carries one `ControlState`
 (`docs/waiting.md`) for each of mail, calendar and contacts: `running` while a refresh of that
 surface is in flight, and never `enabled` meanwhile, so the control cannot be pressed again. It
-starts when `Intent::RefreshMail`, `RefreshCalendar` or `RefreshContacts` is dispatched, and ends
-when the last of these has ended, whichever way each ends:
+starts when a control calls `MailcalApp::request_refresh(surface)`, and ends when the last of these
+has ended, whichever way each ends:
 
-- the pass the intent runs, including one that finds nothing, one that fails and one the engine
-  declines because the scope is busy;
+- the pass the refresh runs, including one that finds nothing, one that fails and one the engine
+  declines because the scope is busy. A mail pass ends it once the mail is synced and the list
+  rebuilt: the body warm that follows is a pass nobody asked for, and is the hint's;
 - the re-dial of an unreachable account that the refresh started
-  ([`accounts.md`](accounts.md) rule 16): a refresh that dials is running until the dial has
-  answered or failed.
+  ([`accounts.md`](accounts.md) rule 16), with what follows the dial (a shared store dialled after
+  its parent, a new look for the account's servers);
+- a dial of any account that was already under way when the control was pressed, since that dial
+  answers for the account the refresh would have dialled.
 
 Both edges raise `Surface::SyncProgress`, and the client reads the flag from the snapshot it pulls
 then. A refresh stays up for at least 800 ms, because that surface is delivered at most once per
 window ([below](#one-signal-per-surface-per-250-ms-and-why-it-is-a-rule)) and a pass that finds
 nothing would otherwise end before anything was drawn.
 
-Any dispatch of these intents counts, the client's own included (entering the calendar, coming
-back online): the core cannot tell a press from a refresh a client asked for itself, and a refresh
-that runs is shown as running on its control wherever it came from.
+**Only a press holds the control.** A client calls `request_refresh` from the control a person
+used (the Sync button and menu item, ⌘R and the menu entry, pull to refresh, the calendar's and
+the contacts' refresh controls). A refresh it makes on its own account (launch, coming back to the
+front or online, entering the calendar or contacts, a timer) is a plain `dispatch` of
+`Intent::RefreshMail`, `RefreshCalendar` or `RefreshContacts`, which reports nothing: a control
+that spun for a refresh nobody pressed would say the person did something they did not. There is
+no field on the intent for it, since a generated binding drops a default.
 
 The control that asks for a calendar or contacts refresh draws the same flag
 ([`calendar.md`](calendar.md) §4, [`contacts.md`](contacts.md) §3).

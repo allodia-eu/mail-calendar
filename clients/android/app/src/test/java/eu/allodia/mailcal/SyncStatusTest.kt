@@ -220,11 +220,11 @@ class SyncStatusTest {
     fun a_requested_refresh_is_drawn_only_while_the_core_says_it_runs() {
         val running = syncing().copy(requestedRefresh = idle().copy(mail = control(true)))
         assertEquals(true, running.mailRefreshRunning())
-        assertEquals(false, running.calendarRefreshRunning())
+        assertEquals(false, running.calendarRefresh().running)
         assertEquals(false, syncing().mailRefreshRunning())
         assertEquals(false, null.mailRefreshRunning())
         val calendar = syncing().copy(requestedRefresh = idle().copy(calendar = control(true)))
-        assertEquals(true, calendar.calendarRefreshRunning())
+        assertEquals(true, calendar.calendarRefresh().running)
         assertEquals(false, calendar.mailRefreshRunning())
     }
 }

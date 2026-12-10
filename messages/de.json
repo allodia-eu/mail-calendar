@@ -92,7 +92,7 @@
 	"remove_account_message": "{email} wird aus dieser App entfernt und die gespeicherte Anmeldung gelöscht. Sie können das Konto später wieder hinzufügen.",
 	"remove_account_failed": "Dieses Konto konnte nicht entfernt werden: {error}",
 	"action_refresh": "Synchronisieren",
-	"action_refreshing": "Synchronisiert",
+	"action_refreshing": "Wird synchronisiert",
 	"action_increase": "Erhöhen",
 	"action_decrease": "Verringern",
 	"action_reset_database": "Datenbank zurücksetzen",

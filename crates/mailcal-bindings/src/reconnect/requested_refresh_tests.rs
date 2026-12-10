@@ -20,7 +20,7 @@ use super::{
     signin_refused_tests::{account, boot, refusing_server, wait_for},
 };
 use crate::{
-    Intent, LogLevel, MailcalApp,
+    Intent, LogLevel, MailcalApp, RefreshSurface,
     tests::{ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle},
 };
 
@@ -80,7 +80,7 @@ fn a_refresh_stays_up_while_the_redial_it_started_runs() {
     assert_eq!(running(&app), (false, false, false), "nothing was asked");
 
     let before = connections.load(Ordering::SeqCst);
-    app.dispatch(Intent::RefreshCalendar);
+    app.request_refresh(RefreshSurface::Calendar);
     assert_eq!(running(&app), (false, true, false), "up from the press");
 
     // The calendar pass has nothing to fetch and ends at once; the refresh is still up well past
@@ -120,7 +120,7 @@ fn a_refresh_whose_redial_fails_ends() {
     });
 
     let before = connections.load(Ordering::SeqCst);
-    app.dispatch(Intent::RefreshContacts);
+    app.request_refresh(RefreshSurface::Contacts);
     assert_eq!(running(&app), (false, false, true));
     wait_for("the dial", || connections.load(Ordering::SeqCst) > before);
     wait_long("the refresh to end", Duration::from_secs(20), || {
@@ -141,9 +141,66 @@ fn a_refresh_that_finds_nothing_still_shows_and_then_ends() {
             .contains(&id.as_str().to_owned())
     });
 
-    app.dispatch(Intent::RefreshMail);
+    app.request_refresh(RefreshSurface::Mail);
     assert_eq!(running(&app), (true, false, false), "up from the press");
     wait_long("the refresh to end", Duration::from_secs(20), || {
+        running(&app) == (false, false, false)
+    });
+}
+
+/// A refresh a client makes on its own account (launch, coming back, entering a tab) raises
+/// nothing.
+#[test]
+fn a_plain_dispatch_of_a_refresh_raises_nothing() {
+    let (base_url, connections) = silent_server();
+    let (config, id) = account("plain", &base_url);
+    let app = boot!(new_accounts, "requested-refresh-plain", config);
+    let id = id.as_str().to_owned();
+    wait_for("the launch's outage", || {
+        app.connectivity().unreachable_accounts.contains(&id)
+            && app.redialling.lock().unwrap().is_empty()
+    });
+
+    let before = connections.load(Ordering::SeqCst);
+    for intent in [
+        Intent::RefreshMail,
+        Intent::RefreshCalendar,
+        Intent::RefreshContacts,
+    ] {
+        app.dispatch(intent);
+        assert_eq!(running(&app), (false, false, false));
+    }
+    wait_for("the dial", || connections.load(Ordering::SeqCst) > before);
+    assert_eq!(running(&app), (false, false, false), "nor while it dials");
+}
+
+/// A press while an automatic dial of the account is out waits for that dial.
+#[test]
+fn a_press_during_a_dial_already_out_waits_for_it() {
+    let (base_url, connections) = slow_server(Duration::from_millis(2500));
+    let (config, _id) = account("busy", &base_url);
+    let app = boot!(new_accounts, "requested-refresh-busy", config);
+    wait_long(
+        "the launch's dial to start",
+        Duration::from_secs(40),
+        || connections.load(Ordering::SeqCst) > 0,
+    );
+    wait_long("the launch's dial to end", Duration::from_secs(40), || {
+        app.redialling.lock().unwrap().is_empty()
+    });
+    app.dispatch(Intent::RefreshCalendar);
+    wait_for("an automatic dial", || {
+        !app.redialling.lock().unwrap().is_empty()
+    });
+    app.request_refresh(RefreshSurface::Calendar);
+    std::thread::sleep(Duration::from_millis(1200));
+    assert!(!app.redialling.lock().unwrap().is_empty());
+    assert_eq!(
+        running(&app),
+        (false, true, false),
+        "held by the dial under way"
+    );
+    wait_long("the refresh to end", Duration::from_secs(40), || {
         running(&app) == (false, false, false)
     });
 }

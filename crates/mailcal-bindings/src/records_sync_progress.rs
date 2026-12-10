@@ -89,3 +89,24 @@ pub struct AccountSyncProgress {
     /// Message bodies warmed so far, with no total to divide by.
     pub bodies_done: u32,
 }
+
+/// A surface whose refresh a person can ask for (`MailcalApp::request_refresh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RefreshSurface {
+    /// The mail list.
+    Mail,
+    /// The calendar.
+    Calendar,
+    /// The contacts.
+    Contacts,
+}
+
+impl From<RefreshSurface> for mailcal_app::RefreshSurface {
+    fn from(surface: RefreshSurface) -> Self {
+        match surface {
+            RefreshSurface::Mail => Self::Mail,
+            RefreshSurface::Calendar => Self::Calendar,
+            RefreshSurface::Contacts => Self::Contacts,
+        }
+    }
+}

@@ -362,7 +362,7 @@ fn run_item(
         return;
     }
     match item.command {
-        Command::Sync => input.emit(AppInput::RefreshRequested),
+        Command::Sync => input.emit(AppInput::SyncPressed),
         // The picker the row menu's Move to folder… opens, over the selection.
         _ if is_move(item) => {
             if let Some((row, plan)) = move_plan(moves) {

@@ -458,5 +458,5 @@ public sealed partial class CalendarView : UserControl
         return new CalendarPage(days, [], [], 0, "UTC", [], false);
     }
 
-    private void OnRefresh(object sender, RoutedEventArgs e) => Model?.ShowCalendar();
+    private void OnRefresh(object sender, RoutedEventArgs e) => Model?.RefreshCalendar();
 }

@@ -26,6 +26,7 @@ import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.MailcalException
 import uniffi.mailcal_bindings.OutboxIntent
 import uniffi.mailcal_bindings.PreferenceIntent
+import uniffi.mailcal_bindings.RefreshSurface
 
 private const val TAG = "Mailcal"
 
@@ -182,8 +183,8 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                 events = events,
                                 writeStatus = calendarWriteStatus,
                                 activeZoneId = timeZone?.active,
-                                onRefreshCalendar = { instance.dispatch(Intent.RefreshCalendar) },
-                                refreshing = syncProgress.calendarRefreshRunning(),
+                                onRefreshCalendar = { instance.requestRefresh(RefreshSurface.CALENDAR) },
+                                refresh = syncProgress.calendarRefresh(),
                                 onDeleteEvent = { account, key, occurrence ->
                                     instance.dispatch(Intent.Events(EventIntent.Delete(account, key, occurrence)))
                                 },
@@ -392,7 +393,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             ),
                             onRefresh = {
                                 logUiInfo("pull-to-refresh requested")
-                                instance.dispatch(Intent.RefreshMail)
+                                instance.requestRefresh(RefreshSurface.MAIL)
                             },
                             // Infinite scroll: the list calls this as it nears the end; showMore
                             // grows the window (guarded) and the core re-projects the next page.

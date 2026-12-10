@@ -73,9 +73,13 @@ struct Held {
 
 impl Held {
     fn release(&self) {
-        self.counts
-            .counter(self.surface)
-            .fetch_sub(1, Ordering::SeqCst);
+        // Saturating: a count taken below nought would wrap and keep the control running for
+        // good.
+        let _ = self.counts.counter(self.surface).try_update(
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+            |held| held.checked_sub(1),
+        );
         self.observer.surface_changed(Surface::SyncProgress);
     }
 }
@@ -96,16 +100,14 @@ impl Drop for Held {
             since: self.since,
             floor: Duration::ZERO,
         };
-        if std::thread::Builder::new()
+        // A spawn that fails drops its closure, and with it `later`, which releases: this value
+        // has handed its release over either way and must not release again.
+        let _ = std::thread::Builder::new()
             .name("refresh-shown".into())
             .spawn(move || {
                 std::thread::sleep(remaining);
                 drop(later);
-            })
-            .is_err()
-        {
-            self.release();
-        }
+            });
     }
 }
 
@@ -138,6 +140,13 @@ impl<P: Provider> App<P> {
             .expect("sync-progress mutex poisoned")
             .refreshes();
         hold(counts, Arc::clone(&self.observer), surface, SHOWN_FOR)
+    }
+
+    /// A mail refresh a person asked for: [`Intent::RefreshMail`](crate::Intent::RefreshMail), with
+    /// `hold` let go once the mail is synced and the list rebuilt, before the bodies are warmed.
+    pub async fn refresh_mail_requested(&self, hold: RefreshHold) {
+        self.refresh_mail_holding(crate::sync::RefreshProgress::Background, Some(hold))
+            .await;
     }
 }
 

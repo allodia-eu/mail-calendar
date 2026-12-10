@@ -7,12 +7,13 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_app::{CompositionId, Intent as AppIntent, ReaderId as AppReaderId, RefreshSurface};
+use mailcal_app::{CompositionId, Intent as AppIntent, ReaderId as AppReaderId, RefreshHold};
 
 use crate::{
     AccountProvider, CalendarSnapshot, CalendarWriteStatus, ComposeOpening, ConnectionInfo,
     ContactWriteStatus, Intent, MailboxListSnapshot, MailcalApp, QuoteSettings, ReadingSnapshot,
-    SendStatus, SyncProgressSnapshot, TimeZoneSnapshot, composer_file_list::staged_files,
+    RefreshSurface, SendStatus, SyncProgressSnapshot, TimeZoneSnapshot,
+    composer_file_list::staged_files,
 };
 
 #[uniffi::export]
@@ -20,15 +21,27 @@ impl MailcalApp {
     /// Handles a host intent. Fire-and-forget: the work is scheduled on the internal
     /// runtime and the observer fires on completion.
     pub fn dispatch(&self, intent: Intent) {
-        // The control the person pressed shows it is working until the pass, and the re-dial it
-        // started, have both ended: the hold is shared by the two and the last to finish ends it.
-        let requested = match &intent {
-            Intent::RefreshMail => Some(RefreshSurface::Mail),
-            Intent::RefreshCalendar => Some(RefreshSurface::Calendar),
-            Intent::RefreshContacts => Some(RefreshSurface::Contacts),
-            _ => None,
+        self.dispatch_with(intent, None);
+    }
+
+    /// A refresh someone asked for, from the control they pressed: the same as dispatching the
+    /// matching refresh intent, and the surface's refresh is reported running
+    /// (`SyncProgressSnapshot::requested_refresh`) until its pass and any re-dial it started have
+    /// ended. A plain `dispatch` of a refresh intent, which a client makes on its own account
+    /// (launch, coming back, entering a tab), reports nothing.
+    pub fn request_refresh(&self, surface: RefreshSurface) {
+        let hold = self.app.begin_requested_refresh(surface.into());
+        let intent = match surface {
+            RefreshSurface::Mail => Intent::RefreshMail,
+            RefreshSurface::Calendar => Intent::RefreshCalendar,
+            RefreshSurface::Contacts => Intent::RefreshContacts,
         };
-        let hold = requested.map(|surface| self.app.begin_requested_refresh(surface));
+        self.dispatch_with(intent, Some(hold));
+    }
+}
+
+impl MailcalApp {
+    fn dispatch_with(&self, intent: Intent, hold: Option<RefreshHold>) {
         // A user-driven refresh, and coming back online, are the natural moments to re-dial any
         // account that has been sitting disconnected (a boot outage): so a provider coming back
         // up recovers on the next Refresh / reconnection without an app restart. A no-op when
@@ -130,11 +143,20 @@ impl MailcalApp {
         };
         let app = Arc::clone(&self.app);
         self.runtime.spawn(async move {
-            app.dispatch(intent).await;
-            drop(hold);
+            match (hold, &intent) {
+                // Let go before the body warm that follows a mail pass.
+                (Some(hold), AppIntent::RefreshMail) => app.refresh_mail_requested(hold).await,
+                (hold, _) => {
+                    app.dispatch(intent).await;
+                    drop(hold);
+                }
+            }
         });
     }
+}
 
+#[uniffi::export]
+impl MailcalApp {
     /// Refreshes calendars without recording a user action or clearing failed-write feedback.
     ///
     /// Hosts call this for timer-driven refreshes. Fire-and-forget: changed calendar surfaces are

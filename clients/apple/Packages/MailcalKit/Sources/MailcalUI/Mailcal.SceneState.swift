@@ -267,7 +267,7 @@ extension ContentView {
         // search field is view state and survives, so this deliberately does not clear the query
         // the way entering the tab does.
         case .contacts: model.app?.dispatch(intent: .refreshContacts)
-        case .mail: model.refresh()
+        case .mail: model.app?.dispatch(intent: .refreshMail)
         }
     }
 

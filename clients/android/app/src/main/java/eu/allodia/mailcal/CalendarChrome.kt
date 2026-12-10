@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.CalendarWriteStatus
+import uniffi.mailcal_bindings.ControlState
 
 /** The calendar's header row. */
 @Composable
@@ -49,7 +50,7 @@ internal fun CalendarHeader(
     onManageCalendars: () -> Unit,
     onOpenCalendarSettings: () -> Unit,
     // The core's word that a refresh someone asked for is running (docs/sync-progress.md).
-    refreshing: Boolean = false,
+    refresh: ControlState = ControlState(enabled = true, running = false),
 ) {
     val ctx = LocalContext.current
     Row(
@@ -73,7 +74,7 @@ internal fun CalendarHeader(
             // brief check when saved, a tap-to-retry warning when it did not save or could not be
             // confirmed. The retry is a refresh, never a re-send (see CalendarWriteIndicator).
             CalendarWriteBadge(status = writeStatus, onRetry = onRefresh)
-            if (refreshing) {
+            if (refresh.running) {
                 CircularProgressIndicator(
                     strokeWidth = 2.dp,
                     modifier = Modifier
@@ -94,7 +95,7 @@ internal fun CalendarHeader(
                 mode = mode,
                 onModeChange = onModeChange,
                 onRefresh = onRefresh,
-                refreshing = refreshing,
+                refresh = refresh,
                 onManageCalendars = onManageCalendars,
                 onOpenCalendarSettings = onOpenCalendarSettings,
             )
@@ -169,7 +170,7 @@ private fun ViewMenu(
     mode: CalendarMode,
     onModeChange: (CalendarMode) -> Unit,
     onRefresh: () -> Unit,
-    refreshing: Boolean,
+    refresh: ControlState,
     onManageCalendars: () -> Unit,
     onOpenCalendarSettings: () -> Unit,
 ) {
@@ -212,15 +213,17 @@ private fun ViewMenu(
                     open = false
                 },
             )
-            DropdownMenuItem(
-                text = { Text(if (refreshing) L10n.action_refreshing(ctx) else L10n.action_refresh(ctx)) },
-                // Held while the core says it runs, so it is not pressed again meanwhile.
-                enabled = !refreshing,
-                onClick = {
-                    onRefresh()
-                    open = false
-                },
-            )
+            // Held while the core says it runs, so it is not pressed again meanwhile.
+            HeldFields(refresh) { enabled ->
+                DropdownMenuItem(
+                    text = { Text(if (refresh.running) L10n.action_refreshing(ctx) else L10n.action_refresh(ctx)) },
+                    enabled = enabled,
+                    onClick = {
+                        onRefresh()
+                        open = false
+                    },
+                )
+            }
         }
     }
 }

@@ -79,10 +79,7 @@ pub(crate) fn the_bar_draws_the_cores_items_in_order_and_adds_none() {
         "Sync acts on the mailbox, not the selection"
     );
     sync.emit_clicked();
-    assert!(matches!(
-        receiver.recv_sync(),
-        Some(AppInput::RefreshRequested)
-    ));
+    assert!(matches!(receiver.recv_sync(), Some(AppInput::SyncPressed)));
 
     // A selection: what the core enables responds, and a pick is the core's own item.
     row.render(&bar(true, RowAction::Delete), MoveContext::default());

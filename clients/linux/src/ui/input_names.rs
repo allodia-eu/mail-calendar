@@ -9,7 +9,7 @@ impl fmt::Debug for AppInput {
         formatter.write_str(match self {
             Self::Booted(_) => "Booted",
             Self::LaunchStatusDue => "LaunchStatusDue",
-            Self::RefreshRequested => "RefreshRequested",
+            Self::SyncPressed => "SyncPressed",
             Self::RefreshCalendar => "RefreshCalendar",
             Self::PeriodicCalendarRefresh => "PeriodicCalendarRefresh",
             Self::SurfaceChanged(_) => "SurfaceChanged",

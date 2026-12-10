@@ -496,10 +496,11 @@ the calendar screen says what that week is:
 
 ### A refresh someone asked for shows that it is running
 
-`SyncProgressSnapshot::requested_refresh.calendar` is `running` from the moment
-`Intent::RefreshCalendar` is dispatched until its pass has ended, the re-dial of an unreachable
-account it started included, and a pass that finds nothing or fails ends it too
-([`sync-progress.md`](sync-progress.md)). The calendar's header draws it on the control that asks
+`SyncProgressSnapshot::requested_refresh.calendar` is `running` from the moment the calendar's
+refresh control calls `MailcalApp::request_refresh(Calendar)` until its pass has ended, the
+re-dial of an unreachable account it started included, and a pass that finds nothing or fails ends
+it too ([`sync-progress.md`](sync-progress.md)). Entering the calendar and the periodic refresh
+dispatch `Intent::RefreshCalendar` plainly and show nothing. The calendar's header draws it on the control that asks
 for a refresh, or beside the write badge where the control is a menu entry: a spinner, the words
 "Syncing" as its accessible name, and the control held while it runs. The write badge cannot carry
 it, since a refresh clears a failed write's status as it starts. A client keeps no flag or timer

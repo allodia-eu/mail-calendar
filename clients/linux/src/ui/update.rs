@@ -2,7 +2,7 @@
 //! surface signal makes the host read back is [`super::update_pull`].
 
 use adw::prelude::*;
-use mailcal_bindings::{Intent, Surface};
+use mailcal_bindings::{Intent, RefreshSurface, Surface};
 use relm4::ComponentSender;
 
 use super::{
@@ -13,14 +13,22 @@ use super::{
 use crate::l10n;
 
 impl AppModel {
+    /// A refresh a control asked for: reported running until it has ended. Launch, coming back
+    /// and opening a pane dispatch their refresh plainly, which reports nothing.
+    pub(super) fn request_refresh(&self, surface: RefreshSurface) {
+        if let Some(app) = &self.app {
+            app.request_refresh(surface);
+        }
+    }
+
     pub(super) fn update_message(
         &mut self,
         message: AppInput,
         sender: &ComponentSender<AppWindow>,
     ) {
         match message {
-            AppInput::RefreshRequested => self.dispatch(Intent::RefreshMail),
-            AppInput::RefreshCalendar => self.dispatch(Intent::RefreshCalendar),
+            AppInput::SyncPressed => self.request_refresh(RefreshSurface::Mail),
+            AppInput::RefreshCalendar => self.request_refresh(RefreshSurface::Calendar),
             AppInput::PeriodicCalendarRefresh => {
                 if self.calendar_refresh.periodic_refresh()
                     && let Some(app) = &self.app
@@ -78,7 +86,7 @@ impl AppModel {
             AppInput::ShowMail => self.primary = PrimaryView::Mail,
             AppInput::ShowCalendar => self.show_calendar(),
             AppInput::ShowContacts => self.show_contacts(sender.input_sender().clone()),
-            AppInput::RefreshContacts => self.dispatch(Intent::RefreshContacts),
+            AppInput::RefreshContacts => self.request_refresh(RefreshSurface::Contacts),
             AppInput::SearchContacts(query) => self.search_contacts(query),
             AppInput::ContactsPane(input) => self.contacts_pane(input),
             AppInput::OpenContact(id) => {
