@@ -299,7 +299,7 @@ pub use records_folders::{
     AccountFolderRow, FolderAction, FolderNameCheck, FolderProblem, FolderRole, FolderRow,
 };
 pub use records_invitation::{
-    AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus,
+    AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };
 pub use records_meeting::*;
 pub use records_notices::{

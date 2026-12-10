@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -19,8 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.InvitationCard
@@ -53,6 +49,7 @@ import uniffi.mailcal_bindings.InvitationResponse
 @Composable
 internal fun InvitationRespond(
     card: InvitationCard,
+    chosen: InvitationResponse?,
     status: CalendarWriteStatus,
     onRespond: (InvitationResponse, String?, Boolean, String) -> Unit,
 ) {
@@ -111,27 +108,13 @@ internal fun InvitationRespond(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { answer(InvitationResponse.ACCEPT) },
-                enabled = !sending,
-                modifier = Modifier.semantics {
-                    contentDescription = L10n.a11y_invitation_accept(ctx)
-                },
-            ) { Text(L10n.invitation_accept(ctx)) }
-            OutlinedButton(
-                onClick = { answer(InvitationResponse.TENTATIVE) },
-                enabled = !sending,
-                modifier = Modifier.semantics {
-                    contentDescription = L10n.a11y_invitation_tentative(ctx)
-                },
-            ) { Text(L10n.invitation_tentative(ctx)) }
-            OutlinedButton(
-                onClick = { answer(InvitationResponse.DECLINE) },
-                enabled = !sending,
-                modifier = Modifier.semantics {
-                    contentDescription = L10n.a11y_invitation_decline(ctx)
-                },
-            ) { Text(L10n.invitation_decline(ctx)) }
+            for ((response, label, spoken) in listOf(
+                Triple(InvitationResponse.ACCEPT, L10n.invitation_accept(ctx), L10n.a11y_invitation_accept(ctx)),
+                Triple(InvitationResponse.TENTATIVE, L10n.invitation_tentative(ctx), L10n.a11y_invitation_tentative(ctx)),
+                Triple(InvitationResponse.DECLINE, L10n.invitation_decline(ctx), L10n.a11y_invitation_decline(ctx)),
+            )) {
+                AnswerButton(label, spoken, chosen == response, !sending) { answer(response) }
+            }
         }
         // What happened to the answer. A failure must say so in words: a reply the organiser never
         // received, reported as sent, is the failure this whole feature exists to prevent.

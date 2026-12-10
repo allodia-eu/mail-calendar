@@ -50,6 +50,7 @@ import java.util.Locale
 import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.EventDetail
 import uniffi.mailcal_bindings.InvitationResponse
+import uniffi.mailcal_bindings.chosenAnswer
 
 @Composable
 internal fun EventDetailScreen(
@@ -162,7 +163,7 @@ internal fun EventDetailScreen(
                         locale,
                     ),
                 )
-                detail.myAnswer?.let { current -> EventAnswer(current, detail.title, saving, onAnswer) }
+                detail.myAnswer?.let { current -> EventAnswer(current, chosenAnswer(current), detail.title, saving, onAnswer) }
                 // No heading at all for an appointment nobody was invited to, an empty
                 // "Attendees" label would read as "we looked and found none", which is a different
                 // statement from "this is not a meeting".

@@ -70,6 +70,7 @@ import uniffi.mailcal_bindings.InvitationKind
 import uniffi.mailcal_bindings.InvitationPreview
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.ReadingSnapshot
+import uniffi.mailcal_bindings.chosenAnswer
 
 // The preview carries no calendar list, it is one already-loaded day, not a page, so every block
 // falls back to the neutral swatch. The preview is about *when*, not about which calendar.
@@ -208,9 +209,11 @@ private fun InvitationCardView(
         // This account's own answer, and how everyone else answered, both read from the
         // *calendar's* copy where there is one, never from the invitation email, which is frozen
         // at the moment it was sent and would keep saying "you haven't answered" after you had.
+        val chosen = chosenAnswer(card.myResponse)
         Text(
             text = invitationResponseLine(ctx, card.myResponse),
             style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (chosen != null) FontWeight.Bold else null,
         )
         val attendees = invitationAttendeeLines(ctx, card.attendees)
         if (attendees.isNotEmpty()) {
@@ -222,7 +225,7 @@ private fun InvitationCardView(
         }
         // Only an RSVP card has anything to answer: a cancellation and a plain notice do not.
         if (card.kind == InvitationKind.RSVP) {
-            InvitationRespond(card = card, status = writeStatus, onRespond = onRespond)
+            InvitationRespond(card = card, chosen = chosen, status = writeStatus, onRespond = onRespond)
         }
         // What else is in the calendar then, stated in words, then shown. The preview is offered
         // only when the calendar was actually read: an empty grid drawn over an unread calendar

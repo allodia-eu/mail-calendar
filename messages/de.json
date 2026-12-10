@@ -1199,6 +1199,7 @@
 	"a11y_invitation_accept": "Diese Einladung zusagen",
 	"a11y_invitation_tentative": "Mit Vielleicht auf diese Einladung antworten",
 	"a11y_invitation_decline": "Diese Einladung absagen",
+	"a11y_invitation_answer_chosen": "Ihre Antwort",
 
 	"a11y_invitation_awaiting_response": "Wartet auf Ihre Antwort",
 	"a11y_event_repeats": "Wiederkehrend",

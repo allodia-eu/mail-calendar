@@ -22,7 +22,9 @@ use std::cell::RefCell;
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{CalendarWriteStatus, InvitationCard, InvitationKind, InvitationResponse};
+use mailcal_bindings::{
+    CalendarWriteStatus, InvitationCard, InvitationKind, InvitationResponse, chosen_answer,
+};
 
 use super::{
     attendees, conflicts, notice, preview::PreviewGrid, reply_subject, response, title, when,
@@ -202,6 +204,9 @@ impl InvitationCardView {
         let answered = gtk::Label::new(Some(response(card.my_response)));
         answered.set_xalign(0.0);
         answered.set_wrap(true);
+        if chosen_answer(card.my_response).is_some() {
+            answered.add_css_class("heading");
+        }
         self.body.append(&answered);
         let tally = attendees(&card.attendees);
         if !tally.is_empty() {

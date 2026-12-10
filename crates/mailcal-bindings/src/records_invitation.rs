@@ -53,6 +53,51 @@ pub enum ResponseStatus {
     Delegated,
 }
 
+/// The button an answer already given belongs to, for the invitation card and the event detail
+/// alike (`docs/invitations.md`, "The answer already given").
+///
+/// `None` for an unanswered invitation and for a delegated one: neither matches a button, so a
+/// client draws three plain ones. A client never maps [`ResponseStatus`] to a button itself.
+#[uniffi::export]
+#[must_use]
+pub fn chosen_answer(status: ResponseStatus) -> Option<crate::InvitationResponse> {
+    use crate::InvitationResponse;
+    match status {
+        ResponseStatus::Accepted => Some(InvitationResponse::Accept),
+        ResponseStatus::Tentative => Some(InvitationResponse::Tentative),
+        ResponseStatus::Declined => Some(InvitationResponse::Decline),
+        ResponseStatus::NeedsAction | ResponseStatus::Delegated => None,
+    }
+}
+
+#[cfg(test)]
+mod chosen_answer_tests {
+    use super::{ResponseStatus, chosen_answer};
+    use crate::InvitationResponse;
+
+    #[test]
+    fn each_answer_given_names_its_own_button() {
+        assert_eq!(
+            chosen_answer(ResponseStatus::Accepted),
+            Some(InvitationResponse::Accept)
+        );
+        assert_eq!(
+            chosen_answer(ResponseStatus::Tentative),
+            Some(InvitationResponse::Tentative)
+        );
+        assert_eq!(
+            chosen_answer(ResponseStatus::Declined),
+            Some(InvitationResponse::Decline)
+        );
+    }
+
+    #[test]
+    fn an_unanswered_or_delegated_invitation_names_no_button() {
+        assert_eq!(chosen_answer(ResponseStatus::NeedsAction), None);
+        assert_eq!(chosen_answer(ResponseStatus::Delegated), None);
+    }
+}
+
 /// How the invitation's attendees have answered, for the "3 accepted, 1 declined" line.
 ///
 /// Counts, never a roster: the addresses are other people's, and are attacker-controlled.

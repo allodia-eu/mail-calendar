@@ -63,10 +63,21 @@ fn buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
     found
 }
 
+/// A button's visible label: the chosen answer carries it in an `AdwButtonContent`.
+fn label_of(button: &gtk::Button) -> Option<String> {
+    button.label().map(Into::into).or_else(|| {
+        button
+            .child()?
+            .downcast::<adw::ButtonContent>()
+            .ok()
+            .map(|content| content.label().into())
+    })
+}
+
 fn button(root: &gtk::Widget, label: &str) -> gtk::Button {
     buttons(root)
         .into_iter()
-        .find(|button| button.label().as_deref() == Some(label))
+        .find(|button| label_of(button).as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no {label} button"))
 }
 
@@ -110,7 +121,24 @@ pub(crate) fn maybe_leaves_the_detail_open_and_it_follows_the_store() {
             .any(|label| label == l10n::invitation_response_tentative())
     );
     assert!(button(&body, l10n::invitation_accept()).is_sensitive());
-    assert!(!button(&body, l10n::invitation_tentative()).is_sensitive());
+    // The answer given is the one checked, accent button, and stays pressable. GTK has no getter
+    // for the accessible pressed state, so the check mark (`AdwButtonContent`) stands for it here.
+    for (label, chosen) in [
+        (l10n::invitation_accept(), false),
+        (l10n::invitation_tentative(), true),
+        (l10n::invitation_decline(), false),
+    ] {
+        let button = button(&body, label);
+        assert!(button.is_sensitive(), "{label} is pressable");
+        assert_eq!(button.has_css_class("suggested-action"), chosen, "{label}");
+        assert_eq!(
+            button
+                .child()
+                .is_some_and(|child| child.is::<adw::ButtonContent>()),
+            chosen,
+            "{label} check mark"
+        );
+    }
     view.window().close();
 }
 

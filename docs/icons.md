@@ -215,6 +215,7 @@ noted beside it, and the two without one are this app's own drawings.
 | For information | `calendar` | `ic_calendar_month` | `E946` Info | — |
 | Superseded | `calendar.badge.exclamationmark` | `ic_calendar_month` | `E7BA` Warning | — |
 | Repeats | `repeat` | — | — | — |
+| The answer already given, on its button | `checkmark` | a ✓ in its text | `E73E` CheckMark | `object-select-symbolic` |
 | Answered: accepted | `checkmark.circle` | — | — | — |
 | Answered: declined | `xmark.circle` | — | — | — |
 | Answered: tentative | `questionmark.circle` | — | — | — |

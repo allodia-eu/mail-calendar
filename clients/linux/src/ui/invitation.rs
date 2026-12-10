@@ -17,6 +17,7 @@
 //! libadwaita row parses its title *and* subtitle as Pango markup by default, so an unescaped
 //! ampersand renders the row blank and a markup-shaped subject arrives styled.
 
+mod answer_button;
 pub(super) mod card;
 mod preview;
 
@@ -25,6 +26,7 @@ mod tests;
 #[cfg(test)]
 pub(crate) mod widget_tests;
 
+pub(super) use answer_button::{answer_button, is_chosen};
 pub(super) use card::{InvitationAnswer, InvitationCardView};
 use mailcal_bindings::{
     AttendeeTally, CalendarWriteStatus, InvitationKind, InvitationResponse, ResponseStatus,

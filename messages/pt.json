@@ -1199,6 +1199,7 @@
 	"a11y_invitation_accept": "Aceitar este convite",
 	"a11y_invitation_tentative": "Responder talvez a este convite",
 	"a11y_invitation_decline": "Recusar este convite",
+	"a11y_invitation_answer_chosen": "A sua resposta",
 
 	"a11y_invitation_awaiting_response": "A aguardar a sua resposta",
 	"a11y_event_repeats": "Repete-se",

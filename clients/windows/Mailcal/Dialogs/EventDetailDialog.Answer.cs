@@ -18,6 +18,7 @@ using System.Linq;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.Views;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -150,6 +151,7 @@ public sealed partial class EventDetailDialog
         {
             Text = InvitationText.Response(answer.Current),
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            FontWeight = FontWeights.SemiBold,
             Foreground = _brushes.Of(ThemePalette.AccentText),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -174,7 +176,7 @@ public sealed partial class EventDetailDialog
         }
         foreach (var (response, button) in _answerButtons)
         {
-            button.IsEnabled = answer.CanPress(response);
+            button.IsEnabled = answer.CanPress();
         }
         HandFocusToAnswers();
     }
@@ -203,14 +205,9 @@ public sealed partial class EventDetailDialog
                 (L10n.InvitationTentative(), L10n.A11yInvitationTentative(), "EventAnswerTentative"),
             _ => (L10n.InvitationDecline(), L10n.A11yInvitationDecline(), "EventAnswerDecline"),
         };
-        // The answer already given is drawn chosen, and is the one button that cannot be pressed:
-        // sending it again changes nothing.
-        var button = new Button { Content = title, IsEnabled = answer.CanPress(response) };
-        if (answer.IsCurrent(response))
-        {
-            button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        }
-        AutomationProperties.SetName(button, spoken);
+        // The answer already given is drawn chosen and stays pressable: answering again can add a note.
+        var button = InvitationAnswerButton.Create(title, spoken, answer.IsCurrent(response));
+        button.IsEnabled = answer.CanPress();
         AutomationProperties.SetAutomationId(button, id);
         button.Click += (_, _) =>
         {
