@@ -366,6 +366,7 @@ public sealed partial class MailboxModel
             return;
         }
         Reading = Project(_app.ReadingView());
+        BumpRulesOffered();
     }
 
     /// <summary>

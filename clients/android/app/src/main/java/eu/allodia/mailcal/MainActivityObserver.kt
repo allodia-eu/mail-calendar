@@ -99,7 +99,10 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
         CoreSurface.ALLODIA -> allodiaSignalled(app)
         // The reading body (a potentially large HTML string) only changes on a
         // Reading signal, pull it just then, not on every other refresh.
-        CoreSurface.READING -> reading = app.readingView()
+        CoreSurface.READING -> {
+            reading = app.readingView()
+            readingSignals += 1
+        }
         CoreSurface.SENDING -> updateSendStatus(app.sendStatus())
         // A sync-progress signal only updates the download bar; the rows it commits
         // arrive on their own MAILBOX_LIST signal.

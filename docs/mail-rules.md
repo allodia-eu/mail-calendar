@@ -260,12 +260,25 @@ opens.
     can name, leaves the folder to choose: moving it to where it is would be no rule. A message in
     several folders (labels) is taken as in the first, in the folder pane's order, that a rule can
     file into. The account shown becomes the message's. The rest is a new rule's (rule 16), and
-    nothing is written until Save.
+    nothing is written until Save. **Refused while an editor is open or a change is being
+    written**: the editor already open stays as it is, with what was typed in it, and is the one
+    the person sees on the page the client moves to; a change being written shows as working.
+    No word is said and nothing is queued. A read of the account's rules in progress
+    refuses nothing: the editor opens once it ends.
 24. **Only where the account offers rules**, by the answer the page's picker gives
     (`MailcalApp::rules_offered(account)`, `RulesOffer::Offered`); where it does not, the item is
-    left out of a menu, never disabled. Every account that connects is asked whether it offers
-    rules, once and without reading its rules, so the answer is there before the page has been
-    opened; the intent is refused for an account that does not. A row menu's item is **disabled**
+    left out of a menu, never disabled, and the intent is refused for an account that does not.
+    **Nothing is asked when an account connects.** The first time something needs the answer
+    (`rules_offered`: the reading view drawing a message of the account, or a row menu built for
+    it) the account is asked, on a task of its own that the page's queue never waits for, so a
+    slow server delays no read, write or rule made from a message. One ask runs per account: a
+    need that arrives meanwhile starts nothing. Until the answer arrives `rules_offered` says
+    `false`, and the answer raises `Surface::Reading`, so a reading view draws the item then; a
+    row menu reads it as it opens. The answer is kept in memory; the page's own read of the
+    account sets it too, and then nothing is asked. It is dropped when the account's uses or
+    credentials change or the account is removed, and an ask on its way at that moment brings
+    nothing; the next need asks again. An account that could not be reached gives no answer, and
+    is asked again at the next need. A row menu's item is **disabled**
     where the row holds nothing received (a draft, or the owner's own sent copy, names the owner
     as its sender); on a conversation it is about the newest received message. A message that is
     gone opens no editor.

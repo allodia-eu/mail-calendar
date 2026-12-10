@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use engine_api::{AccountId, EmailAddress};
+use engine_api::EmailAddress;
 use mailcal_viewmodel::{
     RowAction,
     rules::{RuleActionKind, RuleConditionKind, RuleTextOperator},
@@ -88,9 +88,9 @@ async fn a_message_in_the_inbox_leaves_the_folder_to_choose() {
 #[tokio::test]
 async fn the_page_need_not_be_open_nor_the_account_the_one_shown() {
     let app = fixture().await;
-    // Never opened: the account's offer is asked when it connects, and nothing is read.
-    app.rules_account_changed(&AccountId::try_from("sieve").unwrap());
-    app.run_rules().await;
+    // Never opened: the first need asks, and nothing is read.
+    assert!(!app.rules_offered("sieve"));
+    app.run_offer_asks().await;
     assert!(app.rules_offered("sieve"));
     assert!(!app.rules_offered("plain"));
 
@@ -125,4 +125,26 @@ async fn the_row_menu_offers_create_rule_only_where_the_account_offers_rules() {
     assert!(offered.enabled);
     assert_eq!(offered.target.expect("one message").key, "inbox");
     assert_eq!(item("plain"), None, "left out, not disabled");
+}
+
+#[tokio::test]
+async fn an_editor_already_open_stays_and_a_read_in_progress_refuses_nothing() {
+    let app = fixture().await;
+    act(&app, RulesIntent::Opened).await;
+    act(&app, RulesIntent::New).await;
+    let before = app.rule_editor().expect("a new rule is open");
+    act(&app, from_message("sieve", "filed")).await;
+    assert_eq!(
+        app.rule_editor(),
+        Some(before),
+        "the open editor is left as it was"
+    );
+
+    act(&app, RulesIntent::Cancel).await;
+    assert!(
+        app.rules_intent(from_message("sieve", "filed")),
+        "queued behind any read"
+    );
+    app.run_rules().await;
+    assert!(app.rule_editor().is_some());
 }

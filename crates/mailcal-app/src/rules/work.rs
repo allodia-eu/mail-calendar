@@ -65,7 +65,6 @@ impl<P: Provider> App<P> {
             match job {
                 Job::Survey => self.survey_rules().await,
                 Job::Recheck(account) => self.recheck_rules(&account).await,
-                Job::Offer(account) => self.ask_offer(&account).await,
                 Job::FromMessage { account, key } => {
                     self.open_rule_from_message(&account, &key).await;
                 }
@@ -93,15 +92,6 @@ impl<P: Provider> App<P> {
         state.show_by_rule_3(&senders, true);
     }
 
-    /// Asks `account` whether it offers rules, and keeps the answer for the menus that offer
-    /// Create rule; nothing is shown or read.
-    async fn ask_offer(&self, account: &AccountId) {
-        let offer = self.offer_of(account).await;
-        if self.uses_mail(account) {
-            self.rules_state().offers.insert(account.clone(), offer);
-        }
-    }
-
     /// Asks `account` again. It is read again when it is the one shown; one no longer used for
     /// mail that was shown gives way to another by rule 3.
     async fn recheck_rules(&self, account: &AccountId) {
@@ -117,7 +107,7 @@ impl<P: Provider> App<P> {
     /// can say, which settles it: an IMAP account's ManageSieve service may not have answered its
     /// connect yet, and one that turns out not to be there answers `item_unavailable`. A server
     /// that offers rules and did not answer still offers them; reading them says why.
-    async fn offer_of(&self, account: &AccountId) -> RulesOffer {
+    pub(super) async fn offer_of(&self, account: &AccountId) -> RulesOffer {
         let handle = self.account_handle(account).await;
         let provider = match connection(handle.as_ref()) {
             Ok(provider) => provider,

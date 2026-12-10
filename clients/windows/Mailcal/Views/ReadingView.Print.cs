@@ -30,7 +30,9 @@ public sealed partial class ReadingView
     }
 
     /// <summary>Create rule is there only where the open message's account offers rules
-    /// (docs/mail-rules.md, rule 24). Called from <c>Render</c>.</summary>
+    /// (docs/mail-rules.md, rule 24). Called from <c>Render</c> and again on
+    /// <see cref="MailboxModel.RulesOfferedVersion"/>, since the answer may arrive after the last
+    /// render.</summary>
     private void UpdateCreateRuleItem()
     {
         CreateRuleItem.Visibility = Opened is { } opened && _model?.RulesOffered(opened.Account) == true

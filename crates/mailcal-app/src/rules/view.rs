@@ -389,7 +389,7 @@ fn work(state: &RulesState) -> Option<RulesWork> {
         .work()
         .find(|job| matches!(job, Job::Write { .. }) || state.reads_shown(job))?;
     Some(match job {
-        Job::Survey | Job::Recheck(_) | Job::Offer(_) | Job::Read(_) | Job::FromMessage { .. } => {
+        Job::Survey | Job::Recheck(_) | Job::Read(_) | Job::FromMessage { .. } => {
             RulesWork::Reading
         }
         Job::Write {

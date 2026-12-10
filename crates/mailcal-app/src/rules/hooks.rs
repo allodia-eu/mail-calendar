@@ -35,13 +35,10 @@ impl<P: Provider> App<P> {
     /// again whether it offers rules, and read again when it is the one shown.
     pub(crate) fn rules_account_changed(&self, account: &AccountId) {
         self.queue_rules(|state| {
-            // Closed, it is still asked whether it offers rules, which a row menu's Create rule
-            // needs; its rules are read only while the page is open.
-            Some(if state.opened {
-                Job::Recheck(account.clone())
-            } else {
-                Job::Offer(account.clone())
-            })
+            // What was kept of its offer goes, and an ask on its way is dropped: the next need
+            // asks again. Open, the page's recheck keeps its own answer meanwhile.
+            state.forget_offer(account, !state.opened);
+            state.opened.then(|| Job::Recheck(account.clone()))
         });
     }
 
@@ -50,7 +47,7 @@ impl<P: Provider> App<P> {
     pub(crate) fn forget_rules_account(&self, account: &AccountId) {
         let senders = self.accounts.senders();
         self.queue_rules(|state| {
-            state.offers.remove(account);
+            state.forget_offer(account, true);
             state.lists.remove(account);
             state.drop_jobs_of(account);
             state.close_editor_of(account);

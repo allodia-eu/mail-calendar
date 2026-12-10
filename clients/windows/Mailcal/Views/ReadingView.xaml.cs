@@ -121,6 +121,7 @@ public sealed partial class ReadingView : UserControl
             // respond row moves, see OnCalendarWriteChanged for why this is not a Render().
             OnCalendarWriteChanged();
         }
+        else if (e.PropertyName == nameof(MailboxModel.RulesOfferedVersion)) { UpdateCreateRuleItem(); }
         else if (e.PropertyName == nameof(MailboxModel.DisplaySettingsVersion))
         {
             // The message background may have changed, from this view's button, another

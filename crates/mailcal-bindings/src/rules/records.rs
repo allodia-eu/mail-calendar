@@ -104,8 +104,8 @@ pub enum RuleTextOperator {
     Words,
 }
 
-/// The unit a size condition's number is in. Worded `rules_size_unit_kb` and
-/// `rules_size_unit_mb` on a picker, `rules_size_kb` and `rules_size_mb` in a summary.
+/// The unit a size condition's number is in. Worded `rules_kilobytes` and `rules_megabytes` on a
+/// picker, `rules_size_kb` and `rules_size_mb` in a summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RuleSizeUnit {
     /// Kilobytes of 1024 bytes.

@@ -129,7 +129,9 @@ impl<P: Provider> App<P> {
                     .map(|(id, _)| id)
                     .find(|id| id.as_str() == account)
                     .zip(engine_api::ProviderKey::new(key).ok())
-                    .filter(|(id, _)| state.offered(id.as_str()) && !state.held());
+                    .filter(|(id, _)| {
+                        state.offered(id.as_str()) && state.editor.is_none() && !state.writing()
+                    });
                 let Some((account, key)) = from else {
                     return false;
                 };

@@ -78,13 +78,6 @@ fn filed_in(message: &Message, listed: &super::Listed) -> Option<String> {
 }
 
 impl<P: Provider> App<P> {
-    /// Whether `account` offers mail rules, as the page's picker says it: the one answer behind
-    /// Create rule in a row menu and in the reading view.
-    #[must_use]
-    pub fn rules_offered(&self, account: &str) -> bool {
-        self.rules_state().offered(account)
-    }
-
     /// Opens the editor on a rule made from `message`: reads the account's rules where they are
     /// not listed, then builds the draft. Nothing is opened where the account stopped offering
     /// rules, the editor is open already, or the message is gone.

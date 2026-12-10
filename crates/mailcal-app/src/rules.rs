@@ -16,6 +16,7 @@ use mailcal_viewmodel::rules::{
 };
 
 mod apply;
+mod asks;
 mod draft;
 mod folders;
 mod from_message;
@@ -99,9 +100,6 @@ enum Job {
     /// Asks one account again, after it connected or what it is used for changed, and reads its
     /// rules when it is the one shown.
     Recheck(AccountId),
-    /// Asks one account whether it offers rules, and nothing more: what a row menu's Create rule
-    /// needs while the page has not been opened.
-    Offer(AccountId),
     Read(AccountId),
     /// Opens the editor on a rule made from a message of `account`.
     FromMessage {
@@ -171,6 +169,14 @@ pub(crate) struct RulesState {
     /// Whether the person chose the account shown; until then rule 3 may move the selection.
     chosen: bool,
     runner: Option<Runner>,
+    /// Starts [`App::run_offer_asks`], which the queue above never holds up (`asks.rs`).
+    offer_runner: Option<Runner>,
+    /// The accounts being asked whether they offer rules, each with the token of its ask: an ask
+    /// whose token is gone (the account's uses changed, or it went) is dropped on arrival.
+    asking: HashMap<AccountId, u64>,
+    /// Asks queued and not started yet.
+    to_ask: Vec<(AccountId, u64)>,
+    ask_token: u64,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
     /// The rule the page gives focus back to once the editor closes; `None` gives it to New.
@@ -209,7 +215,7 @@ impl RulesState {
             Job::Read(account) | Job::Recheck(account) | Job::FromMessage { account, .. } => {
                 Some(account) == self.selected.as_ref()
             }
-            Job::Offer(_) | Job::Write { .. } => false,
+            Job::Write { .. } => false,
         }
     }
 
@@ -311,7 +317,6 @@ impl RulesState {
         self.jobs.retain(|job| match job {
             Job::Read(id)
             | Job::Recheck(id)
-            | Job::Offer(id)
             | Job::FromMessage { account: id, .. }
             | Job::Write { account: id, .. } => id != account,
             Job::Survey => true,

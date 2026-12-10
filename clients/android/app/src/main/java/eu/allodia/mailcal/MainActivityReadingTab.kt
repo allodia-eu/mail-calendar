@@ -126,7 +126,7 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                                 instance.setPreference(PreferenceIntent.SetDarkMessageBackground(it))
                             },
                             // Left out where the message's account offers no rules.
-                            onCreateRule = if (instance.rulesOffered(opened.account)) {
+                            onCreateRule = if (readingSignals >= 0 && instance.rulesOffered(opened.account)) {
                                 { account, key -> createRule(instance, account, key) }
                             } else {
                                 null

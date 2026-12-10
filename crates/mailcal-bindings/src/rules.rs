@@ -72,6 +72,13 @@ impl MailcalApp {
                 runtime.spawn(async move { core.run_rules().await });
             }
         });
+        let core = Arc::downgrade(&self.app);
+        let runtime = self.runtime.handle().clone();
+        self.app.set_rules_offer_runner(move || {
+            if let Some(core) = core.upgrade() {
+                runtime.spawn(async move { core.run_offer_asks().await });
+            }
+        });
     }
 }
 

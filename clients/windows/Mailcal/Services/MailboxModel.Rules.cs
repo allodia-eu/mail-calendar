@@ -18,6 +18,19 @@ public sealed partial class MailboxModel
     /// <summary>The editor while the core holds one open, else <c>null</c>.</summary>
     internal RuleEditor? RuleEditor() => _app?.RuleEditor();
 
+    private int _rulesOfferedVersion;
+
+    /// <summary>Bumped on every <c>Surface.Reading</c> signal, which is also what brings the answer
+    /// to whether an account offers rules (docs/mail-rules.md, rule 24): the reading view asks
+    /// again, since it asked before the answer was there.</summary>
+    public int RulesOfferedVersion
+    {
+        get => _rulesOfferedVersion;
+        private set => Set(ref _rulesOfferedVersion, value);
+    }
+
+    internal void BumpRulesOffered() => RulesOfferedVersion++;
+
     /// <summary>Whether <paramref name="account"/> offers rules: what puts Create rule on a
     /// message's menus (docs/mail-rules.md, rule 24).</summary>
     internal bool RulesOffered(string account) => _app?.RulesOffered(account) ?? false;
