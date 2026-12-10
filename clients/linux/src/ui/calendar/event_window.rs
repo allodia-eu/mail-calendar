@@ -63,7 +63,14 @@ pub(super) fn present_event_window(
     let people = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let (invitees, take_typed, redraw_invitees) =
         invitees_editor::append_invitee_section(&people, &editor, app.clone());
-    form.append(&icon_row(icons::EVENT_PEOPLE, &people));
+    let people_row = icon_row(icons::EVENT_PEOPLE, &people);
+    form.append(&people_row);
+    {
+        // A draft with nobody to list and no one to invite has no people row, glyph included.
+        // The section's own listeners run first, so its children are current here.
+        let people = people.clone();
+        editor.follow(move |_| people_row.set_visible(shows_anything(&people)));
+    }
     let time = time_row(&editor, use_24_hour, false);
     form.append(&time.row);
     let repeat_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -252,4 +259,15 @@ pub(super) fn present_event_window(
     });
     window.present();
     focus.grab_focus();
+}
+
+fn shows_anything(container: &gtk::Box) -> bool {
+    let mut child = container.first_child();
+    while let Some(widget) = child {
+        if widget.is_visible() {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
 }

@@ -35,12 +35,17 @@ pub(super) struct Notes {
     seed: String,
 }
 
-/// The script that loads `text` into an empty editor carrying the notes' placeholder.
+/// The script that loads `text` into an empty editor carrying the notes' placeholder. No notes
+/// load nothing: the editor's empty line would hide the placeholder.
 pub(super) fn load_script(text: &str) -> String {
+    let notes = if text.is_empty() {
+        String::new()
+    } else {
+        format!("window.setPlainText({});", json!(text))
+    };
     format!(
-        "window.setComposerPlainText(true);window.setSignatureBody(\"\", {});window.setPlainText({});",
+        "window.setComposerPlainText(true);window.setSignatureBody(\"\", {});{notes}",
         json!(l10n::event_notes_placeholder()),
-        json!(text),
     )
 }
 
@@ -130,6 +135,11 @@ mod tests {
         assert!(same_notes("Room 4\n", "Room 4"));
         assert!(same_notes("Line one\nline two", "Line one\r\nline two"));
         assert!(!same_notes("Room 5", "Room 4"));
+    }
+
+    #[test]
+    fn no_notes_leave_the_placeholder_showing() {
+        assert!(!load_script("").contains("setPlainText"));
     }
 
     #[test]
