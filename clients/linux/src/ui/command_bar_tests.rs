@@ -3,7 +3,7 @@
 //! Called from the crate's single `gtk::init` test (see [`crate::ui::mailbox::tests`]).
 
 use adw::prelude::*;
-use mailcal_bindings::{Command, CommandBar, CommandItem, CommandSection, RowAction};
+use mailcal_bindings::{Command, CommandBar, CommandItem, CommandSection, ControlState, RowAction};
 
 use super::CommandBarRow;
 use crate::{
@@ -178,6 +178,38 @@ pub(crate) fn items_that_do_not_fit_move_from_the_end_into_the_menu() {
     assert!(!overflow.more_shown(), "an empty menu has no button");
     overflow.sense(0);
     assert!(overflow.more_shown());
+}
+
+/// A refresh the core says is running turns Sync into a spinner and holds it, and it comes back
+/// when the refresh ends (`docs/sync-progress.md`).
+pub(crate) fn sync_shows_a_running_refresh_and_is_held_meanwhile() {
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let row = CommandBarRow::new(&sender);
+    row.render(&bar(false, RowAction::Delete), MoveContext::default());
+    let sync = row.button(5);
+    assert!(sync.is_sensitive());
+
+    row.show_refresh(ControlState {
+        enabled: false,
+        running: true,
+    });
+    assert!(
+        !sync.is_sensitive(),
+        "a running refresh is not pressed again"
+    );
+    assert!(!row.action_enabled("item-5"));
+    assert!(!row.button(0).is_sensitive(), "the rest is as it was");
+
+    // A redraw from the core keeps it running.
+    row.render(&bar(false, RowAction::Delete), MoveContext::default());
+    assert!(!sync.is_sensitive());
+
+    row.show_refresh(ControlState {
+        enabled: true,
+        running: false,
+    });
+    assert!(sync.is_sensitive());
+    assert!(row.action_enabled("item-5"));
 }
 
 /// New Mail stands over the folder pane, in a slot as wide as that pane, so the actions start at

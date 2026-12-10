@@ -108,8 +108,14 @@ impl MailcalApp {
     /// Fire-and-forget on the runtime, so a slow re-dial never blocks the host's `dispatch`. A
     /// no-op when there is nothing to dial.
     pub(crate) fn retry_connections(&self) {
+        self.retry_connections_holding(None);
+    }
+
+    /// [`Self::retry_connections`] for a refresh someone asked for: `hold` is kept until the
+    /// dial has ended, however it ends, so the control they pressed shows the re-dial too.
+    pub(crate) fn retry_connections_holding(&self, hold: Option<mailcal_app::RefreshHold>) {
         let ids: Vec<String> = lock(&self.disconnected).drain().collect();
-        self.dial_from_queue(ids, true);
+        self.dial_from_queue(ids, true, hold);
     }
 
     /// Dials those of `ids` still queued, and nothing else: no other queued account, and no use
@@ -124,12 +130,17 @@ impl MailcalApp {
                 .cloned()
                 .collect()
         };
-        self.dial_from_queue(taken, false);
+        self.dial_from_queue(taken, false, None);
     }
 
     /// Dials `ids`, taken from the queue, with the shared stores they open; and, `with_uses`, the
     /// uses of connected accounts that did not connect or are due.
-    fn dial_from_queue(&self, mut ids: Vec<String>, with_uses: bool) {
+    fn dial_from_queue(
+        &self,
+        mut ids: Vec<String>,
+        with_uses: bool,
+        hold: Option<mailcal_app::RefreshHold>,
+    ) {
         // A shared store is opened by its parent's sign-in, so dialling the parent again dials
         // it again too: otherwise it keeps a connection made with what the parent had before.
         let derived: HashSet<String> = ids
@@ -252,6 +263,7 @@ impl MailcalApp {
         );
         let app = self.rediscovery.app();
         self.runtime.spawn(async move {
+            let _hold = hold;
             // One after the other, so a retry never dials more than `MAX_CONCURRENT_DIALS` at
             // once; the calendar and contacts first, being a few requests each.
             let mut unanswered = reconnect_uses.await;

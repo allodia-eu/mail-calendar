@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{CalendarWriteStatus, MailcalApp};
+use mailcal_bindings::{CalendarWriteStatus, ControlState, MailcalApp};
 
 use super::{
     super::AppInput,
@@ -34,6 +34,7 @@ pub(crate) struct CalendarPane {
     status_spinner: gtk::Spinner,
     status_label: gtk::Label,
     status_retry: gtk::Button,
+    refresh_spinner: adw::Spinner,
     surfaces: gtk::Stack,
     grid: GridSurface,
     month: gtk::Grid,
@@ -89,6 +90,13 @@ impl CalendarPane {
         status.append(&status_label);
         status.append(&status_retry);
         header.pack_end(&status);
+        // The refresh the core says is running, whichever way it was asked for: the write badge
+        // above clears as a refresh starts, so it cannot carry this.
+        let refresh_spinner = adw::Spinner::new();
+        refresh_spinner.set_valign(gtk::Align::Center);
+        refresh_spinner.set_tooltip_text(Some(l10n::action_refreshing()));
+        refresh_spinner.set_visible(false);
+        header.pack_end(&refresh_spinner);
         let new_event = gtk::Button::with_label(l10n::action_new_event());
         new_event.add_css_class("suggested-action");
         new_event.update_property(&[AccessibleProperty::Label(l10n::action_new_event())]);
@@ -138,6 +146,7 @@ impl CalendarPane {
             status_spinner,
             status_label,
             status_retry,
+            refresh_spinner,
             surfaces,
             grid,
             month,
@@ -163,6 +172,11 @@ impl CalendarPane {
     /// The calendar pane, for the folder pane's column.
     pub(crate) fn side(&self) -> &gtk::Box {
         self.side.widget()
+    }
+
+    /// Draws the refresh the core says is running, on the control that asks for one.
+    pub(crate) fn show_refresh(&self, control: ControlState) {
+        self.refresh_spinner.set_visible(control.running);
     }
 
     pub(crate) fn render(

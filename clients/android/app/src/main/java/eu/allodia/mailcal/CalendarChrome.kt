@@ -48,6 +48,8 @@ internal fun CalendarHeader(
     onRefresh: () -> Unit,
     onManageCalendars: () -> Unit,
     onOpenCalendarSettings: () -> Unit,
+    // The core's word that a refresh someone asked for is running (docs/sync-progress.md).
+    refreshing: Boolean = false,
 ) {
     val ctx = LocalContext.current
     Row(
@@ -71,6 +73,15 @@ internal fun CalendarHeader(
             // brief check when saved, a tap-to-retry warning when it did not save or could not be
             // confirmed. The retry is a refresh, never a re-send (see CalendarWriteIndicator).
             CalendarWriteBadge(status = writeStatus, onRetry = onRefresh)
+            if (refreshing) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .size(18.dp)
+                        .semantics { contentDescription = L10n.action_refreshing(ctx) },
+                )
+            }
             // Disabled, not hidden, when no calendar on any account can take an event, so the
             // header keeps its shape while a read-only setup is still browsable.
             IconButton(onClick = onNewEvent, enabled = canCreateEvent) {
@@ -83,6 +94,7 @@ internal fun CalendarHeader(
                 mode = mode,
                 onModeChange = onModeChange,
                 onRefresh = onRefresh,
+                refreshing = refreshing,
                 onManageCalendars = onManageCalendars,
                 onOpenCalendarSettings = onOpenCalendarSettings,
             )
@@ -157,6 +169,7 @@ private fun ViewMenu(
     mode: CalendarMode,
     onModeChange: (CalendarMode) -> Unit,
     onRefresh: () -> Unit,
+    refreshing: Boolean,
     onManageCalendars: () -> Unit,
     onOpenCalendarSettings: () -> Unit,
 ) {
@@ -200,7 +213,9 @@ private fun ViewMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text(L10n.action_refresh(ctx)) },
+                text = { Text(if (refreshing) L10n.action_refreshing(ctx) else L10n.action_refresh(ctx)) },
+                // Held while the core says it runs, so it is not pressed again meanwhile.
+                enabled = !refreshing,
                 onClick = {
                     onRefresh()
                     open = false

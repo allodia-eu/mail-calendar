@@ -158,13 +158,16 @@ impl AppModel {
         // The core can begin an awaited download before the observer is subscribed. Pull the
         // current progress for the first frame so that opening an unsynced folder never depends on
         // a later progress edge to make its already-active wait visible.
-        let (sync_bar, sync_status) = app.as_deref().map_or((None, None), |app| {
-            let progress = app.sync_progress();
-            (
-                sync_line::sync_bar(&progress),
-                sync_line::sync_status(&progress, &snapshot.accounts),
-            )
-        });
+        let (sync_bar, sync_status, requested_refresh) =
+            app.as_deref()
+                .map_or((None, None, sync_line::idle_refresh()), |app| {
+                    let progress = app.sync_progress();
+                    (
+                        sync_line::sync_bar(&progress),
+                        sync_line::sync_status(&progress, &snapshot.accounts),
+                        progress.requested_refresh,
+                    )
+                });
         let network_monitor = connectivity::at_launch(app.as_deref(), input);
         let calendar_input = input.clone();
         let mut calendar_refreshes_remaining = runtime_timers::calendar_refresh_limit();
@@ -235,6 +238,7 @@ impl AppModel {
             send_toast: send_toast::SendToast::default(),
             sync_status,
             sync_bar,
+            requested_refresh,
             boot_error,
             webview_available: true,
             calendar_refresh: calendar_actions::CalendarRefreshGate::default(),

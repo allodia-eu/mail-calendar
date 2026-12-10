@@ -11,12 +11,13 @@ use engine_provider::{
 };
 use mailcal_viewmodel::{
     AccountSyncProgress as AppAccountSyncProgress, ConnectivitySnapshot as AppConnectivity,
-    SyncProgressSnapshot as AppSyncProgress, ThrottledAccount as AppThrottledAccount,
+    RequestedRefresh as AppRequestedRefresh, SyncProgressSnapshot as AppSyncProgress,
+    ThrottledAccount as AppThrottledAccount,
 };
 
 use crate::{
-    AccountSyncProgress, ConnectionInfo, ConnectivitySnapshot, HttpVersion, SyncProgressSnapshot,
-    ThrottledAccount, TlsVersion,
+    AccountSyncProgress, ConnectionInfo, ConnectivitySnapshot, ControlState, HttpVersion,
+    RequestedRefresh, SyncProgressSnapshot, ThrottledAccount, TlsVersion,
 };
 
 impl From<AppSyncProgress> for SyncProgressSnapshot {
@@ -35,6 +36,22 @@ impl From<AppSyncProgress> for SyncProgressSnapshot {
                 .into_iter()
                 .map(ThrottledAccount::from)
                 .collect(),
+            requested_refresh: snapshot.requested_refresh.into(),
+        }
+    }
+}
+
+impl From<AppRequestedRefresh> for RequestedRefresh {
+    fn from(refresh: AppRequestedRefresh) -> Self {
+        // A running control is never enabled: decided here, once, for every client.
+        let state = |running: bool| ControlState {
+            enabled: !running,
+            running,
+        };
+        Self {
+            mail: state(refresh.mail),
+            calendar: state(refresh.calendar),
+            contacts: state(refresh.contacts),
         }
     }
 }

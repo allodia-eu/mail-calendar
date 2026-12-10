@@ -88,6 +88,8 @@ internal fun CalendarScreen(
     activeZoneId: String?,
     palette: List<String>,
     onRefreshCalendar: () -> Unit,
+    // The core's word that a calendar refresh someone asked for is running.
+    refreshing: Boolean = false,
     onDeleteEvent: (account: String, key: String, occurrence: String?) -> Unit,
     /** Answers a meeting from its detail: the event, the answer, and the reply subject. */
     onRespondToEvent: (account: String, key: String, InvitationResponse, String) -> Unit = { _, _, _, _ -> },
@@ -288,6 +290,7 @@ internal fun CalendarScreen(
             },
             onNewEvent = { editor = EventEditorState.create(defaultCalendar, deviceZoneId, now) },
             onRefresh = onRefreshCalendar,
+            refreshing = refreshing,
             onManageCalendars = { managing = true },
             onOpenCalendarSettings = onOpenCalendarSettings,
         )

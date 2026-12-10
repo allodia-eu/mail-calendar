@@ -355,6 +355,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     folder_pane::a_folder_chevron_toggles_without_navigating();
 
     crate::ui::command_bar::tests::the_bar_draws_the_cores_items_in_order_and_adds_none();
+    crate::ui::command_bar::tests::sync_shows_a_running_refresh_and_is_held_meanwhile();
     crate::ui::command_bar::tests::items_that_do_not_fit_move_from_the_end_into_the_menu();
     crate::ui::command_bar::tests::new_mail_leads_the_bar_as_wide_as_the_folder_pane();
     crate::ui::selection_pane::tests::

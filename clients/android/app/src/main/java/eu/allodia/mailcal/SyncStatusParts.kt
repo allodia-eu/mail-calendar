@@ -147,3 +147,11 @@ internal fun syncHintCaption(
 // address; the id is the fallback for one removed mid-pass.
 private fun accountName(accounts: List<AccountRow>, id: String): String =
     accounts.firstOrNull { it.id == id }?.email ?: id
+
+/** Whether the core says a mail refresh someone asked for is still running. */
+internal fun SyncProgressSnapshot?.mailRefreshRunning(): Boolean =
+    this?.requestedRefresh?.mail?.running == true
+
+/** Whether the core says a calendar refresh someone asked for is still running. */
+internal fun SyncProgressSnapshot?.calendarRefreshRunning(): Boolean =
+    this?.requestedRefresh?.calendar?.running == true

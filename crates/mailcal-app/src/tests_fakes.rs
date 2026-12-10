@@ -83,8 +83,8 @@ pub(super) use rules::{FakeRules, gmail_vocabulary, sieve_vocabulary};
 pub(super) use vacation::{FakeVacation, jmap_vacation};
 
 /// Records the surfaces the app signals, so the test can assert the loop fired.
-struct RecordingObserver {
-    surfaces: Arc<Mutex<Vec<Surface>>>,
+pub(super) struct RecordingObserver {
+    pub(super) surfaces: Arc<Mutex<Vec<Surface>>>,
 }
 
 impl AppObserver for RecordingObserver {

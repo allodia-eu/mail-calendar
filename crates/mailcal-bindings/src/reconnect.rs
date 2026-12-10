@@ -318,3 +318,7 @@ mod shared_retry_tests;
 #[cfg(test)]
 #[path = "reconnect/insecure_retry_tests.rs"]
 mod insecure_retry_tests;
+
+#[cfg(test)]
+#[path = "reconnect/requested_refresh_tests.rs"]
+mod requested_refresh_tests;

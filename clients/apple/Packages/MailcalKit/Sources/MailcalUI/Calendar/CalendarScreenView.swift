@@ -118,6 +118,7 @@ struct CalendarScreenView: View {
             },
             onManage: toolbarIsRegular ? nil : { managing = true },
             onRefresh: { model.showCalendar() },
+            refresh: model.syncProgress?.requestedRefresh.calendar ?? .refreshIdle,
             onPrevious: { step(-1, mode: pager.mode, today: today) },
             onNext: { step(1, mode: pager.mode, today: today) }
         )

@@ -28,6 +28,8 @@ struct CalendarHeaderState {
     /// The calendar manager, on a screen with no pane beside the calendar; nil where the pane is.
     let onManage: (() -> Void)?
     let onRefresh: () -> Void
+    /// The calendar refresh the core says is running, drawn on the control that asks for one.
+    var refresh: ControlState = .refreshIdle
     let onPrevious: () -> Void
     let onNext: () -> Void
 
@@ -67,6 +69,10 @@ struct CalendarHeaderBar: View {
             // check when saved, a tap-to-retry warning when it could not be confirmed. The retry
             // is a refresh, a full sync reconciles the local view (see CalendarWriteStatus).
             CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
+            if state.refresh.running {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(L10n.action_refreshing())
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

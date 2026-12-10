@@ -19,6 +19,8 @@ struct MailCommandActions {
     let newMail: () -> Void
     /// `nil` off the mail surface, where its Sync button is not on screen.
     let sync: (() -> Void)?
+    /// The mail refresh the core says is running: its menu item is held while it is.
+    var refresh: ControlState = .refreshIdle
 }
 
 extension FocusedValues {
@@ -81,11 +83,13 @@ public struct MailcalCommands: Commands {
                 Button(L10n.menu_manage_calendars(), action: onManage)
             }
             // The surface in front decides what syncs, as its own Sync button does.
-            Button(L10n.action_refresh()) {
+            // A menu item has no room for a spinner: it says "Syncing" and is held while it runs.
+            let refresh = calendar?.refresh ?? mail?.refresh ?? .refreshIdle
+            Button(refresh.running ? L10n.action_refreshing() : L10n.action_refresh()) {
                 if let calendar { calendar.onRefresh() } else { mail?.sync?() }
             }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(calendar == nil && mail?.sync == nil)
+                .disabled(!refresh.enabled || (calendar == nil && mail?.sync == nil))
             Divider()
         }
     }

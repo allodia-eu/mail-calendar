@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} viene rimosso da questa app e le sue credenziali salvate vengono eliminate. Puoi aggiungerlo di nuovo in seguito.",
 	"remove_account_failed": "Impossibile rimuovere questo account: {error}",
 	"action_refresh": "Sincronizza",
+	"action_refreshing": "Sincronizzazione in corso",
 	"action_increase": "Aumenta",
 	"action_decrease": "Diminuisci",
 	"action_reset_database": "Ripristina il database",

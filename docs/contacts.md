@@ -212,6 +212,16 @@ The others belong **beside the list**, never inside the detail pane: a create is
 open, so a line drawn there is one the user who just created a contact cannot read, and a save
 that did not happen is the outcome it costs most to lose.
 
+### A refresh someone asked for shows that it is running
+
+`SyncProgressSnapshot::requested_refresh.contacts` is `running` from the moment
+`Intent::RefreshContacts` is dispatched until its pass has ended, the re-dial of an unreachable
+account it started included, and a pass that finds nothing or fails ends it too
+([`sync-progress.md`](sync-progress.md)). A control that asks for a contacts refresh draws it as a
+spinner with "Syncing" as its accessible name, held while it runs. Only Linux has such a control,
+in the contacts header: the other clients refresh contacts on entering the surface and on the app
+coming back to the front, which no control on screen asks for, so they draw nothing.
+
 ### An address book that is not connected says so
 
 An address book the account is used for can fail while the account connects, or stop answering
@@ -417,6 +427,7 @@ change updates in every catalog locale.
 | An address book that is not connected says so, and its cards offer no edit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An address book that stops answering after it connected says so after two refreshes, and clears on the next that reaches it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A save that did not happen says so; one that may have says it is unconfirmed | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A refresh someone asked for shows that it is running, on the control that asks for it | ✅ | — | — | — | — | ✅ |
 | Delete one **source card**, chosen when there are several, after a confirmation naming its account | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A shared store's address books, under the store's own account and with its rights (CardDAV, JMAP) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

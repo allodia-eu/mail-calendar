@@ -384,6 +384,10 @@ impl AppWidgets {
         }
         self.sync_strip
             .set_visible(model.sync_bar.is_some() || model.sync_status.is_some());
+        // The refresh the person asked for, on the control they pressed.
+        self.command_bar.show_refresh(model.requested_refresh.mail);
+        self.calendar.show_refresh(model.requested_refresh.calendar);
+        self.contacts.show_refresh(model.requested_refresh.contacts);
         self.settings.give_way_to_setup(model.setup.required_open());
         self.settings.render(
             model.settings.render_state(),

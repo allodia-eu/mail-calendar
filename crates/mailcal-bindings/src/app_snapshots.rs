@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_app::{CompositionId, Intent as AppIntent, ReaderId as AppReaderId};
+use mailcal_app::{CompositionId, Intent as AppIntent, ReaderId as AppReaderId, RefreshSurface};
 
 use crate::{
     AccountProvider, CalendarSnapshot, CalendarWriteStatus, ComposeOpening, ConnectionInfo,
@@ -20,6 +20,15 @@ impl MailcalApp {
     /// Handles a host intent. Fire-and-forget: the work is scheduled on the internal
     /// runtime and the observer fires on completion.
     pub fn dispatch(&self, intent: Intent) {
+        // The control the person pressed shows it is working until the pass, and the re-dial it
+        // started, have both ended: the hold is shared by the two and the last to finish ends it.
+        let requested = match &intent {
+            Intent::RefreshMail => Some(RefreshSurface::Mail),
+            Intent::RefreshCalendar => Some(RefreshSurface::Calendar),
+            Intent::RefreshContacts => Some(RefreshSurface::Contacts),
+            _ => None,
+        };
+        let hold = requested.map(|surface| self.app.begin_requested_refresh(surface));
         // A user-driven refresh, and coming back online, are the natural moments to re-dial any
         // account that has been sitting disconnected (a boot outage): so a provider coming back
         // up recovers on the next Refresh / reconnection without an app restart. A no-op when
@@ -37,7 +46,7 @@ impl MailcalApp {
             _ => false,
         };
         if retry_disconnected {
-            self.retry_connections();
+            self.retry_connections_holding(hold.clone());
         }
         // A refresh is also when the plan is read again, once the service's interval has passed.
         #[cfg(feature = "allodia-license")]
@@ -122,6 +131,7 @@ impl MailcalApp {
         let app = Arc::clone(&self.app);
         self.runtime.spawn(async move {
             app.dispatch(intent).await;
+            drop(hold);
         });
     }
 

@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} sera retiré de cette app et sa connexion enregistrée sera supprimée. Vous pourrez l’ajouter de nouveau plus tard.",
 	"remove_account_failed": "Impossible de supprimer ce compte : {error}",
 	"action_refresh": "Synchroniser",
+	"action_refreshing": "Synchronisation en cours",
 	"action_increase": "Augmenter",
 	"action_decrease": "Diminuer",
 	"action_reset_database": "Réinitialiser la base de données",

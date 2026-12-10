@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} verdwijnt uit deze app en de opgeslagen aanmelding wordt verwijderd. Je kunt het account later opnieuw toevoegen.",
 	"remove_account_failed": "Dit account kon niet worden verwijderd: {error}",
 	"action_refresh": "Synchroniseren",
+	"action_refreshing": "Bezig met synchroniseren",
 	"action_increase": "Verhogen",
 	"action_decrease": "Verlagen",
 	"action_reset_database": "Database resetten",

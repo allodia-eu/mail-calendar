@@ -151,6 +151,7 @@ mod records_folders;
 mod records_notices;
 mod records_outbox;
 mod records_signatures;
+mod records_sync_progress;
 mod records_video_meeting;
 mod reply_draft;
 mod retry;
@@ -264,9 +265,9 @@ pub use protocol::{
 };
 pub use protocol_surface::{Observer, Surface};
 pub use records::{
-    AccountRow, AccountSyncProgress, AttachmentRow, CalendarWriteStatus, EmptyReason, FlatRow,
-    MailPerson, MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow,
-    SyncProgressSnapshot, ThreadMessage, ThreadRow, ThrottledAccount, TimeZoneSnapshot, ViewMode,
+    AccountRow, AttachmentRow, CalendarWriteStatus, EmptyReason, FlatRow, MailPerson,
+    MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow, ThreadMessage,
+    ThreadRow, TimeZoneSnapshot, ViewMode,
     settings::{
         AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, QuoteSettings,
         QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,
@@ -312,6 +313,7 @@ pub use records_recurrence::{
 };
 pub use records_repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary};
 pub use records_signatures::*;
+pub use records_sync_progress::*;
 pub use records_video_meeting::{
     EditorMeeting, MeetingAccount, MeetingChange, MeetingDefault, MeetingOption, MeetingWords,
 };

@@ -4,6 +4,7 @@
 // The selection the bar acts on is the list's own (docs/list-selection.md, rule 1), and a pick runs
 // through the row menu's path over it (MailListView.RowMenu.cs).
 
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Xaml;
@@ -214,6 +215,14 @@ public sealed partial class MainWindow
         else
         {
             icon.ClearValue(IconElement.ForegroundProperty);
+        }
+        if (item.Command is Command.Sync)
+        {
+            // Held while its refresh runs, with the words "Syncing" and a turning glyph.
+            var refresh = Model.MailRefresh;
+            ControlComponents.ShowRefresh(
+                button, new ControlState(refresh.Enabled && MailView.CanRun(item), refresh.Running), CommandLabel(item.Command));
+            return;
         }
         button.IsEnabled = MailView.CanRun(item);
     }

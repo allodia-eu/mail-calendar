@@ -294,7 +294,8 @@ public struct ContentView: View {
         // The mail surface's toolbar actions, for the keyboard (`MailcalCommands`).
         layout.focusedSceneValue(\.mailCommands, MailCommandActions(
             newMail: { showMail(); beginNewMessage() },
-            sync: model.destination == .mail ? { model.refresh() } : nil
+            sync: model.destination == .mail ? { model.refresh() } : nil,
+            refresh: model.syncProgress?.mailRefresh ?? .refreshIdle
         ))
     }
 

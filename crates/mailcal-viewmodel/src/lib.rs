@@ -116,7 +116,9 @@ pub use signatures::{
     SignatureRefusal, SignatureResult, SignatureRow, SignatureSlotKind, SignatureWork,
     SignaturesView,
 };
-pub use sync_progress::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAccount};
+pub use sync_progress::{
+    AccountSyncProgress, RequestedRefresh, SyncProgressSnapshot, ThrottledAccount,
+};
 pub use text::{plain_text, preview_line};
 #[cfg(feature = "engine")]
 pub use view::{

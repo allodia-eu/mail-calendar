@@ -17,6 +17,22 @@ extension MailboxModel {
 
     func refresh() { app?.dispatch(intent: .refreshMail) }
 
+    /// Suspends until the mail refresh just dispatched has ended, as the core says: first until it
+    /// is reported running (the core signals within a quarter of a second, and never ends a refresh
+    /// sooner than that), then until it is not. Gives up waiting for the start after two seconds,
+    /// so a refresh the core never reports cannot hold a pull open.
+    func untilMailRefreshEnds() async {
+        var waited = 0
+        while syncProgress?.mailRefresh.running != true {
+            guard waited < 20, !Task.isCancelled else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
+        while syncProgress?.mailRefresh.running == true, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Files the Sent copy of a message that went out without one. Sends nothing.
     func retryUnfiledCopy() { app?.dispatch(intent: .retryUnfiledCopy) }
 

@@ -494,6 +494,17 @@ the calendar screen says what that week is:
   calendar that needs its own sign-in or refused the account's still says so, since waiting will
   not change it. An account whose sign-in expired has its own prompt instead.
 
+### A refresh someone asked for shows that it is running
+
+`SyncProgressSnapshot::requested_refresh.calendar` is `running` from the moment
+`Intent::RefreshCalendar` is dispatched until its pass has ended, the re-dial of an unreachable
+account it started included, and a pass that finds nothing or fails ends it too
+([`sync-progress.md`](sync-progress.md)). The calendar's header draws it on the control that asks
+for a refresh, or beside the write badge where the control is a menu entry: a spinner, the words
+"Syncing" as its accessible name, and the control held while it runs. The write badge cannot carry
+it, since a refresh clears a failed write's status as it starts. A client keeps no flag or timer
+of its own.
+
 ### Participation: an unanswered hold, and a declined meeting
 
 Every occurrence carries `participation`: how **this account** answered, matched against its whole
@@ -1799,6 +1810,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | A calendar that is not connected says so, and nothing on it can be changed or answered | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A calendar that stops answering after it connected says so after two refreshes, and clears on the next that reaches it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A change that did not happen says so; one that may have says it is unconfirmed | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A refresh someone asked for shows that it is running, until its pass and any re-dial it started have ended | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Calendars shown and coloured from the pane (desktop, [`calendar-pane.md`](calendar-pane.md)) or the manager (phone): visibility + colour override (persisted) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Display settings: week start, 12/24h, horizon | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Pinch-to-zoom: hours | — | ✅ | ✅ | ✅ | ✅ | ⬜ |

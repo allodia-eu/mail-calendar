@@ -123,18 +123,42 @@ the bar as well.
 The core reports a refresh someone asked for as in flight from the moment it is dispatched until
 its pass ends, so no client keeps its own timer or guesses from a snapshot that did not change.
 
+**What the core holds.** `SyncProgressSnapshot::requested_refresh` carries one `ControlState`
+(`docs/waiting.md`) for each of mail, calendar and contacts: `running` while a refresh of that
+surface is in flight, and never `enabled` meanwhile, so the control cannot be pressed again. It
+starts when `Intent::RefreshMail`, `RefreshCalendar` or `RefreshContacts` is dispatched, and ends
+when the last of these has ended, whichever way each ends:
+
+- the pass the intent runs, including one that finds nothing, one that fails and one the engine
+  declines because the scope is busy;
+- the re-dial of an unreachable account that the refresh started
+  ([`accounts.md`](accounts.md) rule 16): a refresh that dials is running until the dial has
+  answered or failed.
+
+Both edges raise `Surface::SyncProgress`, and the client reads the flag from the snapshot it pulls
+then. A refresh stays up for at least 800 ms, because that surface is delivered at most once per
+window ([below](#one-signal-per-surface-per-250-ms-and-why-it-is-a-rule)) and a pass that finds
+nothing would otherwise end before anything was drawn.
+
+Any dispatch of these intents counts, the client's own included (entering the calendar, coming
+back online): the core cannot tell a press from a refresh a client asked for itself, and a refresh
+that runs is shown as running on its control wherever it came from.
+
+The control that asks for a calendar or contacts refresh draws the same flag
+([`calendar.md`](calendar.md) §4, [`contacts.md`](contacts.md) §3).
+
 ## Per-platform
 
 | Platform | Bar | Hint and pause | The pause's detail | Refresh shows it is working | Where |
 |---|:---:|:---:|---|:---:|---|
-| macOS | ✅ under the list, above the footer | ✅ in the footer, beside the message count | hover (`.help`) | ❌ the button sends and forgets | `Mailcal.Detail.swift` |
-| iPhone · iPadOS | ✅ a strip under the list, outside the pull-to-refresh box | ✅ the same strip (there is no footer); the bar wins when both are up | inline, wrapping as far as the list's column needs | ❌ the pull spinner ends when the request is sent | `Mailcal.Layout.swift` |
-| Windows | ✅ its own `Auto` row under the list | ✅ in the footer status line, between the message count and "Connected" | hover (`ToolTipService.ToolTip`) | ❌ | `Views/MailListView.xaml`, `Services/MailboxModel.SyncProgress.cs` |
-| Android | ✅ a strip under the list, outside the pull-to-refresh box | ✅ the same strip | inline | ❌ | `SyncStatusParts.kt` |
-| Linux | ✅ a strip under the list; the bar wins over the hint | ✅ the mail list's bottom bar | hover (`set_tooltip_text`) | ❌ | `ui/shell.rs`, `ui/sync_line.rs` |
+| macOS | ✅ under the list, above the footer | ✅ in the footer, beside the message count | hover (`.help`) | ✅ Sync on the command bar is a spinner, the Sync menu item says "Syncing" and is held | `Mailcal.Detail.swift`, `Mailcal.CommandBar.swift` |
+| iPhone · iPadOS | ✅ a strip under the list, outside the pull-to-refresh box | ✅ the same strip (there is no footer); the bar wins when both are up | inline, wrapping as far as the list's column needs | ✅ the pull spinner stays until the core ends the refresh | `Mailcal.Layout.swift` |
+| Windows | ✅ its own `Auto` row under the list | ✅ in the footer status line, between the message count and "Connected" | hover (`ToolTipService.ToolTip`) | ✅ Sync on the command bar turns its glyph and says "Syncing" | `Views/MailListView.xaml`, `Services/MailboxModel.SyncProgress.cs`, `MainWindow.CommandBar.cs` |
+| Android | ✅ a strip under the list, outside the pull-to-refresh box | ✅ the same strip | inline | ✅ the pull indicator stays until the core ends the refresh | `SyncStatusParts.kt`, `MailboxScreen.kt` |
+| Linux | ✅ a strip under the list; the bar wins over the hint | ✅ the mail list's bottom bar | hover (`set_tooltip_text`) | ✅ Sync on the command bar is a spinner and held | `ui/shell.rs`, `ui/sync_line.rs`, `ui/command_bar.rs` |
 
 Copy for all three comes from the shared catalog (`sync_downloading*`, `sync_hint_*`,
-`sync_paused*`) and is assembled client-side like every other string
+`sync_paused*`; `action_refreshing` for a refresh that runs) and is assembled client-side like every other string
 ([`../AGENTS.md`](../AGENTS.md) → Client conventions). On every platform the sentence is also the
 element's accessibility name, including the three that show it inline, so a screen reader never
 hears the short label alone.

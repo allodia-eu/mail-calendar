@@ -23,6 +23,8 @@ public sealed partial class MailboxModel
     private ulong? _syncTotal;
     private IReadOnlyList<AccountSyncProgress> _syncingAccounts = [];
     private IReadOnlyList<ThrottledAccount> _pausedAccounts = [];
+    private RequestedRefresh _refresh = new(
+        new ControlState(true, false), new ControlState(true, false), new ControlState(true, false));
 
     /// <summary>Records the latest sync progress, the awaited download and the background
     /// hint, and refreshes their bound view helpers.</summary>
@@ -33,6 +35,17 @@ public sealed partial class MailboxModel
         _syncTotal = progress.Total;
         _syncingAccounts = progress.Accounts;
         _pausedAccounts = progress.Throttled;
+        var mailRefreshMoved = _refresh.Mail != progress.RequestedRefresh.Mail;
+        _refresh = progress.RequestedRefresh;
+        Raise(nameof(CalendarRefreshText));
+        Raise(nameof(CalendarRefreshEnabled));
+        Raise(nameof(CalendarRefreshVisibility));
+        Raise(nameof(CalendarRefreshing));
+        if (mailRefreshMoved)
+        {
+            // The command bar's Sync draws it, and is drawn again when the bar is.
+            BarChanged?.Invoke();
+        }
         Raise(nameof(SyncProgressVisible));
         Raise(nameof(SyncProgressText));
         Raise(nameof(SyncProgressIsIndeterminate));
@@ -44,6 +57,17 @@ public sealed partial class MailboxModel
         Raise(nameof(SyncStatusSpoken));
         Raise(nameof(SyncStatusColumnWidth));
     }
+
+    /// <summary>The mail refresh the core says is running; the command bar's Sync draws it.</summary>
+    internal ControlState MailRefresh => _refresh.Mail;
+    /// <summary>The calendar refresh's words: "Sync" at rest, "Syncing" while it runs.</summary>
+    public string CalendarRefreshText => _refresh.Calendar.Running ? L10n.ActionRefreshing() : L10n.ActionRefresh();
+    /// <summary>Whether the calendar's refresh can be pressed: not while it runs.</summary>
+    public bool CalendarRefreshEnabled => _refresh.Calendar.Enabled;
+    /// <summary>Whether the ring beside the calendar's refresh spins.</summary>
+    public bool CalendarRefreshing => _refresh.Calendar.Running;
+    /// <summary>The ring beside the calendar's refresh: shown only while it runs.</summary>
+    public Visibility CalendarRefreshVisibility => _refresh.Calendar.Running ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Whether a background mail download is in progress (drives the bar's visibility).</summary>
     public Visibility SyncProgressVisible => _syncActive ? Visibility.Visible : Visibility.Collapsed;

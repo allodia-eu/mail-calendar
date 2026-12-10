@@ -183,6 +183,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                 writeStatus = calendarWriteStatus,
                                 activeZoneId = timeZone?.active,
                                 onRefreshCalendar = { instance.dispatch(Intent.RefreshCalendar) },
+                                refreshing = syncProgress.calendarRefreshRunning(),
                                 onDeleteEvent = { account, key, occurrence ->
                                     instance.dispatch(Intent.Events(EventIntent.Delete(account, key, occurrence)))
                                 },

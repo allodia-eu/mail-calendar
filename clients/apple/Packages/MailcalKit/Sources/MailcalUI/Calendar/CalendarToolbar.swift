@@ -46,7 +46,13 @@ struct CalendarToolbar: ToolbarContent {
                 ToolbarItem(placement: .principal) { modePicker }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
+                HStack(spacing: 8) {
+                    CalendarWriteBadge(status: state.writeStatus, onRetry: state.onRefresh)
+                    if state.refresh.running {
+                        ProgressView().controlSize(.small)
+                            .accessibilityLabel(L10n.action_refreshing())
+                    }
+                }
             }
             if #available(iOS 26, *) {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -106,7 +112,10 @@ struct CalendarToolbar: ToolbarContent {
                 Divider()
             }
             if let onManage = state.onManage { Button(L10n.calendar_manage(), action: onManage) }
-            Button(L10n.action_refresh(), action: state.onRefresh)
+            ControlRefreshButton(
+                title: L10n.action_refresh(), systemImage: "arrow.clockwise", control: state.refresh,
+                action: state.onRefresh
+            )
         } label: {
             Label(L10n.a11y_more_actions(), systemImage: "ellipsis")
         }

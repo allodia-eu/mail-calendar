@@ -211,6 +211,19 @@ pub(crate) mod widget_tests {
     }
 }
 
+/// What the refresh controls show when nothing is running.
+pub(crate) fn idle_refresh() -> mailcal_bindings::RequestedRefresh {
+    let idle = mailcal_bindings::ControlState {
+        enabled: true,
+        running: false,
+    };
+    mailcal_bindings::RequestedRefresh {
+        mail: idle,
+        calendar: idle,
+        contacts: idle,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use mailcal_bindings::{AccountRow, SyncProgressSnapshot, ThrottledAccount};
@@ -225,6 +238,7 @@ mod tests {
             total: None,
             accounts: Vec::new(),
             throttled: accounts,
+            requested_refresh: super::idle_refresh(),
         }
     }
 
@@ -252,6 +266,7 @@ mod tests {
             total: Some(3_387),
             accounts: Vec::new(),
             throttled: Vec::new(),
+            requested_refresh: super::idle_refresh(),
         })
         .expect("an active awaited download has a bar");
 
@@ -267,6 +282,7 @@ mod tests {
             total: None,
             accounts: Vec::new(),
             throttled: Vec::new(),
+            requested_refresh: super::idle_refresh(),
         })
         .expect("an active download without a total still has a bar");
         assert_eq!(bar.caption, "Downloading 1,200…");
@@ -279,6 +295,7 @@ mod tests {
                 total: None,
                 accounts: Vec::new(),
                 throttled: Vec::new(),
+                requested_refresh: super::idle_refresh(),
             })
             .is_none()
         );

@@ -94,7 +94,11 @@ extension ContentView {
             .help(L10n.action_compose())
             .padding(.leading, chromeLeading)
             .frame(width: sidebarWidth, alignment: .leading)
-            CommandOverflowRow(bar: currentCommandBar, run: runBarItem)
+            CommandOverflowRow(
+                bar: currentCommandBar,
+                refresh: model.syncProgress?.mailRefresh ?? .refreshIdle,
+                run: runBarItem
+            )
                 .padding(.horizontal, 12)
         }
         // Little above, because the title row over it already has its own air; the room under
@@ -163,6 +167,8 @@ private struct GlassButton: ViewModifier {
 /// so the measuring is SwiftUI's own and follows the language and the text size.
 struct CommandOverflowRow: View {
     let bar: CommandBar
+    /// The mail refresh the core says is running, which Sync draws as a spinner.
+    let refresh: ControlState
     let run: (CommandItem) -> Void
 
     /// Every bar item in order, with the section it belongs to.
@@ -200,7 +206,21 @@ struct CommandOverflowRow: View {
         .fixedSize()
     }
 
+    @ViewBuilder
     private func button(_ item: CommandItem) -> some View {
+        if item.command == .sync {
+            ControlRefreshButton(
+                title: item.title, systemImage: item.systemImage,
+                control: refresh.held(!item.enabled)
+            ) { run(item) }
+            .lineLimit(1)
+            .help(refresh.running ? L10n.action_refreshing() : item.title)
+        } else {
+            actionButton(item)
+        }
+    }
+
+    private func actionButton(_ item: CommandItem) -> some View {
         Button(role: item.confirm ? .destructive : nil) { run(item) } label: {
             Label(item.title, systemImage: item.systemImage).lineLimit(1)
         }
