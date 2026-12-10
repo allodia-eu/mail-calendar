@@ -22,8 +22,10 @@ fn showcase_app() -> (std::sync::Arc<MailcalApp>, mpsc::Receiver<Surface>) {
         ShowcaseLocale::En,
         crate::DeviceClass::Unknown,
     );
-    app.dispatch(Intent::RefreshCalendar);
-    wait_for(&rx, || !app.calendars().is_empty());
+    // The boot has synced the diary already. A second refresh here would still hold the event
+    // scope when a test's write reconciles; the write is then told the scope is busy, leaves
+    // the settling to the sync in flight, and that sync has read the diary from before the write.
+    assert!(!app.calendars().is_empty(), "the boot syncs the calendar");
     (app, rx)
 }
 
