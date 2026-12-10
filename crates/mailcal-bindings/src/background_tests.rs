@@ -137,3 +137,106 @@ async fn an_account_that_is_not_registered_has_nothing_to_watch() {
     );
     assert!(claim.0.lock().unwrap().is_none(), "and claims no stream");
 }
+
+mod wake {
+    use std::sync::Mutex;
+
+    use engine_api::SharedAccountId;
+    use mailcal_account::{JmapAccountConfig, Secret, SharedStoreChoice, SharedUse, SharedUses};
+
+    use super::*;
+    use crate::ConnectedAccount;
+
+    fn shared_store(handle: &str, holds: SharedUses) -> SharedStoreChoice {
+        SharedStoreChoice {
+            handle: SharedAccountId::try_from(handle).unwrap(),
+            name: handle.to_owned(),
+            address: None,
+            holds,
+        }
+    }
+
+    fn registered(registry: &SharedRegistry, entry: ConnectedAccount, id: &str) {
+        std::mem::forget(registry.pre_register(id.to_owned(), entry));
+    }
+
+    /// Runs one wake and returns what it refreshed: `pass:<account>` and `folder:<key>`.
+    async fn wake(registry: &SharedRegistry, id: &str) -> Vec<String> {
+        let calls = Mutex::new(Vec::new());
+        run_wake(
+            registry,
+            id,
+            |account| {
+                calls.lock().unwrap().push(format!("pass:{account}"));
+                std::future::ready(())
+            },
+            || {
+                calls.lock().unwrap().push("folder:INBOX".to_owned());
+                std::future::ready(())
+            },
+        )
+        .await;
+        calls.into_inner().unwrap()
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+    )]
+    #[tokio::test]
+    async fn a_jmap_change_runs_the_account_pass_for_the_account_and_its_mail_stores() {
+        let registry: SharedRegistry = Arc::default();
+        let config = JmapAccountConfig {
+            email: "alice@example.org".to_owned(),
+            base_url: "https://mail.example.org".to_owned(),
+            password: Some(Secret::new("pw".to_owned())),
+            token: None,
+            oauth: None,
+            shape: mailcal_account::AccountShape::default(),
+        };
+        let parent = config.account_id().unwrap().as_str().to_owned();
+        let entry = ConnectedAccount::Jmap {
+            config,
+            tokens: None,
+            session: crate::jmap_session::JmapSession::default(),
+        };
+        registered(&registry, entry, &parent);
+        registry.set_shared_store(
+            &parent,
+            shared_store("a", SharedUses::of(SharedUse::Mail)),
+            true,
+        );
+        registry.set_shared_store(
+            &parent,
+            shared_store("b", SharedUses::of(SharedUse::Calendar)),
+            true,
+        );
+        let mail_store = registry.shared_children(&parent)[0].id.as_str().to_owned();
+
+        // The pass, not the folder: a folder created elsewhere is found by it.
+        assert_eq!(
+            wake(&registry, &parent).await,
+            [format!("pass:{parent}"), format!("pass:{mail_store}")],
+            "the account and its mail store, and not the calendar-only one"
+        );
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+    )]
+    #[tokio::test]
+    async fn an_imap_change_syncs_only_its_folder() {
+        let registry: SharedRegistry = Arc::default();
+        let config: mailcal_account::AccountConfig = toml::from_str(
+            "[imap]\naddr = \"imap.example.org:993\"\nserver_name = \"imap.example.org\"\n\
+             username = \"alice@example.org\"\npassword = \"pw\"\n",
+        )
+        .unwrap();
+        let id = config.account_id().unwrap().as_str().to_owned();
+        let entry = ConnectedAccount::imap_account(config, None);
+        registered(&registry, entry, &id);
+        assert_eq!(wake(&registry, &id).await, ["folder:INBOX"]);
+        assert_eq!(wake(&registry, "unknown").await, ["folder:INBOX"]);
+    }
+}

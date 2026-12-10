@@ -383,14 +383,38 @@ async fn sync_pushed(
     account_id: &str,
     folder_key: &str,
 ) {
+    run_wake(
+        registry,
+        account_id,
+        |id| async move {
+            if let Ok(id) = AccountId::try_from(id.as_str()) {
+                app.refresh_account(&id).await;
+            }
+        },
+        || sync_watched(app, account_id, folder_key),
+    )
+    .await;
+}
+
+/// [`sync_pushed`] with its two refreshes handed in: `account_pass` for an account id, `folder`
+/// for the watched folder.
+async fn run_wake<P, PFut, F, FFut>(
+    registry: &SharedRegistry,
+    account_id: &str,
+    account_pass: P,
+    folder: F,
+) where
+    P: Fn(String) -> PFut,
+    PFut: std::future::Future<Output = ()>,
+    F: FnOnce() -> FFut,
+    FFut: std::future::Future<Output = ()>,
+{
     let Some(shared) = registry.jmap_shared_mail(account_id) else {
-        sync_watched(app, account_id, folder_key).await;
+        folder().await;
         return;
     };
     for id in std::iter::once(account_id.to_owned()).chain(shared) {
-        if let Ok(id) = AccountId::try_from(id.as_str()) {
-            app.refresh_account(&id).await;
-        }
+        account_pass(id).await;
     }
 }
 
