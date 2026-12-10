@@ -128,19 +128,21 @@ the editor is open.
     the suggestions. On Windows and macOS it is a window of its own (a dialog cannot hold the
     timeline; [`reading-window.md`](reading-window.md) is the precedent), on Linux the editor window
     grows to hold it, on iPad a full-screen view.
-15. **Phone** (iOS, Android): **one summary line** under the invitees, the verdict of rule 11 in the
-    catalog's words (`scheduling_everyone_free`, `scheduling_someone_busy`,
-    `scheduling_not_everyone_checked`, or `scheduling_loading` while any row loads), with a chevron.
-    It is one button, spoken as its verdict with `scheduling_show_availability` as its action, and
-    it is shown only while there is someone besides the organiser to ask. A press opens a **sheet**
-    (Android's modal bottom sheet, iOS's sheet with its medium and large detents) holding the strip:
-    the event's day around the chosen time, scrolling sideways, one row per person, then the legend
-    and the suggestions. Choosing a suggestion sets the editor's time and closes the sheet. The
-    editor's form never holds the strip itself.
+15. **Phone** (iOS, Android): **one "Find a time" row** under the invitees. It reads as the action
+    it is: a calendar-and-clock glyph, the label `scheduling_find_time` in the accent colour, and a
+    chevron, with the verdict of rule 11 as a second, smaller line in secondary text
+    (`scheduling_everyone_free`, `scheduling_someone_busy`, `scheduling_not_everyone_checked`, or
+    `scheduling_loading` while any row loads). It is one button, spoken as the label then the
+    verdict, and it is shown only while there is someone besides the organiser to ask. A press opens
+    a **sheet** titled `scheduling_find_time` (Android's modal bottom sheet, iOS's sheet with its
+    medium and large detents) holding the strip: the event's day around the chosen time, scrolling
+    sideways, one row per person, then the legend and the suggestions. Choosing a suggestion sets
+    the editor's time and closes the sheet. The editor's form never holds the strip itself.
 
     Why: on a phone the strip took more of the form than the fields being filled in, for an answer
     that is one line long. Google Calendar's "Find a time" and Outlook for phones put the detail a
-    tap away in the same way.
+    tap away in the same way. A verdict alone ("Not everyone could be checked") does not say that
+    a press leads anywhere, so the row names where it leads first.
 16. **Quiet drawing, every platform.** The timeline supports the form; it does not outshout it.
     - No block is filled with the accent at full strength. **Busy** is a light fill of the accent
       (about 40%) with a hairline edge in the full accent: the edge is what keeps 3:1 against the
@@ -165,7 +167,7 @@ the editor is open.
 | Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The full view (rule 14) | — | ✅ | ✅ (iPad) | ✅ | — | ✅ |
-| The summary line and its sheet (rule 15) | — | — | ⬜ (iPhone) | — | ✅ | — |
+| The "Find a time" row and its sheet (rule 15) | — | — | ⬜ (iPhone) | — | ⬜ | — |
 | Quiet drawing (rule 16) | — | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 
 ## Enforcement
