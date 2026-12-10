@@ -1748,6 +1748,7 @@
 	"scheduling_everyone_free": "Everyone is free",
 	"scheduling_someone_busy": "Someone is busy",
 	"scheduling_not_everyone_checked": "Not everyone could be checked",
+	"scheduling_show_availability": "Show availability",
 	"scheduling_suggestions_title": "Suggested times",
 	"scheduling_suggestions_none": "No time found when everyone is free.",
 	"scheduling_suggestion_optional_busy": "{count} optional people busy",

@@ -1748,6 +1748,7 @@
 	"scheduling_everyone_free": "Alle sind frei",
 	"scheduling_someone_busy": "Jemand ist beschäftigt",
 	"scheduling_not_everyone_checked": "Nicht alle konnten geprüft werden",
+	"scheduling_show_availability": "Verfügbarkeit anzeigen",
 	"scheduling_suggestions_title": "Vorgeschlagene Zeiten",
 	"scheduling_suggestions_none": "Keine Zeit gefunden, zu der alle frei sind.",
 	"scheduling_suggestion_optional_busy": "{count} optionale Personen beschäftigt",
