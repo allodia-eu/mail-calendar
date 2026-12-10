@@ -189,8 +189,15 @@ must not announce a mascot that is not there.
 | The ones a given host cannot run | Two are host-bound: `clients/windows/Mailcal/Images/generate-assets.ps1` draws with `System.Drawing` (Windows-only) and `clients/apple/Scripts/generate-appicon.sh` cuts with `sips` (macOS-only). Android and Linux run anywhere ImageMagick does. |
 
 A source icon is a **square, full-bleed, alpha-free PNG**, ≥1024px. Each of those is load-bearing:
-every platform applies its own mask, so baked-in rounded corners show up as pale slivers underneath
-one; and Apple rejects an iOS app icon that has an alpha channel at all.
+a platform that masks its icon would show baked-in rounded corners as pale slivers underneath its
+own; and Apple rejects an iOS app icon that has an alpha channel at all.
+
+macOS is the one that does not mask: it draws an asset-catalogue icon as it is, beside icons drawn
+inside a margin. So `generate-appicon.sh` draws the source into the body of Apple's macOS app icon
+template (an 824 px rounded rectangle with continuous corners, centred on a 1024 px canvas,
+transparent outside) and cuts every `mac` size from that, while the iOS 1024 image stays the
+full-bleed source. `cargo xtask check-app-icon` asserts that every committed `mac` image has an
+alpha channel and the iOS one has none.
 
 Android is the one that is not a downscale. An adaptive icon is three layers with three rules, and
 `clients/android/generate-icons.sh` writes what it can and deliberately omits what it cannot:

@@ -8,15 +8,17 @@
 # in via ASSETCATALOG_COMPILER_APPICON_NAME.
 #
 # The one set carries BOTH platforms: the per-size `mac` idiom images (macOS) and the single-size
-# 1024 `universal`/`ios` image (iPhone + iPad, Xcode derives every runtime iOS size from it). The
-# source has no alpha, so the iOS icon is App-Store-valid (Apple rejects an iOS icon with an alpha
-# channel). project.yml scopes ASSETCATALOG_COMPILER_APPICON_NAME per SDK so each platform picks its
-# own images from this shared set.
+# 1024 `universal`/`ios` image (iPhone + iPad, Xcode derives every runtime iOS size from it).
+# project.yml scopes ASSETCATALOG_COMPILER_APPICON_NAME per SDK so each platform picks its own
+# images from this shared set.
+#
+# iOS masks its icon itself, so its image is the full-bleed source, without alpha (Apple rejects an
+# iOS icon with an alpha channel). macOS draws a flat asset-catalogue icon as it is, so the `mac`
+# images carry the shape: mac-icon-body.swift draws the source into the 824 px rounded body of
+# Apple's macOS template on a transparent 1024 canvas, and every mac size is cut from that.
+# `cargo xtask check-app-icon` asserts both on the committed images.
 #
 #   Scripts/generate-appicon.sh [path/to/source.png]
-#
-# Note: this is a straight downscale, the macOS "squircle" shape/padding treatment is a design
-# follow-up (see clients/apple/README.md). A full-bleed icon is functional and Store-valid.
 
 # Bash 5 or newer, like every script in this tree (AGENTS.md, "Building & verifying").
 if [[ ${BASH_VERSION%%.*} -lt 5 ]]; then
@@ -39,13 +41,18 @@ if [[ ! -f "$SRC" ]]; then
 fi
 
 mkdir -p "$OUT"
+BODY="$(mktemp -d)/mac-body.png"
+swift "$HERE/Scripts/mac-icon-body.swift" "$SRC" "$BODY"
 
 # One line per emitted file: "<filename> <pixel size>". macOS wants 16/32/128/256/512 pt at @1x and
-# @2x (ten files across seven pixel sizes); iOS wants one single-size 1024 image (icon_1024.png),
-# from which Xcode's asset compiler derives every runtime iPhone/iPad size at build time.
+# @2x (ten files across seven pixel sizes), cut from the shaped body; iOS wants one single-size 1024
+# image (icon_1024.png), cut from the source, from which Xcode's asset compiler derives every
+# runtime iPhone/iPad size at build time.
 while read -r name px; do
   [[ -z "$name" ]] && continue
-  sips -z "$px" "$px" "$SRC" --out "$OUT/$name" >/dev/null
+  from="$BODY"
+  [[ "$name" == icon_1024.png ]] && from="$SRC"
+  sips -z "$px" "$px" "$from" --out "$OUT/$name" >/dev/null
 done <<'ICONS'
 icon_16x16.png 16
 icon_16x16@2x.png 32

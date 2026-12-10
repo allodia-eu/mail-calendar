@@ -20,6 +20,7 @@
 //! Each check runs in this process. The alternative shape, a loop calling `cargo xtask <check>`
 //! once per check, pays cargo's freshness check every time, which costs more than the checks do.
 
+mod app_icon;
 mod automation_ids;
 mod automation_ids_scan;
 #[cfg(test)]
@@ -152,6 +153,11 @@ pub(crate) const TASKS: &[Task] = &[
         name: "check-dev-account",
         label: "dev account contract",
         run: dev_account::run,
+    },
+    Task {
+        name: "check-app-icon",
+        label: "Apple app icon (mac images shaped, the iOS one alpha-free)",
+        run: app_icon::run,
     },
     Task {
         name: "check-icons",

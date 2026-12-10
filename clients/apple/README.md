@@ -501,8 +501,8 @@ on the executable and the function above the `symbol stub for: _<name>` line nam
     Store `.ipa`).
   - `generate-appicon.sh`, regenerates `App/Assets.xcassets/AppIcon.appiconset` (macOS + the iOS
     1024 icon) from the brand source icon ([`docs/branding.md`](../../docs/branding.md); every
-    client's generator is run at once by `scripts/dev/brand-icons.sh`). A straight downscale, the
-    macOS "squircle" shape/padding is a design follow-up.
+    client's generator is run at once by `scripts/dev/brand-icons.sh`). The macOS images are drawn
+    into the template's rounded body by `mac-icon-body.swift`; the iOS one is the source as it is.
   - `ExportOptions-*.plist`, `-exportArchive` templates: `ExportOptions-DeveloperID.plist` (Flow A)
     and `ExportOptions-AppStore-iOS.plist` (Flow C). `__TEAM_ID__` substituted at run time.
 - `signing.local.sh.example`, template for the git-ignored local signing config.
