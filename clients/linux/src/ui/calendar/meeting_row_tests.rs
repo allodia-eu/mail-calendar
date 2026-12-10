@@ -1,51 +1,24 @@
 //! The Video meeting row as drawn: hidden while the calendar offers nothing, redrawn from the
-//! calendar the picker moves to, and holding the pick a Save reads.
+//! calendar the draft moves to, and writing the pick into the draft. Which meeting a draft holds
+//! is the core's rule and is tested there.
 //!
 //! Called from the crate's single `gtk::init` test.
 
 use adw::prelude::*;
-use mailcal_bindings::MeetingOption;
+use mailcal_bindings::{EventDraftChange, EventDraftScope, MeetingPick};
 
-use super::append_meeting_row;
-use crate::ui::calendar::{
-    editor::{CalendarChoice, EventEditor, tests::choice},
-    editor_meeting::MeetingSelection,
+use super::meeting_row;
+use crate::ui::calendar::editor::{
+    EventEditor,
+    tests::{calendar, edit_draft, invitee, meeting_option, new_draft},
 };
 
-fn calendar(id: &str, meeting_choices: Vec<MeetingOption>) -> CalendarChoice {
-    CalendarChoice {
-        id: id.to_owned(),
-        is_default: id == "work",
-        meeting_choices,
-        ..choice()
-    }
-}
-
-fn option(id: &str, name: &str) -> MeetingOption {
-    MeetingOption {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        through: None,
-    }
-}
-
-/// The row's picker, in the boxed list above the line about the save.
-fn picker_in(section: &gtk::Widget) -> gtk::DropDown {
-    let mut widget = section.first_child();
-    while let Some(current) = widget {
-        if let Ok(dropdown) = current.clone().downcast::<gtk::DropDown>() {
-            return dropdown;
-        }
-        widget = current
-            .first_child()
-            .or_else(|| current.next_sibling())
-            .or_else(|| {
-                std::iter::successors(current.parent(), gtk::Widget::parent)
-                    .take_while(|parent| parent != section)
-                    .find_map(|parent| parent.next_sibling())
-            });
-    }
-    panic!("the row holds a picker");
+/// The row's picker, the first thing in it.
+fn picker_in(section: &gtk::Box) -> gtk::DropDown {
+    section
+        .first_child()
+        .and_downcast::<gtk::DropDown>()
+        .expect("the row holds a picker")
 }
 
 fn entries(dropdown: &gtk::DropDown) -> Vec<String> {
@@ -59,26 +32,21 @@ fn entries(dropdown: &gtk::DropDown) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn the_meeting_row_follows_the_calendar_and_holds_the_pick() {
-    let form = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let editor = EventEditor::create(
-        vec![
-            calendar(
-                "work",
-                vec![
-                    option("server:teams", "Microsoft Teams"),
-                    option("jitsi", "Jitsi Meet"),
-                ],
-            ),
-            calendar("home", vec![option("jitsi", "Jitsi Meet")]),
-            calendar("feeds", Vec::new()),
-        ],
-        String::new(),
-    );
-    let picker = gtk::DropDown::from_strings(&["work", "home", "feeds"]);
-    picker.set_selected(0);
-    let pick = append_meeting_row(&form, &editor, &picker).pick;
-    let section = form.last_child().expect("the row is appended");
+fn editor() -> EventEditor {
+    let mut work = calendar("work", true);
+    work.meeting_choices = vec![
+        meeting_option("server:teams", "Microsoft Teams"),
+        meeting_option("jitsi", "Jitsi Meet"),
+    ];
+    work.default_meeting = Some("jitsi".to_owned());
+    let mut home = calendar("home", false);
+    home.meeting_choices = vec![meeting_option("jitsi", "Jitsi Meet")];
+    EventEditor::new(new_draft(vec![work, home, calendar("feeds", false)]))
+}
+
+pub(crate) fn the_meeting_row_follows_the_calendar_and_writes_the_pick() {
+    let editor = editor();
+    let section = meeting_row(&editor);
     let on_save = section
         .last_child()
         .and_downcast::<gtk::Label>()
@@ -91,7 +59,6 @@ pub(crate) fn the_meeting_row_follows_the_calendar_and_holds_the_pick() {
         ["None", "Microsoft Teams", "Jitsi Meet"]
     );
     assert_eq!(dropdown.selected(), 0, "a new event starts with no meeting");
-    assert_eq!(*pick.borrow(), MeetingSelection::None);
     assert!(
         !on_save.is_visible(),
         "no meeting, nothing to add at the save"
@@ -99,16 +66,18 @@ pub(crate) fn the_meeting_row_follows_the_calendar_and_holds_the_pick() {
 
     dropdown.set_selected(1);
     assert_eq!(
-        *pick.borrow(),
-        MeetingSelection::Choice("server:teams".to_owned())
+        editor.draft().values.meeting,
+        MeetingPick::Choice {
+            id: "server:teams".to_owned()
+        }
     );
     assert!(on_save.is_visible(), "a chosen meeting is made at the save");
 
-    picker.set_selected(1);
+    editor.apply(EventDraftChange::Calendar { index: 1 });
     assert_eq!(entries(&dropdown), ["None", "Jitsi Meet"]);
     assert_eq!(
-        *pick.borrow(),
-        MeetingSelection::None,
+        dropdown.selected(),
+        0,
         "a choice the new calendar lacks goes back to None"
     );
     assert!(
@@ -116,65 +85,43 @@ pub(crate) fn the_meeting_row_follows_the_calendar_and_holds_the_pick() {
         "a choice the new calendar lacks is no longer announced"
     );
 
-    dropdown.set_selected(1);
-    picker.set_selected(0);
-    assert_eq!(
-        dropdown.selected(),
-        2,
-        "a choice both calendars offer is kept"
-    );
-    assert_eq!(*pick.borrow(), MeetingSelection::Choice("jitsi".to_owned()));
-
-    picker.set_selected(2);
+    editor.apply(EventDraftChange::Calendar { index: 2 });
     assert!(
         !section.is_visible(),
         "a calendar that offers no meeting draws no row"
     );
-    assert_eq!(*pick.borrow(), MeetingSelection::None);
 }
 
 pub(crate) fn a_new_events_row_takes_the_default_while_somebody_is_invited_until_a_pick() {
-    let form = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let work = CalendarChoice {
-        can_invite: true,
-        default_meeting: Some("jitsi".to_owned()),
-        can_check_availability: false,
-        can_list_rooms: false,
-        ..calendar(
-            "work",
-            vec![
-                option("server:teams", "Microsoft Teams"),
-                option("jitsi", "Jitsi Meet"),
-            ],
-        )
-    };
-    let editor = EventEditor::create(vec![work], String::new());
-    let picker = gtk::DropDown::from_strings(&["work"]);
-    let row = append_meeting_row(&form, &editor, &picker);
-    let dropdown = picker_in(&form.last_child().expect("the row is appended"));
+    let editor = editor();
+    let section = meeting_row(&editor);
+    let dropdown = picker_in(&section);
     assert_eq!(dropdown.selected(), 0, "nobody is invited yet");
 
-    (row.invited)(true);
+    let invite = |invitees| editor.apply(EventDraftChange::Invitees { invitees });
+    invite(vec![invitee("ann@test.local")]);
     assert_eq!(
         dropdown.selected(),
         2,
         "the first invitee brings the default"
     );
-    assert_eq!(
-        *row.pick.borrow(),
-        MeetingSelection::Choice("jitsi".to_owned())
-    );
-    assert!(!row.chosen.get(), "the row's own selection is not a pick");
 
-    (row.invited)(false);
+    invite(Vec::new());
     assert_eq!(dropdown.selected(), 0, "the last invitee takes it away");
-    assert_eq!(*row.pick.borrow(), MeetingSelection::None);
 
-    (row.invited)(true);
+    invite(vec![invitee("ann@test.local")]);
     dropdown.set_selected(0);
-    assert!(row.chosen.get());
-    (row.invited)(false);
-    (row.invited)(true);
+    invite(Vec::new());
+    invite(vec![invitee("ann@test.local")]);
     assert_eq!(dropdown.selected(), 0, "a pick of None stands");
-    assert_eq!(*row.pick.borrow(), MeetingSelection::None);
+}
+
+pub(crate) fn one_occurrence_draws_no_row() {
+    let mut draft = edit_draft(EventDraftScope::Occurrence);
+    draft.calendars[0].meeting_choices = vec![meeting_option("jitsi", "Jitsi Meet")];
+    let section = meeting_row(&EventEditor::new(draft));
+    assert!(
+        !section.is_visible(),
+        "a meeting belongs to the series, not one occurrence"
+    );
 }

@@ -88,6 +88,16 @@ icons! {
     /// The mark in the corner of an occurrence of a repeating event on the grid
     /// (docs/calendar.md §4): Adwaita's repeat arrows, the same artwork its media players use.
     REPEATS = "media-playlist-repeat-symbolic";
+    /// An event's time, beside its day and hours in the editor and the peek.
+    EVENT_TIME = "document-open-recent-symbolic";
+    /// An event's place.
+    EVENT_LOCATION = "mark-location-symbolic";
+    /// An event's notes.
+    EVENT_NOTES = "format-justify-left-symbolic";
+    /// The people on an event.
+    EVENT_PEOPLE = CONTACTS_ALL;
+    /// Opens a compact view in a window of its own.
+    EXPAND = "view-fullscreen-symbolic";
     /// A calendar the calendar pane cannot write: GNOME's own read-only padlock
     /// (docs/calendar-pane.md, rule 8).
     READ_ONLY = "changes-prevent-symbolic";

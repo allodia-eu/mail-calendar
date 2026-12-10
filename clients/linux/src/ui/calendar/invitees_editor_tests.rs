@@ -2,12 +2,15 @@
 //! hides as the editor's state says.
 
 use adw::prelude::*;
-use mailcal_bindings::{InviteeCheck, MeetingInviteeRole};
+use mailcal_bindings::{EventDraftChange, EventDraftScope, InviteeCheck, MeetingInviteeRole};
 
 use super::{append_invitee_section, keeps_its_last_invitee, refusal};
 use crate::{
     l10n,
-    ui::calendar::editor::{CalendarChoice, EventEditor},
+    ui::calendar::editor::{
+        EventEditor,
+        tests::{calendar, edit_editor, new_draft},
+    },
 };
 
 #[test]
@@ -67,21 +70,6 @@ fn an_existing_meeting_keeps_its_last_invitee_and_a_create_does_not_have_to() {
     );
 }
 
-fn choice(id: &str, can_invite: bool) -> CalendarChoice {
-    CalendarChoice {
-        account: "account-a".to_owned(),
-        id: id.to_owned(),
-        label: id.to_owned(),
-        is_default: id == "work",
-        address: "me@example.org".to_owned(),
-        can_invite,
-        meeting_choices: Vec::new(),
-        default_meeting: None,
-        can_check_availability: false,
-        can_list_rooms: false,
-    }
-}
-
 fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
     let mut child = root.first_child();
@@ -118,19 +106,11 @@ fn shown(widget: &impl IsA<gtk::Widget>, root: &gtk::Widget) -> bool {
 pub(crate) fn the_invitee_list_takes_what_is_typed_and_follows_the_calendar() {
     let form = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let root = form.clone().upcast::<gtk::Widget>();
-    let editor = EventEditor::create(
-        vec![choice("work", true), choice("feeds", false)],
-        String::new(),
-    );
-    let calendar = gtk::DropDown::from_strings(&["work", "feeds"]);
-    calendar.set_selected(0);
-    let (invitees, take_typed, _) = append_invitee_section(
-        &form,
-        &editor,
-        &calendar,
-        None,
-        std::rc::Rc::new(|_: bool| {}),
-    );
+    let editor = EventEditor::new(new_draft(vec![
+        calendar("work", true),
+        calendar("feeds", false),
+    ]));
+    let (invitees, take_typed, _) = append_invitee_section(&form, &editor, None);
     let entry = descendants(&root)
         .into_iter()
         .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
@@ -148,7 +128,7 @@ pub(crate) fn the_invitee_list_takes_what_is_typed_and_follows_the_calendar() {
     );
 
     for (typed, said) in [
-        ("me@example.org", l10n::event_invitee_organiser()),
+        ("me@test.local", l10n::event_invitee_organiser()),
         ("GRACE@example.org", l10n::event_invitee_already_invited()),
         ("not an address", l10n::event_invitee_not_an_address()),
     ] {
@@ -176,12 +156,48 @@ pub(crate) fn the_invitee_list_takes_what_is_typed_and_follows_the_calendar() {
     let unavailable =
         label_showing(&root, l10n::event_invitees_unavailable()).expect("the reason is built");
     assert!(!shown(&unavailable, &root));
-    calendar.set_selected(1);
+    editor.apply(EventDraftChange::Calendar { index: 1 });
     assert!(
         shown(&unavailable, &root),
         "a calendar that cannot invite says why"
     );
     assert!(!shown(&entry, &root), "and offers no field");
-    calendar.set_selected(0);
+    editor.apply(EventDraftChange::Calendar { index: 0 });
     assert!(shown(&entry, &root));
+}
+
+pub(crate) fn the_list_the_section_holds_is_the_drafts_and_a_series_shows_who_is_on_it() {
+    let form = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let editor = edit_editor(EventDraftScope::Series);
+    let (invitees, take_typed, _) = append_invitee_section(&form, &editor, None);
+    assert_eq!(invitees.borrow().len(), 1, "the stored invitee is listed");
+    let root = form.upcast::<gtk::Widget>();
+    assert!(label_showing(&root, "ann@test.local").is_some());
+
+    descendants(&root)
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+        .expect("the organiser may add people")
+        .set_text("grace@example.org");
+    assert!(take_typed());
+    let addresses: Vec<String> = editor
+        .invitees()
+        .into_iter()
+        .map(|invitee| invitee.email)
+        .collect();
+    assert_eq!(addresses, ["ann@test.local", "grace@example.org"]);
+}
+
+pub(crate) fn one_occurrence_lists_people_and_offers_no_field() {
+    let form = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let editor = edit_editor(EventDraftScope::Occurrence);
+    append_invitee_section(&form, &editor, None);
+    let root = form.upcast::<gtk::Widget>();
+    assert!(label_showing(&root, l10n::event_attendees_read_only()).is_some());
+    assert!(
+        descendants(&root)
+            .iter()
+            .all(|widget| !widget.is::<gtk::Entry>()),
+        "the people of one occurrence are not changed from it"
+    );
 }

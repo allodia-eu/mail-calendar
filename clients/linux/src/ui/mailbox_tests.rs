@@ -111,7 +111,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::widget_tests::the_loading_pill_follows_the_page_and_stays_on_screen();
     crate::ui::calendar::labels_widget_tests::a_page_still_loading_draws_its_grid_and_events();
     crate::ui::calendar::dialog_tests::neither_series_question_states_its_title_twice();
-    crate::ui::calendar::dialog_tests::the_editor_never_pre_empts_the_scope_question();
+    crate::ui::calendar::dialog_tests::the_editor_banner_says_which_events_a_save_reaches();
     crate::ui::calendar::side_pane_widget_tests::
         the_mini_month_marks_today_and_the_shown_days_and_asks_for_a_seat();
     crate::ui::calendar::side_pane_widget_tests::
@@ -132,6 +132,9 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         the_detail_offers_each_meeting_and_shows_the_notes_without_its_block();
     crate::ui::calendar::invitees_editor::tests::
         the_invitee_list_takes_what_is_typed_and_follows_the_calendar();
+    crate::ui::calendar::invitees_editor::tests::
+        the_list_the_section_holds_is_the_drafts_and_a_series_shows_who_is_on_it();
+    crate::ui::calendar::invitees_editor::tests::one_occurrence_lists_people_and_offers_no_field();
     crate::ui::calendar::scheduling_tests::
         the_assistant_draws_each_person_in_their_group_with_what_is_known_of_them();
     crate::ui::calendar::scheduling_tests::
@@ -148,9 +151,10 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::scheduling_tests::
         what_is_typed_in_an_add_field_is_taken_in_when_the_form_is_saved();
     crate::ui::calendar::meeting_row::tests::
-        the_meeting_row_follows_the_calendar_and_holds_the_pick();
+        the_meeting_row_follows_the_calendar_and_writes_the_pick();
     crate::ui::calendar::meeting_row::tests::
         a_new_events_row_takes_the_default_while_somebody_is_invited_until_a_pick();
+    crate::ui::calendar::meeting_row::tests::one_occurrence_draws_no_row();
     crate::ui::reading::attachment_tests::the_reading_header_formats_its_timestamp();
     crate::ui::reading::attachment_tests::an_attachment_name_is_never_parsed_as_markup();
     crate::ui::reading::attachment_tests::an_attachment_button_still_reads_as_its_verb();

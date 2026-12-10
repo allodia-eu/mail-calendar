@@ -68,6 +68,8 @@ pub(super) struct CreatePaint {
     pub(super) border: Rgb,
 }
 
+// Each flag is read on its own by a different part of the painting.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug)]
 pub(super) struct GridScene {
     /// The ISO 8601 week the page starts in, as the core numbers it (`GridDay::week`).
@@ -87,6 +89,8 @@ pub(super) struct GridScene {
     pub(super) viewport_top: f64,
     pub(super) viewport_height: f64,
     pub(super) drag: Option<CreateDrag>,
+    /// Whether `drag` is a finished slot kept on screen while its flyout is open.
+    pub(super) held: bool,
 }
 
 impl GridScene {
@@ -108,6 +112,7 @@ impl GridScene {
             viewport_top: 0.0,
             viewport_height: 0.0,
             drag: None,
+            held: false,
         }
     }
 
@@ -167,6 +172,7 @@ impl GridScene {
             viewport_top: 0.0,
             viewport_height: 0.0,
             drag: None,
+            held: false,
         }
     }
 
@@ -409,6 +415,7 @@ mod tests {
             viewport_top: 0.0,
             viewport_height: 720.0,
             drag: None,
+            held: false,
         };
         let geometry = Geometry::new(&scene, 468.0);
         assert!((geometry.day_width - 200.0).abs() < f64::EPSILON);

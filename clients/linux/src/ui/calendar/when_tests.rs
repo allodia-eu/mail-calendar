@@ -1,50 +1,40 @@
-use time::{Date, Month};
+use time::{Date, Month, PrimitiveDateTime, Time};
 
 use super::When;
 
-fn day(value: u8) -> Date {
-    Date::from_calendar_date(2026, Month::December, value).unwrap()
+fn at(day: u8, hour: u8, minute: u8) -> PrimitiveDateTime {
+    PrimitiveDateTime::new(
+        Date::from_calendar_date(2026, Month::December, day).unwrap(),
+        Time::from_hms(hour, minute, 0).unwrap(),
+    )
 }
 
 #[test]
-fn moving_the_start_takes_the_end_along() {
+fn the_assistant_reads_a_wall_clock_and_an_all_day_events_days() {
     let mut when = When::parse("2026-12-03T14:30:00", "2026-12-03T15:15:00", false).unwrap();
-    when.set_start_minutes(16 * 60);
-    assert_eq!(when.start_value(), "2026-12-03T16:00:00");
-    assert_eq!(when.end_value(), "2026-12-03T16:45:00");
-    when.set_start_day(day(5));
-    assert_eq!(when.start_value(), "2026-12-05T16:00:00");
-    assert_eq!(when.end_value(), "2026-12-05T16:45:00");
-}
-
-#[test]
-fn moving_the_end_leaves_the_start() {
-    let mut when = When::parse("2026-12-03T14:30:00", "2026-12-03T15:30:00", false).unwrap();
-    when.set_end_minutes(17 * 60);
-    when.set_end_day(day(4));
     assert_eq!(when.start_value(), "2026-12-03T14:30:00");
-    assert_eq!(when.end_value(), "2026-12-04T17:00:00");
-}
-
-#[test]
-fn all_day_writes_days_and_keeps_the_times_for_later() {
-    let mut when = When::parse("2026-12-03T14:30:00", "2026-12-03T15:30:00", false).unwrap();
+    assert_eq!(when.end_value(), "2026-12-03T15:15:00");
     when.set_all_day(true);
     assert_eq!(
         (when.start_value(), when.end_value()),
         ("2026-12-03".to_owned(), "2026-12-03".to_owned())
     );
-    when.set_all_day(false);
-    assert_eq!(when.start_value(), "2026-12-03T14:30:00");
 }
 
 #[test]
-fn an_all_day_event_turned_timed_takes_nine_to_ten() {
-    let mut when = When::parse("2026-12-03", "2026-12-04", true).unwrap();
-    assert_eq!(when.end_value(), "2026-12-04");
-    when.set_all_day(false);
-    assert_eq!(when.start_value(), "2026-12-03T09:00:00");
-    assert_eq!(when.end_value(), "2026-12-04T10:00:00");
+fn a_suggested_time_sets_both_ends() {
+    let mut when = When::parse("2026-12-03T14:30:00", "2026-12-03T15:15:00", false).unwrap();
+    when.set_span(at(5, 9, 0), at(5, 9, 45));
+    assert_eq!(when.start_value(), "2026-12-05T09:00:00");
+    assert_eq!(when.end_value(), "2026-12-05T09:45:00");
+}
+
+#[test]
+fn moving_the_start_moves_the_end_with_it() {
+    let mut when = When::parse("2026-12-03T14:30:00", "2026-12-03T15:15:00", false).unwrap();
+    when.set_start_at(when.start_day().next_day().unwrap(), 16 * 60);
+    assert_eq!(when.start_value(), "2026-12-04T16:00:00");
+    assert_eq!(when.end_value(), "2026-12-04T16:45:00");
 }
 
 #[test]

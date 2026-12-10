@@ -130,18 +130,20 @@ impl AppModel {
             }
             AppInput::ToggleAllDay => self.calendar.toggle_all_day(),
             AppInput::OpenCalendarEvent(event) => {
-                if let Some(app) = &self.app {
-                    self.calendar.open_event(app, event);
-                }
+                self.with_calendar(|app, calendar| calendar.open_event(app, event));
             }
-            AppInput::BeginNewEvent => self.calendar.begin_create(),
+            AppInput::BeginNewEvent => {
+                self.with_calendar(|app, calendar| calendar.begin_create(app));
+            }
             AppInput::BeginNewEventAt(slot) => {
-                self.calendar.begin_create_at(slot);
+                self.with_calendar(|app, calendar| calendar.begin_create_at(app, slot));
             }
-            AppInput::BeginEditEvent => self.calendar.begin_edit(),
-            AppInput::SubmitEventForm(form, this_occurrence_only) => {
-                self.submit_event(&form, this_occurrence_only);
+            AppInput::BeginEditEvent(scope) => {
+                self.with_calendar(|app, calendar| calendar.begin_edit(app, scope));
             }
+            AppInput::ExpandEventDraft(draft) => self.calendar.expand_draft(*draft),
+            AppInput::ExpandEventDetail => self.calendar.expand_detail(),
+            AppInput::SaveEventDraft(draft) => self.save_event(*draft),
             AppInput::RequestDeleteEvent(event) => self.request_delete_event(event),
             AppInput::RequestDeleteCurrentEvent => self.calendar.request_delete_current(),
             AppInput::DeleteCalendarEvent(event) => self.delete_calendar_event(event),

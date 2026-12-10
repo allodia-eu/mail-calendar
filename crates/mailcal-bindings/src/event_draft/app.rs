@@ -97,6 +97,7 @@ impl MailcalApp {
                 editor_meeting: detail.editor_meeting,
                 is_recurring: detail.is_recurring,
                 was_repeating: detail.repeat_draft.is_some(),
+                repeat_summary: detail.repeat_summary,
             }),
         })
     }

@@ -102,7 +102,8 @@ pub(super) fn render_agenda(
             key: event.key.clone(),
             occurrence: String::new(),
         };
-        open.connect_clicked(move |_| {
+        open.connect_clicked(move |button| {
+            super::anchor::set_widget(button);
             input.emit(AppInput::OpenCalendarEvent(identity.clone()));
         });
         row.add_suffix(&open);
@@ -225,7 +226,8 @@ pub(super) fn render_month(
                 key: chip.event.clone(),
                 occurrence: chip.occurrence_start.clone(),
             };
-            button.connect_clicked(move |_| {
+            button.connect_clicked(move |button| {
+                super::anchor::set_widget(button);
                 input.emit(AppInput::OpenCalendarEvent(identity.clone()));
             });
             day.append(&button);

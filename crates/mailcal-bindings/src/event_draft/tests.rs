@@ -146,6 +146,7 @@ fn edit_draft(scope: EventDraftScope) -> EventDraft {
             }),
             is_recurring: true,
             was_repeating: true,
+            repeat_summary: None,
         }),
         calendars: vec![calendar("work", true)],
         named: true,
@@ -416,93 +417,8 @@ fn a_calendar_that_sends_no_invitations_offers_no_invitees() {
     assert!(ignored.values.invitees.is_empty());
 }
 
-#[test]
-fn one_occurrence_offers_no_rule_roster_or_meeting_and_splits_out() {
-    let draft = edit_draft(EventDraftScope::Occurrence);
-    let view = event_draft_view(draft.clone());
-    assert!(!view.offers_repeat && !view.offers_invitees && view.meeting.is_none());
-    assert!(!view.can_change_calendar);
-    let moved = change(draft, EventDraftChange::StartTime { minutes: 10 * 60 });
-    let Some(Intent::Events {
-        intent:
-            EventIntent::Update {
-                occurrence,
-                times_from_occurrence,
-                recurrence,
-                invitees,
-                meeting,
-                start,
-                ..
-            },
-    }) = event_draft_save(moved, words())
-    else {
-        panic!("an update");
-    };
-    assert_eq!(occurrence.as_deref(), Some("2026-12-10T09:00:00"));
-    assert_eq!(times_from_occurrence, None);
-    assert_eq!((recurrence, invitees, meeting), (None, None, None));
-    assert_eq!(start.as_deref(), Some("2026-12-10T10:00:00"));
-}
-
-#[test]
-fn a_series_edit_says_where_its_clocks_were_read_and_carries_the_roster() {
-    let draft = change(
-        edit_draft(EventDraftScope::Series),
-        EventDraftChange::Invitees {
-            invitees: vec![person("ann@test.local"), person("bob@test.local")],
-        },
-    );
-    let view = event_draft_view(draft.clone());
-    assert!(view.offers_repeat && view.offers_invitees);
-    assert_eq!(view.organiser, "me@test.local");
-    let Some(Intent::Events {
-        intent:
-            EventIntent::Update {
-                occurrence,
-                times_from_occurrence,
-                invitees,
-                meeting,
-                recurrence,
-                ..
-            },
-    }) = event_draft_save(draft, words())
-    else {
-        panic!("an update");
-    };
-    assert_eq!(occurrence, None);
-    assert_eq!(
-        times_from_occurrence.as_deref(),
-        Some("2026-12-10T09:00:00")
-    );
-    assert_eq!(invitees.unwrap().upsert.len(), 1);
-    assert_eq!((meeting, recurrence), (None, None), "nothing else changed");
-}
-
-#[test]
-fn taking_the_meeting_off_an_event_removes_it() {
-    let draft = change(
-        edit_draft(EventDraftScope::Series),
-        EventDraftChange::Meeting {
-            pick: MeetingPick::None,
-        },
-    );
-    let Some(Intent::Events {
-        intent: EventIntent::Update { meeting, .. },
-    }) = event_draft_save(draft, words())
-    else {
-        panic!("an update");
-    };
-    assert_eq!(meeting, Some(MeetingChange::Remove));
-}
-
-#[test]
-fn an_edit_never_moves_to_another_calendar() {
-    let draft = change(
-        edit_draft(EventDraftScope::Event),
-        EventDraftChange::Calendar { index: 3 },
-    );
-    assert_eq!(draft.values.calendar, 0);
-}
+#[path = "tests_series.rs"]
+mod series;
 
 #[path = "tests_app.rs"]
 mod with_app;

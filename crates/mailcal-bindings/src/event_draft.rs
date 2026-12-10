@@ -21,7 +21,9 @@ pub use meeting::{EventDraftMeetingOption, EventDraftMeetingRow};
 pub use save::event_draft_save;
 pub use view::{EventDraftProblem, EventDraftView, EventTimeChoice, event_draft_view};
 
-use crate::{CalendarRow, EditorMeeting, EventAttendee, MeetingInvitee, RepeatDraft};
+use crate::{
+    CalendarRow, EditorMeeting, EventAttendee, MeetingInvitee, RepeatDraft, RepeatSummary,
+};
 
 /// What a draft writes when it is saved, and therefore what its scope banner says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -137,6 +139,8 @@ pub struct EventDraftOrigin {
     pub is_recurring: bool,
     /// Whether the core handed over a repeat draft: a rule it could state and seed controls from.
     pub was_repeating: bool,
+    /// The rule as the parts a sentence needs, for a series whose rule no control here can change.
+    pub repeat_summary: Option<RepeatSummary>,
 }
 
 /// An event being created or edited: what the controls hold and what the draft was opened with.

@@ -25,8 +25,7 @@ use super::{PageContext, account_names::linked_name, group, page_box};
 use crate::{
     l10n,
     ui::{
-        AppInput, account_settings::AccountsInput, calendar::editor_meeting::choice_label,
-        preference,
+        AppInput, account_settings::AccountsInput, calendar::meeting_row::choice_label, preference,
     },
 };
 

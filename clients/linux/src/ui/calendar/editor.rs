@@ -1,70 +1,19 @@
-//! Pure calendar editor state and provider-neutral intent construction.
+//! The event editor's handle on the core's draft (`mailcal_bindings::EventDraft`), and the stored
+//! event as the peek and the detail window read it.
+//!
+//! Every rule an editor follows is the core's: what a new event opens with, what moving its start
+//! does to its end, which controls a scope offers, the meeting row, and what Save dispatches. This
+//! keeps the one draft every control edits and tells them when it changed.
+
+use std::{cell::RefCell, rc::Rc};
 
 use mailcal_bindings::{
-    EditorMeeting, EventAttendee, EventConference, EventDetail, EventIntent, EventRecurrence,
-    Intent, MeetingInvitee, MeetingInviteeKind, MeetingInviteePatch, MeetingOption,
-    NewEventCalendars, RecurrenceChange, RepeatDraft, RepeatSummary, meeting_invitee_patch,
-    repeat_change_of,
-};
-use time::{Duration, PrimitiveDateTime, Time};
-
-use super::{
-    date::{date_from_wall, now_wall, parse_wall, wall_string},
-    drag::CreateSlot,
-    editor_meeting::MeetingSelection,
+    EventAttendee, EventConference, EventDetail, EventDraft, EventDraftChange, EventDraftScope,
+    EventDraftView, EventRecurrence, MeetingInvitee, MeetingWords, RepeatDraft, RepeatSummary,
 };
 
-/// A writable calendar offered by the create form.
-#[derive(Clone, Debug, PartialEq, Eq)]
-// The two flags beside `can_invite` are the core row's, each read by a different control.
-#[allow(clippy::struct_excessive_bools)]
-pub(super) struct CalendarChoice {
-    pub(super) account: String,
-    pub(super) id: String,
-    pub(super) label: String,
-    pub(super) is_default: bool,
-    /// The owning account's address: the organiser of a meeting created here.
-    pub(super) address: String,
-    /// Whether a meeting may be organised here: the core's `CalendarRow::can_invite`.
-    pub(super) can_invite: bool,
-    /// The video meetings an event here can have: the core's `CalendarRow::meeting_choices`.
-    pub(super) meeting_choices: Vec<MeetingOption>,
-    /// The one of them a new event here takes once it has an invitee: the core's
-    /// `CalendarRow::default_meeting`.
-    pub(super) default_meeting: Option<String>,
-    /// Whether the account can be asked when people are busy: the core's
-    /// `CalendarRow::can_check_availability`.
-    pub(super) can_check_availability: bool,
-    /// Whether the account lists the rooms it can book: `CalendarRow::can_list_rooms`.
-    pub(super) can_list_rooms: bool,
-}
-
-/// The core's calendars for a new event as the create form lists them, each labelled with its
-/// account's address only while the core names the accounts.
-pub(super) fn new_event_choices(offered: NewEventCalendars) -> Vec<CalendarChoice> {
-    let named = offered.named;
-    offered
-        .groups
-        .into_iter()
-        .flat_map(|group| group.calendars)
-        .map(|calendar| CalendarChoice {
-            label: if named {
-                format!("{} · {}", calendar.account_address, calendar.name)
-            } else {
-                calendar.name.clone()
-            },
-            address: calendar.account_address,
-            account: calendar.account,
-            id: calendar.id,
-            is_default: calendar.is_default,
-            can_invite: calendar.can_invite,
-            meeting_choices: calendar.meeting_choices,
-            default_meeting: calendar.default_meeting,
-            can_check_availability: calendar.can_check_availability,
-            can_list_rooms: calendar.can_list_rooms,
-        })
-        .collect()
-}
+use super::when::When;
+use crate::l10n;
 
 /// One stored event, reduced to the fields the Linux detail/editor needs.
 // The four bools are the core's `EventDetail` flags, each read on its own by a different control.
@@ -110,8 +59,6 @@ pub(super) struct EventDetails {
     /// Everyone on the event, organiser first. The organiser edits the rows that carry a `role`
     /// when `can_edit_invitees` holds; everyone else reads them.
     pub(super) attendees: Vec<EventAttendee>,
-    /// The meeting the editor's Video meeting row opens showing.
-    pub(super) editor_meeting: Option<EditorMeeting>,
 }
 
 impl EventDetails {
@@ -152,334 +99,157 @@ impl EventDetails {
             my_answer: detail.my_answer,
             occurrence: detail.occurrence_start,
             attendees: detail.attendees,
-            editor_meeting: detail.editor_meeting,
         }
     }
 }
 
-/// Values read from the GTK form when the user saves.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct EventForm {
-    pub(crate) title: String,
-    pub(crate) start: String,
-    pub(crate) end: String,
-    pub(crate) all_day: bool,
-    pub(crate) location: String,
-    pub(crate) notes: String,
-    pub(crate) calendar_index: u32,
-    /// What the repeat controls hold, or `None` for "does not repeat". The `stored` rule it
-    /// carries is what tells a rule that changed from one that did not, and what keeps the parts
-    /// no control here models.
-    pub(crate) repeat: Option<RepeatDraft>,
-    /// The invitee list as it stands, organiser excluded. Read only where `can_invite` says the
-    /// list was offered.
-    pub(crate) invitees: Vec<MeetingInvitee>,
-    /// What the Video meeting row holds.
-    pub(crate) meeting: MeetingSelection,
-    /// Whether the person picked in that row, None included.
-    pub(crate) meeting_chosen: bool,
-}
+/// A control that follows the draft.
+type Listener = Rc<dyn Fn(&EventDraftView)>;
 
-/// An open create/edit form. All validation and date-shape decisions stay outside GTK.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One open editor's draft, shared by its controls. Cloning shares it.
+#[derive(Clone)]
 pub(super) struct EventEditor {
-    pub(super) editing: Option<EventDetails>,
-    pub(super) zone: String,
-    pub(super) title: String,
-    pub(super) start: String,
-    pub(super) end: String,
-    pub(super) all_day: bool,
-    pub(super) location: String,
-    pub(super) notes: String,
-    pub(super) choices: Vec<CalendarChoice>,
-    pub(super) selected: u32,
+    when: Rc<RefCell<When>>,
+    listeners: Rc<RefCell<Vec<Listener>>>,
 }
 
 impl EventEditor {
-    pub(super) fn create(choices: Vec<CalendarChoice>, zone: String) -> Self {
-        Self::create_at(choices, zone, now_wall())
-    }
-
-    fn create_at(choices: Vec<CalendarChoice>, zone: String, now: PrimitiveDateTime) -> Self {
-        let in_one_hour = now + Duration::hours(1);
-        let start = in_one_hour.replace_minute(0).unwrap_or(in_one_hour);
-        let start = start.replace_second(0).unwrap_or(start);
-        let selected = default_index(&choices);
+    pub(super) fn new(draft: EventDraft) -> Self {
         Self {
-            editing: None,
-            zone,
-            title: String::new(),
-            start: wall_string(start),
-            end: wall_string(start + Duration::hours(1)),
-            all_day: false,
-            location: String::new(),
-            notes: String::new(),
-            choices,
-            selected,
+            when: Rc::new(RefCell::new(When::new(draft))),
+            listeners: Rc::default(),
         }
     }
 
-    pub(super) fn create_slot(
-        choices: Vec<CalendarChoice>,
-        zone: String,
-        slot: CreateSlot,
-    ) -> Self {
-        let midnight = PrimitiveDateTime::new(slot.date, Time::MIDNIGHT);
-        let start = midnight + Duration::minutes(i64::from(slot.start_minutes));
-        let end = midnight + Duration::minutes(i64::from(slot.end_minutes));
-        let selected = default_index(&choices);
-        Self {
-            editing: None,
-            zone,
-            title: String::new(),
-            start: wall_string(start),
-            end: wall_string(end),
-            all_day: false,
-            location: String::new(),
-            notes: String::new(),
-            choices,
-            selected,
+    /// The draft the time controls and the scheduling assistant edit in place.
+    pub(super) fn when(&self) -> Rc<RefCell<When>> {
+        Rc::clone(&self.when)
+    }
+
+    pub(super) fn draft(&self) -> EventDraft {
+        self.when.borrow().draft().clone()
+    }
+
+    pub(super) fn view(&self) -> EventDraftView {
+        self.when.borrow().view()
+    }
+
+    /// Makes `change` through the core and tells every control.
+    pub(super) fn apply(&self, change: EventDraftChange) {
+        self.when.borrow_mut().apply(change);
+        self.changed();
+    }
+
+    /// Tells every control the draft changed, after something edited [`EventEditor::when`] itself.
+    pub(super) fn changed(&self) {
+        let view = self.view();
+        let listeners: Vec<_> = self.listeners.borrow().iter().map(Rc::clone).collect();
+        for listener in listeners {
+            listener(&view);
         }
     }
 
-    pub(super) fn edit(detail: EventDetails, choices: Vec<CalendarChoice>) -> Self {
-        let selected = choices
-            .iter()
-            .position(|choice| choice.account == detail.account && choice.id == detail.calendar)
-            .and_then(|index| u32::try_from(index).ok())
-            .unwrap_or(0);
-        let end = if detail.all_day {
-            date_from_wall(&detail.end)
-                .and_then(time::Date::previous_day)
-                .map_or_else(|| detail.end.clone(), |date| date.to_string())
-        } else {
-            detail.end.clone()
-        };
-        Self {
-            zone: detail.timezone.clone(),
-            title: detail.title.clone(),
-            start: detail.start.clone(),
-            end,
-            all_day: detail.all_day,
-            location: detail.location.clone().unwrap_or_default(),
-            notes: detail.notes.clone().unwrap_or_default(),
-            choices,
-            selected,
-            editing: Some(detail),
-        }
+    /// Calls `listener` with the view now and after every change.
+    pub(super) fn follow(&self, listener: impl Fn(&EventDraftView) + 'static) {
+        let listener: Listener = Rc::new(listener);
+        listener(&self.view());
+        self.listeners.borrow_mut().push(listener);
     }
 
-    pub(super) const fn can_edit_form(&self) -> bool {
-        self.editing.is_none()
+    pub(super) fn scope(&self) -> EventDraftScope {
+        self.when.borrow().draft().scope
     }
 
-    /// Whether this editor was opened on one occurrence of a series.
-    pub(super) fn asks_about_the_series(&self) -> bool {
-        self.editing
+    pub(super) fn is_edit(&self) -> bool {
+        self.when.borrow().draft().origin.is_some()
+    }
+
+    /// Who organises the meeting, so the invitee field can say that typing it adds nobody.
+    pub(super) fn organiser(&self) -> String {
+        self.view().organiser
+    }
+
+    pub(super) fn can_invite(&self) -> bool {
+        self.view().offers_invitees
+    }
+
+    pub(super) fn can_check_availability(&self) -> bool {
+        let view = self.view();
+        view.offers_invitees && view.can_check_availability
+    }
+
+    /// The list the invitee controls hold now.
+    pub(super) fn invitees(&self) -> Vec<MeetingInvitee> {
+        self.when.borrow().draft().values.invitees.clone()
+    }
+
+    /// Everyone on the stored event, organiser first; nobody on a new one.
+    pub(super) fn attendees(&self) -> Vec<EventAttendee> {
+        self.when
+            .borrow()
+            .draft()
+            .origin
             .as_ref()
-            .is_some_and(|target| !target.occurrence.is_empty())
+            .map_or_default(|origin| origin.attendees.clone())
     }
 
-    /// Whether the repeat controls are offered at all. An event that does not repeat can always
-    /// be given a rule; one that already repeats can only be changed when the core handed over a
-    /// draft, which it does not for a rule it could not state in full.
-    pub(super) fn can_edit_repeat(&self) -> bool {
-        self.editing
-            .as_ref()
-            .is_none_or(|target| !target.is_recurring || target.repeat_draft.is_some())
+    /// The account and calendar keys the core knows the picked calendar by.
+    pub(super) fn calendar_keys(&self) -> Option<(String, String)> {
+        self.view()
+            .calendar
+            .map(|calendar| (calendar.account, calendar.id))
     }
 
-    /// What a save of `form` should send for the repeat rule, or `None` to leave the series alone.
-    ///
-    /// The core decides it: a repeat changed and changed back is not a change, and the parts no
-    /// control here models are put back by the same call.
-    pub(super) fn repeat_change(&self, form: &EventForm) -> Option<RecurrenceChange> {
-        if !self.can_edit_repeat() {
-            return None;
-        }
-        let was_repeating = self
-            .editing
-            .as_ref()
-            .is_some_and(|target| target.repeat_draft.is_some());
-        repeat_change_of(form.repeat.clone(), was_repeating)
-    }
-
-    /// Whether this save has to ask *This event · All events* first.
-    ///
-    /// **A changed repeat, roster or meeting settles the question**, so it is not put: each
-    /// belongs to the series, and one occurrence is an instance of a rule rather than a holder of
-    /// one. The controls say so before the user touches them.
-    pub(super) fn save_asks_about_the_series(&self, form: &EventForm) -> bool {
-        self.asks_about_the_series()
-            && self.repeat_change(form).is_none()
-            && self.invitee_change(form).is_none()
-            && self.meeting_change(form).is_none()
-    }
-
-    /// Whether the invitee controls are offered with the calendar at `index` picked: on a create,
-    /// where its server sends invitations; on an edit, where this account organises the meeting.
-    pub(super) fn can_invite(&self, index: u32) -> bool {
-        match &self.editing {
-            Some(detail) => detail.can_edit_invitees,
-            None => self.choice(index).is_some_and(|choice| choice.can_invite),
-        }
-    }
-
-    /// Who organises the meeting, so the field can say that typing it adds nobody.
-    pub(super) fn organiser(&self, index: u32) -> String {
-        match &self.editing {
-            Some(detail) => detail
-                .attendees
-                .iter()
-                .find(|attendee| attendee.is_organizer)
-                .map_or_default(|attendee| attendee.email.clone()),
-            None => self
-                .choice(index)
-                .map_or_default(|choice| choice.address.clone()),
-        }
-    }
-
-    /// The list the invitee controls open with: the rows of the meeting an organiser may edit.
-    pub(super) fn initial_invitees(&self) -> Vec<MeetingInvitee> {
-        self.editing
-            .iter()
-            .filter(|detail| detail.can_edit_invitees)
-            .flat_map(|detail| &detail.attendees)
-            .filter(|attendee| !attendee.is_organizer)
-            .filter_map(|attendee| {
-                Some(MeetingInvitee {
-                    name: Some(attendee.name.clone()).filter(|name| !name.is_empty()),
-                    email: attendee.email.clone(),
-                    role: attendee.role?,
-                    kind: attendee.is_room.then_some(MeetingInviteeKind::Room),
-                })
-            })
+    /// The addresses on a stored meeting that no invitee control edits: its organiser and any
+    /// row whose role the editor cannot state.
+    pub(super) fn unedited_addresses(&self) -> Vec<String> {
+        self.attendees()
+            .into_iter()
+            .filter(|attendee| !attendee.is_organizer && attendee.role.is_none())
+            .map(|attendee| attendee.email)
             .collect()
     }
 
-    /// What a save of `form` changes about who is invited, or `None` to leave the roster alone.
-    pub(super) fn invitee_change(&self, form: &EventForm) -> Option<MeetingInviteePatch> {
-        let detail = self
-            .editing
-            .as_ref()
-            .filter(|detail| detail.can_edit_invitees)?;
-        meeting_invitee_patch(detail.attendees.clone(), form.invitees.clone())
+    pub(super) fn zone(&self) -> String {
+        self.when.borrow().draft().zone.clone()
     }
 
-    pub(super) fn choice(&self, index: u32) -> Option<&CalendarChoice> {
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| self.choices.get(index))
+    /// The repeat controls as the draft holds them.
+    pub(super) fn repeat(&self) -> Option<RepeatDraft> {
+        self.when.borrow().draft().values.repeat.clone()
     }
 
-    /// The intent a Save dispatches.
-    ///
-    /// `this_occurrence_only` splits an override out of the series instead of rewriting it. Both
-    /// edges always travel: an occurrence's own times are not the series', so a single-occurrence
-    /// edit naming neither would move it onto the master's clock.
-    pub(super) fn intent(
-        &self,
-        form: &EventForm,
-        this_occurrence_only: bool,
-    ) -> Result<Intent, &'static str> {
-        let title = form.title.trim();
-        if title.is_empty() {
-            return Err("title");
-        }
-        let (start, end) = if form.all_day {
-            let start = date_from_wall(form.start.trim()).ok_or("start")?;
-            let end = date_from_wall(form.end.trim()).ok_or("end")?;
-            if end < start {
-                return Err("range");
-            }
-            let exclusive = end.next_day().ok_or("end")?;
-            (start.to_string(), exclusive.to_string())
-        } else {
-            let start = parse_wall(form.start.trim()).ok_or("start")?;
-            let end = parse_wall(form.end.trim()).ok_or("end")?;
-            if end <= start {
-                return Err("range");
-            }
-            (wall_string(start), wall_string(end))
-        };
-        let notes = optional_text(&form.notes);
-        let location = optional_text(&form.location);
-        if let Some(detail) = &self.editing {
-            return Ok(Intent::Events {
-                intent: EventIntent::Update {
-                    account: detail.account.clone(),
-                    key: detail.key.clone(),
-                    title: Some(title.to_owned()),
-                    start: Some(start),
-                    end: Some(end),
-                    notes: Some(notes.unwrap_or_default()),
-                    location: Some(location.unwrap_or_default()),
-                    occurrence: (this_occurrence_only && !detail.occurrence.is_empty())
-                        .then(|| detail.occurrence.clone()),
-                    // A rule belongs to the series, so it never travels with an occurrence. The
-                    // save handler does not offer that combination, and this is
-                    // the second place it cannot happen.
-                    recurrence: (!this_occurrence_only)
-                        .then(|| self.repeat_change(form))
-                        .flatten(),
-                    // The clocks above are this occurrence's, so a save meant for the series says
-                    // where they came from and the core shifts the series by that much rather than
-                    // moving its start onto this occurrence, which would delete every earlier one.
-                    times_from_occurrence: (!this_occurrence_only && !detail.occurrence.is_empty())
-                        .then(|| detail.occurrence.clone()),
-                    // A roster belongs to the series, as a rule does.
-                    invitees: (!this_occurrence_only)
-                        .then(|| self.invitee_change(form))
-                        .flatten(),
-                    // So does a meeting, and the core refuses one sent with an occurrence.
-                    meeting: (!this_occurrence_only)
-                        .then(|| self.meeting_change(form))
-                        .flatten(),
-                },
-            });
-        }
-        let choice = self.choice(form.calendar_index);
-        Ok(Intent::Events {
-            intent: EventIntent::Create {
-                title: title.to_owned(),
-                start,
-                end,
-                account: choice.map(|value| value.account.clone()),
-                calendar: choice.map(|value| value.id.clone()),
-                all_day: form.all_day,
-                timezone: (!form.all_day && !self.zone.is_empty()).then(|| self.zone.clone()),
-                notes,
-                location,
-                // A create sends the rule itself rather than one of the three answers an edit
-                // gives.
-                recurrence: match self.repeat_change(form) {
-                    Some(RecurrenceChange::Set { rule }) => Some(rule),
-                    Some(RecurrenceChange::Clear) | None => None,
-                },
-                invitees: (self.can_invite(form.calendar_index) && !form.invitees.is_empty())
-                    .then(|| form.invitees.clone()),
-                meeting: self.meeting_change(form),
-            },
+    /// The start and end of the stored timed event being edited, so its own busy time is not a
+    /// clash in the scheduling assistant.
+    pub(super) fn original_span(&self) -> Option<(String, String)> {
+        let when = self.when.borrow();
+        let draft = when.draft();
+        let opened = &draft.opened;
+        (draft.origin.is_some() && !opened.all_day).then(|| {
+            let wall = |day: &str, minutes: u32| {
+                format!("{day}T{:02}:{:02}:00", minutes / 60, minutes % 60)
+            };
+            (
+                wall(&opened.start_date, opened.start_minutes),
+                wall(&opened.end_date, opened.end_minutes),
+            )
         })
     }
 }
 
-fn optional_text(value: &str) -> Option<String> {
-    (!value.trim().is_empty()).then(|| value.to_owned())
-}
-
-fn default_index(choices: &[CalendarChoice]) -> u32 {
-    choices
-        .iter()
-        .position(|choice| choice.is_default)
-        .and_then(|index| u32::try_from(index).ok())
-        .unwrap_or(0)
+/// The catalog's words for the block a meeting made elsewhere leaves in the notes, in the app's
+/// language: the core has no locale.
+pub(crate) fn meeting_words() -> MeetingWords {
+    MeetingWords {
+        meeting: l10n::event_video_meeting().to_owned(),
+        join: l10n::event_join().to_owned(),
+        meeting_id: l10n::event_meeting_id().to_owned(),
+        passcode: l10n::event_meeting_passcode().to_owned(),
+        dial_in: l10n::event_meeting_dial_in().to_owned(),
+        dial_in_code: l10n::event_meeting_conference_id().to_owned(),
+    }
 }
 
 #[cfg(test)]
 #[path = "editor_tests.rs"]
 pub(super) mod tests;
-
-#[cfg(test)]
-#[path = "editor_invitees_tests.rs"]
-mod invitees_tests;

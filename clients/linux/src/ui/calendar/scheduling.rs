@@ -51,7 +51,7 @@ pub(super) struct Hand {
     pub(super) app: Option<Arc<MailcalApp>>,
     /// The form's own start and end rows, drawn again when the assistant is left.
     pub(super) form_rows: WhenRows,
-    pub(super) form_all_day: adw::SwitchRow,
+    pub(super) form_all_day: gtk::Switch,
     pub(super) invitees: Invitees,
     pub(super) redraw_invitees: Redraw,
     pub(super) zone: String,
@@ -69,9 +69,9 @@ pub(super) struct Hand {
     pub(super) sink: Option<Rc<dyn Fn(SchedulingIntent)>>,
 }
 
-/// What the form's calendar picker and invitees say about offering the assistant.
-pub(super) fn offered(editor: &EventEditor, calendar: u32) -> bool {
-    editor.can_check_availability(calendar)
+/// Whether the draft can ask when people are busy, which is what offers the assistant.
+pub(super) fn offered(editor: &EventEditor) -> bool {
+    editor.can_check_availability()
 }
 
 thread_local! {

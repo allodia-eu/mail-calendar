@@ -146,7 +146,7 @@ fn rig_editing(original: Option<(String, String)>) -> Rig {
     let assistant = Assistant::new(Hand {
         app: None,
         form_rows,
-        form_all_day: adw::SwitchRow::new(),
+        form_all_day: gtk::Switch::new(),
         invitees: Rc::clone(&invitees),
         redraw_invitees: Rc::new(|| {}),
         zone: "Europe/Amsterdam".to_owned(),

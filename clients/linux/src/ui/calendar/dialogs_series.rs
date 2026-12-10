@@ -1,19 +1,21 @@
-//! The two questions a repeating event puts to the user, and the sentence one of them carries.
+//! The two questions a repeating event puts to the user, and the sentence one of them carries:
+//! which occurrences a delete from the agenda removes, and what a save to the whole series costs
+//! the occurrences changed on their own. An edit asks its scope where it opens
+//! (`super::peek`), so a save asks nothing more.
 //!
 //! Both are windows rather than inline notices on purpose: each is asked at the moment of a write
 //! and has to be answerable, so a notice the user can scroll past would not do. They live apart
 //! from `dialogs.rs` to keep that file inside the 500-line cap.
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{cell::Cell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{EventIntent, Intent, MailcalApp, ProposedEdit, SeriesEditWarning};
+use mailcal_bindings::SeriesEditWarning;
 
 use super::{
     super::AppInput,
     dialogs::{connect_dismiss, modal},
-    editor::{EventEditor, EventForm},
     model::DeleteRequest,
 };
 use crate::l10n;
@@ -87,58 +89,6 @@ pub(super) fn present_delete_scope(
     window.present();
 }
 
-/// "This event, or all of them?": asked between the editor's Save and the write, when the
-/// editor was opened on one occurrence of a series.
-///
-/// Asked **before** the warning, because the answer decides whether a warning is owed at all:
-/// *This event* writes an override of its own and costs no other occurrence anything.
-///
-/// Deliberately **not** wired to `DismissCalendarDialog`, for the same reason
-/// [`present_series_warning`] is not: this window sits over the still-open editor, and clearing
-/// the model's dialog state would leave that editor on screen with nothing behind it to submit.
-/// Closing here writes nothing and returns to the form with what the user typed still in it.
-pub(super) fn present_edit_scope(
-    parent: &adw::ApplicationWindow,
-    on_this_event: impl Fn() + 'static,
-    on_all_events: impl Fn() + 'static,
-) {
-    // The header bar asks the question; the body carries the answers. Neither is destructive,
-    // both are saves; so neither gets the destructive style the delete question's answers wear.
-    let (window, _) = modal(parent, l10n::event_series_scope_title(), 420, 160);
-    let shell = body_box();
-    let actions = action_row();
-
-    let cancel = gtk::Button::with_label(l10n::action_cancel());
-    cancel.update_property(&[AccessibleProperty::Label(l10n::action_cancel())]);
-    let dialog = window.clone();
-    cancel.connect_clicked(move |_| dialog.close());
-    actions.append(&cancel);
-
-    // *This event* first: it is the narrower of the two, and a mis-click leaves the rest of the
-    // series as it was.
-    let this_event = gtk::Button::with_label(l10n::event_series_scope_this());
-    this_event.update_property(&[AccessibleProperty::Label(l10n::event_series_scope_this())]);
-    let dialog = window.clone();
-    this_event.connect_clicked(move |_| {
-        on_this_event();
-        dialog.close();
-    });
-    actions.append(&this_event);
-
-    let all_events = gtk::Button::with_label(l10n::event_series_scope_all());
-    all_events.update_property(&[AccessibleProperty::Label(l10n::event_series_scope_all())]);
-    let dialog = window.clone();
-    all_events.connect_clicked(move |_| {
-        on_all_events();
-        dialog.close();
-    });
-    actions.append(&all_events);
-
-    shell.append(&actions);
-    window.set_child(Some(&shell));
-    window.present();
-}
-
 /// What saving a series-level edit costs the occurrences the user changed on their own, asked
 /// between the editor's Save and the write.
 ///
@@ -181,51 +131,6 @@ pub(super) fn present_series_warning(
     shell.append(&actions);
     window.set_child(Some(&shell));
     window.present();
-}
-
-/// What a **whole-series** save of `form` would cost the occurrences the user changed on their
-/// own, or `None` when there is nothing to say.
-///
-/// Read off the intent the save is about to dispatch rather than off the form, so the question and
-/// the write cannot describe different edits. The core compares it against what is stored, so a
-/// field the user typed and typed back is not a change.
-pub(super) fn series_warning_for(
-    app: Option<&Arc<MailcalApp>>,
-    editor: &EventEditor,
-    form: &EventForm,
-) -> Option<SeriesEditWarning> {
-    let app = app?;
-    let Ok(Intent::Events {
-        intent:
-            EventIntent::Update {
-                account,
-                key,
-                title,
-                start,
-                end,
-                notes,
-                location,
-                recurrence,
-                ..
-            },
-    }) = editor.intent(form, false)
-    else {
-        return None;
-    };
-    app.series_edit_warning(
-        account,
-        key,
-        ProposedEdit {
-            title,
-            start,
-            end,
-            notes,
-            location,
-            // The real one: a rule change is the edit two of the four providers answer by
-            // discarding every override, so the warning has to be asked knowing about it.
-            recurrence,
-        },
-    )
 }
 
 /// The sentence a verdict gets.

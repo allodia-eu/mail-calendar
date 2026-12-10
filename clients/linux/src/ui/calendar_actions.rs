@@ -1,10 +1,12 @@
 //! Calendar actions and refresh coordination on the top-level Relm4 model.
 
-use mailcal_bindings::{EventIntent, Intent, InvitationResponse, MailcalApp};
+use mailcal_bindings::{
+    EventDraft, EventIntent, Intent, InvitationResponse, MailcalApp, event_draft_save,
+};
 
 use super::{
     AppModel, PrimaryView,
-    calendar::{CalendarModel, EventForm, EventIdentity, PaneInput},
+    calendar::{CalendarModel, EventIdentity, PaneInput, meeting_words},
 };
 use crate::l10n;
 
@@ -135,13 +137,22 @@ impl AppModel {
         }
     }
 
-    pub(super) fn submit_event(&mut self, form: &EventForm, this_occurrence_only: bool) {
-        match self.calendar.submit_form(form, this_occurrence_only) {
-            Ok(intent) => {
+    /// Runs `step` on the calendar with the core it asks, once there is one.
+    pub(super) fn with_calendar(&mut self, step: impl FnOnce(&MailcalApp, &mut CalendarModel)) {
+        if let Some(app) = &self.app {
+            step(app, &mut self.calendar);
+        }
+    }
+
+    /// Dispatches what the core makes of the saved draft; the form refused a draft the core would
+    /// not save before it got here.
+    pub(super) fn save_event(&mut self, draft: EventDraft) {
+        match event_draft_save(draft, meeting_words()) {
+            Some(intent) => {
                 self.dispatch(intent);
                 self.calendar.dismiss_dialog();
             }
-            Err(()) => self.notice = Some(l10n::event_editor_invalid().to_owned()),
+            None => self.notice = Some(l10n::event_editor_invalid().to_owned()),
         }
     }
 }

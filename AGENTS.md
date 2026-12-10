@@ -146,6 +146,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`reading-dark-mode.md`](docs/reading-dark-mode.md) | Messages, composer and signature editor in a dark app |
 | [`calendar.md`](docs/calendar.md) | Calendar grid: unit-free geometry, week pages, zoom levels, `is_materialized` |
 | [`calendar-pane.md`](docs/calendar-pane.md) | Desktop calendar side pane: mini month, calendar list |
+| [`event-editor.md`](docs/event-editor.md) | Creating and editing an event: flyout, peek, editor window, the core's draft; scope asked at Edit |
 | [`scheduling-assistant.md`](docs/scheduling-assistant.md) | Busy times of invitees and rooms while organising a meeting; suggested times |
 | [`contacts-pane.md`](docs/contacts-pane.md) | Desktop contacts side pane, and the phone's address-book menu: narrowing the list |
 | [`conferencing.md`](docs/conferencing.md) | Video meetings on an event |

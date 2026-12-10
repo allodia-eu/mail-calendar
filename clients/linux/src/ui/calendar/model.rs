@@ -1,16 +1,18 @@
 //! Pure calendar navigation and dialog state owned by the Relm4 model.
 
 use mailcal_bindings::{
-    CalendarLayout, CalendarPage, CalendarSnapshot, CalendarWriteStatus, MailcalApp, MonthPage,
-    TimeFormat,
+    CalendarLayout, CalendarPage, CalendarSnapshot, CalendarWriteStatus, EventDraft, EventDraftAt,
+    EventEditScope, MailcalApp, MonthPage, TimeFormat,
 };
 use time::Date;
 
 pub(crate) use super::reference::{DeleteRequest, EventIdentity};
 use super::{
-    date::{add_days, date_heading, month_title, parse_date, period_title, today, today_in},
+    date::{
+        add_days, date_heading, month_title, now_in, parse_date, period_title, today, today_in,
+    },
     drag::CreateSlot,
-    editor::{CalendarChoice, EventDetails, EventEditor, EventForm, new_event_choices},
+    editor::EventDetails,
 };
 
 /// The six shapes selectable from the calendar header.
@@ -78,11 +80,18 @@ impl From<&CalendarLayout> for CalendarMode {
     }
 }
 
-/// One modal surface. The generation lets GTK open it exactly once across model renders.
+/// One open surface over the calendar. The generation lets GTK open it exactly once across model
+/// renders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CalendarDialog {
+    /// The popover beside an event a click opened.
+    Peek(EventDetails),
+    /// The detail window the peek expands into.
     Detail(EventDetails),
-    Editor(EventEditor),
+    /// The quick-create flyout beside a drawn slot or the New event button.
+    QuickCreate(EventDraft),
+    /// The editor window.
+    Editor(EventDraft),
     ConfirmDelete(DeleteRequest),
 }
 
@@ -104,8 +113,8 @@ pub(crate) struct CalendarModel {
     pub(super) all_day_expanded: bool,
     pub(super) dialog: Option<CalendarDialog>,
     pub(super) dialog_generation: u64,
-    /// The calendars a new event can be put on, as the core offers them.
-    pub(super) new_event: Vec<CalendarChoice>,
+    /// Whether any calendar can take a new event, as the core offers them.
+    pub(super) can_create: bool,
 }
 
 impl CalendarModel {
@@ -150,7 +159,7 @@ impl CalendarModel {
             all_day_expanded: false,
             dialog: None,
             dialog_generation: 0,
-            new_event: new_event_choices(app.new_event_calendars()),
+            can_create: !app.new_event_calendars().groups.is_empty(),
         }
     }
 
@@ -185,7 +194,7 @@ impl CalendarModel {
             all_day_expanded: false,
             dialog: None,
             dialog_generation: 0,
-            new_event: Vec::new(),
+            can_create: false,
         }
     }
 
@@ -194,7 +203,7 @@ impl CalendarModel {
         self.page = app.calendar_range(self.week_anchor.to_string(), self.range_columns());
         self.month = app.month_page(self.focus.to_string());
         self.agenda = app.calendar_list();
-        self.new_event = new_event_choices(app.new_event_calendars());
+        self.can_create = !app.new_event_calendars().groups.is_empty();
         if let Some(CalendarDialog::Detail(detail)) = &mut self.dialog
             && let Some(fresh) = detail.reread(app)
         {
@@ -295,31 +304,39 @@ impl CalendarModel {
         }
     }
 
-    pub(super) fn can_create(&self) -> bool {
-        !self.new_event.is_empty()
+    pub(super) const fn can_create(&self) -> bool {
+        self.can_create
     }
 
-    pub(crate) fn begin_create(&mut self) {
-        let choices = self.new_event.clone();
-        if choices.is_empty() {
+    /// The flyout for a new event at the next whole hour, as the New event button opens it.
+    pub(crate) fn begin_create(&mut self, app: &MailcalApp) {
+        let Some((date, minutes)) = now_in(&self.zone) else {
             return;
+        };
+        let at = EventDraftAt::Now {
+            date: date.to_string(),
+            minutes,
+        };
+        if let Some(draft) = app.event_draft_new(at) {
+            self.open_dialog(CalendarDialog::QuickCreate(draft));
         }
-        self.open_dialog(CalendarDialog::Editor(EventEditor::create(
-            choices,
-            mailcal_bindings::device_time_zone(),
-        )));
     }
 
-    pub(crate) fn begin_create_at(&mut self, slot: CreateSlot) {
-        let choices = self.new_event.clone();
-        if choices.is_empty() {
-            return;
+    /// The flyout for a new event on the slot drawn on the grid.
+    pub(crate) fn begin_create_at(&mut self, app: &MailcalApp, slot: CreateSlot) {
+        let at = EventDraftAt::Slot {
+            date: slot.date.to_string(),
+            start_minutes: slot.start_minutes,
+            end_minutes: slot.end_minutes,
+        };
+        if let Some(draft) = app.event_draft_new(at) {
+            self.open_dialog(CalendarDialog::QuickCreate(draft));
         }
-        self.open_dialog(CalendarDialog::Editor(EventEditor::create_slot(
-            choices,
-            self.zone.clone(),
-            slot,
-        )));
+    }
+
+    /// The editor window over a draft the flyout hands on as it stands.
+    pub(crate) fn expand_draft(&mut self, draft: EventDraft) {
+        self.open_dialog(CalendarDialog::Editor(draft));
     }
 
     pub(crate) fn open_event(&mut self, app: &MailcalApp, event: EventIdentity) {
@@ -331,18 +348,41 @@ impl CalendarModel {
             return;
         };
         let calendar_name = self.calendar_name(&detail.account, &detail.calendar);
-        self.open_dialog(CalendarDialog::Detail(EventDetails::from_binding(
+        self.open_dialog(CalendarDialog::Peek(EventDetails::from_binding(
             detail,
             calendar_name,
         )));
     }
 
-    pub(crate) fn begin_edit(&mut self) {
-        let Some(CalendarDialog::Detail(detail)) = self.dialog.clone() else {
+    /// The detail window over the event the peek shows.
+    pub(crate) fn expand_detail(&mut self) {
+        if let Some(CalendarDialog::Peek(detail)) = self.dialog.clone() {
+            self.open_dialog(CalendarDialog::Detail(detail));
+        }
+    }
+
+    /// The event the peek or the detail window shows.
+    fn shown_event(&self) -> Option<&EventDetails> {
+        match &self.dialog {
+            Some(CalendarDialog::Peek(detail) | CalendarDialog::Detail(detail)) => Some(detail),
+            _ => None,
+        }
+    }
+
+    /// The editor window over the event shown, for the occurrences `scope` names.
+    pub(crate) fn begin_edit(&mut self, app: &MailcalApp, scope: EventEditScope) {
+        let Some(detail) = self.shown_event() else {
             return;
         };
-        let choices = self.calendar_choices();
-        self.open_dialog(CalendarDialog::Editor(EventEditor::edit(detail, choices)));
+        let draft = app.event_draft_edit(
+            detail.account.clone(),
+            detail.key.clone(),
+            Some(detail.occurrence.clone()),
+            scope,
+        );
+        if let Some(draft) = draft {
+            self.open_dialog(CalendarDialog::Editor(draft));
+        }
     }
 
     pub(crate) fn request_delete(&mut self, app: &MailcalApp, mut event: EventIdentity) {
@@ -365,30 +405,20 @@ impl CalendarModel {
     }
 
     pub(crate) fn request_delete_current(&mut self) {
-        let Some(CalendarDialog::Detail(detail)) = &self.dialog else {
+        let Some(detail) = self.shown_event() else {
             return;
         };
         if detail.can_write {
-            self.open_dialog(CalendarDialog::ConfirmDelete(DeleteRequest {
+            let request = DeleteRequest {
                 identity: EventIdentity {
                     account: detail.account.clone(),
                     key: detail.key.clone(),
                     occurrence: detail.occurrence.clone(),
                 },
                 is_recurring: detail.is_recurring,
-            }));
+            };
+            self.open_dialog(CalendarDialog::ConfirmDelete(request));
         }
-    }
-
-    pub(crate) fn submit_form(
-        &mut self,
-        form: &EventForm,
-        this_occurrence_only: bool,
-    ) -> Result<mailcal_bindings::Intent, ()> {
-        let Some(CalendarDialog::Editor(editor)) = &self.dialog else {
-            return Err(());
-        };
-        editor.intent(form, this_occurrence_only).map_err(|_| ())
     }
 
     pub(crate) fn dismiss_dialog(&mut self) {
@@ -407,36 +437,6 @@ impl CalendarModel {
             .chain(self.month.calendars.iter())
             .find(|row| row.account == account && row.id == calendar)
             .map_or_else(|| calendar.to_owned(), |row| row.name.clone())
-    }
-
-    /// The calendars an event being edited is listed among, each named by its account's address
-    /// as the core gives it: an account used only for its calendar is in no mail list to look it
-    /// up in.
-    fn calendar_choices(&self) -> Vec<CalendarChoice> {
-        self.page
-            .calendars
-            .iter()
-            .chain(self.month.calendars.iter())
-            .fold(Vec::new(), |mut choices, calendar| {
-                if choices.iter().any(|choice: &CalendarChoice| {
-                    choice.account == calendar.account && choice.id == calendar.id
-                }) {
-                    return choices;
-                }
-                choices.push(CalendarChoice {
-                    account: calendar.account.clone(),
-                    id: calendar.id.clone(),
-                    label: format!("{} · {}", calendar.account_address, calendar.name),
-                    is_default: calendar.is_default,
-                    address: calendar.account_address.clone(),
-                    can_invite: calendar.can_invite,
-                    meeting_choices: calendar.meeting_choices.clone(),
-                    default_meeting: calendar.default_meeting.clone(),
-                    can_check_availability: calendar.can_check_availability,
-                    can_list_rooms: calendar.can_list_rooms,
-                });
-                choices
-            })
     }
 }
 

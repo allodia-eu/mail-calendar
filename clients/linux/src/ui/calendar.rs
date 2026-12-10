@@ -1,5 +1,6 @@
 //! Linux calendar state and GTK rendering.
 
+mod anchor;
 mod answer;
 pub(super) mod attendees;
 mod blocks;
@@ -9,11 +10,12 @@ pub(in crate::ui) mod date;
 mod detail;
 mod dialogs;
 mod dialogs_series;
+mod draft_fields;
 mod drag;
 mod editor;
-mod editor_fields;
-pub(super) mod editor_meeting;
-mod editor_scheduling;
+mod event_notes;
+mod event_window;
+mod flyout;
 mod grid;
 pub(super) mod invitees_editor;
 mod loading;
@@ -22,6 +24,7 @@ pub(super) mod meeting_row;
 mod model;
 pub(in crate::ui) mod paint;
 mod pane;
+mod peek;
 mod reference;
 mod repeat;
 mod repeat_editor;
@@ -30,11 +33,12 @@ mod side_pane;
 mod side_pane_list;
 mod side_pane_menu;
 mod side_pane_month;
+mod time_list;
 mod views;
 mod when;
 
 pub(crate) use drag::CreateSlot;
-pub(crate) use editor::EventForm;
+pub(crate) use editor::meeting_words;
 #[cfg(test)]
 pub(crate) use grid::{labels_widget_tests, widget_tests};
 pub(crate) use model::{CalendarMode, CalendarModel, EventIdentity};

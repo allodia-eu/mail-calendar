@@ -1762,5 +1762,19 @@
 	"scheduling_room_capacity": "{count} posti",
 	"scheduling_rooms_not_listed": "Questo server non elenca nessuna sala. Digita l’indirizzo di una sala per invitarla.",
 	"scheduling_block_this_meeting": "Questa riunione",
-	"scheduling_row_free": "Libero"
+	"scheduling_row_free": "Libero",
+	"event_title_placeholder": "Aggiungi un titolo",
+	"event_title_missing": "Aggiungi un titolo per salvare l’evento.",
+	"event_add_attendees": "Aggiungi partecipanti",
+	"event_more_options": "Altre opzioni",
+	"event_notes_placeholder": "Aggiungi note",
+	"event_open_details": "Apri i dettagli",
+	"event_time_to": "a",
+	"event_time_span": "{start} a {end}",
+	"event_scope_banner_occurrence": "Stai modificando una sola occorrenza di una serie.",
+	"event_discard_title": "Scartare le modifiche?",
+	"event_discard_body": "Le modifiche a questo evento andranno perse.",
+	"event_duration_minutes": "{count} min",
+	"event_duration_hours": "{count} h",
+	"event_duration_hours_minutes": "{hours} h {minutes} min"
 }
