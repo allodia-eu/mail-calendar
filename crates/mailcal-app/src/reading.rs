@@ -308,6 +308,7 @@ impl<P: Provider> App<P> {
             sender: original.envelope.from.first().map_or_default(person),
             to_people: original.envelope.to.iter().map(person).collect(),
             cc_people: original.envelope.cc.iter().map(person).collect(),
+            sent_by: sent_by(&original),
             bcc_people: original.envelope.bcc.iter().map(person).collect(),
             default_reply,
             html,
@@ -461,6 +462,16 @@ pub(crate) fn format_addresses(addresses: &[EmailAddress]) -> String {
         .map(format_address)
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The `Sender` of a message as a person, when it names another address than the `From` (case
+/// aside). IMAP and Graph fill the sender from `From` when no header says otherwise, so equal
+/// addresses mean nobody sent on anyone's behalf.
+fn sent_by(message: &engine_api::Message) -> Option<MailPerson> {
+    let from = message.envelope.from.first()?;
+    let sender = message.envelope.sender.first()?;
+    let (from, sender_email) = (from.email.trim(), sender.email.trim());
+    (!sender_email.is_empty() && !sender_email.eq_ignore_ascii_case(from)).then(|| person(sender))
 }
 
 /// One address as a person: the display name trimmed, empty when blank, beside the address.

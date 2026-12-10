@@ -77,6 +77,10 @@ pub struct ReadingSnapshot {
     pub bcc: String,
     /// The sender of `from`, name and address apart (both empty when there's no sender).
     pub sender: MailPerson,
+    /// Who actually sent the message, when its `Sender` header names another address than the
+    /// `From` one (case aside): the header then reads "sender on behalf of from". `None` for a
+    /// message without a `Sender`, or with one equal to the `From`, on every provider.
+    pub sent_by: Option<MailPerson>,
     /// The people of `to`, in the header's order, name and address apart.
     pub to_people: Vec<MailPerson>,
     /// The people of `cc`, as [`Self::to_people`].

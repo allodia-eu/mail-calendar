@@ -91,6 +91,14 @@ pub struct ReadingSnapshot {
     /// The sender's address; empty when there's no sender.
     #[uniffi(default = "")]
     pub from_address: String,
+    /// The display name of who sent the message when its `Sender` is not its `From`; empty when
+    /// there is no such person or the header carried no name.
+    #[uniffi(default = "")]
+    pub sent_by_name: String,
+    /// The address of who sent the message when its `Sender` is not its `From`; empty when there
+    /// is no such person. The header then reads "sent by on behalf of from".
+    #[uniffi(default = "")]
+    pub sent_by_address: String,
     /// The people of `to`, in the header's order, name and address apart, for a header that
     /// shows them by name and keeps the addresses for its details. No client splits `to`.
     #[uniffi(default = [])]
