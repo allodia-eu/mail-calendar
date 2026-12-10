@@ -23,6 +23,7 @@ import { editLinkThroughHost } from "./link_menu";
 import { autolinkBeforeCaret } from "./links";
 import { indentSelection } from "./lists";
 import { pastedHtml, pasteContent } from "./paste";
+import { composerPlainText, installPlainMode, plainChord, plainPaste } from "./plain_mode";
 import { installReplyDraft } from "./reply_draft";
 import {
   completeComposerQuoteAttribution,
@@ -82,7 +83,10 @@ const framed = installFramed(editor, {
 installImageResize(editor);
 const revision = installRevisionCounter(editor);
 // Whether this editor takes pictures (`setComposerPicturesAllowed`).
-let picturesAllowed = true;
+let picturesAllowedByHost = true;
+const plain = installPlainMode(editor, toolbarRoot);
+/// A plain-text field takes no picture whatever the host said.
+const pictures = () => picturesAllowedByHost && !plain.on();
 const replyDraft = installReplyDraft(editor, history, (report) => hostRequests.tell("reply_draft", report));
 // After the history and the revision counter, so an edit reaches both before the page answers it.
 const page = installPage(
@@ -119,7 +123,11 @@ if (preset.composerPage !== undefined) page.set(preset.composerPage);
 // drop the image wherever the selection had moved to by the time the bytes arrived.
 editor.addEventListener("paste", (event) => {
   event.preventDefault();
-  const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments, picturesAllowed);
+  if (plain.on()) {
+    plainPaste(event, (text) => execCommand("insertText", text));
+    return;
+  }
+  const content = pasteContent(doc, event.clipboardData, caretHoldsInlineOnly(), attachments, pictures());
   if ("images" in content) {
     void insertImageFiles(editor, attachments, content.images, saveSelection(editor));
     return;
@@ -158,6 +166,10 @@ editor.addEventListener("keydown", (event) => {
   // Mid-composition an IME uses the space bar to commit a candidate; treating that as a marker
   // would swallow the space and mangle the word being typed.
   if (event.isComposing) return;
+  if (plain.on()) {
+    plainKeydown(event);
+    return;
+  }
   // Undo and redo are the bundle's own history (`history.ts`), never the engine's: the engine's
   // stack holds only the edits it made itself, and on Linux nothing binds the chord at all.
   const step = historyChord(event, apple);
@@ -211,6 +223,15 @@ editor.addEventListener("keydown", (event) => {
   if (!event.shiftKey) execCommand("insertText", "\t");
 });
 
+/// A key in a plain-text field: formatting chords do nothing, Tab is a literal tab, and undo and
+/// redo are the history's as ever. Autoformat and autolinking never run.
+function plainKeydown(event: KeyboardEvent): void {
+  const chord = plainChord(event, apple);
+  if (chord === "undo") history.undo();
+  else if (chord === "redo") history.redo();
+  else if (chord === "tab") execCommand("insertText", "\t");
+}
+
 // Read off `beforeinput` rather than the key, so a new line asked for any other way (a soft
 // keyboard's return, dictation) is placed the same.
 editor.addEventListener("beforeinput", (event) => {
@@ -229,13 +250,13 @@ function parsed<T>(value: string | T): T {
 const commands: EditorCommands = {
   addComposerAttachment: (meta) => attachments.add(meta),
   addComposerInlineImage: (meta) => {
-    if (picturesAllowed) attachments.addInlineImage(editor, meta);
+    if (pictures()) attachments.addInlineImage(editor, meta);
   },
   /// Shows a picture the HOST read in the message body: the "show it in the message" answer to a
   /// dropped image. The same path a paste takes, so the two cannot behave differently; the host
   /// supplies the bytes because only it can resolve a dropped file to something readable.
   insertComposerImage: (image) => {
-    if (picturesAllowed) insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
+    if (pictures()) insertCapturedImage(editor, attachments, parsed<CapturedImage>(image));
   },
   /// Pastes formatted text the HOST read off the clipboard, answering whether any went in. A host calls
   /// it where its WebView will not hand the page the clipboard as it is: Linux, whose WebView hides the
@@ -244,8 +265,8 @@ const commands: EditorCommands = {
   pasteComposerHtml: (html) => {
     // A paste into the link panel's fields is the field's own: answering false hands it back to the
     // host, which runs WebKit's paste there.
-    if (!rangeWithin(editor)) return false;
-    const kept = picturesAllowed ? attachments : null;
+    if (!rangeWithin(editor) || plain.on()) return false;
+    const kept = pictures() ? attachments : null;
     const markup = pastedHtml(doc, typeof html === "string" ? html : "", caretHoldsInlineOnly(), kept);
     return markup !== null && insertHtml(markup);
   },
@@ -334,8 +355,14 @@ const commands: EditorCommands = {
   /// `insertComposerImage`, `addComposerInlineImage` and `insertSignatureImage` do nothing. A drop is
   /// the host's already, and so is whether it offers a file picker.
   setComposerPicturesAllowed: (allowed) => {
-    picturesAllowed = allowed !== false;
+    picturesAllowedByHost = allowed !== false;
   },
+
+  /// Makes the editor a plain-text field, or back: no toolbar, no formatting chord or autoformat, a
+  /// paste of its `text/plain` only, and no picture. Off until a host says otherwise.
+  setComposerPlainText: (on) => plain.set(on === true),
+  /// The body's text, one `\n` per line as shown, blank lines kept.
+  composerPlainText: () => composerPlainText(editor),
 
   /// The page the message is written on, as the core builds it (`page.ts`).
   setComposerPage: (value) => page.set(value),
@@ -351,7 +378,7 @@ const commands: EditorCommands = {
   /// attribute. A media type is matched without regard to case, as the core's picture rule matches
   /// it, and stored lower case.
   insertSignatureImage: (image) => {
-    if (!picturesAllowed) return;
+    if (!pictures()) return;
     const data: Partial<Record<keyof SignatureImage, unknown>> = (image ? parsed(image) : {}) ?? {};
     const given = String(data.data_url ?? "");
     const head = given.indexOf(",");

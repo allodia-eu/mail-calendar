@@ -183,6 +183,11 @@ body.native-chrome:not(.composer-writing) .toolbar {
   display: none;
 }
 
+/* A plain-text field has nothing to format (`plain_mode.ts`). */
+body.plain-text .toolbar {
+  display: none !important;
+}
+
 body.native-chrome .toolbar > * {
   flex: none;
 }
