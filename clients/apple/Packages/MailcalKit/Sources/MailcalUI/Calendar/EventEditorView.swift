@@ -25,7 +25,7 @@ struct EventEditorView: View {
     /// edit in hand. A closure so the editor stays a pure form with no reach into the app.
     let warningFor: (UpdateArgs) -> SeriesEditWarning?
     /// The invitee field's completions, the composer's own; `nil` offers none.
-    var suggestionsFor: ((String) async -> [RecipientMatch])?
+    var suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// Where the scheduling assistant reads and sends (docs/scheduling-assistant.md); `nil` offers
     /// none.
     var model: MailboxModel?

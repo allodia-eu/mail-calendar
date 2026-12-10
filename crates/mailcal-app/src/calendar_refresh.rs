@@ -132,6 +132,7 @@ impl<P: Provider> App<P> {
     ) -> CalendarPass {
         let mut pass = CalendarPass::default();
         if let Some(provider) = account.calendar_provider.as_ref().filter(|_| sync) {
+            let clock = self.pass_clock();
             let started = Instant::now();
             // The engine says the list is stored from inside the pass, where nothing can be
             // awaited, so the redraw runs beside the pass and waits for that word.
@@ -203,7 +204,7 @@ impl<P: Provider> App<P> {
                 }
             } else {
                 if let Some(reachable) = verdict {
-                    self.set_account_reachable(&account.id, reachable);
+                    self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
                 self.apply_signin_expired(&account.id, signin_expired(list, reaches.into_iter()));
             }

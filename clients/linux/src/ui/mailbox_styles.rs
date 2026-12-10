@@ -12,6 +12,9 @@ use std::sync::Once;
 ///
 /// The pane beside the list, the contacts surface and the composer's recipient fields draw from the
 /// same sheet; the badge pill and recipient pill; so that a shell-wide shape is defined once.
+///
+/// The recipient suggestions sit in a menu popover, whose style draws nothing for a selected row,
+/// so the highlight the keys and the pointer move is drawn here.
 const MAIL_LIST_CSS: &str = "row.mailcal-unread { font-weight: bold; }
 row.mailcal-read { font-weight: normal; }
 .mailcal-mail-row { padding: 8px 12px; }
@@ -38,6 +41,7 @@ row .mailcal-badge {
   padding: 0;
 }
 statuspage.mailcal-list-empty image.icon { -gtk-icon-size: 64px; }
+#recipient-suggestions > row:selected { background-color: alpha(currentColor, 0.12); }
 ";
 
 /// Installs the message list's stylesheet and icons once per display.

@@ -12,7 +12,7 @@ import SwiftUI
 
 struct EventInviteesSection: View {
     @Binding var editor: EventEditorState
-    let suggestionsFor: ((String) async -> [RecipientMatch])?
+    let suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// Told when the address field gains or loses focus; see `EventEditorView`.
     var onFieldFocus: ((Bool) -> Void)?
 

@@ -26,6 +26,7 @@ use mailcal_viewmodel::{
 use crate::{
     AddressBookGroup, AddressBookRef, AddressBookRow, ContactCardRef, ContactDetail, ContactEdit,
     ContactRow, ContactTarget, ContactValue, ContactsSnapshot, MailcalApp, RecipientMatch,
+    RecipientSuggestions,
 };
 
 #[uniffi::export]
@@ -90,13 +91,12 @@ impl MailcalApp {
     /// Empty for a blank query. No network, but it is three store reads (people, interaction
     /// history, coverage), so call it off the UI thread and debounce it rather than firing one
     /// per keystroke. Results include people known only from **sent mail**, so this is useful
-    /// on an account with no address book at all.
-    pub fn recipient_suggestions(&self, query: String) -> Vec<RecipientMatch> {
-        self.runtime
-            .block_on(|| self.app.recipient_suggestions(&query))
-            .into_iter()
-            .map(Into::into)
-            .collect()
+    /// on an account with no address book at all. `highlighted` names the row the list starts on.
+    pub fn recipient_suggestions(&self, query: String) -> RecipientSuggestions {
+        let found = self
+            .runtime
+            .block_on(|| self.app.recipient_suggestions(&query));
+        suggestions_for(query, found.into_iter().map(Into::into).collect())
     }
 }
 
@@ -223,5 +223,25 @@ impl From<AppRecipientMatch> for RecipientMatch {
             display_name: found.display_name,
             is_saved: found.is_saved,
         }
+    }
+}
+
+/// `matches` a client filtered for `typed` itself (an account's rooms), with the row the list
+/// starts on by the same rule the core's own suggestions follow (`docs/contacts.md` §4).
+#[must_use]
+#[uniffi::export]
+pub fn suggestions_for(typed: String, matches: Vec<RecipientMatch>) -> RecipientSuggestions {
+    let found: Vec<AppRecipientMatch> = matches
+        .iter()
+        .map(|found| AppRecipientMatch {
+            email: found.email.clone(),
+            display_name: found.display_name.clone(),
+            is_saved: found.is_saved,
+        })
+        .collect();
+    RecipientSuggestions {
+        highlighted: mailcal_app::starting_highlight(&typed, &found)
+            .and_then(|index| u32::try_from(index).ok()),
+        matches,
     }
 }

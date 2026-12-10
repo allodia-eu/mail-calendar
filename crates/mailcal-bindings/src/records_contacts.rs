@@ -190,6 +190,17 @@ pub struct RecipientMatch {
     pub is_saved: bool,
 }
 
+/// The composer's suggestions for a partially-typed recipient, and the one the list starts with
+/// highlighted.
+#[derive(uniffi::Record)]
+pub struct RecipientSuggestions {
+    /// Ranked best first; empty for a blank token.
+    pub matches: Vec<RecipientMatch>,
+    /// The index in `matches` the list starts with highlighted, the row Return adds; `None` when
+    /// none is, so Return adds the token as typed. Up and Down move the highlight from there.
+    pub highlighted: Option<u32>,
+}
+
 /// The state of the most recent contact write (create or edit), pulled after a
 /// `Surface::ContactsStatus` signal.
 ///

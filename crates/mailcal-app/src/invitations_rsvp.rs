@@ -156,9 +156,23 @@ impl<P: Provider> App<P> {
 
         // The calendar the card read: the account's own, or the one it links to.
         let calendar = self.invitation_calendar(&message.account);
-        let stored = self
+        let mut stored = self
             .stored_event_by_uid(&calendar, event.uid.as_str(), starts_at, ends_at)
             .await;
+        // Absent from the store is not absent from the server: a server that files invitations
+        // itself may hold the meeting before this app's calendar sync has fetched it, and storing
+        // a copy then puts the meeting on the account twice. So look on the server once first.
+        if stored.is_none() {
+            log::info!("respond_to_invitation: the meeting is not in the store; syncing first");
+            self.refresh_calendar_of(std::slice::from_ref(&calendar))
+                .await;
+            stored = self
+                .stored_event_by_uid(&calendar, event.uid.as_str(), starts_at, ends_at)
+                .await;
+        }
+        if stored.is_some() {
+            log::info!("respond_to_invitation: answering the meeting the calendar holds");
+        }
 
         // A superseded invitation is refused here as well as hidden on the card. The two are not
         // redundant: the write would land on whatever the calendar now holds, while the user was

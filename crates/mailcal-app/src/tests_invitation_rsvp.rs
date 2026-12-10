@@ -332,3 +332,29 @@ async fn an_answer_republishes_to_the_window_showing_it_and_to_no_other_reader()
         "a reader that was not showing this message is left empty, not filled with it"
     );
 }
+
+#[tokio::test]
+async fn a_meeting_the_server_filed_before_the_calendar_synced_is_answered_not_stored_again() {
+    // Answered seconds after the mail arrived: the server has filed the meeting, this app's
+    // calendar sync has not fetched it yet. Storing a copy then put the meeting on the account
+    // twice; the answer looks on the server first and lands on the server's copy.
+    let provider = InvitationFake::new();
+    let rsvps = provider.rsvps();
+    let puts = provider.puts();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = invitation_app(provider, &surfaces);
+    Box::pin(app.dispatch(Intent::RefreshMail)).await;
+    Box::pin(app.dispatch(Intent::RespondToInvitation {
+        message: invite(),
+        response: InvitationResponse::Accept,
+        comment: None,
+        notify_organizer: true,
+        reply_subject: None,
+    }))
+    .await;
+
+    assert_eq!(puts.lock().unwrap().len(), 0, "no second copy was stored");
+    let sent = rsvps.lock().unwrap();
+    assert_eq!(sent.len(), 1, "the server's copy was answered");
+    assert_eq!(sent[0].1, RsvpResponse::Accepted);
+}

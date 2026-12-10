@@ -22,7 +22,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, glib};
-use mailcal_bindings::{MailcalApp, RecipientMatch};
+use mailcal_bindings::{MailcalApp, RecipientSuggestions};
 
 use super::{
     history::{FieldHistory, Step},
@@ -58,6 +58,10 @@ pub(super) struct Inner {
     /// Bumped on every change, so a debounced query whose token has been superseded can never
     /// land on top of a newer one.
     generation: Cell<u64>,
+    /// The generation the list on screen answers, and the one a Return pressed over an older
+    /// list waits for (docs/contacts.md §4: Return decides on the list for the text as typed).
+    answered: Cell<u64>,
+    return_waiting: Cell<Option<u64>>,
     /// Suppresses the edit handler while the input is being re-seeded programmatically.
     seeding: Cell<bool>,
     /// The addresses currently offered, in the order the list draws them.
@@ -69,6 +73,8 @@ pub(super) struct Inner {
     /// Whether the owner takes what is typed on Enter (`connect_activate`). Without one, Enter and
     /// leaving the entry finish the typed address as a comma would (docs/contacts.md).
     owner_activates: Cell<bool>,
+    /// Whether an input method is composing: its Return, arrows and Escape are its own.
+    composing: Cell<bool>,
 }
 
 impl RecipientField {
@@ -110,6 +116,9 @@ impl RecipientField {
         scroll.set_max_content_height(220);
         scroll.set_propagate_natural_height(true);
         scroll.set_child(Some(&list));
+        // No Tab stop inside the list: a scrolled window takes focus by default, and Tab would land
+        // there, still inside the field, instead of finishing the address and moving on.
+        scroll.set_can_focus(false);
         let popover = gtk::Popover::new();
         popover.set_autohide(false);
         popover.set_has_arrow(false);
@@ -131,11 +140,14 @@ impl RecipientField {
             text: RefCell::new(String::new()),
             history: RefCell::new(FieldHistory::default()),
             generation: Cell::new(0),
+            answered: Cell::new(0),
+            return_waiting: Cell::new(None),
             seeding: Cell::new(false),
             offered: RefCell::new(Vec::new()),
             app,
             on_changed: RefCell::new(None),
             owner_activates: Cell::new(false),
+            composing: Cell::new(false),
         });
         connect(&inner);
         Self { root, inner }
@@ -267,6 +279,14 @@ fn connect(inner: &Rc<Inner>) {
         inner.key_pressed(key, keycode, state)
     });
     inner.entry.add_controller(keys);
+    if let Some(text) = inner.entry.delegate().and_downcast::<gtk::Text>() {
+        let weak = Rc::downgrade(inner);
+        text.connect_preedit_changed(move |_, preedit| {
+            if let Some(inner) = weak.upgrade() {
+                inner.composing.set(!preedit.is_empty());
+            }
+        });
+    }
 
     let focus = gtk::EventControllerFocus::new();
     let weak: Weak<Inner> = Rc::downgrade(inner);
@@ -437,11 +457,11 @@ impl Inner {
             {
                 return;
             }
-            let (sender, receiver) = relm4::channel::<Vec<RecipientMatch>>();
+            let (sender, receiver) = relm4::channel::<RecipientSuggestions>();
             std::thread::spawn(move || {
                 let _ = sender.send(app.recipient_suggestions(token));
             });
-            let Some(matches) = receiver.recv().await else {
+            let Some(found) = receiver.recv().await else {
                 return;
             };
             let Some(inner) = inner.upgrade() else {
@@ -450,39 +470,10 @@ impl Inner {
             if inner.generation.get() != generation {
                 return;
             }
-            inner.show_suggestions(&matches);
+            inner.answered.set(generation);
+            inner.show_suggestions(&found.matches, found.highlighted);
+            inner.answer_waiting_return(generation);
         });
-    }
-
-    fn show_suggestions(self: &Rc<Self>, matches: &[RecipientMatch]) {
-        mailbox::clear(&self.list);
-        let mut offered = Vec::with_capacity(matches.len());
-        for found in matches {
-            self.list.append(&rows::suggestion_row(found, self));
-            offered.push(found.email.clone());
-        }
-        let show = tokens::should_show_suggestions(&self.text.borrow(), &offered);
-        self.offered.replace(offered);
-        // `root()` is `None` once the composer's tree has been taken down. Raising a popover from
-        // a detached widget is not a no-op; GTK asks GDK for a popup surface whose parent has
-        // none, and the process dies on the assertion.
-        if !show || self.entry.root().is_none() {
-            self.popover.popdown();
-            return;
-        }
-        // Sized to the entry rather than to its longest address, which would hang a wide list off
-        // the edge of a narrow composer pane.
-        let width = self.entry.width();
-        if width > 0 {
-            self.popover.set_size_request(width, -1);
-        }
-        self.list.select_row(None::<&gtk::ListBoxRow>);
-        self.popover.popup();
-    }
-
-    fn hide_suggestions(&self) {
-        self.offered.replace(Vec::new());
-        self.popover.popdown();
     }
 }
 

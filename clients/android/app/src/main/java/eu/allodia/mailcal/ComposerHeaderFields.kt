@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.QuoteStyleKind
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 
 @Composable
 internal fun ComposerHeaderFields(
@@ -50,7 +50,7 @@ internal fun ComposerHeaderFields(
     // Ranked address suggestions for a partially-typed recipient. Answered by the core from synced
     // contacts AND from people the user has written to before, so it is useful on an account with
     // no address book at all. A `null` disables autosuggest entirely (screenshot runs, tests).
-    suggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    suggestionsFor: ((String) -> RecipientSuggestions)? = null,
     // Whether the composer opens with the caret in To, a new message the caller did not address.
     focusesTo: Boolean = false,
     modifier: Modifier = Modifier,

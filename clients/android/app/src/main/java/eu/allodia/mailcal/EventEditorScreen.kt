@@ -56,7 +56,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import uniffi.mailcal_bindings.CalendarRow
 import uniffi.mailcal_bindings.NewEventCalendars
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 import uniffi.mailcal_bindings.SeriesEditWarning
 
 @Composable
@@ -74,7 +74,7 @@ internal fun EventEditorScreen(
      */
     warningFor: (UpdateArgs) -> SeriesEditWarning?,
     /** The invitee field's completions, the composer's own; `null` offers none. */
-    suggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    suggestionsFor: ((String) -> RecipientSuggestions)? = null,
     /** The scheduling assistant's strip and rooms; `null` offers neither. */
     scheduling: SchedulingHost? = null,
 ) {

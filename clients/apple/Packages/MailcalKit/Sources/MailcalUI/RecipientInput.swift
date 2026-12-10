@@ -11,6 +11,11 @@
 
 import SwiftUI
 
+/// A key the suggestion list answers while the caret stays in the input (docs/contacts.md §4).
+enum RecipientListKey {
+    case up, down, escape
+}
+
 #if os(macOS)
 import AppKit
 
@@ -28,6 +33,11 @@ struct RecipientInput: NSViewRepresentable {
     let onEdit: (String) -> Void
     /// Return: `true` when the field took it, `false` to leave it to the platform.
     let onReturn: () -> Bool
+    /// Up, Down and Escape for the suggestion list: `true` when the list took the key, `false` to
+    /// leave it to the platform. Never asked while an input method is composing.
+    let onListKey: (RecipientListKey) -> Bool
+    /// Unused: `onListKey` says whether the list took the key.
+    var listOpen = false
     /// Ignored: a macOS text field is drawn with its rounded border wherever this one is used.
     var bordered = false
 
@@ -97,7 +107,15 @@ struct RecipientInput: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            selector == #selector(NSResponder.insertNewline(_:)) && parent.onReturn()
+            // A key that confirms or steers an input method's composition stays the input method's.
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)): return parent.onReturn()
+            case #selector(NSResponder.moveDown(_:)): return parent.onListKey(.down)
+            case #selector(NSResponder.moveUp(_:)): return parent.onListKey(.up)
+            case #selector(NSResponder.cancelOperation(_:)): return parent.onListKey(.escape)
+            default: return false
+            }
         }
     }
 }
@@ -167,6 +185,11 @@ struct RecipientInput: UIViewRepresentable {
     let onEdit: (String) -> Void
     /// Return: `true` when the field took it, `false` to leave it to the platform.
     let onReturn: () -> Bool
+    /// Up, Down and Escape for the suggestion list: `true` when the list took the key, `false` to
+    /// leave it to the platform. Never asked while an input method is composing.
+    let onListKey: (RecipientListKey) -> Bool
+    /// Whether the suggestion list is open, so a hardware keyboard's Up, Down and Escape are its.
+    var listOpen = false
     /// Drawn with a rounded border, as `.textFieldStyle(.roundedBorder)` would draw SwiftUI's.
     var bordered = false
 
@@ -193,6 +216,8 @@ struct RecipientInput: UIViewRepresentable {
 
     func updateUIView(_ field: RecipientTextField, context: Context) {
         context.coordinator.parent = self
+        field.onListKey = onListKey
+        field.listOpen = listOpen
         // Only a value the field has not already shown. An update can arrive between a keystroke and
         // the field reporting it, carrying the text from before it, which would undo the keystroke.
         if text != context.coordinator.shown {
@@ -244,7 +269,46 @@ struct RecipientInput: UIViewRepresentable {
 
 final class RecipientTextField: UITextField {
     var undo: RecipientUndoManager?
+    var onListKey: ((RecipientListKey) -> Bool)?
+    var listOpen = false
 
     override var undoManager: UndoManager? { undo }
+
+    /// A hardware keyboard's Up, Down and Escape, ahead of the text field's own caret movement.
+    override var keyCommands: [UIKeyCommand]? {
+        let keys: [(String, Selector)] = [
+            (UIKeyCommand.inputDownArrow, #selector(listDown)),
+            (UIKeyCommand.inputUpArrow, #selector(listUp)),
+            (UIKeyCommand.inputEscape, #selector(listEscape)),
+        ]
+        return keys.map { input, action in
+            let command = UIKeyCommand(input: input, modifierFlags: [], action: action)
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+    }
+
+    /// Only while the list is open and no input method is composing; otherwise the key goes on to
+    /// the text field as it always did.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(listDown) || action == #selector(listUp) || action == #selector(listEscape) {
+            return listOpen && markedTextRange == nil
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    /// Escape again, for when the text field takes the key before its key command is matched.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if listOpen, markedTextRange == nil,
+           presses.contains(where: { $0.key?.keyCode == .keyboardEscape }),
+           onListKey?(.escape) == true {
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    @objc private func listDown() { _ = onListKey?(.down) }
+    @objc private func listUp() { _ = onListKey?(.up) }
+    @objc private func listEscape() { _ = onListKey?(.escape) }
 }
 #endif

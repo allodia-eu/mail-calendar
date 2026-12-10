@@ -190,6 +190,8 @@ internal static class Input
     internal const ushort Control = 0x11;
     internal const ushort Alt = 0x12;
     internal const ushort Left = 0x25;
+    internal const ushort Up = 0x26;
+    internal const ushort Down = 0x28;
     internal const ushort Comma = 0xBC;
     internal const ushort End = 0x23;
 

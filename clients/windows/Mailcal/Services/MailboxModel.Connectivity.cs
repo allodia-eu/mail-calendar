@@ -6,6 +6,7 @@
 // the footer status, and which accounts have a sign-in Settings asks for again.
 
 using Microsoft.UI.Xaml;
+using Microsoft.Win32;
 using uniffi.mailcal_bindings;
 using Windows.Networking.Connectivity;
 
@@ -92,6 +93,7 @@ public sealed partial class MailboxModel
         }
         _watchingNetwork = true;
         NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         // NetworkStatusChanged doesn't fire on subscribe, so report the current state once.
         ReportNetworkReachable();
     }
@@ -100,7 +102,17 @@ public sealed partial class MailboxModel
     // Reporting the unchanged value is a no-op in the core, so a spurious re-signal is harmless.
     private void OnNetworkStatusChanged(object sender) => _ui.TryEnqueue(ReportNetworkReachable);
 
-    private void ReportNetworkReachable()
+    // Windows' monotonic clock runs on through sleep, so the core cannot tell a sync the machine
+    // slept through from a slow one by its clocks; it is told of each wake instead.
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            _ui.TryEnqueue(() => _app?.Dispatch(new Intent.ReportDeviceWoke()));
+        }
+    }
+
+        private void ReportNetworkReachable()
     {
         var reachable = NetworkInformation.GetInternetConnectionProfile() is not null;
         _app?.Dispatch(new Intent.ReportNetworkReachable(reachable));

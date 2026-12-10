@@ -14,7 +14,7 @@
 
 use std::time::Instant;
 
-use engine_api::Provider;
+use engine_api::{CalendarAddress, Provider, addresses_match};
 
 use crate::App;
 
@@ -38,6 +38,27 @@ pub struct RecipientMatch {
     /// only from mail the user has sent. A host may mark the two apart; it must not hide the
     /// history-only ones, which are usually the most useful.
     pub is_saved: bool,
+}
+
+/// The suggestion a list starts with highlighted for `typed`, the token being completed: the one
+/// Return adds (`docs/contacts.md` §4, "Suggestions answer the keyboard").
+///
+/// The top suggestion, because the engine ranks the list and the first row is usually the person
+/// meant. Not when `typed` is already a whole address: then only a row holding that address starts
+/// highlighted, so a new address that begins a known one (`jan@example.co` beside
+/// `jan@example.com`) is never swapped for the known one.
+#[must_use]
+pub fn starting_highlight(typed: &str, matches: &[RecipientMatch]) -> Option<usize> {
+    let typed = typed.trim();
+    if typed.is_empty() || matches.is_empty() {
+        return None;
+    }
+    if CalendarAddress::parse(typed).is_err() {
+        return Some(0);
+    }
+    matches
+        .iter()
+        .position(|found| addresses_match(&found.email, typed))
 }
 
 impl<P: Provider> App<P> {
@@ -98,5 +119,46 @@ impl<P: Provider> App<P> {
                 Vec::new()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RecipientMatch, starting_highlight};
+
+    fn rows(emails: &[&str]) -> Vec<RecipientMatch> {
+        emails
+            .iter()
+            .map(|email| RecipientMatch {
+                email: (*email).to_owned(),
+                display_name: String::new(),
+                is_saved: false,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_partial_token_starts_on_the_top_suggestion() {
+        let found = rows(&["ada@example.org", "adam@example.org"]);
+        assert_eq!(starting_highlight("ad", &found), Some(0));
+        assert_eq!(starting_highlight(" Ada Love", &found), Some(0));
+    }
+
+    #[test]
+    fn nothing_starts_highlighted_without_a_token_or_a_suggestion() {
+        assert_eq!(starting_highlight("ad", &[]), None);
+        assert_eq!(starting_highlight("  ", &rows(&["ada@example.org"])), None);
+    }
+
+    #[test]
+    fn a_whole_new_address_is_not_swapped_for_a_known_one_it_begins() {
+        let found = rows(&["jan@example.com"]);
+        assert_eq!(starting_highlight("jan@example.co", &found), None);
+    }
+
+    #[test]
+    fn a_whole_address_starts_on_the_row_that_holds_it() {
+        let found = rows(&["jan@example.com", "Jan@Example.co"]);
+        assert_eq!(starting_highlight("jan@example.co", &found), Some(1));
     }
 }

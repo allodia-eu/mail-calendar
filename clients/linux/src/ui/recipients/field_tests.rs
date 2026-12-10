@@ -115,10 +115,13 @@ pub(crate) fn accepting_a_suggestion_inserts_the_address_bare() {
     let to = field("To");
     to.seed("bestuur@example.test");
     to.inner.entry.set_text("gr");
-    to.inner.show_suggestions(&[
-        found("Greta Vos", "greta@example.test"),
-        found("", "gregor@example.test"),
-    ]);
+    to.inner.show_suggestions(
+        &[
+            found("Greta Vos", "greta@example.test"),
+            found("", "gregor@example.test"),
+        ],
+        None,
+    );
 
     let shown = rendered_labels(to.inner.list.upcast_ref::<gtk::Widget>());
     assert!(shown.iter().any(|label| label == "Greta Vos"));
@@ -131,7 +134,7 @@ pub(crate) fn accepting_a_suggestion_inserts_the_address_bare() {
     assert!(shown.iter().any(|label| label == "gregor@example.test"));
     // And one whose "name" is its own address is that same case: one line, not the address twice.
     to.inner
-        .show_suggestions(&[found("bob@example.test", "bob@example.test")]);
+        .show_suggestions(&[found("bob@example.test", "bob@example.test")], None);
     let repeated = rendered_labels(to.inner.list.upcast_ref::<gtk::Widget>());
     assert_eq!(
         repeated
@@ -142,10 +145,13 @@ pub(crate) fn accepting_a_suggestion_inserts_the_address_bare() {
         "an address that is also its own name is drawn once: {repeated:?}"
     );
     to.inner.entry.set_text("gr");
-    to.inner.show_suggestions(&[
-        found("Greta Vos", "greta@example.test"),
-        found("", "gregor@example.test"),
-    ]);
+    to.inner.show_suggestions(
+        &[
+            found("Greta Vos", "greta@example.test"),
+            found("", "gregor@example.test"),
+        ],
+        None,
+    );
 
     let row = to
         .inner
@@ -184,6 +190,18 @@ pub(crate) fn the_key_handler_runs_before_the_entrys_own() {
     );
 }
 
+/// Tab leaves the field, which finishes what is typed (`docs/contacts.md` §4). A Tab stop inside
+/// the open list would keep focus in the field, so nothing in the popover may take focus.
+pub(crate) fn the_suggestion_list_holds_no_tab_stop() {
+    let to = field("To");
+    let content = to
+        .inner
+        .popover
+        .child()
+        .expect("the list's scrolled window");
+    assert!(!content.can_focus(), "Tab would stop inside the list");
+}
+
 /// An address is the server's text, and an address book is full of ampersands. Neither a pill nor a
 /// suggestion may parse one as markup: a bare `&` renders the row blank and a markup-shaped name
 /// arrives styled.
@@ -193,7 +211,7 @@ pub(crate) fn a_recipients_own_text_is_never_parsed_as_markup() {
         to.seed("sales&marketing@example.test");
         to.inner.entry.set_text("re");
         to.inner
-            .show_suggestions(&[found("Research & Development", "r&d@example.test")]);
+            .show_suggestions(&[found("Research & Development", "r&d@example.test")], None);
         to
     });
 
@@ -209,7 +227,7 @@ pub(crate) fn an_ampersand_survives_into_the_pill_and_the_suggestion() {
     to.seed("sales&marketing@example.test");
     to.inner.entry.set_text("re");
     to.inner
-        .show_suggestions(&[found("Research & Development", "r&d@example.test")]);
+        .show_suggestions(&[found("Research & Development", "r&d@example.test")], None);
 
     assert_eq!(pill_labels(&to), vec!["sales&marketing@example.test"]);
     let shown = rendered_labels(to.inner.list.upcast_ref::<gtk::Widget>());
@@ -385,4 +403,57 @@ pub(crate) fn only_focus_outside_the_field_leaves_it() {
         watched,
         "the whole field watches its focus, not only the entry"
     );
+}
+
+/// The list starts on the row the core names, Down and Up move from there, and Up from the first
+/// row goes back to the token as typed (docs/contacts.md §4, "Suggestions answer the keyboard").
+pub(crate) fn the_list_starts_on_the_row_the_core_names() {
+    let to = field("To");
+    to.inner.entry.set_text("gr");
+    to.inner.show_suggestions(
+        &[
+            found("Greta Vos", "greta@example.test"),
+            found("", "gregor@example.test"),
+        ],
+        Some(0),
+    );
+    let selected = || to.inner.list.selected_row().map(|row| row.index());
+    assert_eq!(selected(), Some(0), "Return would add the top suggestion");
+
+    to.inner
+        .show_suggestions(&[found("", "jan@example.test")], None);
+    assert_eq!(selected(), None, "a whole new address starts on nothing");
+
+    // A Return pressed over an older list waits for this token's answer, then takes its highlight.
+    to.inner.entry.set_text("ad");
+    let generation = to.inner.generation.get();
+    to.inner.return_waiting.set(Some(generation));
+    to.inner
+        .show_suggestions(&[found("Ada", "ada@example.test")], Some(0));
+    to.inner.answer_waiting_return(generation);
+    assert_eq!(pill_labels(&to), vec!["ada@example.test"]);
+    // One the typing has moved past is cancelled.
+    to.inner.entry.set_text("bo");
+    to.inner.return_waiting.set(Some(to.inner.generation.get()));
+    to.inner.entry.set_text("bob");
+    to.inner
+        .show_suggestions(&[found("Bob", "bob@example.test")], Some(0));
+    to.inner.answer_waiting_return(to.inner.generation.get());
+    assert_eq!(pill_labels(&to), vec!["ada@example.test"]);
+
+    let stepped = super::keys::stepped;
+    assert_eq!(stepped(None, 1, 2), Some(0));
+    assert_eq!(stepped(Some(0), 1, 2), Some(1));
+    assert_eq!(
+        stepped(Some(1), 1, 2),
+        Some(1),
+        "Down stops at the last row"
+    );
+    assert_eq!(
+        stepped(Some(0), -1, 2),
+        None,
+        "Up from the first row clears it"
+    );
+    assert_eq!(stepped(None, -1, 2), None);
+    assert_eq!(stepped(None, 1, 0), None);
 }

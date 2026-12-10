@@ -135,8 +135,18 @@ struct CalendarAgendaList: View {
     var model: MailboxModel
     /// A tap on a row opens the event's detail.
     let onOpen: (EventRefID) -> Void
+    /// Raised by Today: the list scrolls back to its first row, today's.
+    var todayToken = 0
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list.onChange(of: todayToken) { _, _ in
+                if let first = model.events.first { withAnimation { proxy.scrollTo(first.rowID, anchor: .top) } }
+            }
+        }
+    }
+
+    private var list: some View {
         List(model.events, id: \.rowID) { event in
             HStack(spacing: 8) {
                 Image(systemName: "calendar").foregroundStyle(.secondary)

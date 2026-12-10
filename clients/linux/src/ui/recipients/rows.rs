@@ -67,6 +67,20 @@ pub(super) fn suggestion_row(found: &RecipientMatch, inner: &Rc<Inner>) -> adw::
     row.set_subtitle_lines(1);
     row.set_activatable(true);
     row.set_focusable(false);
+    // The pointer moves the keyboard's highlight, so the two never point at different rows. On a
+    // move, not on entering: a list that opens under a resting pointer keeps the core's start.
+    let hover = gtk::EventControllerMotion::new();
+    hover.connect_motion(|motion, _, _| {
+        let Some(row) = motion.widget().and_downcast::<gtk::ListBoxRow>() else {
+            return;
+        };
+        if let Some(list) = row.parent().and_downcast::<gtk::ListBox>()
+            && list.selected_row().as_ref() != Some(&row)
+        {
+            list.select_row(Some(&row));
+        }
+    });
+    row.add_controller(hover);
     // The row's own `activated`, as every other list in this client uses: a `GtkListBox`
     // `row-activated` handler beside it would fire on the same click and insert the address twice.
     let weak = Rc::downgrade(inner);

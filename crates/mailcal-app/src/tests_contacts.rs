@@ -349,6 +349,8 @@ async fn an_account_with_contacts_alone_is_unreachable_when_they_are() {
     contacts_only.uses_mail = false;
     let app = app(vec![contacts_only], &surfaces);
 
+    // Two passes in a row, so one lost request is not an outage.
+    app.refresh_contacts().await;
     app.refresh_contacts().await;
 
     assert_eq!(app.connectivity().unreachable_accounts, ["book"]);

@@ -89,6 +89,7 @@ internal fun CalendarSurface(
      *  re-frame. */
     mode: CalendarMode,
     recentreToken: Int,
+    nowRequest: Int = 0,
     onZoomSettled: (CalendarMode) -> Unit,
     /** A tap on an event block or all-day band opens that event's detail. */
     onOpenEvent: (EventOpen) -> Unit,
@@ -211,6 +212,12 @@ internal fun CalendarSurface(
         // end of it is only half a jump home, so the day axis frames on the focus too, except the
         // wide shapes, which always open on the week's first day (see [framingColumn]).
         LaunchedEffect(Unit) {
+            val m = state.metrics(live)
+            state.scrollTo(m.hourHeight * ((nowMinutes - 90).coerceAtLeast(0) / 60f), m)
+        }
+        // A press of "Today" brings the current time into view, also when today was already shown.
+        LaunchedEffect(nowRequest) {
+            if (nowRequest == 0) return@LaunchedEffect
             val m = state.metrics(live)
             state.scrollTo(m.hourHeight * ((nowMinutes - 90).coerceAtLeast(0) / 60f), m)
         }

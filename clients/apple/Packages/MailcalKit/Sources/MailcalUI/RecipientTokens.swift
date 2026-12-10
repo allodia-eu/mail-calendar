@@ -105,6 +105,22 @@ func shouldShowRecipientSuggestions(_ field: String, _ suggestions: [String]) ->
         && !suggestions.contains { $0.compare(token, options: .caseInsensitive) == .orderedSame }
 }
 
+/// The highlighted suggestion after Down (`down`) or Up, in a list of `count` rows
+/// (docs/contacts.md §4): Down from none goes to the first row and stops at the last; Up from the
+/// first row clears the highlight, back to the token as typed.
+func steppedRecipientHighlight(_ current: Int?, down: Bool, count: Int) -> Int? {
+    guard count > 0 else { return nil }
+    guard let current, current < count else { return down ? 0 : nil }
+    if down { return min(current + 1, count - 1) }
+    return current == 0 ? nil : current - 1
+}
+
+/// The core's starting highlight as a row of `count`, or `nil` when it names none of them.
+func startingRecipientHighlight(_ highlighted: UInt32?, count: Int) -> Int? {
+    guard let highlighted, Int(highlighted) < count else { return nil }
+    return Int(highlighted)
+}
+
 /// Whether the composer must open with Cc and Bcc revealed, given what the caller pre-filled them
 /// with.
 ///

@@ -26,7 +26,6 @@ pub(crate) struct CalendarPane {
     title: adw::WindowTitle,
     mode: gtk::MenuButton,
     previous: gtk::Button,
-    today: gtk::Button,
     next: gtk::Button,
     new_event: gtk::Button,
     /// The pane beside the grid, which the shell places in the folder pane's column.
@@ -111,6 +110,14 @@ impl CalendarPane {
         agenda.update_property(&[AccessibleProperty::Label(l10n::calendar_view_agenda())]);
         let agenda_scroll = gtk::ScrolledWindow::new();
         agenda_scroll.set_child(Some(&agenda));
+        // Today always moves something (docs/calendar.md §3): beside moving the focus, it brings
+        // the current hour back into a time grid and the agenda back to its start, today.
+        let frame_now = grid.frame_now();
+        let agenda_top = agenda_scroll.vadjustment();
+        today.connect_clicked(move |_| {
+            frame_now();
+            agenda_top.set_value(agenda_top.lower());
+        });
         let surfaces = gtk::Stack::new();
         surfaces.set_transition_type(gtk::StackTransitionType::Crossfade);
         surfaces.add_named(&grid.root, Some("grid"));
@@ -124,7 +131,6 @@ impl CalendarPane {
             title,
             mode,
             previous,
-            today,
             next,
             new_event,
             side: SidePane::new(&sender),
@@ -171,9 +177,9 @@ impl CalendarPane {
         self.title.set_subtitle(&model.agenda.timezone);
         self.mode.set_label(mode_label(model.mode));
         self.new_event.set_sensitive(model.can_create());
+        // The agenda has no period to step through; Today still takes it back to today.
         let navigation_enabled = model.mode != CalendarMode::Agenda;
         self.previous.set_sensitive(navigation_enabled);
-        self.today.set_sensitive(navigation_enabled);
         self.next.set_sensitive(navigation_enabled);
         self.previous
             .set_tooltip_text(Some(&previous_label(model.mode)));

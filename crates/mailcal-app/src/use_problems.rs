@@ -104,6 +104,8 @@ pub(crate) struct UseState {
     changes: BTreeMap<String, ServerChange>,
     /// Refreshes in a row that reached nothing, per account, for a use that has no problem yet.
     misses: BTreeMap<String, refresh::Misses>,
+    /// How many times the host has reported waking from sleep (`refresh::PassClock`).
+    wakes: u64,
     /// Accounts whose own server is reached only over plaintext, so the account did not connect
     /// at all, and why (`insecure_servers`).
     insecure: BTreeMap<String, mailcal_account::InsecureCause>,

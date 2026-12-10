@@ -238,8 +238,19 @@ impl GridSurface {
     }
 
     pub(super) fn opened(&self) {
-        self.framing.open();
-        settle_framing(&self.scroller.vadjustment(), &self.scene, &self.framing);
+        self.frame_now()();
+    }
+
+    /// Frames the current time again, as on opening: what a press of Today does to the hours, also
+    /// when today is already in view (`docs/calendar.md` §3).
+    pub(super) fn frame_now(&self) -> impl Fn() + 'static {
+        let scroller = self.scroller.clone();
+        let scene = Rc::clone(&self.scene);
+        let framing = Rc::clone(&self.framing);
+        move || {
+            framing.open();
+            settle_framing(&scroller.vadjustment(), &scene, &framing);
+        }
     }
 }
 

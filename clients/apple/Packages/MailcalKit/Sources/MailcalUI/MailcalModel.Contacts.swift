@@ -105,8 +105,8 @@ extension MailboxModel {
     /// the Sent mailbox), so it is useful on an account with no address book at all, which is most
     /// accounts. A blank query returns nothing: a dropdown of everyone you have ever emailed, the
     /// moment To takes focus, is noise rather than help.
-    func recipientSuggestions(_ query: String) async -> [RecipientMatch] {
-        guard let app else { return [] }
+    func recipientSuggestions(_ query: String) async -> RecipientSuggestions {
+        guard let app else { return RecipientSuggestions(matches: [], highlighted: nil) }
         return await Task.detached(priority: .userInitiated) {
             app.recipientSuggestions(query: query)
         }.value

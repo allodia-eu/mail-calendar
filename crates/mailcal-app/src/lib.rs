@@ -159,7 +159,7 @@ pub use query::{MessageDetail, MessagePage};
 use quote_settings::QuoteSettingsState;
 pub use reader::ReaderId;
 pub use reading::QUICK_WORK;
-pub use recipients::RecipientMatch;
+pub use recipients::{RecipientMatch, starting_highlight};
 pub use reference::{EventRef, FolderRef, MessageRef, QueuedRef, RowRef, ThreadRef};
 use row_cache::CachedRows;
 use scope::Scope;

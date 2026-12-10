@@ -43,7 +43,7 @@ import org.json.JSONObject
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.ComposerFileAttachment
 import uniffi.mailcal_bindings.DraftStatus
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 import uniffi.mailcal_bindings.Recipients
 import uniffi.mailcal_bindings.senderLabel
 
@@ -65,7 +65,7 @@ internal fun RichComposeMessageDialog(
     // Ranked recipient suggestions for a partially-typed address, answered by the core from synced
     // contacts and from people the user has written to. Null disables autosuggest (screenshot runs
     // and tests, which must not depend on a populated people index).
-    suggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    suggestionsFor: ((String) -> RecipientSuggestions)? = null,
     // The signature library + the two lookups the core answers, or null to leave signatures out of
     // this composer entirely (a screenshot run, a test).
     signatures: ComposerSignatures? = null,

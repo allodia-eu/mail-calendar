@@ -31,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,7 +52,7 @@ import uniffi.mailcal_bindings.EventRow
 import uniffi.mailcal_bindings.InvitationResponse
 import uniffi.mailcal_bindings.MonthPage
 import uniffi.mailcal_bindings.NewEventCalendars
-import uniffi.mailcal_bindings.RecipientMatch
+import uniffi.mailcal_bindings.RecipientSuggestions
 import uniffi.mailcal_bindings.SeriesEditWarning
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.WeekStart
@@ -98,7 +99,7 @@ internal fun CalendarScreen(
     eventDetailFor: (account: String, key: String, occurrence: String) -> EventDetail?,
     seriesWarningFor: (UpdateArgs) -> SeriesEditWarning?,
     /** The editor's invitee completions, the composer's own. */
-    inviteeSuggestionsFor: ((String) -> List<RecipientMatch>)? = null,
+    inviteeSuggestionsFor: ((String) -> RecipientSuggestions)? = null,
     /** The scheduling assistant the editor's strip draws; `null` offers none. */
     scheduling: SchedulingHost? = null,
     // The device's IANA zone, so a created timed event is created in it (not UTC).
@@ -264,6 +265,7 @@ internal fun CalendarScreen(
         }
     }
 
+    var nowRequest by remember { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxSize()) {
         CalendarHeader(
             title = title,
@@ -272,20 +274,18 @@ internal fun CalendarScreen(
                 pager.setMode(it, currentPageIndex, today)
                 onSetLayout(it.toLayout())
             },
-            today = today,
-            // The agenda always contains today, so the jump would be a no-op there.
-            todayVisible = when {
-                onAgenda -> true
-                pager.mode.isMonth -> anchor.year == today.year && anchor.month == today.month
-                else -> today in visibleDays
-            },
             writeStatus = writeStatus,
             // New events need somewhere to go: the core's `newEventCalendars`, empty while no
             // calendar on any account takes a write, nothing synced yet included.
             canCreateEvent = newEventCalendars.groups.isNotEmpty(),
             // The grid frames itself on the new focus (`recentreToken`), the only thing that knows how
             // wide a column is.
-            onBackToToday = { pager.focusOn(today) },
+            // A press with today already in view still moves something: the focus, the time grid to
+            // the current time, the agenda to its first row (`nowRequest`).
+            onBackToToday = {
+                pager.focusOn(today)
+                nowRequest += 1
+            },
             onNewEvent = { editor = EventEditorState.create(defaultCalendar, deviceZoneId, now) },
             onRefresh = onRefreshCalendar,
             onManageCalendars = { managing = true },
@@ -318,6 +318,7 @@ internal fun CalendarScreen(
                 events = events,
                 activeZoneId = activeZoneId,
                 use24Hour = use24Hour,
+                toTodayRequest = nowRequest,
                 // An agenda row *is* the series, one row per event, not per occurrence, so a
                 // swipe there names no occurrence and removes the whole thing, with nothing to ask.
                 onDeleteEvent = { account, key -> onDeleteEvent(account, key, null) },
@@ -344,6 +345,7 @@ internal fun CalendarScreen(
                 locale = locale,
                 mode = pager.mode,
                 recentreToken = pager.resetToken,
+                nowRequest = nowRequest,
                 onShown = { first, count -> shown = first to count },
                 onRest = { first, count -> pager.rest(first, count, today) },
                 onRecentred = { pager.recentred() },

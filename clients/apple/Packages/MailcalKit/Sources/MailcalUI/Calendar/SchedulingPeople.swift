@@ -14,7 +14,7 @@ struct SchedulingPeople: View {
     let rooms: SchedulingRooms
     let lineHeight: CGFloat
     let apply: (SchedulingEdit) -> Void
-    var suggestionsFor: ((String) async -> [RecipientMatch])?
+    var suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// Told why an address could not be added, or `nil` once one was.
     let refused: (InviteeCheck?) -> Void
 
@@ -132,7 +132,7 @@ private struct SchedulingAddField: View {
     let group: SchedulingGroup
     let fields: SchedulingFields
     let rooms: SchedulingRooms?
-    let suggestionsFor: ((String) async -> [RecipientMatch])?
+    let suggestionsFor: ((String) async -> RecipientSuggestions)?
     let apply: (SchedulingEdit) -> Void
     let refused: (InviteeCheck?) -> Void
 

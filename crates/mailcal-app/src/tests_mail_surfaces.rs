@@ -56,6 +56,8 @@ async fn an_account_without_mail_is_unreachable_when_its_calendar_is() {
     calendar.uses_mail = false;
     let app = calendar_app(vec![calendar], &surfaces);
 
+    // Two passes in a row, so one lost request is not an outage.
+    app.refresh_calendar().await;
     app.refresh_calendar().await;
 
     assert_eq!(app.connectivity().unreachable_accounts, ["calendar"]);

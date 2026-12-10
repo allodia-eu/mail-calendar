@@ -274,6 +274,33 @@ it. Leaving the field finishes it as a comma would. Two things this binds:
 - **Each is one step of the field's history** ([`undo.md`](undo.md), rule 9), so the chord after a
   Return or a Tab puts the address back as text.
 
+**Suggestions answer the keyboard.** While the list is open, one row may be **highlighted**: the
+row Return adds. The core says which row the list starts on (`RecipientSuggestions.highlighted`,
+from `starting_highlight`): the top suggestion, since the engine ranks the list and the first row is
+usually the person meant, so `ad` and Return adds `ada@example.org`. When the token is already a
+whole address, only a row holding that address starts highlighted, and otherwise none does: a new
+`jan@example.co` beside a known `jan@example.com` is never swapped for the known one. Seven things
+this binds:
+
+- **Down and Up move the highlight; the caret stays in the field.** Down from no highlight goes to
+  the first row; Up from the first row clears it, back to the token as typed. The list takes no
+  focus (below), so the keys are the field's to forward.
+- **The pointer moves the same highlight.** Hovering a row highlights it, so the keyboard and the
+  mouse never point at two rows.
+- **Return adds the highlighted row**, exactly as a click on it does: a pill, the token gone, the
+  caret in the field for the next recipient. With nothing highlighted, Return finishes the token
+  as typed (the rule above).
+- **Return decides on the list for the text as typed.** A Return pressed while the list on
+  screen still answers an earlier token (the lookup for the current one has not come back) waits
+  for that answer and then decides; a further keystroke cancels it. Otherwise a fast
+  `jan@example.co` and Return adds the stale list's `jan@example.com`.
+- **Escape closes the list**, and Return then finishes the token as typed: the way out when the
+  highlighted row is not the person meant.
+- **Tab and leaving the field ignore the highlight**: they finish the token as typed, as they do
+  with no list. Only Return and a click pick a suggestion, so nothing is picked by moving on.
+- **A Return that confirms an input method's composition stays the input method's.** A screen
+  reader hears the highlighted row as it moves.
+
 An event's invitee field is not a recipient field in this sense: Return adds the invitee there, and
 Save takes an address still being typed, refusing it there if it cannot be invited.
 
@@ -395,6 +422,7 @@ change updates in every catalog locale.
 | Composer recipient autosuggest (contacts **+** sent-mail history) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Composer recipients as **pills**, with per-recipient removal | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A comma, **Return** or **leaving the field** finishes an address | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Suggestions answer the **keyboard**: the top one starts highlighted, Up and Down move it, Return adds it, Escape closes the list | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Suggestions **float**: the form below them does not move | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Suggestions stay **clear of the on-screen keyboard**, full width | — | — | ✅ | — | ✅ | — |
 | On a desktop, suggestions stay **on screen**, never under the window's own bars | — | ✅ | — | ✅ | — | ✅ |

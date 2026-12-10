@@ -233,6 +233,16 @@ impl<P: Provider> App<P> {
         let collection = self
             .calendar_for_new_events(account, &calendars)
             .ok_or_else(|| "this account has no calendar to add the meeting to".to_owned())?;
+        // Where, without its name: the server's default or its place in the list.
+        let place = calendars
+            .iter()
+            .position(|listed| listed.id == collection.id)
+            .unwrap_or_default();
+        let place = if collection.is_default {
+            format!("calendar[{place}], the server's default")
+        } else {
+            format!("calendar[{place}]")
+        };
         // The adapter names the new resource by its own rule, the one its other creates use, so
         // a copy any of them stored is at this address and the guarded create meets it. Only a
         // transport whose client names resources has an answer. Its error is not passed on:
@@ -252,7 +262,7 @@ impl<P: Provider> App<P> {
             .await
         {
             Ok(landed) => {
-                log::info!("respond_to_invitation: stored the invitation on the calendar");
+                log::info!("respond_to_invitation: stored the invitation on {place}");
                 let status = self
                     .settle_calendar_write(
                         provider,
@@ -275,9 +285,7 @@ impl<P: Provider> App<P> {
                         crate::calendar_status::failure_words(&err)
                     ));
                 }
-                log::info!(
-                    "respond_to_invitation: the meeting was already on the calendar; using it"
-                );
+                log::info!("respond_to_invitation: the meeting was already on {place}; using it");
                 let _ = self
                     .engine
                     .reconcile_calendar_events(provider, account, &collection.id)

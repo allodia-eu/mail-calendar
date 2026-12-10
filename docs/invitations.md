@@ -540,7 +540,12 @@ false claim. The two are simply different jobs, and only one of them has an owne
 The consequence is that "the server schedules" does **not** imply "the meeting is on the calendar".
 It is also why the day preview gates its own hold on the calendar rather than on this capability
 (§"…and it draws the meeting itself"). And the answer has to be written to *something*. So on **both** routes, if the calendar does not hold
-the meeting, the core puts it there before answering: the invitation's own bytes with its `METHOD`
+the meeting, the core puts it there before answering. "Does not hold" is asked of the server, not
+the store: when the store has no event with the invitation's `UID`, the invitation calendar is
+synced once and looked in again first, because a server that files invitations itself often has the
+meeting seconds before this app's own calendar sync fetches it, and a copy stored then puts the
+meeting on the account twice. The log says where the meeting was found or stored by its place
+(`calendar[2]`, and whether it is the server's default), never by name. What it stores is the invitation's own bytes with its `METHOD`
 stripped (RFC 4791 §4.1 forbids `METHOD` on a stored resource), under a guarded create
 (`If-None-Match: *`), at the address the calendar's adapter names for the meeting's `UID`
 (`new_event_id`). The core never spells that address itself: it is the rule the adapter's own

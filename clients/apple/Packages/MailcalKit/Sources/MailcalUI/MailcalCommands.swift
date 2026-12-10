@@ -57,7 +57,7 @@ public struct MailcalCommands: Commands {
             Divider()
             Button(L10n.menu_back_to_today()) { calendar?.onBackToToday() }
                 .keyboardShortcut("t")
-                .disabled(calendar.map { $0.todayVisible } ?? true)
+                .disabled(calendar == nil)
             Button(calendar?.mode.isMonth == true ? L10n.menu_previous_month() : L10n.menu_previous_week()) {
                 calendar?.onPrevious()
             }

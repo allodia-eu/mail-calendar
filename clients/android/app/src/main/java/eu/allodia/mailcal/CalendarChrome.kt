@@ -1,19 +1,15 @@
 // The calendar's header: the period title, the view switcher, "back to today", and new-event.
 //
-// The "back to today" affordance is the one Samsung gets right and most calendars get wrong: a
-// calendar glyph with *today's date number inside it*, shown only when today is not on screen. It
-// tells you where you'd land and disappears once you're there, so it never sits in the bar as dead
-// chrome.
+// "Today" is a text button at the start of the row, before the title, always shown and never
+// disabled (docs/calendar.md §3). A press with today already in view still moves something, so it
+// is never dead chrome. There are no arrows: the days move by a swipe.
 package eu.allodia.mailcal
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -21,7 +17,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,11 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.time.LocalDate
 import uniffi.mailcal_bindings.CalendarWriteStatus
 
 /** The calendar's header row. */
@@ -49,8 +41,6 @@ internal fun CalendarHeader(
     title: String,
     mode: CalendarMode,
     onModeChange: (CalendarMode) -> Unit,
-    today: LocalDate,
-    todayVisible: Boolean,
     writeStatus: CalendarWriteStatus,
     canCreateEvent: Boolean,
     onBackToToday: () -> Unit,
@@ -63,20 +53,24 @@ internal fun CalendarHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge)
+        // Measured before the title, which takes what is left and truncates, so the button never
+        // loses room to it.
+        BackToTodayButton(onClick = onBackToToday)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The result of the user's last create/edit/delete: a spinner while it settles, a
             // brief check when saved, a tap-to-retry warning when it did not save or could not be
             // confirmed. The retry is a refresh, never a re-send (see CalendarWriteIndicator).
             CalendarWriteBadge(status = writeStatus, onRetry = onRefresh)
-            // Only offered when it would actually take you somewhere.
-            if (!todayVisible) {
-                BackToTodayButton(today = today, onClick = onBackToToday)
-            }
             // Disabled, not hidden, when no calendar on any account can take an event, so the
             // header keeps its shape while a read-only setup is still browsable.
             IconButton(onClick = onNewEvent, enabled = canCreateEvent) {
@@ -144,34 +138,15 @@ internal fun CalendarWriteBadge(status: CalendarWriteStatus, onRetry: () -> Unit
     }
 }
 
-// The Samsung affordance: a calendar-shaped outline with today's date number in it.
 @Composable
-private fun BackToTodayButton(today: LocalDate, onClick: () -> Unit) {
+private fun BackToTodayButton(onClick: () -> Unit) {
     val ctx = LocalContext.current
-    val label = L10n.calendar_back_to_today(ctx)
-    IconButton(
+    val spoken = L10n.calendar_back_to_today(ctx)
+    TextButton(
         onClick = onClick,
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = Modifier.semantics { contentDescription = spoken },
     ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .border(
-                    width = 1.5.dp,
-                    color = LocalContentColor.current,
-                    shape = RoundedCornerShape(6.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "${today.dayOfMonth}",
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                color = LocalContentColor.current,
-            )
-        }
+        Text(text = L10n.calendar_today(ctx), maxLines = 1, softWrap = false)
     }
 }
 

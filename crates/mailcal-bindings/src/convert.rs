@@ -343,6 +343,7 @@ impl TryFrom<Intent> for AppIntent {
                 reply_subject,
             },
             Intent::ReportNetworkReachable { reachable } => Self::ReportNetworkReachable(reachable),
+            Intent::ReportDeviceWoke => Self::ReportDeviceWoke,
             // The binding layer keeps the notices' state, and answers these before converting.
             Intent::Notices { .. } => return Err("a notice intent has no core form".to_owned()),
             Intent::ReportDeviceTimeZone { id } => Self::ReportDeviceTimeZone(id),

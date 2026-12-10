@@ -234,6 +234,18 @@ class CalendarPagerTest {
     }
 
     @Test
+    fun back_to_today_with_today_in_view_moves_the_focus_to_today() {
+        val pager = CalendarPager(WEEK, CalendarMode.WEEK, ::mondayWeekStart)
+        pager.pick(WEEK.plusDays(3), CALENDAR_PAGE_ORIGIN)
+        assertNotEquals(WEEK, pager.focus)
+
+        val token = pager.resetToken
+        pager.focusOn(WEEK)
+        assertEquals(WEEK, pager.focus)
+        assertNotEquals(token, pager.resetToken)
+    }
+
+    @Test
     fun the_strip_reaches_far_past_the_cores_horizon() {
         // Paging must never dead-end. The core's rolling horizon runs out long before the strip does
         // and reports `isMaterialized = false` when it has, so the user hits an honest "loading",

@@ -12,7 +12,7 @@ use engine_api::{AccountId, CalendarDate, Provider, StreamTuning, SyncWindow};
 use futures::future::join_all;
 use mailcal_account::SyncDepth;
 
-use crate::{App, sync_account::SyncAccountOutcome};
+use crate::{App, sync_account::SyncAccountOutcome, use_problems::refresh::PassClock};
 
 /// Objects a streamed pass asks the provider for per network round trip.
 const STREAM_FETCH_BATCH: usize = 200;
@@ -80,36 +80,24 @@ impl<P: Provider> App<P> {
         let progress = self.begin_sync_labeled(awaited, announceable, scopes, "refresh-mail");
         // Time each account's own pass, not the whole join: the accounts sync concurrently, so
         // the pass duration is the slowest one and attributing it to every account would report
-        // a fast account as slow.
-        let outcomes: Vec<(SyncAccountOutcome, u64)> =
-            join_all(accounts.iter().enumerate().map(|(i, account)| {
-                let tuning = self.sync_tuning_for(&account.id);
-                // Borrow the shared forwarder: `async move` would otherwise move it into the
-                // first future, and every account's sync reports progress through the same one.
-                let progress = &progress;
-                async move {
-                    let started = Instant::now();
-                    let outcome = self.sync_account_pass(account, tuning, progress, i).await;
-                    (
-                        outcome,
-                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-                    )
-                }
-            }))
-            .await;
-        self.end_sync(&progress);
-        // Badge each account by whether its sync reached the server (an indeterminate `None`
-        // leaves the badge as-is), and drop its cache (per-account) so the rebuild reloads only
-        // what changed; the pass rebuilds once below.
-        for (account, (outcome, elapsed_ms)) in accounts.iter().zip(outcomes) {
-            if let Some(reachable) = outcome.reachable {
-                self.set_account_reachable(&account.id, reachable);
-                self.track_sync(&account.id, reachable, elapsed_ms);
+        // a fast account as slow. Each account's verdict lands as its own pass ends, so a notice
+        // a working account raised earlier goes as soon as that account has synced, not when the
+        // slowest account of the pass is done. The pass rebuilds once below.
+        join_all(accounts.iter().enumerate().map(|(i, account)| {
+            let tuning = self.sync_tuning_for(&account.id);
+            // Borrow the shared forwarder: `async move` would otherwise move it into the first
+            // future, and every account's sync reports progress through the same one.
+            let progress = &progress;
+            async move {
+                let clock = self.pass_clock();
+                let started = Instant::now();
+                let outcome = self.sync_account_pass(account, tuning, progress, i).await;
+                let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                self.apply_pass_outcome(&account.id, i, &outcome, &clock, Some(elapsed_ms));
             }
-            self.apply_signin_expired(&account.id, outcome.signin_expired);
-            self.apply_throttle(&account.id, outcome.throttled, outcome.throttled_for);
-            self.invalidate_list_cache();
-        }
+        }))
+        .await;
+        self.end_sync(&progress);
         // Anything queued whose backoff has elapsed goes out on the same pass. The
         // reachability signal cannot be relied on for this: a server that was refusing
         // while the device stayed online never produces one, so without this a queued
@@ -146,12 +134,31 @@ impl<P: Provider> App<P> {
         let progress = self.begin_sync_labeled(true, true, account.providers.len(), "account-add");
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
+        let clock = self.pass_clock();
         let outcome = self
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;
         self.end_sync(&progress);
+        self.apply_pass_outcome(id, acct, &outcome, &clock, None);
+    }
+
+    /// Lands one account's pass: whether it reached the server (an indeterminate `None` leaves
+    /// the badge as it is), its sign-in and throttle states, and its cache, dropped so the
+    /// rebuild reloads only what changed. `elapsed_ms` reports the pass to the usage statistics,
+    /// which hear only a pass that counted.
+    fn apply_pass_outcome(
+        &self,
+        id: &AccountId,
+        acct: usize,
+        outcome: &SyncAccountOutcome,
+        clock: &PassClock,
+        elapsed_ms: Option<u64>,
+    ) {
         if let Some(reachable) = outcome.reachable {
-            self.set_account_reachable(id, reachable);
+            let counted = self.note_account_pass(id, acct, reachable, clock);
+            if let Some(elapsed_ms) = elapsed_ms.filter(|_| counted) {
+                self.track_sync(id, reachable, elapsed_ms);
+            }
         }
         self.apply_signin_expired(id, outcome.signin_expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
@@ -347,16 +354,12 @@ impl<P: Provider> App<P> {
         let progress = self.begin_sync_labeled(false, announce, account.providers.len(), label);
         let tuning = self.sync_tuning_for(id);
         let acct = self.account_ordinal(id).await;
+        let clock = self.pass_clock();
         let outcome = self
             .sync_account_pass(&account, tuning, &progress, acct)
             .await;
         self.end_sync(&progress);
-        if let Some(reachable) = outcome.reachable {
-            self.set_account_reachable(id, reachable);
-        }
-        self.apply_signin_expired(id, outcome.signin_expired);
-        self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
-        self.invalidate_list_cache();
+        self.apply_pass_outcome(id, acct, &outcome, &clock, None);
         self.rebuild_snapshot().await;
         Some(outcome)
     }

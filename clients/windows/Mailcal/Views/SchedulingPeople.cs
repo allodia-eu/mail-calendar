@@ -267,10 +267,10 @@ internal sealed class SchedulingPeople
     }
 
     // The account's rooms as suggestions: a failed listing is asked for again by typing.
-    private Task<IReadOnlyList<RecipientMatch>> RoomSuggestions(string query)
+    private Task<RecipientSuggestions> RoomSuggestions(string query)
     {
         var rooms = _rooms?.Rooms ?? [];
-        IReadOnlyList<RecipientMatch> matches = rooms
+        RecipientMatch[] matches = rooms
             .Where(room => room.Address.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || (room.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
             .Select(room => new RecipientMatch(
@@ -279,8 +279,8 @@ internal sealed class SchedulingPeople
                     ? $"{room.Name ?? room.Address} · {L10n.SchedulingRoomCapacity((int)seats)}"
                     : room.Name ?? string.Empty,
                 false))
-            .ToList();
-        return Task.FromResult(matches);
+            .ToArray();
+        return Task.FromResult(MailcalBindingsMethods.SuggestionsFor(query, matches));
     }
 
     private TextBlock Secondary(string text) => new()

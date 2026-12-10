@@ -283,6 +283,7 @@ impl<P: Provider> App<P> {
             Intent::ReportNetworkReachable(reachable) => {
                 self.report_network_reachable(reachable).await;
             }
+            Intent::ReportDeviceWoke => self.note_device_woke(),
             Intent::ReportDeviceTimeZone(id) => self.report_device_timezone(&id),
             Intent::SetTimeZone(id) => self.set_timezone(id).await,
             Intent::AcceptTimeZoneChange => self.resolve_timezone_change(true).await,
