@@ -184,6 +184,13 @@ that same file.
   caret, raises nothing, so a UI test never sees Paste and reads like a pasteboard that did not
   reach the app. It does reach it, on a headless simulator too: the keyboard's bar offers "Paste
   from" the runner. Tap the caret itself (`ComposerPasteTests` measures it off the line below).
+- **iOS's "Save Password?" sheet covers the app after a form with a password goes away**, and
+  takes every tap until it is answered, while the test agent, which acts in process, still reads
+  and presses the screen beneath it. So a UI test passes its presses and then fails a swipe or a
+  Back tap far from the cause. On an iPhone it comes within seconds and XCUITest finds it in the
+  app's tree (`sheets["Save Password?"]`); on an iPad it waits for the app's next presentation and
+  XCUITest cannot read it at all ("failure to get hierarchy for remote element"). The offer is kept
+  on purpose ([`onboarding.md`](onboarding.md)); `SeparateServerFormTests` answers it.
 - **Closing a menu that AppKit opened ends a `swift test` run, with exit status 0.** The tests after
   it are never reported, so the run reads as green. A MailcalKit test about a menu draws and
   announces one itself (`TestAgentMacTests`); a real menu is checked against the running app.

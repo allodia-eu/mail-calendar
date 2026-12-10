@@ -233,7 +233,11 @@ Legend: ✅ implemented · 🚧 code-complete, runtime unverified · ⬜ planned
   `NextcloudSignInTests`, against the showcase's `nextcloud.example`; the macOS app was driven
   through the manual form and signing in again, and the iOS app on a simulator through the manual
   form, the account's page, signing in again, removal and the poll on return: a grant made while the
-  app was in the background was taken 52 ms after it came back. Windows asserts the flight and each surface's state
+  app was in the background was taken 52 ms after it came back. `SeparateServerFormTests` drives
+  a mailbox's separate-server step and its twin on the account's page against the fixture, on an
+  iPhone and an iPad simulator: the password behind Nextcloud's sign-in, held while Connect runs,
+  refused with the login kept, the page's Cancel, and a password taken, which moves the calendar
+  to an account of its own. Windows asserts the flight and each surface's state
   in `Mailcal.Tests`, and its UI suites (`NextcloudSignInTests`, `NextcloudAccountPageTests`,
   `NextcloudSeparateServerTests`) drive the manual form, the wait and its Cancel, a kept grant's
   retry and withdrawal, the account page, and a mailbox's separate-server step against the
