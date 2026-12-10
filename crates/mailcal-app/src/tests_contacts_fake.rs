@@ -85,6 +85,40 @@ pub(crate) struct FakeContacts {
     books: Vec<(String, String)>,
     /// How many card syncs this adapter has answered, shared for the reason `writes` is.
     syncs: Arc<AtomicUsize>,
+    /// The hold the next card sync waits on, once a test arms it.
+    hold: Hold,
+}
+
+/// Holds the next card sync open until the test lets it go, so something can happen while a
+/// refresh is running.
+#[derive(Clone, Default)]
+pub(crate) struct Hold(Arc<Mutex<Option<Arc<Held>>>>);
+
+#[derive(Default)]
+pub(crate) struct Held {
+    entered: tokio::sync::Notify,
+    released: tokio::sync::Notify,
+}
+
+impl Hold {
+    /// Makes the next card sync wait, and gives what it waits on.
+    pub(crate) fn arm(&self) -> Arc<Held> {
+        let held = Arc::new(Held::default());
+        *self.0.lock().unwrap() = Some(Arc::clone(&held));
+        held
+    }
+}
+
+impl Held {
+    /// Resolves once the held sync is waiting.
+    pub(crate) async fn entered(&self) {
+        self.entered.notified().await;
+    }
+
+    /// Lets the held sync go on.
+    pub(crate) fn release(&self) {
+        self.released.notify_one();
+    }
 }
 
 /// A shared record of what an adapter was asked to write.
@@ -120,6 +154,7 @@ impl FakeContacts {
             writes: WriteLog::default(),
             syncs: Arc::default(),
             books: vec![(book.to_owned(), "Personal".to_owned())],
+            hold: Hold::default(),
         }
     }
 
@@ -133,6 +168,7 @@ impl FakeContacts {
             writes: WriteLog::default(),
             syncs: Arc::default(),
             books: vec![(book.to_owned(), "Personal".to_owned())],
+            hold: Hold::default(),
         }
     }
 
@@ -172,6 +208,11 @@ impl FakeContacts {
     /// The count of card syncs this adapter answers.
     pub(crate) fn syncs(&self) -> Arc<AtomicUsize> {
         Arc::clone(&self.syncs)
+    }
+
+    /// The switch that holds the next card sync open.
+    pub(crate) fn hold(&self) -> Hold {
+        self.hold.clone()
     }
 
     /// The same adapter, recording every write into `log`.
@@ -329,6 +370,11 @@ impl ContactsProvider for FakeContacts {
         _cursor: Option<&SyncState>,
     ) -> ProviderResult<ContactSourceSync<ContactCard>> {
         self.syncs.fetch_add(1, Ordering::Relaxed);
+        let held = self.hold.0.lock().unwrap().take();
+        if let Some(held) = held {
+            held.entered.notify_one();
+            held.released.notified().await;
+        }
         if self.fails.load(Ordering::Relaxed) {
             return Err(ProviderError::retryable("card sync unavailable"));
         }

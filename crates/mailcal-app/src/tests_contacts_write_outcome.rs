@@ -118,3 +118,39 @@ async fn a_save_whose_answer_was_lost_is_unconfirmed() {
         .await;
     assert_eq!(edit_ada(&app).await, ContactWriteStatus::Unconfirmed);
 }
+
+/// A save that lands while a refresh is syncing still says "Saved" once the refresh ends: the
+/// refresh clears only a word that was already there when it began.
+#[tokio::test]
+async fn a_save_during_a_refresh_is_still_saved_when_the_refresh_ends() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let contacts = FakeContacts::new("personal-book", vec![ada()]).writable();
+    let hold = contacts.hold();
+    let app = app(
+        vec![account("personal", vec![Box::new(contacts)])],
+        &surfaces,
+    );
+    app.dispatch(Intent::Contacts(ContactsIntent::RefreshContacts))
+        .await;
+
+    let held = hold.arm();
+    let refresh = app.refresh_contacts();
+    let save = async {
+        held.entered().await;
+        let saved = edit_ada(&app).await;
+        held.release();
+        saved
+    };
+    let ((), saved) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(refresh, save)
+    })
+    .await
+    .expect("the refresh and the save both end");
+
+    assert_eq!(saved, ContactWriteStatus::Saved);
+    assert_eq!(app.contact_write_status(), ContactWriteStatus::Saved);
+
+    // A refresh with no save while it runs clears the word, as before.
+    app.refresh_contacts().await;
+    assert_eq!(app.contact_write_status(), ContactWriteStatus::Idle);
+}

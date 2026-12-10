@@ -18,8 +18,8 @@ use mailcal_viewmodel::ContactsSnapshot;
 use tokio::sync::watch;
 
 use crate::{
-    Account, App, AppObserver, CalendarWriteStatus, ContactWriteStatus, MailboxConnector, PAGE,
-    Surface, Telemetry, TimeZoneInit,
+    Account, App, AppObserver, CalendarWriteStatus, MailboxConnector, PAGE, Surface, Telemetry,
+    TimeZoneInit,
     background_sync::NotifyMarksState,
     calendar_cache,
     calendar_prefs::CalendarPrefsState,
@@ -140,7 +140,7 @@ impl<P: Provider> App<P> {
             telemetry,
             send_status: Surfaced::new(Surface::Sending, Arc::clone(&observer)),
             calendar_write_status: Mutex::new(CalendarWriteStatus::default()),
-            contact_write_status: Mutex::new(ContactWriteStatus::default()),
+            contact_write_status: Mutex::new(crate::contacts_write::WriteWord::default()),
             sync_progress: Mutex::new(SyncProgressState::default()),
             connector,
             attempted_folders: Mutex::new(HashSet::new()),

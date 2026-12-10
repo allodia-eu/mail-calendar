@@ -341,21 +341,45 @@ impl<P: Provider> App<P> {
     /// lost.
     #[must_use]
     pub fn contact_write_status(&self) -> ContactWriteStatus {
-        *self
-            .contact_write_status
+        self.contact_write_status
             .lock()
             .expect("contact-write-status mutex poisoned")
+            .status
     }
 
     /// Sets the contact-write status, signalling only on a real change so a run of writes does
-    /// not churn the host.
+    /// not churn the host. Every word set counts, the same one again included, so a refresh
+    /// running meanwhile leaves it standing ([`Self::clear_contact_write_status_since`]).
     pub(crate) fn set_contact_write_status(&self, status: ContactWriteStatus) {
         let mut current = self
             .contact_write_status
             .lock()
             .expect("contact-write-status mutex poisoned");
-        if *current != status {
-            *current = status;
+        current.said = current.said.wrapping_add(1);
+        if current.status != status {
+            current.status = status;
+            drop(current);
+            self.observer.surface_changed(Surface::ContactsStatus);
+        }
+    }
+
+    /// How many words the contact writes have set: what a refresh notes as it begins.
+    pub(crate) fn contact_write_said(&self) -> u64 {
+        self.contact_write_status
+            .lock()
+            .expect("contact-write-status mutex poisoned")
+            .said
+    }
+
+    /// Clears the last write's word if no write has set one since `said` was noted: a save that
+    /// lands while a refresh runs keeps its "Saved" when the refresh ends.
+    pub(crate) fn clear_contact_write_status_since(&self, said: u64) {
+        let mut current = self
+            .contact_write_status
+            .lock()
+            .expect("contact-write-status mutex poisoned");
+        if current.said == said && current.status != ContactWriteStatus::Idle {
+            current.status = ContactWriteStatus::Idle;
             drop(current);
             self.observer.surface_changed(Surface::ContactsStatus);
         }
@@ -410,6 +434,13 @@ impl<P: Provider> App<P> {
             })
             .cloned()
     }
+}
+
+/// The last contact write's word, and how many words the writes have set so far.
+#[derive(Debug, Default)]
+pub(crate) struct WriteWord {
+    pub(crate) status: ContactWriteStatus,
+    pub(crate) said: u64,
 }
 
 /// Turns a write's reconcile outcome into the status the host shows.
