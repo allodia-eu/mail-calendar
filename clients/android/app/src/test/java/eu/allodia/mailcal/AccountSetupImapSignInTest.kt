@@ -32,6 +32,10 @@ private const val SIGN_IN = "Sign in with your provider"
 private const val REGISTRATION_NEEDED =
     "This provider only allows apps it has registered in advance. " +
         "Ask us to add support for it, and use your password in the meantime."
+private const val CONNECT = "Connect"
+private const val UNSUPPORTED =
+    "This provider only allows apps it has registered in advance and doesn't accept a " +
+        "password, so this account can't be added here yet."
 
 @RunWith(RobolectricTestRunner::class)
 class AccountSetupImapSignInTest {
@@ -103,6 +107,19 @@ class AccountSetupImapSignInTest {
         compose.onNodeWithText(REGISTRATION_NEEDED).assertIsDisplayed()
         assertEquals(0, matching(SIGN_IN))
         compose.onNodeWithText(FIELD_PASSWORD).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aClosedSignInThatRefusesPasswordsDrawsNoPasswordFieldAndNoConnect() {
+        // Rule 3: a field nobody can use is a dead end, so the card says the account cannot be
+        // added here and draws neither the field nor the Connect that submits it.
+        manualTab(ImapAuthOffer.RegistrationNeeded(passwordAlsoWorks = false))
+        typeAccount()
+        compose.onNodeWithText(UNSUPPORTED).assertIsDisplayed()
+        assertEquals(0, matching(REGISTRATION_NEEDED))
+        assertEquals(0, matching(SIGN_IN))
+        assertEquals(0, matching(FIELD_PASSWORD))
+        assertEquals(0, matching(CONNECT))
     }
 
     @Test

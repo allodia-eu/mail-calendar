@@ -153,6 +153,15 @@
                                Visibility="Collapsed"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
+                    <!-- Neither route is left: the sign-in is closed to this application and the server refuses
+                         passwords. No field is drawn, so the line says why. -->
+                    <TextBlock x:Name="ImapUnsupportedNote"
+                               Text="{x:Bind l10n:L10n.SetupImapSigninUnsupported(), Mode=OneTime}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
                     <!-- The password route, as one thing: the field and the two lines about it
                          go and come back together, so neither line describes a field that is not
                          on screen. -->

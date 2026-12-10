@@ -17,8 +17,9 @@ internal sealed interface ImapAuthState {
     // below it, or whether that route would be a dead end.
     data class SignIn(val passwordAlsoWorks: Boolean) : ImapAuthState
 
-    // The provider's sign-in exists but is closed to this application.
-    object RegistrationNeeded : ImapAuthState
+    // The provider's sign-in exists but is closed to this application. When [passwordAlsoWorks]
+    // is false a password does not work either, so the account cannot be added here.
+    data class RegistrationNeeded(val passwordAlsoWorks: Boolean) : ImapAuthState
 
     // No sign-in here: the password form, as it always was. Also what a failure, a missing core
     // and a silent server all come to.
@@ -40,13 +41,14 @@ internal sealed interface ImapAuthState {
     // authentication off, that field is a dead end nobody finds until they have typed one.
     val showsPassword: Boolean get() = when (this) {
         is SignIn -> passwordAlsoWorks
-        RegistrationNeeded, Password, Failed -> true
+        is RegistrationNeeded -> passwordAlsoWorks
+        Password, Failed -> true
     }
 
     companion object {
         fun of(offer: ImapAuthOffer): ImapAuthState = when (offer) {
             is ImapAuthOffer.SignIn -> SignIn(offer.passwordAlsoWorks)
-            is ImapAuthOffer.RegistrationNeeded -> RegistrationNeeded
+            is ImapAuthOffer.RegistrationNeeded -> RegistrationNeeded(offer.passwordAlsoWorks)
             is ImapAuthOffer.Password -> Password
         }
     }

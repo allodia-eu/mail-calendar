@@ -129,9 +129,12 @@ internal fun ImapAuthExplanation(state: ImapAuthState) {
     val (text, colour) = when (state) {
         is ImapAuthState.SignIn ->
             L10n.setup_imap_signin_note(ctx) to MaterialTheme.colorScheme.onSurfaceVariant
-        ImapAuthState.RegistrationNeeded ->
-            L10n.setup_imap_signin_registration_needed(ctx) to
-                MaterialTheme.colorScheme.onSurfaceVariant
+        is ImapAuthState.RegistrationNeeded ->
+            (if (state.passwordAlsoWorks) {
+                L10n.setup_imap_signin_registration_needed(ctx)
+            } else {
+                L10n.setup_imap_signin_unsupported(ctx)
+            }) to MaterialTheme.colorScheme.onSurfaceVariant
         ImapAuthState.Failed ->
             L10n.setup_imap_signin_failed(ctx) to MaterialTheme.colorScheme.error
         ImapAuthState.Password -> return

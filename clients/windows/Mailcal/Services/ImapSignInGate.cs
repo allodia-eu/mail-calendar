@@ -44,8 +44,13 @@ internal enum ImapAuthAnswer
     /// <summary>Sign in with the provider, and a password does not work.</summary>
     SignInOnly,
 
-    /// <summary>The provider's sign-in exists but is closed to this application.</summary>
+    /// <summary>The provider's sign-in exists but is closed to this application, and a password
+    /// works.</summary>
     RegistrationNeeded,
+
+    /// <summary>The provider's sign-in is closed to this application and a password does not
+    /// work either: the account cannot be added here.</summary>
+    RegistrationNeededOnly,
 
     /// <summary>No sign-in here: the password form, as it always was.</summary>
     Password,
@@ -127,6 +132,12 @@ internal sealed class ImapSignInGate
     internal bool ShowRegistrationNeeded => Answer == ImapAuthAnswer.RegistrationNeeded;
 
     /// <summary>
+    /// Whether to say the account cannot be added here: the sign-in is closed to this application
+    /// and the server refuses passwords, so neither route is left.
+    /// </summary>
+    internal bool ShowUnsupported => Answer == ImapAuthAnswer.RegistrationNeededOnly;
+
+    /// <summary>
     /// Whether the password field belongs on screen.
     /// <para>
     /// Not before the first answer, because a field that appears and is then taken away reads as
@@ -142,7 +153,7 @@ internal sealed class ImapSignInGate
     /// </summary>
     internal bool ShowPassword => ShowFailure || Answer switch
     {
-        ImapAuthAnswer.SignInOnly => false,
+        ImapAuthAnswer.SignInOnly or ImapAuthAnswer.RegistrationNeededOnly => false,
         ImapAuthAnswer.Password or ImapAuthAnswer.RegistrationNeeded => true,
         _ => _passwordHeld,
     };
@@ -193,7 +204,7 @@ internal sealed class ImapSignInGate
         _passwordHeld = answer switch
         {
             ImapAuthAnswer.Password or ImapAuthAnswer.RegistrationNeeded => true,
-            ImapAuthAnswer.SignInOnly => false,
+            ImapAuthAnswer.SignInOnly or ImapAuthAnswer.RegistrationNeededOnly => false,
             _ => _passwordHeld,
         };
     }

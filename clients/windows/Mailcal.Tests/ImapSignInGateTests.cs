@@ -100,6 +100,26 @@ public sealed class ImapSignInGateTests
     }
 
     [Fact]
+    public void AClosedSignInOnAServerThatRefusesPasswordsOffersNoRoute()
+    {
+        // Rule 3: neither a button nor a field, only the line saying the account cannot be added
+        // here. The field would be a dead end, and so would the Connect under it.
+        var gate = Asked(ImapAuthAnswer.RegistrationNeededOnly);
+        Assert.False(gate.ShowButton);
+        Assert.False(gate.ShowRegistrationNeeded);
+        Assert.True(gate.ShowUnsupported);
+        Assert.False(gate.ShowPassword);
+        Assert.False(gate.ShowPasswordInstead);
+    }
+
+    [Fact]
+    public void AClosedSignInThatTakesPasswordsDoesNotSayTheAccountCannotBeAdded()
+    {
+        var gate = Asked(ImapAuthAnswer.RegistrationNeeded);
+        Assert.False(gate.ShowUnsupported);
+    }
+
+    [Fact]
     public void AFailedSignInBringsThePasswordFieldBackEvenWhereTheServerRefusedOne()
     {
         // The route left. A server that said "OAuth only" and then would not sign us in must not
@@ -207,6 +227,18 @@ public sealed class ImapSignInGateTests
         // And from there the next edit has nothing to hold: the form waits for its answer again.
         gate.FieldsChanged("alice@example.com", "imap.example.com");
         gate.BeginAsking();
+        Assert.False(gate.ShowPassword);
+    }
+
+    [Fact]
+    public void AnAnswerThatPasswordsAreRefusedAfterAClosedSignInTakesAShownFieldAway()
+    {
+        var gate = Asked(ImapAuthAnswer.Password);
+        gate.FieldsChanged("alice@example.com", "outlook.office365.com");
+        var key = gate.BeginAsking()!;
+        Assert.True(gate.ShowPassword);
+
+        gate.Answered(key, ImapAuthAnswer.RegistrationNeededOnly);
         Assert.False(gate.ShowPassword);
     }
 

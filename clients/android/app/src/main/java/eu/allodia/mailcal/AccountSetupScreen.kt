@@ -334,7 +334,10 @@ internal fun AccountSetupScreen(
                         )
                     }
                 }
-                PasswordField(password, { password = it }, L10n.setup_field_password(ctx))
+                // Not where the server refuses passwords: the field would be a dead end.
+                if (imapAuth.showsPassword) {
+                    PasswordField(password, { password = it }, L10n.setup_field_password(ctx))
+                }
                 ServerRow(
                     host = smtpHost,
                     onHostChange = { smtpHost = it },
@@ -399,7 +402,7 @@ internal fun AccountSetupScreen(
                     )
                 },
             )
-            AccountKind.PASSWORD -> ConnectButton(
+            AccountKind.PASSWORD -> if (imapAuth.showsPassword) ConnectButton(
                 enabled = canConnect && !connecting && certificateOk,
                 connecting = connecting,
                 label = L10n.action_connect(ctx),
