@@ -187,7 +187,22 @@ pub(super) fn append_repeat_section(
     let view = editor.view();
     if view.offers_repeat {
         let start = format!("{}T00:00:00", view.start_date);
-        form.append(&repeat_group(&draft, &start));
+        let container = repeat_group(&draft, &start);
+        form.append(&container);
+        // A weekday or an end date the controls would suggest is the start's, so they are drawn
+        // again when the start moves to another day; what was chosen stays in the draft.
+        let shown = Rc::new(RefCell::new(view.start_date));
+        let controls = Rc::clone(&draft);
+        editor.follow(move |view| {
+            if *shown.borrow() != view.start_date {
+                shown.replace(view.start_date.clone());
+                populate(
+                    &container,
+                    &controls,
+                    &format!("{}T00:00:00", view.start_date),
+                );
+            }
+        });
         return draft;
     }
     let origin = editor.draft().origin;

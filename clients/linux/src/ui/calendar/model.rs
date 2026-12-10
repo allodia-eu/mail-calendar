@@ -310,16 +310,13 @@ impl CalendarModel {
 
     /// The flyout for a new event at the next whole hour, as the New event button opens it.
     pub(crate) fn begin_create(&mut self, app: &MailcalApp) {
-        let Some((date, minutes)) = now_in(&self.zone) else {
-            return;
-        };
-        let at = EventDraftAt::Now {
-            date: date.to_string(),
-            minutes,
-        };
-        if let Some(draft) = app.event_draft_new(at) {
-            self.open_dialog(CalendarDialog::QuickCreate(draft));
-        }
+        let draft = now_in(&self.zone).and_then(|(date, minutes)| {
+            app.event_draft_new(EventDraftAt::Now {
+                date: date.to_string(),
+                minutes,
+            })
+        });
+        self.open_popover(draft.map(CalendarDialog::QuickCreate));
     }
 
     /// The flyout for a new event on the slot drawn on the grid.
@@ -329,9 +326,7 @@ impl CalendarModel {
             start_minutes: slot.start_minutes,
             end_minutes: slot.end_minutes,
         };
-        if let Some(draft) = app.event_draft_new(at) {
-            self.open_dialog(CalendarDialog::QuickCreate(draft));
-        }
+        self.open_popover(app.event_draft_new(at).map(CalendarDialog::QuickCreate));
     }
 
     /// The editor window over a draft the flyout hands on as it stands.
@@ -345,6 +340,7 @@ impl CalendarModel {
         // the core actually resolved, which is what every question about scope is asked from.
         let Some(detail) = app.event_detail(event.account, event.key, Some(event.occurrence))
         else {
+            self.open_popover(None);
             return;
         };
         let calendar_name = self.calendar_name(&detail.account, &detail.calendar);
@@ -423,6 +419,14 @@ impl CalendarModel {
 
     pub(crate) fn dismiss_dialog(&mut self) {
         self.dialog = None;
+    }
+
+    /// Opens a popover, or forgets where it would have pointed when there is none to open.
+    fn open_popover(&mut self, dialog: Option<CalendarDialog>) {
+        match dialog {
+            Some(dialog) => self.open_dialog(dialog),
+            None => super::anchor::clear(),
+        }
     }
 
     fn open_dialog(&mut self, dialog: CalendarDialog) {

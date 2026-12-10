@@ -192,7 +192,12 @@ pub(super) fn present_event_window(
 
     let host = parent.clone();
     let focus = title_field.clone();
+    // Set while the notes are being read, so a second press cannot send the save twice.
+    let saving = Rc::new(Cell::new(false));
     save.connect_clicked(move |_| {
+        if saving.get() {
+            return;
+        }
         // An address typed but not yet added is meant to be on the list; one that cannot be
         // invited stops the save, with the field saying why.
         if !(hooks.take_typed)() {
@@ -212,7 +217,10 @@ pub(super) fn present_event_window(
             app.clone(),
         );
         let show_form = Rc::clone(&hooks.show_form);
+        saving.set(true);
+        let read = Rc::clone(&saving);
         collect(Box::new(move || {
+            read.set(false);
             let view = editor.view();
             if let Some(problem) = view.problems.first() {
                 show_form();

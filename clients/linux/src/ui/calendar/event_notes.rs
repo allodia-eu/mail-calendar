@@ -104,7 +104,7 @@ impl Notes {
                 let text = result.map_or_else(|_| seed.clone(), |value| value.to_str().to_string());
                 // The editor ends its text with a line break of its own; notes that only gained
                 // one are the notes it was given, and Discard has nothing to ask about.
-                if text.trim_end_matches('\n') == seed.trim_end_matches('\n') {
+                if same_notes(&text, &seed) {
                     then(seed);
                 } else {
                     then(text);
@@ -114,9 +114,23 @@ impl Notes {
     }
 }
 
+/// Whether the editor's text is the notes it was given: the editor writes `\n` line breaks and ends
+/// with one of its own, which is not an edit.
+fn same_notes(text: &str, seed: &str) -> bool {
+    let plain = |value: &str| value.replace("\r\n", "\n").trim_end().to_owned();
+    plain(text) == plain(seed)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::load_script;
+    use super::{load_script, same_notes};
+
+    #[test]
+    fn notes_that_only_gained_a_line_break_are_unchanged() {
+        assert!(same_notes("Room 4\n", "Room 4"));
+        assert!(same_notes("Line one\nline two", "Line one\r\nline two"));
+        assert!(!same_notes("Room 5", "Room 4"));
+    }
 
     #[test]
     fn the_notes_load_as_text_into_the_plain_editor() {

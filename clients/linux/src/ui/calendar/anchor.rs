@@ -34,8 +34,8 @@ pub(super) fn set_widget(widget: &impl IsA<gtk::Widget>) {
 ///
 /// The popover hangs off `host` rather than off the widget clicked because the grid's hit targets
 /// and the month's chips are rebuilt on every new page, and a popover is torn down with its parent.
-/// A rectangle outside `host` (the New event button in the header bar) keeps its own widget, which
-/// is not rebuilt.
+/// A rectangle outside `host` keeps its own widget only when that is a button outside `host` (the
+/// New event button in the header bar), which is not rebuilt.
 pub(super) fn take(host: &gtk::Widget) -> (gtk::Widget, gtk::gdk::Rectangle) {
     let set = NEXT
         .with(RefCell::take)
@@ -44,9 +44,23 @@ pub(super) fn take(host: &gtk::Widget) -> (gtk::Widget, gtk::gdk::Rectangle) {
     let Some((widget, rect)) = set else {
         return (host.clone(), middle(host));
     };
-    let moved =
-        moved_into(&widget, &rect, host).filter(|moved| moved.intersect(&whole(host)).is_some());
-    moved.map_or((widget, rect), |moved| (host.clone(), moved))
+    if let Some(moved) =
+        moved_into(&widget, &rect, host).filter(|moved| moved.intersect(&whole(host)).is_some())
+    {
+        return (host.clone(), moved);
+    }
+    // Outside `host`: only a control that is never rebuilt, such as the New event button, keeps
+    // the popover; anything else points at the middle of `host`.
+    if widget.is::<gtk::Button>() && !widget.is_ancestor(host) {
+        (widget, rect)
+    } else {
+        (host.clone(), middle(host))
+    }
+}
+
+/// Forgets a rectangle no popover followed, so a later one does not point at it.
+pub(super) fn clear() {
+    NEXT.with(RefCell::take);
 }
 
 fn whole(widget: &gtk::Widget) -> gtk::gdk::Rectangle {

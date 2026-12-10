@@ -145,15 +145,14 @@ impl AppModel {
     }
 
     /// Dispatches what the core makes of the saved draft; the form refused a draft the core would
-    /// not save before it got here.
+    /// not save before it got here. The form has closed either way, so the dialog goes too.
     pub(super) fn save_event(&mut self, draft: EventDraft) {
-        match event_draft_save(draft, meeting_words()) {
-            Some(intent) => {
-                self.dispatch(intent);
-                self.calendar.dismiss_dialog();
-            }
-            None => self.notice = Some(l10n::event_editor_invalid().to_owned()),
+        if let Some(intent) = event_draft_save(draft, meeting_words()) {
+            self.dispatch(intent);
+        } else {
+            self.notice = Some(l10n::event_editor_invalid().to_owned());
         }
+        self.calendar.dismiss_dialog();
     }
 }
 

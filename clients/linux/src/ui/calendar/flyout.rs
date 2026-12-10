@@ -73,8 +73,8 @@ pub(super) fn present_flyout(
     people_row.append(&revealer);
     let people_row = icon_row(icons::EVENT_PEOPLE, &people_row);
     {
-        let (revealer, add) = (revealer.clone(), add.clone());
-        add.clone().connect_clicked(move |_| {
+        let revealer = revealer.clone();
+        add.connect_clicked(move |add| {
             revealer.set_reveal_child(true);
             add.set_visible(false);
         });
@@ -118,13 +118,18 @@ pub(super) fn present_flyout(
     popover.set_child(Some(&content));
 
     let to_window: Rc<dyn Fn()> = {
-        let (editor, popover, handled, sender) = (
+        let (editor, popover, handled, sender, take_typed) = (
             editor.clone(),
             popover.clone(),
             Rc::clone(&handled),
             sender.clone(),
+            Rc::clone(&take_typed),
         );
         Rc::new(move || {
+            // An address typed but not yet added goes with the draft, as Save would take it.
+            if !take_typed() {
+                return;
+            }
             handled.set(true);
             sender.emit(AppInput::ExpandEventDraft(Box::new(editor.draft())));
             popover.popdown();
