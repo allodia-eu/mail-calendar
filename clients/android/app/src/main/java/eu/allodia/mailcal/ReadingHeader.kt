@@ -12,6 +12,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,13 +51,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.MailPerson
+import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.ReadingSnapshot
 
 internal const val READING_DETAILS_TOGGLE_TAG = "reading-details-toggle"
 internal const val READING_DETAILS_TAG = "reading-details"
+internal const val PEOPLE_MORE_TAG = "people-more"
 
 // The recipients line: a touch target tall, and kept at that height while the header loads.
 private val DETAILS_TOGGLE_HEIGHT = 48.dp
+
+// What a person or the "+N more" row gives a finger (Material's minimum touch target).
+private val PERSON_TARGET_HEIGHT = 48.dp
 
 /** The snapshot that describes `message`, once it carries a header: not a stale or pending one. */
 internal fun loadedHeader(message: OpenedMessage, reading: ReadingSnapshot?): ReadingSnapshot? =
@@ -64,6 +71,17 @@ internal fun loadedHeader(message: OpenedMessage, reading: ReadingSnapshot?): Re
 /** The sender by name: the loaded header's, else its address, else the row's while it loads. */
 internal fun readingSenderName(message: OpenedMessage, header: ReadingSnapshot?): String =
     header?.fromName?.ifEmpty { null } ?: header?.fromAddress?.ifEmpty { null } ?: message.from
+
+/**
+ * The name line: the sender, preceded by whoever sent it on their behalf when the header says so
+ * ("Dee on behalf of Shared Team").
+ */
+internal fun readingSenderLine(ctx: Context, message: OpenedMessage, header: ReadingSnapshot?): String {
+    val name = readingSenderName(message, header)
+    val delegate = header?.takeIf { it.sentByAddress.isNotEmpty() }
+        ?: return name
+    return "${delegate.sentByName.ifEmpty { delegate.sentByAddress }} ${L10n.reading_on_behalf_of(ctx)} $name"
+}
 
 /** The sender's address, when the name line is not already it. */
 internal fun readingSenderAddress(header: ReadingSnapshot?): String? =
@@ -117,7 +135,12 @@ internal fun ReadingSubject(message: OpenedMessage, reading: ReadingSnapshot?) {
  * the line naming the recipients that opens and closes the details.
  */
 @Composable
-internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, activeZoneId: String?) {
+internal fun ReadingSender(
+    message: OpenedMessage,
+    reading: ReadingSnapshot?,
+    activeZoneId: String?,
+    onNewMessage: (MailtoPrefill) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val use24Hour = LocalUse24Hour.current
     val header = loadedHeader(message, reading)
@@ -132,13 +155,30 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = readingSenderName(message, header),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    // The author is the person this line acts on; the delegate, when there is
+                    // one, is a target in the details.
+                    val nameLine = @Composable {
+                        Text(
+                            text = readingSenderLine(ctx, message, header),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (header != null) {
+                        PersonTarget(
+                            MailPerson(header.fromName, header.fromAddress),
+                            onNewMessage,
+                            Modifier.weight(1f),
+                            PERSON_TARGET_HEIGHT,
+                            nameLine,
+                        )
+                    } else {
+                        Box(
+                            Modifier.weight(1f).heightIn(min = PERSON_TARGET_HEIGHT),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { nameLine() }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     // The list's own label; the full date is in the details (docs/timestamps.md).
                     Text(
@@ -151,8 +191,12 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
                 // the page does not move down when it lands.
                 val loading = headerLoading(message, reading)
                 val address = readingSenderAddress(header)
-                if (address != null) {
-                    SelectionContainer {
+                if (header != null && address != null) {
+                    PersonTarget(
+                        MailPerson(header.fromName, header.fromAddress),
+                        onNewMessage,
+                        minHeight = PERSON_TARGET_HEIGHT,
+                    ) {
                         Text(
                             text = address,
                             style = MaterialTheme.typography.bodySmall,
@@ -164,7 +208,7 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
                     Text(
                         text = " ",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.clearAndSetSemantics {},
+                        modifier = Modifier.heightIn(min = PERSON_TARGET_HEIGHT).clearAndSetSemantics {},
                     )
                 }
                 if (header != null) {
@@ -180,7 +224,7 @@ internal fun ReadingSender(message: OpenedMessage, reading: ReadingSnapshot?, ac
         }
         if (header != null) {
             AnimatedVisibility(visible = detailsOpen) {
-                MessageDetails(header, localDateTime(message.date, activeZoneId, use24Hour))
+                MessageDetails(header, localDateTime(message.date, activeZoneId, use24Hour), onNewMessage)
             }
         }
     }
@@ -225,16 +269,27 @@ private fun DetailsToggle(summary: String, open: Boolean, onToggle: () -> Unit) 
 
 /** Every person with their address, and the full date under the label a printout gives it. */
 @Composable
-private fun MessageDetails(header: ReadingSnapshot, date: String) {
+private fun MessageDetails(header: ReadingSnapshot, date: String, onNewMessage: (MailtoPrefill) -> Unit) {
     val ctx = LocalContext.current
+    val from = MailPerson(header.fromName, header.fromAddress)
+    val sentBy = MailPerson(header.sentByName, header.sentByAddress).takeIf { header.sentByAddress.isNotEmpty() }
+    // The delegate first, then the connective, then the author, as the name line reads.
+    val fromEntries: List<DetailEntry> = if (sentBy == null) {
+        listOf(DetailEntry.Who(from))
+    } else {
+        listOf(DetailEntry.Who(sentBy), DetailEntry.Words(L10n.reading_on_behalf_of(ctx)), DetailEntry.Who(from))
+    }
+    // The lines the user has expanded past the core's fold, by label; closed on each open.
+    var expanded by remember(header.key) { mutableStateOf(emptySet<String>()) }
     val rows = listOf(
-        L10n.compose_from(ctx) to listOf(MailPerson(header.fromName, header.fromAddress)),
-        L10n.compose_to(ctx) to header.toPeople,
-        L10n.compose_cc(ctx) to header.ccPeople,
-        L10n.compose_bcc(ctx) to header.bccPeople,
-    ).map { (label, people) -> label to people.filter { it.name.isNotEmpty() || it.address.isNotEmpty() } }
-        .filter { (_, people) -> people.isNotEmpty() }
-    SelectionContainer {
+        L10n.compose_from(ctx) to fromEntries,
+        L10n.compose_to(ctx) to header.toPeople.map { DetailEntry.Who(it) },
+        L10n.compose_cc(ctx) to header.ccPeople.map { DetailEntry.Who(it) },
+        L10n.compose_bcc(ctx) to header.bccPeople.map { DetailEntry.Who(it) },
+    ).map { (label, entries) ->
+        label to entries.filter { it !is DetailEntry.Who || it.person.name.isNotEmpty() || it.person.address.isNotEmpty() }
+    }.filter { (_, entries) -> entries.isNotEmpty() }
+    run {
         LabelledRows(
             modifier = Modifier
                 .padding(top = 4.dp)
@@ -246,27 +301,71 @@ private fun MessageDetails(header: ReadingSnapshot, date: String) {
                 .padding(12.dp)
                 .testTag(READING_DETAILS_TAG),
         ) {
-            rows.forEach { (label, people) ->
+            rows.forEach { (label, entries) ->
                 DetailLabel(label)
+                // The core says how many people a line shows before the rest fold; the From line
+                // holds the author, and the delegate beside them, and never folds.
+                val folded = if (label == L10n.compose_from(ctx) || label in expanded) {
+                    0
+                } else {
+                    ParticipantMenus.current.fold(entries.size).hidden.toInt()
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    people.forEach { person ->
-                        Column {
-                            Text(person.name.ifEmpty { person.address }, style = MaterialTheme.typography.bodySmall)
-                            if (person.name.isNotEmpty()) {
-                                Text(
-                                    person.address,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    entries.take(entries.size - folded).forEach { entry ->
+                        when (entry) {
+                            is DetailEntry.Words -> Text(
+                                entry.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            is DetailEntry.Who -> PersonTarget(
+                                entry.person,
+                                onNewMessage,
+                                minHeight = PERSON_TARGET_HEIGHT,
+                            ) {
+                                Column {
+                                    Text(personCalledBy(entry.person), style = MaterialTheme.typography.bodySmall)
+                                    if (entry.person.name.isNotEmpty()) {
+                                        Text(
+                                            entry.person.address,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
+                        }
+                    }
+                    if (folded > 0) {
+                        val more = L10n.a11y_people_more(ctx, folded)
+                        Box(
+                            Modifier
+                                .heightIn(min = PERSON_TARGET_HEIGHT)
+                                .clickable(onClickLabel = more, role = Role.Button) { expanded = expanded + label }
+                                .semantics { contentDescription = more }
+                                .testTag(PEOPLE_MORE_TAG),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                L10n.reading_people_more(ctx, folded),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
                         }
                     }
                 }
             }
             DetailLabel(L10n.quote_sent(ctx))
-            Text(date, style = MaterialTheme.typography.bodySmall)
+            SelectionContainer { Text(date, style = MaterialTheme.typography.bodySmall) }
         }
     }
+}
+
+/** A line of the details' people column: a person with a menu, or the words between two of them. */
+private sealed interface DetailEntry {
+    data class Who(val person: MailPerson) : DetailEntry
+    data class Words(val text: String) : DetailEntry
 }
 
 @Composable

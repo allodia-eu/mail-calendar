@@ -161,7 +161,7 @@ fn address_list(raw: &str) -> Vec<String> {
 /// "address" smuggle several. Deliberately strict: a legal-but-vanishingly-rare quoted local
 /// part (`"john doe"@example.test`) is rejected rather than special-cased, matching the plain
 /// bare-address contract the composer's own recipient fields keep.
-fn is_addr_spec(value: &str) -> bool {
+pub(crate) fn is_addr_spec(value: &str) -> bool {
     let Some(at) = value.find('@') else {
         return false;
     };
@@ -169,8 +169,15 @@ fn is_addr_spec(value: &str) -> bool {
     if at == 0 || at + 1 == value.len() || value.matches('@').count() != 1 {
         return false;
     }
+    // Bidi format characters are not control characters, and would reorder what a reader sees.
     !value.chars().any(|c| {
-        c.is_control() || c.is_whitespace() || matches!(c, ',' | '<' | '>' | '"' | '\\' | ';')
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(
+                c,
+                ',' | '<' | '>' | '"' | '\\' | ';' | '\u{200E}' | '\u{200F}'
+                    | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            )
     })
 }
 

@@ -8,6 +8,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    rc::Rc,
     sync::Arc,
 };
 
@@ -20,6 +21,7 @@ mod document;
 mod header;
 mod importance;
 mod overflow;
+mod people;
 mod print;
 pub(super) mod scheme;
 
@@ -27,6 +29,7 @@ use self::{
     canvas as reading_canvas,
     header::ActionRow,
     overflow::{ExportName, export_name_for},
+    people::{PeopleLine, Piece},
     print::{MessagePrint, PrintSource},
 };
 use super::{
@@ -34,7 +37,7 @@ use super::{
     avatar::{AvatarData, Slot as AvatarSlot},
     invitation::InvitationCardView,
     mail_actions::ActionKind,
-    model::{OpenedMessage, ReadingState},
+    model::ReadingState,
     reader::ReadingSource,
     timestamps,
     webview::{DocumentKind, SecureWebView},
@@ -66,8 +69,8 @@ pub(crate) struct ReadingPane {
     root: gtk::Box,
     subject: gtk::Label,
     avatar: AvatarSlot,
-    from: gtk::Label,
-    recipients: gtk::Label,
+    from: Rc<PeopleLine>,
+    recipients: [Rc<PeopleLine>; 3],
     date: gtk::Label,
     actions: [gtk::Button; 6],
     /// The file name the overflow menu's export offers; rewritten on every render, because the
@@ -137,16 +140,18 @@ impl ReadingPane {
         content.set_margin_end(18);
         let subject = heading_label();
         let avatar = AvatarSlot::new(48);
-        let from = metadata_label();
-        let recipients = metadata_label();
+        let from = Rc::new(PeopleLine::new(source.clone(), true));
+        let recipients = [(); 3].map(|()| Rc::new(PeopleLine::new(source.clone(), false)));
         let date = metadata_label();
         content.append(&subject);
         let identity = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         identity.append(avatar.widget());
         let metadata = gtk::Box::new(gtk::Orientation::Vertical, 2);
         metadata.set_hexpand(true);
-        metadata.append(&from);
-        metadata.append(&recipients);
+        metadata.append(from.widget());
+        for line in &recipients {
+            metadata.append(line.widget());
+        }
         metadata.append(&date);
         identity.append(&metadata);
         content.append(&identity);
@@ -276,7 +281,7 @@ impl ReadingPane {
         let Some(opened) = state.opened.as_ref() else {
             self.print_item.set_sensitive(false);
             *self.print_source.borrow_mut() = None;
-            self.clear_header();
+            self.clear_header(sender);
             self.remote_banner.set_revealed(false);
             importance::show(&self.importance_banner, None);
             self.clear_invitation();
@@ -292,7 +297,6 @@ impl ReadingPane {
         // The export is named after the subject on screen, so the untitled case exports under
         // the same words the pane shows.
         *self.export_name.borrow_mut() = export_name_for(subject);
-        self.from.set_text(&opened.from);
         let date = timestamps::local_date_time(&opened.date, clock.zone, clock.use_24_hour);
         self.date.set_text(&date);
         // Printing lays the page out in a web view, so a host without one has nothing to print
@@ -302,7 +306,14 @@ impl ReadingPane {
         *self.print_source.borrow_mut() = print;
         self.avatar.set(&opened.avatar);
         if !state.matches_opened() {
-            self.recipients.set_text("");
+            self.from.set(
+                &people::Line {
+                    shown: vec![Piece::Text(opened.from.clone())],
+                    folded: Vec::new(),
+                },
+                sender,
+            );
+            self.set_recipients(&[], sender);
             self.remote_banner.set_revealed(false);
             importance::show(&self.importance_banner, None);
             // A stale snapshot belongs to the message that was open a moment ago; drawing its card
@@ -336,8 +347,14 @@ impl ReadingPane {
             }
             None => self.clear_invitation(),
         }
-        self.from.set_text(sender_line(reading, opened));
-        self.recipients.set_text(&recipient_line(reading));
+        self.from.set(
+            &people::Line {
+                shown: people::sender_pieces(reading, opened),
+                folded: Vec::new(),
+            },
+            sender,
+        );
+        self.set_recipients(&people::recipient_lines(reading), sender);
         self.render_attachments(&reading.attachments, sender);
         if reading.pending {
             // The core publishes this only once an open has run long enough to be worth
@@ -407,11 +424,19 @@ impl ReadingPane {
         self.invitation.clear();
     }
 
-    fn clear_header(&self) {
+    /// Draws the recipient lines, one per header that names someone, hiding the rest.
+    fn set_recipients(&self, lines: &[people::Line], sender: &relm4::Sender<AppInput>) {
+        let empty = people::Line::default();
+        for (index, line) in self.recipients.iter().enumerate() {
+            line.set(lines.get(index).unwrap_or(&empty), sender);
+        }
+    }
+
+    fn clear_header(&self, sender: &relm4::Sender<AppInput>) {
         self.subject.set_text("");
         self.avatar.clear();
-        self.from.set_text("");
-        self.recipients.set_text("");
+        self.from.set(&people::Line::default(), sender);
+        self.set_recipients(&[], sender);
         self.date.set_text("");
         self.attachments_shown.borrow_mut().clear();
         while let Some(child) = self.attachments.first_child() {
@@ -436,30 +461,6 @@ fn metadata_label() -> gtk::Label {
     label
 }
 
-fn recipient_line(reading: &ReadingSnapshot) -> String {
-    [
-        (!reading.to.is_empty()).then(|| format!("{}: {}", l10n::compose_to(), reading.to)),
-        (!reading.cc.is_empty()).then(|| format!("{}: {}", l10n::compose_cc(), reading.cc)),
-        (!reading.bcc.is_empty()).then(|| format!("{}: {}", l10n::compose_bcc(), reading.bcc)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join("\n")
-}
-
-fn sender_line<'a>(reading: &'a ReadingSnapshot, opened: &'a OpenedMessage) -> &'a str {
-    if reading.from.trim().is_empty() {
-        &opened.from
-    } else {
-        &reading.from
-    }
-}
-
 #[cfg(test)]
 #[path = "tests.rs"]
 pub(crate) mod attachment_tests;
-
-#[cfg(test)]
-#[path = "sender_tests.rs"]
-mod sender_tests;

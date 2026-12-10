@@ -85,6 +85,7 @@ impl fmt::Debug for AppInput {
             Self::ToggleDarkMessages => "ToggleDarkMessages",
             Self::RetryOpen(_) => "RetryOpen",
             Self::OpenMailto(_) => "OpenMailto",
+            Self::NewMessageTo { .. } => "NewMessageTo",
             Self::OpenShare(_) => "OpenShare",
             Self::OpenAgentDraft(_) => "OpenAgentDraft",
             Self::BeginNew => "BeginNew",

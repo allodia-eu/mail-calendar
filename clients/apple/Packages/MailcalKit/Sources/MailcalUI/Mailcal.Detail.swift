@@ -45,7 +45,8 @@ extension ContentView {
                 model.archive(opened.account, opened.key)
                 settleReadingPane(next)
             },
-            onDelete: { deleteOpened(opened) }
+            onDelete: { deleteOpened(opened) },
+            onNewMessage: { openMailLink(MailLinkRequest(prefill: $0)) }
         )
     }
 

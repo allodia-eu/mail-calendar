@@ -122,6 +122,28 @@ public sealed partial class MainWindow
         Model.DismissComposeRequest();
     }
 
+    /// <summary>Opens a new message to a person named in a message's header, in the reading pane's
+    /// column, pre-filled as a mail link fills it (docs/reading-actions.md, "People in the header").</summary>
+    internal async void ComposeNewTo(MailtoPrefill prefill)
+    {
+        if (await OpenComposerAsync(new ComposeOrigin.New(null), LinkPrefill(prefill)) is { } context)
+        {
+            BeginCompose(context);
+        }
+    }
+
+    /// <summary>The same, from a message read in a detached window: in a composer window of its own.</summary>
+    internal async void ComposeNewToInWindow(MailtoPrefill prefill)
+    {
+        if (await OpenComposerAsync(new ComposeOrigin.New(null), LinkPrefill(prefill)) is { } context)
+        {
+            OpenComposerWindow(context);
+        }
+    }
+
+    private static ComposePrefill LinkPrefill(MailtoPrefill prefill) =>
+        new(prefill.To, prefill.Cc, prefill.Bcc, prefill.Subject, prefill.Body, false, null);
+
     /// <summary>Opens the forward composer for a message in the reading pane's column, holding the
     /// files the original carries (recipients entered fresh).</summary>
     internal async void ComposeForward(string account, string key)

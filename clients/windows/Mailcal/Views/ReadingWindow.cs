@@ -88,7 +88,9 @@ internal sealed class ReadingWindow : ReusableWindow
         }),
         // Into this window's own slot. The pane's retry re-opens the pane's message, which from
         // here would leave this window on its error and blank the mailbox behind it.
-        () => model.RetryReadingWindow(reader.Id));
+        () => model.RetryReadingWindow(reader.Id),
+        // A composer window of its own, as reply and forward open.
+        prefill => App.Shell?.ComposeNewToInWindow(prefill));
 
     // Both halves of the close: the shell forgets the window, the model forgets the reader and
     // tells the core to drop the body it was holding, and the view releases its browser process.

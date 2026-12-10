@@ -48,7 +48,7 @@ public sealed partial class ReadingView
         var document = _model!.RenderMessagePrintHtml(
             subject,
             [
-                new PrintHeaderLine(L10n.ComposeFrom(), FromText.Text),
+                new PrintHeaderLine(L10n.ComposeFrom(), PrintedSender(body)),
                 new PrintHeaderLine(L10n.ComposeTo(), body.To),
                 new PrintHeaderLine(L10n.ComposeCc(), body.Cc),
                 new PrintHeaderLine(L10n.ComposeBcc(), body.Bcc),

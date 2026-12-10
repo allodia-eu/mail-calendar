@@ -251,3 +251,50 @@ It is not an `Intent`, for the reason exporting is not one.
   same limit [`reading-zoom.md`](reading-zoom.md) records for measuring a message's width. Windows,
   Android and Linux are simply not done yet, and none of them has that obstacle: WebView2, Android's
   `WebView` and `WebKitGTK` all report a scroll position.
+
+## People in the header
+
+**Scope.** The sender and every recipient the reading header names, and what each one offers.
+Binds every client that draws a reading header.
+
+1. **Each person is a target of their own.** A header never draws recipients as one joined string:
+   the core hands the people apart (`sender`, `to_people`, `cc_people`, `bcc_people`), and a client
+   makes each one an element a menu can attach to. The look is the same as one line of text:
+   `Name <address>`, a comma after all but the last, wrapping where the line did.
+2. **The core decides the menu.** `participant_actions(address)` lists the entries in the order to
+   draw them: **Copy address**, then **New message**. It lists none for an address the composer's
+   own recipient check refuses (the one a `mailto:` link is held to: one `@`, no quotes, brackets,
+   separators, whitespace, control or bidi format characters), and the client then draws that person
+   as plain text, with no menu. No client builds its own list. *Add to contacts* is not offered yet; nothing in the
+   contracts says where a message seeds a contact.
+3. **New message** opens the composer through the path a `mailto:` link takes, with the address as
+   the only recipient (`participant_new_message(address)` returns that pre-fill, decoded by the same
+   function a link is, and nothing when it would name no recipient). The reader decides where it
+   opens, as for reply: the pane's composer for the pane, a composer window for a reading window.
+   Nothing is sent.
+4. **How it opens.** A click or tap, the platform's context menu (right click, Menu key,
+   Shift+F10, long press) and a screen reader's action list all open the same menu, so it is
+   reachable without a pointer. The target is named **Actions for \<person>** (`a11y_person_actions`).
+   On a phone the people are in the details under the recipients line, and the sender's name and
+   address lines are targets as well.
+5. **Long lines fold.** `people_fold(count)` says how many people of a To, Cc or Bcc line are
+   drawn (ten) before the rest fold into one **+N more** target (`reading_people_more`, named
+   `a11y_people_more`), which expands that line in place; one more than the limit is shown, not
+   folded. Folded people are not built, so they are neither on screen nor in the tab order, and a
+   different message folds the line again. A very long name wraps inside the line, never past it.
+6. **On behalf of.** When the message's `Sender` names none of its `From` addresses (compared
+   without regard to case), `ReadingSnapshot` carries that person as `sent_by`, and the header reads
+   "*sender* on behalf of *author*" (`reading_on_behalf_of`), the author staying the primary name and
+   avatar. A message without a `Sender`, or with one equal to the `From`, is drawn as it always was,
+   on every provider (IMAP and Microsoft Graph fill the sender from the `From`). Each of the two is
+   a person with a menu; the phone's name line acts on the author, and the delegate is a target in
+   the details. Gmail carries no `Sender` until the engine asks for it, so a Gmail message shows
+   none.
+
+| | macOS | iOS/iPadOS | Windows | Android | Linux |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Each person its own target | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Menu: Copy address, New message | right click, click | tap, long press | click, right click, Menu key | tap, long press | click, right click, Menu key |
+| Named action for a screen reader | ✅ | ✅ | ✅ | ✅ | ✅ |
+| "On behalf of" | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Long lines fold behind "+N more" | ✅ | ✅ | ✅ | ✅ | ✅ |

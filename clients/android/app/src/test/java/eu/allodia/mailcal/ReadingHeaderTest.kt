@@ -15,9 +15,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import android.content.ClipboardManager
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,11 +34,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import uniffi.mailcal_bindings.MailPerson
+import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.ReadingSnapshot
 
 @RunWith(RobolectricTestRunner::class)
 class ReadingHeaderTest {
     @get:Rule val rule = createComposeRule()
+    @get:Rule val fakeMenu = FakeParticipantMenuRule()
 
     private val ctx: Context = ApplicationProvider.getApplicationContext()
 
@@ -52,6 +60,8 @@ class ReadingHeaderTest {
         to: List<MailPerson> = listOf(MailPerson("Bob Babbage", "bob@example.test"), MailPerson("", "carol@example.test")),
         cc: List<MailPerson> = listOf(MailPerson("Dora", "dora@example.test")),
         pending: Boolean = false,
+        sentByName: String = "",
+        sentByAddress: String = "",
     ) = ReadingSnapshot(
         key = key,
         from = "joined-from",
@@ -68,16 +78,22 @@ class ReadingHeaderTest {
         pending = pending,
         fromName = fromName,
         fromAddress = fromAddress,
+        sentByName = sentByName,
+        sentByAddress = sentByAddress,
         toPeople = to,
         ccPeople = cc,
     )
 
-    private fun show(reading: ReadingSnapshot?, opened: OpenedMessage = message) {
+    private fun show(
+        reading: ReadingSnapshot?,
+        opened: OpenedMessage = message,
+        onNewMessage: (MailtoPrefill) -> Unit = {},
+    ) {
         rule.setContent {
             AppTheme {
                 Column {
                     ReadingSubject(opened, reading)
-                    ReadingSender(opened, reading, "Europe/Amsterdam")
+                    ReadingSender(opened, reading, "Europe/Amsterdam", onNewMessage)
                 }
             }
         }
@@ -184,5 +200,75 @@ class ReadingHeaderTest {
         show(null)
         rule.onNodeWithText("Row sender").assertIsDisplayed()
         rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDelegateIsNamedBeforeTheAuthorWithOnBehalfOfBetween() {
+        val onBehalf = L10n.reading_on_behalf_of(ctx)
+        assertEquals(
+            "Dee $onBehalf Ada Lovelace",
+            readingSenderLine(ctx, message, snapshot(sentByName = "Dee", sentByAddress = "dee@example.test")),
+        )
+        // No name on the delegate: their address stands in.
+        assertEquals(
+            "dee@example.test $onBehalf Ada Lovelace",
+            readingSenderLine(ctx, message, snapshot(sentByAddress = "dee@example.test")),
+        )
+        // A message nobody sent on behalf of reads as it always did.
+        assertEquals("Ada Lovelace", readingSenderLine(ctx, message, snapshot()))
+        assertEquals("Row sender", readingSenderLine(ctx, message, null))
+    }
+
+    @Test
+    fun theDetailsListTheDelegateAndTheAuthorAsSeparatePeople() {
+        show(snapshot(sentByName = "Dee", sentByAddress = "dee@example.test"))
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        rule.onNodeWithText("dee@example.test").assertIsDisplayed()
+        rule.onNodeWithText(L10n.reading_on_behalf_of(ctx)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aLongPressOnAPersonOffersWhatTheCoreOffersAndCopiesTheAddress() {
+        show(snapshot())
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        val people = rule.onAllNodesWithTag(PERSON_MENU_TAG)
+        // The sender's name and address, then the sender, To and Cc in the details.
+        assertTrue(people.fetchSemanticsNodes().size >= 5)
+        rule.onNodeWithText("Bob Babbage").performTouchInput { longClick() }
+        rule.onNodeWithText(L10n.action_new_message(ctx)).assertIsDisplayed()
+        rule.onNodeWithText(L10n.action_copy_address(ctx)).performClick()
+        val clip = ctx.getSystemService(ClipboardManager::class.java).primaryClip
+        assertEquals("bob@example.test", clip?.getItemAt(0)?.text?.toString())
+    }
+
+    @Test
+    fun newMessageOpensTheComposerToThatPersonAlone() {
+        var opened: MailtoPrefill? = null
+        show(snapshot(), onNewMessage = { opened = it })
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        rule.onNodeWithText("Dora").performClick()
+        rule.onNodeWithText(L10n.action_new_message(ctx)).performClick()
+        assertEquals("dora@example.test", opened?.to)
+        assertEquals("", opened?.cc)
+    }
+
+    @Test
+    fun aLongRecipientLineFoldsBehindMoreAndExpandsInPlace() {
+        val many = (1..14).map { MailPerson("", "p$it@example.test") }
+        show(snapshot(to = many, cc = emptyList()))
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        rule.onNodeWithText("p10@example.test").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("p11@example.test").assertDoesNotExist()
+        rule.onNodeWithTag(PEOPLE_MORE_TAG).performScrollTo().performClick()
+        rule.onNodeWithText("p14@example.test").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(PEOPLE_MORE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPersonInTheDetailsIsAFullSizedTouchTarget() {
+        show(snapshot())
+        rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
+        val bounds = rule.onNodeWithText("Dora").performScrollTo().getBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top >= 48.dp)
     }
 }

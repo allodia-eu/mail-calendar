@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import uniffi.mailcal_bindings.ComposeOrigin
+import uniffi.mailcal_bindings.ComposePrefill
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.MailcalException
@@ -77,6 +79,15 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                             // Reply, reply all and forward open the one composer every route
                             // opens, on this message (MainActivityComposer.kt).
                             onCompose = { origin -> openComposer(instance, origin) },
+                            // A new message to a person in the header: the same composer and
+                            // prefill a mail link gives, over this message.
+                            onNewMessage = { link ->
+                                openComposer(
+                                    instance,
+                                    ComposeOrigin.New(null),
+                                    ComposePrefill(link.to, link.cc, link.bcc, link.subject, link.body, false, null),
+                                )
+                            },
                             onSaveAttachment = { account, key, attachmentId, destinationPath ->
                                 try {
                                     instance.saveAttachment(account, key, attachmentId, destinationPath)

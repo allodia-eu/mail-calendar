@@ -35,6 +35,8 @@ impl From<AppReading> for ReadingSnapshot {
             pending: snapshot.pending,
             from_name: snapshot.sender.name,
             from_address: snapshot.sender.address,
+            sent_by_name: snapshot.sent_by.as_ref().map_or_default(|p| p.name.clone()),
+            sent_by_address: snapshot.sent_by.map_or_default(|p| p.address),
             to_people: people(snapshot.to_people),
             cc_people: people(snapshot.cc_people),
             bcc_people: people(snapshot.bcc_people),

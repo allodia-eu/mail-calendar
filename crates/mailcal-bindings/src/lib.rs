@@ -131,6 +131,7 @@ mod notice_words;
 mod notices;
 mod oauth_routes;
 mod observer;
+pub mod participant;
 mod protocol;
 mod protocol_surface;
 mod reconnect;

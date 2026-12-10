@@ -71,3 +71,81 @@ async fn open_message_surfaces_to_cc_and_bcc_recipients_formatted() {
         ("Alice Smith", "alice@remote.test")
     );
 }
+
+/// Opens a message with the given `From` and `Sender` and returns its reading snapshot.
+async fn reading_with_sender(
+    from: &str,
+    sender: Option<EmailAddress>,
+) -> mailcal_viewmodel::ReadingSnapshot {
+    let mut m = message("m1", "a", "Shared mailbox");
+    m.envelope.from = vec![EmailAddress::named("Shared Team", from)];
+    m.envelope.sender = sender.into_iter().collect();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(vec![m]))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::OpenMessage {
+        reader: ReaderId::Pane,
+        message: msg("acct-1", "m1"),
+    })
+    .await;
+    app.reading_view()
+}
+
+#[tokio::test]
+async fn a_sender_other_than_the_author_is_named_as_who_sent_it() {
+    let reading = reading_with_sender(
+        "team@remote.test",
+        Some(EmailAddress::named("Delegate Dee", "dee@remote.test")),
+    )
+    .await;
+    let sent_by = reading.sent_by.expect("a delegate sent it");
+    assert_eq!(
+        (sent_by.name.as_str(), sent_by.address.as_str()),
+        ("Delegate Dee", "dee@remote.test")
+    );
+    assert_eq!(reading.sender.address, "team@remote.test");
+}
+
+#[tokio::test]
+async fn a_sender_equal_to_the_author_names_nobody() {
+    // IMAP and Graph copy `From` into the sender; a different case is the same mailbox.
+    let reading = reading_with_sender(
+        "team@remote.test",
+        Some(EmailAddress::new("Team@Remote.test")),
+    )
+    .await;
+    assert_eq!(reading.sent_by, None);
+}
+
+#[tokio::test]
+async fn a_message_without_a_sender_names_nobody() {
+    assert_eq!(
+        reading_with_sender("team@remote.test", None).await.sent_by,
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_sender_equal_to_any_of_several_authors_names_nobody() {
+    let mut m = message("m1", "a", "Two authors");
+    m.envelope.from = vec![
+        EmailAddress::new("first@remote.test"),
+        EmailAddress::new("second@remote.test"),
+    ];
+    m.envelope.sender = vec![EmailAddress::new("Second@remote.test")];
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account("acct-1", FakeProvider::with(vec![m]))],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    app.dispatch(Intent::OpenMessage {
+        reader: ReaderId::Pane,
+        message: msg("acct-1", "m1"),
+    })
+    .await;
+    assert_eq!(app.reading_view().sent_by, None);
+}

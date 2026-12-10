@@ -269,6 +269,7 @@ public sealed partial class ReadingView : UserControl
     // force the next HTML render (a different message reuses the same WebView).
     private void OnOpenedChanged()
     {
+        _expandedPeople.Clear();
         _loadRemoteImages = false;
         _lastFragment = null;
         Render();
@@ -324,6 +325,7 @@ public sealed partial class ReadingView : UserControl
             AttachmentPanel.Visibility = Visibility.Collapsed;
             SetInvitation(null);
             SetRecipients(null);
+            ShowRowSender(Opened?.From ?? string.Empty);
             // Nothing yet, and too soon to say so: the core announces a wait only once one has
             // run long enough to notice, so a fast open draws no ring at all rather than
             // flashing one. The header set above already carries the row that was clicked.
@@ -335,10 +337,7 @@ public sealed partial class ReadingView : UserControl
         // The body for this message has arrived, surface its recipient headers, and upgrade the
         // sender line from the carried name-only (set above) to the body's full `Name <email>`
         // (keeping the carried name if the body supplies none, so it never blanks).
-        if (!string.IsNullOrEmpty(body.From))
-        {
-            FromText.Text = body.From;
-        }
+        SetSender(body);
         // The core resolved this one against the same map the list read, so it is the answer once
         // it arrives; it can only differ from the row's by having found a photo. A `pending`
         // snapshot has resolved nothing and carries the avatar for nobody, so taking it would
@@ -417,7 +416,6 @@ public sealed partial class ReadingView : UserControl
         ContentRoot.Visibility = Visibility.Visible;
         NoSelectionPanel.Visibility = Visibility.Collapsed;
         SubjectText.Text = string.IsNullOrEmpty(opened.Subject) ? L10n.MailNoSubject() : opened.Subject;
-        FromText.Text = opened.From;
         // The face the list row already drew, so opening a message never flashes an empty circle,
         // or, worse, replaces a photograph with initials (docs/avatars.md).
         SenderAvatar.Avatar = opened.Avatar;
@@ -456,29 +454,6 @@ public sealed partial class ReadingView : UserControl
     }
 
     private void StopHandoverGrace() => _handoverTimer?.Stop();
-
-    // Set the To/Cc/Bcc header rows and the importance banner from the body snapshot (each
-    // collapses when empty); pass null while loading / when nothing is selected to collapse them all.
-    private void SetRecipients(ReadingBody? body)
-    {
-        SetImportance(body);
-        SetRecipientRow(ToText, L10n.ComposeTo(), body?.To);
-        SetRecipientRow(CcText, L10n.ComposeCc(), body?.Cc);
-        SetRecipientRow(BccText, L10n.ComposeBcc(), body?.Bcc);
-    }
-
-    private static void SetRecipientRow(TextBlock block, string label, string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            block.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            block.Text = $"{label}: {value}";
-            block.Visibility = Visibility.Visible;
-        }
-    }
 
     // Exactly one body state is visible at a time.
     private void ShowState(

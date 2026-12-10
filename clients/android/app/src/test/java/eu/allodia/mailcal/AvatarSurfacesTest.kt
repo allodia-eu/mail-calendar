@@ -22,6 +22,7 @@ import uniffi.mailcal_bindings.ThreadRow
 @RunWith(RobolectricTestRunner::class)
 class AvatarSurfacesTest {
     @get:Rule val compose = createComposeRule()
+    @get:Rule val fakeMenu = FakeParticipantMenuRule()
 
     @Test
     fun an_unread_flat_row_leads_with_the_dot_and_keeps_the_avatar_where_it_was() {

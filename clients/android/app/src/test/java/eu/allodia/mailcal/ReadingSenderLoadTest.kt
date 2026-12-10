@@ -26,6 +26,7 @@ import uniffi.mailcal_bindings.ReadingSnapshot
 @RunWith(RobolectricTestRunner::class)
 class ReadingSenderLoadTest {
     @get:Rule val rule = createComposeRule()
+    @get:Rule val fakeMenu = FakeParticipantMenuRule()
 
     private fun opened(from: String) = OpenedMessage(
         account = "acct-1",

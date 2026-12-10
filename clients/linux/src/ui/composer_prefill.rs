@@ -4,7 +4,9 @@
 
 use mailcal_bindings::{AgentDraft, ComposeOrigin, ComposePrefill, MailtoPrefill};
 
-use super::{AppInput, AppModel, PrimaryView, composer_open::ComposerTarget};
+use super::{
+    AppInput, AppModel, PrimaryView, composer_open::ComposerTarget, reader::ReadingSource,
+};
 
 impl AppModel {
     /// Opens a mail link's composer: a new message from the account the core decides, pre-filled
@@ -20,6 +22,28 @@ impl AppModel {
             ComposeOrigin::New { account: None },
             Some(mailto_prefill(prefill)),
             ComposerTarget::Pane,
+            Vec::new(),
+            sender,
+        );
+    }
+
+    /// Opens a new message to a person named in the header of `source`: where a reply from that
+    /// reader opens, the pane's composer for the pane and a composer window for a window
+    /// (`docs/reading-actions.md`, "People in the header").
+    pub(super) fn open_mailto_from(
+        &mut self,
+        source: &ReadingSource,
+        prefill: MailtoPrefill,
+        sender: &relm4::Sender<AppInput>,
+    ) {
+        let target = match source {
+            ReadingSource::Pane => ComposerTarget::Pane,
+            ReadingSource::Window(_) => ComposerTarget::Window,
+        };
+        self.open_composer_on(
+            ComposeOrigin::New { account: None },
+            Some(mailto_prefill(prefill)),
+            target,
             Vec::new(),
             sender,
         );

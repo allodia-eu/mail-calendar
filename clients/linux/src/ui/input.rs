@@ -215,6 +215,12 @@ pub(crate) enum AppInput {
     ToggleDarkMessages,
     RetryOpen(ReadingSource),
     OpenMailto(Box<MailtoPrefill>),
+    /// A new message to a person in a reader's header: the reader decides where it opens, as for
+    /// a reply (the pane's replaces the pane, a window's opens a composer window).
+    NewMessageTo {
+        source: ReadingSource,
+        prefill: Box<MailtoPrefill>,
+    },
     OpenShare(Box<SharePrefill>),
     OpenAgentDraft(Box<AgentDraft>),
     BeginNew,

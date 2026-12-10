@@ -96,7 +96,10 @@ pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
 pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
-pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
+pub use reading::{
+    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingSnapshot, importance_banner,
+    people_fold,
+};
 #[cfg(feature = "engine")]
 pub use reading_stop::stop_after_removing;
 pub use reading_stop::{conversation_opens, stop_after_removing_from};
