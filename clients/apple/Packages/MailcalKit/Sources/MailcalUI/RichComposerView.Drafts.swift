@@ -131,6 +131,11 @@ struct EditorRevisionWatch {
     }
 }
 
+/// How long a composer that is going waits for its page to answer a read before it closes the
+/// composition without saving. Far longer than a read takes; there only so a page that never answers
+/// cannot keep a closed composer's web view.
+let leavingReadBound = Duration.seconds(5)
+
 extension RichComposeView {
     /// Everything the composer's draft needs: the idle timer, the hint's refresh, and forgetting
     /// the composition on the way out. One modifier on both hosts, so the macOS pane and the
@@ -169,6 +174,11 @@ extension RichComposeView {
     ///
     /// Everything is read before the first suspension. The view is on its way out, and state read
     /// after it has gone is not this composer's any more.
+    ///
+    /// The task holds the editor, since the reads need its page. Each read gives up after
+    /// `leavingReadBound`, and a read that does is the same as one that failed: the composition is
+    /// closed without saving, rather than the closed composer's web view being kept for as long as
+    /// WebKit takes to answer.
     func leaveDraft() {
         guard let drafts else { return }
         let composition = composition
@@ -178,15 +188,14 @@ extension RichComposeView {
         let subject = subject
         let from = resolvedFrom
         Task { @MainActor in
-            let bodyChanged = written ? false : await editor.bodyChangedFromSeed()
+            let bodyChanged = written ? false : await editor.bodyChangedFromSeed(within: leavingReadBound)
             guard written || bodyChanged else { return drafts.close(composition) }
-            editor.documentJSON { result in
-                guard case let .success(documentJson) = result else {
-                    print("[Mailcal] draft save on leaving skipped: the document could not be read")
-                    return drafts.close(composition)
-                }
-                drafts.leave(composition, recipients, subject, documentJson, from)
+            guard case let .success(documentJson) = await editor.documentJSON(within: leavingReadBound)
+            else {
+                print("[Mailcal] draft save on leaving skipped: the document could not be read")
+                return drafts.close(composition)
             }
+            drafts.leave(composition, recipients, subject, documentJson, from)
         }
     }
 

@@ -175,6 +175,13 @@ final class Presence {
     var shown = true
 }
 
+/// What a composer that went did with its composition: saved it as a draft, or closed it. Written
+/// by the draft verbs, which the composer calls on the main thread.
+final class DraftedOnLeaving: @unchecked Sendable {
+    var saved = 0
+    var closed = 0
+}
+
 /// The composer as a host shows it, with draft saving on, until `presence` says otherwise.
 struct ComposerOnScreen: View {
     /// Which of the composer's optional controls it shows.
@@ -189,6 +196,7 @@ struct ComposerOnScreen: View {
 
     let presence: Presence
     let kind: Kind
+    var drafted = DraftedOnLeaving()
 
     var body: some View {
         if presence.shown {
@@ -208,9 +216,9 @@ struct ComposerOnScreen: View {
                 signatures: kind == .signed ? Self.signatures : nil,
                 drafts: ComposerDrafts(
                     save: { _, _, _, _, _ in },
-                    leave: { _, _, _, _, _ in },
+                    leave: { [drafted] _, _, _, _, _ in drafted.saved += 1 },
                     discard: { _ in },
-                    close: { _ in },
+                    close: { [drafted] _ in drafted.closed += 1 },
                     status: { _ in .idle },
                     isStored: { _ in false },
                     version: 0
