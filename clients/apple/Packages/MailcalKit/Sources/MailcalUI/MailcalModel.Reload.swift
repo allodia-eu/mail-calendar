@@ -188,6 +188,7 @@ extension MailboxModel {
         if case .reading = surface {
             reading = app?.readingView()
             reloadReadingWindows()
+            mailRules.readingSignals += 1
         }
         #if os(macOS)
         // A mailbox signal is the live runtime saying it committed mail, so it is also the only

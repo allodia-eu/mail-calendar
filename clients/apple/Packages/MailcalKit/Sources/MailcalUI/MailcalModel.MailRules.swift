@@ -10,6 +10,10 @@ struct MailRulesState {
     var page: RulesPage?
     /// `rule_editor()` while the core holds one open.
     var editor: RuleEditor?
+    /// Counts `Surface::Reading` signals, which bring an account's answer to whether it offers
+    /// rules (rule 24). ``MailboxModel/rulesOffered(_:)`` reads it, so a view that asked draws
+    /// again when the answer arrives.
+    var readingSignals = 0
 }
 
 extension MailboxModel {
@@ -27,7 +31,8 @@ extension MailboxModel {
     /// Whether `account` offers rules: what puts Create rule on a message's menus
     /// (`docs/mail-rules.md`, rule 24).
     func rulesOffered(_ account: String) -> Bool {
-        app?.rulesOffered(account: account) ?? false
+        _ = mailRules.readingSignals
+        return app?.rulesOffered(account: account) ?? false
     }
 
     /// Opens the rule editor on a rule the core makes from the message, in Settings → Rules, which
