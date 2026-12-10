@@ -10,9 +10,10 @@
 //! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
 //! it the crate is the folder projection ([`sorted_folder_rows`]), the move rules
 //! ([`move_target`], [`conversation_move_to_role`]), the row menu ([`row_menu_over`]), the
-//! reading pane's next stop ([`stop_after_removing_from`]) and the modules beside them, over
-//! `engine-core` types alone, which builds for `wasm32-unknown-unknown`. `serde` derives
-//! `Serialize` and `Deserialize` on their types.
+//! reading pane's next stop ([`stop_after_removing_from`]), what a search covers and its order
+//! ([`searched`], [`search_order`]) and the modules beside them, over `engine-core` types alone,
+//! which builds for `wasm32-unknown-unknown`. `serde` derives `Serialize` and `Deserialize` on
+//! their types.
 
 #[cfg(feature = "engine")]
 pub mod attendee;
@@ -47,6 +48,7 @@ mod row_reach;
 pub mod rules;
 #[cfg(feature = "engine")]
 pub mod scheduling;
+pub mod search;
 pub mod sender;
 pub mod settings;
 pub mod signatures;
@@ -104,6 +106,7 @@ pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over};
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
+pub use search::{HitFilter, SEARCH_LIMIT, SearchScope, search_order, searched};
 pub use sender::{address_label, sender_label};
 pub use settings::{
     AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, McpAccountRow, McpSettings,

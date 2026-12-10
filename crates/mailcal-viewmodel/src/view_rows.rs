@@ -22,6 +22,7 @@ use engine_api::{Importance, MailRow, UtcDateTime};
 use crate::{
     avatar::{self, Avatar},
     row_reach::MessageKind,
+    search::search_order,
     text::preview_line,
     view::{
         AccountMessage, FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage, ThreadRow,
@@ -175,9 +176,10 @@ pub(crate) fn build_flat(messages: &[&AccountMessage], limit: usize) -> MailboxL
 pub(crate) fn build_search(hits: &[&AccountMessage], limit: usize) -> MailboxListSnapshot {
     let mut ordered: Vec<&AccountMessage> = hits.to_vec();
     ordered.sort_by(|a, b| {
-        Reverse(instant(&a.row.mail))
-            .cmp(&Reverse(instant(&b.row.mail)))
-            .then_with(|| row_key(a).cmp(&row_key(b)))
+        search_order(
+            (instant(&a.row.mail), row_key(a)),
+            (instant(&b.row.mail), row_key(b)),
+        )
     });
     let rows: Vec<SnapshotRow> = ordered
         .into_iter()

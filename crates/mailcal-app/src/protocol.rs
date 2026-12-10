@@ -4,6 +4,8 @@
 //! limit; these are the pure types the [`crate::App`] runtime drives.
 
 use mailcal_composer::DraftBlobHandle;
+/// Which folders an active search covers: the shared rule's own type.
+pub use mailcal_viewmodel::SearchScope;
 
 // The two terminal-state enums a host renders: the send hint and the calendar write hint;
 // and the intent enum itself. Their own files so this one stays under the 500-line limit;
@@ -204,22 +206,4 @@ pub enum BulkAction {
     Delete,
     /// **Permanently** delete every selected message (irreversible: not a Trash move).
     PermanentlyDelete,
-}
-
-/// Which folders an active search covers.
-///
-/// Search answers "where is that message", so it looks **everywhere** by default; every
-/// account, every folder, and offers narrowing as a filter, the way Outlook does. The one
-/// folder left out of the default is Trash: a message the user threw away is not what they
-/// are looking for, and a deleted copy sitting beside the live one is noise. Trash is still
-/// reachable; open it and search [`CurrentFolder`](Self::CurrentFolder).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SearchScope {
-    /// Every account, every folder, except each account's Trash. The default.
-    #[default]
-    AllFolders,
-    /// Only what the mailbox list was showing when the search started: the selected folder,
-    /// or (in the unified view) every account's Inbox. Mirrors the list exactly, so
-    /// searching *inside* Trash (or an account's all-mail view) finds trashed mail.
-    CurrentFolder,
 }

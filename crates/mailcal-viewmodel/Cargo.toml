@@ -11,17 +11,18 @@ license.workspace = true
 default = ["engine"]
 # Everything that projects from `engine-api` items (messages, events, queued writes, the
 # calendar and the mailbox list). Without it the crate is the folder projection, the move rules,
-# the row menu and the reading pane's next stop, over `engine-core` types, which builds for
-# `wasm32-unknown-unknown`.
+# the row menu, the reading pane's next stop and what a search covers, over `engine-core` types,
+# which builds for `wasm32-unknown-unknown`.
 engine = ["dep:engine-api"]
-# `Serialize` and `Deserialize` on the folder rows, the move rules' types and the row menu, so a
-# host can send them as JSON.
+# `Serialize` and `Deserialize` on the folder rows, the move rules' types, the row menu and the
+# search scope, so a host can send them as JSON.
 serde = ["dep:serde"]
 
 [dependencies]
 # Deliberate exception to "engine-api only": the I/O-free model, without the facade's runtime, so
-# the folder projection, the move rules, the row menu and the reading pane's next stop build for
-# wasm32-unknown-unknown (Mailbox, MailboxRole, MailboxId, ProviderKey, AccountId, Importance).
+# the folder projection, the move rules, the row menu, the reading pane's next stop and the search
+# scope build for wasm32-unknown-unknown (Mailbox, MailboxRole, MailboxId, ProviderKey, AccountId,
+# Importance, UtcDateTime).
 engine-core = { workspace = true }
 # The engine facade the snapshots project from (Message/Event/queued writes).
 engine-api = { workspace = true, optional = true }
