@@ -126,7 +126,7 @@ public sealed partial class ReadingView
             };
             return more;
         }
-        return MailcalBindingsMethods.ParticipantActions(piece.Address!).Count == 0
+        return MailcalBindingsMethods.ParticipantActions(piece.Address!).Length == 0
             ? CaptionText(piece.Text)
             : PersonButton(piece);
     }
