@@ -109,7 +109,7 @@ pub(super) fn recipient_lines(reading: &ReadingSnapshot) -> Vec<Line> {
 /// by a render that changed something else. The people the core folds sit behind one "+N more"
 /// button that expands the line in place; a different message folds it again.
 pub(super) struct PeopleLine {
-    flow: gtk::FlowBox,
+    flow: adw::WrapBox,
     source: ReadingSource,
     drawn: RefCell<Option<Line>>,
     expanded: Cell<bool>,
@@ -117,12 +117,11 @@ pub(super) struct PeopleLine {
 
 impl PeopleLine {
     pub(super) fn new(source: ReadingSource) -> Self {
-        let flow = gtk::FlowBox::new();
-        flow.set_selection_mode(gtk::SelectionMode::None);
-        flow.set_homogeneous(false);
-        flow.set_max_children_per_line(64);
-        flow.set_column_spacing(4);
-        flow.set_row_spacing(0);
+        install_styles();
+        // A run of text that wraps where it must: natural widths, the label first on its line.
+        let flow = adw::WrapBox::new();
+        flow.set_child_spacing(4);
+        flow.set_line_spacing(0);
         flow.set_halign(gtk::Align::Start);
         flow.set_visible(false);
         Self {
@@ -133,7 +132,7 @@ impl PeopleLine {
         }
     }
 
-    pub(super) fn widget(&self) -> &gtk::FlowBox {
+    pub(super) fn widget(&self) -> &adw::WrapBox {
         &self.flow
     }
 
@@ -174,12 +173,6 @@ impl PeopleLine {
             self.flow.append(&more);
             count += 1;
         }
-        // The wrapper takes a focus stop of its own that does nothing.
-        for index in 0..count {
-            if let Some(child) = self.flow.child_at_index(index) {
-                child.set_focusable(false);
-            }
-        }
         self.flow.set_visible(count > 0);
     }
 
@@ -200,8 +193,9 @@ impl PeopleLine {
         }
         let count = i64::try_from(hidden).unwrap_or(i64::MAX);
         let button = gtk::Button::with_label(&l10n::reading_people_more(count));
-        button.add_css_class("flat");
+        button.set_has_frame(false);
         button.add_css_class("dim-label");
+        button.add_css_class("reading-person");
         button.update_property(&[AccessibleProperty::Label(&l10n::a11y_people_more(count))]);
         let this = Rc::clone(self);
         let line = line.clone();
@@ -244,6 +238,7 @@ fn person_button(
     button.set_label(label);
     button.set_has_frame(false);
     button.add_css_class("dim-label");
+    button.add_css_class("reading-person");
     button.update_property(&[AccessibleProperty::Label(&l10n::a11y_person_actions(shown))]);
     let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
     menu.set_margin_top(6);
@@ -319,3 +314,22 @@ fn open_on_context_request(button: &gtk::MenuButton) {
 #[cfg(test)]
 #[path = "people_tests.rs"]
 mod tests;
+
+/// A person in the header is as tall and as padded as the text around it.
+const CSS: &str = ".reading-person { padding: 0; min-height: 0; min-width: 0; }
+.reading-person > * { padding: 0; min-height: 0; }";
+
+fn install_styles() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    if let Some(display) = gdk::Display::default() {
+        INSTALLED.call_once(|| {
+            let provider = gtk::CssProvider::new();
+            provider.load_from_string(CSS);
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        });
+    }
+}
