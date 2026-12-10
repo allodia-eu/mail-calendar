@@ -133,12 +133,12 @@ async fn a_save_during_a_refresh_is_still_saved_when_the_refresh_ends() {
     app.dispatch(Intent::Contacts(ContactsIntent::RefreshContacts))
         .await;
 
-    let held = hold.arm();
+    let sync = hold.arm();
     let refresh = app.refresh_contacts();
     let save = async {
-        held.entered().await;
+        sync.entered().await;
         let saved = edit_ada(&app).await;
-        held.release();
+        sync.release();
         saved
     };
     let ((), saved) = tokio::time::timeout(std::time::Duration::from_secs(10), async {

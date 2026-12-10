@@ -94,6 +94,7 @@ pub(crate) struct FakeContacts {
 #[derive(Clone, Default)]
 pub(crate) struct Hold(Arc<Mutex<Option<Arc<Held>>>>);
 
+/// One held sync: it says when it is waiting, and waits until it is let go.
 #[derive(Default)]
 pub(crate) struct Held {
     entered: tokio::sync::Notify,
