@@ -116,6 +116,9 @@ impl RecipientField {
         scroll.set_max_content_height(220);
         scroll.set_propagate_natural_height(true);
         scroll.set_child(Some(&list));
+        // No Tab stop inside the list: a scrolled window takes focus by default, and Tab would land
+        // there, still inside the field, instead of finishing the address and moving on.
+        scroll.set_can_focus(false);
         let popover = gtk::Popover::new();
         popover.set_autohide(false);
         popover.set_has_arrow(false);

@@ -387,6 +387,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     recipients::accepting_a_suggestion_inserts_the_address_bare();
     recipients::the_list_starts_on_the_row_the_core_names();
     recipients::the_key_handler_runs_before_the_entrys_own();
+    recipients::the_suggestion_list_holds_no_tab_stop();
     recipients::a_recipients_own_text_is_never_parsed_as_markup();
     recipients::an_ampersand_survives_into_the_pill_and_the_suggestion();
     recipients::the_field_asks_for_the_email_keyboard();

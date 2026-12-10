@@ -139,6 +139,12 @@ impl Inner {
         let current = self.list.selected_row().map(|row| row.index());
         let next = stepped(current, step, count).and_then(|index| self.list.row_at_index(index));
         self.list.select_row(next.as_ref());
+        if let (Some(row), Some(adjustment)) = (next, self.list.adjustment())
+            && let Some(bounds) = row.compute_bounds(&self.list)
+        {
+            let top = f64::from(bounds.y());
+            adjustment.clamp_page(top, top + f64::from(bounds.height()));
+        }
         glib::Propagation::Stop
     }
 }

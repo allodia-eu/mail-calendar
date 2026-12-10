@@ -190,6 +190,14 @@ pub(crate) fn the_key_handler_runs_before_the_entrys_own() {
     );
 }
 
+/// Tab leaves the field, which finishes what is typed (`docs/contacts.md` §4). A Tab stop inside the
+/// open list would keep focus in the field, so nothing in the popover may take focus.
+pub(crate) fn the_suggestion_list_holds_no_tab_stop() {
+    let to = field("To");
+    let content = to.inner.popover.child().expect("the list's scrolled window");
+    assert!(!content.can_focus(), "Tab would stop inside the list");
+}
+
 /// An address is the server's text, and an address book is full of ampersands. Neither a pill nor a
 /// suggestion may parse one as markup: a bare `&` renders the row blank and a markup-shaped name
 /// arrives styled.
