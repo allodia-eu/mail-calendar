@@ -416,12 +416,13 @@ impl<P: Provider> App<P> {
 ///
 /// The dangerous mistake here is re-issuing the write, so this never does. Anything but
 /// `Applied` means the write **already landed on the server** and only the local copy is
-/// stale; the next contacts sync heals it, which is why `Busy` is reported as saved.
+/// stale. `Busy` is reported as saved: the engine has recorded the card as owed, and the next
+/// contacts sync of this app's engine reads it as it ends, before the refresh redraws the list.
 fn settle(reconciled: ContactReconciled) -> ContactWriteStatus {
     match reconciled {
         ContactReconciled::Applied(_) => ContactWriteStatus::Saved,
         ContactReconciled::Busy => {
-            log::info!("contact write busy; the in-flight sync will settle it");
+            log::info!("contact write busy; the next contacts sync will read it");
             ContactWriteStatus::Saved
         }
         ContactReconciled::Failed(error) => {

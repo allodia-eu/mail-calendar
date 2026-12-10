@@ -244,15 +244,7 @@ impl<P: Provider> App<P> {
                 .create_calendar_event(provider, &account, &generated_idempotency(), &draft)
                 .await;
             status = Some(match write {
-                Ok(write) => {
-                    self.settle_calendar_write(
-                        provider,
-                        &account,
-                        std::slice::from_ref(&draft.calendar),
-                        write.reconciled,
-                    )
-                    .await
-                }
+                Ok(write) => Self::settle_calendar_write(&account, write.reconciled),
                 Err(err) => {
                     log::warn!(
                         "create_calendar_event failed for [{}]: {err}",
@@ -368,14 +360,7 @@ impl<P: Provider> App<P> {
             }
         };
 
-        let status = self
-            .settle_calendar_write(
-                provider,
-                &event.account,
-                &crate::calendar_status::calendars_of(&stored),
-                write.reconciled,
-            )
-            .await;
+        let status = Self::settle_calendar_write(&event.account, write.reconciled);
         self.rebuild_calendar_view().await;
         self.set_calendar_write_status(status);
         Ok(())

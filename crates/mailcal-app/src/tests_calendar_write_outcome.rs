@@ -3,16 +3,22 @@
 
 use std::sync::{Arc, Mutex};
 
+use tokio::sync::Notify;
+
 use super::{
     CalendarWriteStatus, EventIntent, Intent,
     fakes::{self, CalendarFake, calendar_account, calendar_app, evt},
 };
 
 fn kickoff() -> Intent {
+    kickoff_at("2026-09-01T09:00:00Z", "2026-09-01T09:30:00Z")
+}
+
+fn kickoff_at(start: &str, end: &str) -> Intent {
     Intent::Events(EventIntent::Create {
         title: "Kickoff".to_owned(),
-        start: "2026-09-01T09:00:00Z".to_owned(),
-        end: "2026-09-01T09:30:00Z".to_owned(),
+        start: start.to_owned(),
+        end: end.to_owned(),
         account: Some("acct-a".to_owned()),
         calendar: None,
         all_day: false,
@@ -85,5 +91,50 @@ async fn an_edit_whose_answer_was_lost_is_unconfirmed() {
     assert_eq!(
         app.calendar_write_status(),
         CalendarWriteStatus::Unconfirmed
+    );
+}
+
+/// A write that lands while a refresh is reading the same calendar is read by that refresh's own
+/// pass as it ends, and the grid draws it without a second refresh.
+#[tokio::test]
+async fn a_write_made_during_a_refresh_is_drawn_when_the_refresh_ends() {
+    let today = time::OffsetDateTime::now_utc().date();
+    let at = |hour: u8| {
+        format!(
+            "{:04}-{:02}-{:02}T{hour:02}:00:00Z",
+            today.year(),
+            u8::from(today.month()),
+            today.day()
+        )
+    };
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let provider = CalendarFake::with_events(Vec::new());
+    let fetch = provider.windowed_fetch();
+    let app = calendar_app(vec![calendar_account("acct-a", provider)], &surfaces);
+    app.dispatch(Intent::RefreshCalendar).await;
+    assert_eq!(app.calendar_list().events.len(), 0);
+
+    let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    fetch.park_next(Arc::clone(&entered), Arc::clone(&release));
+    let create = kickoff_at(&at(9), &at(10));
+    tokio::join!(app.dispatch(Intent::RefreshCalendar), async {
+        entered.notified().await;
+        // The refresh holds the calendar, so the write's re-read is busy for as long as the
+        // engine tries it, and is left owed.
+        app.dispatch(create).await;
+        assert_eq!(app.calendar_write_status(), CalendarWriteStatus::Saved);
+        assert_eq!(
+            app.calendar_list().events.len(),
+            0,
+            "the store still holds the copy from before the write"
+        );
+        release.notify_one();
+    });
+
+    let drawn = app.calendar_list().events;
+    assert_eq!(drawn.len(), 1, "the refresh read what the write owed");
+    assert!(
+        drawn[0].key.starts_with("/cal/"),
+        "the event the write created"
     );
 }

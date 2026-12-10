@@ -275,14 +275,7 @@ impl<P: Provider> App<P> {
             .await
             .map_err(|err| self.answer_write_failed(&err))?;
 
-        let status = self
-            .settle_calendar_write(
-                provider,
-                &calendar,
-                &crate::calendar_status::calendars_of(&stored),
-                write.reconciled,
-            )
-            .await;
+        let status = Self::settle_calendar_write(&calendar, write.reconciled);
 
         // The answer is stored. Whether anyone was *told* is a separate question, and this
         // route is the one that used to assume the answer was yes: `calendar-auto-schedule`

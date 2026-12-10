@@ -151,6 +151,8 @@ pub(crate) struct CalendarFake {
     pub(super) event_fetches: Arc<Mutex<Vec<String>>>,
     /// How a windowed fake fetches; idle unless its capabilities say it is windowed.
     pub(super) windowed: Arc<super::calendar_windowed::WindowedFetch>,
+    /// The events created here, which later event deltas deliver.
+    pub(super) written: Arc<super::calendar_written::WrittenEvents>,
     /// What this fake answers about busy times and rooms, where it offers them.
     pub(super) free_busy: Option<Arc<super::free_busy::FreeBusyFake>>,
 }
@@ -194,6 +196,7 @@ impl CalendarFake {
             tags: BTreeMap::new(),
             event_fetches: Arc::new(Mutex::new(Vec::new())),
             windowed: Arc::default(),
+            written: Arc::default(),
             free_busy: None,
         }
     }
@@ -226,6 +229,7 @@ impl CalendarFake {
         &self,
         calendar: &CalendarId,
         cursor: Option<&SyncState>,
+        created: usize,
     ) -> ProviderResult<ScopeSync<Event>> {
         self.syncs.fetch_add(1, Ordering::Relaxed);
         self.event_fetches
@@ -235,13 +239,13 @@ impl CalendarFake {
         if self.unreachable.load(Ordering::Relaxed) {
             return Err(ProviderError::retryable("the server could not be reached"));
         }
-        if cursor.is_some() {
+        if let Some(cursor) = cursor {
             if self.reject_event_delta {
                 return Err(ProviderError::invalid_state("500 /cal/k1@test.local.ics"));
             }
             return Ok(ScopeSync::new(
-                SyncUpdate::delta(Vec::new(), Vec::new()),
-                SyncState::new("ev-2"),
+                SyncUpdate::delta(self.written.delivered(cursor.as_str(), created), Vec::new()),
+                SyncState::new(format!("ev-{}", 2 + created)),
             ));
         }
         let events: Vec<Event> = self
@@ -328,8 +332,11 @@ impl CalendarSync for CalendarFake {
         cursor: Option<&SyncState>,
         window: engine_api::Horizon,
     ) -> ProviderResult<ScopeSync<Event>> {
+        // What the server holds when the read begins: a write that lands while the read is parked
+        // is not in it.
+        let created = self.written.count();
         self.windowed.enter(window).await;
-        let sync = self.fetch_events(calendar, cursor)?;
+        let sync = self.fetch_events(calendar, cursor, created)?;
         Ok(if self.caps.windowed_events() {
             super::calendar_windowed::WindowedFetch::keep_inside(sync, window)
         } else {
@@ -380,6 +387,7 @@ impl CalendarWrites for CalendarFake {
         let href = format!("/cal/{}.ics", draft.uid.as_str());
         let event = EventId::try_from(href.as_str())
             .unwrap_or_else(|_| EventId::try_from("/cal/event.ics").unwrap());
+        self.written.record(event.clone(), draft);
         Ok(EventWriteReceipt::new(
             event,
             draft.uid.clone(),

@@ -141,14 +141,7 @@ impl<P: Provider> App<P> {
             )
             .await
             .map_err(|err| self.answer_write_failed(&err))?;
-        let status = self
-            .settle_calendar_write(
-                provider,
-                answer.calendar,
-                &crate::calendar_status::calendars_of(stored),
-                write.reconciled,
-            )
-            .await;
+        let status = Self::settle_calendar_write(answer.calendar, write.reconciled);
         self.set_calendar_write_status(status);
         Ok(())
     }
@@ -263,14 +256,7 @@ impl<P: Provider> App<P> {
         {
             Ok(landed) => {
                 log::info!("respond_to_invitation: stored the invitation on {place}");
-                let status = self
-                    .settle_calendar_write(
-                        provider,
-                        account,
-                        std::slice::from_ref(&collection.id),
-                        landed.reconciled,
-                    )
-                    .await;
+                let status = Self::settle_calendar_write(account, landed.reconciled);
                 self.set_calendar_write_status(status);
             }
             Err(err) => {

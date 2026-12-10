@@ -3,34 +3,28 @@
 //! `calendar_ops.rs` to keep each file under the 500-line limit; an `impl App` block here
 //! reuses the runtime's fields, and the write ops in `calendar_ops.rs` call back into it.
 
-use engine_api::{AccountId, ApiError, CalendarId, Provider, Reconciled};
+use engine_api::{AccountId, ApiError, Provider, Reconciled};
 
 use crate::{App, CalendarWriteStatus, Surface};
 
 impl<P: Provider> App<P> {
-    /// Turns a write's [`Reconciled`] outcome into the [`CalendarWriteStatus`] the host shows,
-    /// recovering from a contended reconcile rather than reporting it as a lost write.
+    /// Turns a write's [`Reconciled`] outcome into the [`CalendarWriteStatus`] the host shows.
     ///
     /// The one dangerous mistake here is re-issuing the write, so this never does. Anything but
     /// [`Reconciled::Applied`] means the write **already landed on the server** and only the
-    /// local copy is stale, so recovery is a *re-read* ([`Engine::reconcile_calendar_events`]),
-    /// not a re-write:
+    /// local copy is stale. Nothing here re-reads it: the engine owns that.
     ///
     /// - `Applied`: the store holds the server's copy. [`Saved`](CalendarWriteStatus::Saved).
-    /// - `Busy`: a concurrent sync held the event scope. Re-read once; if that too is `Busy` the
-    ///   in-flight sync will settle it, so the write is still
-    ///   [`Saved`](CalendarWriteStatus::Saved). A re-read error we cannot classify away leaves it
-    ///   [`Unconfirmed`](CalendarWriteStatus::Unconfirmed).
+    /// - `Busy`: another pass held the event scope through every attempt the engine made. The
+    ///   engine has recorded the re-read as owed, and the next calendar pass of this app's engine
+    ///   reads it as it ends, before the refresh that ran the pass redraws the grid. The write is
+    ///   [`Saved`](CalendarWriteStatus::Saved). A read that then fails, or another process on the
+    ///   same store, leaves the store stale until the next sync.
     /// - `Failed`: the post-write delta failed. The change is on the server but the local view is
     ///   unconfirmed, so we surface [`Unconfirmed`](CalendarWriteStatus::Unconfirmed), *not* "your
     ///   change was not saved"; the next full sync heals the store.
-    ///
-    /// `calendars` are the ones the write touched: the re-read covers those and no other.
-    pub(crate) async fn settle_calendar_write<Prov: Provider>(
-        &self,
-        provider: &Prov,
+    pub(crate) fn settle_calendar_write(
         account: &AccountId,
-        calendars: &[CalendarId],
         reconciled: Reconciled,
     ) -> CalendarWriteStatus {
         let account_handle = mailcal_account::account_log_handle(account.as_str());
@@ -41,29 +35,9 @@ impl<P: Provider> App<P> {
             }
             Reconciled::Busy => {
                 log::info!(
-                    "calendar write busy for [{account_handle}]; re-reading the event scope"
+                    "calendar write busy for [{account_handle}]; the next calendar pass will read it"
                 );
-                let mut status = CalendarWriteStatus::Saved;
-                for calendar in calendars {
-                    match self
-                        .engine
-                        .reconcile_calendar_events(provider, account, calendar)
-                        .await
-                    {
-                        Ok(_) => {}
-                        Err(ApiError::Busy) => log::info!(
-                            "reconcile still busy for [{account_handle}]; the in-flight sync will settle it"
-                        ),
-                        Err(err) => {
-                            log::warn!(
-                                "post-write reconcile failed for [{account_handle}]: {}",
-                                failure_words(&err)
-                            );
-                            status = CalendarWriteStatus::Unconfirmed;
-                        }
-                    }
-                }
-                status
+                CalendarWriteStatus::Saved
             }
             Reconciled::Failed(err) => {
                 log::warn!(
@@ -141,9 +115,4 @@ pub(crate) fn failure_words(error: &ApiError) -> &'static str {
     crate::connectivity::provider_error_of(error).map_or("a failure on this device", |provider| {
         crate::outbox_ops::class_words(provider.class())
     })
-}
-
-/// The calendars a stored event belongs to: the ones a write to it touches.
-pub(crate) fn calendars_of(event: &engine_api::Event) -> Vec<engine_api::CalendarId> {
-    event.calendars.iter().cloned().collect()
 }
