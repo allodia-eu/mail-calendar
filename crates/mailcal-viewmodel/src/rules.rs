@@ -246,12 +246,12 @@ pub struct RuleConditionSummary {
     pub operator: Option<RuleTextOperator>,
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub header: Option<String>,
-    /// Its values, any of which matches: text, or for a size its KB.
+    /// Its values, any of which matches: text, or for a size its number in `size_unit`.
     pub values: Vec<String>,
-    /// Whether its one value is a size in KB: a size kind.
-    pub in_kb: bool,
-    /// For a size kind, its KB as a number.
-    pub size_kb: Option<u64>,
+    /// For a size kind, the unit its one value is in.
+    pub size_unit: Option<RuleSizeUnit>,
+    /// For a size kind, its number in `size_unit`, for the unit's count wording.
+    pub size_amount: Option<u64>,
 }
 
 /// One action of a rule as a list row summarises it.
@@ -368,11 +368,14 @@ pub struct RulesView {
 mod editor;
 #[path = "rules_outcome.rs"]
 mod outcome;
+#[path = "rules_size.rs"]
+mod size;
 
 pub use editor::{
     RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleSaveQuestion, RuleValueRefusal,
     RuleValueView,
 };
+pub use size::RuleSizeUnit;
 pub use outcome::{
     RuleElsewhere, RuleKept, RuleLoss, RuleLossReason, RulePartView, RuleReceiptRow,
     RulesChangeKind, RulesOutcome, RulesResult, RulesWork,

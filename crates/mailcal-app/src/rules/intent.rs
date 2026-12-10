@@ -2,7 +2,9 @@
 //! row carries, which names it in one listing only: an id from a listing read since names
 //! nothing, and the intent does nothing.
 
-use mailcal_viewmodel::rules::{RuleActionKind, RuleConditionKind, RuleTextOperator};
+use mailcal_viewmodel::rules::{
+    RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator,
+};
 
 /// Which of the editor's two condition lists a change is to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +68,15 @@ pub enum RuleEditorChange {
         row: usize,
         /// The operator.
         operator: RuleTextOperator,
+    },
+    /// Sets the unit of a size row's number.
+    SetSizeUnit {
+        /// Which list.
+        list: RuleConditionList,
+        /// Which row.
+        row: usize,
+        /// The unit.
+        unit: RuleSizeUnit,
     },
     /// Sets a header row's field name.
     SetHeader {

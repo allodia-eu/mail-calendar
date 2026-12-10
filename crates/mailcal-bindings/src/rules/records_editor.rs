@@ -3,7 +3,7 @@
 //! again on `Surface::Rules`; it keeps no copy of the rule and decides nothing about it.
 
 use super::records::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSummary, RuleTextOperator,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary, RuleTextOperator,
     RulesOutcome,
 };
 use crate::ControlState;
@@ -53,10 +53,11 @@ pub struct RuleConditionRow {
     pub header: Option<RuleValue>,
     /// Its values, any one of which matches; none for a kind without values.
     pub values: Vec<RuleValue>,
-    /// Its one value is a size in KB: the field takes digits and is labelled KB.
-    pub in_kb: bool,
-    /// For a size kind whose value reads as a whole number of KB, that number.
-    pub size_kb: Option<u64>,
+    /// For a size kind, the unit its one value is in: the field takes digits, with a unit picker
+    /// beside it offering both units.
+    pub size_unit: Option<RuleSizeUnit>,
+    /// For a size kind whose value reads as a whole number, that number in `size_unit`.
+    pub size_amount: Option<u64>,
     /// Whether "add a value" is offered: a kind that compares text.
     pub can_add_value: bool,
     /// Whether a value may be removed: there is more than one.

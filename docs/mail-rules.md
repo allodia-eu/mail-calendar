@@ -134,14 +134,17 @@ opens.
     exceptions) is absent from the record, so the client draws nothing for it, and so is "add a
     condition", "add an exception" or "add an action" where no kind is offered for one. What a row
     takes (a folder picker, addresses, a size in KB) is the core's too (`takes_folder`,
-    `can_add_address`, `in_kb`), so no client decides it from the kind.
+    `can_add_address`, `size_unit`), so no client decides it from the kind.
 14. **The kinds.** Conditions: from, to, cc, to or cc, subject, body and a named header field, each
     *contains*, *is* or, where the account matches whole words, *has the words* (`Words`: Gmail's
     sender and subject, a sender by words tested with its display name as Gmail's `from:` reads it,
     so a Gmail filter opens in the editor and is written back as the same rule), with a list of
-    values any one of which matches; sent to me; has an attachment; larger than and smaller than, in
-    KB of 1024 bytes, given as a number besides its text (`size_kb`) so no client parses one;
-    importance high or low. Actions: move to a folder, copy to a folder, move to Trash, mark read,
+    values any one of which matches; sent to me; has an attachment; larger than and smaller than,
+    each a number in a unit (`size_unit`: KB of 1024 bytes or MB of 1024 KB, picked beside the
+    number whatever the account, `SetSizeUnit`), given as a number besides its text
+    (`size_amount`) so no client parses one; importance high or low. The core converts to bytes,
+    and shows a size read from the server in the largest unit that holds it whole: 5,242,880 bytes
+    as 5 MB, 1,500 KB as 1,500 KB. A new size starts in KB. Actions: move to a folder, copy to a folder, move to Trash, mark read,
     flag, mark importance high or low, **forward** (sends it on and keeps it), **redirect** (sends
     it on and keeps no copy in the account), and delete for good. A forward is written as a redirect
     that keeps a copy where the account holds one exactly, else as the account's own forward. The
@@ -251,6 +254,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | Rows with their summary, made elsewhere, in error, inactive (rules 5 to 7, 10) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Switch, move and delete, held and running through the client's control components (rules 8, 9, 11) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The editor: kinds offered, refusals, problems, Save held (rules 12 to 19) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A size's unit picker, KB and MB, beside its number (rule 14) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Outcomes worded where the person is (rule 21) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Enforcement

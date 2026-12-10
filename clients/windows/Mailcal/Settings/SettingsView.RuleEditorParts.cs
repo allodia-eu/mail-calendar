@@ -62,7 +62,7 @@ public sealed partial class SettingsView
                 card.Children.Add(Field(prefix + "_Header", L10n.RulesHeaderName(), header.Text, header.Refusal, fields, words,
                     text => Change(new RuleEditorChange.SetHeader(list, at, text))));
             }
-            var label = row.InKb ? L10n.RulesKilobytes() : L10n.RulesValue();
+            var label = row.SizeUnit is null ? L10n.RulesValue() : L10n.RulesSize();
             for (var value = 0; value < row.Values.Length; value++)
             {
                 var number = (uint)value;
@@ -71,6 +71,17 @@ public sealed partial class SettingsView
                     text => Change(new RuleEditorChange.SetValue(list, at, number, text)),
                     row.CanRemoveValue ? L10n.RulesRemoveValue(RulesWords.Counted(number)) : null,
                     () => Change(new RuleEditorChange.RemoveValue(list, at, number))));
+            }
+            if (row.SizeUnit is { } unit)
+            {
+                card.Children.Add(ControlComponents.MenuButton(
+                    L10n.RulesSizeUnit(),
+                    words.SizeUnit(unit),
+                    RulesWords.SizeUnits.Select(each => new MenuEntry(words.SizeUnit(each))).ToArray(),
+                    fields,
+                    prefix + "_Unit",
+                    pick => Change(new RuleEditorChange.SetSizeUnit(list, at, RulesWords.SizeUnits[pick])),
+                    _hold));
             }
             if (row.CanAddValue)
             {

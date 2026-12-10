@@ -68,7 +68,7 @@ internal static class RulesPageRules
             Header = row.Header is null ? null : Blank(row.Header),
             Values = row.Values.Select(Blank).ToArray(),
             // A size's number follows what is typed in its field, as the field's text does.
-            SizeKb = null,
+            SizeAmount = null,
         };
         var free = new ControlState(false, false);
         return editor with

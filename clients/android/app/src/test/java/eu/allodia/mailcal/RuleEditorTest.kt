@@ -41,6 +41,7 @@ import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
+import uniffi.mailcal_bindings.RuleSizeUnit
 import uniffi.mailcal_bindings.RuleSummary
 import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleTextOperator
@@ -55,8 +56,8 @@ internal fun subjectRow(vararg values: String) = RuleConditionRow(
     operators = listOf(RuleTextOperator.CONTAINS, RuleTextOperator.IS),
     header = null,
     values = values.map { RuleValue(it, null) },
-    inKb = false,
-    sizeKb = null,
+    sizeUnit = null,
+    sizeAmount = null,
     canAddValue = true,
     canRemoveValue = values.size > 1,
 )
@@ -300,10 +301,33 @@ class RuleEditorTest {
     }
 
     @Test
-    fun a_size_is_entered_in_kb() {
-        val size = subjectRow("512").copy(kind = RuleConditionKind.LARGER_THAN, inKb = true, sizeKb = 512uL)
+    fun a_size_is_entered_with_a_unit_picker_offering_kb_and_mb() {
+        val size = subjectRow("512").copy(
+            kind = RuleConditionKind.LARGER_THAN,
+            sizeUnit = RuleSizeUnit.KB,
+            sizeAmount = 512uL,
+        )
         show(ruleEditor(conditions = listOf(size)))
         compose.onNodeWithText(L10n.rules_kilobytes(ctx)).assertExists()
+        compose.onNodeWithText(L10n.rules_megabytes(ctx)).assertExists()
+    }
+
+    @Test
+    fun picking_mb_sends_the_unit_and_a_text_row_has_no_unit() {
+        val size = subjectRow("5").copy(
+            kind = RuleConditionKind.LARGER_THAN,
+            sizeUnit = RuleSizeUnit.KB,
+            sizeAmount = 5uL,
+        )
+        show(ruleEditor(conditions = listOf(size)))
+        val tag = ruleConditionTag(RuleConditionList.CONDITIONS, 0)
+        compose.onNodeWithTag("$tag-unit-1").performScrollTo().performClick()
+        assertEquals(
+            listOf<RuleEditorChange>(RuleEditorChange.SetSizeUnit(RuleConditionList.CONDITIONS, 0u, RuleSizeUnit.MB)),
+            changes,
+        )
+        show(ruleEditor(conditions = listOf(subjectRow("x"))))
+        compose.onNodeWithText(L10n.rules_megabytes(ctx)).assertDoesNotExist()
     }
 
     @Test

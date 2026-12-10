@@ -24,6 +24,7 @@ import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
 import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleReceiptRow
+import uniffi.mailcal_bindings.RuleSizeUnit
 import uniffi.mailcal_bindings.RuleSummary
 import uniffi.mailcal_bindings.RuleTextOperator
 import uniffi.mailcal_bindings.RuleValueRefusal
@@ -39,14 +40,15 @@ internal fun ruleCondition(
     vararg values: String,
     operator: RuleTextOperator? = RuleTextOperator.CONTAINS,
     header: String? = null,
-    sizeKb: ULong? = null,
+    sizeAmount: ULong? = null,
+    sizeUnit: RuleSizeUnit? = if (sizeAmount != null) RuleSizeUnit.KB else null,
 ) = RuleConditionSummary(
     kind = kind,
     operator = operator,
     header = header,
     values = values.toList(),
-    inKb = sizeKb != null,
-    sizeKb = sizeKb,
+    sizeUnit = sizeUnit,
+    sizeAmount = sizeAmount,
 )
 
 internal fun ruleAction(
@@ -97,7 +99,14 @@ class RulesWordsTest {
         )
         assertEquals(
             "Larger than 512 KB",
-            RulesWords.condition(ctx, ruleCondition(RuleConditionKind.LARGER_THAN, "512", operator = null, sizeKb = 512uL)),
+            RulesWords.condition(ctx, ruleCondition(RuleConditionKind.LARGER_THAN, "512", operator = null, sizeAmount = 512uL)),
+        )
+        assertEquals(
+            "Larger than 5 MB",
+            RulesWords.condition(
+                ctx,
+                ruleCondition(RuleConditionKind.LARGER_THAN, "5", operator = null, sizeAmount = 5uL, sizeUnit = RuleSizeUnit.MB),
+            ),
         )
         assertEquals(
             "Has an attachment",

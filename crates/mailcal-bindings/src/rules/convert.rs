@@ -8,7 +8,7 @@ use super::{
     records::{
         RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleElsewhere,
         RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleRow,
-        RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState,
+        RuleSizeUnit, RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState,
         RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
     },
     records_editor::{
@@ -163,8 +163,8 @@ impl From<vm::RuleConditionRowView> for RuleConditionRow {
             operators: row.operators.into_iter().map(Into::into).collect(),
             header: row.header.map(Into::into),
             values: row.values.into_iter().map(Into::into).collect(),
-            in_kb: row.in_kb,
-            size_kb: row.size_kb,
+            size_unit: row.size_unit.map(Into::into),
+            size_amount: row.size_amount,
             can_add_value: row.can_add_value,
             can_remove_value: row.can_remove_value,
         }
@@ -277,6 +277,7 @@ both_ways!(
     vm::RuleTextOperator,
     [Contains, Is, Words]
 );
+both_ways!(RuleSizeUnit, vm::RuleSizeUnit, [Kb, Mb]);
 both_ways!(
     RuleActionKind,
     vm::RuleActionKind,
@@ -341,8 +342,8 @@ impl From<vm::RuleSummary> for RuleSummary {
                     operator: condition.operator.map(Into::into),
                     header: condition.header,
                     values: condition.values,
-                    in_kb: condition.in_kb,
-                    size_kb: condition.size_kb,
+                    size_unit: condition.size_unit.map(Into::into),
+                    size_amount: condition.size_amount,
                 })
                 .collect()
         };

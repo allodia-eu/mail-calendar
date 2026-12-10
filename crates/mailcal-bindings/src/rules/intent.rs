@@ -6,7 +6,7 @@ use mailcal_app::rules::{
     RuleConditionList as AppList, RuleEditorChange as AppChange, RulesIntent as AppIntent,
 };
 
-use super::records::{RuleActionKind, RuleConditionKind, RuleTextOperator};
+use super::records::{RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator};
 
 /// Which of the editor's two condition lists a change is to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -49,6 +49,12 @@ pub enum RuleEditorChange {
         list: RuleConditionList,
         row: u32,
         operator: RuleTextOperator,
+    },
+    /// Sets the unit of a size row's number.
+    SetSizeUnit {
+        list: RuleConditionList,
+        row: u32,
+        unit: RuleSizeUnit,
     },
     /// Sets a header row's field name.
     SetHeader {
@@ -188,6 +194,11 @@ impl From<RuleEditorChange> for AppChange {
                 list: list.into(),
                 row: index(row),
                 operator: operator.into(),
+            },
+            C::SetSizeUnit { list, row, unit } => Self::SetSizeUnit {
+                list: list.into(),
+                row: index(row),
+                unit: unit.into(),
             },
             C::SetHeader { list, row, name } => Self::SetHeader {
                 list: list.into(),

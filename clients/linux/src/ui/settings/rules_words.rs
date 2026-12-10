@@ -4,7 +4,8 @@
 use mailcal_bindings::{
     FolderRole, RuleActionKind, RuleActionRow, RuleActionSummary, RuleConditionKind,
     RuleConditionSummary, RuleElsewhere, RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart,
-    RuleReceiptRow, RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount, RulesFailure,
+    RuleReceiptRow, RuleSizeUnit, RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount,
+    RulesFailure,
     RulesOffer, RulesOutcome, RulesResult,
 };
 
@@ -62,6 +63,14 @@ pub(super) fn operator(operator: RuleTextOperator) -> &'static str {
         RuleTextOperator::Contains => l10n::rules_operator_contains(),
         RuleTextOperator::Is => l10n::rules_operator_is(),
         RuleTextOperator::Words => l10n::rules_operator_words(),
+    }
+}
+
+/// A size unit as a picker words it.
+pub(super) fn size_unit(unit: RuleSizeUnit) -> &'static str {
+    match unit {
+        RuleSizeUnit::Kb => l10n::rules_kilobytes(),
+        RuleSizeUnit::Mb => l10n::rules_megabytes(),
     }
 }
 
@@ -194,9 +203,13 @@ pub(super) fn condition(condition: &RuleConditionSummary) -> String {
     let values = condition
         .values
         .iter()
-        .map(|value| match condition.size_kb {
-            Some(count) if condition.in_kb => {
-                l10n::rules_size_kb(i64::try_from(count).unwrap_or(i64::MAX))
+        .map(|value| match (condition.size_amount, condition.size_unit) {
+            (Some(count), Some(unit)) => {
+                let count = i64::try_from(count).unwrap_or(i64::MAX);
+                match unit {
+                    RuleSizeUnit::Kb => l10n::rules_size_kb(count),
+                    RuleSizeUnit::Mb => l10n::rules_size_mb(count),
+                }
             }
             _ => value.clone(),
         })

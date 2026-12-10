@@ -29,7 +29,7 @@ public class RulesPageRulesTests
 
     private static RuleConditionRow Condition(params RuleValue[] values) =>
         new(Kind: RuleConditionKind.From, Operator: RuleTextOperator.Contains, Operators: [RuleTextOperator.Contains, RuleTextOperator.Is],
-            Header: null, Values: values, InKb: false, SizeKb: null, CanAddValue: true, CanRemoveValue: values.Length > 1);
+            Header: null, Values: values, SizeUnit: null, SizeAmount: null, CanAddValue: true, CanRemoveValue: values.Length > 1);
 
     private static RuleSummary Nothing() => new(false, [], [], [], false);
 
@@ -85,7 +85,7 @@ public class RulesPageRulesTests
         // Drawn again whole on each keystroke, the field would be made anew with its caret first,
         // and "512" typed would land as "215".
         RuleConditionRow Size(string text, ulong? kb) =>
-            Condition(Value(text)) with { Kind = RuleConditionKind.LargerThan, Operator = null, Operators = [], InKb = true, SizeKb = kb, CanAddValue = false };
+            Condition(Value(text)) with { Kind = RuleConditionKind.LargerThan, Operator = null, Operators = [], SizeUnit = RuleSizeUnit.Kb, SizeAmount = kb, CanAddValue = false };
         Assert.True(RulesPageRules.Same(
             RulesPageRules.Shape(Editor([Size("5", 5)])), RulesPageRules.Shape(Editor([Size("51", 51)]))));
         Assert.True(RulesPageRules.Same(

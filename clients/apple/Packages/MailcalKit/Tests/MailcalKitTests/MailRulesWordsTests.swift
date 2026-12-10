@@ -8,10 +8,11 @@ import Testing
 
 private func condition(
     _ kind: RuleConditionKind?, _ op: RuleTextOperator? = .contains, _ values: [String] = [],
-    header: String? = nil, sizeKb: UInt64? = nil
+    header: String? = nil, size: UInt64? = nil, unit: RuleSizeUnit = .kb
 ) -> RuleConditionSummary {
     RuleConditionSummary(
-        kind: kind, operator: op, header: header, values: values, inKb: sizeKb != nil, sizeKb: sizeKb)
+        kind: kind, operator: op, header: header, values: values,
+        sizeUnit: size == nil ? nil : unit, sizeAmount: size)
 }
 
 private func action(
@@ -43,9 +44,14 @@ private let archive2025 = RuleFolder(key: "k", name: "2025", path: "Archive / 20
         let header = condition(.header, .is, ["yes"], header: "X-Spam")
         #expect(MailRulesWords.condition(header)
             == "\(L10n.rules_condition_header()) X-Spam \(L10n.rules_operator_is()) yes")
-        let size = condition(.largerThan, nil, ["2048"], sizeKb: 2048)
+        let size = condition(.largerThan, nil, ["2048"], size: 2048)
         #expect(MailRulesWords.condition(size)
             == "\(L10n.rules_condition_larger_than()) \(L10n.rules_size_kb(count: 2048))")
+        let megabytes = condition(.largerThan, nil, ["5"], size: 5, unit: .mb)
+        #expect(MailRulesWords.condition(megabytes)
+            == "\(L10n.rules_condition_larger_than()) \(L10n.rules_size_mb(count: 5))")
+        #expect(MailRulesWords.sizeUnit(.kb) == L10n.rules_kilobytes())
+        #expect(MailRulesWords.sizeUnit(.mb) == L10n.rules_megabytes())
         #expect(MailRulesWords.condition(condition(.hasAttachment, nil)) == L10n.rules_condition_has_attachment())
         #expect(MailRulesWords.condition(condition(nil)) == L10n.rules_summary_unknown_condition())
     }

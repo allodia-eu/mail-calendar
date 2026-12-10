@@ -311,11 +311,13 @@ fn condition_row(
             .enumerate()
             .map(|(at, text)| {
                 let shown = touched && (reveal || !row.fresh.is_fresh(at));
-                value(text, shown, |text| draft::value_refusal(row.kind, text))
+                value(text, shown, |text| {
+                    draft::value_refusal(row.kind, row.unit, text)
+                })
             })
             .collect(),
-        in_kb: row.kind.is_size(),
-        size_kb: model::size_kb(row),
+        size_unit: row.kind.is_size().then_some(row.unit),
+        size_amount: model::size_amount(row),
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,
     }

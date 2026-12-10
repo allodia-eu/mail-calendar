@@ -144,6 +144,14 @@ internal sealed class RulesWords(RulesCatalog say)
         ?? row.FolderPath
         ?? (row.FolderGone ? say.SummaryUnknownFolder : say.ChooseFolder);
 
+    /// <summary>Both units, smallest first: the order the picker draws them in.</summary>
+    internal static readonly RuleSizeUnit[] SizeUnits = [RuleSizeUnit.Kb, RuleSizeUnit.Mb];
+
+    /// <summary>A size unit as a picker words it.</summary>
+    internal string SizeUnit(RuleSizeUnit unit) => unit == RuleSizeUnit.Mb ? say.Megabytes : say.Kilobytes;
+
+    private string SizeIn(RuleSizeUnit unit, int count) => unit == RuleSizeUnit.Mb ? say.SizeMb(count) : say.SizeKb(count);
+
     /// <summary>One condition as a kind with its values, never a sentence: "From contains
     /// ada@test.local or grace@test.local", "Larger than 512 KB".</summary>
     internal string Condition(RuleConditionSummary condition)
@@ -152,8 +160,8 @@ internal sealed class RulesWords(RulesCatalog say)
         {
             return say.SummaryUnknownCondition;
         }
-        var values = condition.InKb && condition.SizeKb is { } size
-            ? say.SizeKb((int)Math.Min(size, int.MaxValue))
+        var values = condition is { SizeUnit: { } unit, SizeAmount: { } size }
+            ? SizeIn(unit, (int)Math.Min(size, int.MaxValue))
             : string.Join($" {say.SummaryOr} ", condition.Values);
         var parts = new[]
         {
