@@ -44,7 +44,7 @@ fn condition(row: &ConditionRow) -> Option<engine_api::Condition> {
     }
     let mut row = row.clone();
     row.values
-        .retain(|value| draft::value_refusal(row.kind, value).is_none());
+        .retain(|value| draft::value_refusal(row.kind, row.unit, value).is_none());
     let unnamed =
         row.kind == RuleConditionKind::Header && draft::header_refusal(&row.header).is_some();
     if unnamed || (draft::takes_values(row.kind) && row.values.is_empty()) {

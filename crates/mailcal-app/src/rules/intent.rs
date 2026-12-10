@@ -2,7 +2,7 @@
 //! row carries, which names it in one listing only: an id from a listing read since names
 //! nothing, and the intent does nothing.
 
-use mailcal_viewmodel::rules::{RuleActionKind, RuleConditionKind, RuleTextOperator};
+use mailcal_viewmodel::rules::{RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator};
 
 /// Which of the editor's two condition lists a change is to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,15 @@ pub enum RuleEditorChange {
         row: usize,
         /// The operator.
         operator: RuleTextOperator,
+    },
+    /// Sets the unit of a size row's number.
+    SetSizeUnit {
+        /// Which list.
+        list: RuleConditionList,
+        /// Which row.
+        row: usize,
+        /// The unit.
+        unit: RuleSizeUnit,
     },
     /// Sets a header row's field name.
     SetHeader {
@@ -187,6 +196,16 @@ pub enum RulesIntent {
     },
     /// Opens the editor on a new rule.
     New,
+    /// Opens the editor on a new rule made from a message: a From condition on its sender and,
+    /// unless it is in the Inbox, a Move to folder action on the folder it is in. Offered only
+    /// where the message's account offers rules ([`App::rules_offered`](crate::App)); the page
+    /// then shows that account.
+    NewFromMessage {
+        /// The message's account.
+        account: String,
+        /// The message's provider key.
+        key: String,
+    },
     /// Changes the rule being edited.
     Change(RuleEditorChange),
     /// Writes the rule being edited. Refused while the editor's `save_asks` is set.

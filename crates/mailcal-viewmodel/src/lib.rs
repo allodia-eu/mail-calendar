@@ -105,7 +105,11 @@ pub use reading_stop::stop_after_removing;
 pub use reading_stop::{conversation_opens, stop_after_removing_from};
 #[cfg(feature = "engine")]
 pub use row_menu::row_menu;
-pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over};
+#[cfg(feature = "engine")]
+pub use row_menu::row_menu_with_rules_of;
+pub use row_menu::{
+    MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over, row_menu_with_rules,
+};
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };

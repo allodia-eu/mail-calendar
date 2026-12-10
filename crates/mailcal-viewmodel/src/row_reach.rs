@@ -85,6 +85,9 @@ pub enum RowAction {
     /// Delete for good: what Delete is once everything it takes is in Trash already, or on an
     /// account with no Trash. Never offered beside Delete, and it always asks first.
     PermanentlyDelete,
+    /// Make a mail rule from the message's sender and folder (`docs/mail-rules.md`). Offered only
+    /// on one row, and only where the message's account offers rules.
+    CreateRule,
 }
 
 /// One message of a conversation, as much of it as deciding an action's reach needs.

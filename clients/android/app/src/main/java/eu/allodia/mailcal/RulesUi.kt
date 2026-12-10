@@ -54,6 +54,9 @@ internal class RulesFocusReturn {
     val newRule = FocusRequester()
     private var open = false
 
+    /** The editor has closed and the page has not yet said where focus goes. */
+    private var deciding = false
+
     /** The Edit button's requester of the row keyed [key]. */
     fun row(key: String): FocusRequester = edits.getOrPut(key) { FocusRequester() }
 
@@ -71,13 +74,16 @@ internal class RulesFocusReturn {
     val held: Int get() = (edits.keys + views.keys).size
 
     /**
-     * Follows whether the editor is open; when it has just closed, the row [target] names (by its
-     * key) or, for null or a row no longer listed, New rule; else nothing.
+     * Follows whether the editor is open; once it has closed and the page says where focus goes
+     * ([pending] clear), the row [target] names (by its key) or, for null or a row no longer
+     * listed, New rule; else nothing. While [pending] holds, the rules the editor saved are not
+     * listed yet and neither is chosen.
      */
-    fun follow(editorOpen: Boolean, target: String?): Target? {
-        val closed = open && !editorOpen
+    fun follow(editorOpen: Boolean, pending: Boolean, target: String?): Target? {
+        if (open && !editorOpen) deciding = true
         open = editorOpen
-        if (!closed) return null
+        if (!deciding || editorOpen || pending) return null
+        deciding = false
         val view = target?.let { views[it] } ?: return Target(newRule, null)
         return Target(edits[target] ?: newRule, view)
     }

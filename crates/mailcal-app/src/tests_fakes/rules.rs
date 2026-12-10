@@ -123,6 +123,10 @@ pub(crate) struct Held {
     pub(crate) not_kept: Vec<usize>,
     /// Holds each question of what the account offers until the test adds a permit.
     pub(crate) asking: Option<Arc<tokio::sync::Semaphore>>,
+    /// Holds the next question only, until the test adds a permit.
+    pub(crate) slow_next: Option<Arc<tokio::sync::Semaphore>>,
+    /// How many times the account was asked what it offers.
+    pub(crate) asks: usize,
 }
 
 /// A fake account's mail rules.
@@ -149,6 +153,8 @@ impl FakeRules {
                 stored_as: Vec::new(),
                 not_kept: Vec::new(),
                 asking: None,
+                slow_next: None,
+                asks: 0,
             }),
         })
     }
@@ -180,7 +186,11 @@ fn version(held: &Held) -> RuleSetVersion {
 #[async_trait::async_trait]
 impl MailRules for FakeRules {
     async fn rule_vocabulary(&self, _account: &AccountId) -> ProviderResult<RuleVocabulary> {
-        let gate = self.held().asking.clone();
+        let gate = {
+            let mut held = self.held();
+            held.asks += 1;
+            held.slow_next.take().or_else(|| held.asking.clone())
+        };
         if let Some(gate) = gate {
             drop(gate.acquire().await);
         }

@@ -104,6 +104,16 @@ pub enum RuleTextOperator {
     Words,
 }
 
+/// The unit a size condition's number is in. Worded `rules_kilobytes` and `rules_megabytes` on a
+/// picker, `rules_size_kb` and `rules_size_mb` in a summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RuleSizeUnit {
+    /// Kilobytes of 1024 bytes.
+    Kb,
+    /// Megabytes of 1024 kilobytes.
+    Mb,
+}
+
 /// What an action does. The client words each kind from the catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RuleActionKind {
@@ -150,12 +160,12 @@ pub struct RuleConditionSummary {
     pub operator: Option<RuleTextOperator>,
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub header: Option<String>,
-    /// Its values, any one of which matches; for a size, its KB as text.
+    /// Its values, any one of which matches; for a size, its number as text.
     pub values: Vec<String>,
-    /// Its one value is a size in KB: the client words it with `rules_size_kb`.
-    pub in_kb: bool,
-    /// For a size kind, its KB as a number, for `rules_size_kb`'s count.
-    pub size_kb: Option<u64>,
+    /// For a size kind, the unit its one value is in.
+    pub size_unit: Option<RuleSizeUnit>,
+    /// For a size kind, its number in `size_unit`, for the unit's count wording.
+    pub size_amount: Option<u64>,
 }
 
 /// One action of a rule, as its row summarises it.
@@ -410,4 +420,7 @@ pub struct RulesPage {
     /// Once the editor has closed: the `key` of the row that takes focus back, the rule the
     /// editor saved or was opened on; `None` gives focus to New (a new rule cancelled, or none).
     pub focus_after_editor: Option<String>,
+    /// The editor has closed and where focus goes is not settled: the save's work still runs. A
+    /// client takes the decision only once this is false, and until then gives focus to nothing.
+    pub focus_pending: bool,
 }

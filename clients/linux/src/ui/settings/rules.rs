@@ -92,6 +92,7 @@ pub(super) fn rules(ctx: &PageContext) -> gtk::Box {
         quiet: controls::QuietHold::new("rule"),
         on_rules: Cell::new(false),
         returning: Cell::new(false),
+        deciding: Cell::new(false),
         handlers: RefCell::new(Vec::new()),
     });
     view.draw(page);
@@ -140,6 +141,9 @@ struct View {
     /// The editor is closing and the focus is to land on the page: the focus it held is not the
     /// page's to forget.
     returning: Cell<bool>,
+    /// The editor has closed while the core still reads the rules it saved: where the focus goes
+    /// is decided once the page says it is settled (`focus_pending`).
+    deciding: Cell<bool>,
     handlers: RefCell<Vec<(gtk::Widget, glib::SignalHandlerId)>>,
 }
 
@@ -223,6 +227,9 @@ impl View {
     fn follow_editor(self: &Rc<Self>, page: &RulesPage) {
         let record = self.ctx.app.rule_editor();
         let shown = self.editor.borrow().clone();
+        if record.is_none() && shown.is_none() {
+            self.decide_focus(page);
+        }
         match (record, shown) {
             (Some(record), Some(shown)) => shown.follow(record),
             (Some(record), None) if self.on_rules.get() => {
@@ -240,7 +247,8 @@ impl View {
             (None, Some(shown)) => {
                 shown.close();
                 self.editor.replace(None);
-                self.focus.owe(focus::after_editor(page));
+                self.deciding.set(true);
+                self.decide_focus(page);
                 self.returning.set(true);
                 // After the editor's own close, which puts the page back on the next turn.
                 let view = Rc::downgrade(self);
@@ -252,6 +260,17 @@ impl View {
                 });
             }
             _ => {}
+        }
+    }
+
+    /// Owes the focus to where the core names once the editor has closed, and only when the page
+    /// says that is settled: the editor can close before the rules it saved are listed.
+    fn decide_focus(&self, page: &RulesPage) {
+        if self.deciding.get()
+            && let Some(pending) = focus::after_editor(page)
+        {
+            self.deciding.set(false);
+            self.focus.owe(pending);
         }
     }
 

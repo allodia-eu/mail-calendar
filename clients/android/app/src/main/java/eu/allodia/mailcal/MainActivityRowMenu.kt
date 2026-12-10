@@ -5,6 +5,7 @@ package eu.allodia.mailcal
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.MenuMessage
+import uniffi.mailcal_bindings.RulesIntent
 import uniffi.mailcal_bindings.SnapshotRow
 
 internal fun MainActivity.performRowPick(instance: MailcalApp, pick: RowPick) {
@@ -13,10 +14,21 @@ internal fun MainActivity.performRowPick(instance: MailcalApp, pick: RowPick) {
         is RowPick.Answer -> openComposer(instance, pick.origin)
         is RowPick.Write -> instance.dispatch(pick.intent)
         is RowPick.Rows -> instance.dispatch(Intent.ActOnSelection(pick.rows, pick.action))
+        is RowPick.CreateRule -> createRule(instance, pick.account, pick.key)
         // The row asks for the folder itself, and moves through its own filing; the screen asks
         // its question and hands back what it guarded.
         is RowPick.Move, is RowPick.Ask -> Unit
     }
+}
+
+/**
+ * Asks the core for a rule made from the message and shows Settings → Rules, where the editor it
+ * opens is drawn (docs/mail-rules.md, rule 23).
+ */
+internal fun MainActivity.createRule(instance: MailcalApp, account: String, key: String) {
+    instance.dispatch(Intent.Rules(RulesIntent.NewFromMessage(account, key)))
+    settingsCategory = SettingsCategory.RULES
+    showingSettings = true
 }
 
 /**

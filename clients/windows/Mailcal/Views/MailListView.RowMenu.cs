@@ -118,6 +118,7 @@ public sealed partial class MailListView
         RowAction.Archive => L10n.ActionArchive(),
         RowAction.Delete => L10n.ActionDelete(),
         RowAction.PermanentlyDelete => L10n.ActionDeletePermanently(),
+        RowAction.CreateRule => L10n.ActionCreateRule(),
         _ => action.ToString(),
     };
 
@@ -213,6 +214,11 @@ public sealed partial class MailListView
                 break;
             case RowAction.PermanentlyDelete:
                 Leaving(message, () => model.PermanentlyDelete(account, key));
+                break;
+            // Settings → Rules draws the editor the core opens (docs/mail-rules.md, rule 23).
+            case RowAction.CreateRule:
+                model.CreateRule(account, key);
+                App.Shell?.ShowSettings("rules");
                 break;
         }
     }

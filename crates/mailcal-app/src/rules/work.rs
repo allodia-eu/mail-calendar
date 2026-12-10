@@ -65,6 +65,9 @@ impl<P: Provider> App<P> {
             match job {
                 Job::Survey => self.survey_rules().await,
                 Job::Recheck(account) => self.recheck_rules(&account).await,
+                Job::FromMessage { account, key } => {
+                    self.open_rule_from_message(&account, &key).await;
+                }
                 Job::Read(account) => self.read_rules(&account).await,
                 Job::Write {
                     account,
@@ -85,6 +88,7 @@ impl<P: Provider> App<P> {
             .map(|(id, _)| async move { (id.clone(), self.offer_of(id).await) });
         let offers: Vec<(AccountId, RulesOffer)> = futures::future::join_all(asked).await;
         let mut state = self.rules_state();
+        state.unreached.clear();
         state.offers.extend(offers);
         state.show_by_rule_3(&senders, true);
     }
@@ -95,6 +99,8 @@ impl<P: Provider> App<P> {
         let offer = self.offer_of(account).await;
         let senders = self.accounts.senders();
         let mut state = self.rules_state();
+        // The person asked: an account that was out of reach is tried again at once.
+        state.unreached.remove(account);
         state.offers.insert(account.clone(), offer);
         let shown = state.selected.as_ref() == Some(account);
         state.show_by_rule_3(&senders, shown);
@@ -104,7 +110,7 @@ impl<P: Provider> App<P> {
     /// can say, which settles it: an IMAP account's ManageSieve service may not have answered its
     /// connect yet, and one that turns out not to be there answers `item_unavailable`. A server
     /// that offers rules and did not answer still offers them; reading them says why.
-    async fn offer_of(&self, account: &AccountId) -> RulesOffer {
+    pub(super) async fn offer_of(&self, account: &AccountId) -> RulesOffer {
         let handle = self.account_handle(account).await;
         let provider = match connection(handle.as_ref()) {
             Ok(provider) => provider,

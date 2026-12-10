@@ -108,6 +108,7 @@ impl fmt::Debug for AppInput {
             Self::AttachmentsSaved(_) => "AttachmentsSaved",
             Self::ExportMessage { .. } => "ExportMessage",
             Self::MessageExported(_) => "MessageExported",
+            Self::CreateRuleFrom(_) => "CreateRuleFrom",
             Self::PrintFailed => "PrintFailed",
             Self::AttachmentDecoded(_) => "AttachmentDecoded",
             Self::AttachmentOpenFailed => "AttachmentOpenFailed",

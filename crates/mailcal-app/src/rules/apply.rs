@@ -123,6 +123,23 @@ impl<P: Provider> App<P> {
                 }
                 false
             }
+            RulesIntent::NewFromMessage { account, key } => {
+                let from = senders
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .find(|id| id.as_str() == account)
+                    .zip(engine_api::ProviderKey::new(key).ok())
+                    .filter(|(id, _)| {
+                        state.offered(id.as_str()) && state.editor.is_none() && !state.writing()
+                    });
+                let Some((account, key)) = from else {
+                    return false;
+                };
+                state.chosen = true;
+                state.focus = None;
+                state.show(Some(account.clone()));
+                state.queue(Job::FromMessage { account, key })
+            }
             RulesIntent::Change(change) => {
                 if !state.writing()
                     && let Some(editor) = state.editor.as_mut()
@@ -234,7 +251,7 @@ pub(super) fn defaults(offers: Offers) -> Defaults {
 }
 
 /// A new rule: enabled, one condition and one action of the first kinds offered.
-fn new_draft(offers: &Offers) -> Draft {
+pub(super) fn new_draft(offers: &Offers) -> Draft {
     let defaults = defaults(offers.clone());
     Draft {
         enabled: true,

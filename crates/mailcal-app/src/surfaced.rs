@@ -173,6 +173,13 @@ impl<K: Eq + Hash, V: Clone + Default> SurfacedMap<K, V> {
             .remove(key);
     }
 
+    /// Announces what is **already** held, without writing: for a reader whose view is drawn
+    /// from the body plus state the snapshot does not carry (whether an account offers rules),
+    /// and that state was written before this call.
+    pub(crate) fn resignal(&self) {
+        self.observer.surface_changed(self.surface);
+    }
+
     /// Replaces the value held by every reader whose current one satisfies `showing`, then
     /// announces the lot once.
     ///

@@ -12,16 +12,15 @@ use engine_api::{
 };
 use mailcal_viewmodel::rules::{
     RuleActionKind as ActionKind, RuleActionSummary, RuleConditionKind as Kind,
-    RuleConditionSummary, RuleSummary, RuleTextOperator as Operator,
+    RuleConditionSummary, RuleSizeUnit, RuleSummary, RuleTextOperator as Operator,
 };
 
 use super::{
-    draft::{ActionRow, ConditionRow, Draft, Fresh, ReadName, kilobytes},
+    draft::{
+        ActionRow, ConditionRow, Draft, Fresh, ReadName, size_amount as parse_amount, size_bytes,
+    },
     folders,
 };
-
-/// Bytes in a KB, the unit the editor's sizes are in.
-const KB: u64 = 1024;
 
 /// The operator a row shows for `op`; `None` for one the editor has no word for.
 fn operator_of(op: TextOp) -> Option<Operator> {
@@ -62,17 +61,19 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             operator,
             header,
             values: test.values().to_vec(),
+            unit: RuleSizeUnit::Kb,
             fresh: Fresh::default(),
             header_fresh: false,
             original: Some(condition.clone()),
         })
     };
-    let fixed = |kind: Kind, values: Vec<String>| {
+    let fixed = |kind: Kind, values: Vec<String>, unit: RuleSizeUnit| {
         Some(ConditionRow {
             kind,
             operator: Operator::Contains,
             header: String::new(),
             values,
+            unit,
             fresh: Fresh::default(),
             header_fresh: false,
             original: Some(condition.clone()),
@@ -97,16 +98,22 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             textual(kind, test, String::new())
         }
         Condition::Body(test) => textual(Kind::Body, test, String::new()),
-        Condition::SentToMe(MeField::ToOrCc) => fixed(Kind::SentToMe, Vec::new()),
-        Condition::HasAttachment => fixed(Kind::HasAttachment, Vec::new()),
-        Condition::Size(SizeBound::Over(bytes)) if bytes % KB == 0 => {
-            fixed(Kind::LargerThan, vec![(bytes / KB).to_string()])
+        Condition::SentToMe(MeField::ToOrCc) => fixed(Kind::SentToMe, Vec::new(), RuleSizeUnit::Kb),
+        Condition::HasAttachment => fixed(Kind::HasAttachment, Vec::new(), RuleSizeUnit::Kb),
+        Condition::Size(SizeBound::Over(bytes)) => {
+            let (amount, unit) = RuleSizeUnit::largest_whole(*bytes)?;
+            fixed(Kind::LargerThan, vec![amount.to_string()], unit)
         }
-        Condition::Size(SizeBound::Under(bytes)) if bytes % KB == 0 => {
-            fixed(Kind::SmallerThan, vec![(bytes / KB).to_string()])
+        Condition::Size(SizeBound::Under(bytes)) => {
+            let (amount, unit) = RuleSizeUnit::largest_whole(*bytes)?;
+            fixed(Kind::SmallerThan, vec![amount.to_string()], unit)
         }
-        Condition::Importance(Importance::High) => fixed(Kind::ImportanceHigh, Vec::new()),
-        Condition::Importance(Importance::Low) => fixed(Kind::ImportanceLow, Vec::new()),
+        Condition::Importance(Importance::High) => {
+            fixed(Kind::ImportanceHigh, Vec::new(), RuleSizeUnit::Kb)
+        }
+        Condition::Importance(Importance::Low) => {
+            fixed(Kind::ImportanceLow, Vec::new(), RuleSizeUnit::Kb)
+        }
         _ => None,
     }
 }
@@ -219,8 +226,8 @@ pub(super) fn summary_of(
             .iter()
             .map(|condition| match condition_row(condition) {
                 Some(row) => RuleConditionSummary {
-                    in_kb: row.kind.is_size(),
-                    size_kb: size_kb(&row),
+                    size_unit: row.kind.is_size().then_some(row.unit),
+                    size_amount: size_amount(&row),
                     kind: Some(row.kind),
                     operator: row.kind.is_text().then_some(row.operator),
                     header: (row.kind == Kind::Header).then_some(row.header),
@@ -231,8 +238,8 @@ pub(super) fn summary_of(
                     operator: None,
                     header: None,
                     values: Vec::new(),
-                    in_kb: false,
-                    size_kb: None,
+                    size_unit: None,
+                    size_amount: None,
                 },
             })
             .collect()
@@ -298,7 +305,7 @@ pub(super) fn condition_of(row: &ConditionRow) -> Option<Condition> {
             test,
         })
     };
-    let size = || kilobytes(row.values.first()?).map(|kb| kb * KB);
+    let size = || size_bytes(row.values.first()?, row.unit);
     match row.kind {
         Kind::From => address(AddressField::From),
         Kind::To => address(AddressField::To),
@@ -421,10 +428,10 @@ pub(super) fn same_rule(a: &MailRule, b: &MailRule) -> bool {
     a.name == b.name && a.enabled == b.enabled && a.body == b.body
 }
 
-/// A size row's KB as a number, where its value reads as one.
-pub(super) fn size_kb(row: &ConditionRow) -> Option<u64> {
+/// A size row's number in its unit, where its value reads as one.
+pub(super) fn size_amount(row: &ConditionRow) -> Option<u64> {
     row.kind
         .is_size()
-        .then(|| kilobytes(row.values.first()?))
+        .then(|| parse_amount(row.values.first()?, row.unit))
         .flatten()
 }

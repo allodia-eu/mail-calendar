@@ -152,13 +152,27 @@ enum MailRulesWords {
         path ?? role.flatMap(Self.role)
     }
 
+    /// Both units, smallest first: the order the picker draws them in.
+    static let sizeUnits: [RuleSizeUnit] = [.kb, .mb]
+
+    /// A size unit as a picker words it.
+    static func sizeUnit(_ unit: RuleSizeUnit) -> String {
+        switch unit {
+        case .kb: return L10n.rules_kilobytes()
+        case .mb: return L10n.rules_megabytes()
+        }
+    }
+
     /// One condition as a kind with its values, never a sentence: "From contains ada@test.local or
     /// grace@test.local".
     static func condition(_ condition: RuleConditionSummary) -> String {
         guard let kind = condition.kind else { return L10n.rules_summary_unknown_condition() }
         let values: String
-        if condition.inKb, let size = condition.sizeKb {
-            values = L10n.rules_size_kb(count: Int(clamping: size))
+        if let unit = condition.sizeUnit, let amount = condition.sizeAmount {
+            switch unit {
+            case .kb: values = L10n.rules_size_kb(count: Int(clamping: amount))
+            case .mb: values = L10n.rules_size_mb(count: Int(clamping: amount))
+            }
         } else {
             values = condition.values.joined(separator: " \(L10n.rules_summary_or()) ")
         }

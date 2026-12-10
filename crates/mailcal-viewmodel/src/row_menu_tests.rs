@@ -427,3 +427,49 @@ fn an_unread_copy_of_the_owners_own_leaves_the_conversation_read() {
     let menu = row_menu(&snapshot, &[thread("t")], false);
     assert!(has(&menu, RowAction::MarkUnread));
 }
+
+fn with_rules(messages: &[AccountMessage], rows: &[MenuRow], offered: bool) -> RowMenu {
+    row_menu_with_rules_of(&threaded(messages), rows, false, &|_| offered)
+}
+
+#[test]
+fn create_rule_closes_a_single_rows_menu_where_the_account_offers_rules() {
+    let menu = with_rules(&latest_received(), &[message("r1")], true);
+    assert_eq!(
+        target(&menu, RowAction::CreateRule),
+        Some(("r1", MessageKind::Received))
+    );
+    assert!(enabled(&menu, RowAction::CreateRule));
+    let last = menu.sections.last().expect("sections");
+    assert_eq!(last.len(), 1, "a section of its own, last");
+    assert_eq!(last[0].action, RowAction::CreateRule);
+}
+
+#[test]
+fn create_rule_is_left_out_where_no_rules_are_offered_and_of_a_selection() {
+    let none = with_rules(&latest_received(), &[message("r1")], false);
+    assert!(!has(&none, RowAction::CreateRule));
+    let several = with_rules(&latest_received(), &[message("r1"), message("r2")], true);
+    assert!(!has(&several, RowAction::CreateRule));
+    let plain = row_menu(&threaded(&latest_received()), &[message("r1")], false);
+    assert!(!has(&plain, RowAction::CreateRule));
+}
+
+#[test]
+fn create_rule_on_a_conversation_is_about_its_newest_received_message() {
+    let menu = with_rules(&latest_sent(), &[thread("t")], true);
+    assert_eq!(
+        target(&menu, RowAction::CreateRule),
+        Some(("r1", MessageKind::Received))
+    );
+    let menu = with_rules(&latest_received(), &[thread("t")], true);
+    assert_eq!(
+        target(&menu, RowAction::CreateRule),
+        Some(("r2", MessageKind::Received))
+    );
+    let sent = with_rules(&latest_sent(), &[message("s1")], true);
+    assert!(
+        !enabled(&sent, RowAction::CreateRule),
+        "the owner's own message"
+    );
+}

@@ -6,6 +6,7 @@ use std::{cell::Cell, rc::Rc};
 use adw::prelude::*;
 use mailcal_bindings::{
     RuleConditionKind, RuleConditionList, RuleConditionRow, RuleEditor, RuleEditorChange, RulePart,
+    RuleSizeUnit,
 };
 
 use super::{
@@ -191,8 +192,15 @@ impl Lists<'_> {
             .enumerate()
             .map(|(value_index, _)| {
                 let value = u32::try_from(value_index).unwrap_or(u32::MAX);
-                let entry = text_field(l10n::rules_value(), &key(&format!("value-{value_index}")));
-                if row.in_kb {
+                let entry = text_field(
+                    if row.size_unit.is_some() {
+                        l10n::rules_size()
+                    } else {
+                        l10n::rules_value()
+                    },
+                    &key(&format!("value-{value_index}")),
+                );
+                if row.size_unit.is_some() {
                     entry.set_input_purpose(gtk::InputPurpose::Digits);
                 }
                 sends(&entry, change, quiet, move |text| {
@@ -205,8 +213,8 @@ impl Lists<'_> {
                 });
                 let field = gtk::Box::new(gtk::Orientation::Horizontal, 8);
                 field.append(&entry);
-                if row.in_kb {
-                    field.append(&gtk::Label::new(Some(l10n::rules_kilobytes())));
+                if let Some(current) = row.size_unit {
+                    field.append(&unit_picker(list, at, current, &key("unit"), change));
                 }
                 if row.can_remove_value {
                     field.append(&remove_button(
@@ -245,4 +253,28 @@ impl Lists<'_> {
             },
         )
     }
+}
+
+/// The unit a size's number is in, both units offered whatever the account.
+fn unit_picker(
+    list: RuleConditionList,
+    row: u32,
+    current: RuleSizeUnit,
+    key: &str,
+    change: &Change,
+) -> gtk::DropDown {
+    let units = [RuleSizeUnit::Kb, RuleSizeUnit::Mb];
+    let labels = units.map(words::size_unit);
+    let change = change.clone();
+    picker(
+        &labels,
+        position(&units, &current),
+        key,
+        Some(l10n::rules_size_unit()),
+        move |picked| {
+            if let Some(&unit) = units.get(picked).filter(|unit| **unit != current) {
+                change(RuleEditorChange::SetSizeUnit { list, row, unit });
+            }
+        },
+    )
 }

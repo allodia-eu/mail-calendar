@@ -281,6 +281,8 @@ pub(crate) enum AppInput {
         destination: PathBuf,
     },
     MessageExported(bool),
+    /// Make a rule from the message the named reader has open.
+    CreateRuleFrom(ReadingSource),
     /// A print the dialog accepted could not be laid out or handed to the printer.
     PrintFailed,
     AttachmentDecoded(Result<PathBuf, ()>),

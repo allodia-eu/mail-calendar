@@ -58,25 +58,38 @@ private func rule(_ key: String, editable: Bool = true) -> RuleRow {
 
     @Test func focusReturnsToTheRuleTheEditorSavedThoughItsIdChanged() {
         var focus = MailRulesFocusReturn()
-        let answer8 = focus.follow(editorOpen: true, target: nil, rows: [])
+        let answer8 = focus.follow(editorOpen: true, pending: false, target: nil, rows: [])
         #expect(answer8 == nil)
         let rows = [rule("a"), rule("b")]
-        let answer9 = focus.follow(editorOpen: false, target: "b", rows: rows)
+        let answer9 = focus.follow(editorOpen: false, pending: false, target: "b", rows: rows)
         #expect(answer9 == .row("b"))
-        let answer10 = focus.follow(editorOpen: false, target: "b", rows: rows)
+        let answer10 = focus.follow(editorOpen: false, pending: false, target: "b", rows: rows)
         #expect(answer10 == nil, "it answers once")
+    }
+
+    @Test func focusWaitsForTheRulesTheEditorSavedToBeListed() {
+        var focus = MailRulesFocusReturn()
+        _ = focus.follow(editorOpen: true, pending: false, target: nil, rows: [])
+        let closed = focus.follow(editorOpen: false, pending: true, target: nil, rows: [rule("a")])
+        #expect(closed == nil, "neither a row nor New rule while the save's work runs")
+        let again = focus.follow(editorOpen: false, pending: true, target: nil, rows: [rule("a")])
+        #expect(again == nil)
+        let settled = focus.follow(editorOpen: false, pending: false, target: "b", rows: [rule("a"), rule("b")])
+        #expect(settled == .row("b"))
+        let once = focus.follow(editorOpen: false, pending: false, target: "b", rows: [rule("a"), rule("b")])
+        #expect(once == nil, "it answers once")
     }
 
     @Test func focusReturnsToNewRuleWhenThePageNamesNoRowItCanFocus() {
         var focus = MailRulesFocusReturn()
-        _ = focus.follow(editorOpen: true, target: nil, rows: [])
-        let answer11 = focus.follow(editorOpen: false, target: nil, rows: [rule("a")])
+        _ = focus.follow(editorOpen: true, pending: false, target: nil, rows: [])
+        let answer11 = focus.follow(editorOpen: false, pending: false, target: nil, rows: [rule("a")])
         #expect(answer11 == .newRule)
-        _ = focus.follow(editorOpen: true, target: nil, rows: [])
-        let answer12 = focus.follow(editorOpen: false, target: "gone", rows: [rule("a")])
+        _ = focus.follow(editorOpen: true, pending: false, target: nil, rows: [])
+        let answer12 = focus.follow(editorOpen: false, pending: false, target: "gone", rows: [rule("a")])
         #expect(answer12 == .newRule)
-        _ = focus.follow(editorOpen: true, target: nil, rows: [])
-        let answer13 = focus.follow(editorOpen: false, target: "x", rows: [rule("x", editable: false)])
+        _ = focus.follow(editorOpen: true, pending: false, target: nil, rows: [])
+        let answer13 = focus.follow(editorOpen: false, pending: false, target: "x", rows: [rule("x", editable: false)])
         #expect(answer13 == .newRule)
     }
 
@@ -147,7 +160,7 @@ private func rule(_ key: String, editable: Bool = true) -> RuleRow {
             RulesPage(
                 accounts: [], selected: "a", picker: held, state: .listed, rules: rows,
                 inactive: false, add: held, refresh: refresh, remedy: nil, outcome: nil,
-                editorOpen: false, focusAfterEditor: nil)
+                editorOpen: false, focusAfterEditor: nil, focusPending: false)
         }
         // The editor open holds everything and runs nothing.
         #expect(!page(refresh: held, rows: [rule("a")]).runs)
@@ -160,7 +173,7 @@ private func rule(_ key: String, editable: Bool = true) -> RuleRow {
     @Test func anEditorOpenWhenThePageAppearsGivesFocusBackWhenItCloses() {
         var focus = MailRulesFocusReturn()
         focus.appeared(editorOpen: true)
-        let answer = focus.follow(editorOpen: false, target: "a", rows: [rule("a")])
+        let answer = focus.follow(editorOpen: false, pending: false, target: "a", rows: [rule("a")])
         #expect(answer == .row("a"))
     }
 

@@ -105,7 +105,7 @@ fn the_editor_hands_the_focus_to_the_rule_the_core_names() {
     let mut closed = listing(RulesListState::Listed);
     closed.rules = vec![offering("1", "News"), offering("2", "Bills")];
     closed.focus_after_editor = Some("2".to_owned());
-    let pending = focus::after_editor(&closed);
+    let pending = focus::after_editor(&closed).expect("settled");
     assert_eq!(
         pending,
         Pending::Row {
@@ -119,10 +119,18 @@ fn the_editor_hands_the_focus_to_the_rule_the_core_names() {
     let found = focus::target(body.upcast_ref(), &pending, &keys).expect("found");
     assert_eq!(found.widget_name(), "rule-2-edit");
 
+    closed.focus_pending = true;
+    assert_eq!(
+        focus::after_editor(&closed),
+        None,
+        "while the rules saved are read again, neither a rule nor New rule is chosen"
+    );
+
+    closed.focus_pending = false;
     closed.focus_after_editor = None;
     assert_eq!(
         focus::after_editor(&closed),
-        Pending::Named("rules-new".to_owned()),
+        Some(Pending::Named("rules-new".to_owned())),
         "a new rule cancelled, or none: New rule"
     );
 }

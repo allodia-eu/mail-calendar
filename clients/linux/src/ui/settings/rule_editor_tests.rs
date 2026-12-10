@@ -307,8 +307,8 @@ pub(super) fn editor() -> RuleEditor {
         operators: vec![RuleTextOperator::Contains, RuleTextOperator::Is],
         header: None,
         values: vec![value("ada@test.local"), value("grace@test.local")],
-        in_kb: false,
-        size_kb: None,
+        size_unit: None,
+        size_amount: None,
         can_add_value: true,
         can_remove_value: true,
     };
@@ -424,12 +424,12 @@ fn typing_refusing_and_the_controls_keep_the_shape_and_a_row_or_a_kind_moves_it(
     assert_eq!(shape(&drawn), shape(&typed), "drawn in place");
     // A size typed in KB moves its number with every key: drawn in place too.
     let mut size = drawn.clone();
-    size.conditions[0].in_kb = true;
+    size.conditions[0].size_unit = Some(mailcal_bindings::RuleSizeUnit::Kb);
     size.conditions[0].values = vec![value("51")];
-    size.conditions[0].size_kb = Some(51);
+    size.conditions[0].size_amount = Some(51);
     let mut larger = size.clone();
     larger.conditions[0].values = vec![value("512")];
-    larger.conditions[0].size_kb = Some(512);
+    larger.conditions[0].size_amount = Some(512);
     assert_eq!(
         shape(&size),
         shape(&larger),

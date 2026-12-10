@@ -74,6 +74,7 @@ impl<P: Provider> App<P> {
                     account.and_then(|id| AccountId::try_from(id.as_str()).ok()),
                 );
                 self.reset_window();
+                self.ask_offers_in_view();
                 self.rebuild_snapshot().await;
             }
             Intent::SetAccountExpanded { account, expanded } => {
@@ -97,6 +98,7 @@ impl<P: Provider> App<P> {
                 let (account, key) = (folder.account.clone(), folder.key.clone());
                 *self.scope.lock().expect("scope mutex poisoned") = Scope::Folder(folder);
                 self.reset_window();
+                self.ask_offers_in_view();
                 // The folder is on screen before anything is downloaded. Opening one whose mail
                 // isn't synced yet (a custom/untagged folder) costs a provider connection and a
                 // download, and awaiting that first left the whole window on the folder the user

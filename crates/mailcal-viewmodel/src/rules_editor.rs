@@ -2,8 +2,8 @@
 //! typed, why one is refused, the kinds the account offers, and what the account would not keep.
 
 use super::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSummary, RuleTextOperator,
-    RulesOutcome,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary,
+    RuleTextOperator, RulesOutcome,
 };
 
 /// What Save asks the person before it writes the rule.
@@ -51,10 +51,10 @@ pub struct RuleConditionRowView {
     pub header: Option<RuleValueView>,
     /// Its values, any of which matches; none for a kind without values.
     pub values: Vec<RuleValueView>,
-    /// Whether its one value is a size in KB, typed as digits: a size kind.
-    pub in_kb: bool,
-    /// For a size kind whose value reads as one, its KB as a number.
-    pub size_kb: Option<u64>,
+    /// For a size kind, the unit its one value, typed as digits, is in.
+    pub size_unit: Option<RuleSizeUnit>,
+    /// For a size kind whose value reads as one, its number in `size_unit`.
+    pub size_amount: Option<u64>,
     /// Whether another value may be added: a text kind.
     pub can_add_value: bool,
     /// Whether a value may be removed: there is more than one.

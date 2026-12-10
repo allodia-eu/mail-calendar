@@ -246,12 +246,12 @@ pub struct RuleConditionSummary {
     pub operator: Option<RuleTextOperator>,
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub header: Option<String>,
-    /// Its values, any of which matches: text, or for a size its KB.
+    /// Its values, any of which matches: text, or for a size its number in `size_unit`.
     pub values: Vec<String>,
-    /// Whether its one value is a size in KB: a size kind.
-    pub in_kb: bool,
-    /// For a size kind, its KB as a number.
-    pub size_kb: Option<u64>,
+    /// For a size kind, the unit its one value is in.
+    pub size_unit: Option<RuleSizeUnit>,
+    /// For a size kind, its number in `size_unit`, for the unit's count wording.
+    pub size_amount: Option<u64>,
 }
 
 /// One action of a rule as a list row summarises it.
@@ -360,14 +360,20 @@ pub struct RulesView {
     /// Whether the editor is open.
     pub editor_open: bool,
     /// Once the editor has closed: the key of the rule it saved or was opened on, which takes
-    /// focus back; `None` gives it to New.
+    /// focus back; `None` gives it to New. Only meaningful while `focus_pending` is clear.
     pub focus_after_editor: Option<String>,
+    /// The editor has closed and where focus goes is not known yet: the save's work still runs,
+    /// and the rules it writes are not listed. A client moves focus only once this is clear, and
+    /// until then names neither a rule nor New.
+    pub focus_pending: bool,
 }
 
 #[path = "rules_editor.rs"]
 mod editor;
 #[path = "rules_outcome.rs"]
 mod outcome;
+#[path = "rules_size.rs"]
+mod size;
 
 pub use editor::{
     RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleSaveQuestion, RuleValueRefusal,
@@ -377,3 +383,4 @@ pub use outcome::{
     RuleElsewhere, RuleKept, RuleLoss, RuleLossReason, RulePartView, RuleReceiptRow,
     RulesChangeKind, RulesOutcome, RulesResult, RulesWork,
 };
+pub use size::RuleSizeUnit;

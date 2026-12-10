@@ -84,6 +84,8 @@ impl<P: Provider> App<P> {
             Some(Listing::Listed(listed)) => Some(listed.as_ref()),
             _ => None,
         };
+        let focus_pending =
+            state.editor.is_none() && state.focus.is_some() && state.work().next().is_some();
         RulesView {
             accounts: senders
                 .iter()
@@ -115,8 +117,11 @@ impl<P: Provider> App<P> {
             picker_held: state.picker_held(),
             outcome: state.outcome.clone(),
             editor_open: state.editor.is_some(),
+            // The editor closes when its write lands, before the rules it wrote are read again:
+            // until that read ends, where focus goes is not known.
+            focus_pending,
             focus_after_editor: listed
-                .filter(|_| state.editor.is_none())
+                .filter(|_| state.editor.is_none() && !focus_pending)
                 .and_then(|listed| focus(listed, state.focus.as_ref()?)),
         }
     }
@@ -311,11 +316,13 @@ fn condition_row(
             .enumerate()
             .map(|(at, text)| {
                 let shown = touched && (reveal || !row.fresh.is_fresh(at));
-                value(text, shown, |text| draft::value_refusal(row.kind, text))
+                value(text, shown, |text| {
+                    draft::value_refusal(row.kind, row.unit, text)
+                })
             })
             .collect(),
-        in_kb: row.kind.is_size(),
-        size_kb: model::size_kb(row),
+        size_unit: row.kind.is_size().then_some(row.unit),
+        size_amount: model::size_amount(row),
         can_add_value: row.kind.is_text(),
         can_remove_value: row.values.len() > 1,
     }
@@ -382,7 +389,9 @@ fn work(state: &RulesState) -> Option<RulesWork> {
         .work()
         .find(|job| matches!(job, Job::Write { .. }) || state.reads_shown(job))?;
     Some(match job {
-        Job::Survey | Job::Recheck(_) | Job::Read(_) => RulesWork::Reading,
+        Job::Survey | Job::Recheck(_) | Job::Read(_) | Job::FromMessage { .. } => {
+            RulesWork::Reading
+        }
         Job::Write {
             listing, change, ..
         } => {

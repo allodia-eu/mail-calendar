@@ -16,8 +16,8 @@ fn text(kind: RuleConditionKind, values: &[&str]) -> RuleConditionSummary {
         operator: Some(RuleTextOperator::Contains),
         header: None,
         values: values.iter().map(|value| (*value).to_owned()).collect(),
-        in_kb: false,
-        size_kb: None,
+        size_unit: None,
+        size_amount: None,
     }
 }
 
@@ -63,8 +63,8 @@ fn a_condition_is_its_kind_with_its_values_never_a_sentence() {
     );
     let size = RuleConditionSummary {
         operator: None,
-        in_kb: true,
-        size_kb: Some(512),
+        size_unit: Some(mailcal_bindings::RuleSizeUnit::Kb),
+        size_amount: Some(512),
         ..text(RuleConditionKind::LargerThan, &["512"])
     };
     assert_eq!(
@@ -75,12 +75,25 @@ fn a_condition_is_its_kind_with_its_values_never_a_sentence() {
             l10n::rules_size_kb(512)
         )
     );
+    let megabytes = RuleConditionSummary {
+        size_unit: Some(mailcal_bindings::RuleSizeUnit::Mb),
+        size_amount: Some(5),
+        ..size.clone()
+    };
+    assert_eq!(
+        condition(&megabytes),
+        format!(
+            "{} {}",
+            l10n::rules_condition_larger_than(),
+            l10n::rules_size_mb(5)
+        )
+    );
     let bare = RuleConditionSummary {
         operator: None,
         ..text(RuleConditionKind::HasAttachment, &[])
     };
     let not_a_number = RuleConditionSummary {
-        size_kb: None,
+        size_amount: None,
         ..size.clone()
     };
     assert_eq!(

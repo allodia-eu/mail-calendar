@@ -121,6 +121,7 @@ public sealed partial class ReadingView : UserControl
             // respond row moves, see OnCalendarWriteChanged for why this is not a Render().
             OnCalendarWriteChanged();
         }
+        else if (e.PropertyName == nameof(MailboxModel.RulesOfferedVersion)) { UpdateCreateRuleItem(); }
         else if (e.PropertyName == nameof(MailboxModel.DisplaySettingsVersion))
         {
             // The message background may have changed, from this view's button, another
@@ -287,6 +288,7 @@ public sealed partial class ReadingView : UserControl
         // background sync committing behind an open message would otherwise take the error off
         // the screen seconds after the person was told about it.
         UpdatePrintItem();
+        UpdateCreateRuleItem();
         if (Opened?.Key != _exportErrorKey)
         {
             ClearExportError();

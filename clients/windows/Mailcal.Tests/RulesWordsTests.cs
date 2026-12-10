@@ -34,7 +34,7 @@ public class RulesWordsTests
     private static readonly RulesWords Words = new(Catalog());
 
     private static RuleConditionSummary Text(RuleConditionKind kind, params string[] values) =>
-        new(Kind: kind, Operator: RuleTextOperator.Contains, Header: null, Values: values, InKb: false, SizeKb: null);
+        new(Kind: kind, Operator: RuleTextOperator.Contains, Header: null, Values: values, SizeUnit: null, SizeAmount: null);
 
     private static RuleActionSummary Act(RuleActionKind? kind, RuleFolder? folder = null, string? path = null, FolderRole? role = null, params string[] addresses) =>
         new(Kind: kind, TakesFolder: kind is RuleActionKind.MoveToFolder or RuleActionKind.CopyToFolder, Folder: folder,
@@ -55,10 +55,13 @@ public class RulesWordsTests
         Assert.Equal(
             "[ConditionHeader] X-Spam [OperatorContains] yes",
             Words.Condition(Text(RuleConditionKind.Header, "yes") with { Header = "X-Spam" }));
-        var size = Text(RuleConditionKind.LargerThan, "512") with { Operator = null, InKb = true, SizeKb = 512 };
+        var size = Text(RuleConditionKind.LargerThan, "512") with { Operator = null, SizeUnit = RuleSizeUnit.Kb, SizeAmount = 512 };
         Assert.Equal("[ConditionLargerThan] [SizeKb 512]", Words.Condition(size));
+        Assert.Equal("[ConditionLargerThan] [SizeMb 5]", Words.Condition(size with { SizeUnit = RuleSizeUnit.Mb, SizeAmount = 5 }));
+        Assert.Equal("[Kilobytes]", Words.SizeUnit(RuleSizeUnit.Kb));
+        Assert.Equal("[Megabytes]", Words.SizeUnit(RuleSizeUnit.Mb));
         // A size the core gives no number for is said as its text.
-        Assert.Equal("[ConditionLargerThan] 512", Words.Condition(size with { SizeKb = null }));
+        Assert.Equal("[ConditionLargerThan] 512", Words.Condition(size with { SizeAmount = null }));
         Assert.Equal("[ConditionHasAttachment]", Words.Condition(Text(RuleConditionKind.HasAttachment) with { Operator = null }));
         Assert.Equal("[SummaryUnknownCondition]", Words.Condition(Text(RuleConditionKind.From) with { Kind = null }));
     }

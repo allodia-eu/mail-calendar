@@ -16,6 +16,7 @@ import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
 import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleReceiptRow
+import uniffi.mailcal_bindings.RuleSizeUnit
 import uniffi.mailcal_bindings.RuleSummary
 import uniffi.mailcal_bindings.RuleTextOperator
 import uniffi.mailcal_bindings.RuleValueRefusal
@@ -70,6 +71,15 @@ internal object RulesWords {
         RuleTextOperator.CONTAINS -> L10n.rules_operator_contains(ctx)
         RuleTextOperator.IS -> L10n.rules_operator_is(ctx)
         RuleTextOperator.WORDS -> L10n.rules_operator_words(ctx)
+    }
+
+    /** Both units, smallest first: the order the picker draws them in. */
+    val sizeUnits = listOf(RuleSizeUnit.KB, RuleSizeUnit.MB)
+
+    /** A size unit as a picker words it. */
+    fun sizeUnit(ctx: Context, unit: RuleSizeUnit): String = when (unit) {
+        RuleSizeUnit.KB -> L10n.rules_kilobytes(ctx)
+        RuleSizeUnit.MB -> L10n.rules_megabytes(ctx)
     }
 
     fun actionKind(ctx: Context, kind: RuleActionKind): String = when (kind) {
@@ -154,9 +164,14 @@ internal object RulesWords {
      */
     fun condition(ctx: Context, condition: RuleConditionSummary): String {
         val kind = condition.kind ?: return L10n.rules_summary_unknown_condition(ctx)
-        val size = condition.sizeKb?.takeIf { condition.inKb }
-        val values = if (size != null) {
-            L10n.rules_size_kb(ctx, size.coerceAtMost(Int.MAX_VALUE.toULong()).toInt())
+        val amount = condition.sizeAmount
+        val unit = condition.sizeUnit
+        val values = if (amount != null && unit != null) {
+            val count = amount.coerceAtMost(Int.MAX_VALUE.toULong()).toInt()
+            when (unit) {
+                RuleSizeUnit.KB -> L10n.rules_size_kb(ctx, count)
+                RuleSizeUnit.MB -> L10n.rules_size_mb(ctx, count)
+            }
         } else {
             condition.values.joinToString(" ${L10n.rules_summary_or(ctx)} ")
         }

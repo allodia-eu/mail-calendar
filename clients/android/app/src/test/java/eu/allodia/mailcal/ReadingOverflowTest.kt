@@ -31,7 +31,7 @@ class ReadingOverflowTest {
 
     private val ctx: Context = ApplicationProvider.getApplicationContext()
 
-    private fun show(onPrint: (() -> Unit)? = {}) {
+    private fun show(onPrint: (() -> Unit)? = {}, onCreateRule: (() -> Unit)? = null) {
         rule.setContent {
             ReadingOverflowMenu(
                 subject = "Quarterly report",
@@ -39,6 +39,7 @@ class ReadingOverflowTest {
                 key = "m1",
                 onExportMessage = { _, _, _ -> true },
                 onPrint = onPrint,
+                onCreateRule = onCreateRule,
             )
         }
     }
@@ -66,6 +67,23 @@ class ReadingOverflowTest {
         rule.onNodeWithTag(READING_OVERFLOW_TAG).performClick()
         rule.onNodeWithText(L10n.action_print(ctx)).assertIsEnabled().performClick()
         assertTrue(printed)
+    }
+
+    @Test
+    fun createRuleIsOfferedOnlyWhereTheAccountOffersRules() {
+        var made = false
+        show(onCreateRule = { made = true })
+        rule.onNodeWithTag(READING_OVERFLOW_TAG).performClick()
+        rule.onNodeWithText(L10n.action_create_rule(ctx)).performClick()
+        assertTrue(made)
+    }
+
+    @Test
+    fun createRuleIsLeftOutWhereTheAccountOffersNoRules() {
+        show(onCreateRule = null)
+        rule.onNodeWithTag(READING_OVERFLOW_TAG).performClick()
+        rule.onNodeWithText(L10n.action_print(ctx)).assertIsEnabled()
+        rule.onNodeWithText(L10n.action_create_rule(ctx)).assertDoesNotExist()
     }
 
     @Test

@@ -66,6 +66,7 @@ fn view(work: Option<vm::RulesWork>, editor_open: bool) -> vm::RulesView {
         outcome: None,
         editor_open,
         focus_after_editor: None,
+        focus_pending: false,
     }
 }
 
@@ -140,8 +141,8 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
                 text: String::new(),
                 refusal: Some(vm::RuleValueRefusal::Empty),
             }],
-            in_kb: false,
-            size_kb: None,
+            size_unit: None,
+            size_amount: None,
             can_add_value: true,
             can_remove_value: false,
         }],
@@ -234,5 +235,15 @@ fn a_host_reaches_the_page_and_its_opening_signals_it() {
     assert_eq!(page.accounts, []);
     assert_eq!(page.selected, None);
     assert_eq!(page.state, RulesListState::NoAccounts);
+    assert_eq!(app.rule_editor(), None);
+
+    // A rule made from a message of an account that offers nothing opens no editor.
+    assert!(!app.rules_offered("nobody".to_owned()));
+    app.dispatch(Intent::Rules {
+        intent: RulesIntent::NewFromMessage {
+            account: "nobody".to_owned(),
+            key: "m1".to_owned(),
+        },
+    });
     assert_eq!(app.rule_editor(), None);
 }

@@ -97,6 +97,9 @@ internal sealed partial class RulesCatalog
     internal required string SummaryUnknownAction { get; init; }
     internal required string SummaryUnknownFolder { get; init; }
     internal required Func<int, string> SizeKb { get; init; }
+    internal required Func<int, string> SizeMb { get; init; }
+    internal required string Kilobytes { get; init; }
+    internal required string Megabytes { get; init; }
     internal required Func<string, string> SummaryWhen { get; init; }
     internal required Func<string, string> SummaryWhenAll { get; init; }
     internal required Func<string, string> SummaryWhenAny { get; init; }

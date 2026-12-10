@@ -12,8 +12,8 @@ use engine_api::{
     TextTest,
 };
 use mailcal_viewmodel::rules::{
-    RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RulesChangeKind,
-    RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
+    RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RuleSizeUnit,
+    RulesChangeKind, RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
 };
 
 use super::RulesIntent;
@@ -22,6 +22,8 @@ use crate::{
     tests_fakes::{FakeProvider, FakeRules, account, app, sieve_vocabulary},
 };
 
+#[path = "tests_asks.rs"]
+mod asks;
 #[path = "tests_drain.rs"]
 mod drain;
 #[path = "tests_editor.rs"]
@@ -30,6 +32,8 @@ mod editor;
 mod filing;
 #[path = "tests_holds.rs"]
 mod holds;
+#[path = "tests_message.rs"]
+mod message;
 #[path = "tests_plain.rs"]
 mod plain;
 #[path = "tests_races.rs"]
@@ -38,6 +42,8 @@ mod races;
 mod refind;
 #[path = "tests_review.rs"]
 mod review;
+#[path = "tests_sizes.rs"]
+mod sizes;
 #[path = "tests_switch.rs"]
 mod switch;
 
@@ -449,7 +455,7 @@ async fn a_folder_the_account_does_not_list_is_named_by_the_rule_s_own_path() {
 }
 
 #[tokio::test]
-async fn a_size_is_given_as_a_number_of_kb_as_well_as_text() {
+async fn a_size_is_given_as_a_number_and_a_unit_as_well_as_text() {
     let larger = MailRule::typed(
         Match::all(vec![Condition::Size(engine_api::SizeBound::Over(2048))]),
         vec![Action::Discard],
@@ -462,8 +468,12 @@ async fn a_size_is_given_as_a_number_of_kb_as_well_as_text() {
     let condition = &page.rules[0].summary.as_ref().unwrap().conditions[0];
     assert_eq!(condition.kind, Some(RuleConditionKind::LargerThan));
     assert_eq!(condition.values, ["2"]);
-    assert_eq!(condition.size_kb, Some(2));
+    assert_eq!(condition.size_amount, Some(2));
+    assert_eq!(condition.size_unit, Some(RuleSizeUnit::Kb));
     act(&app, RulesIntent::Edit { rule: id(&page, 0) }).await;
-    assert_eq!(app.rule_editor().unwrap().conditions[0].size_kb, Some(2));
+    assert_eq!(
+        app.rule_editor().unwrap().conditions[0].size_amount,
+        Some(2)
+    );
     assert!(!app.rule_editor().unwrap().actions[0].takes_folder);
 }

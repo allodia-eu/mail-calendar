@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.AccountFolderRow
@@ -119,6 +120,10 @@ class MainActivity : AppCompatActivity() {
     // open message stays while another tab is up, the Mail tab's to come back to.
     internal var openedMessage by mutableStateOf<OpenedMessage?>(null)
     internal var reading by mutableStateOf<ReadingSnapshot?>(null)
+    // Counts the Reading signals, which also bring the answer to whether an account offers rules
+    // (docs/mail-rules.md, rule 24): an equal snapshot does not move `reading`, so the reading
+    // screen reads this to ask again.
+    internal var readingSignals by mutableIntStateOf(0)
     // The conversation the open message belongs to (newest-first) when it was opened from a
     // multi-message thread, else null, drives the reading screen's collapsed strip of the other
     // messages. Cleared alongside `openedMessage` when returning to the list.

@@ -229,6 +229,6 @@ async fn what_the_editor_offers_to_add_is_decided_in_the_core() {
     let editor = app.rule_editor().unwrap();
     assert!(editor.can_add_condition && editor.can_add_action);
     assert!(!editor.can_add_exception);
-    assert!(!editor.conditions[0].in_kb);
+    assert_eq!(editor.conditions[0].size_unit, None);
     assert!(!editor.actions[0].can_add_address);
 }

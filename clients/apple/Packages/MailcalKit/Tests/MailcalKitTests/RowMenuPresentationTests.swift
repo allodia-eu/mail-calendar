@@ -62,6 +62,7 @@ import Testing
         #expect(move.title == L10n.action_move())
         #expect(RowAction.moveToFolder.title == L10n.action_move_to_folder())
         #expect(RowAction.delete.title == L10n.action_delete())
+        #expect(RowAction.createRule.title == L10n.action_create_rule())
     }
 
     @Test func theQuestionNamesWhatGoes() {
@@ -78,7 +79,7 @@ import Testing
     @Test func onlyAnItemWithoutAMessageRunsTheBatch() {
         #expect(RowAction.archive.bulkAction == .archive)
         #expect(RowAction.unflag.bulkAction == .unflag)
-        for action in [RowAction.open, .reply, .markAsSpam, .moveToFolder] {
+        for action in [RowAction.open, .reply, .markAsSpam, .moveToFolder, .createRule] {
             #expect(action.bulkAction == nil, "\(action) has no batch form")
         }
     }

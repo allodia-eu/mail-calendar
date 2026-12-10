@@ -81,6 +81,7 @@ pub(crate) struct ReadingPane {
     /// print.
     print_source: PrintSource,
     print_item: gtk::Button,
+    rule_item: gtk::Button,
     scheme_toggle: gtk::Button,
     /// The page the open message is drawn on, decided at the top of each render.
     scheme: Cell<MessageScheme>,
@@ -128,6 +129,7 @@ impl ReadingPane {
             export_name,
             print_source,
             print_item,
+            rule_item,
             scheme_toggle,
         } = header::action_row(&window, &source, &sender);
         scheme::follow_the_style_manager(&sender);
@@ -232,6 +234,7 @@ impl ReadingPane {
             export_name,
             print_source,
             print_item,
+            rule_item,
             scheme_toggle,
             scheme: Cell::new(MessageScheme::Light),
             body_shown: document::ShownBody::default(),
@@ -280,6 +283,7 @@ impl ReadingPane {
         }
         let Some(opened) = state.opened.as_ref() else {
             self.print_item.set_sensitive(false);
+            self.rule_item.set_visible(false);
             *self.print_source.borrow_mut() = None;
             self.clear_header(sender);
             self.remote_banner.set_revealed(false);
@@ -303,6 +307,8 @@ impl ReadingPane {
         // with.
         let print = MessagePrint::of(state, subject, &date).filter(|_| webview_available);
         self.print_item.set_sensitive(print.is_some());
+        self.rule_item
+            .set_visible(app.is_some_and(|app| app.rules_offered(opened.account.clone())));
         *self.print_source.borrow_mut() = print;
         self.avatar.set(&opened.avatar);
         if !state.matches_opened() {

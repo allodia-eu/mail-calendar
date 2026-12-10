@@ -4,7 +4,7 @@
 
 use engine_api::{Action, CalendarAddress, Condition, RuleName};
 use mailcal_viewmodel::rules::{
-    RuleActionKind, RuleConditionKind, RuleTextOperator, RuleValueRefusal,
+    RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator, RuleValueRefusal,
 };
 
 use super::{RuleConditionList, RuleEditorChange};
@@ -17,6 +17,8 @@ pub(super) struct ConditionRow {
     /// The header field's name, for [`RuleConditionKind::Header`].
     pub(super) header: String,
     pub(super) values: Vec<String>,
+    /// The unit a size kind's number is in; unused by any other kind.
+    pub(super) unit: RuleSizeUnit,
     /// Which values are not typed in yet.
     pub(super) fresh: Fresh,
     /// Whether the header field's name is not typed in yet.
@@ -34,6 +36,7 @@ impl ConditionRow {
             operator,
             header: String::new(),
             values: takes_values(kind).then(String::new).into_iter().collect(),
+            unit: RuleSizeUnit::Kb,
             fresh: Fresh::new(usize::from(takes_values(kind))),
             header_fresh: true,
             original: None,
@@ -186,6 +189,9 @@ impl Draft {
                 row,
                 operator,
             } => edit_condition(self.list(list), row, |row| row.operator = operator),
+            RuleEditorChange::SetSizeUnit { list, row, unit } => {
+                edit_condition(self.list(list), row, |row| row.unit = unit);
+            }
             RuleEditorChange::SetHeader { list, row, name } => {
                 edit_condition(self.list(list), row, |row| {
                     row.header = name;
@@ -309,9 +315,13 @@ pub(super) fn takes_values(kind: RuleConditionKind) -> bool {
 }
 
 /// Why a condition value of `kind` is refused.
-pub(super) fn value_refusal(kind: RuleConditionKind, value: &str) -> Option<RuleValueRefusal> {
+pub(super) fn value_refusal(
+    kind: RuleConditionKind,
+    unit: RuleSizeUnit,
+    value: &str,
+) -> Option<RuleValueRefusal> {
     if kind.is_size() {
-        return kilobytes(value)
+        return size_bytes(value, unit)
             .is_none()
             .then_some(RuleValueRefusal::NotANumber);
     }
@@ -360,13 +370,16 @@ pub(super) fn name_refusal(name: &str) -> Option<RuleValueRefusal> {
         .then_some(RuleValueRefusal::LineBreak)
 }
 
-/// A size field's KB, or `None` when it is not a whole number above zero that fits in bytes.
-pub(super) fn kilobytes(value: &str) -> Option<u64> {
-    value
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|kb| *kb > 0 && kb.checked_mul(1024).is_some())
+/// A size field's number, or `None` when it is not a whole number above zero that fits in bytes
+/// in `unit`.
+pub(super) fn size_amount(value: &str, unit: RuleSizeUnit) -> Option<u64> {
+    let amount = value.trim().parse::<u64>().ok()?;
+    unit.to_bytes(amount).map(|_| amount)
+}
+
+/// A size field's bytes in `unit`, under the same terms as [`size_amount`].
+pub(super) fn size_bytes(value: &str, unit: RuleSizeUnit) -> Option<u64> {
+    unit.to_bytes(value.trim().parse::<u64>().ok()?)
 }
 
 /// Whether a field of `draft` the person changed is refused, typed in yet or not: what holds
@@ -378,7 +391,7 @@ pub(super) fn refused(draft: &Draft) -> bool {
                 || row
                     .values
                     .iter()
-                    .any(|value| value_refusal(row.kind, value).is_some()))
+                    .any(|value| value_refusal(row.kind, row.unit, value).is_some()))
     };
     draft
         .conditions

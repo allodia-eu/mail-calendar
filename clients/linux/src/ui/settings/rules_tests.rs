@@ -95,6 +95,7 @@ pub(super) fn page(state: RulesListState) -> RulesPage {
         remedy: None,
         outcome: None,
         focus_after_editor: None,
+        focus_pending: false,
         editor_open: false,
     }
 }

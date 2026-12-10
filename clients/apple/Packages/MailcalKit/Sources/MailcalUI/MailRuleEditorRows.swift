@@ -45,9 +45,9 @@ struct MailRuleConditionRowView: View {
             ForEach(Array(row.values.enumerated()), id: \.offset) { value, field in
                 HStack(alignment: .firstTextBaseline) {
                     MailRuleTextField(
-                        label: row.inKb ? L10n.rules_kilobytes() : L10n.rules_value(),
+                        label: row.sizeUnit != nil ? L10n.rules_size() : L10n.rules_value(),
                         text: field.text, refusal: field.refusal, fields: fields,
-                        kind: row.inKb ? .number : .text, id: "\(id)-value-\(value)"
+                        kind: row.sizeUnit != nil ? .number : .text, id: "\(id)-value-\(value)"
                     ) { send(.setValue(list: list, row: index, value: UInt32(value), text: $0)) }
                     .focused($focusedValue, equals: value)
                     if row.canRemoveValue {
@@ -58,6 +58,7 @@ struct MailRuleConditionRowView: View {
                     }
                 }
             }
+            sizeUnitControl
             if row.canAddValue {
                 ControlButton(title: L10n.rules_add_value(), systemImage: "plus", control: fields) {
                     newValue.added(row.values.count)
@@ -75,6 +76,30 @@ struct MailRuleConditionRowView: View {
         .accessibilityIdentifier(id)
         .onChange(of: row.values.count) { _, count in
             if newValue.arrived(count) { focusedValue = count - 1 }
+        }
+    }
+
+    /// The unit a size's number is in, both offered whatever the account.
+    @ViewBuilder
+    private var sizeUnitControl: some View {
+        if let current = row.sizeUnit {
+            Picker(
+                L10n.rules_size_unit(),
+                selection: Binding(
+                    get: { current },
+                    set: { unit in
+                        if unit != current, fields.enabled {
+                            send(.setSizeUnit(list: list, row: index, unit: unit))
+                        }
+                    })
+            ) {
+                ForEach(MailRulesWords.sizeUnits, id: \.self) { Text(MailRulesWords.sizeUnit($0)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .heldLook(fields)
+            .accessibilityIdentifier("\(id)-unit")
         }
     }
 

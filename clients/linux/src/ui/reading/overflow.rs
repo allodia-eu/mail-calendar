@@ -21,8 +21,9 @@ use crate::{l10n, ui::icons};
 /// rather than under a second, English name.
 pub(super) type ExportName = Rc<RefCell<String>>;
 
-/// The overflow button, with its menu attached; the button itself, for sensitivity; and the Print
-/// item, whose sensitivity follows whether the open message's body has arrived.
+/// The overflow button, with its menu attached; the button itself, for sensitivity; the Print
+/// item, whose sensitivity follows whether the open message's body has arrived; and the Create
+/// rule item, shown only where the open message's account offers rules.
 ///
 /// The container is a `gtk::Box` because the popover is parented to the button and has to be
 /// unparented before the button is disposed of, so the two have to travel together.
@@ -32,7 +33,7 @@ pub(super) fn overflow_menu(
     export_name: &ExportName,
     print_source: &PrintSource,
     sender: &relm4::Sender<AppInput>,
-) -> (gtk::Box, gtk::Button, gtk::Button) {
+) -> (gtk::Box, gtk::Button, gtk::Button, gtk::Button) {
     let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
     menu.set_margin_top(6);
     menu.set_margin_bottom(6);
@@ -41,6 +42,8 @@ pub(super) fn overflow_menu(
     menu.append(&export_item(window, source, export_name, sender));
     let print = print_item(window, print_source, sender);
     menu.append(&print);
+    let rule = rule_item(source, sender);
+    menu.append(&rule);
 
     let popover = gtk::Popover::new();
     popover.set_child(Some(&menu));
@@ -58,7 +61,26 @@ pub(super) fn overflow_menu(
 
     let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     container.append(&button);
-    (container, button, print)
+    (container, button, print, rule)
+}
+
+/// The "Create rule…" item: closes the menu and asks for a rule made from the open message.
+fn rule_item(source: &ReadingSource, sender: &relm4::Sender<AppInput>) -> gtk::Button {
+    let item = gtk::Button::with_label(l10n::action_create_rule());
+    item.add_css_class("flat");
+    item.set_visible(false);
+    let input_sender = sender.clone();
+    let source = source.clone();
+    item.connect_clicked(move |button| {
+        if let Some(popover) = button
+            .ancestor(gtk::Popover::static_type())
+            .and_downcast::<gtk::Popover>()
+        {
+            popover.popdown();
+        }
+        input_sender.emit(AppInput::CreateRuleFrom(source.clone()));
+    });
+    item
 }
 
 /// The "Save as .eml" item: closes the menu, asks where, then hands the destination to the

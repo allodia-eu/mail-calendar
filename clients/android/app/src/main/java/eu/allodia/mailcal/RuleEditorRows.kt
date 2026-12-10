@@ -40,6 +40,7 @@ import uniffi.mailcal_bindings.RuleEditorChange
 import uniffi.mailcal_bindings.RuleFolder
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RulePart
+import uniffi.mailcal_bindings.RuleSizeUnit
 
 internal const val RULE_EDITOR_TAG = "rule-editor"
 
@@ -107,7 +108,7 @@ internal fun RuleConditionRowView(
                     tag = "$tag-header",
                 ) { send(RuleEditorChange.SetHeader(list, at, it)) }
             }
-            val label = if (row.inKb) L10n.rules_kilobytes(ctx) else L10n.rules_value(ctx)
+            val label = if (row.sizeUnit != null) L10n.rules_size(ctx) else L10n.rules_value(ctx)
             FocusNewField(newValue, lastValue, row.values.size)
             row.values.forEachIndexed { value, field ->
                 key(value) {
@@ -125,11 +126,19 @@ internal fun RuleConditionRowView(
                             enabled = enabled,
                             tag = "$tag-value-$value",
                             modifier = if (value == row.values.lastIndex) modifier.focusRequester(lastValue) else modifier,
-                            keyboard = if (row.inKb) KeyboardType.Number else KeyboardType.Text,
+                            keyboard = if (row.sizeUnit != null) KeyboardType.Number else KeyboardType.Text,
                         ) { send(RuleEditorChange.SetValue(list, at, value.toUInt(), it)) }
                     }
                 }
             }
+        }
+        row.sizeUnit?.let { unit ->
+            ControlSegmented(
+                RulesWords.sizeUnits.map { RulesWords.sizeUnit(ctx, it) },
+                RulesWords.sizeUnits.indexOf(unit),
+                fields,
+                "$tag-unit",
+            ) { send(RuleEditorChange.SetSizeUnit(list, at, RulesWords.sizeUnits[it])) }
         }
         if (row.canAddValue) {
             ControlTextButton(L10n.rules_add_value(ctx), fields, "$tag-add-value", icon = R.drawable.ic_add) {

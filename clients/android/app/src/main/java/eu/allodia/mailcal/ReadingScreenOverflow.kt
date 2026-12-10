@@ -52,6 +52,8 @@ internal fun ReadingOverflowMenu(
     onExportMessage: (account: String, key: String, destinationPath: String) -> Boolean,
     // Null until there is a body to print, which leaves the item shown but disabled.
     onPrint: (() -> Unit)?,
+    // Null where the message's account offers no rules, which leaves the item out.
+    onCreateRule: (() -> Unit)? = null,
     scheme: MessageScheme? = null,
     onSetDarkMessages: (Boolean) -> Unit = {},
 ) {
@@ -113,6 +115,15 @@ internal fun ReadingOverflowMenu(
                 onPrint?.invoke()
             },
         )
+        if (onCreateRule != null) {
+            DropdownMenuItem(
+                text = { Text(L10n.action_create_rule(ctx)) },
+                onClick = {
+                    open = false
+                    onCreateRule()
+                },
+            )
+        }
     }
 }
 

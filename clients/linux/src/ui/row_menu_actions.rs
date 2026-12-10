@@ -2,7 +2,8 @@
 //! a selection keeps expanded (rule 8).
 
 use mailcal_bindings::{
-    Command, CommandBar, CommandItem, MenuMessage, MessageKind, RefreshSurface, RowAction,
+    Command, CommandBar, CommandItem, Intent, MenuMessage, MessageKind, RefreshSurface, RowAction,
+    RulesIntent,
 };
 
 use super::{
@@ -15,6 +16,7 @@ use super::{
     press_memory,
     row_menu::{self, RowPick},
     selection::SelectMode,
+    settings::Category,
 };
 
 /// How long the toolkit waits for the second press of a double-click.
@@ -81,6 +83,7 @@ impl AppModel {
             RowPick::Rows { rows, action } => self.act_on_rows(rows, action),
             // Asked for in the menu itself, which owns the folder picker.
             RowPick::Move => {}
+            RowPick::CreateRule(message) => self.create_rule(&message.account, &message.key),
         }
     }
 
@@ -101,6 +104,21 @@ impl AppModel {
         }
         self.open_or_resume(found.message, target.kind == MessageKind::Draft, sender);
         true
+    }
+
+    /// Opens Settings → Rules on a rule the core makes from the message (`docs/mail-rules.md`,
+    /// rule 23); the page draws the editor it opens.
+    pub(super) fn create_rule(&mut self, account: &str, key: &str) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        app.dispatch(Intent::Rules {
+            intent: RulesIntent::NewFromMessage {
+                account: account.to_owned(),
+                key: key.to_owned(),
+            },
+        });
+        self.settings.open(Some(Category::Rules));
     }
 
     fn answer(&self, kind: ComposeKind, message: MenuMessage, sender: &relm4::Sender<AppInput>) {

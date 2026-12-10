@@ -147,7 +147,7 @@ public sealed partial class SettingsView
             return;
         }
         var editor = _model.RuleEditor();
-        var focus = _rulesFocus.Follow(editor is not null, page.FocusAfterEditor, page.Rules.Select(rule => rule.Key).ToArray());
+        var focus = _rulesFocus.Follow(editor is not null, page.FocusPending, page.FocusAfterEditor, page.Rules.Select(rule => rule.Key).ToArray());
         if (editor is not null)
         {
             if (_ruleEditor is null)

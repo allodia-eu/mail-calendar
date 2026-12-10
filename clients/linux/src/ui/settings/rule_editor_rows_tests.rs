@@ -372,12 +372,24 @@ fn every_field_and_row_control_sends_its_change() {
 
     let mut size = editor();
     size.conditions[0].kind = RuleConditionKind::LargerThan;
-    size.conditions[0].in_kb = true;
-    let (body, ..) = drawn(&size);
+    size.conditions[0].size_unit = Some(mailcal_bindings::RuleSizeUnit::Kb);
+    let (body, _fields, sent, _) = drawn(&size);
+    let units = named::<gtk::DropDown>(&body, "rule-c-0-unit").expect("a unit picker");
+    assert_eq!(units.selected(), 0, "KB is drawn");
+    assert_eq!(units.model().expect("units").n_items(), 2, "KB and MB");
+    assert!(sent.borrow().is_empty());
+    units.set_selected(1);
+    assert_eq!(
+        *sent.borrow(),
+        [RuleEditorChange::SetSizeUnit {
+            list: RuleConditionList::Conditions,
+            row: 0,
+            unit: mailcal_bindings::RuleSizeUnit::Mb
+        }]
+    );
     assert!(
-        shown(&body)
-            .iter()
-            .any(|text| text == l10n::rules_kilobytes())
+        named::<gtk::DropDown>(&drawn(&editor()).0, "rule-c-0-unit").is_none(),
+        "only a size has a unit"
     );
 
     let mut held = editor();

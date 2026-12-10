@@ -230,3 +230,18 @@ fn the_bar_asks_again_only_when_the_selection_or_the_list_changes() {
     cache.answer(2, other, bar);
     assert_eq!(asked.get(), 3, "a newly published list asks");
 }
+
+#[test]
+fn create_rule_opens_the_editor_on_the_one_message_and_has_no_batch() {
+    let received = message(MessageKind::Received);
+    let create = item(RowAction::CreateRule, true, Some(received.clone()));
+    assert_eq!(
+        pick(&create, &conversation()),
+        Some(RowPick::CreateRule(received))
+    );
+    assert_eq!(
+        pick(&item(RowAction::CreateRule, false, None), &conversation()),
+        None
+    );
+    assert_eq!(label(RowAction::CreateRule), l10n::action_create_rule());
+}

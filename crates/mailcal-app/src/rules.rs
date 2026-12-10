@@ -10,14 +10,16 @@ use std::{
     sync::Arc,
 };
 
-use engine_api::{AccountId, MailRule, Mailbox, Provider, RuleSet, RuleVocabulary};
+use engine_api::{AccountId, MailRule, Mailbox, Provider, ProviderKey, RuleSet, RuleVocabulary};
 use mailcal_viewmodel::rules::{
     RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
 };
 
 mod apply;
+mod asks;
 mod draft;
 mod folders;
+mod from_message;
 mod hooks;
 mod intent;
 mod keys;
@@ -99,6 +101,11 @@ enum Job {
     /// rules when it is the one shown.
     Recheck(AccountId),
     Read(AccountId),
+    /// Opens the editor on a rule made from a message of `account`.
+    FromMessage {
+        account: AccountId,
+        key: ProviderKey,
+    },
     Write {
         account: AccountId,
         /// The listing the change was asked on.
@@ -162,6 +169,19 @@ pub(crate) struct RulesState {
     /// Whether the person chose the account shown; until then rule 3 may move the selection.
     chosen: bool,
     runner: Option<Runner>,
+    /// Starts [`App::run_offer_asks`], which the queue above never holds up (`asks.rs`).
+    offer_runner: Option<Runner>,
+    /// The accounts being asked whether they offer rules, each with the token of its ask: an ask
+    /// whose token is gone (the account's uses changed, or it went) is dropped on arrival.
+    asking: HashMap<AccountId, u64>,
+    /// Asks queued and not started yet.
+    to_ask: Vec<(AccountId, u64)>,
+    ask_token: u64,
+    /// When an ask last failed to reach each account, so a list redrawn on every sync does not
+    /// dial it again at once (`asks.rs`).
+    unreached: HashMap<AccountId, std::time::Instant>,
+    /// How long an unreached account is left alone; `None` is [`asks::OFFER_BACKOFF`].
+    offer_backoff: Option<std::time::Duration>,
     outcome: Option<RulesOutcome>,
     outcome_serial: u64,
     /// The rule the page gives focus back to once the editor closes; `None` gives it to New.
@@ -197,7 +217,9 @@ impl RulesState {
     fn reads_shown(&self, job: &Job) -> bool {
         match job {
             Job::Survey => true,
-            Job::Read(account) | Job::Recheck(account) => Some(account) == self.selected.as_ref(),
+            Job::Read(account) | Job::Recheck(account) | Job::FromMessage { account, .. } => {
+                Some(account) == self.selected.as_ref()
+            }
             Job::Write { .. } => false,
         }
     }
@@ -298,7 +320,10 @@ impl RulesState {
     /// for nobody now.
     fn drop_jobs_of(&mut self, account: &AccountId) {
         self.jobs.retain(|job| match job {
-            Job::Read(id) | Job::Recheck(id) | Job::Write { account: id, .. } => id != account,
+            Job::Read(id)
+            | Job::Recheck(id)
+            | Job::FromMessage { account: id, .. }
+            | Job::Write { account: id, .. } => id != account,
             Job::Survey => true,
         });
     }

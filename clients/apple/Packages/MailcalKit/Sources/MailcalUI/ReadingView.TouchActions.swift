@@ -81,6 +81,13 @@ extension ReadingView {
                 Label(L10n.action_print(), systemImage: "printer")
             }
             .disabled(printDocument == nil)
+            if model.rulesOffered(message.account) {
+                Button {
+                    model.createRule(message.account, message.key)
+                } label: {
+                    Label(L10n.action_create_rule(), systemImage: RowAction.createRule.systemImage)
+                }
+            }
         } label: {
             if exporting {
                 ProgressView()

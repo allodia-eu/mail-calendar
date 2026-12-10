@@ -96,6 +96,11 @@ message is still listed, so every client lands on the same one:
 
 - **Actions on the message as a document**, rather than on its place in the mailbox: exporting it
   and printing it, and later reading its source.
+- **Create rule**, which makes a mail rule from the message's sender and folder
+  ([`mail-rules.md`](mail-rules.md), rules 23 and 24). It is the overflow's last item, after Print,
+  and is left out where the message's account offers no rules
+  (`MailcalApp::rules_offered(account)`). It dispatches
+  `RulesIntent::NewFromMessage` and shows Settings → Rules; it writes nothing itself.
 - **Never a duplicate** of a button already on the row. A user who cannot find archive does not
   need a second archive; they need a wider pane, which the icon collapse already gives them.
 - **Never something irreversible.** Delete stays a button someone can see before they press it.
@@ -220,6 +225,7 @@ It is not an `Intent`, for the reason exporting is not one.
 | Destination | save panel | share sheet | save picker | share sheet | save dialog |
 | Result reported | inline error | inline error | inline error | toast | banner |
 | Print | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Create rule, where the account offers rules | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |

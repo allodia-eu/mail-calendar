@@ -15,7 +15,17 @@ impl<P: Provider> App<P> {
     /// The current mailbox-list snapshot (pulled after a `surface_changed` signal).
     #[must_use]
     pub fn mailbox_list(&self) -> MailboxListSnapshot {
+        // The first need for an account's answer to what its rules offer is its mail being shown
+        // (`docs/mail-rules.md`, rule 24): a row menu built before it would lack Create rule.
+        self.ask_offers_in_view();
         self.mailbox_list.get()
+    }
+
+    /// The unified Inbox's unread count, read without asking anything: what a background pass
+    /// reads after it ends, when no mail is being shown.
+    #[must_use]
+    pub fn unified_unread(&self) -> u32 {
+        self.mailbox_list.read(|snapshot| snapshot.unified_unread)
     }
 
     /// The current calendar agenda snapshot (pulled after a `Surface::Calendar` signal), without

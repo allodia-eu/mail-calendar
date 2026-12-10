@@ -73,6 +73,18 @@ extension ReadingView {
             .buttonStyle(.plain)
             .disabled(printDocument == nil)
             .padding(.top, 8)
+            if model.rulesOffered(message.account) {
+                Button {
+                    overflowOpen = false
+                    model.createRule(message.account, message.key)
+                } label: {
+                    Label(L10n.action_create_rule(), systemImage: RowAction.createRule.systemImage)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+            }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)

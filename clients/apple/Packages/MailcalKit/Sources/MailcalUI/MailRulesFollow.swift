@@ -70,9 +70,11 @@ enum MailRulesFocus: Hashable {
 }
 
 /// Where focus goes back to when the editor closes: the row the page names (`focusAfterEditor`)
-/// where it is listed and can be edited, else New rule.
+/// where it is listed and can be edited, else New rule. Decided once the page says it is settled
+/// (`focusPending` clear): the editor can close before the rules it saved are listed.
 struct MailRulesFocusReturn {
     private var open = false
+    private var deciding = false
 
     /// The page came on screen, an editor open or not: one already open, as when the page is shown
     /// again while the core still holds it, gives focus back when it closes.
@@ -80,11 +82,15 @@ struct MailRulesFocusReturn {
         open = editorOpen
     }
 
-    /// Follows whether the editor is open; when it has just closed, what takes focus.
-    mutating func follow(editorOpen: Bool, target: String?, rows: [RuleRow]) -> MailRulesFocus? {
-        let closed = open && !editorOpen
+    /// Follows whether the editor is open; once it has closed and the page is not `pending`, what
+    /// takes focus.
+    mutating func follow(
+        editorOpen: Bool, pending: Bool, target: String?, rows: [RuleRow]
+    ) -> MailRulesFocus? {
+        if open && !editorOpen { deciding = true }
         open = editorOpen
-        guard closed else { return nil }
+        guard deciding, !editorOpen, !pending else { return nil }
+        deciding = false
         guard let target, rows.contains(where: { $0.key == target && $0.edit != nil }) else {
             return .newRule
         }

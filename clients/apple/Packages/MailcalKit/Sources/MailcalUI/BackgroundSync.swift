@@ -115,7 +115,7 @@ private struct BackgroundPass {
 
     init(running core: MailcalApp) {
         outcome = core.runBackgroundSync(budgetSeconds: backgroundBudgetSeconds)
-        unifiedUnread = core.mailboxList().unifiedUnread
+        unifiedUnread = core.unifiedUnread()
     }
 }
 
