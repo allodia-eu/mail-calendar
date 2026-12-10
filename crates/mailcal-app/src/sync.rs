@@ -48,6 +48,17 @@ impl<P: Provider> App<P> {
     /// snapshot. Routine refreshes keep cursors intact so QRESYNC / resume can do cheap
     /// incremental work; explicit resnapshots clear cursors at their call site.
     pub(crate) async fn refresh_mail(&self, progress_policy: RefreshProgress) {
+        self.refresh_mail_holding(progress_policy, None).await;
+    }
+
+    /// [`Self::refresh_mail`] for one a person asked for: `hold` is let go once the mail is synced
+    /// and the list rebuilt, before the body warm, which can run for minutes and says so in the
+    /// status line itself.
+    pub(crate) async fn refresh_mail_holding(
+        &self,
+        progress_policy: RefreshProgress,
+        hold: Option<crate::RefreshHold>,
+    ) {
         // Offline: don't attempt the network round-trips. Over many folders and accounts they
         // would fail instantly and storm a dead network (the overnight-wake bug); the offline
         // banner already explains the pause, and coming back online re-triggers this. A host
@@ -110,6 +121,7 @@ impl<P: Provider> App<P> {
             "refresh_mail: sync {sync_ms}ms + rebuild {}ms",
             rebuild_start.elapsed().as_millis(),
         );
+        drop(hold);
         // Warm every account's body cache after the list is on screen (this method runs off
         // the UI thread and the rebuild above already published the snapshot), so each synced
         // window becomes instantly openable and readable offline. Concurrent across accounts;

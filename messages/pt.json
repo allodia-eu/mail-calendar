@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} deixa esta aplicação e o início de sessão guardado é eliminado. Pode voltar a adicioná-la mais tarde.",
 	"remove_account_failed": "Não foi possível remover esta conta: {error}",
 	"action_refresh": "Sincronizar",
+	"action_refreshing": "A sincronizar",
 	"action_increase": "Aumentar",
 	"action_decrease": "Diminuir",
 	"action_reset_database": "Repor a base de dados",

@@ -6,15 +6,19 @@
 //! its words and glyph and says what picking it does, which is what the same item in a row's menu
 //! does. It decides nothing about either.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, gio};
-use mailcal_bindings::{Command, CommandBar, CommandItem, RowAction, SelectedRow};
+use mailcal_bindings::{Command, CommandBar, CommandItem, ControlState, RowAction, SelectedRow};
 
 use super::{
     AppInput,
     command_overflow::{OverflowEntry, OverflowExtra, OverflowRow},
+    controls::refresh::RefreshLook,
     folder_dialogs,
     message_move::{self, MoveContext},
     row_menu,
@@ -28,6 +32,8 @@ const GROUP: &str = "command-bar";
 struct Slot {
     button: gtk::Button,
     content: adw::ButtonContent,
+    /// The item's face, and a spinner standing in for it while its refresh runs.
+    faces: gtk::Stack,
     action: gio::SimpleAction,
     item: Rc<RefCell<CommandItem>>,
 }
@@ -43,6 +49,8 @@ pub(crate) struct CommandBarRow {
     /// The section lengths and the menu's length the slots were built for.
     shape: RefCell<Option<(Vec<usize>, usize)>>,
     moves: Rc<RefCell<MoveContext>>,
+    /// The mail refresh the core says is running, which Sync draws.
+    refresh: Cell<ControlState>,
     sender: relm4::Sender<AppInput>,
 }
 
@@ -88,6 +96,10 @@ impl CommandBarRow {
             slots: RefCell::default(),
             extras: RefCell::default(),
             shape: RefCell::default(),
+            refresh: Cell::new(ControlState {
+                enabled: true,
+                running: false,
+            }),
             moves: Rc::default(),
             sender: sender.clone(),
         }
@@ -172,6 +184,24 @@ impl CommandBarRow {
         self.actions.refit();
     }
 
+    /// Draws the mail refresh the core says is running: Sync turns into a spinner and is held.
+    pub(crate) fn show_refresh(&self, control: ControlState) {
+        if self.refresh.replace(control) == control {
+            return;
+        }
+        for slot in self
+            .slots
+            .borrow()
+            .iter()
+            .chain(self.extras.borrow().iter())
+        {
+            let item = slot.item.borrow().clone();
+            if item.command == Command::Sync {
+                self.update(slot, &item);
+            }
+        }
+    }
+
     fn rebuild(&self, bar: &CommandBar) {
         for name in self.group.list_actions() {
             self.group.remove_action(&name);
@@ -210,8 +240,11 @@ impl CommandBarRow {
     /// A button and the menu action standing for `item`, both doing what picking it does.
     fn slot(&self, item: &CommandItem, name: &str) -> Slot {
         let content = adw::ButtonContent::new();
+        let faces = gtk::Stack::new();
+        faces.add_named(&content, Some("idle"));
+        faces.add_named(&adw::Spinner::new(), Some("running"));
         let button = gtk::Button::new();
-        button.set_child(Some(&content));
+        button.set_child(Some(&faces));
         button.add_css_class("flat");
         button.set_valign(gtk::Align::Center);
         let item = Rc::new(RefCell::new(item.clone()));
@@ -230,6 +263,7 @@ impl CommandBarRow {
         Slot {
             button,
             content,
+            faces,
             action,
             item,
         }
@@ -240,9 +274,22 @@ impl CommandBarRow {
         let label = row_menu::bar_label(item.command);
         slot.content.set_label(label);
         slot.content.set_icon_name(row_menu::bar_icon(item.command));
+        let mut enabled =
+            item.enabled && (!is_move(item) || move_plan(&self.moves.borrow()).is_some());
+        let mut running = false;
+        if item.command == Command::Sync {
+            let look = RefreshLook::of(self.refresh.get());
+            enabled &= look.enabled;
+            running = look.spinner;
+        }
+        slot.faces
+            .set_visible_child_name(if running { "running" } else { "idle" });
         slot.button
-            .update_property(&[AccessibleProperty::Label(label)]);
-        let enabled = item.enabled && (!is_move(item) || move_plan(&self.moves.borrow()).is_some());
+            .update_property(&[AccessibleProperty::Label(if running {
+                l10n::action_refreshing()
+            } else {
+                label
+            })]);
         slot.button.set_sensitive(enabled);
         slot.action.set_enabled(enabled);
         if item.confirm {
@@ -315,7 +362,7 @@ fn run_item(
         return;
     }
     match item.command {
-        Command::Sync => input.emit(AppInput::RefreshRequested),
+        Command::Sync => input.emit(AppInput::SyncPressed),
         // The picker the row menu's Move to folder… opens, over the selection.
         _ if is_move(item) => {
             if let Some((row, plan)) = move_plan(moves) {

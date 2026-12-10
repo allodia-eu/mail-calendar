@@ -2,7 +2,7 @@
 //! a selection keeps expanded (rule 8).
 
 use mailcal_bindings::{
-    Command, CommandBar, CommandItem, Intent, MenuMessage, MessageKind, RowAction,
+    Command, CommandBar, CommandItem, MenuMessage, MessageKind, RefreshSurface, RowAction,
 };
 
 use super::{
@@ -133,7 +133,7 @@ impl AppModel {
             return;
         }
         let Some(menu_item) = row_menu::as_menu_item(item) else {
-            self.dispatch(Intent::RefreshMail);
+            self.request_refresh(RefreshSurface::Mail);
             return;
         };
         if let Some(pick) = row_menu::pick(&menu_item, &self.selection.selected_rows()) {

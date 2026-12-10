@@ -12,8 +12,13 @@ namespace Allodia.Mailcal.Services;
 
 public sealed partial class MailboxModel
 {
-    /// <summary>Sync the account's mail and refresh the snapshot.</summary>
-    public void Refresh() => _app?.Dispatch(new Intent.RefreshMail());
+    /// <summary>Sync the account's mail and refresh the snapshot, as asked for by a control: the
+    /// core reports it running (<c>SyncProgressSnapshot.RequestedRefresh</c>) until it has ended.
+    /// Launch and coming back dispatch <c>RefreshMail</c> plainly, which reports nothing.</summary>
+    public void Refresh() => _app?.RequestRefresh(RefreshSurface.Mail);
+
+    /// <summary>The calendar's refresh control, as <see cref="Refresh"/> is the mail list's.</summary>
+    public void RefreshCalendar() => _app?.RequestRefresh(RefreshSurface.Calendar);
 
     /// <summary>Changes one preference. The core holds the new value before this returns and saves
     /// it behind; what is drawn from it is redrawn on the Settings signal that follows, and a save

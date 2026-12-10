@@ -17,6 +17,8 @@ pub(super) use super::confirm::confirm;
 pub(super) mod form;
 #[path = "controls_quiet.rs"]
 mod quiet;
+#[path = "controls_refresh.rs"]
+pub(super) mod refresh;
 #[path = "controls_time.rs"]
 pub(super) mod time;
 #[path = "controls_unsent.rs"]

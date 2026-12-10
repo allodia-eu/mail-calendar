@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.ControlState
 import uniffi.mailcal_bindings.SyncProgressSnapshot
 
 @androidx.compose.runtime.Composable
@@ -147,3 +148,11 @@ internal fun syncHintCaption(
 // address; the id is the fallback for one removed mid-pass.
 private fun accountName(accounts: List<AccountRow>, id: String): String =
     accounts.firstOrNull { it.id == id }?.email ?: id
+
+/** Whether the core says a mail refresh someone asked for is still running. */
+internal fun SyncProgressSnapshot?.mailRefreshRunning(): Boolean =
+    this?.requestedRefresh?.mail?.running == true
+
+/** The core's state for the calendar's refresh control: held while a refresh someone asked for runs. */
+internal fun SyncProgressSnapshot?.calendarRefresh(): ControlState =
+    this?.requestedRefresh?.calendar ?: ControlState(enabled = true, running = false)

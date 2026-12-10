@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} desaparecerá de esta app y se borrará su inicio de sesión guardado. Puedes volver a añadirla más adelante.",
 	"remove_account_failed": "No se ha podido eliminar esta cuenta: {error}",
 	"action_refresh": "Sincronizar",
+	"action_refreshing": "Sincronizando",
 	"action_increase": "Aumentar",
 	"action_decrease": "Disminuir",
 	"action_reset_database": "Restablecer la base de datos",

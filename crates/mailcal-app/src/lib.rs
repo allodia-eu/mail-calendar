@@ -171,6 +171,7 @@ pub use signatures::{
 use surfaced::{Surfaced, SurfacedMap};
 use swipe_settings::SwipeSettingsState;
 use sync_progress::SyncProgressState;
+pub use sync_progress::{RefreshHold, RefreshSurface};
 use sync_settings::SyncSettingsState;
 pub use telemetry::{
     AnalyticsConsent, Batch, Context, DeviceClass, DeviceInfo, DurationBucket, Event, Feature,

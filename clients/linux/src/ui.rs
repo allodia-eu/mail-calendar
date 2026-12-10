@@ -337,6 +337,8 @@ pub(crate) struct AppModel {
     sync_status: Option<sync_line::SyncStatus>,
     /// The separate foreground-download row. It wins the shared bottom strip while active.
     sync_bar: Option<sync_line::SyncBar>,
+    /// Which refreshes the person asked for are still running, drawn on their controls.
+    requested_refresh: mailcal_bindings::RequestedRefresh,
     boot_error: Option<String>,
     webview_available: bool,
     calendar_refresh: calendar_actions::CalendarRefreshGate,

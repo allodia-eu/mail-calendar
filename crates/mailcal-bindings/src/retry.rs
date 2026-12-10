@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
 
 use engine_api::AccountId;
@@ -108,15 +109,28 @@ impl MailcalApp {
     /// Fire-and-forget on the runtime, so a slow re-dial never blocks the host's `dispatch`. A
     /// no-op when there is nothing to dial.
     pub(crate) fn retry_connections(&self) {
+        self.retry_connections_holding(None);
+    }
+
+    /// [`Self::retry_connections`] for a refresh someone asked for: `hold` is kept until the
+    /// dial has ended, however it ends, so the control they pressed shows the re-dial too.
+    pub(crate) fn retry_connections_holding(&self, hold: Option<mailcal_app::RefreshHold>) {
         let ids: Vec<String> = lock(&self.disconnected).drain().collect();
-        self.dial_from_queue(ids, true);
+        self.dial_from_queue(ids, true, hold);
     }
 
     /// Dials those of `ids` still queued, and nothing else: no other queued account, and no use
     /// of a connected one. What a dial finds to dial at once after it (a shared store whose parent
     /// connected, an account a change was asked for meanwhile) is dialled this way, so one
     /// Refresh never dials an account that failed in it a second time.
+    #[cfg(test)]
     pub(crate) fn retry_only(&self, ids: &[String]) {
+        self.retry_only_holding(ids, None);
+    }
+
+    /// [`Self::retry_only`] for a dial that follows one a person asked for: `hold` is kept until it
+    /// has ended too.
+    fn retry_only_holding(&self, ids: &[String], hold: Option<mailcal_app::RefreshHold>) {
         let taken: Vec<String> = {
             let mut queued = lock(&self.disconnected);
             ids.iter()
@@ -124,12 +138,17 @@ impl MailcalApp {
                 .cloned()
                 .collect()
         };
-        self.dial_from_queue(taken, false);
+        self.dial_from_queue(taken, false, hold);
     }
 
     /// Dials `ids`, taken from the queue, with the shared stores they open; and, `with_uses`, the
     /// uses of connected accounts that did not connect or are due.
-    fn dial_from_queue(&self, mut ids: Vec<String>, with_uses: bool) {
+    fn dial_from_queue(
+        &self,
+        mut ids: Vec<String>,
+        with_uses: bool,
+        hold: Option<mailcal_app::RefreshHold>,
+    ) {
         // A shared store is opened by its parent's sign-in, so dialling the parent again dials
         // it again too: otherwise it keeps a connection made with what the parent had before.
         let derived: HashSet<String> = ids
@@ -195,8 +214,10 @@ impl MailcalApp {
         }
         // An account already being dialled is left to that dial. One that was queued is marked
         // as asked for again, since the dial under way was planned before it was.
+        let busy: Vec<String>;
         {
             let mut redialling = lock(&self.redialling);
+            busy = redialling.keys().cloned().collect();
             ids.retain(|id| match redialling.get_mut(id) {
                 Some(asked_again) => {
                     *asked_again |= queued.contains(id);
@@ -206,6 +227,17 @@ impl MailcalApp {
                     redialling.insert(id.clone(), false);
                     true
                 }
+            });
+        }
+        // A refresh someone asked for waits for every dial under way, an automatic one that
+        // already took the account out of the queue included: that dial answers for it.
+        if let Some(hold) = hold.clone().filter(|_| !busy.is_empty()) {
+            let redialling = Arc::clone(&self.redialling);
+            self.runtime.spawn(async move {
+                while busy.iter().any(|id| lock(&redialling).contains_key(id)) {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                drop(hold);
             });
         }
         if ids.is_empty() {
@@ -251,7 +283,9 @@ impl MailcalApp {
             self.device_zone.clone(),
         );
         let app = self.rediscovery.app();
+        let hold_after = hold.clone();
         self.runtime.spawn(async move {
+            let _hold = hold;
             // One after the other, so a retry never dials more than `MAX_CONCURRENT_DIALS` at
             // once; the calendar and contacts first, being a few requests each.
             let mut unanswered = reconnect_uses.await;
@@ -264,11 +298,12 @@ impl MailcalApp {
                 std::thread::spawn(move || {
                     app.settle_notice_retries();
                     if !dial_again.is_empty() {
-                        app.retry_only(&dial_again);
+                        app.retry_only_holding(&dial_again, hold_after.clone());
                     }
                     for id in unanswered {
                         app.rediscover_servers(&id);
                     }
+                    drop(hold_after);
                 });
             }
         });

@@ -14,6 +14,8 @@ use std::{
 use engine_api::{AccountId, AccountProgress};
 use mailcal_viewmodel::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAccount};
 
+use super::refresh::RefreshCounts;
+
 /// What one sync pass learned about an account's rate limit.
 ///
 /// Three cases, named rather than nested, because "refused with a window", "refused without
@@ -76,9 +78,16 @@ pub(crate) struct SyncProgressState {
     /// nothing has arrived, which is not the list being empty. Named before the account's first
     /// snapshot is built, and dropped once a pass has read its inbox or the account is gone.
     first_downloads: BTreeSet<String>,
+    /// The refreshes the person asked for that are still running. Shared with the holds that
+    /// end them, so a hold needs no lock to do it.
+    refreshes: Arc<RefreshCounts>,
 }
 
 impl SyncProgressState {
+    pub(crate) fn refreshes(&self) -> Arc<RefreshCounts> {
+        Arc::clone(&self.refreshes)
+    }
+
     pub(crate) fn begin(
         &mut self,
         awaited: bool,
@@ -256,6 +265,7 @@ impl SyncProgressState {
             total: active.then_some(total).flatten(),
             accounts: self.hint(),
             throttled: self.pauses(),
+            requested_refresh: self.refreshes.snapshot(),
         }
     }
 

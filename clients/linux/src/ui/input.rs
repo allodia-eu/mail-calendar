@@ -42,7 +42,9 @@ pub(crate) enum AppInput {
     /// The launch page has been blank for `launch_status_after_ms()`, so it now says what the
     /// wait is for. One that fires after [`Self::Booted`] has nothing left to show.
     LaunchStatusDue,
-    RefreshRequested,
+    /// The Sync control was pressed: a refresh someone asked for (`docs/sync-progress.md`).
+    SyncPressed,
+    /// The calendar's refresh control was pressed.
     RefreshCalendar,
     PeriodicCalendarRefresh,
     SurfaceChanged(Surface),

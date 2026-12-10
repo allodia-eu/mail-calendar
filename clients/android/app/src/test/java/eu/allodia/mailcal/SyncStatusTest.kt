@@ -17,6 +17,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.AccountSyncProgress
+import uniffi.mailcal_bindings.ControlState
+import uniffi.mailcal_bindings.RequestedRefresh
 import uniffi.mailcal_bindings.SyncProgressSnapshot
 import uniffi.mailcal_bindings.ThrottledAccount
 
@@ -25,6 +27,10 @@ private fun ctx(): Context = RuntimeEnvironment.getApplication()
 private fun account(id: String, email: String) =
     AccountRow(id = id, email = email, name = "", expanded = false)
 
+private fun control(running: Boolean) = ControlState(enabled = !running, running = running)
+
+private fun idle() = RequestedRefresh(mail = control(false), calendar = control(false), contacts = control(false))
+
 private fun syncing(vararg accounts: AccountSyncProgress) =
     SyncProgressSnapshot(
         active = false,
@@ -32,6 +38,7 @@ private fun syncing(vararg accounts: AccountSyncProgress) =
         total = null,
         accounts = accounts.toList(),
         throttled = emptyList(),
+        requestedRefresh = idle(),
     )
 
 private fun paused(vararg accounts: ThrottledAccount) =
@@ -41,6 +48,7 @@ private fun paused(vararg accounts: ThrottledAccount) =
         total = null,
         accounts = emptyList(),
         throttled = accounts.toList(),
+        requestedRefresh = idle(),
     )
 
 private fun waiting(id: String, minutes: UInt?) =
@@ -204,5 +212,19 @@ class SyncStatusTest {
             "The mail servers for 2 accounts asked us to slow down. Syncing continues shortly.",
             syncStatusCaption(ctx(), paused(waiting("a", 5u), waiting("b", null)), emptyList()),
         )
+    }
+
+    // The pull-to-refresh spinner and the calendar's busy badge follow the core's word and
+    // nothing else: a snapshot that does not say a refresh runs never draws one.
+    @Test
+    fun a_requested_refresh_is_drawn_only_while_the_core_says_it_runs() {
+        val running = syncing().copy(requestedRefresh = idle().copy(mail = control(true)))
+        assertEquals(true, running.mailRefreshRunning())
+        assertEquals(false, running.calendarRefresh().running)
+        assertEquals(false, syncing().mailRefreshRunning())
+        assertEquals(false, null.mailRefreshRunning())
+        val calendar = syncing().copy(requestedRefresh = idle().copy(calendar = control(true)))
+        assertEquals(true, calendar.calendarRefresh().running)
+        assertEquals(false, calendar.mailRefreshRunning())
     }
 }

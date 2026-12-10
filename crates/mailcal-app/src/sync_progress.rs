@@ -32,6 +32,9 @@ use crate::{App, Surface, sync_progress_staged::pretended_progress};
 mod state;
 use state::Pause;
 pub(crate) use state::SyncProgressState;
+#[path = "requested_refresh.rs"]
+mod refresh;
+pub use refresh::{RefreshHold, RefreshSurface};
 
 /// A [`SyncObserver`] that folds one pass's commits into an engine [`AccountProgress`], tracks
 /// its accounts' folders, and signals the host to re-read the progress surface.

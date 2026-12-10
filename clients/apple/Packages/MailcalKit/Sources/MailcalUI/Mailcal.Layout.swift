@@ -211,10 +211,9 @@ extension ContentView {
     /// shape Android's `PullToRefreshBox` uses, so the two phones spin for the same duration.
     func pullToSync() async {
         model.refresh()
-        try? await Task.sleep(for: .milliseconds(700))
-        while model.syncProgress?.active == true {
-            try? await Task.sleep(for: .milliseconds(200))
-        }
+        // The spinner stays up until the core says the refresh has ended: a pass that finds
+        // nothing and a re-dial it started included (docs/sync-progress.md).
+        await model.untilMailRefreshEnds()
     }
 
     #endif

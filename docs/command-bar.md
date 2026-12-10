@@ -50,7 +50,8 @@ know.
    divider.** Filing comes first because it is what a bar over an inbox is reached for most, and it
    is Outlook's order. Flag and the read toggle are single toggles naming the half that changes
    something (`list-selection.md`, rule 5). Sync acts on the mailbox rather than on the selection,
-   so it is never disabled. **Report as junk** (or **not junk**, in Junk) always stands in the
+   so it is never disabled by the selection; it is held, as a spinner, only while a refresh it asked for runs (`MailcalApp::request_refresh`; a refresh the
+   client makes on its own account holds nothing, [`sync-progress.md`](sync-progress.md)). **Report as junk** (or **not junk**, in Junk) always stands in the
    overflow menu, so the bar offers every action the row menu does except those the reading pane
    carries (open, reply, forward).
 

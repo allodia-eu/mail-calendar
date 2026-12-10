@@ -15,6 +15,10 @@
 //!   answered promptly and asked to be left alone for a while. Nothing is arriving for it and
 //!   nothing is wrong, which is the one combination the other two surfaces cannot express.
 //!
+//! Beside the three, [`requested_refresh`](SyncProgressSnapshot::requested_refresh) says which
+//! refresh the user asked for is still running, so the control they pressed can show it. It says
+//! nothing about how much is arriving and takes no layout.
+//!
 //! An account appears in the hint only once its pass has actually committed mail. A poll that
 //! finds nothing says nothing; otherwise a quiet account would blink a hint on a timer forever.
 //!
@@ -48,6 +52,24 @@ pub struct SyncProgressSnapshot {
     /// projection drops a paused account from the hint rather than leaving five hosts to order
     /// the two themselves.
     pub throttled: Vec<ThrottledAccount>,
+    /// The refreshes someone asked for that have not ended yet, per surface.
+    pub requested_refresh: RequestedRefresh,
+}
+
+/// Which of the three refreshes a person can ask for is still running.
+///
+/// A surface is set from the moment its refresh is dispatched until the pass it started has ended,
+/// whether that pass downloaded something, found nothing or failed, and until any re-dial of an
+/// unreachable account it started has ended too (`docs/accounts.md` rule 16). A client draws the
+/// control the person pressed as running while its flag is set, and keeps no timer of its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RequestedRefresh {
+    /// A mail refresh (the refresh button, ⌘R, pull to refresh) is running.
+    pub mail: bool,
+    /// A calendar refresh is running.
+    pub calendar: bool,
+    /// A contacts refresh is running.
+    pub contacts: bool,
 }
 
 /// One account a server has asked to wait, and when syncing continues.

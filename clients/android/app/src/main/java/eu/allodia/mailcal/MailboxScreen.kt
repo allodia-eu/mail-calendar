@@ -200,18 +200,11 @@ internal fun MailboxScreen(
     )
     val onSwipe: (String, String, SwipeActionKind) -> Unit = swipeUndo::onSwipe
 
-    // Pull-to-refresh: the gesture dispatches a mail sync and spins the indicator until that sync
-    // settles. The spinner is held briefly then cleared; a sync that starts within the window
-    // re-keys the effect (syncActive -> true) and keeps it up until the sync finishes, while a
-    // refresh that starts no sync (offline / nothing new) just clears after the short hold.
-    var refreshing by remember { mutableStateOf(false) }
-    val syncActive = syncProgress?.active == true
-    LaunchedEffect(refreshing, syncActive) {
-        if (refreshing && !syncActive) {
-            delay(700)
-            refreshing = false
-        }
-    }
+    // Pull-to-refresh: the gesture dispatches a mail sync, and the indicator stays up for as long
+    // as the core says that refresh runs (docs/sync-progress.md): a pass that finds nothing
+    // included, and the re-dial of an unreachable account the refresh started. The client keeps no
+    // flag or timer of its own.
+    val refreshing = syncProgress.mailRefreshRunning()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -289,10 +282,7 @@ internal fun MailboxScreen(
             // Pull down to sync, the standard gesture that replaces the old footer refresh button.
             PullToRefreshBox(
                 isRefreshing = refreshing,
-                onRefresh = {
-                    refreshing = true
-                    onRefresh()
-                },
+                onRefresh = onRefresh,
                 modifier = Modifier.weight(1f),
             ) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {

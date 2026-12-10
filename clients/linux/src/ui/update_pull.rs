@@ -37,6 +37,7 @@ impl AppModel {
             Surface::SyncProgress => {
                 let progress = app.sync_progress();
                 self.sync_bar = sync_line::sync_bar(&progress);
+                self.requested_refresh = progress.requested_refresh;
                 self.sync_status = sync_line::sync_status(&progress, &self.snapshot.accounts);
             }
             Surface::Calendar => {

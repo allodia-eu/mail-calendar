@@ -247,8 +247,18 @@
 
         <!-- Footer: refresh. -->
         <Grid Grid.Row="2" Padding="16,10">
-            <Button HorizontalAlignment="Right" Content="{x:Bind l10n:L10n.ActionRefresh(), Mode=OneTime}" Click="OnRefresh"
-                    AutomationProperties.AutomationId="CalendarRefresh" />
+            <!-- The core says when the refresh runs (docs/sync-progress.md): a ring beside the
+                 button, its words "Syncing", and the button held meanwhile. -->
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <ProgressRing Width="16" Height="16" VerticalAlignment="Center"
+                              IsActive="{x:Bind Model.CalendarRefreshing, Mode=OneWay}"
+                              Visibility="{x:Bind Model.CalendarRefreshVisibility, Mode=OneWay}"
+                              AutomationProperties.Name="{x:Bind l10n:L10n.ActionRefreshing(), Mode=OneTime}"
+                              AutomationProperties.AutomationId="CalendarRefresh_Running" />
+                <Button Content="{x:Bind Model.CalendarRefreshText, Mode=OneWay}"
+                        IsEnabled="{x:Bind Model.CalendarRefreshEnabled, Mode=OneWay}" Click="OnRefresh"
+                        AutomationProperties.AutomationId="CalendarRefresh" />
+            </StackPanel>
         </Grid>
     </Grid>
 </UserControl>

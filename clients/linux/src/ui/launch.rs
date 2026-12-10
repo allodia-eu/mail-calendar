@@ -199,11 +199,11 @@ mod tests {
     fn what_arrives_while_opening_reaches_the_model_in_order() {
         let mut opening = Opening::default();
         opening.hold(AppInput::ShowCalendar);
-        opening.hold(AppInput::RefreshRequested);
+        opening.hold(AppInput::SyncPressed);
         opening.hold(AppInput::ShowMail);
         assert_eq!(
             format!("{:?}", opening.take_held()),
-            "[ShowCalendar, RefreshRequested, ShowMail]"
+            "[ShowCalendar, SyncPressed, ShowMail]"
         );
         assert!(
             opening.take_held().is_empty(),

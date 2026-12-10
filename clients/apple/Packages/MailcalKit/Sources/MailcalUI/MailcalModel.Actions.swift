@@ -15,7 +15,28 @@ extension MailboxModel {
     /// Keep the current zone (the time zone notice's Keep current).
     func dismissTimeZoneChange() { app?.dispatch(intent: .dismissTimeZoneChange) }
 
-    func refresh() { app?.dispatch(intent: .refreshMail) }
+    /// The Sync control, menu item or pull: a refresh someone asked for, which the core reports
+    /// running (`SyncProgressSnapshot.requestedRefresh`). Launch and coming back dispatch plainly.
+    func refresh() { app?.requestRefresh(surface: .mail) }
+
+    /// The calendar's refresh control, as [`refresh`] is the mail list's.
+    func refreshCalendar() { app?.requestRefresh(surface: .calendar) }
+
+    /// Suspends until the mail refresh just dispatched has ended, as the core says: first until it
+    /// is reported running (the core signals within a quarter of a second, and never ends a refresh
+    /// sooner than that), then until it is not. Gives up waiting for the start after two seconds,
+    /// so a refresh the core never reports cannot hold a pull open.
+    func untilMailRefreshEnds() async {
+        var waited = 0
+        while syncProgress?.mailRefresh.running != true {
+            guard waited < 20, !Task.isCancelled else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
+        while syncProgress?.mailRefresh.running == true, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
 
     /// Files the Sent copy of a message that went out without one. Sends nothing.
     func retryUnfiledCopy() { app?.dispatch(intent: .retryUnfiledCopy) }

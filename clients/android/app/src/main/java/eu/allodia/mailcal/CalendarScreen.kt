@@ -46,6 +46,7 @@ import uniffi.mailcal_bindings.CalendarGroup
 import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.CalendarPage
 import uniffi.mailcal_bindings.CalendarWriteStatus
+import uniffi.mailcal_bindings.ControlState
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.EventDetail
 import uniffi.mailcal_bindings.EventRow
@@ -88,6 +89,8 @@ internal fun CalendarScreen(
     activeZoneId: String?,
     palette: List<String>,
     onRefreshCalendar: () -> Unit,
+    // The core's word that a calendar refresh someone asked for is running.
+    refresh: ControlState = ControlState(enabled = true, running = false),
     onDeleteEvent: (account: String, key: String, occurrence: String?) -> Unit,
     /** Answers a meeting from its detail: the event, the answer, and the reply subject. */
     onRespondToEvent: (account: String, key: String, InvitationResponse, String) -> Unit = { _, _, _, _ -> },
@@ -288,6 +291,7 @@ internal fun CalendarScreen(
             },
             onNewEvent = { editor = EventEditorState.create(defaultCalendar, deviceZoneId, now) },
             onRefresh = onRefreshCalendar,
+            refresh = refresh,
             onManageCalendars = { managing = true },
             onOpenCalendarSettings = onOpenCalendarSettings,
         )

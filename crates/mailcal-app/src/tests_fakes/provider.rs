@@ -97,6 +97,8 @@ pub(crate) struct FakeProvider {
     /// test can put a *second* write to one message inside the first's round trip: the shape a
     /// host produces by marking a message read when it opens and archiving it a moment later.
     edit_gate: Option<EditGate>,
+    /// Optional test gate that holds every raw-source fetch open (a body warm) until released.
+    source_gate: Option<EditGate>,
     /// Message keys whose [`Provider::fetch_message_source`] fails, and how.
     source_failures: Vec<(String, SourceFailure)>,
     /// How many of the next source fetches the server refuses as throttled, and the wait each
@@ -343,6 +345,10 @@ impl Provider for FakeProvider {
         // The guard is armed before the first await, so a cancelled fetch cannot leave the
         // count raised and inflate a later peak.
         self.source_fetches.fetch_add(1, Ordering::SeqCst);
+        if let Some(gate) = &self.source_gate {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+        }
         let _drop = {
             let mut seen = self.peak_in_flight.lock().unwrap();
             seen.0 += 1;

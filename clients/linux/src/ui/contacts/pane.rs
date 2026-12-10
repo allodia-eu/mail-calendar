@@ -17,10 +17,13 @@ use std::collections::HashMap;
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::ContactWriteStatus;
+use mailcal_bindings::{ContactWriteStatus, ControlState};
 
 use super::{
-    super::{AppInput, avatar, icons, mailbox, notice_rules::AccountMark},
+    super::{
+        AppInput, avatar, controls::refresh::RefreshButton, icons, mailbox,
+        notice_rules::AccountMark,
+    },
     books::BookInput,
     dialog,
     model::{ContactsModel, ListState, PersonDetail, PersonRow, ValueGroup},
@@ -37,6 +40,7 @@ pub(crate) struct ContactsPane {
     create: gtk::Button,
     status: gtk::Box,
     status_spinner: gtk::Spinner,
+    refresh: RefreshButton,
     status_label: gtk::Label,
     edit: gtk::Button,
     delete: gtk::Button,
@@ -70,12 +74,15 @@ impl ContactsPane {
         header.set_show_end_title_buttons(false);
         let title = adw::WindowTitle::new(l10n::contacts_title(), "");
         header.set_title_widget(Some(&title));
-        let refresh = gtk::Button::from_icon_name(icons::SYNC);
-        refresh.set_tooltip_text(Some(l10n::action_refresh()));
-        refresh.update_property(&[AccessibleProperty::Label(l10n::action_refresh())]);
+        let refresh = RefreshButton::new(
+            &gtk::Image::from_icon_name(icons::SYNC),
+            l10n::action_refresh(),
+        );
         let input = sender.clone();
-        refresh.connect_clicked(move |_| input.emit(AppInput::RefreshContacts));
-        header.pack_end(&refresh);
+        refresh
+            .button()
+            .connect_clicked(move |_| input.emit(AppInput::RefreshContacts));
+        header.pack_end(refresh.button());
         // Hidden until the core says there is a writable address book: offering a create with
         // nowhere to file it produces a save that fails after the user has typed everything in.
         let create = gtk::Button::from_icon_name(icons::ADD);
@@ -194,6 +201,7 @@ impl ContactsPane {
             create,
             status,
             status_spinner,
+            refresh,
             status_label,
             edit,
             delete,
@@ -280,6 +288,11 @@ impl ContactsPane {
                 dialog::present_editor(&self.parent, editor, self.sender.clone());
             }
         }
+    }
+
+    /// Draws the refresh the core says is running.
+    pub(crate) fn show_refresh(&self, control: ControlState) {
+        self.refresh.show(control);
     }
 
     /// The write strip: a spinner while a save settles, then a word about how it went.

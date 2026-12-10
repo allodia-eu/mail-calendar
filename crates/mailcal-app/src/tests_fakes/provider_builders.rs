@@ -31,6 +31,12 @@ impl FakeProvider {
         ])
     }
 
+    /// Holds every raw-source fetch open until `gate` releases it: a body warm that does not end.
+    pub(crate) fn gating_sources(mut self, gate: &super::EditGate) -> Self {
+        self.source_gate = Some(gate.share());
+        self
+    }
+
     /// A provider whose inbox holds `messages` (all in the role-Inbox mailbox `a`), reporting
     /// `unread` of them unread: the count a real server returns for the folder, independent of
     /// which messages the sync happens to have pulled.
@@ -86,6 +92,7 @@ impl FakeProvider {
             throttle_wait_secs: None,
             tree: None,
             edit_gate: None,
+            source_gate: None,
             windowed: None,
             rules: None,
             vacation: None,

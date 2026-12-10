@@ -92,6 +92,7 @@
 	"remove_account_message": "{email} leaves this app and its stored sign-in is deleted. You can add it again later.",
 	"remove_account_failed": "Couldn't remove this account: {error}",
 	"action_refresh": "Sync",
+	"action_refreshing": "Syncing",
 	"action_increase": "Increase",
 	"action_decrease": "Decrease",
 	"action_reset_database": "Reset Database",

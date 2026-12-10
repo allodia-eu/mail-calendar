@@ -335,12 +335,12 @@ pub(super) fn a_folder_switch_asks_for_no_page_until_the_reader_scrolls() {
     let (window, scroll) = present(&list, 600);
     let more = crate::ui::mailbox_more::MoreRows::new(&scroll, list.loaded(), &sender);
     let asked = |receiver: &relm4::Receiver<AppInput>| {
-        sender.emit(AppInput::RefreshRequested);
+        sender.emit(AppInput::SyncPressed);
         let mut steps = 0;
         while let Some(input) = receiver.recv_sync() {
             match input {
                 AppInput::ShowMore => steps += 1,
-                AppInput::RefreshRequested => break,
+                AppInput::SyncPressed => break,
                 _ => {}
             }
         }
