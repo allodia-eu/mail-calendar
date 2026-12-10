@@ -65,7 +65,6 @@ impl fmt::Debug for AppInput {
             Self::SetThreadExpanded { .. } => "SetThreadExpanded",
             Self::SelectRow { .. } => "SelectRow",
             Self::SelectAllRows => "SelectAllRows",
-            Self::RedrawSelection => "RedrawSelection",
             Self::ClearSelection => "ClearSelection",
             Self::BarPick(_) => "BarPick",
             Self::DeleteSelection => "DeleteSelection",

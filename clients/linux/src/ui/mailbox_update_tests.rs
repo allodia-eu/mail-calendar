@@ -56,7 +56,7 @@ pub(super) fn a_rerender_redraws_only_the_row_that_changed() {
     let (list, _sender, _receiver) = rendered(&before, &[]);
     let held = items(&list);
     assert_eq!(held.len(), 3, "the fixture renders three rows");
-    list.selection().select_item(1, true);
+    list.draw_selected(&[1]);
 
     // The middle message has been read; its neighbours are untouched.
     let after = snapshot(vec![
