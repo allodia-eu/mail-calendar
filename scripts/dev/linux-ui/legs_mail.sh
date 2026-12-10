@@ -236,6 +236,12 @@ leg_search() {
   # Rules 5 and 6: clearing the field leaves search; the folder view returns, threaded again, and
   # takes the filter with it, so no narrowing is left claiming to be in force.
   search_for ""
+  # The folder view comes back as it was left, scrolled to the row that was selected, and the list
+  # draws only the rows in view: the newest mail may sit above them. Home takes the list to its top.
+  ui_wait role=list-item enabled=true timeoutMs=30000
+  [[ "$UI_REPLY" =~ \"h\":\ ([0-9]+) ]] || die "the folder view drew no row after the search was cleared"
+  ui focus h="${BASH_REMATCH[1]}"
+  linux_session_type -k Home
   ui_wait role=list-item text="$NOTIFICATION_AFTER" enabled=true timeoutMs=30000
   ui_gone text="All mail" role=toggle-button
   capture search-cleared
