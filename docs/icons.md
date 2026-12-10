@@ -210,22 +210,22 @@ noted beside it, and the two without one are this app's own drawings.
 
 Leading row icons are the phone editors' idiom (Android and iOS): one 24dp icon in a column of its
 own, the content indented past it, the icon decorative because its row carries the label. Windows
-and Linux editors draw none.
+and Linux editors draw none. ⬜ marks an icon the iOS editor does not draw yet.
 
 | Meaning | Apple | Android | Windows | Linux |
 |---|---|---|---|---|
 | Title | — | — | — | — |
-| Date and time, all day | `clock` | `ic_schedule` | — | — |
-| Time zone | `globe` | — | — | — |
-| Repeat | `repeat` | `ic_repeat` | — | — |
-| Reminder | `bell` | `ic_notifications` | — | — |
-| Calendar | `calendar` | `ic_calendar_month` | — | — |
-| Location | `mappin.and.ellipse` | `ic_location_on` | — | — |
-| Video meeting | `video` | `ic_videocam` | — | — |
-| Invitees | `person.2` | `ic_group` | — | — |
-| Rooms | `door.left.hand.open` | `ic_meeting_room` | — | — |
-| Notes | `text.alignleft` | `ic_notes` | — | — |
-| Find a time, the scheduling assistant's row ([`scheduling-assistant.md`](scheduling-assistant.md) rule 15) | — | `ic_calendar_clock` | — | — |
+| Date and time, all day | ⬜ | `ic_schedule` | — | — |
+| Time zone | ⬜ | — | — | — |
+| Repeat | ⬜ | `ic_repeat` | — | — |
+| Reminder | ⬜ | `ic_notifications` | — | — |
+| Calendar | ⬜ | `ic_calendar_month` | — | — |
+| Location | ⬜ | `ic_location_on` | — | — |
+| Video meeting | ⬜ | `ic_videocam` | — | — |
+| Invitees | ⬜ | `ic_group` | — | — |
+| Rooms | ⬜ | `ic_meeting_room` | — | — |
+| Notes | ⬜ | `ic_notes` | — | — |
+| Find a time, the scheduling assistant's row ([`scheduling-assistant.md`](scheduling-assistant.md) rule 15) | `calendar.badge.clock` | `ic_calendar_clock` | — | — |
 
 ### Invitations
 

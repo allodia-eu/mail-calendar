@@ -4,9 +4,7 @@ use mailcal_bindings::{
     SchedulingGroup, SchedulingRow, SchedulingRowState, Swatch,
 };
 
-use super::{
-    MAX_FILL, Scene, accent, background, block_span, draw_row, foreground, look,
-};
+use super::{MAX_FILL, Scene, accent, background, block_span, draw_row, foreground, look};
 use crate::ui::calendar::scheduling::layout::{Band, HEADER, Item, PIXELS_PER_HOUR, ROW_HEIGHT};
 
 fn row(state: SchedulingRowState) -> SchedulingRow {
@@ -192,7 +190,10 @@ fn strength_runs_from_busy_through_tentative_to_working_elsewhere() {
         assert!(fill(SchedulingBlockKind::Busy) > fill(SchedulingBlockKind::Tentative));
         assert!(fill(SchedulingBlockKind::Tentative) > fill(SchedulingBlockKind::WorkingElsewhere));
         assert!(look(SchedulingBlockKind::ThisMeeting, dark).edge.is_some());
-        assert!(look(SchedulingBlockKind::Tentative, dark).edge < look(SchedulingBlockKind::Busy, dark).edge);
+        assert!(
+            look(SchedulingBlockKind::Tentative, dark).edge
+                < look(SchedulingBlockKind::Busy, dark).edge
+        );
         assert_eq!(
             look(SchedulingBlockKind::NoInformation, dark).hatch,
             Some(0.15)

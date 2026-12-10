@@ -309,7 +309,13 @@ fn draw_row(
         }
         // Nothing is known: no block, only the reason, so the row never reads as free or busy.
         SchedulingRowState::Unknown { reason } => {
-            draw_reason(context, scene, super::roster::reason_text(*reason), band, width);
+            draw_reason(
+                context,
+                scene,
+                super::roster::reason_text(*reason),
+                band,
+                width,
+            );
         }
         // Not answered yet: the same hatching as no information, fainter, so it never reads as
         // free time while the spinner beside the name says it is being asked.
@@ -334,13 +340,7 @@ fn draw_row(
 
 /// The reason of an unknown row, from the strip's visible left edge, ellipsised and clipped to
 /// the visible part of the lane.
-fn draw_reason(
-    context: &cairo::Context,
-    scene: &Scene<'_>,
-    text: &str,
-    band: Band,
-    width: f64,
-) {
+fn draw_reason(context: &cairo::Context, scene: &Scene<'_>, text: &str, band: Band, width: f64) {
     let (top, inner) = block_span(HEADER + band.top, band.height);
     let visible_right = context
         .clip_extents()
