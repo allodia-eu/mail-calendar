@@ -106,6 +106,7 @@ mod dav_rediscovery;
 mod demo;
 mod drafts;
 mod error;
+mod event_draft;
 mod gmail_unreachable;
 mod google;
 mod help;
@@ -243,6 +244,12 @@ pub use credential_store::{AccountCredentialStore, CredentialStoreError};
 // client links this crate as Rust and does (`AGENTS.md`, why that client breaks differently).
 pub use drafts::{DraftStatus, draft_autosave_idle_seconds};
 pub use error::MailcalError;
+pub use event_draft::{
+    EventDraft, EventDraftAt, EventDraftChange, EventDraftMeetingOption, EventDraftMeetingRow,
+    EventDraftOrigin, EventDraftProblem, EventDraftScope, EventDraftValues, EventDraftView,
+    EventEditScope, EventTimeChoice, MeetingPick, event_draft_change, event_draft_save,
+    event_draft_view,
+};
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
