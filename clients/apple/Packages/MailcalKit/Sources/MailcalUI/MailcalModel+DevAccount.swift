@@ -105,6 +105,7 @@ extension MailboxModel {
     /// connects the real Keychain accounts.
     func startDevAccountIfRequested(observer: SurfaceObserver) -> Bool {
         let devAccount = ProcessInfo.processInfo.environment["MAILCAL_DEV_ACCOUNT"]
+        Self.storeRefusedAllodiaGrantIfRequested()
         // `MAILCAL_DEMO=1` (or `=demo`) boots the in-memory demo provider, a seeded sample mailbox,
         // no credentials, so the UI can be driven on the simulators.
         if ProcessInfo.processInfo.environment["MAILCAL_DEMO"] == "1" || devAccount == "demo" {
@@ -205,6 +206,26 @@ extension MailboxModel {
     /// safe there.
     private func storedDevConfigs() -> [String] {
         reservedConfigs(KeychainStore.configs())
+    }
+
+    /// `MAILCAL_ALLODIA_ENDED=<address>` stores, in this dev mode's Keychain, an Allodia grant for
+    /// that address whose refresh token the account service never issued, so the service refuses
+    /// it and the app shows the sign-in as ended (`docs/debugging.md`). A simulator's
+    /// Keychain cannot be written from outside, which is why this is a launch hook. Sign in again
+    /// replaces the entry, so the next launch without the variable starts from a working grant.
+    ///
+    /// The entry is the one the core writes under its reserved id: an `[allodia]` table with an
+    /// address and a refresh token.
+    static func storeRefusedAllodiaGrantIfRequested() {
+        guard let email = ProcessInfo.processInfo.environment["MAILCAL_ALLODIA_ENDED"],
+              !email.isEmpty, !email.contains("\""), !email.contains("\\")
+        else { return }
+        let grant = "[allodia]\nemail = \"\(email)\"\nrefresh_token = \"refused-on-purpose\"\n"
+        guard KeychainStore.save(id: "allodia-account", config: grant) else {
+            print("[Mailcal] dev: the Keychain refused the planted Allodia sign-in")
+            return
+        }
+        print("[Mailcal] dev: stored an Allodia sign-in the account service will refuse")
     }
 }
 #endif

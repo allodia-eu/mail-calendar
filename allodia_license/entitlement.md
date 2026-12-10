@@ -419,7 +419,7 @@ the service verifies, because neither is written down here.
 | Manage or delete the account, in the service's own page | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read an entitlement, with the grace and degrade rules above | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Tell a narrowed grant from a revoked one, and prompt for the right one | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
-| Draw a refused grant as ended, with sign in again, on the account card | ✅ | ✅ | 🚧 | ✅ | ✅ | ✅ |
+| Draw a refused grant as ended, with sign in again, on the account card | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Say a refused grant in the app's banner, with sign in again | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Signing in again widens the grant, end to end | ✅ | ⬜ | ⬜ | ✅ | ⬜ | ⬜ |
 | Draw a paid capability | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
@@ -444,6 +444,12 @@ through a Custom Tab to the activity and is routed to this flow by its **host** 
 scheme: the one thing no other platform exercises, because no other platform shares a scheme
 between two sign-ins; and iOS on a simulator, through its own hub chrome, including the relaunch
 that has to bring the account back rather than an account error.
+
+The two refused-grant rows are driven on every client against the production service. iOS and
+iPadOS (2026-12-10) on simulators, with the grant refused through the `MAILCAL_ALLODIA_ENDED`
+launch hook ([`docs/debugging.md`](../docs/debugging.md)): the notice above the list on an iPhone
+and in the detail column on an iPad, the ended card with no Manage account and no subscription
+section, and Sign in again on the iPad's card clearing both and loading the subscription.
 
 Legend as [`README.md`](../README.md): ✅ shipped · 🚧 in progress · ⬜ planned.
 
