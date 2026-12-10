@@ -297,6 +297,16 @@ final class RecipientTextField: UITextField {
         return super.canPerformAction(action, withSender: sender)
     }
 
+    /// Escape again, for when the text field takes the key before its key command is matched.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if listOpen, markedTextRange == nil,
+           presses.contains(where: { $0.key?.keyCode == .keyboardEscape }),
+           onListKey?(.escape) == true {
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
     @objc private func listDown() { _ = onListKey?(.down) }
     @objc private func listUp() { _ = onListKey?(.up) }
     @objc private func listEscape() { _ = onListKey?(.escape) }

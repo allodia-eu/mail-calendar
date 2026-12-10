@@ -173,4 +173,12 @@ import Testing
         #expect(startingRecipientHighlight(nil, count: 2) == nil)
         #expect(startingRecipientHighlight(2, count: 2) == nil)
     }
+
+    @Test func onlyAPointerThatMovesTakesTheHighlight() {
+        // The list opened under a pointer at rest: its first report is not a move.
+        #expect(!recipientPointerMoved(from: nil, to: CGPoint(x: 10, y: 40)))
+        // The rows changed under the same still pointer.
+        #expect(!recipientPointerMoved(from: CGPoint(x: 10, y: 40), to: CGPoint(x: 10, y: 40)))
+        #expect(recipientPointerMoved(from: CGPoint(x: 10, y: 40), to: CGPoint(x: 11, y: 40)))
+    }
 }

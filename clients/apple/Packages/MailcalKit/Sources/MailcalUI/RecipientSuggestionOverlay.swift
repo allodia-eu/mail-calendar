@@ -195,6 +195,11 @@ private struct RecipientSuggestionList: View {
     let highlight: (Int?) -> Void
     let accept: (String) -> Void
 
+    /// Where the pointer was last seen over these rows. Rows that appear under a pointer at rest
+    /// may report it as hovering; only a pointer that has moved since takes the highlight from the
+    /// row the core named. Forgotten when the rows change, since the list may reopen elsewhere.
+    @State private var restingPointer: CGPoint?
+
     var body: some View {
         // As tall as its rows while they fit the height it is offered, and a scroll view of exactly
         // that height when they do not, so a short list is not padded out to the full room.
@@ -210,6 +215,13 @@ private struct RecipientSuggestionList: View {
                 }
             )
         }
+        .onChange(of: matches.map(\.email)) { restingPointer = nil }
+    }
+
+    private func pointerMoved(to location: CGPoint) -> Bool {
+        let moved = recipientPointerMoved(from: restingPointer, to: location)
+        restingPointer = location
+        return moved
     }
 
     private func surface(_ content: some View) -> some View {
@@ -247,8 +259,8 @@ private struct RecipientSuggestionList: View {
                 // The row Return adds; the pointer moves the same highlight as Up and Down.
                 .background(index == highlighted ? Color.accentColor.opacity(0.2) : .clear)
                 .contentShape(Rectangle())
-                .onHover { inside in
-                    if inside { highlight(index) }
+                .onContinuousHover(coordinateSpace: .global) { phase in
+                    if case .active(let location) = phase, pointerMoved(to: location) { highlight(index) }
                 }
                 // A tap, not a `Button`: a button fires when the finger lifts anywhere inside it,
                 // and a slow drag through the list is not always taken by the scroll view first,
@@ -257,8 +269,17 @@ private struct RecipientSuggestionList: View {
                 .onTapGesture { accept(match.email) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(index == highlighted ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier("recipient-suggestion")
                 .accessibilityAction { accept(match.email) }
             }
         }
     }
+}
+
+/// Whether a hover at `location` is the pointer moving, given where it was last seen over the list
+/// (`nil`: not yet). The first report is where it rests, whether the list opened under it or it
+/// came in from outside; a report at the same place is the list moving under it.
+func recipientPointerMoved(from resting: CGPoint?, to location: CGPoint) -> Bool {
+    guard let resting else { return false }
+    return resting != location
 }
