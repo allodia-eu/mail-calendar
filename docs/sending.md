@@ -356,14 +356,16 @@ opens there and nothing of the user's is displaced.
 | Platform | Send shortcut | Caught by | Send button names it |
 |---|---|---|---|
 | macOS | ⌘↩ | the Send button's `keyboardShortcut`, which the window answers whatever has focus | ✅ help text "Send (⌘↩)" |
-| iPadOS / iOS | ⬜ | ⬜ not caught, see below | ⬜ |
-| Android | ⬜ | ⬜ | ⬜ |
+| iPadOS / iOS | ⌘↩ (hardware keyboard) | the Send button's `keyboardShortcut` in the sheet's toolbar, as on the Mac | ✅ pointer help "Send (⌘↩)" |
+| Android | Ctrl+Enter (hardware keyboard) | the composer window's key dispatch (`ComposerSendKeys`), ahead of the WebView and the Compose fields, so the page forwards nothing | ✅ listed as "Send" in the system's keyboard shortcuts screen; the icon button has no tooltip on touch |
 | Windows | Ctrl+Enter | a `KeyboardAccelerator` on Send for the native fields, and a keydown listener the host adds to the editor page, posting the chord back | ✅ tooltip "Send (Ctrl+Enter)" and the accelerator key property |
-| Linux | ⬜ | ⬜ | ⬜ |
+| Linux | Ctrl+Enter | a capture-phase key controller on the composer's root (`composer_send_chord`), ahead of the WebView's own controllers and the header fields | ✅ tooltip "Send (Ctrl+Enter)" |
 
-On iPadOS and iOS a hardware keyboard's ⌘↩ is not caught: the header fields are hosted inside
-the editor's web view, outside the sheet's own controller, and a `UIKeyCommand` for ⌘↩ never fires
-under XCUITest, so whether it would on a real keyboard is unverified.
+On iPadOS and iOS the shortcut is the toolbar button's, answered through the responder chain: the
+header fields are hosted inside the editor's web view, in a controller adopted by the sheet's, so
+a key from a field or from the body reaches it. XCUITest cannot press the chord (a `UIKeyCommand`
+for ⌘↩ never fires under it), so it is checked by hand with a hardware keyboard, in the body and in
+each header field.
 
 ## Known gaps
 

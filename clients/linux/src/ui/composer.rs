@@ -28,6 +28,7 @@ use super::{
     composer_reply_draft::{ReplyDraft, ReplyDraftCore},
     composer_revision::EditorRevision,
     composer_seed::seed_editor,
+    composer_send_chord,
     composer_signature::SignatureControl,
     editor_paste,
     reader::ComposerHost,
@@ -294,6 +295,7 @@ impl ComposerPane {
         install_drop_target(column.widget(), take_files(PictureAnswer::Ask));
         toolbar.set_content(Some(column.widget()));
         self.root.append(&toolbar);
+        composer_send_chord::install(&self.root, &send_button);
 
         send_button.set_sensitive(!recipients::is_empty(&to.text()));
         // Weak: Send's own handler holds this field, through the composer's fields.

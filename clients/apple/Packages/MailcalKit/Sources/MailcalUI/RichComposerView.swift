@@ -318,7 +318,10 @@ struct RichComposeView: View {
                         Label(L10n.action_send(), systemImage: "paperplane")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(sendDisabled)
+                    // A hardware keyboard's ⌘↩, as on the Mac (`docs/sending.md` rule 7).
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help(ComposerSendShortcut.help)
+                    .disabled(!ComposerSendShortcut.sends(sendDisabled: sendDisabled))
                 }
             }
         }

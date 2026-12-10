@@ -225,6 +225,9 @@ internal fun RichComposeMessageDialog(
         )
     }
 
+    // Held from the moment the document is asked for until the answer, so a second press of the
+    // button or the key while a send is being read finds Send disabled.
+    var sending by remember { mutableStateOf(false) }
     val send = send@{
         composerError = null
         val webViewOrNull = webView
@@ -232,7 +235,9 @@ internal fun RichComposeMessageDialog(
             composerError = L10n.compose_prepare_error(ctx)
             return@send
         }
+        sending = true
         webViewOrNull.evaluateJavascript("composerDocument()") { encoded ->
+            sending = false
             val documentJson = decodeJsString(encoded)
             if (documentJson != null && onSubmitRich(contentOf(documentJson))) {
                 draftSubmitted = true
@@ -242,6 +247,8 @@ internal fun RichComposeMessageDialog(
             }
         }
     }
+    val sendEnabled = to.isNotBlank() && from != null && !sending
+    val sendKeys = ComposerSendKeys(enabled = { sendEnabled }, send = { sendThrough(draft, send) })
 
     val exits = ComposerExits(
         drafts = drafts,
@@ -285,6 +292,7 @@ internal fun RichComposeMessageDialog(
         // appearance. Now that the composer draws behind those bars, say so explicitly, or the
         // status-bar icons stay light and vanish against the light composer.
         SystemBarsMatchTheme()
+        ComposerSendKeysEffect(sendKeys, L10n.action_send(ctx))
         Surface(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                 modifier = Modifier.imePadding(),
@@ -322,7 +330,7 @@ internal fun RichComposeMessageDialog(
                         },
                         onSaveDraft = (exits::save).takeIf { drafts != null },
                         onDiscard = (exits::discard).takeIf { drafts != null },
-                        sendEnabled = to.isNotBlank() && from != null,
+                        sendEnabled = sendEnabled,
                         onSend = { sendThrough(draft, send) },
                         replyDraft = draft?.let { host -> { ComposerReplyDraftControl(host) } },
                     )

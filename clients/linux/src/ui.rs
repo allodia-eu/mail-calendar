@@ -51,6 +51,7 @@ mod composer_reply_draft_notes;
 mod composer_revision;
 mod composer_scheme;
 mod composer_seed;
+mod composer_send_chord;
 mod composer_share;
 mod composer_signature;
 mod confirm;
