@@ -122,7 +122,9 @@
                          so the button can never dead-end. Where a password also works the field
                          waits behind "Use a password instead" (docs/mail-oauth.md rule 2); on a
                          provider whose sign-in is closed to us the line below explains that and
-                         the field is drawn, and a failed sign-in hands it straight back. What is
+                         the field is drawn, unless the provider refuses passwords too: then a
+                         line says the account cannot be added here and no field is drawn. A
+                         failed sign-in hands the field straight back. What is
                          on screen comes from ImapSignInGate, which is WinUI-free and unit-tested;
                          AccountSetupView.ImapSignIn.cs drives it. -->
                     <StackPanel x:Name="ImapSignInPanel" Spacing="8" Visibility="Collapsed">
