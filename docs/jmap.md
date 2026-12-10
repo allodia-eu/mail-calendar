@@ -119,8 +119,9 @@ optional OAuth sign-in, and secure storage of the resulting config.
 
 9. **A JMAP account receives mail as it arrives, over one `EventSource` stream.** When the session
    advertises an `eventSourceUrl` (RFC 8620 §7.3) the account defaults to push, as an IMAP account
-   whose server has `IDLE` does, and the push/poll setting is drawn for it by the same core row
-   (`idle_supported`); a server without the URL polls. The core opens **one stream per account**
+   whose server has `IDLE` does, and the core gives it the account push scope (`PushScope::Account`,
+   [`settings.md`](settings.md)): one push/poll switch for the account, no folder list. A server
+   without the URL polls. The core opens **one stream per account**
    (`connect_jmap_watcher`), not one per folder, because the mail scope is account-wide: it names
    `Email` and `Mailbox`. Each change it reports runs the **account pass** the poll timer runs
    (`refresh_account`), which also discovers folders, so a folder created, renamed, deleted or
