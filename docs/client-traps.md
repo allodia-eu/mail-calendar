@@ -191,6 +191,12 @@ that same file.
   app's tree (`sheets["Save Password?"]`); on an iPad it waits for the app's next presentation and
   XCUITest cannot read it at all ("failure to get hierarchy for remote element"). The offer is kept
   on purpose ([`onboarding.md`](onboarding.md)); `SeparateServerFormTests` answers it.
+- **WebKit keeps a removed `WKWebView` alive while it is first responder, until its page answers.**
+  A composer whose body had the caret is released only once its WebContent process replies to
+  what was asked of it last: within milliseconds on an idle machine, after seconds on a loaded one,
+  and clearing the first responder first changes nothing. No bound in our code shortens it, so a
+  test that awaits a composer's release puts the caret outside the body (`ComposerCloseReadTests`)
+  or allows for that wait (`ComposerReleaseTests`); a reply puts the caret in its body as it opens.
 - **Closing a menu that AppKit opened ends a `swift test` run, with exit status 0.** The tests after
   it are never reported, so the run reads as green. A MailcalKit test about a menu draws and
   announces one itself (`TestAgentMacTests`); a real menu is checked against the running app.
