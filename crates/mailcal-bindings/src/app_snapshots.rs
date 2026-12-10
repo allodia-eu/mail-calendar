@@ -28,9 +28,12 @@ impl MailcalApp {
     /// matching refresh intent, and the surface's refresh is reported running
     /// (`SyncProgressSnapshot::requested_refresh`) until its pass and any re-dial it started have
     /// ended. A plain `dispatch` of a refresh intent, which a client makes on its own account
-    /// (launch, coming back, entering a tab), reports nothing.
+    /// (launch, coming back, entering a tab), reports nothing. A press while that surface's
+    /// refresh is still running starts nothing.
     pub fn request_refresh(&self, surface: RefreshSurface) {
-        let hold = self.app.begin_requested_refresh(surface.into());
+        let Some(hold) = self.app.begin_requested_refresh(surface.into()) else {
+            return;
+        };
         let intent = match surface {
             RefreshSurface::Mail => Intent::RefreshMail,
             RefreshSurface::Calendar => Intent::RefreshCalendar,

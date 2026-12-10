@@ -99,7 +99,9 @@ fn a_refresh_that_ends_at_once_stays_up_for_the_minimum_time() {
     let (surfaces, _) = observer();
     let app = app(vec![account("acct-1", FakeProvider::new())], &surfaces);
     let began = Instant::now();
-    let pass = app.begin_requested_refresh(RefreshSurface::Mail);
+    let pass = app
+        .begin_requested_refresh(RefreshSurface::Mail)
+        .expect("nothing was running");
     assert!(app.sync_progress().requested_refresh.mail);
     drop(pass);
     assert!(
@@ -112,6 +114,42 @@ fn a_refresh_that_ends_at_once_stays_up_for_the_minimum_time() {
     }
     assert!(began.elapsed() >= SHOWN_FOR);
     assert_eq!(progress_signals(&surfaces), 2);
+}
+
+/// The control is held from the press, but the client draws that only once the surface is
+/// delivered; a second press in between is the same refresh and starts nothing.
+#[test]
+fn a_press_while_that_refresh_runs_starts_nothing() {
+    let (surfaces, _) = observer();
+    let app = app(vec![account("acct-1", FakeProvider::new())], &surfaces);
+    let first = app
+        .begin_requested_refresh(RefreshSurface::Calendar)
+        .expect("nothing was running");
+    assert!(
+        app.begin_requested_refresh(RefreshSurface::Calendar)
+            .is_none(),
+        "the calendar's refresh is already running"
+    );
+    assert_eq!(
+        progress_signals(&surfaces),
+        1,
+        "only the first press's edge"
+    );
+    let other = app
+        .begin_requested_refresh(RefreshSurface::Contacts)
+        .expect("another surface's refresh is its own");
+    drop(other);
+    drop(first);
+    let began = Instant::now();
+    while app.sync_progress().requested_refresh.calendar {
+        assert!(began.elapsed() < Duration::from_secs(10), "it must end");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        app.begin_requested_refresh(RefreshSurface::Calendar)
+            .is_some(),
+        "once it has ended, a press starts one again"
+    );
 }
 
 #[test]
@@ -157,7 +195,9 @@ async fn the_hold_ends_before_the_body_warm_that_follows_a_mail_pass() {
     let gate = EditGate::new();
     let provider = FakeProvider::new().gating_sources(&gate);
     let app = Arc::new(app(vec![account("acct-1", provider)], &surfaces));
-    let hold = app.begin_requested_refresh(RefreshSurface::Mail);
+    let hold = app
+        .begin_requested_refresh(RefreshSurface::Mail)
+        .expect("nothing was running");
     let pass = {
         let app = Arc::clone(&app);
         tokio::spawn(async move { app.refresh_mail_requested(hold).await })

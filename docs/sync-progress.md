@@ -139,7 +139,8 @@ has ended, whichever way each ends:
   answers for the account the refresh would have dialled.
 
 Both edges raise `Surface::SyncProgress`, and the client reads the flag from the snapshot it pulls
-then. A refresh stays up for at least 800 ms, because that surface is delivered at most once per
+then. A client draws the hold only once that surface is delivered, so a second press can reach the
+core first: `request_refresh` ignores a press while that surface's refresh is running. A refresh stays up for at least 800 ms, because that surface is delivered at most once per
 window ([below](#one-signal-per-surface-per-250-ms-and-why-it-is-a-rule)) and a pass that finds
 nothing would otherwise end before anything was drawn.
 

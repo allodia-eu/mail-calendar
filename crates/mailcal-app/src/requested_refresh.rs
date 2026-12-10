@@ -132,14 +132,22 @@ impl RefreshHold {
 impl<P: Provider> App<P> {
     /// Marks a refresh the person asked for on `surface` as running, until the returned hold (and
     /// every clone of it) is dropped, and signals [`Surface::SyncProgress`] on both edges.
+    ///
+    /// `None` while a refresh asked for on `surface` is still running: the control is held from
+    /// the press, but a client draws that only once the surface is delivered, so a second press
+    /// can arrive in between. It is the same refresh, and starts nothing.
     #[must_use]
-    pub fn begin_requested_refresh(&self, surface: RefreshSurface) -> RefreshHold {
+    pub fn begin_requested_refresh(&self, surface: RefreshSurface) -> Option<RefreshHold> {
         let counts = self
             .sync_progress
             .lock()
             .expect("sync-progress mutex poisoned")
             .refreshes();
-        hold(counts, Arc::clone(&self.observer), surface, SHOWN_FOR)
+        counts
+            .counter(surface)
+            .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()?;
+        Some(held(counts, Arc::clone(&self.observer), surface, SHOWN_FOR))
     }
 
     /// A mail refresh a person asked for: [`Intent::RefreshMail`](crate::Intent::RefreshMail), with
@@ -150,6 +158,8 @@ impl<P: Provider> App<P> {
     }
 }
 
+/// A hold beside any others on `surface`, for the tests of how holds add up.
+#[cfg(test)]
 fn hold(
     counts: Arc<RefreshCounts>,
     observer: Arc<dyn AppObserver>,
@@ -157,6 +167,16 @@ fn hold(
     floor: Duration,
 ) -> RefreshHold {
     counts.counter(surface).fetch_add(1, Ordering::SeqCst);
+    held(counts, observer, surface, floor)
+}
+
+/// A hold whose count has been taken: signals the start edge.
+fn held(
+    counts: Arc<RefreshCounts>,
+    observer: Arc<dyn AppObserver>,
+    surface: RefreshSurface,
+    floor: Duration,
+) -> RefreshHold {
     observer.surface_changed(Surface::SyncProgress);
     RefreshHold(Arc::new(Held {
         counts,
