@@ -156,6 +156,8 @@ public sealed partial class AccountSetupView
         ImapSignInFailedBar.IsOpen = _imapSignIn.ShowFailure;
         ImapRegistrationNeededNote.Visibility =
             _imapSignIn.ShowRegistrationNeeded ? Visibility.Visible : Visibility.Collapsed;
+        ImapUnsupportedNote.Visibility =
+            _imapSignIn.ShowUnsupported ? Visibility.Visible : Visibility.Collapsed;
 
         var password = _imapSignIn.ShowPassword;
         ImapPasswordPanel.Visibility = password ? Visibility.Visible : Visibility.Collapsed;

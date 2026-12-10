@@ -186,10 +186,10 @@ internal fun AccountSetupScreen(
         }
     }
 
-    // The same question of the typed mail server, debounced the same way. This pane's password
-    // field stays on screen throughout (it is already there, and taking it away would erase a
-    // password somebody is in the middle of typing), so an answer can only ever *add* the button
-    // or a line of explanation.
+    // The same question of the typed mail server, debounced the same way. The password field is
+    // on screen until an answer says the server refuses passwords (`showsPassword`), and then it
+    // and Connect go; any other answer only adds the button or a line of explanation. Every edit
+    // that re-asks starts from the password answer, so the field returns until the new answer.
     if (onCheckImapAuth != null) {
         androidx.compose.runtime.LaunchedEffect(kind, username, imapHost, servers) {
             imapAuth = ImapAuthState.Password
@@ -334,7 +334,10 @@ internal fun AccountSetupScreen(
                         )
                     }
                 }
-                PasswordField(password, { password = it }, L10n.setup_field_password(ctx))
+                // Not where the server refuses passwords: the field would be a dead end.
+                if (imapAuth.showsPassword) {
+                    PasswordField(password, { password = it }, L10n.setup_field_password(ctx))
+                }
                 ServerRow(
                     host = smtpHost,
                     onHostChange = { smtpHost = it },
@@ -399,7 +402,7 @@ internal fun AccountSetupScreen(
                     )
                 },
             )
-            AccountKind.PASSWORD -> ConnectButton(
+            AccountKind.PASSWORD -> if (imapAuth.showsPassword) ConnectButton(
                 enabled = canConnect && !connecting && certificateOk,
                 connecting = connecting,
                 label = L10n.action_connect(ctx),

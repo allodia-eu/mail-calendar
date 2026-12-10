@@ -37,7 +37,9 @@ public sealed partial class MailboxModel
                 ImapAuthOffer.SignIn signIn => signIn.PasswordAlsoWorks
                     ? ImapAuthAnswer.SignInOrPassword
                     : ImapAuthAnswer.SignInOnly,
-                ImapAuthOffer.RegistrationNeeded => ImapAuthAnswer.RegistrationNeeded,
+                ImapAuthOffer.RegistrationNeeded registration => registration.PasswordAlsoWorks
+                    ? ImapAuthAnswer.RegistrationNeeded
+                    : ImapAuthAnswer.RegistrationNeededOnly,
                 _ => ImapAuthAnswer.Password,
             };
         }
