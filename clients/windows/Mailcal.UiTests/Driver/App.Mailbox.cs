@@ -223,10 +223,16 @@ internal sealed partial class App
     /// field's own business, such as a comma that finishes an address, where what the field holds
     /// afterwards is what the case asserts.
     /// </summary>
+    /// <remarks>
+    /// Windows names a window the foreground one before the app has handled its activation, and the
+    /// activation then gives the focus back to whatever last held it in that window, over a click
+    /// that landed in between. So the click waits for the app to go quiet once its window is in
+    /// front, and a click the activation overrode is made once more.
+    /// </remarks>
     internal void ClickToType(Element field)
     {
-        Input.Click(Steady(field));
-        if (!Eventually(() => Agent.Read(field).Focused, TimeSpan.FromSeconds(5)))
+        var steady = Steady(field);
+        if (!FocusedByClick(steady, TimeSpan.FromSeconds(1)) && !FocusedByClick(steady, TimeSpan.FromSeconds(5)))
         {
             throw new InvalidOperationException($"#{field.Id} did not take the keyboard when clicked");
         }
@@ -237,6 +243,14 @@ internal sealed partial class App
     /// <paramref name="element"/> once it has stopped moving: a scroll is animated, and a press aimed
     /// at a rectangle read mid-scroll lands where the element was. Two reads 100 ms apart that agree.
     /// </summary>
+    private bool FocusedByClick(Element field, TimeSpan patience)
+    {
+        Input.BringToFront(field.Window);
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(150), floor: TimeSpan.FromMilliseconds(200), cap: TimeSpan.FromSeconds(1));
+        Input.Click(field);
+        return Eventually(() => Agent.Read(field).Focused, patience);
+    }
+
     internal Element Steady(Element element)
     {
         var last = Agent.Read(element).Element;
