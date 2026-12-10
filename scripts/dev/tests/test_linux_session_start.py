@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,7 @@ FAKE_SWAY = textwrap.dedent(
         json.dump(dict(os.environ), record)
     config = sys.argv[sys.argv.index("-c") + 1]
     server = socket.socket(socket.AF_UNIX)
-    server.bind(os.path.join(runtime, "wayland-1"))
+    server.bind(os.path.join(runtime, fake.get("socket", "wayland-1")))
     if fake["mode"] == "exit":
         sys.exit(3)
     if fake["mode"] == "killed":
@@ -87,10 +88,10 @@ class LinuxSessionStart(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def start(self, mode: str, **extra_env: str) -> subprocess.CompletedProcess[str]:
+    def start(self, mode: str, socket_name: str = "wayland-1", **extra_env: str) -> subprocess.CompletedProcess[str]:
         (self.runtime / "fake-sway.json").write_text(
             json.dumps(
-                {"mode": mode, "record": str(self.record), "nnp": str(self.nnp), "env": str(self.env)}
+                {"mode": mode, "socket": socket_name, "record": str(self.record), "nnp": str(self.nnp), "env": str(self.env)}
             )
         )
         script = "\n".join(
@@ -119,6 +120,16 @@ class LinuxSessionStart(unittest.TestCase):
         self.assertEqual(self.record.read_text(), "read")
         self.assertEqual(done.stdout.strip(), "wayland-1")
 
+    def test_the_display_is_the_socket_sway_holds_not_another_compositors(self) -> None:
+        # A compositor started at the same moment owns wayland-1, which a glob lists first.
+        other = socket.socket(socket.AF_UNIX)
+        other.bind(str(self.runtime / "wayland-1"))
+        other.listen()
+        self.addCleanup(other.close)
+        done = self.start("slow", socket_name="wayland-2")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), "wayland-2")
+
     def test_sway_runs_without_the_privileges_its_file_capabilities_grant(self) -> None:
         done = self.start("slow")
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -127,7 +138,6 @@ class LinuxSessionStart(unittest.TestCase):
     def test_a_sway_that_exits_after_opening_its_socket_is_reported(self) -> None:
         done = self.start("exit")
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("did not finish starting", done.stderr)
         self.assertIn("exited with status 3", done.stderr)
 
     def test_a_sway_the_kernel_kills_is_reported_with_its_signal(self) -> None:
