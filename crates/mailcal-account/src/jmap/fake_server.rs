@@ -32,6 +32,7 @@ pub(super) struct FakeJmap {
     seen: Received,
     revoked: Arc<Mutex<Vec<String>>>,
     hang_ups: Arc<AtomicUsize>,
+    events: Arc<Mutex<String>>,
 }
 
 impl FakeJmap {
@@ -41,6 +42,8 @@ impl FakeJmap {
         let refusals = Arc::clone(&revoked);
         let hang_ups = Arc::new(AtomicUsize::new(0));
         let hanging = Arc::clone(&hang_ups);
+        let events = Arc::new(Mutex::new(String::new()));
+        let streamed = Arc::clone(&events);
         let (url, seen) = http_fake::serve_with(move |request| {
             let hang_up = request.method == "POST"
                 && hanging
@@ -50,6 +53,8 @@ impl FakeJmap {
                 Reply::HangUp
             } else if refusals.lock().unwrap().contains(&request.authorization) {
                 Reply::RefusedBearer
+            } else if request.method == "GET" && request.path.starts_with("/events/") {
+                Reply::EventStream(streamed.lock().unwrap().clone())
             } else if request.method == "GET" {
                 Reply::Json(session().to_string())
             } else {
@@ -61,7 +66,13 @@ impl FakeJmap {
             seen,
             revoked,
             hang_ups,
+            events,
         }
+    }
+
+    /// What the account's event stream carries (SSE text) until the server closes it.
+    pub(super) fn stream(&self, text: &str) {
+        text.clone_into(&mut self.events.lock().unwrap());
     }
 
     /// The base URL an account connects to.
@@ -103,7 +114,7 @@ impl FakeJmap {
 }
 
 /// A session with mail, calendars, contacts, an out-of-office reply and mail rules on the account's
-/// own JMAP account, and mail and calendars on one shared with it.
+/// own JMAP account, and mail and calendars on one shared with it. It names an event stream.
 fn session() -> Value {
     let core = "urn:ietf:params:jmap:core";
     let mail = "urn:ietf:params:jmap:mail";
@@ -135,6 +146,7 @@ fn session() -> Value {
             },
         },
         "apiUrl": "https://mail.example.net/jmap/",
+        "eventSourceUrl": "https://mail.example.net/events/{types}/{closeafter}/{ping}",
         "state": "session-1",
     })
 }

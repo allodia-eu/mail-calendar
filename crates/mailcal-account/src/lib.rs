@@ -128,7 +128,7 @@ pub use insecure_cause::InsecureCause;
 pub use jmap::{
     JmapAccountConfig, JmapSetup, build_jmap_config_toml, connect_jmap_calendar_provider,
     connect_jmap_contact_providers, connect_jmap_folder, connect_jmap_mail_providers,
-    jmap_base_url, load_jmap_str,
+    connect_jmap_watcher, jmap_base_url, load_jmap_str,
 };
 pub use log_handle::account_log_handle;
 pub use managesieve::managesieve_addr;

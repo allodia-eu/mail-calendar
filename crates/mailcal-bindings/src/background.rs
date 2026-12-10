@@ -1,14 +1,16 @@
-//! The per-account background sync runtime: standing IMAP `IDLE` watches (push) and
-//! periodic poll timers, driven off the bindings' tokio runtime.
+//! The per-account background sync runtime: standing push watches (an IMAP `IDLE` connection per
+//! watched folder, one JMAP `EventSource` stream per account) and periodic poll timers, driven
+//! off the bindings' tokio runtime.
 //!
 //! This is the *runtime* half of the synchronisation-behaviour feature; the *configuration*
 //! (which account pushes vs. polls, which folders) lives in the product core's
 //! `sync_settings` state machine. The manager reads the core's [`SyncSettingsSnapshot`] to
-//! decide what to run, then spawns one task per watched folder plus a full pass every
-//! [`PUSH_FULL_PASS_MINUTES`] (push), or one timer per account (poll). It lives here, not in the
-//! core, because building an [`ImapWatcher`] (and polling) needs the account credentials (the
-//! [`SharedRegistry`] registry) and the runtime the bindings own: the core stays generic over
-//! `Provider` and credential-free.
+//! decide what to run, then spawns one watch task per subscribed folder plus a full pass every
+//! [`PUSH_FULL_PASS_MINUTES`] (push), or one timer per account (poll). A JMAP account's watch
+//! tasks share one stream: the first to connect owns it ([`StreamClaim`]) and the rest end. It
+//! lives here, not in the core, because opening a watch (and polling) needs the account
+//! credentials (the [`SharedRegistry`] registry) and the runtime the bindings own: the core stays
+//! generic over `Provider` and credential-free.
 //!
 //! Cancellation is by aborting the per-account [`JoinHandle`]s: a settings change re-applies
 //! the account (abort + respawn), and process teardown drops the runtime (which aborts every
@@ -23,7 +25,6 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider};
-use engine_provider::WatchEvent;
 use mailcal_app::App;
 use mailcal_viewmodel::{AccountSyncRow, SyncStrategyKind};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
@@ -35,9 +36,10 @@ type SharedApp = Arc<App<Box<dyn Provider>>>;
 
 /// How often an account that receives push also runs a full pass, in minutes.
 ///
-/// A watch covers only the folder it names, and an account watches four at most, so without this
-/// every other folder (and the unread count beside it) would be as current as the pass at launch
-/// or at the last reconnect: for a desktop left running, days. The shortest interval an account
+/// An IMAP watch covers only the folder it names, and an account watches four at most, so without
+/// this every other folder (and the unread count beside it) would be as current as the pass at
+/// launch or at the last reconnect: for a desktop left running, days. A JMAP stream hears the
+/// whole account, so there it covers a wake-up that never came. The shortest interval an account
 /// that polls can choose, which is also Android's floor for periodic work.
 const PUSH_FULL_PASS_MINUTES: u16 = mailcal_account::POLL_INTERVALS[0];
 
@@ -138,13 +140,17 @@ impl BackgroundManager {
         let mut handles = Vec::new();
         match row.strategy {
             SyncStrategyKind::Push => {
-                // One standing IDLE connection per subscribed folder (capped in the core).
+                // One standing IDLE connection per subscribed folder (capped in the core). A JMAP
+                // account has one stream whichever folders are subscribed: the loops share a
+                // claim, so the one that connects first owns it however many are spawned.
+                let claim = StreamClaim::default();
                 for folder in row.folders.iter().filter(|folder| folder.subscribed) {
                     handles.push(self.handle.spawn(watch_loop(
                         Arc::clone(&self.app),
                         Arc::clone(&self.registry),
                         account_id.to_owned(),
                         folder.key.clone(),
+                        claim.clone(),
                     )));
                 }
                 // Every folder the watches do not name, on the same loop a polling account runs.
@@ -180,8 +186,8 @@ impl BackgroundManager {
         self.apply(account_id, row);
     }
 
-    /// How many tasks run for one account: a watch per folder and the full-pass timer, or one
-    /// poll timer.
+    /// How many tasks run for one account: a watch task per subscribed folder (a JMAP account's
+    /// all but one end at once) and the full-pass timer, or one poll timer.
     #[cfg(test)]
     pub(crate) fn task_count(&self, account_id: &str) -> usize {
         self.tasks
@@ -220,13 +226,15 @@ pub(crate) async fn sync_added_account(
     app.warm_added_account(id).await;
 }
 
-/// A standing IMAP `IDLE` watch on one folder: connect, sync once, then sync on every
-/// `Changed`; on a dropped connection reconnect after a backoff. Runs until aborted.
+/// A standing push watch on one folder (IMAP `IDLE`) or on a whole account (a JMAP `EventSource`
+/// stream): connect, sync once, then sync on every `Changed`; on a dropped connection reconnect
+/// after a backoff. Runs until aborted.
 async fn watch_loop(
     app: SharedApp,
     registry: SharedRegistry,
     account_id: String,
     folder_key: String,
+    claim: StreamClaim,
 ) {
     let mut online = app.online_signal();
     let mut backoff = Backoff::new(&folder_key);
@@ -234,77 +242,77 @@ async fn watch_loop(
     // The folder's refreshes run beside the watch, never in it: one can wait minutes for a folder
     // another sync holds, and the watch has to be back in IDLE meanwhile to hear the next change.
     let refresher = Refresher::spawn({
-        let (app, account_id, folder_key) =
-            (Arc::clone(&app), account_id.clone(), folder_key.clone());
+        let (app, registry, account_id, folder_key) = (
+            Arc::clone(&app),
+            Arc::clone(&registry),
+            account_id.clone(),
+            folder_key.clone(),
+        );
         move || {
-            let (app, account_id, folder_key) =
-                (Arc::clone(&app), account_id.clone(), folder_key.clone());
-            async move { sync_watched(&app, &account_id, &folder_key).await }
+            let (app, registry, account_id, folder_key) = (
+                Arc::clone(&app),
+                Arc::clone(&registry),
+                account_id.clone(),
+                folder_key.clone(),
+            );
+            async move { sync_pushed(&app, &registry, &account_id, &folder_key).await }
         }
     });
-    loop {
-        // Don't even attempt a connect while the device is offline; park until it returns,
-        // so an overnight outage doesn't retry every few seconds against a dead resolver.
-        await_online(&mut online).await;
-        let Some(((config, connections, tokens), shared)) = registry.imap_store(&account_id) else {
-            // The account's config is gone (removed), or it's a Microsoft account (Graph
-            // has no IMAP IDLE; it polls), nothing to watch here.
-            return;
-        };
-        match mailcal_account::connect_imap_watcher(
-            &connections,
-            &config,
-            tokens.as_ref(),
-            &folder_key,
-            shared.as_ref(),
-        )
-        .await
-        {
-            Ok(mut watch) => {
-                // Sync once before trusting the watch, to catch anything that changed while
-                // we were not idling (the engine's prescribed host loop).
-                refresher.request();
-                let idling_since = Instant::now();
-                loop {
-                    match watch.next().await {
-                        Ok(WatchEvent::Changed) => refresher.request(),
-                        // KeepAlive (and any future non-exhaustive variant): the watch is
-                        // healthy and re-issued IDLE, nothing to do until the next change.
-                        Ok(_) => {}
-                        Err(err) => {
-                            let uptime = idling_since.elapsed();
-                            if ended_routinely(uptime, err.class()) {
-                                log::info!(
-                                    "watch[{log_scope}] closed after {}s ({err}); reconnecting",
-                                    uptime.as_secs(),
-                                );
-                            } else {
-                                log::warn!("watch[{log_scope}] dropped ({err}); reconnecting");
-                            }
-                            break;
-                        }
-                    }
-                }
-                // Clear the backoff only if the watch stayed up long enough to be healthy; a
-                // connection that dropped almost immediately is a flapping server, so keep the
-                // escalated delay rather than resetting to the 2s base and busy-looping it.
-                if idling_since.elapsed() >= HEALTHY_WATCH_UPTIME {
-                    backoff.reset();
-                }
-            }
-            // The account at its connection limit, which lifts by itself: a line for the log,
-            // not a warning on every retry.
-            Err(err @ mailcal_account::AccountError::NoWatchConnection) => {
-                log::info!("watch[{log_scope}] waiting ({err}); retrying");
-            }
-            Err(err) => {
-                log::warn!("watch[{log_scope}] connect failed ({err}); retrying");
-            }
-        }
-        // Back off before the next attempt (escalating while the failure persists); if the
-        // device goes offline during the wait, the top-of-loop gate parks the retry entirely.
-        tokio::time::sleep(backoff.next_delay()).await;
+    driver::run(
+        || connect_watch(&registry, &account_id, &folder_key, &claim),
+        &mut online,
+        &refresher,
+        &mut backoff,
+        &log_scope,
+    )
+    .await;
+}
+
+/// Who holds an account's one JMAP stream: the folder key of the first watch task to connect.
+/// Decided at connect time, not when the tasks are spawned, so it holds whenever the account is
+/// registered relative to them.
+#[derive(Clone, Default)]
+struct StreamClaim(Arc<Mutex<Option<String>>>);
+
+impl StreamClaim {
+    /// Whether `folder_key` holds the stream, taking it if nobody does.
+    fn holds(&self, folder_key: &str) -> bool {
+        self.0
+            .lock()
+            .expect("stream-claim mutex poisoned")
+            .get_or_insert_with(|| folder_key.to_owned())
+            == folder_key
     }
+}
+
+/// Opens the account's watch, asking the registry for its credentials afresh each time so a
+/// reconnect presents what is current. `None` when there is nothing to watch: the account was
+/// removed, it polls (Graph and Google have no push stream here), or it is a JMAP account whose
+/// stream another task of `claim` holds. A mailbox shared with a JMAP account has no stream: its
+/// parent's wakes it ([`sync_pushed`]).
+async fn connect_watch(
+    registry: &SharedRegistry,
+    account_id: &str,
+    folder_key: &str,
+    claim: &StreamClaim,
+) -> Option<Result<Box<dyn engine_provider::Watch>, mailcal_account::AccountError>> {
+    if let Some(((config, connections, tokens), shared)) = registry.imap_store(account_id) {
+        return Some(
+            mailcal_account::connect_imap_watcher(
+                &connections,
+                &config,
+                tokens.as_ref(),
+                folder_key,
+                shared.as_ref(),
+            )
+            .await,
+        );
+    }
+    let (config, tokens, shared) = registry.jmap_store(account_id)?;
+    if shared.is_some() || !claim.holds(folder_key) {
+        return None;
+    }
+    Some(mailcal_account::connect_jmap_watcher(&config, tokens.as_ref(), None).await)
 }
 
 /// Whether a watch that idled for `uptime` and then failed with `class` ended routinely: a session
@@ -365,6 +373,51 @@ impl Drop for Refresher {
     }
 }
 
+/// What a change reported by a watch refreshes. An IMAP watch names its folder. A JMAP stream
+/// hears the whole account, folder list included, so it runs the account pass the poll loop runs,
+/// for the account and for each mailbox shared through its sign-in, which have no stream of their
+/// own.
+async fn sync_pushed(
+    app: &SharedApp,
+    registry: &SharedRegistry,
+    account_id: &str,
+    folder_key: &str,
+) {
+    run_wake(
+        registry,
+        account_id,
+        |id| async move {
+            if let Ok(id) = AccountId::try_from(id.as_str()) {
+                app.refresh_account(&id).await;
+            }
+        },
+        || sync_watched(app, account_id, folder_key),
+    )
+    .await;
+}
+
+/// [`sync_pushed`] with its two refreshes handed in: `account_pass` for an account id, `folder`
+/// for the watched folder.
+async fn run_wake<P, PFut, F, FFut>(
+    registry: &SharedRegistry,
+    account_id: &str,
+    account_pass: P,
+    folder: F,
+) where
+    P: Fn(String) -> PFut,
+    PFut: std::future::Future<Output = ()>,
+    F: FnOnce() -> FFut,
+    FFut: std::future::Future<Output = ()>,
+{
+    let Some(shared) = registry.jmap_shared_mail(account_id) else {
+        folder().await;
+        return;
+    };
+    for id in std::iter::once(account_id.to_owned()).chain(shared) {
+        account_pass(id).await;
+    }
+}
+
 /// Re-syncs the watched folder through the core (parsing the account id once per call).
 async fn sync_watched(app: &SharedApp, account_id: &str, folder_key: &str) {
     if let Ok(id) = AccountId::try_from(account_id) {
@@ -411,6 +464,8 @@ async fn poll_loop(app: SharedApp, account_id: String, minutes: u16) {
 fn poll_log_scope(account_id: &str) -> String {
     format!("poll:{}", mailcal_account::account_log_handle(account_id))
 }
+
+mod driver;
 
 #[cfg(test)]
 #[path = "background_tests.rs"]

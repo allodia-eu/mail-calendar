@@ -117,6 +117,33 @@ optional OAuth sign-in, and secure storage of the resulting config.
    > direction or the other: a missing button leaves remove-and-re-add as the only cure, and an
    > offered one dead-ends.
 
+9. **A JMAP account receives mail as it arrives, over one `EventSource` stream.** When the session
+   advertises an `eventSourceUrl` (RFC 8620 §7.3) the account defaults to push, as an IMAP account
+   whose server has `IDLE` does, and the push/poll setting is drawn for it by the same core row
+   (`idle_supported`); a server without the URL polls. The core opens **one stream per account**
+   (`connect_jmap_watcher`), not one per folder, because the mail scope is account-wide: it names
+   `Email` and `Mailbox`. Each change it reports runs the **account pass** the poll timer runs
+   (`refresh_account`), which also discovers folders, so a folder created, renamed, deleted or
+   given another role elsewhere appears as promptly as a message does. The stream is opened by the
+   account's own sign-in only: a mailbox shared through it has none, and the same wake-up runs
+   its pass too, so one change costs one pass per store and never one stream per store. The
+   stream is only a wake-up: a missed or spurious one costs nothing, since the pass reads the
+   server's own state, and the full pass every
+   [`PUSH_FULL_PASS_MINUTES`](../crates/mailcal-bindings/src/background.rs) covers the rest.
+
+   **What the folder subscription means.** The settings list offers push per folder because IMAP
+   needs a connection per folder. For a JMAP account the choice is only whether the account pushes:
+   one subscribed folder or four open the same single stream, and the cap of four never binds. An
+   account cannot subscribe to none while it pushes (the Inbox is the default), so the setting that
+   matters is push or poll.
+
+   An access token can expire while a stream is open, and the stream does not renew it: it just
+   ends, or the server refuses the next connect with a `401`. **Every failure reconnects with the
+   watch loop's capped backoff, never in a hot loop, and each connect asks the account's credential
+   source afresh**, so an OAuth account presents its current token and, after a refusal, the
+   replacement from its single-flight refresh (rule 7). A credential the server refuses for good
+   keeps backing off at the cap, and the account's ordinary sync raises the sign-in prompt.
+
 ## What works today
 
 - **Connect + folder list + message list** (subject / from / date / preview / flags-display),
@@ -132,6 +159,8 @@ optional OAuth sign-in, and secure storage of the resulting config.
   and edited, when the account offers JMAP calendars, however many events it holds: the engine
   pages every sync within the server's `maxObjectsInGet`. Fastmail offers them to an OAuth sign-in only; an API token's session has
   none, so such an account's calendar has to come from Fastmail's CalDAV server.
+- **Push**: new mail and folder changes arrive as they happen on a server that offers an
+  `EventSource` (rule 9); otherwise the account polls.
 - **What the account has** is read from the signed-in account's session at every connect
   (`accountCapabilities`, RFC 8620 §2). Mail, calendar or contacts it does not list is opened for
   nothing and reads as not offered ([`accounts.md`](accounts.md) rule 11), and setup asks which
@@ -233,14 +262,6 @@ cannot offer them for a JMAP account regardless of client:
 
 - **No attachment download.** Received-file listing/saving needs the same on-demand fetch as
   bodies extended to attachment parts; not wired for JMAP yet.
-- **No push / real-time.** The *engine* has a `JmapWatcher` (EventSource / `StateChange`, RFC 8620
-  §7.3), but the product core does not wire it: `background.rs`'s watch loop is IMAP-only, so a
-  JMAP account **polls** (the 15–120 min interval) rather than receiving mail as it arrives.
-  This is the one place the OAuth work leaves a thread hanging deliberately: a standing
-  EventSource connection is the one place a JMAP access token would expire *mid-stream*, so
-  whoever wires push must handle a watch `401` by reconnecting with backoff (never a hot loop).
-  A reconnect asks the account's credential source, as every other request does, so it presents
-  a current token. Tracked as a follow-up; do not wire push without that handling.
 - **The manual form's blank server hides the sign-in button for some providers.** With the server
   box empty the core derives `https://<email-domain>` (rule 5), and a provider whose JMAP lives on
   a different host (Fastmail's is `api.fastmail.com`) 404s there, so the pre-flight says "no
@@ -326,4 +347,5 @@ A real Stalwart JMAP server (`docker/stalwart/`, lifted from the engine) backs b
 testing and CI (`.github/workflows/ci.yml`). The gated integration test
 `crates/mailcal-account/tests/live/live_jmap.rs` connects a JMAP account, syncs, and reads a body;
 it **skips** unless `STALWART_HTTP_ADDR` is set, so the offline suite stays green with no
-Docker. See [`docker/stalwart/README.md`](../docker/stalwart/README.md).
+Docker; `live_jmap_watch.rs` beside it delivers a message and expects the push stream to report it
+within seconds. See [`docker/stalwart/README.md`](../docker/stalwart/README.md).

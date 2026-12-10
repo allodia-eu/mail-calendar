@@ -18,4 +18,5 @@ mod live_graph_read;
 mod live_graph_shared_contacts;
 mod live_imap_auth;
 mod live_jmap;
+mod live_jmap_watch;
 mod read_only;

@@ -3,7 +3,7 @@
 **Scope.** How every Allodia Mail & Calendar client keeps delivering mail when it is **not in the
 foreground**, and raises a **local new-mail notification** when it finds some. On the desktop
 (macOS, Windows, Linux) the process keeps running while the window is open or minimised, so the live
-runtime (standing IMAP `IDLE` watches + poll timers) already delivers. On **mobile** (Android,
+runtime (standing IMAP `IDLE` watches, JMAP `EventSource` streams and poll timers) already delivers. On **mobile** (Android,
 iOS/iPadOS) the OS suspends or kills the process shortly after it leaves the foreground, freezing
 that runtime, so those clients schedule an OS background task that runs one **bounded sync pass**
 through the shared core and notifies from the result.
@@ -36,6 +36,15 @@ MailcalApp::collect_cached_new_mail() -> BackgroundSyncOutcome
 They call it after the live IDLE/poll runtime publishes a mailbox change. It scans only the updated
 cache and shares the same persisted marks, so delivery and notification cadence remain the user's
 configured live-runtime cadence.
+
+The live runtime's push is one loop for both protocols (`background/driver.rs`): connect, sync once,
+sync on each change, and on any failure reconnect after a capped exponential backoff, never in a hot
+loop. IMAP holds one `IDLE` watch per subscribed folder and syncs the folder it names. JMAP holds
+**one `EventSource` stream per account**, whichever folders are subscribed (for it the
+subscription means push on or off, not which folders), and syncs the whole account, folder list
+included, with the mailboxes shared through it ([`jmap.md`](jmap.md) rule 9). Each connect asks the
+account's credentials afresh, so an OAuth token that expired mid-stream is replaced on the
+reconnect. The loop stops with the account's other tasks, when its settings change or it is removed.
 
 It covers accounts used for mail only: an account used for its calendar or contacts alone has no
 Inbox to watch and no mail to report ([`accounts.md`](accounts.md)).
@@ -143,7 +152,7 @@ pass exists precisely to report mail that arrived while nobody was looking.
 
 | Aspect | macOS | Windows | Linux | Android · WorkManager | iOS/iPadOS · BGTaskScheduler |
 |---|---|---|---|---|---|
-| Mechanism | The always-on **foreground live runtime** (IMAP `IDLE` + poll) delivers while the app runs; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | A `PeriodicWorkRequest` (`~15 min`, `CONNECTED`) running a `CoroutineWorker` | A `BGAppRefreshTask` (`UIBackgroundModes: fetch`, id `eu.allodia.mailcal.refresh`) driven by the SwiftUI `.backgroundTask(.appRefresh:)` handler |
+| Mechanism | The always-on **foreground live runtime** (IMAP `IDLE`, JMAP `EventSource` + poll) delivers while the app runs; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | A `PeriodicWorkRequest` (`~15 min`, `CONNECTED`) running a `CoroutineWorker` | A `BGAppRefreshTask` (`UIBackgroundModes: fetch`, id `eu.allodia.mailcal.refresh`) driven by the SwiftUI `.backgroundTask(.appRefresh:)` handler |
 | Core call | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `run_background_sync`: **reuses the live core** while the process is alive (weak `MailcalApplication.liveCore`), else a headless core built for the run | `run_background_sync`: **reuses the live core** while the app is resident (weak `LiveCore.shared`), else a headless core built for the run |
 | Budget | n/a (no network pass) | n/a (no network pass) | n/a (no network pass) | `120 s` (worker), well under the ~10-min cap | `25 s`, under iOS's ~30 s grant |
 | Skips when foregrounded | n/a (desktop live runtime) | n/a (desktop live runtime) | n/a (desktop live runtime) | Yes: defers to the live runtime (`MailcalApplication.isForeground`) | Naturally (iOS won't run it while active) |

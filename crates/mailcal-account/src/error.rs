@@ -72,9 +72,10 @@ pub enum AccountError {
     /// while building or driving a JMAP account's provider.
     #[error("jmap: {0}")]
     Jmap(String),
-    /// Opening an IMAP `IDLE` watch failed (connect/login error, or the server does not
-    /// advertise `IDLE`: the host falls back to polling).
-    #[error("imap watch: {0}")]
+    /// Opening a push watch failed: an IMAP `IDLE` watch (connect/login error, or a server that
+    /// does not advertise `IDLE`) or a JMAP `EventSource` stream (connect error, a refused
+    /// credential, or a session that advertises none). The host falls back to polling.
+    #[error("watch: {0}")]
     Watch(String),
     /// No connection is free to watch a folder: syncing needs every one left, because the
     /// account already watches as many folders as its budget allows or the server is taking
