@@ -72,10 +72,11 @@ final class SchedulingAssistantTests: XCTestCase {
             "the suggestion did not move the meeting")
     }
 
-    /// The summary line's verdict once nobody is still being asked.
+    /// The row's words once the invitee just added has been asked about: the core waits for the
+    /// editor's changes to stop before it asks, so the row says its old verdict for a moment.
     private func verdict(of line: Element, in app: App) throws -> String {
         var label = line.label
-        for _ in 0..<20 where label.hasSuffix("Checking availability") {
+        for _ in 0..<20 where !label.contains("Not everyone") {
             try app.settle()
             label = try app.read(line).label
         }

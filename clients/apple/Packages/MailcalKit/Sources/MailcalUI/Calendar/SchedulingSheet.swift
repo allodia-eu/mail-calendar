@@ -30,9 +30,7 @@ struct SchedulingFindTimeButton: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(L10n.scheduling_find_time()), \(verdict)")
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("scheduling-find-time")
     }
 }
