@@ -615,7 +615,8 @@ before Save.
 
 An invitee answers a meeting from its event as well as from the invitation email: the detail says
 what they answered (`EventDetail.my_answer`) and offers Accept, Maybe and Decline, the answer
-already given shown chosen and inert. Four rules:
+already given drawn chosen ([`invitations.md`](invitations.md), "The answer already given is the
+prominent button"). Four rules:
 
 - **Offered only where an answer reaches the organiser.** `my_answer` is set when the account is on
   the meeting, does not organise it, its calendar is connected, and it has a route to tell the

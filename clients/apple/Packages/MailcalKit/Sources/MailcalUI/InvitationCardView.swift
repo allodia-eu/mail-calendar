@@ -233,7 +233,8 @@ struct InvitationCardView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Image(systemName: answerIcon).foregroundStyle(.secondary)
-                Text(invitationResponseLine(card.myResponse)).font(.caption)
+                Text(invitationResponseLine(card.myResponse))
+                    .font(chosenAnswer(status: card.myResponse) == nil ? .caption : .caption.weight(.semibold))
             }
             let attendees = invitationAttendeeLines(card.attendees)
             if !attendees.isEmpty {

@@ -19,10 +19,10 @@ import Testing
         #expect(all.filter(EventAnswer(current: .delegated, saving: false).isCurrent).isEmpty)
     }
 
-    @Test func theCurrentAnswerCannotBePressedAgain() {
+    @Test func theCurrentAnswerCanBePressedAgain() {
         let answer = EventAnswer(current: .accepted, saving: false)
-        #expect(!answer.canPress(.accept))
-        #expect(answer.press(.accept) == .none)
+        #expect(answer.canPress(.accept))
+        #expect(answer.press(.accept) == .send(.accept))
     }
 
     @Test func maybeAnswersAtOnce() {

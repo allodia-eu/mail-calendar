@@ -760,6 +760,24 @@ card is assembled from a message the app already downloaded.
 
 **Sovereignty:** no AI/model dispatch, so the `JurisdictionGate` is not involved.
 
+## The answer already given is the prominent button
+
+The card and the event detail ([`calendar.md`](calendar.md), "Answering from the calendar") draw
+Accept, Maybe and Decline. The core decides which of them the answer already given belongs to:
+`chosen_answer(my_response)` (the detail's `my_answer` goes through the same function) returns
+`Accept`, `Tentative` or `Decline`, and `None` for an unanswered and a delegated invitation. A
+client never maps the status to a button itself.
+
+- **The chosen button is the prominent one**, in the accent colour (a chosen Decline too, never
+  red), with a check mark, and exposed to assistive technology as selected. Its spoken name still
+  carries the verb and the meeting.
+- **It stays pressable.** Answering again with the same answer is how a note reaches the organiser
+  after the first answer went without one. A press on a chosen Decline asks as any decline does.
+- **With no chosen answer all three buttons are plain**: nothing is recommended before the user has
+  chosen.
+- **The status line carries the emphasis of what was answered**: it is the one piece of text on the
+  card that says so in words, so it is drawn in the strong weight once an answer is given.
+
 ## Per-platform matrix
 
 Legend: ✅ shipped · 🚧 in progress · ⬜ not yet.
@@ -780,6 +798,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not yet.
 | Meeting-day preview grid | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The meeting drawn on that preview as a hold where no calendar holds it | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Cancellation notice | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The answer already given is the prominent, checked, selected button on the card and the event detail | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Untrusted fields as plain text | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Alias matching: delivery recipients (zero-config) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Alias matching: persisted per-account list | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

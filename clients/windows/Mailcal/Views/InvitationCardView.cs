@@ -25,6 +25,7 @@
 using System.Globalization;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Services;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -290,6 +291,9 @@ internal sealed partial class InvitationCardView : UserControl
         {
             Text = InvitationText.Response(card.MyResponse),
             Style = Res("CaptionTextBlockStyle"),
+            FontWeight = MailcalBindingsMethods.ChosenAnswer(card.MyResponse) is null
+                ? FontWeights.Normal
+                : FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         });
         var attendees = InvitationText.Attendees(card.Attendees);

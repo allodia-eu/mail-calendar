@@ -64,24 +64,25 @@ struct InvitationRespondView: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 8) {
-            answerButton(.accept, L10n.invitation_accept(), L10n.a11y_invitation_accept(), .borderedProminent)
-            answerButton(.tentative, L10n.invitation_tentative(), L10n.a11y_invitation_tentative(), .bordered)
-            answerButton(.decline, L10n.invitation_decline(), L10n.a11y_invitation_decline(), .bordered)
+        let chosen = chosenAnswer(status: card.myResponse)
+        return HStack(spacing: 8) {
+            answerButton(.accept, L10n.invitation_accept(), L10n.a11y_invitation_accept(), chosen)
+            answerButton(.tentative, L10n.invitation_tentative(), L10n.a11y_invitation_tentative(), chosen)
+            answerButton(.decline, L10n.invitation_decline(), L10n.a11y_invitation_decline(), chosen)
         }
     }
 
     /// One answer. The label is the visible word ("Accept"); the accessibility label says what it
     /// acts on, because three bare verbs read out of context tell a screen-reader user nothing
-    /// about which invitation they belong to.
-    @ViewBuilder
+    /// about which invitation they belong to. The answer the core says was already given is the
+    /// prominent one.
     private func answerButton(
         _ response: InvitationResponse,
         _ title: String,
         _ spoken: String,
-        _ style: some PrimitiveButtonStyle
+        _ chosen: InvitationResponse?
     ) -> some View {
-        Button(title) {
+        InvitationAnswerButton(title: title, spoken: spoken, chosen: chosen == response) {
             respond(
                 response,
                 card.canComment ? comment : nil,
@@ -92,9 +93,7 @@ struct InvitationRespondView: View {
                 invitationReplySubject(response, card.summary)
             )
         }
-        .buttonStyle(style)
         .controlSize(.small)
-        .accessibilityLabel(spoken)
         .disabled(status == .saving)
     }
 

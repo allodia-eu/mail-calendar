@@ -94,13 +94,13 @@ internal sealed partial class InvitationCardView
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(Answer(
             card, InvitationResponse.Accept,
-            L10n.InvitationAccept(), L10n.A11yInvitationAccept(), accent: true));
+            L10n.InvitationAccept(), L10n.A11yInvitationAccept()));
         buttons.Children.Add(Answer(
             card, InvitationResponse.Tentative,
-            L10n.InvitationTentative(), L10n.A11yInvitationTentative(), accent: false));
+            L10n.InvitationTentative(), L10n.A11yInvitationTentative()));
         buttons.Children.Add(Answer(
             card, InvitationResponse.Decline,
-            L10n.InvitationDecline(), L10n.A11yInvitationDecline(), accent: false));
+            L10n.InvitationDecline(), L10n.A11yInvitationDecline()));
         stack.Children.Add(buttons);
 
         _writeLine = new TextBlock
@@ -123,14 +123,11 @@ internal sealed partial class InvitationCardView
     /// they belong to.
     /// </remarks>
     private Button Answer(
-        InvitationCard card, InvitationResponse response, string title, string spoken, bool accent)
+        InvitationCard card, InvitationResponse response, string title, string spoken)
     {
-        var button = new Button { Content = title };
-        if (accent)
-        {
-            button.Style = Res("AccentButtonStyle");
-        }
-        AutomationProperties.SetName(button, spoken);
+        // The answer the core says was already given is the accent one, and stays pressable.
+        var button = InvitationAnswerButton.Create(
+            title, spoken, MailcalBindingsMethods.ChosenAnswer(card.MyResponse) == response);
         button.Click += (_, _) => Respond?.Invoke(
             response,
             // Only where the transport carries one: sending a note it cannot carry fails the whole

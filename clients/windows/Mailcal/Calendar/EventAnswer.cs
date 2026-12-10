@@ -4,7 +4,8 @@
 //
 // Offered only where the core sets `EventDetail.MyAnswer`: the account is invited, does not
 // organise the meeting, and has a way to tell the organiser (docs/calendar.md, "Answering from the
-// calendar"). Accept and Maybe go at once and the detail stays open; Decline asks first, because a
+// calendar"). The answer already given is the checked, accent button and stays pressable. Accept and
+// Maybe go at once and the detail stays open; Decline asks first, because a
 // declined meeting leaves the calendar and the detail with it.
 using uniffi.mailcal_bindings;
 
@@ -40,16 +41,13 @@ internal sealed record EventAnswer(ResponseStatus Current, bool Saving)
     internal static EventAnswer? Of(EventDetail detail, CalendarWriteStatus status) =>
         detail.MyAnswer is { } current ? new EventAnswer(current, status == CalendarWriteStatus.Saving) : null;
 
-    /// <summary>Whether <paramref name="response"/> is the answer already given; that button is
-    /// shown chosen and inert, since sending it again changes nothing.</summary>
-    internal bool IsCurrent(InvitationResponse response) => response switch
-    {
-        InvitationResponse.Accept => Current == ResponseStatus.Accepted,
-        InvitationResponse.Tentative => Current == ResponseStatus.Tentative,
-        _ => Current == ResponseStatus.Declined,
-    };
+    /// <summary>Whether <paramref name="response"/> is the answer already given, as the core names it.</summary>
+    internal bool IsCurrent(InvitationResponse response) =>
+        MailcalBindingsMethods.ChosenAnswer(Current) == response;
 
-    internal bool CanPress(InvitationResponse response) => !Saving && !IsCurrent(response);
+    /// <summary>Any button can be pressed unless an answer is on its way, the one already given
+    /// included: answering again is how a note reaches the organiser.</summary>
+    internal bool CanPress(InvitationResponse response) => !Saving;
 
     internal AnswerStep Press(InvitationResponse response)
     {

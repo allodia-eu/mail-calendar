@@ -28,7 +28,11 @@ use mailcal_bindings::{InvitationCard, InvitationResponse};
 use super::{InvitationAnswer, InvitationCardView, caption, reply_subject};
 use crate::{
     l10n,
-    ui::{AppInput, reader::ReadingSource},
+    ui::{
+        AppInput,
+        invitation::{answer_button, is_chosen},
+        reader::ReadingSource,
+    },
 };
 
 impl InvitationCardView {
@@ -70,30 +74,24 @@ impl InvitationCardView {
         });
 
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for (response, label, spoken, suggested) in [
+        for (response, label, spoken) in [
             (
                 InvitationResponse::Accept,
                 l10n::invitation_accept(),
                 l10n::a11y_invitation_accept(),
-                true,
             ),
             (
                 InvitationResponse::Tentative,
                 l10n::invitation_tentative(),
                 l10n::a11y_invitation_tentative(),
-                false,
             ),
             (
                 InvitationResponse::Decline,
                 l10n::invitation_decline(),
                 l10n::a11y_invitation_decline(),
-                false,
             ),
         ] {
-            let button = gtk::Button::with_label(label);
-            if suggested {
-                button.add_css_class("suggested-action");
-            }
+            let button = answer_button(label, spoken, is_chosen(card.my_response, response));
             // Three bare verbs read out of context tell a screen-reader user nothing about which
             // invitation they belong to, so each one carries what it acts on; as a
             // `Description`, **not** a `Label`. A `GtkButton` with a label is `labelled-by` its own
@@ -101,7 +99,6 @@ impl InvitationCardView {
             // `Label` here is silently ignored and the button goes on announcing "Accept" alone.
             // A description has no competing relation and is announced after the name
             // (`AGENTS.md`, the same trap `AdwActionRow` sets).
-            button.update_property(&[AccessibleProperty::Description(spoken)]);
             let input = sender.clone();
             let comment = comment.clone();
             let notify = notify.clone();

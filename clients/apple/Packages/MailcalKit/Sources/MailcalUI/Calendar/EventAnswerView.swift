@@ -6,8 +6,9 @@
 // and goes the way the invitation card's does (docs/calendar.md, "Answering from the calendar").
 // The words are the card's, so the two places a meeting is answered read the same.
 //
-// Accept and Maybe go at once and the detail stays open; Decline asks first, because a declined
-// meeting leaves the calendar and the detail with it.
+// The answer already given is the checked, prominent button and stays pressable. Accept and Maybe
+// go at once and the detail stays open; Decline asks first, because a declined meeting leaves the
+// calendar and the detail with it.
 
 import MailcalBindings
 import SwiftUI
@@ -41,18 +42,15 @@ struct EventAnswer: Equatable {
         case none
     }
 
-    /// Whether `response` is the answer already given; that button is shown chosen and inert,
-    /// since sending it again changes nothing.
+    /// Whether `response` is the answer already given, as the core names it.
     func isCurrent(_ response: InvitationResponse) -> Bool {
-        switch response {
-        case .accept: current == .accepted
-        case .tentative: current == .tentative
-        case .decline: current == .declined
-        }
+        chosenAnswer(status: current) == response
     }
 
+    /// Any button can be pressed unless an answer is on its way, the one already given included:
+    /// answering again is how a note reaches the organiser.
     func canPress(_ response: InvitationResponse) -> Bool {
-        !saving && !isCurrent(response)
+        !saving
     }
 
     func press(_ response: InvitationResponse) -> Step {
@@ -72,7 +70,7 @@ struct EventAnswerSection: View {
     var body: some View {
         Section {
             Text(invitationResponseLine(answer.current))
-                .font(.callout)
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(.tint)
             HStack(spacing: 8) {
                 button(.accept, L10n.invitation_accept(), L10n.a11y_invitation_accept())
@@ -101,15 +99,8 @@ struct EventAnswerSection: View {
             case .none: break
             }
         }
-        Group {
-            if answer.isCurrent(response) {
-                Button(label, action: press).buttonStyle(.borderedProminent)
-            } else {
-                Button(label, action: press).buttonStyle(.bordered)
-            }
-        }
-        .disabled(!answer.canPress(response))
-        .accessibilityLabel(spoken)
+        InvitationAnswerButton(title: label, spoken: spoken, chosen: answer.isCurrent(response), action: press)
+            .disabled(!answer.canPress(response))
     }
 
     private func send(_ response: InvitationResponse) {

@@ -28,6 +28,7 @@ public class EventAnswerTests
         Assert.Equal([InvitationResponse.Decline], Current(ResponseStatus.Declined));
         // An unanswered meeting offers all three.
         Assert.Empty(Current(ResponseStatus.NeedsAction));
+        Assert.Empty(Current(ResponseStatus.Delegated));
     }
 
     [Fact]
@@ -39,8 +40,8 @@ public class EventAnswerTests
     {
         var answer = EventAnswer.Of(Meeting(ResponseStatus.Accepted), CalendarWriteStatus.Idle)!;
         Assert.Equal(AnswerStep.Send, answer.Press(InvitationResponse.Tentative));
-        // The answer already given sends nothing again.
-        Assert.Equal(AnswerStep.None, answer.Press(InvitationResponse.Accept));
+        // The answer already given can be sent again, to add a note.
+        Assert.Equal(AnswerStep.Send, answer.Press(InvitationResponse.Accept));
     }
 
     [Fact]
@@ -59,6 +60,6 @@ public class EventAnswerTests
 
         var settled = EventAnswer.Of(Meeting(ResponseStatus.Tentative), CalendarWriteStatus.Saved)!;
         Assert.True(settled.CanPress(InvitationResponse.Accept));
-        Assert.False(settled.CanPress(InvitationResponse.Tentative));
+        Assert.True(settled.CanPress(InvitationResponse.Tentative));
     }
 }

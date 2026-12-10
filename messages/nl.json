@@ -1199,6 +1199,7 @@
 	"a11y_invitation_accept": "Deze uitnodiging accepteren",
 	"a11y_invitation_tentative": "Misschien antwoorden op deze uitnodiging",
 	"a11y_invitation_decline": "Deze uitnodiging afwijzen",
+	"a11y_invitation_answer_chosen": "Je antwoord",
 
 	"a11y_invitation_awaiting_response": "Wacht op je antwoord",
 	"a11y_event_repeats": "Terugkerend",

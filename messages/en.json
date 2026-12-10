@@ -1199,6 +1199,7 @@
 	"a11y_invitation_accept": "Accept this invitation",
 	"a11y_invitation_tentative": "Answer maybe to this invitation",
 	"a11y_invitation_decline": "Decline this invitation",
+	"a11y_invitation_answer_chosen": "Your answer",
 
 	"a11y_invitation_awaiting_response": "Awaiting your response",
 	"a11y_event_repeats": "Repeats",
