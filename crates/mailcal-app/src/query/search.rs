@@ -6,7 +6,9 @@ use engine_api::{AccountId, Provider};
 use mailcal_viewmodel::{ViewMode, view};
 
 use super::{MessagePage, list::page_from};
-use crate::{App, SearchScope, snapshot_search::searched};
+use mailcal_viewmodel::searched;
+
+use crate::{App, SearchScope};
 
 impl<P: Provider> App<P> {
     /// Searches mail and returns one page of hits, **newest first**.

@@ -26,16 +26,19 @@ roughly **when** it arrived and rarely which folder it ended up in, so search lo
 
 The horizon (rule 8) is `MailboxListSnapshot::search_horizon`, `None` for every list nobody
 searched, so a client keys the whole line off one field. It is folded over the accounts
-[`snapshot_search::searched`](../crates/mailcal-app/src/snapshot_search.rs) returns, the same list
+[`search::searched`](../crates/mailcal-viewmodel/src/search.rs) returns, the same list
 the search itself iterates, so "which accounts does a search cover" has one answer and not two.
 The core sends `AllTime` or a month count and never words: the sentence is assembled client-side
 like every other string (`AGENTS.md` → Client conventions).
 
 The ordering (rule 1) and the scope semantics (rules 2–4, 6) live in the core:
-[`view_rows::build_search`](../crates/mailcal-viewmodel/src/view_rows.rs) orders,
-[`snapshot_search`](../crates/mailcal-app/src/snapshot_search.rs) decides which accounts and
-folders answer, and `Intent::SetSearchScope` carries the filter. A client that does nothing gets
-rules 1–3 and 5–7 for free; only rule 4 needs UI.
+[`search`](../crates/mailcal-viewmodel/src/search.rs) decides which accounts and folders answer
+(`searched`) and the order of what they found (`search_order`, which
+[`view_rows::build_search`](../crates/mailcal-viewmodel/src/view_rows.rs) sorts by), and
+`Intent::SetSearchScope` carries the filter. A client that does nothing gets rules 1–3 and 5–7 for
+free; only rule 4 needs UI. The module builds without the `engine` feature, so a host that has
+no store and asks a server instead (the webmail, in a browser) decides the same scope and order
+with the same code.
 
 Rule 9 needs no client code either, and for one reason worth stating: the threaded projection
 already reads `AccountMessage::in_scope` as "belongs to the list being built", so a search hands

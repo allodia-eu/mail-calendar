@@ -7,8 +7,8 @@
 //! is how a "small" tuning tweak becomes a deep-scroll regression. `lib.rs` re-exports them, so
 //! every call site still says `crate::PAGE`.
 
-/// How many search-result rows the host is shown, across every account.
-pub(crate) const SEARCH_LIMIT: usize = 100;
+/// How many search-result rows the host is shown, across every account: the shared rule's.
+pub(crate) use mailcal_viewmodel::SEARCH_LIMIT;
 
 /// How many ranked hits each account's search asks the engine for, before the scope filter
 /// and the newest-first merge.

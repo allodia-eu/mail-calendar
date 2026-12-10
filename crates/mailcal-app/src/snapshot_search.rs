@@ -1,5 +1,8 @@
-//! Search projected into the mailbox list: which accounts and folders the active
-//! [`SearchScope`] covers, the Trash exclusion, and the newest-first merge across accounts.
+//! Search projected into the mailbox list: the accounts and folders the active [`SearchScope`]
+//! covers, searched, and merged newest first across accounts. Which ones it covers, the Trash
+//! exclusion included, is `mailcal_viewmodel::searched`, shared with the hosts that search a
+//! server rather than a store.
+//!
 //! Split out of `snapshot.rs` (which keeps the folder and unified-inbox projections) to stay
 //! under the 500-line limit; an `impl App` block reusing the runtime's fields.
 //!
@@ -11,11 +14,11 @@
 
 use std::{collections::HashSet, sync::Arc, time::Instant};
 
-use engine_api::{AccountId, MailListRow, Mailbox, MailboxRole, Provider, ProviderKey, ThreadId};
+use engine_api::{AccountId, Mailbox, MailboxId, Provider, ProviderKey, ThreadId};
 use mailcal_account::SyncDepth;
 use mailcal_viewmodel::{
-    AccountMessage, AccountRow, MailboxListSnapshot, SearchHorizon, ViewMode, sorted_folder_rows,
-    view,
+    AccountMessage, AccountRow, MailboxListSnapshot, SearchHorizon, ViewMode, searched,
+    sorted_folder_rows, view,
 };
 
 use crate::{
@@ -181,7 +184,7 @@ impl<P: Provider> App<P> {
             hits.extend(
                 resolved
                     .into_iter()
-                    .filter(|row| filter.keeps(row))
+                    .filter(|row| filter.keeps(row.mailboxes.iter().map(MailboxId::as_str)))
                     .map(|row| AccountMessage {
                         // **`in_scope` means "matched the query" here**, not "is in the folder
                         // on screen": a search is its own list. The threaded projection reads
@@ -292,93 +295,10 @@ pub(crate) struct SearchState {
     pub(crate) generation: u64,
 }
 
-/// The accounts the active `scope` searches, each paired with the filter its hits must pass.
-///
-/// One list, two callers: the search itself iterates it, and the horizon is folded over the
-/// accounts in it. Deriving the horizon from a second walk of `mailboxes` would be a second
-/// answer to "which accounts does a search cover"; rule 4 of `docs/search.md`, and the drift
-/// that contract exists to prevent.
-pub(crate) fn searched<'a>(
-    scope: SearchScope,
-    selected_account: Option<&AccountId>,
-    selected_folder: Option<&str>,
-    mailboxes: &'a [(AccountId, Vec<Mailbox>)],
-) -> Vec<(&'a AccountId, HitFilter)> {
-    mailboxes
-        .iter()
-        .filter_map(|(id, folders)| {
-            HitFilter::for_scope(scope, id, folders, selected_account, selected_folder)
-                .map(|filter| (id, filter))
-        })
-        .collect()
-}
-
 /// The narrower of two horizons; any month count beats "all mail", and the smaller count wins.
 fn narrowest(left: SearchHorizon, right: SearchHorizon) -> SearchHorizon {
     match (left, right) {
         (SearchHorizon::AllTime, other) | (other, SearchHorizon::AllTime) => other,
         (SearchHorizon::Months(a), SearchHorizon::Months(b)) => SearchHorizon::Months(a.min(b)),
     }
-}
-
-/// Which of one account's matched messages the active scope keeps.
-pub(crate) enum HitFilter {
-    /// Everything except the account's Trash (`None` when it has no trash folder, in which
-    /// case nothing is excluded).
-    ExceptTrash(Option<String>),
-    /// Only the messages filed in this folder key.
-    Only(String),
-    /// Everything the account holds, Trash included; what "current folder" means when the
-    /// account's own all-mail view is showing, and the only way to search trashed mail.
-    Everything,
-}
-
-impl HitFilter {
-    /// The filter for one account under `scope`, or `None` when the account is outside the
-    /// scope entirely and should not be searched at all.
-    pub(crate) fn for_scope(
-        scope: SearchScope,
-        account: &AccountId,
-        folders: &[Mailbox],
-        selected_account: Option<&AccountId>,
-        selected_folder: Option<&str>,
-    ) -> Option<Self> {
-        match scope {
-            SearchScope::AllFolders => {
-                Some(Self::ExceptTrash(role_key(folders, &MailboxRole::Trash)))
-            }
-            SearchScope::CurrentFolder => match selected_account {
-                // One account is open: only it contributes, narrowed to the selected folder;
-                // or its whole mailbox when the account's all-mail view is showing.
-                Some(selected) if selected == account => Some(
-                    selected_folder
-                        .map_or(Self::Everything, |folder| Self::Only(folder.to_owned())),
-                ),
-                Some(_) => None,
-                // The unified view: "current folder" is the set of inboxes on screen. An
-                // account with no Inbox role shows nothing there, so it searches nothing here.
-                None => role_key(folders, &MailboxRole::Inbox).map(Self::Only),
-            },
-        }
-    }
-
-    /// Whether this filter keeps `row`.
-    pub(crate) fn keeps(&self, row: &MailListRow) -> bool {
-        let filed_in = |key: &str| row.mailboxes.iter().any(|mb| mb.as_str() == key);
-        match self {
-            Self::ExceptTrash(trash) => trash.as_deref().is_none_or(|key| !filed_in(key)),
-            Self::Only(key) => filed_in(key),
-            Self::Everything => true,
-        }
-    }
-}
-
-/// The provider key of the folder `folders` tags with `role`, or `None`; resolved from the
-/// already-read folder list rather than the app's per-role key cache, which holds only the
-/// inbox.
-pub(crate) fn role_key(folders: &[Mailbox], role: &MailboxRole) -> Option<String> {
-    folders
-        .iter()
-        .find(|mailbox| mailbox.role.as_ref() == Some(role))
-        .map(|mailbox| mailbox.id.key().as_str().to_owned())
 }
