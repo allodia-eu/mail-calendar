@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -197,13 +198,13 @@ class SchedulingStripScreenTest {
         cases.forEach { (snapshot, words) ->
             host.snapshot = snapshot
             compose.waitForIdle()
-            compose.onNodeWithTag("scheduling-summary").assertTextEquals(words)
+            compose.onNodeWithTag("scheduling-summary").assertTextEquals(L10n.scheduling_find_time(ctx), words)
         }
         compose.onAllNodesWithTag("scheduling-strip").assertCountEquals(0)
     }
 
     @Test
-    fun the_summary_line_is_one_button_of_at_least_48dp_named_for_its_action() {
+    fun the_find_a_time_row_is_one_button_of_at_least_48dp_spoken_as_label_then_verdict() {
         val host = FakeSchedulingHost()
         screen(schedulingEditor(), host)
         host.snapshot = snapshotOf(rows.take(2))
@@ -211,8 +212,42 @@ class SchedulingStripScreenTest {
 
         val line = compose.onNodeWithTag("scheduling-summary").performScrollTo().assertHeightIsAtLeast(48.dp)
         val config = line.fetchSemanticsNode().config
-        assertEquals(L10n.scheduling_show_availability(ctx), config[SemanticsActions.OnClick].label)
+        assertEquals(
+            listOf(L10n.scheduling_find_time(ctx), L10n.scheduling_everyone_free(ctx)),
+            config[SemanticsProperties.Text].map { it.text },
+        )
+        assertTrue(SemanticsActions.OnClick in config)
         assertEquals(Role.Button, config[SemanticsProperties.Role])
+        compose.onNodeWithTag("form-icon-find-time", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun every_section_of_the_editor_has_its_leading_icon_in_one_column() {
+        screen(schedulingEditor(), FakeSchedulingHost())
+
+        val tags = listOf("schedule", "calendar", "location", "notes", "reminder", "repeat", "invitees", "rooms")
+        val lefts = tags.map { tag ->
+            val icon = compose.onNodeWithTag("form-icon-$tag", useUnmergedTree = true).performScrollTo().assertExists()
+            assertTrue(
+                "$tag is decorative",
+                SemanticsProperties.ContentDescription !in icon.fetchSemanticsNode().config,
+            )
+            icon.fetchSemanticsNode().positionInRoot.x
+        }
+        assertEquals("one icon column: $lefts", 1, lefts.toSet().size)
+        compose.onAllNodesWithTag("form-icon-title", useUnmergedTree = true).assertCountEquals(0)
+        // The content starts past the column, at the same place in every section.
+        val contentLeft = compose.onNodeWithTag("event-title", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        assertTrue(contentLeft > lefts.first())
+    }
+
+    @Test
+    fun a_calendar_that_cannot_invite_keeps_its_note_in_the_content_column() {
+        screen(schedulingEditor(canInvite = false), FakeSchedulingHost())
+
+        val note = compose.onNodeWithText(L10n.event_invitees_unavailable(ctx)).performScrollTo()
+        val icon = compose.onNodeWithTag("form-icon-schedule", useUnmergedTree = true)
+        assertTrue(note.fetchSemanticsNode().positionInRoot.x > icon.fetchSemanticsNode().positionInRoot.x)
     }
 
     @Test
@@ -257,6 +292,7 @@ class SchedulingStripScreenTest {
         openSheet()
 
         compose.onNodeWithTag("scheduling-sheet").assertExists()
+        compose.onNodeWithTag("scheduling-sheet-title").assertTextEquals(L10n.scheduling_find_time(ctx))
         compose.onNodeWithTag("scheduling-strip").assertExists()
         compose.onNodeWithTag("scheduling-legend").assertExists()
         compose.onNodeWithText(L10n.scheduling_block_busy(ctx)).assertExists()

@@ -167,7 +167,7 @@ the editor is open.
 | Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The full view (rule 14) | — | ✅ | ✅ (iPad) | ✅ | — | ✅ |
-| The "Find a time" row and its sheet (rule 15) | — | — | ⬜ (iPhone) | — | ⬜ | — |
+| The "Find a time" row and its sheet (rule 15) | — | — | ⬜ (iPhone) | — | ✅ | — |
 | Quiet drawing (rule 16) | — | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 
 ## Enforcement

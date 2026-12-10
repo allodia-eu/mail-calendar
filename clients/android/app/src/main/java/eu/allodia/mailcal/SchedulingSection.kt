@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.SchedulingBlockKind
@@ -100,6 +103,11 @@ private fun SchedulingSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
+            Text(
+                text = L10n.scheduling_find_time(LocalContext.current),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }.testTag("scheduling-sheet-title"),
+            )
             SchedulingStrip(snapshot, host, window)
             SchedulingLegend(snapshot.legendKinds())
             SchedulingSuggestions(snapshot, editor, onChosen = onClose)
@@ -109,12 +117,14 @@ private fun SchedulingSheet(
 
 @Composable
 private fun SchedulingNote(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp).testTag("scheduling-not-offered"),
-    )
+    FormRow(null, "scheduling-note") {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp).testTag("scheduling-not-offered"),
+        )
+    }
 }
 
 @Composable
@@ -125,17 +135,32 @@ private fun SchedulingSummary(snapshot: SchedulingSnapshot, onOpen: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = L10n.scheduling_show_availability(ctx), role = Role.Button, onClick = onOpen)
+            .clickable(role = Role.Button, onClick = onOpen)
+            // Spoken as the label, then the verdict.
             .semantics(mergeDescendants = true) {}
             .testTag("scheduling-summary"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = verdict,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (snapshot.everyoneFree == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Box(Modifier.width(ICON_COLUMN)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_calendar_clock),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp).testTag("form-icon-find-time"),
+            )
+        }
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(
+                text = L10n.scheduling_find_time(ctx),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = verdict,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Icon(
             painter = painterResource(R.drawable.ic_keyboard_arrow_right),
             contentDescription = null,
