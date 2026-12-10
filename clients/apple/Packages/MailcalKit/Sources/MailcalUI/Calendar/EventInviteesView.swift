@@ -18,27 +18,30 @@ struct EventInviteesSection: View {
 
     /// The address field's row, for a host scrolling it into view.
     static let fieldID = "invitee-field"
+    /// The section's glyph in the editor's column (`editorIcon`).
+    private static let symbol = "person.2"
 
     var body: some View {
         let attendees = editor.editing?.attendees ?? []
         if !editor.canInvite {
             if editor.editing == nil {
-                Section { note(L10n.event_invitees_unavailable()) }
+                Section { note(L10n.event_invitees_unavailable()).editorIcon(Self.symbol) }
             } else if !attendees.isEmpty {
                 // Shown so an edit is not made blind to who is coming, and stated to be read-only
                 // rather than offered as a field that would quietly drop the change.
                 Section {
-                    EventAttendeesSection(attendees: attendees)
-                    note(L10n.event_attendees_read_only())
+                    EventAttendeesSection(attendees: attendees, inEditor: true, firstSymbol: Self.symbol)
+                    note(L10n.event_attendees_read_only()).editorIcon(nil)
                 } header: {
                     Text(L10n.event_attendees())
                 }
             }
         } else {
+            // The rows no control here may change: the organiser, and a role the editor cannot
+            // state. The section's glyph goes on whichever row comes first.
+            let fixed = attendees.filter { $0.isOrganizer || $0.role == nil }
             Section {
-                // The rows no control here may change: the organiser, and a role the editor
-                // cannot state.
-                EventAttendeesSection(attendees: attendees.filter { $0.isOrganizer || $0.role == nil })
+                EventAttendeesSection(attendees: fixed, inEditor: true, firstSymbol: Self.symbol)
                 ForEach(Array(editor.roster.invitees.enumerated()), id: \.element.email) { index, invitee in
                     InviteeRow(
                         invitee: invitee,
@@ -52,6 +55,7 @@ struct EventInviteesSection: View {
                         ),
                         remove: { editor.roster.remove(at: index) }
                     )
+                    .editorIcon(fixed.isEmpty && index == 0 ? Self.symbol : nil)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     RecipientField(
@@ -70,13 +74,15 @@ struct EventInviteesSection: View {
                     Button(L10n.event_invitee_add()) { _ = editor.takeTypedInvitee() }
                         .buttonStyle(.bordered)
                 }
+                .editorIcon(fixed.isEmpty && editor.roster.invitees.isEmpty ? Self.symbol : nil)
                 .id(Self.fieldID)
                 if let refusal = editor.roster.refusal, let text = inviteeRefusal(refusal) {
                     Text(text)
                         .font(.footnote)
                         .foregroundStyle(.red)
+                        .editorIcon(nil)
                 }
-                note(L10n.event_invitees_send_note())
+                note(L10n.event_invitees_send_note()).editorIcon(nil)
             } header: {
                 Text(L10n.event_attendees())
             }

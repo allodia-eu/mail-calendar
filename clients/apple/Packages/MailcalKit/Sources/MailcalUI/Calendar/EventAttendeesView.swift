@@ -12,10 +12,18 @@ import SwiftUI
 /// The attendee rows, in the order the core put them (organiser first).
 struct EventAttendeesSection: View {
     let attendees: [EventAttendee]
+    /// Whether the rows sit in the event editor, indented past its glyph column (`editorIcon`).
+    var inEditor = false
+    /// The glyph the first row carries there.
+    var firstSymbol: String?
 
     var body: some View {
-        ForEach(attendees, id: \.email) { attendee in
-            AttendeeRow(attendee: attendee)
+        ForEach(Array(attendees.enumerated()), id: \.element.email) { index, attendee in
+            if inEditor {
+                AttendeeRow(attendee: attendee).editorIcon(index == 0 ? firstSymbol : nil)
+            } else {
+                AttendeeRow(attendee: attendee)
+            }
         }
     }
 }
