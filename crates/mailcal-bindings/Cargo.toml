@@ -11,7 +11,7 @@ license.workspace = true
 # under this crate's library name; its manifest says why it is a crate of its own.
 
 [features]
-# A release core built for development (the Android dev loop passes `--features dev-harness`): the
+# A release core built for development (`clients/android/build-and-run.sh --release`): the
 # dev-only extra-CA TLS trust path in the account layer, and the in-memory boots' staged hooks
 # (`MAILCAL_SHOWCASE_REAUTH`, `MAILCAL_SHOWCASE_SERVER_CHANGE`, `MAILCAL_SHOWCASE_QUESTIONS`,
 # `MAILCAL_OFFER_AI`) a debug build reads. Off by default; excluded from production.

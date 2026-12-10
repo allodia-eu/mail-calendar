@@ -17,7 +17,8 @@ It:
 
 - cross-compiles the cdylib via `cargo-ndk` (installing it if needed) into
   `app/src/main/jniLibs/`, for the connected device's ABI only, and removes any other ABI's
-  library left there;
+  library left there. The core is a debug build; `--release` optimises it, for timing something
+  (the device-interaction skill measures with `build-release.sh` instead);
 - generates the Kotlin bindings (from the host cdylib) into `app/src/main/java/uniffi/`;
 - assembles the debug APK with Gradle;
 - installs + launches it on a connected device/emulator, then captures `screenshot.png`

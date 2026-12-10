@@ -169,7 +169,7 @@ a subdir and none resolves to the real paths.
   ([`jmap.md`](jmap.md), "Known gaps").
 - **`stalwart-imap`**: the full mail-action surface and **IDLE push**, on every platform. Needs the
   harness's self-signed cert delivered to the core (the dev-harness custom root: `debug_assertions`
-  on Apple, Windows and Linux, the `dev-harness` feature on Android). `boot.sh` handles it:
+  on every platform, and the `dev-harness` feature in Android's `--release` core). `boot.sh` handles it:
 
   | Platform | How the cert reaches the core |
   |---|---|
@@ -459,8 +459,8 @@ MAILCAL_FAKE_SYNC_HINT=eva.jansen@example.com:2022 scripts/dev/boot.sh macos
 MAILCAL_SHOWCASE_SERVER_CHANGE=1 MAILCAL_SHOWCASE=1 scripts/dev/boot.sh macos
 
 # Core, showcase only: the first account asks to sign in again for mail and calendar
-# (provider-oauth.md rule 11); signing in opens the account's page. Works in a debug build or
-# Android's release-mode core with `dev-harness`, as build-and-run.sh builds it (so does the above).
+# (provider-oauth.md rule 11); signing in opens the account's page. Works in a debug build or a
+# release core with `dev-harness`, as Android's build-and-run.sh --release builds it (so does the above).
 MAILCAL_SHOWCASE_REAUTH=1 MAILCAL_SHOWCASE=1 scripts/dev/boot.sh macos
 
 # Core, showcase only: every question the core can ask (notices.md rule 8): a sent copy missing from
