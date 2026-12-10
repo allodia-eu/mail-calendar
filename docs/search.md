@@ -91,7 +91,7 @@ the field stays the platform's own list search (`.searchable`, a `SearchBar` on 
 
 | Platform | Newest-first order | Trash excluded by default | Scope filter (rule 4) | Back/exit restores the view | Horizon stated (rule 8) | Grouping obeyed (rule 9) | Clear (×) in the field | Debounced (rule 10) | The field sits | Where |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|---|
-| Shared core | ✅ | ✅ | ✅ (`Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | n/a | `crates/mailcal-app/src/snapshot_search.rs` |
+| Shared core | ✅ | ✅ | ✅ (`Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | n/a | `crates/mailcal-viewmodel/src/search.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
 | Android | ✅ | ✅ | ✅ | ✅ (incl. system back) | ✅ | ✅ | ✅ | ✅ | over the list | `clients/android/.../SearchBar.kt` |
 | macOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `SearchHorizonStrip.swift` |
 | iOS/iPadOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | `.searchable` over the list | `clients/apple/…/SearchHorizonStrip.swift` |

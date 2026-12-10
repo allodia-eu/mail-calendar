@@ -106,7 +106,7 @@ pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over};
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
-pub use search::{HitFilter, SEARCH_LIMIT, SearchScope, role_key, search_order, searched};
+pub use search::{HitFilter, SEARCH_LIMIT, SearchScope, search_order, searched};
 pub use sender::{address_label, sender_label};
 pub use settings::{
     AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, McpAccountRow, McpSettings,

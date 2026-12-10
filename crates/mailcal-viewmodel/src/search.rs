@@ -1,5 +1,5 @@
 //! What a mail search covers and the order it shows what it found ([`docs/search.md`], rules 1
-//! to 4): which accounts are searched, which of an account's folders count, and newest first.
+//! to 4 and 6): which accounts are searched, which of an account's folders count, and newest first.
 //!
 //! The scope decides two separate things, and they are easy to conflate: **which accounts**
 //! are searched, and **which of an account's folders** count. "All folders" searches every
