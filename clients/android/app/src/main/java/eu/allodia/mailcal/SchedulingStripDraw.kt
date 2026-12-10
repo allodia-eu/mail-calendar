@@ -29,9 +29,9 @@ internal enum class BlockLook { SOLID, HOLD, HATCHED, OUTLINED, THIS_MEETING }
 internal data class KindStyle(
     val color: Color,
     val look: BlockLook,
-    /** The share of [color] a SOLID block is filled with. */
+    /** The share of the kind's colour a SOLID block is filled with. */
     val fill: Float = 1f,
-    /** The share of [color] of a SOLID block's 1dp edge; 0 for none. */
+    /** The share of the kind's colour in a SOLID block's 1dp edge; 0 for none. */
     val edge: Float = 0f,
 )
 
