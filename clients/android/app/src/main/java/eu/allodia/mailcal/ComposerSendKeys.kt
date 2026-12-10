@@ -20,6 +20,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
+/** How long a send waits for the page to hand over the document before Send is available again. */
+internal const val SEND_READ_TIMEOUT_MS = 10_000L
+
 /**
  * Whether this key is the send chord: Enter, or the keypad's, with Ctrl and nothing else. Shift
  * and Alt make it another chord (Ctrl+Alt is AltGr on many layouts).

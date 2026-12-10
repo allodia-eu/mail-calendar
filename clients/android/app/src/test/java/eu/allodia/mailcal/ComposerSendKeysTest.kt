@@ -70,4 +70,21 @@ class ComposerSendKeysTest {
         assertTrue(keys.take(key(KeyEvent.KEYCODE_ENTER, action = KeyEvent.ACTION_UP)))
         assertEquals(1, sent)
     }
+
+    @Test
+    fun two_presses_before_the_screen_recomposes_send_once() {
+        var sending = false
+        val guarded = ComposerSendKeys(
+            enabled = { !sending },
+            send = {
+                if (!sending) {
+                    sending = true
+                    sent += 1
+                }
+            },
+        )
+        guarded.take(key(KeyEvent.KEYCODE_ENTER))
+        guarded.take(key(KeyEvent.KEYCODE_ENTER))
+        assertEquals(1, sent)
+    }
 }

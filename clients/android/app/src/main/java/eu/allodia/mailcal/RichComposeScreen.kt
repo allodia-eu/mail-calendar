@@ -39,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import uniffi.mailcal_bindings.AccountRow
 import uniffi.mailcal_bindings.ComposerFileAttachment
@@ -225,10 +226,10 @@ internal fun RichComposeMessageDialog(
         )
     }
 
-    // Held from the moment the document is asked for until the answer, so a second press of the
-    // button or the key while a send is being read finds Send disabled.
+    // Held from asking for the document until the answer, so a second press finds Send disabled.
     var sending by remember { mutableStateOf(false) }
     val send = send@{
+        if (sending) return@send
         composerError = null
         val webViewOrNull = webView
         if (webViewOrNull == null) {
@@ -247,8 +248,12 @@ internal fun RichComposeMessageDialog(
             }
         }
     }
+    // A page that never answers (no renderer-gone callback exists here) must not leave Send dead.
+    LaunchedEffect(sending) { if (sending) { delay(SEND_READ_TIMEOUT_MS); sending = false } }
     val sendEnabled = to.isNotBlank() && from != null && !sending
-    val sendKeys = ComposerSendKeys(enabled = { sendEnabled }, send = { sendThrough(draft, send) })
+    val sendKeys = ComposerSendKeys({ to.isNotBlank() && from != null && !sending }) {
+        sendThrough(draft, send)
+    }
 
     val exits = ComposerExits(
         drafts = drafts,
