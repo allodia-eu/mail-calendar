@@ -57,31 +57,32 @@ linux_agent_sandbox_args() {
   printf '%s\n' "--filesystem=xdg-run/mailcal-agent:create"
 }
 
-# The Wayland sockets that exist now, each as `name:inode`. The compositor names its own socket
-# (`wl_display_add_socket_auto`), so a run identifies it by taking the one that was not there
-# before: the developer's session already owns wayland-0, and a stale compositor from an
-# interrupted run can own more.
+# The Wayland socket the compositor at <pid> listens on. The compositor names its own socket
+# (`wl_display_add_socket_auto`): the developer's session already owns wayland-0, a stale
+# compositor from an interrupted run can own more, and a stopped one's name is handed out again.
 #
-# The inode is what makes that work across a sweep. The compositor releases its number when it
-# exits and the next capture is handed the *same name* back; comparing names alone then finds
-# nothing new and the second screenshot of every run fails. A reused name is still a newly created
-# file, so it has a new inode.
-linux_session_sockets() {
-  local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" sock
-  for sock in "$runtime"/wayland-*; do
-    [[ -S "$sock" ]] || continue
-    printf '%s:%s ' "$(basename "$sock")" "$(stat -c '%i' "$sock" 2>/dev/null)"
-  done
-}
-
-linux_session_new_socket() { # <linux_session_sockets output from before the compositor started>
-  local waited=0 entry
+# ⚠️ **Never take "a socket that was not there before".** Another compositor started at the same
+# moment (a second gate, `test-linux-ui.sh`, a screenshot run) creates one too, and which of the
+# two a glob lists first is not which is ours. The command then connects to the other's socket and
+# is refused once that compositor stops, while its own is still running: one GTK test failing with
+# "Connection refused". So the socket is the one the compositor itself holds open: its descriptors'
+# socket inodes, matched against the bound `wayland-N` paths in `/proc/net/unix`.
+linux_session_new_socket() { # <compositor pid>
+  local waited=0 fd child line inodes inode path
   while [[ "$waited" -lt 40 ]]; do
-    for entry in $(linux_session_sockets); do
-      case " $1 " in *" $entry "*) continue ;; esac
-      printf '%s\n' "${entry%:*}"
-      return 0
+    kill -0 "$1" 2>/dev/null || return 1
+    inodes=" "
+    # The pid itself and its direct children: the shell that started it may still stand between.
+    for fd in /proc/"$1"/fd/* $(for child in $(pgrep -P "$1" || true); do printf '/proc/%s/fd/* ' "$child"; done); do
+      line="$(readlink "$fd" 2>/dev/null || true)"
+      [[ "$line" == "socket:["*"]" ]] || continue
+      line="${line#socket:[}"
+      inodes+="${line%]} "
     done
+    while read -r _ _ _ _ _ _ inode path; do
+      [[ "$path" == */wayland-[0-9]* && "$path" != *.lock ]] || continue
+      case "$inodes" in *" $inode "*) printf '%s\n' "${path##*/}"; return 0 ;; esac
+    done </proc/net/unix
     sleep 0.5
     waited=$((waited + 1))
   done
@@ -147,7 +148,7 @@ linux_session_start() { # <resolution> <scale>
   local resolution="$1" scale="$2"
   linux_session_requirements
 
-  local config before runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  local config runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   config="$(mktemp)"
   cat >"$config" <<CONFIG
 output HEADLESS-1 resolution $resolution scale $scale
@@ -158,7 +159,6 @@ gaps outer 0
 xwayland disable
 swaybg_command -
 CONFIG
-  before="$(linux_session_sockets)"
   local -a no_realtime=()
   command -v setpriv >/dev/null 2>&1 && no_realtime=(setpriv --no-new-privs)
   # sway's pid and, once it ends, its wait status, so a failure can say how it ended rather than
@@ -182,7 +182,7 @@ CONFIG
   LINUX_SESSION_PID="$(<"$LINUX_SESSION_STATUS.pid")"
   rm -f "$LINUX_SESSION_STATUS.pid"
 
-  LINUX_SESSION_DISPLAY="$(linux_session_new_socket "$before")" || {
+  LINUX_SESSION_DISPLAY="$(linux_session_new_socket "$LINUX_SESSION_PID")" || {
     rm -f "$config"
     linux_session_fail "sway opened no Wayland socket, so it did not start"
   }
