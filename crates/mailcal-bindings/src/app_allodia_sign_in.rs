@@ -21,6 +21,10 @@ impl MailcalApp {
     /// first-run card's progress after every `Surface::OtherDevices` one. Local and cheap.
     #[must_use]
     pub fn allodia_card(&self) -> AllodiaCard {
+        // Why the last attempt failed is read before the attempt itself: an attempt that fails is
+        // taken off the browser before its reason is recorded, so the other order can pair a
+        // reason with the attempt it ended.
+        let failure = self.account_work.allodia.failure();
         let out = self.account_work.browser.allodia();
         let state = match self.allodia_account() {
             None => AllodiaCardState::SignedOut,
@@ -56,7 +60,7 @@ impl MailcalApp {
             },
             browser: out.map(|out| out.record),
             state,
-            failure: self.account_work.allodia.failure(),
+            failure,
             end_session: self.account_work.allodia.end_session(),
             onboarding,
         }
