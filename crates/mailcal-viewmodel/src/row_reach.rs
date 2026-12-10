@@ -14,6 +14,8 @@ use engine_core::ids::MailboxId;
 
 /// What a message is to the account holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum MessageKind {
     /// Somebody else's message to this account.
     Received,
@@ -49,6 +51,8 @@ pub(crate) fn is_draft(row: &MailListRow) -> bool {
 
 /// One action a row menu offers, listed in the order every menu lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum RowAction {
     /// Open the message in the reading pane; a draft resumes in a composer.
     Open,

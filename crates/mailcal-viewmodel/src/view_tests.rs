@@ -12,7 +12,7 @@ use engine_core::{
 };
 
 use super::*;
-use crate::view_rows::flat_row;
+use crate::{row_reach::MessageKind, view_rows::flat_row};
 
 #[path = "view_tests/flat.rs"]
 mod flat;

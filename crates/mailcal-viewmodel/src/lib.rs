@@ -9,7 +9,8 @@
 //!
 //! Features: `engine` (default) brings every projection that reads `engine-api` items. Without
 //! it the crate is the folder projection ([`sorted_folder_rows`]), the move rules
-//! ([`move_target`], [`conversation_move_to_role`]) and the modules beside them, over
+//! ([`move_target`], [`conversation_move_to_role`]), the row menu ([`row_menu_over`]), the
+//! reading pane's next stop ([`stop_after_removing_from`]) and the modules beside them, over
 //! `engine-core` types alone, which builds for `wasm32-unknown-unknown`. `serde` derives
 //! `Serialize` and `Deserialize` on their types.
 
@@ -33,15 +34,14 @@ mod folder_changes;
 mod folders;
 #[cfg(feature = "engine")]
 pub mod invitation;
+mod list_rows;
 mod more_on_server;
 #[cfg(feature = "engine")]
 mod outbox;
 mod places;
 #[cfg(feature = "engine")]
 pub mod reading;
-#[cfg(feature = "engine")]
 mod reading_stop;
-#[cfg(feature = "engine")]
 mod row_menu;
 mod row_reach;
 pub mod rules;
@@ -88,6 +88,7 @@ pub use folders::{
 };
 #[cfg(feature = "engine")]
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
+pub use list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow};
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
@@ -95,9 +96,11 @@ pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{AttachmentRow, DefaultReply, MailPerson, ReadingSnapshot, importance_banner};
 #[cfg(feature = "engine")]
-pub use reading_stop::{conversation_opens, stop_after_removing};
+pub use reading_stop::stop_after_removing;
+pub use reading_stop::{conversation_opens, stop_after_removing_from};
 #[cfg(feature = "engine")]
-pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu};
+pub use row_menu::row_menu;
+pub use row_menu::{MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over};
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
@@ -117,6 +120,6 @@ pub use sync_progress::{AccountSyncProgress, SyncProgressSnapshot, ThrottledAcco
 pub use text::{plain_text, preview_line};
 #[cfg(feature = "engine")]
 pub use view::{
-    AccountMessage, AccountRow, EmptyReason, FlatRow, MailboxListSnapshot, SearchHorizon,
-    SnapshotRow, ThreadMessage, ThreadRow, ViewMode, unified_unread,
+    AccountMessage, AccountRow, EmptyReason, MailboxListSnapshot, SearchHorizon, ViewMode,
+    unified_unread,
 };

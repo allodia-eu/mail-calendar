@@ -127,6 +127,12 @@ strip of its other messages.
   [`conversation_move.rs`](../crates/mailcal-viewmodel/src/conversation_move.rs). The menu
   ([`row_menu.rs`](../crates/mailcal-viewmodel/src/row_menu.rs)) and the batch write
   ([`bulk.rs`](../crates/mailcal-app/src/mail_ops/bulk.rs)) both call it; neither restates it.
+- The menu is decided over the list's rows (`ListedRows`, in
+  [`list_rows.rs`](../crates/mailcal-viewmodel/src/list_rows.rs)), not over the store:
+  `row_menu_over` builds without the engine facade, for a host that runs the core in a browser
+  and builds the rows itself, and `row_menu` is it over the native snapshot's rows.
+  [`row_menu_listed_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_listed_tests.rs) asks it
+  of rows built by hand.
 - Which folder a move lands in is `move_target` in
   [`places.rs`](../crates/mailcal-viewmodel/src/places.rs) (the role, else a conventional name,
   else All Mail for Archive), resolved once per account for the menu by `account_places` beside

@@ -9,14 +9,18 @@
 
 use engine_core::ids::MailboxId;
 
+#[cfg(feature = "engine")]
+use crate::view::MailboxListSnapshot;
 use crate::{
     conversation_move::moves,
+    list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage},
     row_reach::{AccountPlaces, Member, MessageKind, RowAction, conversation_reach},
-    view::{FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage},
 };
 
 /// A row a menu is opened over.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum MenuRow {
     /// One message: a flat row, or one message of an expanded conversation.
     Message {
@@ -29,13 +33,14 @@ pub enum MenuRow {
     Thread {
         /// The account holding it.
         account: String,
-        /// The thread's id, as the snapshot's row carries it.
+        /// The thread's id, as its row carries it.
         thread_id: String,
     },
 }
 
 /// The one message an item is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MenuMessage {
     /// The account holding it.
     pub account: String,
@@ -48,6 +53,7 @@ pub struct MenuMessage {
 
 /// One item of a row menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RowMenuItem {
     /// What the item does, and so its label.
     pub action: RowAction,
@@ -62,19 +68,27 @@ pub struct RowMenuItem {
 
 /// A row menu: its items in order, grouped into the sections a client separates.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RowMenu {
     /// The sections, in order; never an empty one.
     pub sections: Vec<Vec<RowMenuItem>>,
 }
 
-/// The menu for `rows` against `snapshot`: one row's own menu, or, for several, the menu that
-/// acts on all of them at once (`docs/list-selection.md`, rule 12). `desktop` adds the items
-/// only a desktop offers.
-///
-/// A row the snapshot no longer lists is left out; with none left the menu is empty.
+/// The menu for `rows` against `snapshot`: [`row_menu_over`] the snapshot's rows.
+#[cfg(feature = "engine")]
 #[must_use]
 pub fn row_menu(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> RowMenu {
-    let found: Vec<Found> = rows.iter().filter_map(|row| find(snapshot, row)).collect();
+    row_menu_over(snapshot.listed(), rows, desktop)
+}
+
+/// The menu for `rows` against `list`: one row's own menu, or, for several, the menu that acts
+/// on all of them at once (`docs/list-selection.md`, rule 12). `desktop` adds the items only a
+/// desktop offers.
+///
+/// A row the list no longer holds is left out; with none left the menu is empty.
+#[must_use]
+pub fn row_menu_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -> RowMenu {
+    let found: Vec<Found> = rows.iter().filter_map(|row| find(list, row)).collect();
     let sections = match found.as_slice() {
         [] => Vec::new(),
         [row] => one_row(row, desktop),
@@ -85,7 +99,7 @@ pub fn row_menu(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool)
     }
 }
 
-/// One message on a row, read off the snapshot.
+/// One message on a row, read off the list.
 struct Fact<'s> {
     account: &'s str,
     key: &'s str,
@@ -146,13 +160,13 @@ struct Found<'s> {
     places: Option<&'s AccountPlaces>,
 }
 
-fn find<'s>(snapshot: &'s MailboxListSnapshot, row: &MenuRow) -> Option<Found<'s>> {
+fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
     let (account, members, conversation) = match row {
         MenuRow::Message { account, key } => {
-            (account, vec![find_message(snapshot, account, key)?], false)
+            (account, vec![find_message(list, account, key)?], false)
         }
         MenuRow::Thread { account, thread_id } => {
-            let thread = snapshot.rows.iter().find_map(|row| match row {
+            let thread = list.rows.iter().find_map(|row| match row {
                 SnapshotRow::Thread(t) if &t.account == account && &t.thread_id == thread_id => {
                     Some(t)
                 }
@@ -165,16 +179,12 @@ fn find<'s>(snapshot: &'s MailboxListSnapshot, row: &MenuRow) -> Option<Found<'s
     Some(Found {
         members,
         conversation,
-        places: snapshot.places.iter().find(|p| &p.account == account),
+        places: list.places.iter().find(|p| &p.account == account),
     })
 }
 
-fn find_message<'s>(
-    snapshot: &'s MailboxListSnapshot,
-    account: &str,
-    key: &str,
-) -> Option<Fact<'s>> {
-    snapshot.rows.iter().find_map(|row| match row {
+fn find_message<'s>(list: ListedRows<'s>, account: &str, key: &str) -> Option<Fact<'s>> {
+    list.rows.iter().find_map(|row| match row {
         SnapshotRow::Flat(f) if f.account == account && f.key == key => Some(Fact::of_flat(f)),
         SnapshotRow::Thread(t) => t
             .messages
@@ -392,10 +402,14 @@ fn many_rows(rows: &[Found<'_>]) -> Vec<Vec<RowMenuItem>> {
     vec![state, filing]
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "engine"))]
 #[path = "row_menu_tests.rs"]
 pub(crate) mod tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "engine"))]
 #[path = "row_menu_move_tests.rs"]
 mod move_tests;
+
+#[cfg(test)]
+#[path = "row_menu_listed_tests.rs"]
+mod listed_tests;

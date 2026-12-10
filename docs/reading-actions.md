@@ -79,7 +79,8 @@ selection clears the pane, because the row it would move to may be in the same b
 ([`list-selection.md`](list-selection.md), rule 7).
 
 **The pane lands where a click on that row would have taken the reader.** The core decides which
-message that is (`stop_after_removing`), asked before the archive or delete is dispatched while the
+message that is (`stop_after_removing`, or `stop_after_removing_from` over rows a host built
+without the engine facade), asked before the archive or delete is dispatched while the
 message is still listed, so every client lands on the same one:
 
 - A collapsed conversation is the message clicking it opens: its newest, whatever its kind

@@ -6,9 +6,11 @@
 //! message, and a draft says it is one, so it resumes in a composer rather than opening for
 //! reading.
 
+#[cfg(feature = "engine")]
+use crate::view::MailboxListSnapshot;
 use crate::{
+    list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow},
     row_menu::MenuMessage,
-    view::{FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage, ThreadRow},
 };
 
 /// The message clicking collapsed conversation `thread` opens: its newest, whatever its kind
@@ -22,13 +24,9 @@ pub fn conversation_opens(thread: &ThreadRow, showing_drafts: bool) -> Option<&T
     summarised.or_else(|| thread.messages.first())
 }
 
-/// The message the reading pane opens once `account`'s `key` has left the list: the next one
-/// down, else the one above, else none.
-///
-/// `expanded` says which conversations the list shows expanded, which is the client's to know: an
-/// expanded conversation offers each of its messages, a collapsed one the message clicking it
-/// opens. Asked **before** the archive or delete is dispatched, while `key` is still listed; a
-/// message the list no longer shows answers none, and the pane empties.
+/// The message the reading pane opens once `account`'s `key` has left `snapshot`'s list:
+/// [`stop_after_removing_from`] its rows.
+#[cfg(feature = "engine")]
 #[must_use]
 pub fn stop_after_removing(
     snapshot: &MailboxListSnapshot,
@@ -36,7 +34,24 @@ pub fn stop_after_removing(
     key: &str,
     expanded: impl Fn(&ThreadRow) -> bool,
 ) -> Option<MenuMessage> {
-    let stops = stops(snapshot, &expanded);
+    stop_after_removing_from(snapshot.listed(), account, key, expanded)
+}
+
+/// The message the reading pane opens once `account`'s `key` has left `list`: the next one
+/// down, else the one above, else none.
+///
+/// `expanded` says which conversations the list shows expanded, which is the client's to know: an
+/// expanded conversation offers each of its messages, a collapsed one the message clicking it
+/// opens. Asked **before** the archive or delete is dispatched, while `key` is still listed; a
+/// message the list no longer shows answers none, and the pane empties.
+#[must_use]
+pub fn stop_after_removing_from(
+    list: ListedRows<'_>,
+    account: &str,
+    key: &str,
+    expanded: impl Fn(&ThreadRow) -> bool,
+) -> Option<MenuMessage> {
+    let stops = stops(list, &expanded);
     let at = stops
         .iter()
         .position(|stop| stop.account == account && stop.key == key)?;
@@ -47,19 +62,15 @@ pub fn stop_after_removing(
 }
 
 /// Every message the list offers to read, in the order it shows them.
-fn stops(
-    snapshot: &MailboxListSnapshot,
-    expanded: &impl Fn(&ThreadRow) -> bool,
-) -> Vec<MenuMessage> {
-    snapshot
-        .rows
+fn stops(list: ListedRows<'_>, expanded: &impl Fn(&ThreadRow) -> bool) -> Vec<MenuMessage> {
+    list.rows
         .iter()
         .flat_map(|row| match row {
             SnapshotRow::Flat(flat) => vec![of_flat(flat)],
             SnapshotRow::Thread(thread) if expanded(thread) => {
                 thread.messages.iter().map(of_member).collect()
             }
-            SnapshotRow::Thread(thread) => conversation_opens(thread, snapshot.showing_drafts)
+            SnapshotRow::Thread(thread) => conversation_opens(thread, list.showing_drafts)
                 .map(of_member)
                 .into_iter()
                 .collect(),
@@ -83,6 +94,6 @@ fn of_member(message: &ThreadMessage) -> MenuMessage {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "engine"))]
 #[path = "reading_stop_tests.rs"]
 mod tests;
