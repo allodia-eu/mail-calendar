@@ -1,7 +1,8 @@
-// How the scheduling strip's blocks are painted: one look per kind, none of them by colour alone.
-// A tentative period takes the calendar's hold treatment (hatched edge, dashed border); time with
-// no information is hatched all over and never left looking free; the meeting being edited is a
-// solid block with a heavy border. The geometry is the core's (day, minute) times pixels per hour.
+// How the scheduling strip's blocks are painted (docs/scheduling-assistant.md rule 16): one look
+// per kind, none of them by colour alone, none filled with the accent at full strength. A
+// tentative period takes the calendar's hold treatment (hatched edge, dashed border); time with no
+// information is hatched all over and never left looking free; the meeting being edited is an
+// outline in the accent. The geometry is the core's (day, minute) times pixels per hour.
 package eu.allodia.mailcal
 
 import androidx.compose.material3.ColorScheme
@@ -25,31 +26,41 @@ import uniffi.mailcal_bindings.SchedulingRowState
 internal enum class BlockLook { SOLID, HOLD, HATCHED, OUTLINED, THIS_MEETING }
 
 /** A kind's colour and look; also what the legend swatch draws. */
-internal data class KindStyle(val color: Color, val look: BlockLook)
+internal data class KindStyle(
+    val color: Color,
+    val look: BlockLook,
+    /** The share of [color] a SOLID block is filled with. */
+    val fill: Float = 1f,
+    /** The share of [color] of a SOLID block's 1dp edge; 0 for none. */
+    val edge: Float = 0f,
+)
+
+/** How much of the accent Busy fills with; its edge, in the full accent, carries the contrast. */
+internal const val BUSY_FILL = 0.4f
 
 internal fun kindStyle(kind: SchedulingBlockKind, scheme: ColorScheme): KindStyle = when (kind) {
-    SchedulingBlockKind.BUSY -> KindStyle(scheme.primary, BlockLook.SOLID)
-    SchedulingBlockKind.TENTATIVE -> KindStyle(scheme.primary, BlockLook.HOLD)
-    SchedulingBlockKind.OUT_OF_OFFICE -> KindStyle(scheme.tertiary, BlockLook.SOLID)
-    SchedulingBlockKind.WORKING_ELSEWHERE -> KindStyle(scheme.tertiary, BlockLook.OUTLINED)
+    // The edge, in the full accent, keeps 3:1 against the surface (WCAG 1.4.11); the fill need not.
+    SchedulingBlockKind.BUSY -> KindStyle(scheme.primary, BlockLook.SOLID, fill = BUSY_FILL, edge = 1f)
+    SchedulingBlockKind.TENTATIVE -> KindStyle(scheme.primary.copy(alpha = 0.6f), BlockLook.HOLD)
+    SchedulingBlockKind.OUT_OF_OFFICE -> KindStyle(scheme.onSurfaceVariant, BlockLook.SOLID, fill = 0.4f)
+    SchedulingBlockKind.WORKING_ELSEWHERE -> KindStyle(scheme.primary.copy(alpha = 0.6f), BlockLook.OUTLINED)
     SchedulingBlockKind.UNAVAILABLE -> KindStyle(scheme.onSurfaceVariant.copy(alpha = 0.35f), BlockLook.SOLID)
-    SchedulingBlockKind.THIS_MEETING -> KindStyle(scheme.secondary, BlockLook.THIS_MEETING)
-    SchedulingBlockKind.NO_INFORMATION -> KindStyle(scheme.onSurfaceVariant, BlockLook.HATCHED)
+    SchedulingBlockKind.THIS_MEETING -> KindStyle(scheme.primary, BlockLook.THIS_MEETING)
+    SchedulingBlockKind.NO_INFORMATION -> KindStyle(scheme.onSurface.copy(alpha = 0.15f), BlockLook.HATCHED)
 }
 
 /**
- * What a row's strip holds besides its blocks. A row with no answer is never left empty, which
- * reads as free: an unknown one is hatched as No information, a loading one the same, fainter.
+ * What a row's strip holds besides its blocks. A loading row is never left empty, which reads as
+ * free: it is hatched, faintly. An unknown row draws no blocks and no hatch; its reason sits in
+ * its lane instead.
  */
 internal enum class RowFill(val alpha: Float) {
     NONE(0f),
-    NO_INFORMATION(0.55f),
-    NO_INFORMATION_FAINT(0.25f),
+    NO_INFORMATION_FAINT(0.08f),
 }
 
 internal fun rowFill(state: SchedulingRowState): RowFill = when (state) {
-    is SchedulingRowState.Answered -> RowFill.NONE
-    is SchedulingRowState.Unknown -> RowFill.NO_INFORMATION
+    is SchedulingRowState.Answered, is SchedulingRowState.Unknown -> RowFill.NONE
     is SchedulingRowState.Loading -> RowFill.NO_INFORMATION_FAINT
 }
 
@@ -57,13 +68,31 @@ internal fun rowFill(state: SchedulingRowState): RowFill = when (state) {
 internal fun SchedulingRow.showsRoomGlyph(): Boolean = group == SchedulingGroup.ROOMS
 
 private val HATCH_STEP = 5.dp
-private val CORNER = 3.dp
 private val MIN_BLOCK = 2.dp
 
-/** The rectangle of [block] in a row [height] tall, inset [inset] above and below. */
-internal fun SchedulingGeometry.blockRect(block: SchedulingBlock, height: Float, inset: Float, min: Float): Rect {
+/** The fill of an outlined block, as a share of its colour. */
+internal const val OUTLINED_FILL = 0.18f
+
+/** The chosen-time frame's fill, as a share of the accent. */
+internal const val CHOSEN_FILL = 0.12f
+
+/** The strongest fill, as an alpha over the surface, a block of [style] is painted with; 0 for none. */
+internal fun blockFillAlpha(style: KindStyle): Float = when (style.look) {
+    BlockLook.SOLID -> style.color.alpha * style.fill
+    BlockLook.HOLD -> style.color.alpha * HOLD_FILL_ALPHA
+    BlockLook.OUTLINED -> style.color.alpha * OUTLINED_FILL
+    BlockLook.HATCHED -> style.color.alpha
+    BlockLook.THIS_MEETING -> 0f
+}
+
+/** The share of a row's height a block takes, centred. */
+internal const val BLOCK_SHARE = 2f / 3f
+
+/** The rectangle of [block] in a row [height] tall: two thirds of it, centred. */
+internal fun SchedulingGeometry.blockRect(block: SchedulingBlock, height: Float, min: Float): Rect {
     val left = x(block.day.toInt(), block.startMinutes.toInt())
     val right = x(block.day.toInt(), block.endMinutes.toInt())
+    val inset = height * (1f - BLOCK_SHARE) / 2f
     return Rect(left, inset, maxOf(right, left + min), height - inset)
 }
 
@@ -82,20 +111,33 @@ internal fun DrawScope.drawHatchFill(rect: Rect, color: Color) {
 
 /** One block, in its kind's look. */
 internal fun DrawScope.drawSchedulingBlock(rect: Rect, style: KindStyle, surface: Color) {
-    val corner = CORNER.toPx()
+    // Rounded ends: a block is a pill, however short.
+    val corner = minOf(rect.height / 2f, rect.width / 2f)
     val round = CornerRadius(corner)
     when (style.look) {
-        BlockLook.SOLID -> drawRoundRect(style.color, rect.topLeft, rect.size, round)
+        BlockLook.SOLID -> {
+            drawRoundRect(style.color.copy(alpha = style.color.alpha * style.fill), rect.topLeft, rect.size, round)
+            val half = 0.5.dp.toPx()
+            if (style.edge > 0f && rect.width > half * 2 && rect.height > half * 2) {
+                drawRoundRect(
+                    style.color.copy(alpha = style.color.alpha * style.edge),
+                    Offset(rect.left + half, rect.top + half),
+                    Size(rect.width - half * 2, rect.height - half * 2),
+                    round,
+                    style = Stroke(1.dp.toPx()),
+                )
+            }
+        }
         BlockLook.HOLD -> {
             drawRoundRect(style.color.holdFill(awaiting = true), rect.topLeft, rect.size, round)
             drawHold(rect, style.color, corner, awaiting = true)
         }
         BlockLook.HATCHED -> {
             drawRoundRect(surface, rect.topLeft, rect.size, round)
-            drawHatchFill(rect, style.color.copy(alpha = 0.55f))
+            drawHatchFill(rect, style.color)
         }
         BlockLook.OUTLINED -> {
-            drawRoundRect(style.color.copy(alpha = 0.18f), rect.topLeft, rect.size, round)
+            drawRoundRect(style.color.copy(alpha = OUTLINED_FILL), rect.topLeft, rect.size, round)
             val half = 0.75.dp.toPx()
             if (rect.width > half * 2 && rect.height > half * 2) {
                 drawRoundRect(
@@ -108,15 +150,14 @@ internal fun DrawScope.drawSchedulingBlock(rect: Rect, style: KindStyle, surface
             }
         }
         BlockLook.THIS_MEETING -> {
-            drawRoundRect(style.color.copy(alpha = 0.55f), rect.topLeft, rect.size, round)
-            val half = 1.5.dp.toPx()
+            val half = 0.75.dp.toPx()
             if (rect.width > half * 2 && rect.height > half * 2) {
                 drawRoundRect(
                     style.color,
                     Offset(rect.left + half, rect.top + half),
                     Size(rect.width - half * 2, rect.height - half * 2),
                     round,
-                    style = Stroke(3.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx()),
                 )
             }
         }
@@ -144,10 +185,10 @@ internal fun DrawScope.drawChosenFrame(geometry: SchedulingGeometry, chosen: Sch
     val left = geometry.x(chosen.startDay, chosen.startMinutes.toInt())
     val right = minOf(geometry.x(chosen.endDay, chosen.endMinutes.toInt()), geometry.width(days))
     if (right <= left) return
-    val stroke = 2.dp.toPx()
-    drawRect(color.copy(alpha = 0.10f), Offset(left, 0f), Size(right - left, size.height))
+    val stroke = 1.dp.toPx()
+    drawRect(color.copy(alpha = CHOSEN_FILL), Offset(left, 0f), Size(right - left, size.height))
     drawRect(
-        color,
+        color.copy(alpha = 0.5f),
         Offset(left + stroke / 2, stroke / 2),
         Size(right - left - stroke, size.height - stroke),
         style = Stroke(stroke),

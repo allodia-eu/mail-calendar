@@ -23,7 +23,7 @@ import uniffi.mailcal_bindings.Appearance
 // Light: white window/surfaces with a subtle grey ladder for the container roles (search field,
 // segmented button, FAB tint, chips). Only the neutral roles are overridden, primary/secondary/
 // tertiary and their containers keep the Material 3 baseline purple accents.
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     background = Color(0xFFFFFFFF),
     surface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFFECECEE),
@@ -39,7 +39,7 @@ private val LightColors = lightColorScheme(
 // Dark: near-black window/surfaces with a lighter grey ladder. darkColorScheme's baseline keeps
 // the lavender-black surfaces, so we flatten them the same way; the light-purple primary reads
 // well on the neutral dark background.
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     background = Color(0xFF121212),
     surface = Color(0xFF121212),
     surfaceVariant = Color(0xFF2C2C2E),

@@ -1,7 +1,7 @@
-// Everything the scheduling assistant adds to the invitee section of the event editor: the strip,
-// the summary under it, a legend for the kinds drawn, and the suggested times as chips
-// (docs/scheduling-assistant.md rules 10 to 12, 15). A server that cannot show busy times gets one
-// line in place of all of it.
+// Everything the scheduling assistant adds to the invitee section of the event editor: one summary
+// line, and the sheet it opens holding the strip, a legend for the kinds drawn and the suggested
+// times as chips (docs/scheduling-assistant.md rules 10 to 12, 15). A server that cannot show busy
+// times gets one line in place of all of it.
 package eu.allodia.mailcal
 
 import androidx.compose.foundation.Canvas
@@ -12,10 +12,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,16 +56,54 @@ internal fun SchedulingSection(editor: EventEditorState, host: SchedulingHost?) 
         return
     }
     SchedulingSync(editor, host, open)
+    // The window lives as long as the editor, not the sheet: the event moving to another day asks
+    // for that day with the sheet closed, so the summary answers for it and a sheet opened later
+    // starts on it.
+    val window = remember { DayWindow() }
+    LaunchedEffect(editor.startDate) { window.eventDayChanged(editor.startDate.toString())?.let(host::send) }
     val snapshot = host.snapshot ?: return
     snapshot.notOffered?.let {
         SchedulingNote(schedulingNotOfferedLabel(ctx, it))
         return
     }
-    CompositionLocalProvider(LocalHeldLookAfterMs provides host.heldLookAfterMs) {
-        SchedulingStrip(snapshot, editor, host)
-        SchedulingSummary(snapshot)
-        SchedulingLegend(snapshot.legendKinds())
-        SchedulingSuggestions(snapshot, editor)
+    // Returning before the saved state below drops the open sheet on purpose: with nobody to ask
+    // there is nothing to show, and the sheet does not come back open when someone is added.
+    if (!snapshot.hasOthers()) return
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    SchedulingSummary(snapshot) { sheetOpen = true }
+    if (sheetOpen) {
+        CompositionLocalProvider(LocalHeldLookAfterMs provides host.heldLookAfterMs) {
+            SchedulingSheet(snapshot, editor, host, window) { sheetOpen = false }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SchedulingSheet(
+    snapshot: SchedulingSnapshot,
+    editor: EventEditorState,
+    host: SchedulingHost,
+    window: DayWindow,
+    onClose: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberFullSheetState(),
+        modifier = Modifier.testTag("scheduling-sheet"),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+        ) {
+            SchedulingStrip(snapshot, host, window)
+            SchedulingLegend(snapshot.legendKinds())
+            SchedulingSuggestions(snapshot, editor, onChosen = onClose)
+        }
     }
 }
 
@@ -63,15 +118,30 @@ private fun SchedulingNote(text: String) {
 }
 
 @Composable
-private fun SchedulingSummary(snapshot: SchedulingSnapshot) {
+private fun SchedulingSummary(snapshot: SchedulingSnapshot, onOpen: () -> Unit) {
     val ctx = LocalContext.current
-    val free = snapshot.everyoneFree
-    Text(
-        text = schedulingSummary(ctx, free),
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (free == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 8.dp).testTag("scheduling-summary"),
-    )
+    val verdict = schedulingVerdict(ctx, snapshot)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClickLabel = L10n.scheduling_show_availability(ctx), role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) {}
+            .testTag("scheduling-summary"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = verdict,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (snapshot.everyoneFree == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_keyboard_arrow_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -103,7 +173,7 @@ private fun SchedulingLegend(kinds: List<SchedulingBlockKind>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SchedulingSuggestions(snapshot: SchedulingSnapshot, editor: EventEditorState) {
+private fun SchedulingSuggestions(snapshot: SchedulingSnapshot, editor: EventEditorState, onChosen: () -> Unit) {
     val ctx = LocalContext.current
     val locale = formattingLocale(LocalConfiguration.current)
     if (snapshot.suggestions.isEmpty()) {
@@ -126,7 +196,10 @@ private fun SchedulingSuggestions(snapshot: SchedulingSnapshot, editor: EventEdi
         snapshot.suggestions.forEachIndexed { index, suggestion ->
             val note = schedulingSuggestionNote(ctx, suggestion)
             AssistChip(
-                onClick = { editor.applySuggestion(suggestion) },
+                onClick = {
+                    editor.applySuggestion(suggestion)
+                    onChosen()
+                },
                 modifier = Modifier.testTag("scheduling-suggestion-$index"),
                 label = {
                     Column {
