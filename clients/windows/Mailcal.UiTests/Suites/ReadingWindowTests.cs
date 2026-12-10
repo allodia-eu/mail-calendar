@@ -244,6 +244,28 @@ public sealed class ReadingWindowTests(DebugLogHarnessApp harness)
     });
 
     [HarnessFact]
+    public void ClosingAReplyWindowTheMomentItAppearsLeavesTheAppRunning() => Case(nameof(ClosingAReplyWindowTheMomentItAppearsLeavesTheAppRunning), (app, _) =>
+    {
+        // Both windows close as soon as the composer's fields exist, while its editor is still
+        // being seeded: a WebView2 closed with a call in flight ends the process inside
+        // EmbeddedBrowserWebView (Services/WebViewRelease.cs). It does not happen every time, and
+        // the windows are kept for reuse, so several rounds in one launch.
+        for (var round = 0; round < 4; round++)
+        {
+            app.RowClicks(RowSubject, times: 2);
+            var window = app.WaitWindow(RowSubject);
+            app.Agent.Invoke(app.Agent.Find(Filter.ById("ReadingReply") with { Window = window.Hwnd })
+                ?? throw new InvalidOperationException("the window offers no Reply"));
+            App.Eventually(() => app.ExtraWindows().Count >= 2, App.Patience);
+            var draft = app.ExtraWindows().FirstOrDefault(w => w.Title != RowSubject);
+            Assert.True(draft is not null, $"round {round}: the draft opened in a window of its own");
+            app.Agent.Wait(Filter.ById("ToField") with { Window = draft!.Hwnd }, App.Patience);
+            app.CloseExtraWindows();
+            Assert.True(app.Running, $"round {round}: the app is still running after both windows closed");
+        }
+    });
+
+    [HarnessFact]
     public void AConversationHeaderOpensNoWindow() => Case(nameof(AConversationHeaderOpensNoWindow), (app, _) =>
     {
         // A window is for a message. A conversation header is not one, and keeps what a second

@@ -136,7 +136,7 @@ internal sealed class EditorWebViewHost
             return;
         }
         _expectingLoad = true;
-        _view.CoreWebView2!.NavigateToString(Bundle());
+        _release!.Navigate(() => _view.CoreWebView2!.NavigateToString(Bundle()));
     }
 
     // A host loads its editor before it puts the view in a window, and until then the view's
@@ -169,16 +169,16 @@ internal sealed class EditorWebViewHost
             core.RemoveScriptToExecuteOnDocumentCreated(previous);
             _preload = null;
         }
-        _preload = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+        _preload = await _release!.Call(core.AddScriptToExecuteOnDocumentCreatedAsync(
             ComposerPage.Preload(AppDark, Page, MailcalBindingsMethods.ComposerPagePreloadScript)
-                + (SendRequested is null ? string.Empty : SendChord.EditorScript)).AsTask().WaitAsync(_closing.Token);
+                + (SendRequested is null ? string.Empty : SendChord.EditorScript))).WaitAsync(_closing.Token);
     }
 
     /// <summary>Runs <paramref name="script"/> in the editor document, discarding its result.</summary>
     internal async Task RunAsync(string script)
     {
         await EnsureAsync();
-        await _view.CoreWebView2!.ExecuteScriptAsync(script);
+        await Script(script);
     }
 
     /// <summary>Runs <paramref name="script"/> and decodes its result as a JavaScript string,
@@ -187,7 +187,7 @@ internal sealed class EditorWebViewHost
     internal async Task<string?> ReadStringAsync(string script)
     {
         await EnsureAsync();
-        var encoded = await _view.CoreWebView2!.ExecuteScriptAsync(script);
+        var encoded = await Script(script);
         return JsonSerializer.Deserialize<string>(encoded);
     }
 
@@ -197,7 +197,7 @@ internal sealed class EditorWebViewHost
     internal async Task<int> ReadNumberAsync(string script)
     {
         await EnsureAsync();
-        var encoded = await _view.CoreWebView2!.ExecuteScriptAsync(script);
+        var encoded = await Script(script);
         return int.TryParse(encoded, out var value) ? value : -1;
     }
 
@@ -209,7 +209,7 @@ internal sealed class EditorWebViewHost
         _closing.Cancel();
         // The model is the app's and outlives this view.
         Model = null;
-        // Once nothing of it is in flight (Services/WebViewRelease.cs).
+        // Once nothing of it is in flight, never from inside one of its handlers (WebViewRelease).
         if (_release is { } release)
         {
             release.Close(_init);
@@ -251,7 +251,7 @@ internal sealed class EditorWebViewHost
         _namedPage = page;
         try
         {
-            await core.ExecuteScriptAsync(script);
+            await _release!.Call(core.ExecuteScriptAsync(script));
         }
         catch (Exception ex)
         {
@@ -275,8 +275,10 @@ internal sealed class EditorWebViewHost
 
     private Task EnsureAsync() => _init ??= InitAsync();
 
-    // From the view's creation on, so a close waits for the load in flight.
+    // From the view's creation on, so a close waits for every load and script in flight.
     private WebViewRelease? _release;
+
+    private Task<string> Script(string script) => _release!.Call(_view.CoreWebView2!.ExecuteScriptAsync(script));
 
     private async Task InitAsync()
     {
@@ -313,7 +315,7 @@ internal sealed class EditorWebViewHost
     // saving one, reloading the document, and Inspect Element. Filtering rather than replacing
     // keeps each remaining item the platform's, with its own label and accelerator. Undo and Redo
     // are the exception (EditorMenu.Classify says why): each is replaced in its own place.
-    private static void OnContextMenuRequested(
+    private void OnContextMenuRequested(
         CoreWebView2 sender,
         CoreWebView2ContextMenuRequestedEventArgs args)
     {
@@ -343,7 +345,7 @@ internal sealed class EditorWebViewHost
 
     // The menu waits on the deferral, so the page is asked what there is to undo before it opens.
     // A page too busy to answer in time gets both items disabled rather than a menu that never opens.
-    private static async Task AddHistoryItemsAsync(
+    private async Task AddHistoryItemsAsync(
         CoreWebView2 sender,
         IList<CoreWebView2ContextMenuItem> items,
         List<(int At, HistoryStep Step, string Label)> history,
@@ -351,7 +353,7 @@ internal sealed class EditorWebViewHost
     {
         try
         {
-            var asked = sender.ExecuteScriptAsync("window.composerHistorySteps?.()").AsTask();
+            var asked = _release!.Call(sender.ExecuteScriptAsync("window.composerHistorySteps?.()"));
             var answered = await Task.WhenAny(asked, Task.Delay(HistoryAnswerTimeout)) == asked;
             var steps = EditorMenu.ParseSteps(answered ? await asked : null);
             foreach (var (at, step, label) in history)
@@ -373,11 +375,11 @@ internal sealed class EditorWebViewHost
         }
     }
 
-    private static async Task StepHistoryAsync(CoreWebView2 sender, HistoryStep step)
+    private async Task StepHistoryAsync(CoreWebView2 sender, HistoryStep step)
     {
         try
         {
-            await sender.ExecuteScriptAsync(EditorMenu.Script(step));
+            await _release!.Call(sender.ExecuteScriptAsync(EditorMenu.Script(step)));
         }
         catch (Exception ex)
         {
@@ -422,11 +424,11 @@ internal sealed class EditorWebViewHost
         }
     }
 
-    private static async Task AnswerAsync(CoreWebView2 sender, string answer)
+    private async Task AnswerAsync(CoreWebView2 sender, string answer)
     {
         try
         {
-            await sender.ExecuteScriptAsync(answer);
+            await _release!.Call(sender.ExecuteScriptAsync(answer));
         }
         catch (Exception ex)
         {

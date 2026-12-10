@@ -296,14 +296,18 @@ that same file.
   `Closed` changes nothing. So the Settings, reading and composer windows are never destroyed
   before the app exits: a close hides the window and it is shown again for the next open
   ([`ReusableWindow.cs`](../clients/windows/Mailcal/Services/ReusableWindow.cs)). A kept window
-  meets a trap a destroyed one never did: a WebView2 closed while it is still being created or
-  still loading posts itself a message (`WM_USER+1`) that arrives after the close, and its window
-  procedure reads freed memory, an access violation in `EmbeddedBrowserWebView` with no frame of
-  ours and no line in the log. Destroying the window took that message with it. Every WebView2 in
-  these windows is closed through
-  [`WebViewRelease`](../clients/windows/Mailcal/Services/WebViewRelease.cs), which waits for the
-  creation and the load in flight; a reading window closed as soon as it opened ended the app
-  within five reuses without it.
+  meets a trap a destroyed one never did: a WebView2 closed with anything unfinished (its
+  creation, a `NavigateToString` not yet started or still loading, an `ExecuteScriptAsync` or
+  `AddScriptToExecuteOnDocumentCreatedAsync` awaiting its answer) posts itself a message
+  (`WM_USER+1`) that arrives after the close, and its window procedure reads freed memory, an
+  access violation in `EmbeddedBrowserWebView` with no frame of ours and no line in the log.
+  Destroying the window took that message with it. Every WebView2 in these windows is closed
+  through [`WebViewRelease`](../clients/windows/Mailcal/Services/WebViewRelease.cs), which every
+  navigation and call of the app's goes through: it closes once all of them have finished, never
+  from inside one of the view's own event handlers. The usual case is a composer closed as soon
+  as its fields appear: its editor is still being seeded, which is a chain of script calls after
+  the load. A reading view's print page is closed by its print, once the job is done, never by the view's
+  teardown.
   `AppWindow.SetIcon(path)` also loads an icon per call and never frees it (three GDI objects and
   one USER object), so `WindowChrome.SetAppIcon` loads the brand icon once. The tell is
   `GetGuiResources` on the app's process climbing with every window opened and closed.

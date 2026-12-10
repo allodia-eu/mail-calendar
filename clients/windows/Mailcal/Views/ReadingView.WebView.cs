@@ -108,7 +108,7 @@ public sealed partial class ReadingView
             _keptPlace = place;
             _expectingLoad = true;
             Log.Debug("reading: loading the body into the web view");
-            Body.CoreWebView2!.NavigateToString(document);
+            _bodyRelease!.Navigate(() => Body.CoreWebView2!.NavigateToString(document));
         }
         catch (Exception ex)
         {
@@ -140,7 +140,8 @@ public sealed partial class ReadingView
 
     private Task EnsureCoreAsync() => _coreInit ??= InitCoreAsync();
 
-    // From the body's creation on, so a close waits for the load in flight (Services/WebViewRelease.cs).
+    // From the body's creation on, so a close waits for every load and script in flight
+    // (Services/WebViewRelease.cs).
     private WebViewRelease? _bodyRelease;
 
     /// <summary>Releases the body's WebView2, once nothing of it is in flight.</summary>
@@ -166,7 +167,7 @@ public sealed partial class ReadingView
     {
         try
         {
-            var json = await Body.CoreWebView2!.ExecuteScriptAsync("[window.scrollX, window.scrollY]");
+            var json = await _bodyRelease!.Call(Body.CoreWebView2!.ExecuteScriptAsync("[window.scrollX, window.scrollY]"));
             var point = JsonSerializer.Deserialize<double[]>(json);
             return point is [var x, var y] && (x != 0 || y != 0) ? (x, y) : null;
         }
@@ -189,7 +190,7 @@ public sealed partial class ReadingView
         var y = place.Y.ToString(CultureInfo.InvariantCulture);
         try
         {
-            await sender.ExecuteScriptAsync($"window.scrollTo({x}, {y})");
+            await _bodyRelease!.Call(sender.ExecuteScriptAsync($"window.scrollTo({x}, {y})"));
         }
         catch (Exception ex)
         {

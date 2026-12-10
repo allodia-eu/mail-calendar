@@ -135,15 +135,6 @@ public sealed partial class ReadingView
         return loaded.Task;
     }
 
-    private void ClosePrintPages()
-    {
-        foreach (var page in PrintPages.Children.OfType<WebView2>())
-        {
-            page.Close();
-        }
-        PrintPages.Children.Clear();
-    }
-
     // The export's error line, which is where this pane reports what the overflow menu could not do.
     // Only while the message it is about is still the one open.
     private void ShowPrintError(string key)
