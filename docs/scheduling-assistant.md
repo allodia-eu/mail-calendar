@@ -142,9 +142,11 @@ the editor is open.
     that is one line long. Google Calendar's "Find a time" and Outlook for phones put the detail a
     tap away in the same way.
 16. **Quiet drawing, every platform.** The timeline supports the form; it does not outshout it.
-    - No block is filled with the accent at full strength. **Busy** is a tint of the accent that still
-      keeps 3:1 against the surface (WCAG 1.4.11); Tentative and Working elsewhere are lighter tints
-      of it; Out of office is a muted tone of its own; This meeting is an outline in the accent.
+    - No block is filled with the accent at full strength. **Busy** is a light fill of the accent
+      (about 40%) with a hairline edge in the full accent: the edge is what keeps 3:1 against the
+      surface (WCAG 1.4.11). Tentative and Working elsewhere are lighter fills with the same kind of
+      edge at lower strength; Out of office is a muted tone of its own; This meeting is an outline
+      in the accent.
     - A block is about two thirds of its row's height, centred, with rounded ends, so rows read as
       lanes with gaps between them.
     - The **chosen-time frame** is the accent at about 12% opacity with hairline edges, never a
