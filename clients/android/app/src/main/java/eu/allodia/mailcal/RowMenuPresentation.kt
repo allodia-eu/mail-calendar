@@ -36,6 +36,7 @@ internal fun RowAction.label(ctx: Context): String = when (this) {
     RowAction.ARCHIVE -> L10n.action_archive(ctx)
     RowAction.DELETE -> L10n.action_delete(ctx)
     RowAction.PERMANENTLY_DELETE -> L10n.action_delete_permanently(ctx)
+    RowAction.CREATE_RULE -> L10n.action_create_rule(ctx)
 }
 
 /** What picking a row menu's item does. */
@@ -54,6 +55,9 @@ internal sealed interface RowPick {
 
     /** Ask for a folder, then move the rows the menu was asked about. */
     data class Move(val rows: List<SelectedRow>) : RowPick
+
+    /** Open the rule editor on a rule made from the one message, in Settings. */
+    data class CreateRule(val account: String, val key: String) : RowPick
 
     /** Ask before [then], which cannot be undone; [rows] are what the question names. */
     data class Ask(val rows: List<SelectedRow>, val then: RowPick) : RowPick
@@ -91,6 +95,7 @@ private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
         RowAction.DELETE -> RowPick.Write(Intent.Delete(account, key))
         RowAction.PERMANENTLY_DELETE -> RowPick.Write(Intent.PermanentlyDelete(account, key))
         RowAction.MOVE_TO_FOLDER -> RowPick.Move(rows)
+        RowAction.CREATE_RULE -> RowPick.CreateRule(account, key)
     }
 }
 
@@ -105,7 +110,7 @@ private fun RowAction.batch(): BulkAction? = when (this) {
     RowAction.PERMANENTLY_DELETE -> BulkAction.PERMANENTLY_DELETE
     RowAction.OPEN, RowAction.OPEN_IN_WINDOW, RowAction.REPLY, RowAction.REPLY_ALL,
     RowAction.FORWARD, RowAction.MARK_AS_SPAM, RowAction.MARK_AS_NOT_SPAM,
-    RowAction.MOVE_TO_FOLDER,
+    RowAction.MOVE_TO_FOLDER, RowAction.CREATE_RULE,
     -> null
 }
 

@@ -12,8 +12,8 @@ use engine_api::{
     TextTest,
 };
 use mailcal_viewmodel::rules::{
-    RuleConditionKind, RuleElsewhere, RuleSizeUnit, RuleKept, RuleLossReason, RulePartView, RulesChangeKind,
-    RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
+    RuleConditionKind, RuleElsewhere, RuleKept, RuleLossReason, RulePartView, RuleSizeUnit,
+    RulesChangeKind, RulesFailure, RulesListState, RulesOffer, RulesResult, RulesView, RulesWork,
 };
 
 use super::RulesIntent;
@@ -30,6 +30,8 @@ mod editor;
 mod filing;
 #[path = "tests_holds.rs"]
 mod holds;
+#[path = "tests_message.rs"]
+mod message;
 #[path = "tests_plain.rs"]
 mod plain;
 #[path = "tests_races.rs"]

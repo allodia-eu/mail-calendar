@@ -311,6 +311,14 @@ impl AppModel {
             } => {
                 self.export_message(&source, destination, sender.input_sender().clone());
             }
+            AppInput::CreateRuleFrom(source) => {
+                let opened = self
+                    .reader_message(&source)
+                    .map(|opened| (opened.account.clone(), opened.key.clone()));
+                if let Some((account, key)) = opened {
+                    self.create_rule(&account, &key);
+                }
+            }
             AppInput::MessageExported(saved) => {
                 self.notice = Some(
                     if saved {

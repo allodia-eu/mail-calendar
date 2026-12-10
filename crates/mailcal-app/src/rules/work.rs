@@ -65,6 +65,10 @@ impl<P: Provider> App<P> {
             match job {
                 Job::Survey => self.survey_rules().await,
                 Job::Recheck(account) => self.recheck_rules(&account).await,
+                Job::Offer(account) => self.ask_offer(&account).await,
+                Job::FromMessage { account, key } => {
+                    self.open_rule_from_message(&account, &key).await;
+                }
                 Job::Read(account) => self.read_rules(&account).await,
                 Job::Write {
                     account,
@@ -87,6 +91,15 @@ impl<P: Provider> App<P> {
         let mut state = self.rules_state();
         state.offers.extend(offers);
         state.show_by_rule_3(&senders, true);
+    }
+
+    /// Asks `account` whether it offers rules, and keeps the answer for the menus that offer
+    /// Create rule; nothing is shown or read.
+    async fn ask_offer(&self, account: &AccountId) {
+        let offer = self.offer_of(account).await;
+        if self.uses_mail(account) {
+            self.rules_state().offers.insert(account.clone(), offer);
+        }
     }
 
     /// Asks `account` again. It is read again when it is the one shown; one no longer used for

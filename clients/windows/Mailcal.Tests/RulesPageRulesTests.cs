@@ -23,7 +23,7 @@ public class RulesPageRulesTests
     private static RulesPage Page(RuleRow[] rules, ControlState? refresh = null, RulesOutcome? outcome = null) =>
         new(Accounts: [new RulesAccount("a", "ada@test.local", RulesOffer.Offered)], Selected: "a", Picker: Held,
             State: new RulesListState.Listed(), Rules: rules, Inactive: false, Add: Held, Refresh: refresh ?? Held,
-            Remedy: null, Outcome: outcome, EditorOpen: false, FocusAfterEditor: null);
+            Remedy: null, Outcome: outcome, EditorOpen: false, FocusAfterEditor: null, FocusPending: false);
 
     private static RuleValue Value(string text, RuleValueRefusal? refusal = null) => new(text, refusal);
 
@@ -149,15 +149,27 @@ public class RulesPageRulesTests
     public void FocusGoesBackToTheRuleTheEditorClosedOnElseToNewRule()
     {
         var focus = new RulesFocusReturn();
-        Assert.Null(focus.Follow(false, "k1", ["k1"]));
-        Assert.Null(focus.Follow(true, null, ["k1"]));
-        Assert.Equal("k1", focus.Follow(false, "k1", ["k1", "k2"]));
+        Assert.Null(focus.Follow(false, false, "k1", ["k1"]));
+        Assert.Null(focus.Follow(true, false, null, ["k1"]));
+        Assert.Equal("k1", focus.Follow(false, false, "k1", ["k1", "k2"]));
         // Only once: a later read with the editor still closed moves nothing.
-        Assert.Null(focus.Follow(false, "k1", ["k1"]));
-        Assert.Null(focus.Follow(true, null, ["k1"]));
-        Assert.Equal(string.Empty, focus.Follow(false, null, ["k1"]));
-        Assert.Null(focus.Follow(true, null, ["k1"]));
-        Assert.Equal(string.Empty, focus.Follow(false, "gone", ["k1"]));
+        Assert.Null(focus.Follow(false, false, "k1", ["k1"]));
+        Assert.Null(focus.Follow(true, false, null, ["k1"]));
+        Assert.Equal(string.Empty, focus.Follow(false, false, null, ["k1"]));
+        Assert.Null(focus.Follow(true, false, null, ["k1"]));
+        Assert.Equal(string.Empty, focus.Follow(false, false, "gone", ["k1"]));
+    }
+
+    [Fact]
+    public void FocusWaitsForTheRulesTheEditorSavedToBeListed()
+    {
+        var focus = new RulesFocusReturn();
+        Assert.Null(focus.Follow(true, false, null, ["k1"]));
+        // The editor closed before the re-list: neither the new rule nor New rule is chosen yet.
+        Assert.Null(focus.Follow(false, true, null, ["k1"]));
+        Assert.Null(focus.Follow(false, true, null, ["k1"]));
+        Assert.Equal("k2", focus.Follow(false, false, "k2", ["k1", "k2"]));
+        Assert.Null(focus.Follow(false, false, "k2", ["k1", "k2"]));
     }
 
     [Fact]

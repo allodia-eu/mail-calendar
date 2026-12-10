@@ -142,6 +142,7 @@
 	"action_save": "Guardar",
 	"action_save_as_eml": "Guardar como .eml…",
 	"action_print": "Imprimir…",
+	"action_create_rule": "Crear regla…",
 	"action_undo": "Deshacer",
 
 	"a11y_event_row": "{title}, {time}",

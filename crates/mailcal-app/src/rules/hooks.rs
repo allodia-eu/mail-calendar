@@ -34,7 +34,15 @@ impl<P: Provider> App<P> {
     /// `account` connected, or what it is used for changed: while the page is open, it is asked
     /// again whether it offers rules, and read again when it is the one shown.
     pub(crate) fn rules_account_changed(&self, account: &AccountId) {
-        self.queue_rules(|state| state.opened.then(|| Job::Recheck(account.clone())));
+        self.queue_rules(|state| {
+            // Closed, it is still asked whether it offers rules, which a row menu's Create rule
+            // needs; its rules are read only while the page is open.
+            Some(if state.opened {
+                Job::Recheck(account.clone())
+            } else {
+                Job::Offer(account.clone())
+            })
+        });
     }
 
     /// Forgets what was read for `account`, which is gone. Shown, the page shows another by rule

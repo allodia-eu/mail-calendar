@@ -6,8 +6,9 @@ use mailcal_viewmodel::rules::{RuleConditionKind, RuleSizeUnit, RuleValueRefusal
 
 use super::{
     super::{RuleConditionList, RuleEditorChange},
-    RulesIntent, act, fixture, id, rule,
+    RulesIntent, act,
     editor::{change, set_value},
+    fixture, id, rule,
 };
 use crate::tests_fakes::{FakeRules, sieve_vocabulary};
 
@@ -40,16 +41,26 @@ async fn a_size_read_from_the_server_is_shown_in_the_largest_whole_unit() {
     let page = app.rules_page();
     let size = |at: usize| {
         let condition = &page.rules[at].summary.as_ref().unwrap().conditions[0];
-        (condition.size_amount, condition.size_unit, condition.values.clone())
+        (
+            condition.size_amount,
+            condition.size_unit,
+            condition.values.clone(),
+        )
     };
-    assert_eq!(size(0), (Some(5), Some(RuleSizeUnit::Mb), vec!["5".to_owned()]));
+    assert_eq!(
+        size(0),
+        (Some(5), Some(RuleSizeUnit::Mb), vec!["5".to_owned()])
+    );
     assert_eq!(
         size(1),
         (Some(1_500), Some(RuleSizeUnit::Kb), vec!["1500".to_owned()])
     );
     act(&app, RulesIntent::Edit { rule: id(&page, 0) }).await;
     let row = &app.rule_editor().unwrap().conditions[0];
-    assert_eq!((row.size_amount, row.size_unit), (Some(5), Some(RuleSizeUnit::Mb)));
+    assert_eq!(
+        (row.size_amount, row.size_unit),
+        (Some(5), Some(RuleSizeUnit::Mb))
+    );
 }
 
 #[tokio::test]
@@ -118,7 +129,10 @@ async fn a_number_too_large_for_its_unit_is_refused() {
     let huge = (u64::MAX / 1024).to_string();
     act(&app, set_value(0, &huge)).await;
     act(&app, unit(RuleSizeUnit::Kb)).await;
-    assert_eq!(app.rule_editor().unwrap().conditions[0].values[0].refusal, None);
+    assert_eq!(
+        app.rule_editor().unwrap().conditions[0].values[0].refusal,
+        None
+    );
     act(&app, unit(RuleSizeUnit::Mb)).await;
     let editor = app.rule_editor().unwrap();
     assert_eq!(

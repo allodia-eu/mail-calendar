@@ -5,8 +5,7 @@ use mailcal_bindings::{
     FolderRole, RuleActionKind, RuleActionRow, RuleActionSummary, RuleConditionKind,
     RuleConditionSummary, RuleElsewhere, RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart,
     RuleReceiptRow, RuleSizeUnit, RuleSummary, RuleTextOperator, RuleValueRefusal, RulesAccount,
-    RulesFailure,
-    RulesOffer, RulesOutcome, RulesResult,
+    RulesFailure, RulesOffer, RulesOutcome, RulesResult,
 };
 
 use crate::{l10n, ui::folder_names::folder_label};

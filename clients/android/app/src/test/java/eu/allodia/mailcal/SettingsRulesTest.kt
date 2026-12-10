@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -68,6 +69,7 @@ internal fun rulesPage(
     outcome: RulesOutcome? = null,
     remedy: RulesRemedy? = null,
     focusAfterEditor: String? = null,
+    focusPending: Boolean = false,
 ) = RulesPage(
     accounts = accounts,
     selected = accounts.firstOrNull()?.accountId,
@@ -81,6 +83,7 @@ internal fun rulesPage(
     outcome = outcome,
     editorOpen = false,
     focusAfterEditor = focusAfterEditor,
+    focusPending = focusPending,
 )
 
 internal fun ruleRow(
@@ -228,6 +231,24 @@ class SettingsRulesTest {
             focusAfterEditor = "spam",
         )
         editor = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("${ruleRowTag("spam")}-edit").assertIsFocused()
+    }
+
+    @Test
+    fun focus_waits_for_the_rules_the_editor_saved_to_be_listed() {
+        show(rulesPage(rules = listOf(ruleRow("r1", key = "lists"))))
+        editor = ruleEditor()
+        compose.waitForIdle()
+        // The editor closed before the re-list: the page names neither a row nor New rule yet.
+        page = rulesPage(rules = listOf(ruleRow("r1", key = "lists")), focusPending = true)
+        editor = null
+        compose.waitForIdle()
+        compose.onNodeWithTag("$RULES_TAG-new").assertIsNotFocused()
+        page = rulesPage(
+            rules = listOf(ruleRow("r7", key = "lists"), ruleRow("r8", key = "spam")),
+            focusAfterEditor = "spam",
+        )
         compose.waitForIdle()
         compose.onNodeWithTag("${ruleRowTag("spam")}-edit").assertIsFocused()
     }
@@ -410,14 +431,14 @@ class SettingsRulesTest {
         assertEquals(1, focus.held)
         val listsView = focus.view("lists")
         assertEquals(1, focus.held)
-        assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
-        assertEquals(null, focus.follow(editorOpen = true, target = null))
-        val back = focus.follow(editorOpen = false, target = "lists")
+        assertEquals(null, focus.follow(editorOpen = false, pending = false, target = "lists"))
+        assertEquals(null, focus.follow(editorOpen = true, pending = false, target = null))
+        val back = focus.follow(editorOpen = false, pending = false, target = "lists")
         assertEquals(lists, back?.focus)
         assertEquals("the row is scrolled into view as well", listsView, back?.view)
-        assertEquals(null, focus.follow(editorOpen = false, target = "lists"))
-        focus.follow(editorOpen = true, target = null)
-        val none = focus.follow(editorOpen = false, target = null)
+        assertEquals(null, focus.follow(editorOpen = false, pending = false, target = "lists"))
+        focus.follow(editorOpen = true, pending = false, target = null)
+        val none = focus.follow(editorOpen = false, pending = false, target = null)
         assertEquals(focus.newRule, none?.focus)
         assertEquals(null, none?.view)
     }

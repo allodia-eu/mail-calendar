@@ -18,6 +18,15 @@ public sealed partial class MailboxModel
     /// <summary>The editor while the core holds one open, else <c>null</c>.</summary>
     internal RuleEditor? RuleEditor() => _app?.RuleEditor();
 
+    /// <summary>Whether <paramref name="account"/> offers rules: what puts Create rule on a
+    /// message's menus (docs/mail-rules.md, rule 24).</summary>
+    internal bool RulesOffered(string account) => _app?.RulesOffered(account) ?? false;
+
+    /// <summary>Opens the editor on a rule the core makes from a message; Settings → Rules draws
+    /// it (docs/mail-rules.md, rule 23).</summary>
+    internal void CreateRule(string account, string key) =>
+        ChangeRules(new RulesIntent.NewFromMessage(account, key));
+
     /// <summary>A change on the page or in the editor. Returns at once.</summary>
     internal void ChangeRules(RulesIntent intent) => _app?.Dispatch(new Intent.Rules(intent));
 

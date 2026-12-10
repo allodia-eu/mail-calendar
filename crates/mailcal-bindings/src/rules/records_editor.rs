@@ -3,8 +3,8 @@
 //! again on `Surface::Rules`; it keeps no copy of the rule and decides nothing about it.
 
 use super::records::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary, RuleTextOperator,
-    RulesOutcome,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary,
+    RuleTextOperator, RulesOutcome,
 };
 use crate::ControlState;
 

@@ -142,6 +142,7 @@
 	"action_save": "Save",
 	"action_save_as_eml": "Save as .eml…",
 	"action_print": "Print…",
+	"action_create_rule": "Create rule…",
 	"action_undo": "Undo",
 
 	"a11y_event_row": "{title}, {time}",

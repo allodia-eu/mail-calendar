@@ -171,18 +171,25 @@ internal sealed class RuleFieldText(string initial)
 internal sealed class RulesFocusReturn
 {
     private bool _open;
+    private bool _deciding;
 
-    /// <summary>Follows whether the editor is open. When it has just closed: the key of the row
-    /// that takes focus, where <paramref name="target"/> names one <paramref name="listed"/>, else
-    /// the empty string for New rule. Otherwise <c>null</c>: focus stays where it is.</summary>
-    internal string? Follow(bool editorOpen, string? target, IReadOnlyCollection<string> listed)
+    /// <summary>Follows whether the editor is open. Once it has closed and the page is not
+    /// <paramref name="pending"/> (the core still reads the rules the editor saved): the key of the
+    /// row that takes focus, where <paramref name="target"/> names one <paramref name="listed"/>,
+    /// else the empty string for New rule. Otherwise <c>null</c>: focus stays where it is, and
+    /// while the page is pending, nothing is decided.</summary>
+    internal string? Follow(bool editorOpen, bool pending, string? target, IReadOnlyCollection<string> listed)
     {
-        var closed = _open && !editorOpen;
+        if (_open && !editorOpen)
+        {
+            _deciding = true;
+        }
         _open = editorOpen;
-        if (!closed)
+        if (!_deciding || editorOpen || pending)
         {
             return null;
         }
+        _deciding = false;
         return target is not null && listed.Contains(target) ? target : string.Empty;
     }
 }

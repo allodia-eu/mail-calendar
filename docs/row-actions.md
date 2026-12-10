@@ -80,7 +80,11 @@ user should never have to expand a conversation to do something to it.
 
 7. **The order is fixed, and the same everywhere.** Open and Open in new window; Reply, Reply all,
    Forward; the read toggle and the flag toggle; the report; Move to folder…, Archive, Delete. Open
-   in new window is a desktop's only ([`reading-window.md`](reading-window.md)). Delete is
+   in new window is a desktop's only ([`reading-window.md`](reading-window.md)). **Create rule**
+   closes a single row's menu as a section of its own: it is left out where the message's account
+   offers no rules, disabled where the row holds nothing received, and about the newest received
+   message on a conversation ([`mail-rules.md`](mail-rules.md), rules 23 and 24). A menu over
+   several rows has none. Delete is
    **Delete permanently** in its place where everything it takes is in Trash already, or the
    account has no Trash, and then it asks first on every platform
    ([`command-bar.md`](command-bar.md), rule 6); no menu offers both.

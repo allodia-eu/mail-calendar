@@ -345,3 +345,35 @@ async fn a_held_save_shows_every_refusal_a_fresh_field_held_back() {
     assert!(!editor.can_save);
     assert_eq!(rules.held().writes.len(), 0);
 }
+
+#[tokio::test]
+async fn focus_is_pending_while_the_rules_a_save_wrote_are_read_again() {
+    let rules = FakeRules::new(vec![rule("news")], sieve_vocabulary());
+    let (app, _) = fixture(&rules);
+    act(&app, RulesIntent::Opened).await;
+    act(&app, RulesIntent::New).await;
+    act(&app, set_value(0, "bank")).await;
+    // The read after the write asks the vocabulary first: held there, the editor has closed and
+    // the rule written is not listed yet.
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    rules.held().asking = Some(Arc::clone(&gate));
+
+    assert!(app.rules_intent(RulesIntent::Save));
+    let run = app.run_rules();
+    let meanwhile = async {
+        while rules.held().writes.is_empty() || app.rule_editor().is_some() {
+            tokio::task::yield_now().await;
+        }
+        let page = app.rules_page();
+        assert!(!page.editor_open);
+        assert!(page.focus_pending, "the page waits for the re-list");
+        assert_eq!(page.focus_after_editor, None, "and names no row, nor New");
+        gate.add_permits(1);
+    };
+    tokio::join!(run, meanwhile);
+
+    let page = app.rules_page();
+    assert!(!page.focus_pending);
+    assert_eq!(page.rules.len(), 2);
+    assert_eq!(page.focus_after_editor, Some(page.rules[1].key.clone()));
+}

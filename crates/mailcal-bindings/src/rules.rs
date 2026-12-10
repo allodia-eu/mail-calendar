@@ -77,6 +77,12 @@ impl MailcalApp {
 
 #[uniffi::export]
 impl MailcalApp {
+    /// Whether `account` offers mail rules, as Settings → Rules says it: what puts Create rule on
+    /// a message's menus (`docs/mail-rules.md`, rule 23). Read from memory.
+    pub fn rules_offered(&self, account: String) -> bool {
+        self.app.rules_offered(&account)
+    }
+
     /// Settings → Rules: every account used for mail, the selected account's rules with every
     /// control on them, and what the last change came to (pulled after `Surface::Rules` and
     /// `Surface::Settings`). Read from memory, so a UI thread may ask it.

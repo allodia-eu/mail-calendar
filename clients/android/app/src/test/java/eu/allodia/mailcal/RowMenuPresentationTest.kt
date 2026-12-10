@@ -51,6 +51,7 @@ class RowMenuPresentationTest {
         )
         // A phone opens no window, whatever it is offered.
         assertNull(on(RowAction.OPEN_IN_WINDOW))
+        assertEquals(RowPick.CreateRule("acct-1", "newest"), on(RowAction.CREATE_RULE))
     }
 
     // A conversation's move, read state and unflag reach members the core works out when the write

@@ -45,6 +45,9 @@ struct SettingsMailRules: View {
             confirm: { model.rules(.delete(rule: $0.id)) }
         )
         .onChange(of: model.mailRules.editor != nil) { _, open in returnFocus(editorOpen: open) }
+        .onChange(of: model.mailRules.page?.focusPending ?? false) { _, _ in
+            returnFocus(editorOpen: model.mailRules.editor != nil)
+        }
     }
 
     static var heldLookAfter: Duration { .milliseconds(Int(heldLookAfterMs())) }
@@ -296,7 +299,8 @@ struct SettingsMailRules: View {
     private func returnFocus(editorOpen: Bool) {
         guard let page,
               let target = focusReturn.follow(
-                  editorOpen: editorOpen, target: page.focusAfterEditor, rows: page.rules)
+                  editorOpen: editorOpen, pending: page.focusPending,
+                  target: page.focusAfterEditor, rows: page.rules)
         else { return }
         Task { @MainActor in
             // After the sheet has gone and the listing that follows the save is laid out.

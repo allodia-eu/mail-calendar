@@ -142,6 +142,7 @@
 	"action_save": "Sichern",
 	"action_save_as_eml": "Als .eml sichern…",
 	"action_print": "Drucken…",
+	"action_create_rule": "Regel erstellen…",
 	"action_undo": "Widerrufen",
 
 	"a11y_event_row": "{title}, {time}",

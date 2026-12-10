@@ -50,8 +50,10 @@ impl RuleSizeUnit {
 
 #[cfg(test)]
 mod tests {
-    use super::RuleSizeUnit::{Kb, Mb};
-    use super::*;
+    use super::{
+        RuleSizeUnit::{Kb, Mb},
+        *,
+    };
 
     #[test]
     fn a_unit_is_written_as_its_bytes() {

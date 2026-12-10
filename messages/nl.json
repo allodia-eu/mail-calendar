@@ -142,6 +142,7 @@
 	"action_save": "Opslaan",
 	"action_save_as_eml": "Opslaan als .eml…",
 	"action_print": "Afdrukken…",
+	"action_create_rule": "Regel maken…",
 	"action_undo": "Ongedaan maken",
 
 	"a11y_event_row": "{title}, {time}",

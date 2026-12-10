@@ -8,8 +8,8 @@ use super::{
     records::{
         RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleElsewhere,
         RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleRow,
-        RuleSizeUnit, RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure, RulesListState,
-        RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
+        RuleSizeUnit, RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure,
+        RulesListState, RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
     },
     records_editor::{
         RuleActionRow, RuleConditionRow, RuleEditor, RuleSaveQuestion, RuleValue, RuleValueRefusal,
@@ -89,6 +89,7 @@ pub(super) fn page(view: vm::RulesView, remedy: Option<RulesRemedy>) -> RulesPag
         outcome: view.outcome.map(Into::into),
         editor_open: view.editor_open,
         focus_after_editor: view.focus_after_editor,
+        focus_pending: view.focus_pending,
     }
 }
 

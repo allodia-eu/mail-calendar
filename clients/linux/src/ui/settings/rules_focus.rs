@@ -22,9 +22,13 @@ pub(super) enum Pending {
 }
 
 /// Where the focus goes once the editor has closed: the Edit of the rule the core names, the one
-/// the editor saved or was opened on, else New rule.
-pub(super) fn after_editor(page: &mailcal_bindings::RulesPage) -> Pending {
-    match &page.focus_after_editor {
+/// the editor saved or was opened on, else New rule. `None` while the core says it is not settled
+/// (`focus_pending`): the rules the editor saved are not listed yet, so neither is a choice.
+pub(super) fn after_editor(page: &mailcal_bindings::RulesPage) -> Option<Pending> {
+    if page.focus_pending {
+        return None;
+    }
+    Some(match &page.focus_after_editor {
         Some(key) => Pending::Row {
             key: key.clone(),
             index: page
@@ -35,7 +39,7 @@ pub(super) fn after_editor(page: &mailcal_bindings::RulesPage) -> Pending {
             control: "edit",
         },
         None => Pending::Named("rules-new".to_owned()),
-    }
+    })
 }
 
 /// The control a rule row names as `rule-{key}-{control}`.

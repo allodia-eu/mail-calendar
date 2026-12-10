@@ -142,6 +142,7 @@
 	"action_save": "Salva",
 	"action_save_as_eml": "Salva come .eml…",
 	"action_print": "Stampa…",
+	"action_create_rule": "Crea regola…",
 	"action_undo": "Annulla",
 
 	"a11y_event_row": "{title}, {time}",

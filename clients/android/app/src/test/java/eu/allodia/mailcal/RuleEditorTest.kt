@@ -326,6 +326,10 @@ class RuleEditorTest {
             listOf<RuleEditorChange>(RuleEditorChange.SetSizeUnit(RuleConditionList.CONDITIONS, 0u, RuleSizeUnit.MB)),
             changes,
         )
+    }
+
+    @Test
+    fun a_text_row_has_no_unit_picker() {
         show(ruleEditor(conditions = listOf(subjectRow("x"))))
         compose.onNodeWithText(L10n.rules_megabytes(ctx)).assertDoesNotExist()
     }

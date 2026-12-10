@@ -25,10 +25,13 @@ impl<P: Provider> App<P> {
     pub fn row_menu(&self, rows: &[RowRef]) -> RowMenu {
         let rows: Vec<MenuRow> = rows.iter().map(menu_row).collect();
         let desktop = FormFactor::current() == FormFactor::Desktop;
+        // Whether an account offers rules is the rules page's own answer.
+        let offers_rules = |account: &str| self.rules_offered(account);
         // Read in place: a client asks as the menu opens, on its UI thread, and a copy of the
         // whole list to answer about one row is a cost paid on every right-click.
-        self.mailbox_list
-            .read(|snapshot| mailcal_viewmodel::row_menu(snapshot, &rows, desktop))
+        self.mailbox_list.read(|snapshot| {
+            mailcal_viewmodel::row_menu_with_rules_of(snapshot, &rows, desktop, &offers_rules)
+        })
     }
 
     /// The mail command bar over `rows`, the selection (`docs/command-bar.md`): read off the

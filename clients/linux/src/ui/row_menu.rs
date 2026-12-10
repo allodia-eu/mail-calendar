@@ -59,6 +59,8 @@ pub(crate) enum RowPick {
     },
     /// Ask for a folder, then move the rows the menu was asked about.
     Move,
+    /// Open the rule editor on a rule made from the one message.
+    CreateRule(MenuMessage),
 }
 
 /// What picking `item` does, on the one message it names or else on `rows`. `None` for an item
@@ -99,6 +101,7 @@ pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> 
         RowAction::Delete => write(ActionKind::MoveToTrash),
         RowAction::PermanentlyDelete => Some(RowPick::DeleteMessage(target)),
         RowAction::MoveToFolder => Some(RowPick::Move),
+        RowAction::CreateRule => Some(RowPick::CreateRule(message)),
     }
 }
 
@@ -120,7 +123,8 @@ fn batch(action: RowAction) -> Option<BulkAction> {
         | RowAction::Forward
         | RowAction::MarkAsSpam
         | RowAction::MarkAsNotSpam
-        | RowAction::MoveToFolder => None,
+        | RowAction::MoveToFolder
+        | RowAction::CreateRule => None,
     }
 }
 
@@ -142,6 +146,7 @@ pub(crate) fn label(action: RowAction) -> &'static str {
         RowAction::Archive => l10n::action_archive(),
         RowAction::Delete => l10n::action_delete(),
         RowAction::PermanentlyDelete => l10n::action_delete_permanently(),
+        RowAction::CreateRule => l10n::action_create_rule(),
     }
 }
 
@@ -173,6 +178,7 @@ pub(crate) fn bar_icon(command: Command) -> &'static str {
         // say this one cannot be undone.
         RowAction::PermanentlyDelete => icons::DELETE_PERMANENTLY,
         RowAction::MoveToFolder => icons::FOLDER,
+        RowAction::CreateRule => icons::SETTINGS_RULES,
         RowAction::MarkAsSpam | RowAction::MarkAsNotSpam => icons::JUNK,
         RowAction::Open | RowAction::OpenInWindow => icons::MAIL,
         RowAction::Reply => icons::REPLY,

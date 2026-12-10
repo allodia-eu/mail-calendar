@@ -18,7 +18,7 @@ public class RowMenuPresentationTests
         Assert.Equal(BulkAction.Archive, RowMenuPresentation.Batch(RowAction.Archive));
         Assert.Equal(BulkAction.Unflag, RowMenuPresentation.Batch(RowAction.Unflag));
         Assert.Equal(BulkAction.PermanentlyDelete, RowMenuPresentation.Batch(RowAction.PermanentlyDelete));
-        foreach (var action in new[] { RowAction.Open, RowAction.Reply, RowAction.MarkAsSpam, RowAction.MoveToFolder })
+        foreach (var action in new[] { RowAction.Open, RowAction.Reply, RowAction.MarkAsSpam, RowAction.MoveToFolder, RowAction.CreateRule })
         {
             Assert.Null(RowMenuPresentation.Batch(action));
         }

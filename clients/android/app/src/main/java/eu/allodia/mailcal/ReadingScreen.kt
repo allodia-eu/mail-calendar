@@ -131,6 +131,9 @@ internal fun ReadingScreen(
     // sun/moon sets the same preference as Settings → Reading (docs/reading-dark-mode.md).
     darkMessages: Boolean,
     onSetDarkMessages: (Boolean) -> Unit,
+    // Makes a rule from the open message; null where its account offers no rules, which leaves
+    // Create rule out of the overflow (docs/mail-rules.md, rule 24).
+    onCreateRule: ((account: String, key: String) -> Unit)? = null,
     // Screenshot only: opens a reply as soon as the message's body is shown, so the showcase's
     // reply screenshot needs no tap. False in every normal launch.
     opensReplyOnShow: Boolean = false,
@@ -222,6 +225,7 @@ internal fun ReadingScreen(
                 onPrint = reading?.takeIf { it.key == message.key && isPrintable(it) }?.let { body ->
                     { printOpenMessage(ctx, message, body, headerDate, loadRemoteImages) }
                 },
+                onCreateRule = onCreateRule?.let { create -> { create(message.account, message.key) } },
                 // The first item, and only in a dark app (docs/reading-dark-mode.md).
                 scheme = scheme.takeIf { appDark },
                 onSetDarkMessages = onSetDarkMessages,

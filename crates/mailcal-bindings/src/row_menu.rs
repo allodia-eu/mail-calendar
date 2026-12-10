@@ -60,6 +60,10 @@ pub enum RowAction {
     /// Delete for good. Offered in Delete's place, never beside it, once everything it takes is
     /// in Trash already or the account has no Trash; its item's `confirm` is set.
     PermanentlyDelete,
+    /// Make a mail rule from the message: its `target`'s sender and folder. Offered only where the
+    /// message's account offers rules; the client dispatches `RulesIntent::NewFromMessage` and
+    /// shows Settings → Rules.
+    CreateRule,
 }
 
 /// The one message an item is about.
@@ -178,6 +182,7 @@ impl From<AppRowAction> for RowAction {
             AppRowAction::Archive => Self::Archive,
             AppRowAction::Delete => Self::Delete,
             AppRowAction::PermanentlyDelete => Self::PermanentlyDelete,
+            AppRowAction::CreateRule => Self::CreateRule,
         }
     }
 }

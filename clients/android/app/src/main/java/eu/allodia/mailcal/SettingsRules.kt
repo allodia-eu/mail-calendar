@@ -77,8 +77,8 @@ private fun RulesPageContent(ui: RulesUi) {
     val focus = remember { RulesFocusReturn() }
     val page = ui.page ?: return
     val editorOpen = ui.editor != null
-    LaunchedEffect(editorOpen) {
-        val target = focus.follow(editorOpen, page.focusAfterEditor) ?: return@LaunchedEffect
+    LaunchedEffect(editorOpen, page.focusPending) {
+        val target = focus.follow(editorOpen, page.focusPending, page.focusAfterEditor) ?: return@LaunchedEffect
         // After the frame that lays the listing out, so a rule just added has a place to scroll to.
         withFrameNanos { }
         target.view?.bringIntoView()

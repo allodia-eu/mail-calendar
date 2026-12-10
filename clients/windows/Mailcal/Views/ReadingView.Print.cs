@@ -29,6 +29,25 @@ public sealed partial class ReadingView
             && body.Key == opened.Key;
     }
 
+    /// <summary>Create rule is there only where the open message's account offers rules
+    /// (docs/mail-rules.md, rule 24). Called from <c>Render</c>.</summary>
+    private void UpdateCreateRuleItem()
+    {
+        CreateRuleItem.Visibility = Opened is { } opened && _model?.RulesOffered(opened.Account) == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void OnCreateRule(object sender, RoutedEventArgs e)
+    {
+        if (Opened is not { } opened || _model is null)
+        {
+            return;
+        }
+        _model.CreateRule(opened.Account, opened.Key);
+        App.Shell?.ShowSettings("rules");
+    }
+
     private async void OnPrint(object sender, RoutedEventArgs e)
     {
         if (Opened is not { } opened || BodySnapshot is not { } body || body.Key != opened.Key

@@ -16,7 +16,9 @@ use mailcal_viewmodel::rules::{
 };
 
 use super::{
-    draft::{ActionRow, ConditionRow, Draft, Fresh, ReadName, size_amount as parse_amount, size_bytes},
+    draft::{
+        ActionRow, ConditionRow, Draft, Fresh, ReadName, size_amount as parse_amount, size_bytes,
+    },
     folders,
 };
 
@@ -106,8 +108,12 @@ fn condition_row(condition: &Condition) -> Option<ConditionRow> {
             let (amount, unit) = RuleSizeUnit::largest_whole(*bytes)?;
             fixed(Kind::SmallerThan, vec![amount.to_string()], unit)
         }
-        Condition::Importance(Importance::High) => fixed(Kind::ImportanceHigh, Vec::new(), RuleSizeUnit::Kb),
-        Condition::Importance(Importance::Low) => fixed(Kind::ImportanceLow, Vec::new(), RuleSizeUnit::Kb),
+        Condition::Importance(Importance::High) => {
+            fixed(Kind::ImportanceHigh, Vec::new(), RuleSizeUnit::Kb)
+        }
+        Condition::Importance(Importance::Low) => {
+            fixed(Kind::ImportanceLow, Vec::new(), RuleSizeUnit::Kb)
+        }
         _ => None,
     }
 }

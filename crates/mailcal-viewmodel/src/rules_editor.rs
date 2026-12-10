@@ -3,8 +3,7 @@
 
 use super::{
     RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary,
-    RuleTextOperator,
-    RulesOutcome,
+    RuleTextOperator, RulesOutcome,
 };
 
 /// What Save asks the person before it writes the rule.

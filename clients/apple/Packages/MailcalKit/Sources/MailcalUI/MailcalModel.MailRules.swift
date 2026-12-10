@@ -24,6 +24,19 @@ extension MailboxModel {
         app?.dispatch(intent: .rules(intent: intent))
     }
 
+    /// Whether `account` offers rules: what puts Create rule on a message's menus
+    /// (`docs/mail-rules.md`, rule 24).
+    func rulesOffered(_ account: String) -> Bool {
+        app?.rulesOffered(account: account) ?? false
+    }
+
+    /// Opens the rule editor on a rule the core makes from the message, in Settings → Rules, which
+    /// draws it (`docs/mail-rules.md`, rule 23).
+    func createRule(_ account: String, _ key: String) {
+        rules(.newFromMessage(account: account, key: key))
+        settingsRequest = .rules
+    }
+
     /// Sends one edit in the open editor, the moment it is made.
     func ruleChange(_ change: RuleEditorChange) {
         rules(.change(change: change))

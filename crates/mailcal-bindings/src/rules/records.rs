@@ -420,4 +420,7 @@ pub struct RulesPage {
     /// Once the editor has closed: the `key` of the row that takes focus back, the rule the
     /// editor saved or was opened on; `None` gives focus to New (a new rule cancelled, or none).
     pub focus_after_editor: Option<String>,
+    /// The editor has closed and where focus goes is not settled: the save's work still runs. A
+    /// client takes the decision only once this is false, and until then gives focus to nothing.
+    pub focus_pending: bool,
 }

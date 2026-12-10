@@ -286,6 +286,7 @@ public sealed partial class ReadingView : UserControl
         // background sync committing behind an open message would otherwise take the error off
         // the screen seconds after the person was told about it.
         UpdatePrintItem();
+        UpdateCreateRuleItem();
         if (Opened?.Key != _exportErrorKey)
         {
             ClearExportError();

@@ -125,6 +125,12 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                             onSetDarkMessages = {
                                 instance.setPreference(PreferenceIntent.SetDarkMessageBackground(it))
                             },
+                            // Left out where the message's account offers no rules.
+                            onCreateRule = if (instance.rulesOffered(opened.account)) {
+                                { account, key -> createRule(instance, account, key) }
+                            } else {
+                                null
+                            },
                             // Screenshot only: MAILCAL_SHOWCASE_SCREEN=reply opened this message, so
                             // open its reply composer too; `openComposer` lays the sample reply
                             // text over it.

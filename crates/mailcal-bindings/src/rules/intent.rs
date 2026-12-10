@@ -139,6 +139,14 @@ pub enum RulesIntent {
     },
     /// Opens the editor on a new rule, added after the others when saved.
     New,
+    /// Opens the editor on a new rule made from a message: its sender as a From condition and,
+    /// unless it is in the Inbox, the folder it is in as a Move to folder action. Offered where
+    /// `MailcalApp::rules_offered(account)`; the page then shows that account, and Settings →
+    /// Rules is where a client draws the editor.
+    NewFromMessage {
+        account: String,
+        key: String,
+    },
     /// An edit in the open editor.
     Change {
         change: RuleEditorChange,
@@ -260,6 +268,7 @@ impl From<RulesIntent> for AppIntent {
             RulesIntent::Delete { rule } => Self::Delete { rule },
             RulesIntent::Edit { rule } => Self::Edit { rule },
             RulesIntent::New => Self::New,
+            RulesIntent::NewFromMessage { account, key } => Self::NewFromMessage { account, key },
             RulesIntent::Change { change } => Self::Change(change.into()),
             RulesIntent::Save { confirmed: false } => Self::Save,
             RulesIntent::Save { confirmed: true } => Self::SaveConfirmed,

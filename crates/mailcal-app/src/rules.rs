@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
 };
 
-use engine_api::{AccountId, MailRule, Mailbox, Provider, RuleSet, RuleVocabulary};
+use engine_api::{AccountId, MailRule, Mailbox, Provider, ProviderKey, RuleSet, RuleVocabulary};
 use mailcal_viewmodel::rules::{
     RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
 };
@@ -18,6 +18,7 @@ use mailcal_viewmodel::rules::{
 mod apply;
 mod draft;
 mod folders;
+mod from_message;
 mod hooks;
 mod intent;
 mod keys;
@@ -98,7 +99,15 @@ enum Job {
     /// Asks one account again, after it connected or what it is used for changed, and reads its
     /// rules when it is the one shown.
     Recheck(AccountId),
+    /// Asks one account whether it offers rules, and nothing more: what a row menu's Create rule
+    /// needs while the page has not been opened.
+    Offer(AccountId),
     Read(AccountId),
+    /// Opens the editor on a rule made from a message of `account`.
+    FromMessage {
+        account: AccountId,
+        key: ProviderKey,
+    },
     Write {
         account: AccountId,
         /// The listing the change was asked on.
@@ -197,8 +206,10 @@ impl RulesState {
     fn reads_shown(&self, job: &Job) -> bool {
         match job {
             Job::Survey => true,
-            Job::Read(account) | Job::Recheck(account) => Some(account) == self.selected.as_ref(),
-            Job::Write { .. } => false,
+            Job::Read(account) | Job::Recheck(account) | Job::FromMessage { account, .. } => {
+                Some(account) == self.selected.as_ref()
+            }
+            Job::Offer(_) | Job::Write { .. } => false,
         }
     }
 
@@ -298,7 +309,11 @@ impl RulesState {
     /// for nobody now.
     fn drop_jobs_of(&mut self, account: &AccountId) {
         self.jobs.retain(|job| match job {
-            Job::Read(id) | Job::Recheck(id) | Job::Write { account: id, .. } => id != account,
+            Job::Read(id)
+            | Job::Recheck(id)
+            | Job::Offer(id)
+            | Job::FromMessage { account: id, .. }
+            | Job::Write { account: id, .. } => id != account,
             Job::Survey => true,
         });
     }

@@ -169,6 +169,11 @@
                                                     IsEnabled="False"
                                                     Text="{x:Bind l10n:L10n.ActionPrint(), Mode=OneTime}"
                                                     AutomationProperties.AutomationId="ReadingPrint" />
+                                    <MenuFlyoutItem x:Name="CreateRuleItem"
+                                                    Click="OnCreateRule"
+                                                    Visibility="Collapsed"
+                                                    Text="{x:Bind l10n:L10n.ActionCreateRule(), Mode=OneTime}"
+                                                    AutomationProperties.AutomationId="ReadingCreateRule" />
                                 </MenuFlyout>
                             </DropDownButton.Flyout>
                         </DropDownButton>
