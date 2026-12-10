@@ -295,7 +295,8 @@ landing is never a surprise, and a step into today's week or month lands on toda
 `‹ Today ›`, at the **leading end** of the calendar's header, **before the title**, **always shown,
 in every view, and never disabled**. Where a client has a view menu or a sidebar toggle in that row,
 it stays at the very edge and the cluster follows it. **The title stays readable**: where the row
-runs short of room, other items give way before the month name does.
+runs short of room, other items give way before the month name does. On an iPad the view picker is
+the first to go, and its shapes are also in the More menu, so nothing is lost with it.
 
 A press always does something, so the button is never dead chrome:
 
@@ -313,8 +314,10 @@ worse than one that is briefly redundant.**
 
 **Phone** (iPhone, Android): the way back is a **calendar glyph with today's date number in it**
 (spoken as `calendar_back_to_today`), at the **trailing end** of the header beside New event, shown
-**only while today is out of view**: the agenda always holds today, so it never shows there. The
-title keeps the leading end to itself. A phone has no arrows: the days move by a swipe.
+**only while today is out of view**: today's column is off the grid, the month on screen is another
+one, or the agenda is scrolled off its first row. A press moves the focus to today and brings it
+into view, as the button does on a computer. The title keeps the leading end to itself. A phone has
+no arrows: the days move by a swipe.
 
 Why: a phone's header has room for the month name or for a word button, not reliably both, and a
 phone's own calendars (Samsung's, Google's) put a dated glyph at the top right. The date says where
