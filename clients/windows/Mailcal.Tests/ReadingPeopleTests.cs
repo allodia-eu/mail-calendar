@@ -58,6 +58,17 @@ public class ReadingPeopleTests
             pieces);
     }
 
+    // The "+N more" target has no address, and a line that drew every piece without one as words
+    // left it as text nobody could press.
+    [Fact]
+    public void OnlyTheLabelAndTheConnectiveAreWords()
+    {
+        MailPerson[] people = [new("", "a@example.test"), new("", "b@example.test")];
+        var line = ReadingPeople.Line("To", people, hidden: 1, more: "+1 more", moreName: "Show 1 more person");
+        Assert.Equal([true, false, false], line.Select(piece => piece.IsWords));
+        Assert.Equal([false, true, false], ReadingPeople.Sender(Author, Dee, "on behalf of").Select(piece => piece.IsWords));
+    }
+
     [Fact]
     public void ThePrintedSenderReadsAsTheHeaderDoes()
     {
