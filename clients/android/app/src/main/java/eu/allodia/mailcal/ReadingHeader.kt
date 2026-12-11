@@ -57,6 +57,7 @@ import uniffi.mailcal_bindings.ReadingSnapshot
 internal const val READING_DETAILS_TOGGLE_TAG = "reading-details-toggle"
 internal const val READING_DETAILS_TAG = "reading-details"
 internal const val PEOPLE_MORE_TAG = "people-more"
+internal const val READING_SENDER_TAG = "reading-sender"
 
 // The recipients line: a touch target tall, and kept at that height while the header loads.
 private val DETAILS_TOGGLE_HEIGHT = 48.dp
@@ -154,30 +155,52 @@ internal fun ReadingSender(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The author is the person this line acts on; the delegate, when there is
-                    // one, is a target in the details.
-                    val nameLine = @Composable {
+                // While the header loads, the lines it will fill are kept empty at their height, so
+                // the page does not move down when it lands.
+                val loading = headerLoading(message, reading)
+                val address = readingSenderAddress(header)
+                // The name and the address are one person, so one target holds both lines: a
+                // finger gets the full height without a target's worth of space between them.
+                val sender = @Composable {
+                    Column {
                         Text(
                             text = readingSenderLine(ctx, message, header),
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (header != null && address != null) {
+                            Text(
+                                text = address,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (loading && expectsSenderAddress(message)) {
+                            // A space, as an empty text is no line tall.
+                            Text(
+                                text = " ",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        }
                     }
+                }
+                Row {
+                    // The author is the person this target acts on; the delegate, when there is
+                    // one, is a target in the details.
                     if (header != null) {
                         PersonTarget(
                             MailPerson(header.fromName, header.fromAddress),
                             onNewMessage,
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).alignByBaseline().testTag(READING_SENDER_TAG),
                             PERSON_TARGET_HEIGHT,
-                            nameLine,
+                            sender,
                         )
                     } else {
                         Box(
-                            Modifier.weight(1f).heightIn(min = PERSON_TARGET_HEIGHT),
+                            Modifier.weight(1f).alignByBaseline().heightIn(min = PERSON_TARGET_HEIGHT),
                             contentAlignment = Alignment.CenterStart,
-                        ) { nameLine() }
+                        ) { sender() }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     // The list's own label; the full date is in the details (docs/timestamps.md).
@@ -185,30 +208,7 @@ internal fun ReadingSender(
                         text = relativeDate(message.date, activeZoneId, use24Hour),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // While the header loads, the lines it will fill are kept empty at their height, so
-                // the page does not move down when it lands.
-                val loading = headerLoading(message, reading)
-                val address = readingSenderAddress(header)
-                if (header != null && address != null) {
-                    PersonTarget(
-                        MailPerson(header.fromName, header.fromAddress),
-                        onNewMessage,
-                        minHeight = PERSON_TARGET_HEIGHT,
-                    ) {
-                        Text(
-                            text = address,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else if (loading && expectsSenderAddress(message)) {
-                    // A space, as an empty text is no line tall.
-                    Text(
-                        text = " ",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.heightIn(min = PERSON_TARGET_HEIGHT).clearAndSetSemantics {},
+                        modifier = Modifier.alignByBaseline(),
                     )
                 }
                 if (header != null) {

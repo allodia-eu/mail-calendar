@@ -146,113 +146,127 @@ internal fun EventEditorScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
-                OutlinedTextField(
-                    value = editor.title,
-                    onValueChange = { editor.title = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("event-title")
-                        .focusRequester(titleFocus),
-                    singleLine = true,
-                    label = { Text(L10n.event_title_label(ctx)) },
-                )
+                FormRow(null, "title") {
+                    OutlinedTextField(
+                        value = editor.title,
+                        onValueChange = { editor.title = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("event-title")
+                            .focusRequester(titleFocus),
+                        singleLine = true,
+                        label = { Text(L10n.event_title_label(ctx)) },
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
 
                 // All-day is set at create and frozen on edit (the patcher refuses a form change).
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L10n.calendar_all_day(ctx), modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = editor.allDay,
-                        onCheckedChange = { editor.allDay = it },
-                        enabled = editor.canEditForm,
+                FormRow(R.drawable.ic_schedule, "schedule", iconTop = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(L10n.calendar_all_day(ctx), modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = editor.allDay,
+                            onCheckedChange = { editor.allDay = it },
+                            enabled = editor.canEditForm,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+
+                    DateTimeRow(
+                        label = L10n.event_start(ctx),
+                        date = editor.startDate,
+                        time = editor.startTime,
+                        allDay = editor.allDay,
+                        locale = locale,
+                        onDate = { picked ->
+                            // Keep the end at or after the start when the start is dragged past it.
+                            if (editor.endDate.isBefore(picked)) editor.endDate = picked
+                            editor.startDate = picked
+                        },
+                        onTime = { editor.startTime = it },
+                    )
+                    DateTimeRow(
+                        label = L10n.event_end(ctx),
+                        date = editor.endDate,
+                        time = editor.endTime,
+                        allDay = editor.allDay,
+                        locale = locale,
+                        onDate = { editor.endDate = it },
+                        onTime = { editor.endTime = it },
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-
-                DateTimeRow(
-                    label = L10n.event_start(ctx),
-                    date = editor.startDate,
-                    time = editor.startTime,
-                    allDay = editor.allDay,
-                    locale = locale,
-                    onDate = { picked ->
-                        // Keep the end at or after the start when the start is dragged past it.
-                        if (editor.endDate.isBefore(picked)) editor.endDate = picked
-                        editor.startDate = picked
-                    },
-                    onTime = { editor.startTime = it },
-                )
-                DateTimeRow(
-                    label = L10n.event_end(ctx),
-                    date = editor.endDate,
-                    time = editor.endTime,
-                    allDay = editor.allDay,
-                    locale = locale,
-                    onDate = { editor.endDate = it },
-                    onTime = { editor.endTime = it },
-                )
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider()
 
                 // Calendar, a picker on create, display-only on edit (no cross-calendar move yet).
-                CalendarField(
-                    editor = editor,
-                    calendars = calendars,
-                    onPick = { picking = true },
-                )
+                FormRow(R.drawable.ic_calendar_month, "calendar", iconTop = 12.dp) {
+                    CalendarField(
+                        editor = editor,
+                        calendars = calendars,
+                        onPick = { picking = true },
+                    )
+                }
                 HorizontalDivider()
 
                 // Video meeting: what the chosen calendar offers, decided by the core
                 // (docs/conferencing.md, rules 9 to 11). Drawn only while there is something to
                 // choose or a meeting to take off.
                 if (editor.showsMeetingRow) {
-                    MeetingField(editor)
+                    FormRow(R.drawable.ic_videocam, "meeting", iconTop = 12.dp) { MeetingField(editor) }
                     HorizontalDivider()
                 }
 
                 // Location: settable on create and edit alike, the engine's create draft carries it.
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = editor.location,
-                    onValueChange = { editor.location = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(L10n.event_location(ctx)) },
-                )
+                FormRow(R.drawable.ic_location_on, "location", iconTop = 16.dp) {
+                    OutlinedTextField(
+                        value = editor.location,
+                        onValueChange = { editor.location = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(L10n.event_location(ctx)) },
+                    )
+                }
 
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = editor.notes,
-                    onValueChange = { editor.notes = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(L10n.event_notes(ctx)) },
-                )
+                FormRow(R.drawable.ic_notes, "notes", iconTop = 16.dp) {
+                    OutlinedTextField(
+                        value = editor.notes,
+                        onValueChange = { editor.notes = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(L10n.event_notes(ctx)) },
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
 
                 // Reminder: shown, not yet editable. The repeat is a set of controls when the
                 // core handed over a draft, and the sentence it already decided when it did not.
-                ReadOnlyRow(
-                    label = L10n.event_reminder(ctx),
-                    value = reminderText(ctx, editor.editing?.reminderMinutes),
-                )
-                if (editor.canEditRepeat) {
-                    EventRepeatSection(editor = editor, start = editor.startDate, locale = locale)
-                } else {
+                FormRow(R.drawable.ic_notifications, "reminder", iconTop = 10.dp) {
                     ReadOnlyRow(
-                        label = L10n.event_repeat(ctx),
-                        value = recurrenceSummary(
-                            ctx,
-                            editor.editing?.repeatSummary,
-                            editor.editing?.isRecurring == true,
-                            locale,
-                        ),
+                        label = L10n.event_reminder(ctx),
+                        value = reminderText(ctx, editor.editing?.reminderMinutes),
                     )
-                    Text(
-                        text = L10n.event_repeat_locked(ctx),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                }
+                FormRow(R.drawable.ic_repeat, "repeat", iconTop = 10.dp) {
+                    if (editor.canEditRepeat) {
+                        EventRepeatSection(editor = editor, start = editor.startDate, locale = locale)
+                    } else {
+                        ReadOnlyRow(
+                            label = L10n.event_repeat(ctx),
+                            value = recurrenceSummary(
+                                ctx,
+                                editor.editing?.repeatSummary,
+                                editor.editing?.isRecurring == true,
+                                locale,
+                            ),
+                        )
+                        Text(
+                            text = L10n.event_repeat_locked(ctx),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
                 // Only when the answer is settled. An editor opened on one occurrence asks at
                 // Save which occurrences were meant, so stating the answer up here would tell
@@ -261,12 +275,14 @@ internal fun EventEditorScreen(
                 if (editing?.isRecurring == true && !editor.asksAboutTheSeries &&
                     editing.occurrence.isEmpty()
                 ) {
-                    Text(
-                        text = L10n.event_series_note(ctx),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    FormRow(null, "series-note") {
+                        Text(
+                            text = L10n.event_series_note(ctx),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
 
                 InviteeSection(editor, suggestionsFor, scheduling)

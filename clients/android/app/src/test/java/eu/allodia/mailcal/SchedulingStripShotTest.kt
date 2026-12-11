@@ -71,7 +71,7 @@ class SchedulingStripShotTest {
             AppTheme(appearance) {
                 Surface {
                     Column(Modifier.fillMaxWidth().padding(16.dp).testTag("shot")) {
-                        SchedulingSection(editor, host)
+                        SchedulingStrip(host.snapshot!!, host, DayWindow())
                     }
                 }
             }

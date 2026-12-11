@@ -54,6 +54,17 @@ internal fun schedulingSummary(ctx: Context, everyoneFree: Boolean?): String = w
     null -> L10n.scheduling_not_everyone_checked(ctx)
 }
 
+/** Whether anyone besides the organiser is there to ask (rule 15's condition for the summary line). */
+internal fun SchedulingSnapshot.hasOthers(): Boolean = rows.any { it.group != SchedulingGroup.ORGANISER }
+
+/** The summary line's verdict: Checking while any row loads, else rule 11's answer. */
+internal fun schedulingVerdict(ctx: Context, snapshot: SchedulingSnapshot): String =
+    if (snapshot.rows.any { it.state is SchedulingRowState.Loading }) {
+        L10n.scheduling_loading(ctx)
+    } else {
+        schedulingSummary(ctx, snapshot.everyoneFree)
+    }
+
 /** The name a row shows: the name the server or contacts give, else the address. */
 internal fun SchedulingRow.shownName(): String = name?.ifEmpty { null } ?: address
 

@@ -46,16 +46,29 @@ internal fun InviteeSection(
     val attendees = editing?.attendees.orEmpty()
     if (!editor.canInvite) {
         if (editing == null) {
-            Note(L10n.event_invitees_unavailable(ctx))
+            FormRow(null, "invitees-unavailable") { Note(L10n.event_invitees_unavailable(ctx)) }
         } else if (attendees.isNotEmpty()) {
             // Shown so an edit is not made blind to who is coming, and stated to be read-only
             // rather than offered as a field that would quietly drop the change.
-            Heading(L10n.event_attendees(ctx))
-            AttendeeList(attendees)
-            Note(L10n.event_attendees_read_only(ctx))
+            FormRow(R.drawable.ic_group, "invitees", iconTop = 12.dp) {
+                Heading(L10n.event_attendees(ctx))
+                AttendeeList(attendees)
+                Note(L10n.event_attendees_read_only(ctx))
+            }
         }
         return
     }
+    FormRow(R.drawable.ic_group, "invitees", iconTop = 12.dp) { InviteeEditor(editor, suggestionsFor) }
+    RoomSection(editor, scheduling)
+    SchedulingSection(editor, scheduling)
+    FormRow(null, "invitees-note") { Note(L10n.event_invitees_send_note(ctx)) }
+}
+
+/** The people on the meeting and the field that adds one. */
+@Composable
+private fun InviteeEditor(editor: EventEditorState, suggestionsFor: ((String) -> RecipientSuggestions)?) {
+    val ctx = LocalContext.current
+    val attendees = editor.editing?.attendees.orEmpty()
     val roster = editor.roster
     Heading(L10n.event_attendees(ctx))
     // The rows no control here may change: the organiser, and a role the editor cannot state.
@@ -93,9 +106,6 @@ internal fun InviteeSection(
             modifier = Modifier.padding(top = 4.dp),
         )
     }
-    RoomSection(editor, scheduling)
-    SchedulingSection(editor, scheduling)
-    Note(L10n.event_invitees_send_note(ctx))
 }
 
 /** The rooms on the meeting under a Rooms heading, and the field that adds one. */
@@ -106,18 +116,20 @@ private fun RoomSection(editor: EventEditorState, scheduling: SchedulingHost?) {
     val offered = editor.schedulingOpen() != null && scheduling != null
     val rooms = roster.invitees.withIndex().filter { it.value.kind == MeetingInviteeKind.ROOM }
     if (rooms.isEmpty() && !offered) return
-    Heading(L10n.scheduling_rooms_title(ctx))
-    rooms.forEach { (index, room) ->
-        InviteeRow(
-            invitee = room,
-            answer = null,
-            onOptional = {},
-            onRemove = { roster.remove(index) },
-            removable = !roster.keepsLastInvitee,
-            optionalOffered = false,
-        )
+    FormRow(R.drawable.ic_meeting_room, "rooms", iconTop = 12.dp) {
+        Heading(L10n.scheduling_rooms_title(ctx))
+        rooms.forEach { (index, room) ->
+            InviteeRow(
+                invitee = room,
+                answer = null,
+                onOptional = {},
+                onRemove = { roster.remove(index) },
+                removable = !roster.keepsLastInvitee,
+                optionalOffered = false,
+            )
+        }
+        if (offered) RoomAdd(editor, scheduling)
     }
-    if (offered) RoomAdd(editor, scheduling)
 }
 
 @Composable

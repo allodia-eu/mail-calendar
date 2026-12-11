@@ -210,12 +210,12 @@ class SchedulingModelTest {
     }
 
     @Test
-    fun an_unknown_row_is_hatched_as_no_information_and_a_loading_row_faintly_so() {
-        assertEquals(RowFill.NO_INFORMATION, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_FOUND)))
-        assertEquals(RowFill.NO_INFORMATION, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_ANSWERED)))
+    fun an_unknown_row_is_not_hatched_and_a_loading_row_is_faintly_so() {
+        assertEquals(RowFill.NONE, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_FOUND)))
+        assertEquals(RowFill.NONE, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_ANSWERED)))
         assertEquals(RowFill.NO_INFORMATION_FAINT, rowFill(loading))
         assertEquals(RowFill.NONE, rowFill(answered()))
-        assertTrue(RowFill.NO_INFORMATION_FAINT.alpha < RowFill.NO_INFORMATION.alpha)
+        assertTrue(RowFill.NO_INFORMATION_FAINT.alpha > 0f)
     }
 
     @Test

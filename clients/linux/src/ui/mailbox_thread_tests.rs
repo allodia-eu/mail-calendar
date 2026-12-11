@@ -468,7 +468,7 @@ pub(super) fn a_conversation_reports_what_the_reader_asked_for() {
     );
     assert!(crate::ui::press_row(&item));
     assert_eq!(reported(&sender, &receiver), vec!["expanded false"]);
-    widgets.selection().select_item(0, true);
+    widgets.draw_selected(&[0]);
     assert!(crate::ui::row_state(&item).is_some_and(|state| state.selected));
     assert!(
         crate::ui::row_state(&gtk::Label::new(None).upcast()).is_none(),

@@ -1751,6 +1751,7 @@
 	"scheduling_everyone_free": "Iedereen is vrij",
 	"scheduling_someone_busy": "Iemand is bezet",
 	"scheduling_not_everyone_checked": "Niet iedereen kon worden gecontroleerd",
+	"scheduling_find_time": "Een tijd zoeken",
 	"scheduling_suggestions_title": "Voorgestelde tijden",
 	"scheduling_suggestions_none": "Geen tijd gevonden waarop iedereen vrij is.",
 	"scheduling_suggestion_optional_busy": "{count} optionele deelnemers bezet",

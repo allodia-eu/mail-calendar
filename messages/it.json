@@ -1751,6 +1751,7 @@
 	"scheduling_everyone_free": "Tutti sono liberi",
 	"scheduling_someone_busy": "Qualcuno è occupato",
 	"scheduling_not_everyone_checked": "Non è stato possibile verificare tutti",
+	"scheduling_find_time": "Trova un orario",
 	"scheduling_suggestions_title": "Orari suggeriti",
 	"scheduling_suggestions_none": "Nessun orario trovato in cui tutti siano liberi.",
 	"scheduling_suggestion_optional_busy": "{count} persone facoltative occupate",

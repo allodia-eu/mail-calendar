@@ -5,10 +5,12 @@
 // shape picker and the More menu, and the content keeps a row of its own for the period and for
 // moving through it.
 //
-// Today is a labelled button at the leading end, before the title, always shown and never disabled
-// (docs/calendar.md §3): `[‹] [Today] [›] December 2026` where there are arrows, `[Today]` before
-// the title on a phone. Pressed with today already in view it still moves: the focus goes back to
-// today, a time grid brings the current time into view, and the agenda scrolls back to today.
+// Where there are arrows (the Mac and an iPad), Today is a labelled button between them at the
+// leading end, always shown and never disabled (docs/calendar.md §3): `[‹] [Today] [›] December
+// 2026`. Pressed with today already in view it still moves: the focus goes back to today, a time grid
+// brings the current time into view, and the agenda scrolls back to today. An iPhone has no room for
+// that row beside its title, so it shows today's date in a calendar glyph beside New event instead,
+// only while today is out of view: it says where you would land, and is gone once you are there.
 
 import MailcalBindings
 import SwiftUI
@@ -19,6 +21,8 @@ struct CalendarHeaderState {
     let title: String
     let mode: CalendarMode
     let today: Date
+    /// Whether today is on screen; only a phone's toolbar reads it.
+    var todayVisible = true
     let calendar: Calendar
     let writeStatus: CalendarWriteStatus
     let canCreateEvent: Bool
@@ -91,6 +95,32 @@ struct CalendarTodayButton: View {
         Button(L10n.calendar_today(), action: state.onBackToToday)
             .help(L10n.calendar_back_to_today())
             .accessibilityLabel(L10n.calendar_back_to_today())
+    }
+}
+
+/// Today's date in a calendar glyph, which takes the calendar back to today: a phone's Today.
+///
+/// The system's own numbered symbol (`15.calendar`) where the OS has it: borderless, so it sits in a
+/// toolbar's container as the guidelines ask. Before iOS 26 there is no such symbol, and the date is
+/// drawn in a box instead.
+struct CalendarBackToTodayButton: View {
+    let state: CalendarHeaderState
+
+    var body: some View {
+        let day = state.calendar.component(.day, from: state.today)
+        Button(action: state.onBackToToday) {
+            if #available(iOS 26, macOS 26, *) {
+                Label(L10n.calendar_back_to_today(), systemImage: "\(day).calendar")
+                    .labelStyle(.iconOnly)
+            } else {
+                Text("\(day)")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 22, height: 22)
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(lineWidth: 1.5))
+            }
+        }
+        .help(L10n.calendar_back_to_today())
+        .accessibilityLabel(L10n.calendar_back_to_today())
     }
 }
 

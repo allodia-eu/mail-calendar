@@ -162,8 +162,6 @@ pub(crate) enum AppInput {
     /// Select every row the list is showing, which is the loaded window rather than the whole
     /// folder (`docs/list-selection.md`, rule 10).
     SelectAllRows,
-    /// Draw the model's selection on the list again, after the widget moved its own.
-    RedrawSelection,
     ClearSelection,
     /// A command bar item picked, run over the selection as the same row menu item would be
     /// (`docs/command-bar.md`, rule 1). A permanent delete asks first and arrives back as

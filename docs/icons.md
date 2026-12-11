@@ -209,6 +209,29 @@ noted beside it, and the two without one are this app's own drawings.
 | Repeat count down / up | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | — | — |
 | Choose a time zone | — | `ic_arrow_drop_down` | — | — |
 
+### Event editor
+
+Leading row icons are the phone editors' idiom (Android and iOS): one 24dp icon in a column of its
+own, the content indented past it, the icon decorative because its row carries the label. Windows
+and Linux editors draw none, and neither does the Mac's, which shares the iOS form. The iOS editor
+has no time-zone or rooms row (rooms are chosen in the scheduling assistant), so those cells are
+empty for Apple.
+
+| Meaning | Apple | Android | Windows | Linux |
+|---|---|---|---|---|
+| Title | — | — | — | — |
+| Date and time, all day | `clock` | `ic_schedule` | — | — |
+| Time zone | — | — | — | — |
+| Repeat | `repeat` | `ic_repeat` | — | — |
+| Reminder | `bell` | `ic_notifications` | — | — |
+| Calendar | `calendar` | `ic_calendar_month` | — | — |
+| Location | `mappin.and.ellipse` | `ic_location_on` | — | — |
+| Video meeting | `video` | `ic_videocam` | — | — |
+| Invitees | `person.2` | `ic_group` | — | — |
+| Rooms | — | `ic_meeting_room` | — | — |
+| Notes | `text.alignleft` | `ic_notes` | — | — |
+| Find a time, the scheduling assistant's row ([`scheduling-assistant.md`](scheduling-assistant.md) rule 15) | `calendar.badge.clock` | `ic_calendar_clock` | — | — |
+
 ### Invitations
 
 | Meaning | Apple | Android | Windows | Linux |

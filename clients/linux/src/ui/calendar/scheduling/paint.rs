@@ -1,8 +1,9 @@
 //! The timeline's Cairo pass. It multiplies the core's unit-free blocks by the pixels per hour and
 //! draws them: nothing here decides what a row says.
 //!
-//! A block's kind is never told by colour alone: Busy and Out of office are solid, Tentative and
-//! No information are hatched, Working elsewhere is an outline and Unavailable a flat grey.
+//! Drawing is quiet (`docs/scheduling-assistant.md`, rule 16): no block takes the accent at full
+//! strength. Busy, Tentative and Working elsewhere are tints of it by strength, Out of office has
+//! a tone of its own, This meeting is an outline, and No information a faint hatch.
 
 use gtk::cairo;
 use mailcal_bindings::{
@@ -20,9 +21,6 @@ use super::{
 };
 
 const HATCH_STEP: f64 = 5.0;
-const CORNER: f64 = 5.0;
-/// Space above and below a block inside its row.
-const BLOCK_INSET: f64 = 7.0;
 
 /// What the pass reads besides the snapshot.
 pub(super) struct Scene<'a> {
@@ -45,51 +43,60 @@ struct Look {
     color: Rgb,
     /// How much of the colour fills the block.
     fill: f64,
-    hatched: bool,
-    outline: bool,
+    /// The opacity of the hatching over the block, or none.
+    hatch: Option<f64>,
+    /// The opacity of the block's edge, or none.
+    edge: Option<f64>,
+    edge_width: f64,
 }
 
+/// The most of the accent any fill takes.
+#[cfg(test)]
+const MAX_FILL: f64 = 0.5;
+
 fn look(kind: SchedulingBlockKind, dark: bool) -> Look {
-    let (color, fill, hatched, outline) = match kind {
-        SchedulingBlockKind::Busy => (Rgb::from_hex("#3584e4"), 0.95, false, false),
-        SchedulingBlockKind::Tentative => (Rgb::from_hex("#3584e4"), 0.18, true, true),
-        SchedulingBlockKind::OutOfOffice => (
-            Rgb::from_hex(if dark { "#c061cb" } else { "#9141ac" }),
-            0.95,
-            false,
-            false,
-        ),
-        SchedulingBlockKind::WorkingElsewhere => (
-            Rgb::from_hex(if dark { "#33b7b0" } else { "#1a8a85" }),
-            0.14,
-            false,
-            true,
-        ),
-        SchedulingBlockKind::ThisMeeting => (
-            Rgb::from_hex(if dark { "#99c1f1" } else { "#1a5fb4" }),
-            0.35,
-            false,
-            true,
-        ),
-        SchedulingBlockKind::Unavailable => (
-            Rgb::from_hex(if dark { "#77767b" } else { "#c0bfbc" }),
-            0.7,
-            false,
-            false,
-        ),
-        SchedulingBlockKind::NoInformation => (
-            Rgb::from_hex(if dark { "#9a9996" } else { "#77767b" }),
-            0.10,
-            true,
-            false,
-        ),
-    };
-    Look {
+    let tinted = |color, fill, edge| Look {
         color,
         fill,
-        hatched,
-        outline,
+        hatch: None,
+        edge,
+        edge_width: 1.0,
+    };
+    match kind {
+        SchedulingBlockKind::Busy => tinted(accent(dark), 0.40, Some(1.0)),
+        SchedulingBlockKind::Tentative => tinted(accent(dark), 0.22, Some(0.6)),
+        SchedulingBlockKind::WorkingElsewhere => tinted(accent(dark), 0.10, Some(0.4)),
+        SchedulingBlockKind::OutOfOffice => tinted(
+            Rgb::from_hex(if dark { "#a58bb0" } else { "#7d5f8c" }),
+            0.40,
+            Some(0.8),
+        ),
+        SchedulingBlockKind::ThisMeeting => Look {
+            edge_width: 1.5,
+            ..tinted(accent(dark), 0.08, Some(1.0))
+        },
+        SchedulingBlockKind::Unavailable => tinted(
+            Rgb::from_hex(if dark { "#77767b" } else { "#c0bfbc" }),
+            0.5,
+            None,
+        ),
+        SchedulingBlockKind::NoInformation => Look {
+            hatch: Some(HATCH_ALPHA),
+            ..tinted(foreground(dark), 0.0, None)
+        },
     }
+}
+
+/// The opacity of the no-information hatching.
+const HATCH_ALPHA: f64 = 0.15;
+
+/// A block's share of its row's height.
+const BLOCK_SHARE: f64 = 2.0 / 3.0;
+
+/// The block inside a row spanning `top` for `height`: two thirds of it, centred.
+pub(super) fn block_span(top: f64, height: f64) -> (f64, f64) {
+    let block = height * BLOCK_SHARE;
+    (top + (height - block) / 2.0, block)
 }
 
 /// The frame and the chosen time's tint.
@@ -176,21 +183,17 @@ pub(super) fn paint_kind(
         return;
     }
     let style = look(kind, dark);
+    let radius = rect.height / 2.0;
     let _ = context.save();
-    rounded(context, rect, CORNER);
+    rounded(context, rect, radius);
     with_alpha(context, style.color, style.fill);
     let _ = context.fill_preserve();
     context.clip();
-    if style.hatched {
-        hatch(
-            context,
-            rect,
-            style.color,
-            if style.outline { 0.9 } else { 0.55 },
-        );
+    if let Some(alpha) = style.hatch {
+        hatch(context, rect, style.color, alpha);
     }
     let _ = context.restore();
-    if style.outline {
+    if let Some(alpha) = style.edge {
         let _ = context.save();
         let inner = Rect {
             x: rect.x + 0.5,
@@ -198,9 +201,9 @@ pub(super) fn paint_kind(
             width: rect.width - 1.0,
             height: rect.height - 1.0,
         };
-        rounded(context, inner, CORNER);
-        set_source(context, style.color);
-        context.set_line_width(1.5);
+        rounded(context, inner, radius);
+        with_alpha(context, style.color, alpha);
+        context.set_line_width(style.edge_width);
         let _ = context.stroke();
         let _ = context.restore();
     }
@@ -284,8 +287,7 @@ fn draw_row(
     band: Band,
     width: f64,
 ) {
-    let top = HEADER + band.top + BLOCK_INSET;
-    let inner = band.height - 2.0 * BLOCK_INSET;
+    let (top, inner) = block_span(HEADER + band.top, band.height);
     match &row.state {
         SchedulingRowState::Answered { blocks } => {
             for block in blocks {
@@ -305,18 +307,16 @@ fn draw_row(
                 );
             }
         }
-        // Nothing is known: hatched across the row, never left looking free.
-        SchedulingRowState::Unknown { .. } => paint_kind(
-            context,
-            Rect {
-                x: 0.0,
-                y: top,
+        // Nothing is known: no block, only the reason, so the row never reads as free or busy.
+        SchedulingRowState::Unknown { reason } => {
+            draw_reason(
+                context,
+                scene,
+                super::roster::reason_text(*reason),
+                band,
                 width,
-                height: inner,
-            },
-            SchedulingBlockKind::NoInformation,
-            scene.dark,
-        ),
+            );
+        }
         // Not answered yet: the same hatching as no information, fainter, so it never reads as
         // free time while the spinner beside the name says it is being asked.
         SchedulingRowState::Loading { .. } => {
@@ -338,6 +338,55 @@ fn draw_row(
     }
 }
 
+/// The reason of an unknown row, from the strip's visible left edge, ellipsised and clipped to
+/// the visible part of the lane.
+fn draw_reason(context: &cairo::Context, scene: &Scene<'_>, text: &str, band: Band, width: f64) {
+    let (top, inner) = block_span(HEADER + band.top, band.height);
+    let visible_right = context
+        .clip_extents()
+        .map_or(width, |(_, _, right, _)| right.min(width));
+    let left = scene.offset + REASON_INDENT;
+    let available = visible_right - left - REASON_INDENT;
+    if available <= 0.0 {
+        return;
+    }
+    let _ = context.save();
+    context.rectangle(left, top, available, inner);
+    context.clip();
+    font(context, 12.0, cairo::FontWeight::Normal);
+    with_alpha(context, foreground(scene.dark), 0.6);
+    let shown = ellipsised(text, available, |candidate| {
+        context
+            .text_extents(candidate)
+            .map_or(0.0, |extents| extents.x_advance())
+    });
+    let extents = context.font_extents().ok();
+    let ascent = extents.map_or(10.0, |extents| extents.ascent());
+    let descent = extents.map_or(3.0, |extents| extents.descent());
+    context.move_to(left, top + (inner + ascent - descent) / 2.0);
+    let _ = context.show_text(&shown);
+    let _ = context.restore();
+}
+
+/// `text`, or its longest prefix followed by an ellipsis that `measure` says fits in `available`.
+fn ellipsised(text: &str, available: f64, measure: impl Fn(&str) -> f64) -> String {
+    if measure(text) <= available {
+        return text.to_owned();
+    }
+    let mut prefix: Vec<char> = text.chars().collect();
+    while !prefix.is_empty() {
+        prefix.pop();
+        let candidate: String = prefix.iter().chain(&['\u{2026}']).collect();
+        if measure(&candidate) <= available {
+            return candidate;
+        }
+    }
+    String::new()
+}
+
+/// Where the reason of an unknown row starts, from the strip's visible left edge.
+const REASON_INDENT: f64 = 10.0;
+
 /// How much of the no-information hatching a row still being asked is drawn with.
 const LOADING_ALPHA: f64 = 0.5;
 
@@ -348,23 +397,27 @@ mod tests;
 fn draw_frame(context: &cairo::Context, scene: &Scene<'_>, height: f64) {
     let (left, right) = frame_span(scene.chosen, scene.pixels_per_hour);
     let accent = accent(scene.dark);
-    with_alpha(context, accent, 0.10);
+    with_alpha(context, accent, FRAME_FILL);
     context.rectangle(left, DAY_HEADER, right - left, height - DAY_HEADER);
     let _ = context.fill();
-    set_source(context, accent);
-    context.set_line_width(2.0);
+    with_alpha(context, accent, FRAME_EDGE);
+    context.set_line_width(1.0);
     rounded(
         context,
         Rect {
-            x: left + 1.0,
-            y: DAY_HEADER + 1.0,
-            width: (right - left - 2.0).max(1.0),
-            height: height - DAY_HEADER - 2.0,
+            x: left + 0.5,
+            y: DAY_HEADER + 0.5,
+            width: (right - left - 1.0).max(1.0),
+            height: height - DAY_HEADER - 1.0,
         },
         6.0,
     );
     let _ = context.stroke();
 }
+
+/// The chosen-time frame's fill and edge opacity.
+const FRAME_FILL: f64 = 0.12;
+const FRAME_EDGE: f64 = 0.5;
 
 fn draw_headers(context: &cairo::Context, scene: &Scene<'_>, visible: (f64, f64)) {
     let ink = foreground(scene.dark);

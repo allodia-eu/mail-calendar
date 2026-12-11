@@ -26,7 +26,7 @@ pub(super) fn run() {
     quick_moves_open_only_the_row_they_come_to_rest_on();
     a_page_key_moves_the_selection_by_a_viewport();
     enter_on_a_focused_row_selects_it_as_a_click_does();
-    a_selection_gtk_moves_by_itself_is_drawn_back();
+    a_selection_gtk_moves_by_itself_is_put_back_at_once();
     super::thread_tests::close_presented();
 }
 
@@ -69,7 +69,7 @@ fn three_rows_at_the_second() -> (
         flat("three", "Cees", false),
     ]);
     let (list, sender, receiver) = rendered(&rows, &[]);
-    list.selection().select_item(1, true);
+    list.draw_selected(&[1]);
     focus(&list, 1);
     // What the setup itself reported.
     reported(&sender, &receiver);
@@ -133,7 +133,7 @@ fn an_arrow_inside_a_conversation_opens_the_message_and_selects_the_conversation
         SnapshotRow::Flat { .. } => unreachable!(),
     };
     let (list, sender, receiver) = rendered(&rows, &[key]);
-    list.selection().select_item(0, true);
+    list.draw_selected(&[0]);
     focus(&list, 0);
     reported(&sender, &receiver);
     assert!(list.cursor().go(Go::Step(2), false, &sender));
@@ -205,8 +205,19 @@ fn enter_on_a_focused_row_selects_it_as_a_click_does() {
     );
 }
 
-fn a_selection_gtk_moves_by_itself_is_drawn_back() {
+/// Single-click activation selects the row under the pointer on every hover: putting the drawn
+/// selection back has to happen before the next frame, not after a render, or the list flickers.
+fn a_selection_gtk_moves_by_itself_is_put_back_at_once() {
     let (list, sender, receiver) = three_rows_at_the_second();
     list.selection().select_item(2, true);
-    assert_eq!(reported(&sender, &receiver), ["RedrawSelection"]);
+    let selected = list.selection().selection();
+    assert_eq!(
+        (selected.size(), selected.minimum()),
+        (1, 1),
+        "the drawn selection is back before the call returns"
+    );
+    assert!(
+        reported(&sender, &receiver).is_empty(),
+        "and nothing waits for a render to correct it"
+    );
 }

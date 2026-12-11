@@ -29,17 +29,20 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import uniffi.mailcal_bindings.EventRow
 
@@ -54,6 +57,8 @@ internal fun AgendaList(
     onOpenEvent: (EventOpen) -> Unit,
     modifier: Modifier = Modifier,
     toTodayRequest: Int = 0,
+    /** Told whether the first row (today) is on screen, which is when the way back hides. */
+    onTodayInView: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val listState = rememberLazyListState()
@@ -61,6 +66,16 @@ internal fun AgendaList(
     LaunchedEffect(toTodayRequest) {
         if (toTodayRequest > 0) listState.animateScrollToItem(0)
     }
+    // An empty agenda has nowhere to scroll back to, and an agenda that leaves the screen hands the
+    // header back the default, so a stale "scrolled off" never outlives the list it described.
+    val reportTodayInView by rememberUpdatedState(onTodayInView)
+    val empty by rememberUpdatedState(events.isEmpty())
+    LaunchedEffect(listState) {
+        snapshotFlow { empty || listState.firstVisibleItemIndex == 0 }
+            .distinctUntilChanged()
+            .collect { reportTodayInView(it) }
+    }
+    DisposableEffect(Unit) { onDispose { reportTodayInView(true) } }
     Column(modifier = modifier.fillMaxSize()) {
         if (events.isEmpty()) {
             Box(

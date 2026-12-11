@@ -75,6 +75,8 @@ pub(super) struct MessageList {
     lead: Rc<Cell<Option<usize>>>,
     /// Set while this list changes GTK's selection itself, which is not the user's doing.
     drawing: Rc<Cell<bool>>,
+    /// The selection last drawn from the model, by store position.
+    drawn: Rc<RefCell<gtk::Bitset>>,
     identity: RefCell<Option<ListIdentity>>,
     rows: Rows,
     sender: relm4::Sender<AppInput>,
@@ -137,12 +139,21 @@ impl MessageList {
                 row.activate();
             }
         });
-        // Whatever else moves GTK's selection (Ctrl+arrow then Space, type-ahead) is undone by
-        // drawing the model's again: the widget never holds a selection the core does not.
-        let (drawn, resync) = (Rc::clone(&drawing), sender.clone());
-        selection.connect_selection_changed(move |_, _, _| {
-            if !drawn.get() {
-                resync.emit(AppInput::RedrawSelection);
+        // Whatever else moves GTK's selection is undone before the next frame: the widget never
+        // holds a selection the core does not. Single-click activation selects the row under the
+        // pointer on every hover, so a correction that waited for a render would flicker.
+        let drawn = Rc::new(RefCell::new(gtk::Bitset::new_empty()));
+        let (undoing, shown) = (Rc::clone(&drawing), Rc::clone(&drawn));
+        selection.connect_selection_changed(move |selection, _, _| {
+            if !undoing.get() {
+                let everything = gtk::Bitset::new_range(0, selection.n_items());
+                undoing.set(true);
+                gtk::prelude::SelectionModelExt::set_selection(
+                    selection,
+                    &shown.borrow(),
+                    &everything,
+                );
+                undoing.set(false);
             }
         });
         Self {
@@ -154,6 +165,7 @@ impl MessageList {
             loaded,
             lead,
             drawing,
+            drawn,
             identity: RefCell::new(None),
             rows,
             sender: sender.clone(),
@@ -336,6 +348,8 @@ impl MessageList {
             self.store
                 .splice(to_u32(edit.position), to_u32(edit.removed), &added);
             self.drawing.set(false);
+            // GTK moved the selected positions with the rows; what was drawn moves the same way.
+            self.drawn.replace(self.selection.selection());
         }
         // A row that changed is updated where it stands: its object takes the new entry and the
         // widget bound to it, if any, draws it. Replacing the item instead would take the
@@ -386,12 +400,27 @@ impl MessageList {
                 wanted.add(to_u32(position));
             }
         }
-        if !self.selection.selection().equals(&wanted) {
-            let everything = gtk::Bitset::new_range(0, to_u32(held.len()));
+        self.draw_selection(&wanted, held.len());
+    }
+
+    fn draw_selection(&self, wanted: &gtk::Bitset, held: usize) {
+        if !self.selection.selection().equals(wanted) {
+            let everything = gtk::Bitset::new_range(0, to_u32(held));
             self.drawing.set(true);
-            gtk::prelude::SelectionModelExt::set_selection(&self.selection, &wanted, &everything);
+            gtk::prelude::SelectionModelExt::set_selection(&self.selection, wanted, &everything);
             self.drawing.set(false);
         }
+        self.drawn.replace(wanted.copy());
+    }
+
+    /// Draws `positions` as the model's selection, for a test that starts from one.
+    #[cfg(test)]
+    pub(super) fn draw_selected(&self, positions: &[u32]) {
+        let wanted = gtk::Bitset::new_empty();
+        for &position in positions {
+            wanted.add(position);
+        }
+        self.draw_selection(&wanted, self.held.borrow().len());
     }
 
     /// What every row's menu asks, for a test that answers it.

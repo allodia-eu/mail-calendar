@@ -73,24 +73,30 @@ struct EventEditorView: View {
                         .focused($titleFocused)
 
                     // All-day is set at create and frozen on edit (the patcher refuses a form change).
+                    // Every row below the title leads with its section's glyph on iOS, or is
+                    // indented past that column (`editorIcon`).
                     Toggle(L10n.calendar_all_day(), isOn: $editor.allDay)
                         .disabled(!editor.canEditForm)
+                        .editorIcon("clock")
 
                     DatePicker(
                         L10n.event_start(),
                         selection: $editor.start,
                         displayedComponents: editor.allDay ? [.date] : [.date, .hourAndMinute]
                     )
+                    .editorIcon(nil)
                     DatePicker(
                         L10n.event_end(),
                         selection: $editor.end,
                         displayedComponents: editor.allDay ? [.date] : [.date, .hourAndMinute]
                     )
+                    .editorIcon(nil)
 
                     // Calendar, a picker on create, display-only on edit (no cross-calendar move yet).
                     Button { if editor.canEditForm { picking = true } } label: { calendarRow }
                         .disabled(!editor.canEditForm)
                         .buttonStyle(.plain)
+                        .editorIcon("calendar")
 
                     // Video meeting: what the chosen calendar offers, decided by the core
                     // (docs/conferencing.md, rules 9 to 11). Drawn only while there is something to
@@ -104,11 +110,13 @@ struct EventEditorView: View {
                                 Text(option.label).tag(option.selection)
                             }
                         }
+                        .editorIcon("video")
                         if editor.announcesMeeting {
                             Text(L10n.event_meeting_added_on_save())
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .editorIcon(nil)
                         }
                     }
 
@@ -121,6 +129,7 @@ struct EventEditorView: View {
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: .infinity)
+                        .editorIcon("mappin.and.ellipse")
                     TextField(
                         L10n.event_notes(),
                         text: $editor.notes,
@@ -130,11 +139,13 @@ struct EventEditorView: View {
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: .infinity)
+                        .editorIcon("text.alignleft")
 
                     // Reminder: shown, not yet editable. The repeat is a set of controls when the
                     // core handed over a draft, and the sentence it already decided when it did not.
                     Section {
                         LabeledContent(L10n.event_reminder(), value: reminderText(editor.editing?.reminderMinutes))
+                            .editorIcon("bell")
 
                         if editor.canEditRepeat {
                             EventRepeatSection(
@@ -150,9 +161,11 @@ struct EventEditorView: View {
                                     isRecurring: editor.editing?.isRecurring ?? false
                                 )
                             )
+                            .editorIcon("repeat")
                             Text(L10n.event_repeat_locked())
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                .editorIcon(nil)
                         }
 
                         // Only when the answer is settled. An editor opened on one occurrence asks
@@ -164,6 +177,7 @@ struct EventEditorView: View {
                             Text(L10n.event_series_note())
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                .editorIcon(nil)
                         }
                     }
 

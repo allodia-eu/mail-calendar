@@ -24,26 +24,48 @@ extension SchedulingBlockKind {
         }
     }
 
-    /// The fill. Tentative and No information are fainter and hatched besides, as a hold is on
-    /// the calendar grid, so neither reads as a firm commitment.
-    var fill: Color {
-        switch self {
-        case .busy: .blue.opacity(0.8)
-        case .tentative: .blue.opacity(0.25)
-        case .outOfOffice: .purple.opacity(0.8)
-        case .workingElsewhere: .teal.opacity(0.45)
-        case .unavailable: .gray.opacity(0.5)
-        case .thisMeeting: .green.opacity(0.55)
-        case .noInformation: .gray.opacity(0.12)
+    /// How the kind is drawn, quietly (rule 16): no block is the accent at full strength. Busy's
+    /// hairline edge, in the full accent, is what keeps 3:1 against the surface.
+    var look: SchedulingBlockLook {
+        let accent = Color.accentColor
+        // A muted plum of its own, between the two appearances.
+        let away = Color(red: 0.58, green: 0.46, blue: 0.64)
+        return switch self {
+        case .busy: SchedulingBlockLook(fill: accent.opacity(0.4), edge: accent)
+        case .tentative: SchedulingBlockLook(fill: accent.opacity(0.22), edge: accent.opacity(0.6))
+        case .workingElsewhere: SchedulingBlockLook(fill: accent.opacity(0.1), edge: accent.opacity(0.4))
+        case .outOfOffice: SchedulingBlockLook(fill: away.opacity(0.4), edge: away.opacity(0.8))
+        case .unavailable: SchedulingBlockLook(fill: Color.gray.opacity(0.3), edge: nil)
+        case .thisMeeting: SchedulingBlockLook(fill: accent.opacity(0.08), edge: accent, edgeWidth: 1.5)
+        case .noInformation: SchedulingBlockLook(fill: .clear, edge: nil, hatch: Color.primary.opacity(0.15))
         }
     }
+}
 
-    /// The hatching's colour, for a kind drawn hatched.
-    var hatch: Color? {
-        switch self {
-        case .tentative: .blue.opacity(0.8)
-        case .noInformation: .gray.opacity(0.55)
-        default: nil
+/// A block kind's fill, its edge and any hatching.
+struct SchedulingBlockLook {
+    let fill: Color
+    let edge: Color?
+    var edgeWidth: CGFloat = 1
+    var hatch: Color?
+
+    /// Draws the look into `rect`: rounded ends, the fill, the hatch, then the edge inside it.
+    func paint(_ rect: CGRect, in context: GraphicsContext) {
+        let shape = Path(roundedRect: rect, cornerRadius: min(rect.height, rect.width) / 2)
+        context.fill(shape, with: .color(fill))
+        if let hatch {
+            var hatched = context
+            hatched.clip(to: shape)
+            hatched.translateBy(x: rect.minX, y: rect.minY)
+            hatched.stroke(holdHatchPath(size: rect.size), with: .color(hatch), lineWidth: 1)
+        }
+        if let edge, rect.width > edgeWidth * 2 {
+            let inset = rect.insetBy(dx: edgeWidth / 2, dy: edgeWidth / 2)
+            context.stroke(
+                Path(roundedRect: inset, cornerRadius: min(inset.height, inset.width) / 2),
+                with: .color(edge),
+                lineWidth: edgeWidth
+            )
         }
     }
 }
@@ -87,6 +109,11 @@ extension SchedulingRow {
     var note: String? {
         if case .unknown(let reason) = state { return reason.text }
         return nil
+    }
+
+    /// The line under the name: why nothing is known, else the address where a name took its place.
+    var secondLine: String? {
+        note ?? (shown == address ? nil : address)
     }
 }
 

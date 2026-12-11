@@ -1751,6 +1751,7 @@
 	"scheduling_everyone_free": "Tout le monde est libre",
 	"scheduling_someone_busy": "Quelqu’un est occupé",
 	"scheduling_not_everyone_checked": "Tout le monde n’a pas pu être vérifié",
+	"scheduling_find_time": "Trouver un créneau",
 	"scheduling_suggestions_title": "Horaires suggérés",
 	"scheduling_suggestions_none": "Aucun horaire trouvé où tout le monde est libre.",
 	"scheduling_suggestion_optional_busy": "{count} personnes facultatives occupées",

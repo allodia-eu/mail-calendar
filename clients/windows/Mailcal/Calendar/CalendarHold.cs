@@ -96,8 +96,8 @@ internal static class CalendarHold
 
     /// <summary>
     /// The same diagonals across the whole of <paramref name="rect"/>: the scheduling assistant's
-    /// tentative and unknown time (docs/scheduling-assistant.md, rule 4), which is provisional
-    /// across its length rather than down an edge.
+    /// No information (docs/scheduling-assistant.md, rules 4 and 16), which is unknown across its
+    /// length rather than down an edge.
     /// </summary>
     internal static void HatchArea(CanvasDrawingSession ds, Rect rect, Color color)
     {
@@ -114,31 +114,6 @@ internal static class CalendarHold
         {
             ds.DrawLine(x, top + height, x + height, top, color, EdgeThickness);
         }
-    }
-
-    /// <summary>The composed twin of <see cref="HatchArea"/>, for a legend's swatch.</summary>
-    internal static FrameworkElement HatchSwatch(Brush brush, double width, double height)
-    {
-        var swatch = new Canvas
-        {
-            Width = width,
-            Height = height,
-            IsHitTestVisible = false,
-            Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) },
-        };
-        for (var x = -height; x < width; x += HatchStep)
-        {
-            swatch.Children.Add(new Line
-            {
-                X1 = x,
-                Y1 = height,
-                X2 = x + height,
-                Y2 = 0,
-                Stroke = brush,
-                StrokeThickness = EdgeThickness,
-            });
-        }
-        return swatch;
     }
 
     /// <summary>

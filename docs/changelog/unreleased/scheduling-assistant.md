@@ -5,7 +5,7 @@ Bump: minor
 
 > The core and its bindings land first; each client's PR must carry this fragment's shipping with
 > it, and the fragment is not released before a client draws the assistant
-> (docs/scheduling-assistant.md). The platforms are every client, since each gets a view or a strip.
+> (docs/scheduling-assistant.md). The platforms are every client, since each gets a view or a summary line.
 
 **English**
 

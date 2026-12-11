@@ -2,7 +2,7 @@
 
 **Scope.** While a meeting is organised: the busy times of the organiser, the invitees and the
 rooms, drawn over the days around the chosen time, whether everyone is free then, and times that
-suit. On a desktop and a tablet it is a view of its own; on a phone it is a strip under the
+suit. On a desktop and a tablet it is a view of its own; on a phone it is a summary line under the
 invitees in the event editor. Both draw one record.
 
 **Principle.** The busy times are the server's, and the picture is the core's. The engine asks the
@@ -128,9 +128,36 @@ the editor is open.
     the suggestions. On Windows and macOS it is a window of its own (a dialog cannot hold the
     timeline; [`reading-window.md`](reading-window.md) is the precedent), on Linux the editor window
     grows to hold it, on iPad a full-screen view.
-15. **Phone** (iOS, Android): a strip under the invitees showing the event's day around the chosen
-    time, scrolling sideways, one row per person, with the summary line and the suggestions under
-    it.
+15. **Phone** (iOS, Android): **one "Find a time" row** under the invitees. It reads as the action
+    it is: a calendar-and-clock glyph, the label `scheduling_find_time` in the accent colour, and a
+    chevron, with the verdict of rule 11 as a second, smaller line in secondary text
+    (`scheduling_everyone_free`, `scheduling_someone_busy`, `scheduling_not_everyone_checked`, or
+    `scheduling_loading` while any row loads). It is one button, spoken as the label then the
+    verdict, and it is shown only while there is someone besides the organiser to ask. A press opens
+    a **sheet** titled `scheduling_find_time` (Android's modal bottom sheet, iOS's sheet with its
+    medium and large detents) holding the strip: the event's day around the chosen time, scrolling
+    sideways, one row per person, then the legend and the suggestions. Choosing a suggestion sets
+    the editor's time and closes the sheet. The editor's form never holds the strip itself.
+
+    Why: on a phone the strip took more of the form than the fields being filled in, for an answer
+    that is one line long. Google Calendar's "Find a time" and Outlook for phones put the detail a
+    tap away in the same way. A verdict alone ("Not everyone could be checked") does not say that
+    a press leads anywhere, so the row names where it leads first.
+16. **Quiet drawing, every platform.** The timeline supports the form; it does not outshout it.
+    - No block is filled with the accent at full strength. **Busy** is a light fill of the accent
+      (about 40%) with a hairline edge in the full accent: the edge is what keeps 3:1 against the
+      surface (WCAG 1.4.11). Tentative and Working elsewhere are lighter fills with the same kind of
+      edge at lower strength; Out of office is a muted tone of its own; This meeting is an outline
+      in the accent.
+    - A block is about two thirds of its row's height, centred, with rounded ends, so rows read as
+      lanes with gaps between them.
+    - The **chosen-time frame** is the accent at about 12% opacity with hairline edges, never a
+      heavy border.
+    - **No information** (rule 4) is a faint hatch in the text colour at about 15%.
+    - An **Unknown** row draws no blocks: its reason, in secondary text, sits in its own lane.
+    - A person's name takes what the row can give before the timeline does: on a phone the name
+      column is at least a third of the sheet's width, and the reason or address is a second line
+      under the name, not a truncated tail of it.
 
 ## Per-platform matrix
 
@@ -140,7 +167,8 @@ the editor is open.
 | Chosen-time frame, Everyone free, suggestions (rules 10 to 12) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rooms: listing, typed address, invited as a room (rule 13) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The full view (rule 14) | — | ✅ | ✅ (iPad) | ✅ | — | ✅ |
-| The strip under the invitees (rule 15) | — | — | ✅ (iPhone) | — | ✅ | — |
+| The "Find a time" row and its sheet (rule 15) | — | — | ✅ (iPhone) | — | ✅ | — |
+| Quiet drawing (rule 16) | — | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Enforcement
 
