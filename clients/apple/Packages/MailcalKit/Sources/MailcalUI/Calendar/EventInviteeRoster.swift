@@ -25,10 +25,15 @@ struct InviteeRoster {
     private(set) var refusal: InviteeCheck?
 
     init(editing: EditTarget?) {
-        let stored = editing?.attendees ?? []
+        self.init(attendees: editing?.attendees ?? [], canEdit: editing?.canEditInvitees == true)
+    }
+
+    /// The roster of a stored event with `attendees`, organiser first; none for a new one.
+    /// `canEdit` is whether this account organises it and may change who is invited.
+    init(attendees stored: [EventAttendee], canEdit: Bool) {
         fixed = stored.filter { !$0.isOrganizer && $0.role == nil }.map(\.email)
         storedWithoutFixed = !stored.isEmpty && fixed.isEmpty
-        invitees = editing?.canEditInvitees == true
+        invitees = canEdit
             ? stored.compactMap { attendee in
                 guard !attendee.isOrganizer, let role = attendee.role else { return nil }
                 return MeetingInvitee(
@@ -100,5 +105,14 @@ struct InviteeRoster {
         invitees.append(MeetingInvitee(name: nil, email: address, role: .required))
         refusal = nil
         return true
+    }
+}
+
+extension InviteeRoster {
+    /// The roster holding `invitees`, as a draft handed from one surface to another carries them.
+    func holding(_ invitees: [MeetingInvitee]) -> InviteeRoster {
+        var roster = self
+        roster.invitees = invitees
+        return roster
     }
 }

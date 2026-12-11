@@ -24,9 +24,14 @@ public final class AppSession {
     /// The drafts the open composer windows are writing. Host state: a message exists to the core
     /// only once it is sent.
     let drafts = DesktopDrafts()
+    /// The calendar's flyout, peek and editor window, shared by the main window and the editor's.
+    public let events: EventSurfaces
     #endif
 
     public init() {
+        #if os(macOS)
+        events = EventSurfaces(model: model)
+        #endif
         #if DEBUG
         TestAgent.start()
         #endif

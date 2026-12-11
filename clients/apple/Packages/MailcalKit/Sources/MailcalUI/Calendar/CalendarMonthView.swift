@@ -129,6 +129,11 @@ struct CalendarMonthView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .eventBlockStyle(chip.participation, colors: colors, cornerRadius: 2)
                     .contentShape(Rectangle())
+                    #if os(macOS)
+                        .eventSurfacePopover(.event(EventRefID(
+                            account: chip.account, key: chip.event, occurrence: chip.occurrenceStart
+                        )))
+                    #endif
                     .onTapGesture {
                         onOpen(
                             EventRefID(

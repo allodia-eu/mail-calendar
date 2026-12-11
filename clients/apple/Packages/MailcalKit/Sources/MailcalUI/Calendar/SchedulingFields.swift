@@ -74,14 +74,7 @@ extension EventEditorState {
             end: end,
             allDay: allDay,
             zone: schedulingZone,
-            fixed: (editing?.attendees ?? [])
-                .filter { !$0.isOrganizer && $0.role == nil }
-                .map { attendee in
-                    MeetingInvitee(
-                        name: attendee.name.isEmpty ? nil : attendee.name, email: attendee.email,
-                        role: .required, kind: attendee.isRoom ? .room : nil
-                    )
-                },
+            fixed: fixedInvitees,
             invitees: roster.invitees,
             organiser: organiser,
             canEditAllDay: canEditForm,
@@ -109,14 +102,8 @@ extension EventEditorState {
             end = newEnd
         case .allDay(let value):
             if canEditForm { allDay = value }
-        case .invite(let invitee):
-            _ = roster.invite(invitee, organiser: organiser)
-        case .remove(let email):
-            if let index = roster.index(of: email), !roster.keepsLastInvitee {
-                roster.remove(at: index)
-            }
-        case .optional(let email, let optional):
-            if let index = roster.index(of: email) { roster.setOptional(optional, at: index) }
+        case .invite, .remove, .optional:
+            applyToRoster(edit)
         }
     }
 }

@@ -185,6 +185,9 @@ struct CalendarAgendaList: View {
             .accessibilityElement(children: .combine)
             .accessibilityValue(event.hasConference ? L10n.event_video_meeting() : "")
             .contentShape(Rectangle())
+            #if os(macOS)
+                .eventSurfacePopover(.event(EventRefID(account: event.account, key: event.key, occurrence: "")))
+            #endif
             // An agenda row is the **event**, not one of its occurrences, the list holds one row
             // per series, so it names none, and a write from here is a series write.
             .onTapGesture {

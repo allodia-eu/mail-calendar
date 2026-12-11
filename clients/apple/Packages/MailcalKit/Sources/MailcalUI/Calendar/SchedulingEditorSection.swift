@@ -24,13 +24,15 @@ extension View {
     /// Keeps the scheduling session in step with `editor`: opened while a meeting can be organised
     /// and for the calendar chosen, told every change to the time or the people, and closed with
     /// the editor. Applies what the Mac's assistant window changes.
-    func schedulingSession(editor: Binding<EventEditorState>, model: MailboxModel?) -> some View {
+    func schedulingSession<Editor: EventPeopleEditor>(
+        editor: Binding<Editor>, model: MailboxModel?
+    ) -> some View {
         modifier(SchedulingSession(editor: editor, model: model))
     }
 }
 
-private struct SchedulingSession: ViewModifier {
-    @Binding var editor: EventEditorState
+private struct SchedulingSession<Editor: EventPeopleEditor>: ViewModifier {
+    @Binding var editor: Editor
     let model: MailboxModel?
 
     #if os(macOS)
@@ -67,8 +69,8 @@ private struct SchedulingSession: ViewModifier {
 }
 
 /// What the editor's form shows of the assistant.
-struct SchedulingEditorSection: View {
-    @Binding var editor: EventEditorState
+struct SchedulingEditorSection<Editor: EventPeopleEditor>: View {
+    @Binding var editor: Editor
     let model: MailboxModel
 
     @State private var fullScreen = false

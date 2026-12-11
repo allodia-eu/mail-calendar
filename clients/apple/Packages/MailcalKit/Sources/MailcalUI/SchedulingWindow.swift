@@ -1,6 +1,6 @@
-// The scheduling assistant in a window of its own on a Mac (docs/scheduling-assistant.md, rule 14):
-// the editor is a sheet, and a sheet cannot hold the timeline. The window draws what the editor last
-// sent and asks the editor for each change, so the editor stays the one holder of the event.
+// The scheduling assistant in a window of its own on a Mac (docs/scheduling-assistant.md, rule 14),
+// beside the event editor's window. The window draws what the editor last sent and asks the editor
+// for each change, so the editor stays the one holder of the event.
 
 #if os(macOS)
 import SwiftUI

@@ -90,6 +90,10 @@ struct CalendarGridView: View, Animatable {
     @State var dragWeek: Int?
     /// What each week on screen wears, built once per page rather than once per frame.
     @State private var paints = CalendarWeekPaints()
+    #if os(macOS)
+        /// The flyout and the peek, which point at a slot or a block here (docs/event-editor.md).
+        @Environment(EventSurfaces.self) var surfaces: EventSurfaces?
+    #endif
 
     nonisolated var animatableData: CGFloat {
         get { strip.weeks }
@@ -108,7 +112,7 @@ struct CalendarGridView: View, Animatable {
         weeks.map { Int($0.page.allDayLanes) }.max() ?? 0
     }
 
-    private var dark: Bool { colorScheme == .dark }
+    var dark: Bool { colorScheme == .dark }
 
     var body: some View {
         // Resolved **once** per frame and handed down, never re-read from a computed property.
@@ -186,9 +190,15 @@ struct CalendarGridView: View, Animatable {
                 .frame(width: weekWidth, height: contentHeight, alignment: .topLeading)
                 .offset(x: strip.origin(ofWeek: dragWeek, dayWidth: dayWidth), y: -hourOffset)
             }
+            #if os(macOS)
+                heldSlot
+            #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
+        #if os(macOS)
+            .eventSurfacePopover(popoverWeekAnchor, rect: popoverRect)
+        #endif
     }
 
     /// One week's content, in its own coordinates: the strip decides where that lands.
@@ -204,7 +214,12 @@ struct CalendarGridView: View, Animatable {
             held: dragWeek == week.index ? drag?.subject : nil,
             dayWidth: dayWidth,
             hourHeight: hourHeight,
-            onOpen: onOpen
+            onOpen: { ref, rect in
+                #if os(macOS)
+                    surfaces?.point(at: .grid(week: week.index, rect: rect))
+                #endif
+                onOpen(ref)
+            }
         )
         .equatable()
     }

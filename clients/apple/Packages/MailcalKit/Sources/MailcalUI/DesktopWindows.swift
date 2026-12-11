@@ -9,6 +9,7 @@ public enum DesktopWindow {
     public static let reading = "reading"
     public static let composer = "composer"
     public static let scheduling = "scheduling"
+    public static let event = "event"
 }
 
 /// Which message a reading window is for.
@@ -97,6 +98,7 @@ private struct ClosesItsWindows: ViewModifier {
             for window in drafts.openWindows {
                 dismissWindow(id: DesktopWindow.composer, value: window)
             }
+            dismissWindow(id: DesktopWindow.event)
         }
     }
 }

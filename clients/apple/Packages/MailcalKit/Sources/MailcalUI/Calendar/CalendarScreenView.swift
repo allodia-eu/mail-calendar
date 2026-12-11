@@ -21,7 +21,7 @@ struct PendingSeriesDelete: Identifiable {
 }
 
 /// The event whose detail sheet is open, its account + key, made Identifiable for `.sheet(item:)`.
-struct EventRefID: Identifiable {
+struct EventRefID: Identifiable, Hashable {
     let account: String
     let key: String
     /// The occurrence the user opened, as the surface that drew it gave it, or empty when there
@@ -55,7 +55,7 @@ struct CalendarScreenView: View {
     @State var agendaAtToday = true
     /// The open editor (create or edit), or nil; and the event whose detail is open, or nil.
     @State private var editor: EventEditorState?
-    @State private var openEvent: EventRefID?
+    @State var openEvent: EventRefID?
     /// A settled drag on a **repeating** event, waiting for the user to say which occurrences it
     /// applies to. Nothing is written until they do, and dismissing writes nothing at all.
     @State private var pendingMove: CalendarDragState?
@@ -65,6 +65,10 @@ struct CalendarScreenView: View {
     #if os(iOS)
         /// Whether the toolbar has room for the shape picker and the week arrows.
         @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #else
+        /// The flyout, the peek and the editor window (docs/event-editor.md).
+        @Environment(EventSurfaces.self) var surfaces: EventSurfaces?
+        @Environment(\.openWindow) var openWindow
     #endif
 
     private let tick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -123,9 +127,13 @@ struct CalendarScreenView: View {
             onMode: { setMode($0, calendar: calendar) },
             onBackToToday: { backToToday(today: today) },
             onNewEvent: {
-                let def = model.newEventCalendars().groups.lazy.flatMap(\.calendars)
-                    .first { $0.isDefault }.map(\.choice)
-                editor = EventEditorState.create(default: def, zone: TimeZone.current.identifier, now: today)
+                #if os(macOS)
+                    newEventFlyout(today: today)
+                #else
+                    let def = model.newEventCalendars().groups.lazy.flatMap(\.calendars)
+                        .first { $0.isDefault }.map(\.choice)
+                    editor = EventEditorState.create(default: def, zone: TimeZone.current.identifier, now: today)
+                #endif
             },
             onManage: toolbarIsRegular ? nil : { managing = true },
             onRefresh: { model.refreshCalendar() },
@@ -148,7 +156,8 @@ struct CalendarScreenView: View {
             .navigationTitle(header.title)
         #endif
         .calendarToolbar(header, regular: toolbarIsRegular,
-                         covered: managing || openEvent != nil || editor != nil || pendingMove != nil)
+                         covered: managing || openEvent != nil || editor != nil || pendingMove != nil
+                             || detailOpen)
         .onAppear {
             seed(calendar: calendar, today: today)
             if let opening = model.showcaseOpeningEvent {
@@ -173,7 +182,7 @@ struct CalendarScreenView: View {
             CalendarManagerView(model: model)
         }
         // Tap an event -> its detail; Edit there opens the editor prefilled, Delete removes it.
-        .sheet(item: $openEvent) { ref in
+        .sheet(item: detailBinding) { ref in
             // Read again whenever the calendar changes, so an answer given from the detail shows
             // once the server holds it.
             let _ = model.calendarVersion
@@ -194,6 +203,7 @@ struct CalendarScreenView: View {
                         openEvent = nil
                         delete(detail)
                     },
+                    scoped: scopedDetailActions(ref),
                     asksAboutTheSeries: !detail.occurrenceStart.isEmpty,
                     use24Hour: model.use24Hour,
                     // A decline takes the meeting off the calendar, so the detail goes with it; any
@@ -206,13 +216,15 @@ struct CalendarScreenView: View {
                 )
             }
         }
-        // The create/edit editor. One form, both jobs.
+        // The create/edit editor on an iPhone and an iPad. One form, both jobs. A Mac opens the
+        // flyout and the editor window instead (docs/event-editor.md).
         //
         // `sheetItemBinding` for both halves of the presentation lifecycle: the read falls back to
         // the value `.sheet(item:)` handed us, because SwiftUI evaluates this closure on the frame
         // where `editor` has just been cleared and a `Binding($editor)!` traps there (which is what
         // made "Edit" kill the app); and the write refuses to run once `editor` is nil, because the
         // dismissing content still writes and handing that value back re-presented the sheet.
+        #if os(iOS)
         .sheet(item: $editor) { presented in
             EventEditorView(
                 editor: sheetItemBinding($editor, presented: presented),
@@ -226,6 +238,7 @@ struct CalendarScreenView: View {
                 model: model
             )
         }
+        #endif
         // "This event, or all of them?", the one question a drag on a series must ask, and the
         // reason the core exposes an occurrence token at all. Cancelling writes nothing.
         .confirmationDialog(
@@ -290,9 +303,13 @@ struct CalendarScreenView: View {
         calendar.dateComponents([.day], from: pager.anchor(forPage: 0), to: calendar.startOfDay(for: now)).day
     }
 
-    /// Opens an event's detail sheet.
+    /// Opens an event: its peek on a Mac, its detail sheet elsewhere.
     func open(_ ref: EventRefID) {
-        openEvent = ref
+        #if os(macOS)
+            surfaces?.showPeek(ref)
+        #else
+            openEvent = ref
+        #endif
     }
 
     /// Deletes an event, asking first when the user opened one occurrence of a series.
@@ -315,24 +332,28 @@ struct CalendarScreenView: View {
     func drop(_ drag: CalendarDragState, week: Int, pager: CalendarPager) {
         let anchor = pager.anchor(forPage: week)
         if drag.kind == .create {
-            let preview = drag.preview()
-            let days = model.calendarPage(from: anchor, columns: daysInWeek)?.days ?? []
-            let cals = currentCalendars(pager: pager, anchor: anchor)
-            let def = cals.first { $0.isDefault }
-                .map(\.choice)
-            guard
-                preview.day >= 0, preview.day < days.count,
-                let date = parseISODate(days[preview.day].date, calendar: Calendar.current)
-            else { return }
-            editor = EventEditorState.create(
-                default: def,
-                zone: TimeZone.current.identifier,
-                // The user drew the time out by hand, so it is taken verbatim, rounding a start
-                // they described to the next whole hour would throw the gesture away.
-                now: date.addingTimeInterval(TimeInterval(preview.startMinutes) * 60),
-                minutes: preview.minutes,
-                exact: true
-            )
+            #if os(macOS)
+                createFlyout(drag, anchor: anchor)
+            #else
+                let preview = drag.preview()
+                let days = model.calendarPage(from: anchor, columns: daysInWeek)?.days ?? []
+                let cals = currentCalendars(pager: pager, anchor: anchor)
+                let def = cals.first { $0.isDefault }
+                    .map(\.choice)
+                guard
+                    preview.day >= 0, preview.day < days.count,
+                    let date = parseISODate(days[preview.day].date, calendar: Calendar.current)
+                else { return }
+                editor = EventEditorState.create(
+                    default: def,
+                    zone: TimeZone.current.identifier,
+                    // The user drew the time out by hand, so it is taken verbatim, rounding a
+                    // start they described to the next whole hour would throw the gesture away.
+                    now: date.addingTimeInterval(TimeInterval(preview.startMinutes) * 60),
+                    minutes: preview.minutes,
+                    exact: true
+                )
+            #endif
             return
         }
         // The core will not guess whether one occurrence or a whole series was meant, and neither

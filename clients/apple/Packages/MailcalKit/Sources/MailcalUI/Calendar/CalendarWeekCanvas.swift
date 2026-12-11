@@ -28,7 +28,8 @@ struct CalendarWeekContent: View, Equatable {
     let held: CalendarDragSubject?
     let dayWidth: CGFloat
     let hourHeight: CGFloat
-    let onOpen: (EventRefID) -> Void
+    /// Opens an event, with where its block is drawn in this week, for a popover to point at.
+    let onOpen: (EventRefID, CGRect) -> Void
 
     @Environment(\.accessibilityEnabled) private var accessibilityEnabled
 
@@ -66,7 +67,7 @@ struct CalendarWeekContent: View, Equatable {
         .onTapGesture { point in
             if let block = paint.block(at: point, dayWidth: dayWidth, hourHeight: hourHeight),
                !block.isHeld(by: held) {
-                onOpen(block.ref)
+                onOpen(block.ref, block.rect(dayWidth: dayWidth, hourHeight: hourHeight))
             }
         }
         .accessibilityElement(children: .contain)
@@ -184,7 +185,7 @@ struct CalendarWeekContent: View, Equatable {
                     .accessibilityElement()
                     .accessibilityLabel(block.spoken)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { onOpen(block.ref) }
+                    .accessibilityAction { onOpen(block.ref, rect) }
             }
             if let todayColumn {
                 Color.clear

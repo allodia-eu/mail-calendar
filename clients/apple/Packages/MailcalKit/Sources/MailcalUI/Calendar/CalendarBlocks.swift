@@ -184,6 +184,11 @@ struct CalendarAllDayChip: View {
                 )
             } action: { titleInset = $0 }
             .eventBlockStyle(band.participation, colors: colors, cornerRadius: blockCorner)
+            #if os(macOS)
+                .eventSurfacePopover(.event(EventRefID(
+                    account: band.account, key: band.event, occurrence: band.occurrenceStart
+                )))
+            #endif
             .offset(
                 x: dayWidth * CGFloat(band.day) + blockGap,
                 y: calendarLaneHeight * CGFloat(band.lane) + blockGap
