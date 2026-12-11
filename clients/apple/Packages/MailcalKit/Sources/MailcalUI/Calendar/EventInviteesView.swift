@@ -94,6 +94,8 @@ struct EventInviteesSection<Editor: EventPeopleEditor>: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)
+            // Wraps rather than truncating where the flyout, a popover, gives it one line's height.
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
