@@ -155,6 +155,11 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::meeting_row::tests::
         a_new_events_row_takes_the_default_while_somebody_is_invited_until_a_pick();
     crate::ui::calendar::meeting_row::tests::one_occurrence_draws_no_row();
+    crate::ui::calendar::event_actions::tests::
+        a_new_event_draws_save_and_discard_then_the_assistant();
+    crate::ui::calendar::event_actions::tests::save_waits_on_a_title_and_says_so();
+    crate::ui::calendar::event_actions::tests::
+        an_edit_adds_delete_and_a_calendar_without_invitations_drops_the_assistant();
     crate::ui::reading::attachment_tests::the_reading_header_formats_its_timestamp();
     crate::ui::reading::attachment_tests::an_attachment_name_is_never_parsed_as_markup();
     crate::ui::reading::attachment_tests::an_attachment_button_still_reads_as_its_verb();

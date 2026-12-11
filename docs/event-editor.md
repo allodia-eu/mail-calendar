@@ -21,7 +21,8 @@ the meeting row is [`conferencing.md`](conferencing.md)'s; busy times are
   `EventDraftView` that `event_draft_change` and `event_draft_view` return. Moving the start moves
   the end with it; turning All day on and off keeps a sensible span; a calendar is picked only on a
   new event. No client does its own date arithmetic over the draft.
-- **The view says what to draw.** `offers_repeat`, `offers_invitees`, `can_change_calendar`,
+- **The view says what to draw.** `offers_repeat`, `offers_invitees`, `offers_all_day` (a new
+  event only: an edit writes its times in the form the stored event has), `can_change_calendar`,
   `meeting` (the meeting row, or none), the start and end choices, and `problems` (no title; an end
   before the start). A client hides what the view does not offer instead of disabling it.
 - **The core builds the write.** `event_draft_save(draft, words)` returns the intent to dispatch, or
@@ -33,7 +34,8 @@ the meeting row is [`conferencing.md`](conferencing.md)'s; busy times are
 ## 2. The three surfaces
 
 **The flyout** opens beside the slot a drag drew on the grid, which stays drawn until the flyout
-closes, or under the New event button. It holds the calendar (a picker on a new event), the title,
+closes, under the New event button, or over a day a click in the month picked (a whole-day event
+on that day, `EventDraftAt::Day`). It holds the calendar (a picker on a new event), the title,
 *Add attendees* where the calendar can invite, the day and times with All day, the video meeting
 where one is offered, the place and a few lines of notes. Its footer has *More options*, Discard
 and Save; an expand button beside the calendar does what *More options* does. *More options* hands
@@ -44,15 +46,36 @@ the place, Join for a video meeting, the answer to an invitation, and Edit and D
 event can be written. Its expand button opens the detail window, which says everything and carries
 the same Edit and Delete.
 
-**The editor window** opens from *More options* and from Edit. Save and Discard sit in the header
-bar with the scheduling assistant's button. The form, top to bottom: the scope banner (§3), the
-calendar, the title, the people, the day and times with All day, the repeat, the place, the video
-meeting, and the notes, which fill the rest of the window. Discard and closing the window ask
-before throwing away a change (`EventDraftView::changed`); with nothing changed they close at once.
+**The editor window** opens from *More options* and from Edit. Its actions stand in an **action
+bar** under the title bar (below). The form, top to bottom: the scope banner (§3), the calendar,
+the title, the people, the day and times with All day, the repeat, the place, the video meeting,
+and the notes, which fill the rest of the window. Closing the window asks as Discard does.
 
-**Times are picked from a list**: every half hour for the start, and for the end every half hour
-after the start with the duration beside it ("11:30 (1 h 30 min)"). A start or end off those steps
-is listed as it is. The end's day shows only when the event spans days or is all day; the window
+**The action bar is the core's** (`EventDraftView::actions`), shaped as the mail command bar is
+([`command-bar.md`](command-bar.md), rules 1, 2, 4 and 5): one full-width row of labelled icon
+buttons under the title bar, the sections in order with a divider between them, labels that never
+wrap, and items that leave from the end into a ⋯ menu when the window is too narrow. A client adds
+no item, removes none and enables none. It carries, in order:
+
+- **Save**, disabled while the view lists a problem, with the first as its reason
+  (`EventDraftActionBlock::Problem`).
+- **Discard**, which asks first only when it would lose a change (`confirm`, from
+  `EventDraftView::changed`); with nothing changed it closes at once.
+- **Delete**, on an edit only (an edit opens only where the event can be written). It removes
+  what the window edits, in the scope chosen at Edit: the occurrence, the whole series, or the
+  event. It always asks first, naming which; `event_draft_delete(draft)` builds the intent.
+- Past a divider, **Scheduling assistant**, wherever the draft offers invitees, since it edits who
+  is invited in place. It is disabled, with the assistant's own reason
+  (`EventDraftActionBlock::Scheduling`), where the calendar's account cannot be asked when people
+  are busy. While the assistant shows, the same item goes back to the form.
+
+Nothing else stands on the bar.
+
+**Times are typed or picked from a list**: every half hour for the start, and for the end every
+half hour after the start with the duration beside it ("11:30 (1 h 30 min)"). A start or end off
+those steps is listed as it is. A time typed into the field is read by the core
+(`event_time_parse`: "11:15", "1115", "11.15", "9pm") and sent as `StartTime` or `EndTime`; a text
+that names no time is marked, and put back when the field is left. The end's day shows only when the event spans days or is all day; the window
 always shows it.
 
 **The notes are the shared editor bundle in its plain-text mode** (`setComposerPlainText`): no
@@ -79,11 +102,15 @@ the confirmation a one-off delete asks for. The rule and its reasons: [`calendar
 | Flyout on a drag and on New event | yes | no | no |
 | Peek on a click | yes | no | no |
 | Editor window with plain-text notes in the editor bundle | yes | no | no |
+| Flyout on a click in a month day | yes | no | no |
+| A time can be typed as well as picked | yes | no | no |
 | Scope asked at Edit and Delete | yes | no | no |
+| The editor window's action bar (`EventDraftView::actions`) | yes | no | no |
 
 macOS and Windows still draw their earlier editor and ask the scope at Save; each adopts the core
 draft and these surfaces in its own change. iOS, iPadOS and Android keep their full-screen editors.
+The agenda has no empty cell to click, so it opens no flyout.
 
 | Platform | Where |
 |---|---|
-| Linux | `clients/linux/src/ui/calendar/`: `flyout.rs`, `peek.rs`, `event_window.rs`, `draft_fields.rs`, `event_notes.rs`, `editor.rs` (the handle on the draft), `when.rs` and `time_list.rs` |
+| Linux | `clients/linux/src/ui/calendar/`: `flyout.rs`, `peek.rs`, `event_window.rs`, `event_actions.rs` (the action bar), `draft_fields.rs`, `event_notes.rs`, `editor.rs` (the handle on the draft), `when.rs` and `time_list.rs` |

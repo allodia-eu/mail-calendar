@@ -182,6 +182,8 @@ pub(super) fn time_row(editor: &EventEditor, use_24_hour: bool, compact: bool) -
     let switch = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     switch.append(&all_day);
     switch.append(&all_day_label);
+    // An edit keeps the event's form, so it offers no switch.
+    switch.set_visible(editor.view().offers_all_day);
     {
         let (rows, editor) = (rows.clone(), editor.clone());
         all_day.connect_active_notify(move |switch| {

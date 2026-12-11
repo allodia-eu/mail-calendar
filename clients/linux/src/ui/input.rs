@@ -92,8 +92,9 @@ pub(crate) enum AppInput {
     /// A row of the contacts pane was chosen, or an account's group opened or shut.
     ContactsPane(BookInput),
     ShowCalendarDay(String),
-    /// A day of the month was pressed on its own space: the focus goes there, the view stays.
-    FocusCalendarDay(String),
+    /// A day of the month was pressed on its own space: the focus goes there, the view stays, and
+    /// the flyout opens for a whole-day event on it.
+    PickMonthDay(String),
     ToggleAllDay,
     OpenCalendarEvent(EventIdentity),
     BeginNewEvent,
@@ -106,6 +107,8 @@ pub(crate) enum AppInput {
     ExpandEventDetail,
     /// Save on the flyout or the editor window. The scope was settled when the editor opened.
     SaveEventDraft(Box<mailcal_bindings::EventDraft>),
+    /// Delete on the editor window's action bar, confirmed: what the window edits, in its scope.
+    DeleteEventDraft(Box<mailcal_bindings::EventDraft>),
     RequestDeleteEvent(EventIdentity),
     RequestDeleteCurrentEvent,
     DeleteCalendarEvent(EventIdentity),

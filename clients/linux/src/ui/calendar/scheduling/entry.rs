@@ -1,12 +1,12 @@
-//! How the editor reaches the assistant: a button in the window's header bar that turns the editor
-//! into the assistant (wider, with the form kept behind it), and the way back.
+//! How the editor reaches the assistant: the action bar's item turns the editor into the assistant
+//! (wider, with the form kept behind it), and the same item, or Save, goes back.
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
 use mailcal_bindings::MailcalApp;
 
-use super::{Assistant, Hand, layout::clamped_size, offered};
+use super::{Assistant, Hand, layout::clamped_size};
 use crate::{
     l10n,
     ui::calendar::{
@@ -38,11 +38,13 @@ pub(in crate::ui::calendar) struct SaveHooks {
     /// Shows the form again, sized for it: a refusal the form states is not seen behind the
     /// assistant.
     pub(in crate::ui::calendar) show_form: Rc<dyn Fn()>,
+    /// The action bar's item: the assistant, or the form again while the assistant shows.
+    pub(in crate::ui::calendar) toggle: Rc<dyn Fn()>,
 }
 
-/// Adds the button to `header`, shown while the draft can ask when people are busy, and the
-/// assistant as a second page of `stack` once it is first asked for. The form is the stack's page
-/// named `form`.
+/// Adds the assistant as a second page of `stack` once it is first asked for; the form is the
+/// stack's page named `form`. Whether it can be asked for is the action bar's, which the core
+/// decides.
 pub(in crate::ui::calendar) fn install(
     window: &gtk::Window,
     header: &adw::HeaderBar,
@@ -51,13 +53,6 @@ pub(in crate::ui::calendar) fn install(
 ) -> SaveHooks {
     let when = form.when.clone();
     let editor = form.editor.clone();
-    let button = gtk::Button::with_label(l10n::scheduling_title());
-    button.set_widget_name("scheduling-assistant");
-    {
-        let (button, offering) = (button.clone(), editor.clone());
-        editor.follow(move |_| button.set_visible(offered(&offering)));
-    }
-    header.pack_end(&button);
 
     let assistant: Rc<RefCell<Option<Rc<Assistant>>>> = Rc::default();
     let back: Rc<dyn Fn()> = {
@@ -116,7 +111,7 @@ pub(in crate::ui::calendar) fn install(
 
     let (stack_open, window_open, header_open) = (stack.clone(), window.clone(), header.clone());
     let assistant_open = Rc::clone(&assistant);
-    button.connect_clicked(move |_| {
+    let open = move || {
         let current = assistant_open.borrow().clone();
         let current = current.unwrap_or_else(|| {
             let made = Assistant::new(hand());
@@ -132,7 +127,17 @@ pub(in crate::ui::calendar) fn install(
             l10n::scheduling_title(),
         );
         current.enter();
-    });
+    };
+    let toggle: Rc<dyn Fn()> = {
+        let (stack, back) = (stack.clone(), Rc::clone(&back));
+        Rc::new(move || {
+            if stack.visible_child_name().as_deref() == Some("assistant") {
+                back();
+            } else {
+                open();
+            }
+        })
+    };
     let typed = Rc::clone(&assistant);
     let take_typed: Rc<dyn Fn() -> bool> = Rc::new(move || {
         let open = typed.borrow().clone();
@@ -149,6 +154,7 @@ pub(in crate::ui::calendar) fn install(
     SaveHooks {
         take_typed,
         show_form: back,
+        toggle,
     }
 }
 

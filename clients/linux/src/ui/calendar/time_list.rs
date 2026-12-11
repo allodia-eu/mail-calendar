@@ -1,9 +1,12 @@
-//! A time picked from a list, as Outlook's start and end dropdowns offer it: the core's choices, an
-//! end's each with how long the event would last.
+//! A time typed or picked from a list, as Outlook's start and end fields offer it: the core's
+//! choices, an end's each with how long the event would last, and any time typed, which the core
+//! reads (`event_time_parse`).
+
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::EventTimeChoice;
+use mailcal_bindings::{EventTimeChoice, event_time_parse};
 
 use super::date::clock;
 use crate::l10n;
@@ -44,9 +47,68 @@ pub(super) fn duration(minutes: u32) -> String {
     }
 }
 
-/// A button showing the entry at `current`, whose popover lists `entries`; `picked` hears the
-/// index of the one chosen.
-pub(super) fn time_list_button(
+/// A field showing `shown`, the time as it stands, that takes a time typed into it, beside an
+/// arrow whose popover lists `entries`. `picked` hears the index of an entry chosen, `typed` the
+/// minutes a typed time names. A typed text that names no time is marked on Return and put back
+/// when the field is left. `id` names the field for the test agent.
+pub(super) fn time_field(
+    id: &str,
+    name: &str,
+    shown: &str,
+    list: (&[TimeEntry], Option<usize>),
+    picked: impl Fn(usize) + 'static,
+    typed: impl Fn(u32) + 'static,
+) -> gtk::Box {
+    let entry = gtk::Entry::new();
+    entry.set_text(shown);
+    entry.set_width_chars(6);
+    entry.set_max_width_chars(8);
+    entry.set_valign(gtk::Align::Center);
+    entry.set_widget_name(id);
+    entry.update_property(&[AccessibleProperty::Label(name)]);
+    let typed = Rc::new(typed);
+    let shown = Rc::new(shown.to_owned());
+    // `leaving` puts back a text that names no time, rather than marking it.
+    let commit = {
+        let (typed, shown) = (Rc::clone(&typed), Rc::clone(&shown));
+        move |entry: &gtk::Entry, leaving: bool| {
+            let text = entry.text();
+            if text.as_str() == shown.as_str() {
+                return;
+            }
+            match event_time_parse(text.to_string()) {
+                Some(minutes) => {
+                    // After this signal: the change draws the field again.
+                    let typed = Rc::clone(&typed);
+                    gtk::glib::idle_add_local_once(move || typed(minutes));
+                }
+                None if leaving => {
+                    entry.set_text(&shown);
+                    entry.remove_css_class("error");
+                }
+                None => entry.add_css_class("error"),
+            }
+        }
+    };
+    let on_return = commit.clone();
+    entry.connect_activate(move |entry| on_return(entry, false));
+    let focus = gtk::EventControllerFocus::new();
+    let left = entry.clone();
+    focus.connect_leave(move |_| commit(&left, true));
+    entry.add_controller(focus);
+
+    let button = time_list_button(name, list.0, list.1, picked);
+    let field = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    field.add_css_class("linked");
+    field.set_valign(gtk::Align::Center);
+    field.append(&entry);
+    field.append(&button);
+    field
+}
+
+/// The arrow whose popover lists `entries`, `current` selected; `picked` hears the index of the
+/// one chosen.
+fn time_list_button(
     name: &str,
     entries: &[TimeEntry],
     current: Option<usize>,
@@ -55,10 +117,7 @@ pub(super) fn time_list_button(
     let button = gtk::MenuButton::new();
     button.set_valign(gtk::Align::Center);
     button.set_always_show_arrow(true);
-    button.update_property(&[AccessibleProperty::Label(name)]);
-    if let Some(entry) = current.and_then(|index| entries.get(index)) {
-        button.set_label(&entry.time);
-    }
+    button.update_property(&[AccessibleProperty::Label(&l10n::event_time_choices(name))]);
     let list = gtk::ListBox::new();
     list.set_selection_mode(gtk::SelectionMode::Single);
     list.add_css_class("navigation-sidebar");

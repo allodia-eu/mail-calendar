@@ -1,7 +1,7 @@
-//! The editor window, which "More options" and an edit open (`docs/event-editor.md`): Save and
-//! Discard in the header bar, then the calendar, the title, the people, the time, the repeat, the
-//! place and the video meeting, and the notes filling the rest, written in the shared editor
-//! bundle. The scheduling assistant replaces the form in the same window.
+//! The editor window, which "More options" and an edit open (`docs/event-editor.md`): the core's
+//! action bar under the header bar, then the calendar, the title, the people, the time, the
+//! repeat, the place and the video meeting, and the notes filling the rest, written in the shared
+//! editor bundle. The scheduling assistant replaces the form in the same window.
 //!
 //! Every value is the core's draft's ([`EventEditor`]); the window collects the two the draft does
 //! not hear as they change (the repeat controls and the notes) before Save and Discard read it.
@@ -9,8 +9,10 @@
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
-use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{EventDraft, EventDraftChange, EventDraftProblem, MailcalApp};
+use mailcal_bindings::{
+    EventDraft, EventDraftAction, EventDraftChange, EventDraftProblem, EventDraftScope,
+    EventDraftView, MailcalApp,
+};
 
 use super::{
     super::AppInput,
@@ -20,6 +22,7 @@ use super::{
         calendar_header, icon_row, location_entry, scope_banner, time_row, title_entry,
     },
     editor::EventEditor,
+    event_actions::{Handlers, action_bar},
     event_notes::Notes,
     invitees_editor, meeting_row, repeat_editor, scheduling,
 };
@@ -99,6 +102,19 @@ pub(super) fn present_event_window(
     error.set_xalign(0.0);
     error.set_visible(false);
     form.append(&error);
+    {
+        // An end before the start is said as soon as it is set, beside the disabled Save; a
+        // missing title only once Save is tried, so a fresh form is not scolded.
+        let error = error.clone();
+        editor.follow(move |view| {
+            if view.problems.contains(&EventDraftProblem::Range) {
+                error.set_text(l10n::event_editor_invalid());
+                error.set_visible(true);
+            } else if error.text() == l10n::event_editor_invalid() {
+                error.set_visible(false);
+            }
+        });
+    }
 
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_child(Some(&form));
@@ -120,7 +136,6 @@ pub(super) fn present_event_window(
             use_24_hour,
         },
     );
-    window.set_child(Some(&stack));
 
     // Brings in what the draft does not hear as it changes, then runs `then`.
     let collect: Collect = {
@@ -145,8 +160,6 @@ pub(super) fn present_event_window(
         })
     };
 
-    let discard = gtk::Button::with_label(l10n::action_discard());
-    discard.update_property(&[AccessibleProperty::Label(l10n::action_discard())]);
     let ask_discard: Rc<dyn Fn()> = {
         let (collect, editor, close, window) = (
             Rc::clone(&collect),
@@ -157,7 +170,7 @@ pub(super) fn present_event_window(
         Rc::new(move || {
             let (editor, close, window) = (editor.clone(), Rc::clone(&close), window.clone());
             collect(Box::new(move || {
-                if !editor.view().changed {
+                if !asks_first(&editor.view(), EventDraftAction::Discard) {
                     close();
                     return;
                 }
@@ -177,10 +190,6 @@ pub(super) fn present_event_window(
         })
     };
     {
-        let ask = Rc::clone(&ask_discard);
-        discard.connect_clicked(move |_| ask());
-    }
-    {
         // The window's own close asks as Discard does; a close the window makes itself does not.
         let (ask, replacing) = (Rc::clone(&ask_discard), Rc::clone(&replacing));
         window.connect_close_request(move |_| {
@@ -191,17 +200,14 @@ pub(super) fn present_event_window(
             gtk::glib::Propagation::Stop
         });
     }
-    let save = gtk::Button::with_label(l10n::action_save());
-    save.add_css_class("suggested-action");
-    save.update_property(&[AccessibleProperty::Label(l10n::action_save())]);
-    header.pack_start(&save);
-    header.pack_start(&discard);
-
+    let delete = delete_handler(&editor, &window, &close, &sender);
+    let bar_editor = editor.clone();
     let host = parent.clone();
     let focus = title_field.clone();
     // Set while the notes are being read, so a second press cannot send the save twice.
     let saving = Rc::new(Cell::new(false));
-    save.connect_clicked(move |_| {
+    let toggle_assistant = Rc::clone(&hooks.toggle);
+    let save: Rc<dyn Fn()> = Rc::new(move || {
         if saving.get() {
             return;
         }
@@ -257,8 +263,84 @@ pub(super) fn present_event_window(
             }
         }));
     });
+    let bar = action_bar(
+        &bar_editor,
+        Handlers {
+            save,
+            discard: ask_discard,
+            delete,
+            assistant: toggle_assistant,
+        },
+    );
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&bar);
+    page.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    page.append(&stack);
+    window.set_child(Some(&page));
     window.present();
-    focus.grab_focus();
+    // A new event's caret goes to its title; an edit's does not, so nothing covers the dates it
+    // was opened to change (`docs/calendar.md`, "A new event opens with the caret in its title").
+    // The form's scroller takes it instead, which GTK would otherwise hand to the bar's Save.
+    if bar_editor.is_edit() {
+        scroll.set_focusable(true);
+        scroll.grab_focus();
+    } else {
+        focus.grab_focus();
+    }
+}
+
+/// Delete, asked first: what it removes is the scope the window was opened in, said in the
+/// question; the core builds the intent.
+fn delete_handler(
+    editor: &EventEditor,
+    window: &gtk::Window,
+    close: &Rc<dyn Fn()>,
+    sender: &relm4::Sender<AppInput>,
+) -> Rc<dyn Fn()> {
+    let (editor, window, close, sender) = (
+        editor.clone(),
+        window.clone(),
+        Rc::clone(close),
+        sender.clone(),
+    );
+    Rc::new(move || {
+        let view = editor.view();
+        let question = match view.scope {
+            EventDraftScope::Occurrence => l10n::event_delete_occurrence(),
+            EventDraftScope::Series => l10n::event_delete_series(),
+            EventDraftScope::New | EventDraftScope::Event => l10n::event_delete_confirm(),
+        };
+        let (draft, close, sender) = (editor.draft(), Rc::clone(&close), sender.clone());
+        let ask = asks_first(&view, EventDraftAction::Delete);
+        let delete = move || {
+            sender.emit(AppInput::DeleteEventDraft(Box::new(draft.clone())));
+            close();
+        };
+        if !ask {
+            delete();
+            return;
+        }
+        crate::ui::confirm::confirm(
+            &window,
+            l10n::action_delete_event(),
+            question,
+            l10n::action_delete(),
+            move |yes| {
+                if yes {
+                    delete();
+                }
+            },
+        );
+    })
+}
+
+/// Whether the core's bar says `action` asks before it acts.
+fn asks_first(view: &EventDraftView, action: EventDraftAction) -> bool {
+    view.actions
+        .sections
+        .iter()
+        .flat_map(|section| &section.items)
+        .any(|item| item.action == action && item.confirm)
 }
 
 fn shows_anything(container: &gtk::Box) -> bool {

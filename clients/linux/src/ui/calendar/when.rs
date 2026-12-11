@@ -13,7 +13,7 @@ use time::{Date, PrimitiveDateTime};
 
 use super::{
     date::{medium_date, parse_date},
-    time_list::{TimeEntry, time_list_button},
+    time_list::{TimeEntry, time_field},
 };
 use crate::{l10n, ui::controls::form::day_button};
 
@@ -255,21 +255,27 @@ impl WhenRows {
             .start_choices
             .iter()
             .position(|choice| choice.minutes == view.start_minutes);
-        let rows = self.clone();
-        let list = time_list_button(l10n::event_start_time(), &entries, current, move |index| {
-            let minutes = rows
-                .when
-                .borrow()
-                .view()
-                .start_choices
-                .get(index)
-                .map(|c| c.minutes);
-            if let Some(minutes) = minutes {
-                rows.told(EventDraftChange::StartTime { minutes });
-            }
-        });
-        list.set_widget_name("event-start-time");
-        self.start.append(&list);
+        let (rows, typing) = (self.clone(), self.clone());
+        let field = time_field(
+            "event-start-time",
+            l10n::event_start_time(),
+            &super::date::clock(view.start_minutes, self.use_24_hour),
+            (&entries, current),
+            move |index| {
+                let minutes = rows
+                    .when
+                    .borrow()
+                    .view()
+                    .start_choices
+                    .get(index)
+                    .map(|c| c.minutes);
+                if let Some(minutes) = minutes {
+                    rows.told(EventDraftChange::StartTime { minutes });
+                }
+            },
+            move |minutes| typing.told(EventDraftChange::StartTime { minutes }),
+        );
+        self.start.append(&field);
     }
 
     fn draw_end(&self) {
@@ -293,11 +299,12 @@ impl WhenRows {
             .iter()
             .map(|choice| TimeEntry::new(choice, self.use_24_hour))
             .collect();
-        let rows = self.clone();
-        let list = time_list_button(
+        let (rows, typing) = (self.clone(), self.clone());
+        let field = time_field(
+            "event-end-time",
             l10n::event_end_time(),
-            &entries,
-            view.end_choice.map(|i| i as usize),
+            &super::date::clock(view.end_minutes, self.use_24_hour),
+            (&entries, view.end_choice.map(|i| i as usize)),
             move |index| {
                 let after = rows
                     .when
@@ -310,14 +317,9 @@ impl WhenRows {
                     rows.told(EventDraftChange::EndAfter { minutes });
                 }
             },
+            move |minutes| typing.told(EventDraftChange::EndTime { minutes }),
         );
-        // An end the list does not hold (before the start, or more than a day after) still says
-        // what it is.
-        if view.end_choice.is_none() {
-            list.set_label(&super::date::clock(view.end_minutes, self.use_24_hour));
-        }
-        list.set_widget_name("event-end-time");
-        self.end.append(&list);
+        self.end.append(&field);
     }
 
     fn day(day: Date, name: &str, picked: impl Fn(String) + 'static) -> gtk::MenuButton {

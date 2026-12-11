@@ -98,6 +98,12 @@ icons! {
     EVENT_PEOPLE = CONTACTS_ALL;
     /// Opens a compact view in a window of its own.
     EXPAND = "view-fullscreen-symbolic";
+    /// The event window's action bar (docs/event-editor.md): Save, Discard, Delete and the
+    /// scheduling assistant.
+    EVENT_SAVE = "document-save-symbolic";
+    EVENT_DISCARD = CLOSE;
+    EVENT_DELETE = TRASH;
+    SCHEDULING = CALENDAR;
     /// A calendar the calendar pane cannot write: GNOME's own read-only padlock
     /// (docs/calendar-pane.md, rule 8).
     READ_ONLY = "changes-prevent-symbolic";

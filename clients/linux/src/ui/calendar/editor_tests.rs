@@ -237,6 +237,5 @@ fn only_a_calendar_that_sends_invitations_offers_the_roster() {
     assert!(editor.can_invite());
     editor.apply(EventDraftChange::Calendar { index: 0 });
     assert!(!editor.can_invite());
-    assert!(!editor.can_check_availability());
     assert!(!edit_editor(EventDraftScope::Occurrence).can_invite());
 }

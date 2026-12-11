@@ -13,6 +13,7 @@ mod dialogs_series;
 mod draft_fields;
 mod drag;
 mod editor;
+pub(super) mod event_actions;
 mod event_notes;
 mod event_window;
 mod flyout;

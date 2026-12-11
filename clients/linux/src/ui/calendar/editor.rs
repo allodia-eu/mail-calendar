@@ -173,11 +173,6 @@ impl EventEditor {
         self.view().offers_invitees
     }
 
-    pub(super) fn can_check_availability(&self) -> bool {
-        let view = self.view();
-        view.offers_invitees && view.can_check_availability
-    }
-
     /// The list the invitee controls hold now.
     pub(super) fn invitees(&self) -> Vec<MeetingInvitee> {
         self.when.borrow().draft().values.invitees.clone()

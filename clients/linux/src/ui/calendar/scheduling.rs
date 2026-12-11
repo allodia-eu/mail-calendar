@@ -26,7 +26,6 @@ use timeline::Timeline;
 
 use super::{
     date::{parse_date, parse_wall},
-    editor::EventEditor,
     invitees_editor::{Invitees, Redraw},
     when::WhenRows,
 };
@@ -67,11 +66,6 @@ pub(super) struct Hand {
     pub(super) original: Option<(String, String)>,
     /// Where intents go instead of the core, for a test that reads them.
     pub(super) sink: Option<Rc<dyn Fn(SchedulingIntent)>>,
-}
-
-/// Whether the draft can ask when people are busy, which is what offers the assistant.
-pub(super) fn offered(editor: &EventEditor) -> bool {
-    editor.can_check_availability()
 }
 
 thread_local! {

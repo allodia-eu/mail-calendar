@@ -1,7 +1,8 @@
 //! Calendar actions and refresh coordination on the top-level Relm4 model.
 
 use mailcal_bindings::{
-    EventDraft, EventIntent, Intent, InvitationResponse, MailcalApp, event_draft_save,
+    EventDraft, EventIntent, Intent, InvitationResponse, MailcalApp, event_draft_delete,
+    event_draft_save,
 };
 
 use super::{
@@ -151,6 +152,14 @@ impl AppModel {
             self.dispatch(intent);
         } else {
             self.notice = Some(l10n::event_editor_invalid().to_owned());
+        }
+        self.calendar.dismiss_dialog();
+    }
+
+    /// The editor window's Delete, already confirmed: the core names what it removes.
+    pub(super) fn delete_event_draft(&mut self, draft: EventDraft) {
+        if let Some(intent) = event_draft_delete(draft) {
+            self.dispatch(intent);
         }
         self.calendar.dismiss_dialog();
     }

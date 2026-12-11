@@ -329,6 +329,14 @@ impl CalendarModel {
         self.open_popover(app.event_draft_new(at).map(CalendarDialog::QuickCreate));
     }
 
+    /// The flyout for a whole-day event on `date`, a day picked in the month.
+    pub(crate) fn begin_create_on(&mut self, app: &MailcalApp, date: &str) {
+        let at = EventDraftAt::Day {
+            date: date.to_owned(),
+        };
+        self.open_popover(app.event_draft_new(at).map(CalendarDialog::QuickCreate));
+    }
+
     /// The editor window over a draft the flyout hands on as it stands.
     pub(crate) fn expand_draft(&mut self, draft: EventDraft) {
         self.open_dialog(CalendarDialog::Editor(draft));

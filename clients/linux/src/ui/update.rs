@@ -125,8 +125,8 @@ impl AppModel {
             AppInput::ShowCalendarDay(date) => {
                 self.move_calendar(|calendar, app| calendar.show_day(app, &date));
             }
-            AppInput::FocusCalendarDay(date) => {
-                self.move_calendar(|calendar, app| calendar.focus_day(app, &date));
+            AppInput::PickMonthDay(date) => {
+                self.move_calendar(|calendar, app| calendar.pick_month_day(app, &date));
             }
             AppInput::ToggleAllDay => self.calendar.toggle_all_day(),
             AppInput::OpenCalendarEvent(event) => {
@@ -144,6 +144,7 @@ impl AppModel {
             AppInput::ExpandEventDraft(draft) => self.calendar.expand_draft(*draft),
             AppInput::ExpandEventDetail => self.calendar.expand_detail(),
             AppInput::SaveEventDraft(draft) => self.save_event(*draft),
+            AppInput::DeleteEventDraft(draft) => self.delete_event_draft(*draft),
             AppInput::RequestDeleteEvent(event) => self.request_delete_event(event),
             AppInput::RequestDeleteCurrentEvent => self.calendar.request_delete_current(),
             AppInput::DeleteCalendarEvent(event) => self.delete_calendar_event(event),
