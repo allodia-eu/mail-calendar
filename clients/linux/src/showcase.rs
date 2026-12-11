@@ -48,6 +48,8 @@ pub(crate) enum ShowcaseScreen {
     /// The Monday design sync's detail over the calendar: Join first, then the meeting ID and the
     /// number to dial in on.
     Meeting,
+    /// The same meeting in the editor window, with the scheduling assistant showing who is free.
+    Scheduling,
 }
 
 /// Reads a screen name, refusing one this client cannot reach.
@@ -71,6 +73,7 @@ pub(crate) fn parse_screen(raw: Option<&str>) -> Result<ShowcaseScreen, String> 
         Some("calendar") => Ok(ShowcaseScreen::Calendar),
         Some("invitation") => Ok(ShowcaseScreen::Invitation),
         Some("meeting") => Ok(ShowcaseScreen::Meeting),
+        Some("scheduling") => Ok(ShowcaseScreen::Scheduling),
         Some(other) => Err(other.to_owned()),
     }
 }
@@ -131,6 +134,11 @@ pub(crate) fn meeting_target() -> ShowcaseMeeting {
     showcase_meeting()
 }
 
+/// Whether this run photographs the scheduling assistant, which the editor window then opens on.
+pub(crate) fn opens_assistant() -> bool {
+    is_on() && screen() == Ok(ShowcaseScreen::Scheduling)
+}
+
 /// The instant a showcase run treats as now (today, at the wall clock the sample content is dated
 /// from), else `None`. The calendar frames itself and draws its now line from it, so a capture
 /// shows the same hours whatever time it is taken. Read once: a run lasts seconds.
@@ -189,6 +197,10 @@ mod tests {
             Ok(ShowcaseScreen::Invitation)
         );
         assert_eq!(parse_screen(Some("meeting")), Ok(ShowcaseScreen::Meeting));
+        assert_eq!(
+            parse_screen(Some("scheduling")),
+            Ok(ShowcaseScreen::Scheduling)
+        );
         // A name no client has a surface for. Refused rather than silently answered with a
         // photograph of the inbox, which every later check in the capture run would pass.
         assert_eq!(parse_screen(Some("agenda")), Err("agenda".to_owned()));

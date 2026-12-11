@@ -616,9 +616,9 @@ each enforced by the core and mirrored by every client's controls:
 - **A meeting keeps somebody invited.** A roster change that leaves nobody invited, or invites the
   organiser, is refused as a create would be; a meeting is called off by deleting it, which tells
   everyone on it. So an editor does not offer to remove the last invitee of an existing meeting.
-- **A roster belongs to the series.** A changed roster settles *This event · All events* the way a
-  changed repeat rule does (§10): it is saved for the whole series without asking, because one
-  occurrence with a different guest list is not something an invitation can describe.
+- **A roster belongs to the series.** An editor opened on one occurrence offers no roster, as it
+  offers no repeat rule (§10): one occurrence with a different guest list is not something an
+  invitation can describe.
 
 While a meeting is organised, the editor shows when the invitees and rooms are busy and suggests times: [`scheduling-assistant.md`](scheduling-assistant.md).
 
@@ -1439,17 +1439,25 @@ The question is put to the user on **every** write that can be either: a drag, a
 all carry an `occurrence`, all three read it off the surface the user opened, and all three mean the
 same two things by it.
 
+**On a desktop, an edit and a delete ask where they start; a drag asks where it lands.** On one
+occurrence, Edit and Delete are each a menu of *This event · All events*. Edit opens the editor
+already scoped to the answer, so Save asks nothing; Delete writes the answer
+([`event-editor.md`](event-editor.md) §3). A drag has no menu to offer before it starts, so it asks
+when it is dropped. A phone's full-screen editor asks at Save.
+
 **It is the only question that write asks.** Where a client already confirms a destructive act, the
 scope question **replaces** that confirmation rather than following it: *This event · All events*
 carries its own way out, and a delete that raises two dialogs teaches the user to dismiss both. So a
 client's generic "Delete this event?" is for the writes that name no occurrence: a one-off event,
 and the agenda row that stands for the whole series.
 
-**And nothing on the way to it answers it.** An editor that will ask at Save may not also carry
-"Changes apply to the whole series.": that sentence states one of the two answers, so on an
-editor opened on one occurrence it tells the user something the next dialog contradicts. It is
-shown exactly where it is true and nothing will be asked: an editor opened on the **series**.
-Same fact on both sides, so they can only disagree if one of them forgets to read it.
+**The editor says which it is editing, and nothing on the way to a question answers it.** A
+desktop editor opened on the series says "Changes apply to the whole series."; opened on one
+occurrence, "You are editing one occurrence of a repeating series." Each sentence comes from the
+draft's scope, the same fact the save reads. An editor that will ask at Save may not carry either:
+the sentence states one of the two answers, and the next dialog could contradict it. It says "Changes
+apply to the whole series." only where that is true and nothing will be asked, an editor opened on
+the **series**.
 
 **The token travels with the reference the user clicked, and into the read.**
 `MailcalApp::event_detail` takes it, and what comes back describes **that occurrence**: its own
@@ -1559,11 +1567,10 @@ not rebuild the rule at all: it hands the draft back and the core answers with o
 [the three](#a-repeat-rule-is-structure-and-what-we-cannot-model-is-read-only), or with nothing,
 which is the fourth answer and the one a save that never touched the repeat gives.
 
-**A changed repeat settles which occurrences a save meant.** A rule belongs to the series, so an
-editor opened on one occurrence does not ask *This event · All events* once the rule has moved;
-it says so under the controls instead, before the user touches them. The core refuses a rule paired
-with an `occurrence` in any case; no client builds that payload, and the refusal is the second
-place it cannot happen.
+**A rule belongs to the series.** An editor opened on one occurrence offers no repeat controls;
+the core's draft does not offer them on that scope (`EventDraftView::offers_repeat`). The core
+refuses a rule paired with an `occurrence` in any case; no client builds that payload, and the
+refusal is the second place it cannot happen.
 
 ### Which sentence a repeat rule gets is decided once; the words are each client's
 
@@ -1628,9 +1635,8 @@ in each client, for the reason the sentence's *choice* is: four clients deriving
 from a form is four chances to get one wrong, on a dialog no harness can raise. The core compares
 the payload against what is **stored**, so a field the user typed and typed back is not a change.
 
-**A save scoped to one occurrence is never warned about, and must not ask.** It writes an override
-of its own and costs no other occurrence anything, so the scope question comes first, and only its
-*All events* answer can raise a warning.
+**A save scoped to one occurrence is never warned about.** It writes an override of its own and
+costs no other occurrence anything, so only an editor opened on *All events* can raise a warning.
 
 It is **one closed enum, not the three facts**, for the reason the repeat summary is not a
 frequency word: a client turning booleans into a sentence is four clients disagreeing. The core
@@ -1862,6 +1868,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | **Writing** a repeat rule: set one, change one, stop the repeat ¹³ ¹⁶ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **delete** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An **edit** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A desktop asks it at **Edit** and opens the editor scoped ([`event-editor.md`](event-editor.md)) | ✅ | ⬜ | — | ⬜ | — | ✅ |
 | A detail opened on one occurrence reports **that occurrence's** times, not the series' ¹⁴ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **warning** before a series edit throws away what the user did to one occurrence ¹³ ¹⁵ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Drag an **all-day bar** in the banner | — | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |

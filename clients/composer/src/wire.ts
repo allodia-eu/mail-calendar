@@ -193,6 +193,10 @@ export interface EditorCommands {
   setComposerScheme(scheme: Scheme | null): void;
   setComposerPage(page: string | ComposerPage): void;
   setComposerPicturesAllowed(allowed: boolean): void;
+  /// Makes the editor a plain-text field (no formatting, no pictures, text-only paste); off by default.
+  setComposerPlainText(on: boolean): void;
+  /// The body's text, one `\n` per line, blank lines kept.
+  composerPlainText(): string;
   setComposerHostRequests(kinds: readonly HostChannelKind[]): void;
   /// The host's answer to the request with this id, as the core built it.
   answerComposerRequest(id: number, answer: unknown): void;

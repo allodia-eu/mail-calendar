@@ -1,12 +1,12 @@
-//! How the editor reaches the assistant: a button under the invitees that turns the editor's window
-//! into the assistant (wider, with the form kept behind it), and the way back.
+//! How the editor reaches the assistant: the action bar's item turns the editor into the assistant
+//! (wider, with the form kept behind it), and the same item, or Save, goes back.
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
 use mailcal_bindings::MailcalApp;
 
-use super::{Assistant, Hand, layout::clamped_size, offered};
+use super::{Assistant, Hand, layout::clamped_size};
 use crate::{
     l10n,
     ui::calendar::{
@@ -16,15 +16,14 @@ use crate::{
     },
 };
 
-const FORM_SIZE: (i32, i32) = (560, 680);
+const FORM_SIZE: (i32, i32) = super::super::event_window::SIZE;
 const ASSISTANT_SIZE: (i32, i32) = (1100, 720);
 
 /// What the editor's form holds that the assistant edits in place.
 pub(in crate::ui::calendar) struct Form<'a> {
     pub(in crate::ui::calendar) editor: &'a EventEditor,
-    pub(in crate::ui::calendar) calendar: &'a gtk::DropDown,
-    pub(in crate::ui::calendar) when: Option<WhenRows>,
-    pub(in crate::ui::calendar) all_day: &'a adw::SwitchRow,
+    pub(in crate::ui::calendar) when: WhenRows,
+    pub(in crate::ui::calendar) all_day: &'a gtk::Switch,
     pub(in crate::ui::calendar) invitees: &'a Invitees,
     pub(in crate::ui::calendar) redraw_invitees: &'a Redraw,
     pub(in crate::ui::calendar) app: Option<Arc<MailcalApp>>,
@@ -39,36 +38,21 @@ pub(in crate::ui::calendar) struct SaveHooks {
     /// Shows the form again, sized for it: a refusal the form states is not seen behind the
     /// assistant.
     pub(in crate::ui::calendar) show_form: Rc<dyn Fn()>,
+    /// The action bar's item: the assistant, or the form again while the assistant shows.
+    pub(in crate::ui::calendar) toggle: Rc<dyn Fn()>,
 }
 
-/// Adds the button to `form`, and the assistant as a second page of `stack` once it is first asked
-/// for. The form is the stack's page named `form`.
+/// Adds the assistant as a second page of `stack` once it is first asked for; the form is the
+/// stack's page named `form`. Whether it can be asked for is the action bar's, which the core
+/// decides.
 pub(in crate::ui::calendar) fn install(
     window: &gtk::Window,
     header: &adw::HeaderBar,
     stack: &gtk::Stack,
-    form_box: &gtk::Box,
     form: &Form<'_>,
 ) -> SaveHooks {
-    let Some(when) = form.when.clone() else {
-        return SaveHooks {
-            take_typed: Rc::new(|| true),
-            show_form: Rc::new(|| {}),
-        };
-    };
+    let when = form.when.clone();
     let editor = form.editor.clone();
-    let button = gtk::Button::with_label(l10n::scheduling_title());
-    button.set_halign(gtk::Align::Start);
-    button.set_widget_name("scheduling-assistant");
-    let follow = {
-        let button = button.clone();
-        let editor = editor.clone();
-        move |index: u32| button.set_visible(offered(&editor, index))
-    };
-    follow(form.calendar.selected());
-    let calendar = form.calendar.clone();
-    calendar.connect_selected_notify(move |calendar| follow(calendar.selected()));
-    form_box.append(&button);
 
     let assistant: Rc<RefCell<Option<Rc<Assistant>>>> = Rc::default();
     let back: Rc<dyn Fn()> = {
@@ -89,12 +73,13 @@ pub(in crate::ui::calendar) fn install(
             }
             stack.set_visible_child_name("form");
             resize(&window, &header, FORM_SIZE, &editor_title(&editor));
+            // The assistant edited the times and the invitees in place.
+            editor.changed();
         })
     };
     let hand = {
         let back = Rc::clone(&back);
         let editor = editor.clone();
-        let calendar = form.calendar.clone();
         let (all_day, invitees, redraw) = (
             form.all_day.clone(),
             Rc::clone(form.invitees),
@@ -107,30 +92,26 @@ pub(in crate::ui::calendar) fn install(
             form_all_day: all_day.clone(),
             invitees: Rc::clone(&invitees),
             redraw_invitees: Rc::clone(&redraw),
-            zone: editor.zone.clone(),
+            zone: editor.zone(),
             use_24_hour,
             calendar: {
-                let (editor, calendar) = (editor.clone(), calendar.clone());
-                Rc::new(move || editor.calendar_keys(calendar.selected()))
+                let editor = editor.clone();
+                Rc::new(move || editor.calendar_keys())
             },
             organiser: {
-                let (editor, calendar) = (editor.clone(), calendar.clone());
-                Rc::new(move || editor.organiser(calendar.selected()))
+                let editor = editor.clone();
+                Rc::new(move || editor.organiser())
             },
             others: editor.unedited_addresses(),
             sink: None,
-            original: editor
-                .editing
-                .as_ref()
-                .filter(|detail| !detail.all_day)
-                .map(|detail| (detail.start.clone(), detail.end.clone())),
+            original: editor.original_span(),
             back: Rc::clone(&back),
         }
     };
 
     let (stack_open, window_open, header_open) = (stack.clone(), window.clone(), header.clone());
     let assistant_open = Rc::clone(&assistant);
-    button.connect_clicked(move |_| {
+    let open = move || {
         let current = assistant_open.borrow().clone();
         let current = current.unwrap_or_else(|| {
             let made = Assistant::new(hand());
@@ -146,7 +127,17 @@ pub(in crate::ui::calendar) fn install(
             l10n::scheduling_title(),
         );
         current.enter();
-    });
+    };
+    let toggle: Rc<dyn Fn()> = {
+        let (stack, back) = (stack.clone(), Rc::clone(&back));
+        Rc::new(move || {
+            if stack.visible_child_name().as_deref() == Some("assistant") {
+                back();
+            } else {
+                open();
+            }
+        })
+    };
     let typed = Rc::clone(&assistant);
     let take_typed: Rc<dyn Fn() -> bool> = Rc::new(move || {
         let open = typed.borrow().clone();
@@ -163,11 +154,12 @@ pub(in crate::ui::calendar) fn install(
     SaveHooks {
         take_typed,
         show_form: back,
+        toggle,
     }
 }
 
 fn editor_title(editor: &EventEditor) -> String {
-    if editor.editing.is_some() {
+    if editor.is_edit() {
         l10n::event_edit_title().to_owned()
     } else {
         l10n::event_new_title().to_owned()
@@ -198,8 +190,13 @@ fn fitted(window: &gtk::Window, size: (i32, i32)) -> (i32, i32) {
         Some(monitor) => {
             let area = monitor.geometry();
             // A window grows right and down from where it is, and was put in the middle of the
-            // screen: what it can grow into reaches only so far.
-            let reachable = i32::midpoint(area.width(), window.width());
+            // screen: what it can grow into reaches only so far. One not yet shown is centred at
+            // the size it asks for, so all of the width is open to it.
+            let reachable = if window.is_mapped() {
+                i32::midpoint(area.width(), window.width())
+            } else {
+                area.width()
+            };
             let (_, height) = clamped_size(size, (area.width(), area.height()), SCREEN_MARGIN);
             (size.0.min(reachable - SCREEN_MARGIN / 4).max(1), height)
         }

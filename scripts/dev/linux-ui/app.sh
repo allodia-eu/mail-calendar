@@ -213,16 +213,20 @@ close_settings() {
 }
 
 # The centre of the first element in the last reply, as a point on the compositor's output. The
-# agent measures an element in its own window, so the window's place is added; the element is
-# taken to be in the active window, which the agent lists first.
-ui_centre() {
+# agent measures an element in its own window, so the window's place is added: the window titled
+# [title], or else the active one, which the agent lists first. Name the window where a popover in
+# the main window opened it, which can leave the main window listed first.
+ui_centre() { # [title]
   local number='([0-9]+)(\.[0-9]+)?'
   [[ "$UI_REPLY" =~ \"bounds\":\ \[$number,\ $number,\ $number,\ $number\] ]] ||
     die "the element has no bounds to click: $UI_REPLY"
   local x="${BASH_REMATCH[1]}" y="${BASH_REMATCH[3]}" w="${BASH_REMATCH[5]}" h="${BASH_REMATCH[7]}"
-  ui windows
-  [[ "$UI_REPLY" =~ \"title\":\ \"(([^\"\\]|\\.)*)\" ]] || die "the app reports no window"
-  local title="${BASH_REMATCH[1]}" geometry
+  local title="${1:-}" geometry
+  if [[ -z "$title" ]]; then
+    ui windows
+    [[ "$UI_REPLY" =~ \"title\":\ \"(([^\"\\]|\\.)*)\" ]] || die "the app reports no window"
+    title="${BASH_REMATCH[1]}"
+  fi
   geometry="$(linux_session_windows | awk -F'\t' -v title="$title" '$2 == title { print $3 }')"
   [[ "$geometry" =~ \+([0-9]+)\+([0-9]+)$ ]] || die "no window titled '$title' on the compositor"
   printf '%d %d\n' "$((BASH_REMATCH[1] + x + w / 2))" "$((BASH_REMATCH[2] + y + h / 2))"

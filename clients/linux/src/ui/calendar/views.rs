@@ -102,7 +102,8 @@ pub(super) fn render_agenda(
             key: event.key.clone(),
             occurrence: String::new(),
         };
-        open.connect_clicked(move |_| {
+        open.connect_clicked(move |button| {
+            super::anchor::set_widget(button);
             input.emit(AppInput::OpenCalendarEvent(identity.clone()));
         });
         row.add_suffix(&open);
@@ -225,7 +226,8 @@ pub(super) fn render_month(
                 key: chip.event.clone(),
                 occurrence: chip.occurrence_start.clone(),
             };
-            button.connect_clicked(move |_| {
+            button.connect_clicked(move |button| {
+                super::anchor::set_widget(button);
                 input.emit(AppInput::OpenCalendarEvent(identity.clone()));
             });
             day.append(&button);
@@ -247,12 +249,19 @@ pub(super) fn render_month(
             frame.add_css_class(MONTH_FOCUS);
         }
         // A press on the day's own space puts the focus there, which the other views open
-        // around; its number and its events are buttons, which take their presses first.
+        // around, and opens the flyout for a whole-day event on it; its number and its events
+        // are buttons, which take their presses first. The flyout points at the press, measured
+        // against the grid, which outlives the cells the new focus redraws.
         let press = gtk::GestureClick::new();
-        let input = sender.clone();
-        let date = cell.date.clone();
-        press.connect_released(move |_, _, _, _| {
-            input.emit(AppInput::FocusCalendarDay(date.clone()));
+        let (input, date, host) = (sender.clone(), cell.date.clone(), grid.clone());
+        press.connect_released(move |gesture, _, x, y| {
+            if let Some(rect) = gesture
+                .widget()
+                .and_then(|cell| pressed_at(&cell, &host, x, y))
+            {
+                super::anchor::set(&host, rect);
+            }
+            input.emit(AppInput::PickMonthDay(date.clone()));
         });
         frame.add_controller(press);
         grid.attach(&frame, column, row, 1, 1);
@@ -331,6 +340,26 @@ fn faded(background: &str) -> String {
         component(5..7),
         paint::HOLD_FILL_ALPHA
     )
+}
+
+/// The point `x`, `y` in `cell`, as a rectangle in `host`'s coordinates.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "widget coordinates are a few thousand pixels at most"
+)]
+fn pressed_at(
+    cell: &gtk::Widget,
+    host: &impl IsA<gtk::Widget>,
+    x: f64,
+    y: f64,
+) -> Option<gtk::gdk::Rectangle> {
+    let point = cell.compute_point(host, &gtk::graphene::Point::new(x as f32, y as f32))?;
+    Some(gtk::gdk::Rectangle::new(
+        point.x().round() as i32,
+        point.y().round() as i32,
+        1,
+        1,
+    ))
 }
 
 pub(super) const fn month_visible_count(total: usize, capacity: usize) -> usize {

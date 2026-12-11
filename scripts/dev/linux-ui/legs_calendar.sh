@@ -8,7 +8,7 @@ show_calendar() {
   ui_wait text="New Event" role=button enabled=true timeoutMs=45000
 }
 
-# An agenda event's details. A saved event replaces its agenda row once the core snapshot arrives,
+# An event's peek (docs/event-editor.md). A saved event replaces its agenda row once the core snapshot arrives,
 # and the agent can find the outgoing button just before that replacement, so the press is retried
 # against the settled row until the details are on screen.
 #
@@ -18,12 +18,24 @@ show_calendar() {
 open_calendar_event() { # <title>
   for _ in {1..5}; do
     if UI_QUIET=1 ui_press text="$1" role=button &&
-      UI_QUIET=1 ui_wait text=Edit role=button window="$1" enabled=true timeoutMs=5000; then
+      UI_QUIET=1 ui_wait id=event-edit enabled=true timeoutMs=5000; then
       return
     fi
     sleep 1
   done
-  die "calendar event details did not open"
+  die "the event's peek did not open"
+}
+
+# New Event's flyout, and from it the editor window through More options, with what was typed
+# carried over.
+open_new_event_window() { # <title>
+  ui_press text="New Event" role=button
+  ui_one id=event-flyout
+  ui_fill id=event-title under="$UI_H" value="$1"
+  # The expand button beside the calendar reads the same; the footer's is the second.
+  ui_press text="More options" role=button index=1
+  ui_wait id=event-title window="New event"
+  [[ "$(ui_value)" == "$1" ]] || die "More options lost the title"
 }
 
 # Calendar: the same process changes to the deterministic living-week calendar.
@@ -140,31 +152,47 @@ leg_jitsi() {
   close_settings
 }
 
-# An event created, changed and deleted through the editor and the detail. The server the jitsi leg
-# stored is what makes the editor offer a meeting; a new event has none.
+# An event created in the flyout, changed in the editor window and deleted from the window's action
+# bar (docs/event-editor.md). The server the jitsi leg stored is what makes the editor offer a
+# meeting; a new event has none.
 leg_events() {
   show_calendar
   ui_press text="New Event" role=button
-  ui_fill id=event-title value="$CALENDAR_CRUD_TITLE"
-  ui_wait type=GtkDropDown has='{"text":"None"}' window="New event"
-  ui_press text=Save role=button window="New event"
+  ui_one id=event-flyout
+  local flyout="$UI_H"
+  ui_fill id=event-title under="$flyout" value="$CALENDAR_CRUD_TITLE"
+  ui_wait type=GtkDropDown has='{"text":"None"}' under="$flyout"
+  ui_press text=Save role=button under="$flyout"
   ui_wait text="$CALENDAR_CRUD_TITLE" role=button enabled=true timeoutMs=45000
   capture calendar-created
 
   open_calendar_event "$CALENDAR_CRUD_TITLE"
-  ui_press text=Edit role=button window="$CALENDAR_CRUD_TITLE"
-  ui_fill id=event-title value="$CALENDAR_CRUD_TITLE updated"
-  ui_press text=Save role=button window="Edit event"
+  ui_press id=event-edit
+  ui_wait id=event-window-delete window="Edit event"
+  ui_fill id=event-title window="Edit event" value="$CALENDAR_CRUD_TITLE updated"
+  # A time the list does not hold, typed: the core reads it, and the field shows it back.
+  ui_fill id=event-start-time window="Edit event" value=11:15 submit=true
+  ui settle
+  ui_wait id=event-start-time window="Edit event"
+  [[ "$(ui_value)" == 11:15* ]] || die "the typed start reads '$(ui_value)'"
+  ui_press id=event-save window="Edit event"
   ui_wait text="$CALENDAR_CRUD_TITLE updated" role=button enabled=true timeoutMs=45000
   capture calendar-edited
 
-  delete_calendar_event "$CALENDAR_CRUD_TITLE updated"
+  # Delete on the window's bar asks first, then removes the event.
+  open_calendar_event "$CALENDAR_CRUD_TITLE updated"
+  ui_press id=event-edit
+  ui_press id=event-window-delete window="Edit event"
+  ui_wait text="Delete this event?" window="Delete Event"
+  ui_press text=Delete role=button window="Delete Event"
+  ui_gone text="$CALENDAR_CRUD_TITLE updated" role=button timeoutMs=45000
   capture calendar-deleted
 }
 
+# Delete from the peek, which asks first as every one-off delete does.
 delete_calendar_event() { # <title>
   open_calendar_event "$1"
-  ui_press text=Delete role=button window="$1"
+  ui_press id=event-delete
   ui_wait text="Delete this event?"
   ui_press text=Delete role=button window="Delete Event"
   ui_gone text="$1" role=button timeoutMs=45000
@@ -176,8 +204,7 @@ delete_calendar_event() { # <title>
 # sent to nobody looks exactly like a working one from her side.
 leg_meeting() {
   show_calendar
-  ui_press text="New Event" role=button
-  ui_fill id=event-title value="$MEETING_TITLE"
+  open_new_event_window "$MEETING_TITLE"
   ui_wait text=Attendees
   for invitee in bob@test.local dave@test.local; do
     ui_fill id=event-invitee value="$invitee"
@@ -190,18 +217,18 @@ leg_meeting() {
   ui_wait text="That’s you: you attend as the organiser."
   ui_fill id=event-invitee value=""
   capture calendar-meeting-editor
-  ui_press text=Save role=button window="New event"
+  ui_press id=event-save window="New event"
   ui_wait text="$MEETING_TITLE" role=button enabled=true timeoutMs=45000
   wait_for_scheduling_mail bob@test.local "$MEETING_TITLE"
   wait_for_scheduling_mail dave@test.local "$MEETING_TITLE"
 
   # The organiser's edit: the roster opens with both, and taking Dave off cancels his invitation.
   open_calendar_event "$MEETING_TITLE"
-  ui_wait textLike=Organiser role=list-item
-  ui_press text=Edit role=button window="$MEETING_TITLE"
+  ui_press id=event-edit
+  ui_wait textLike=Organiser window="Edit event"
   ui_press text="Remove dave@test.local" role=button
   ui_gone text="Remove dave@test.local" role=button
-  ui_press text=Save role=button window="Edit event"
+  ui_press id=event-save window="Edit event"
   wait_for_scheduling_mail dave@test.local "Cancelled: $MEETING_TITLE"
 
   # Deleting the meeting tells whoever is still on it.
@@ -288,8 +315,8 @@ leg_invitations() {
 # The scheduling assistant's chosen-time frame, dragged with a **real pointer** on the showcase
 # (docs/scheduling-assistant.md, rule 10). A press beside the frame is refused and must leave the
 # app running and the time where it was; the frame dragged by its own width must start where it
-# ended, with the strip holding still under the pointer. Save with no title goes back to the
-# form, which says why. Measured where the frame is drawn: the
+# ended, with the strip holding still under the pointer. Save waits on a title, and the bar's item
+# goes back to the form. Measured where the frame is drawn: the
 # strip has a node over it, so no coordinate is stored. The twins are
 # clients/windows/Mailcal.UiTests/Suites/SchedulingAssistantTests.cs and
 # clients/apple/UITests/SchedulingAssistantTests.swift.
@@ -297,7 +324,8 @@ leg_scheduling() {
   stop_app
   MAILCAL_SHOWCASE=1 MAILCAL_SHOWCASE_SCREEN=calendar launch_app "" "$ARTIFACT_DIR/scheduling"
   app_ready
-  ui_press text="New Event" role=button timeoutMs=60000
+  ui_wait text="New Event" role=button timeoutMs=60000
+  open_new_event_window ""
   ui_press id=scheduling-assistant
   # Measured once the strip has scrolled the chosen time into view.
   ui settle
@@ -307,7 +335,7 @@ leg_scheduling() {
   [[ "$UI_REPLY" =~ \"bounds\":\ \[$number,\ $number,\ $number,\ $number\] ]] ||
     die "the chosen time has no bounds: $UI_REPLY"
   local width="${BASH_REMATCH[5]}" x y
-  read -r x y < <(ui_centre)
+  read -r x y < <(ui_centre "Scheduling assistant")
   info "the frame '$before' is ${width} px wide, centred at $x,$y"
   capture scheduling-before
 
@@ -328,12 +356,15 @@ leg_scheduling() {
   [[ "$after" == "$end"* ]] || die "the frame moved to '$after', not to start at $end"
   capture scheduling-dragged
 
-  # Save with no title: refused, and said where it can be seen. The refusal is on the form, so
-  # the assistant gives way to it; a Save that does nothing visible reads as broken.
-  ui_press text=Save role=button
-  ui_wait text="Enter a title and an end after the start."
+  # No title: the bar's Save waits, and the assistant's own item goes back to the form.
+  ui_wait id=event-save enabled=false
+  ui_press id=scheduling-assistant
   ui_gone id=scheduling-chosen
   ui_wait id=event-title
-  capture scheduling-save-refused
-  ui_press text=Cancel role=button
+  capture scheduling-back-to-form
+  # The drag moved the time, so Discard asks before it loses that.
+  ui_press id=event-discard
+  ui_wait text="Discard changes?"
+  ui_press text=Discard role=button window="Discard changes?"
+  ui_gone id=event-save
 }

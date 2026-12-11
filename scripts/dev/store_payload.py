@@ -72,6 +72,7 @@ SCREEN_ORDER = (
     "list-dark",
     "invitation",
     "meeting",
+    "scheduling",
     "reply",
     "signatures",
     "settings",

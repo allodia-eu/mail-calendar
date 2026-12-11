@@ -106,6 +106,7 @@ mod dav_rediscovery;
 mod demo;
 mod drafts;
 mod error;
+mod event_draft;
 mod gmail_unreachable;
 mod google;
 mod help;
@@ -243,6 +244,7 @@ pub use credential_store::{AccountCredentialStore, CredentialStoreError};
 // client links this crate as Rust and does (`AGENTS.md`, why that client breaks differently).
 pub use drafts::{DraftStatus, draft_autosave_idle_seconds};
 pub use error::MailcalError;
+pub use event_draft::*;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
@@ -397,11 +399,9 @@ pub struct MailcalApp {
     #[cfg(feature = "allodia-license")]
     allodia_tokens: allodia_tokens::Tokens,
     /// What this device has learned about its Allodia sign-in; see [`AllodiaGrantHealth`].
-    ///
-    /// Recorded only from evidence: a refusal the service actually gave, or a scope set it
-    /// actually issued. A pass that could not reach anything leaves it alone, which is what stops
-    /// an outage from signing somebody out. Reset to `Ok` by a sign-in and by any call that
-    /// succeeds.
+    /// Recorded only from evidence (a refusal the service gave, a scope set it issued): a pass
+    /// that reached nothing leaves it alone, so an outage signs nobody out. Reset to `Ok` by a
+    /// sign-in and by any call that succeeds.
     #[cfg(feature = "allodia-license")]
     allodia_health: Mutex<AllodiaGrantHealth>,
     /// Store purchases this process has not yet had granted; see [`allodia_license::Ledger`].

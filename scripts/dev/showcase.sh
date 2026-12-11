@@ -13,7 +13,7 @@
 #   --locale <code>|all      Language of chrome *and* sample mail: any locale the catalog ships
 #                            (en|nl|de|fr|es|it|pt), or all of them (default: all)
 #   --screen <name>|all      list | reply | settings | signatures | add-account | calendar |
-#                            invitation | meeting
+#                            invitation | meeting | scheduling (desktop only)
 #                            (default: all; which does NOT include `signatures`; see below)
 #   --out <dir>              Where the PNGs land (default: showcase-screenshots/)
 #   --simulator <name>       Apple simulator to use (default: a store-sized one per platform, which
@@ -37,7 +37,7 @@
 #   scripts/dev/showcase.sh windows --screen settings    # Windows host only
 #   scripts/dev/showcase.sh macos --screen calendar      # the headline calendar grid
 #   scripts/dev/showcase.sh macos --screen list          # BOTH appearances: en-list + en-list-dark
-#   scripts/dev/showcase.sh linux --locale de            # Linux host only; 7 screens (8 captures)
+#   scripts/dev/showcase.sh linux --locale de            # Linux host only; 8 screens (9 captures)
 #
 # The two `android-tablet-*` targets are not separate clients; they are the same APK on a different
 # emulator, because Google Play has a **7-inch and a 10-inch tablet screenshot slot** and each wants
@@ -78,6 +78,10 @@ fi
 # (`--screen signatures`), and move it into this list once every client can drive it.
 ALL_SCREENS=(list reply settings add-account calendar invitation meeting)
 EXTRA_SCREENS=(signatures)
+# The store screens only a desktop client captures: the scheduling assistant is a window beside the
+# editor, which no phone or tablet layout draws. A platform's arm in `store_screens_for` adds them
+# once its client accepts the name.
+DESKTOP_SCREENS=(scheduling)
 
 # The store screens a platform can actually drive to, for the same reason `doc_screens_for` below
 # is per platform: a client that does not know a screen name has nothing to show but the mailbox
@@ -91,7 +95,7 @@ EXTRA_SCREENS=(signatures)
 # partway through a 35-shot run.
 store_screens_for() { # <platform>: what `--screen all` captures
   case "$1" in
-    linux) printf '%s\n' list reply settings add-account calendar invitation meeting ;;
+    linux) printf '%s\n' list reply settings add-account calendar invitation meeting scheduling ;;
     *) printf '%s\n' "${ALL_SCREENS[@]}" ;;
   esac
 }
@@ -192,6 +196,8 @@ settle_for() { # <screen>
     invitation) printf '12\n' ;;
     # The calendar's sync and first paint, then the event's detail opened over it.
     meeting) printf '10\n' ;;
+    # As `meeting`, then the editor window, the assistant, and everybody's busy times.
+    scheduling) printf '12\n' ;;
     *) printf '7\n' ;;
   esac
 }

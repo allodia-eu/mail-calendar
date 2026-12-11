@@ -23,6 +23,7 @@ impl GridScene {
             return false;
         };
         self.drag = Some(CreateDrag::begin(date, day, raw_minute));
+        self.held = false;
         true
     }
 
@@ -35,12 +36,39 @@ impl GridScene {
         }
     }
 
+    /// The slot the drag drew. It stays drawn, settled on the grid's steps, until
+    /// [`Self::release_held`].
     pub(super) fn finish_create(&mut self) -> Option<CreateSlot> {
-        self.drag.take().map(CreateDrag::slot)
+        let slot = self.drag.map(CreateDrag::slot);
+        self.held = slot.is_some();
+        slot
     }
 
     pub(super) fn cancel_create(&mut self) {
         self.drag = None;
+        self.held = false;
+    }
+
+    /// Lets go of a finished slot; whether there was one to redraw without.
+    pub(super) fn release_held(&mut self) -> bool {
+        if !self.held {
+            return false;
+        }
+        self.cancel_create();
+        true
+    }
+
+    /// Where the finished slot is drawn, in the hours' coordinates.
+    pub(super) fn held_rect(&self, width: f64) -> Option<super::super::paint::Rect> {
+        let drag = self.drag.filter(|_| self.held)?;
+        let preview = drag.preview();
+        let day_width = self.geometry(width).day_width;
+        Some(super::super::paint::Rect {
+            x: GUTTER + super::scene::pixels(preview.day) * day_width,
+            y: f64::from(preview.start_minutes) * self.hour_height / 60.0,
+            width: day_width,
+            height: f64::from(preview.minutes()) * self.hour_height / 60.0,
+        })
     }
 
     fn drag_metrics(&self, width: f64) -> DragMetrics {
@@ -91,9 +119,22 @@ mod tests {
         assert!(scene.begin_create(80.0, 10.0 * 60.0 + 5.0, 168.0));
         scene.update_create(11.0 * 60.0 + 28.0, 168.0);
         let slot = scene.finish_create().unwrap();
+        assert!(scene.release_held());
         assert_eq!(slot.date, date());
         assert_eq!(slot.start_minutes, 10 * 60);
         assert_eq!(slot.end_minutes, 11 * 60 + 30);
+    }
+
+    #[test]
+    fn a_finished_slot_stays_held_until_it_is_released() {
+        let mut scene = scene();
+        assert!(scene.begin_create(80.0, 10.0 * 60.0 + 5.0, 168.0));
+        scene.update_create(11.0 * 60.0 + 28.0, 168.0);
+        scene.finish_create().unwrap();
+        assert!(scene.held_rect(168.0).is_some());
+        assert!(scene.release_held());
+        assert!(scene.held_rect(168.0).is_none());
+        assert!(!scene.release_held(), "nothing is left to let go of");
     }
 
     #[test]

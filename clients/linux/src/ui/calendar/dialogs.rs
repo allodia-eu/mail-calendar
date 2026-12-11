@@ -1,4 +1,5 @@
-//! Calendar detail, editor, and delete-confirmation windows.
+//! What opens over the calendar: the peek, the quick-create flyout, the editor window, the detail
+//! window and the delete confirmation.
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -8,226 +9,48 @@ use mailcal_bindings::MailcalApp;
 
 use super::{
     super::AppInput,
+    anchor,
     date::{clock, date_from_wall, long_date, parse_wall},
     detail::{DetailView, present_detail},
     dialogs_series,
-    editor::{EventEditor, EventForm},
-    editor_fields::{append_fields, append_notes},
-    invitees_editor, meeting_row,
+    event_window::present_event_window,
+    flyout::present_flyout,
     model::{CalendarDialog, DeleteRequest},
-    repeat_editor, scheduling,
+    peek::present_peek,
 };
 use crate::l10n;
 
-/// Presents `dialog`, and hands back the detail window for the pane to keep current.
+/// Presents `dialog`, and hands back the detail window for the pane to keep current. A popover
+/// hangs off `fallback`, the pane's surfaces, and points where the grid said it should (`anchor`).
 pub(super) fn present(
     parent: &adw::ApplicationWindow,
+    fallback: &gtk::Widget,
     dialog: &CalendarDialog,
     sender: relm4::Sender<AppInput>,
     app: Option<&Arc<MailcalApp>>,
     use_24_hour: bool,
 ) -> Option<DetailView> {
+    let pointing = || anchor::take(fallback);
     match dialog {
+        CalendarDialog::Peek(detail) => {
+            let (widget, rect) = pointing();
+            present_peek(&widget, &rect, detail, sender, use_24_hour);
+        }
         CalendarDialog::Detail(detail) => {
             return Some(present_detail(parent, detail, &sender, use_24_hour));
         }
-        CalendarDialog::Editor(editor) => {
-            present_editor(parent, editor, sender, app, use_24_hour);
+        CalendarDialog::QuickCreate(draft) => {
+            let (widget, rect) = pointing();
+            present_flyout(&widget, &rect, draft, sender, app, use_24_hour);
+        }
+        CalendarDialog::Editor(draft) => {
+            present_event_window(parent, draft, sender, app, use_24_hour);
         }
         CalendarDialog::ConfirmDelete(request) => {
             present_delete(parent, request, sender);
         }
     }
     None
-}
-
-fn present_editor(
-    parent: &adw::ApplicationWindow,
-    editor: &EventEditor,
-    sender: relm4::Sender<AppInput>,
-    app: Option<&Arc<MailcalApp>>,
-    use_24_hour: bool,
-) {
-    let app = app.cloned();
-    let window_title = if editor.editing.is_some() {
-        l10n::event_edit_title()
-    } else {
-        l10n::event_new_title()
-    };
-    let (window, header) = modal(parent, window_title, 560, 680);
-    let replacing = Rc::new(Cell::new(false));
-    connect_dismiss(&window, &replacing, sender.clone());
-    let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let cancel = gtk::Button::with_label(l10n::action_cancel());
-    cancel.update_property(&[AccessibleProperty::Label(l10n::action_cancel())]);
-    let closing = Rc::clone(&replacing);
-    let dialog = window.clone();
-    let input = sender.clone();
-    cancel.connect_clicked(move |_| {
-        closing.set(true);
-        input.emit(AppInput::DismissCalendarDialog);
-        dialog.close();
-    });
-    header.pack_start(&cancel);
-    let save = gtk::Button::with_label(l10n::action_save());
-    save.add_css_class("suggested-action");
-    save.update_property(&[AccessibleProperty::Label(l10n::action_save())]);
-    header.pack_end(&save);
-
-    let form = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    form.set_margin_start(24);
-    form.set_margin_end(24);
-    form.set_margin_top(18);
-    form.set_margin_bottom(24);
-    let fields = append_fields(&form, editor, use_24_hour);
-    let calendar = fields.calendar.clone();
-    let meeting = meeting_row::append_meeting_row(&form, editor, &calendar);
-    let notes = append_notes(&form, editor);
-    let repeat_draft = repeat_editor::append_repeat_section(&form, editor);
-    // Only when the answer is settled. An editor opened on one occurrence asks at Save which
-    // occurrences were meant, so stating the answer up here would tell the user something the
-    // next dialog contradicts.
-    if editor
-        .editing
-        .as_ref()
-        .is_some_and(|detail| detail.is_recurring)
-        && !editor.asks_about_the_series()
-    {
-        let note = gtk::Label::new(Some(l10n::event_series_note()));
-        note.set_wrap(true);
-        note.set_xalign(0.0);
-        form.append(&note);
-    }
-    let (invitees, take_typed, redraw_invitees) = invitees_editor::append_invitee_section(
-        &form,
-        editor,
-        &calendar,
-        app.clone(),
-        Rc::clone(&meeting.invited),
-    );
-    let stack = gtk::Stack::new();
-    let assistant_hooks = scheduling::entry::install(
-        &window,
-        &header,
-        &stack,
-        &form,
-        &scheduling::entry::Form {
-            editor,
-            calendar: &calendar,
-            when: fields.when.clone(),
-            all_day: &fields.all_day,
-            invitees: &invitees,
-            redraw_invitees: &redraw_invitees,
-            app: app.clone(),
-            use_24_hour,
-        },
-    );
-    let error = gtk::Label::new(Some(l10n::event_editor_invalid()));
-    error.add_css_class("error");
-    error.set_xalign(0.0);
-    error.set_visible(false);
-    form.append(&error);
-    let scroll = gtk::ScrolledWindow::new();
-    scroll.set_child(Some(&form));
-    scroll.set_vexpand(true);
-    stack.add_named(&scroll, Some("form"));
-    stack.set_vexpand(true);
-    shell.append(&stack);
-    window.set_child(Some(&shell));
-
-    let editor = editor.clone();
-    let closing = Rc::clone(&replacing);
-    let dialog = window.clone();
-    let host = parent.clone();
-    save.connect_clicked(move |_| {
-        // An address typed but not yet added is meant to be on the list; one that cannot be
-        // invited stops the save, with the field saying why.
-        if !assistant_hooks.take_typed.as_ref()() {
-            return;
-        }
-        if !take_typed() {
-            assistant_hooks.show_form.as_ref()();
-            return;
-        }
-        let buffer = notes.buffer();
-        let form = EventForm {
-            title: fields.title.text().to_string(),
-            start: fields.start(),
-            end: fields.end(),
-            all_day: fields.all_day.is_active(),
-            location: fields.location.text().to_string(),
-            notes: buffer
-                .text(&buffer.start_iter(), &buffer.end_iter(), true)
-                .to_string(),
-            calendar_index: calendar.selected(),
-            repeat: repeat_draft.borrow().clone(),
-            invitees: invitees.borrow().clone(),
-            meeting: meeting.pick.borrow().clone(),
-            meeting_chosen: meeting.chosen.get(),
-        };
-        if editor.intent(&form, false).is_err() {
-            // Said on the form, so Save on the assistant goes back to it.
-            assistant_hooks.show_form.as_ref()();
-            error.set_visible(true);
-            if form.title.trim().is_empty() {
-                fields.title.grab_focus();
-            }
-            return;
-        }
-        let submit: Rc<dyn Fn(EventForm, bool)> = {
-            let closing = Rc::clone(&closing);
-            let dialog = dialog.clone();
-            let sender = sender.clone();
-            Rc::new(move |form: EventForm, this_occurrence_only: bool| {
-                closing.set(true);
-                sender.emit(AppInput::SubmitEventForm(
-                    Box::new(form),
-                    this_occurrence_only,
-                ));
-                dialog.close();
-            })
-        };
-        // A whole-series save: what it costs the occurrences the user changed on their own goes
-        // first when there is anything to say. Straight through when there is not; a server that
-        // keeps them, a series holding none, or an edit that touches nothing they would lose.
-        // Cancelling the question leaves this form exactly as it is.
-        let commit_series: Rc<dyn Fn(EventForm)> = {
-            let submit = Rc::clone(&submit);
-            let host = host.clone();
-            let app = app.clone();
-            let editor = editor.clone();
-            Rc::new(move |form: EventForm| {
-                match dialogs_series::series_warning_for(app.as_ref(), &editor, &form) {
-                    Some(warning) => {
-                        let submit = Rc::clone(&submit);
-                        dialogs_series::present_series_warning(&host, &warning, move || {
-                            submit(form.clone(), false);
-                        });
-                    }
-                    None => submit(form, false),
-                }
-            })
-        };
-        // Which occurrences the save meant. Only an editor opened on one occurrence has a
-        // question to ask; anything else can only mean the series, and so does a changed repeat,
-        // because a rule belongs to the series rather than to one instance of it.
-        if editor.save_asks_about_the_series(&form) {
-            let this_event = {
-                let submit = Rc::clone(&submit);
-                let form = form.clone();
-                move || submit(form.clone(), true)
-            };
-            let all_events = {
-                let commit = Rc::clone(&commit_series);
-                let form = form.clone();
-                move || commit(form.clone())
-            };
-            dialogs_series::present_edit_scope(&host, this_event, all_events);
-            return;
-        }
-        commit_series(form);
-    });
-    window.present();
 }
 
 fn present_delete(
@@ -381,7 +204,27 @@ pub(super) fn reminder(minutes: Option<i32>) -> String {
 impl super::model::CalendarModel {
     /// Whether an event's detail is open.
     pub(crate) const fn shows_detail(&self) -> bool {
-        matches!(self.dialog, Some(CalendarDialog::Detail(_)))
+        matches!(
+            self.dialog,
+            Some(CalendarDialog::Peek(_) | CalendarDialog::Detail(_))
+        )
+    }
+
+    /// Whether the editor window is open.
+    pub(crate) const fn shows_editor(&self) -> bool {
+        matches!(self.dialog, Some(CalendarDialog::Editor(_)))
+    }
+
+    /// The editor window over a whole event, as Edit opens it from the peek.
+    pub(crate) fn edit_event(&mut self, app: &MailcalApp, event: super::EventIdentity) {
+        if let Some(draft) = app.event_draft_edit(
+            event.account,
+            event.key,
+            None,
+            mailcal_bindings::EventEditScope::AllEvents,
+        ) {
+            self.open_dialog(CalendarDialog::Editor(draft));
+        }
     }
 }
 

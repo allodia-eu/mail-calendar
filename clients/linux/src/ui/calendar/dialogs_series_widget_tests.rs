@@ -7,13 +7,13 @@
 //! are where it can be broken again, because each builds its own body.
 
 use adw::prelude::*;
-use mailcal_bindings::SeriesEditWarning;
+use mailcal_bindings::{EventDraftScope, SeriesEditWarning};
 
 use super::{
     super::AppInput,
     dialogs::present,
-    dialogs_series::{present_delete_scope, present_edit_scope, present_series_warning},
-    editor::{EventDetails, EventEditor},
+    dialogs_series::{present_delete_scope, present_series_warning},
+    editor::tests::edit_draft,
     model::{CalendarDialog, DeleteRequest, EventIdentity},
 };
 use crate::{l10n, ui::mailbox::tests::rendered_labels};
@@ -78,77 +78,22 @@ pub(crate) fn neither_series_question_states_its_title_twice() {
             .iter()
             .any(|label| label == l10n::event_series_warning_renames())
     );
-
-    // The edit's own scope question. It is a third window built by hand, so it can break the
-    // same rule independently of the two above; and unlike them it is raised over the still-open
-    // editor, which is the shape a stray title-2 label is most obviously wrong in.
-    present_edit_scope(&parent, || {}, || {});
-    let edit_scope = l10n::event_series_scope_title();
-    let labels = body_labels(edit_scope);
-    assert!(
-        !labels.iter().any(|label| label == edit_scope),
-        "the edit scope question states its title in the body as well as the title bar: {labels:?}"
-    );
-    assert!(
-        labels
-            .iter()
-            .any(|label| label == l10n::event_series_scope_this())
-    );
-    assert!(
-        labels
-            .iter()
-            .any(|label| label == l10n::event_series_scope_all())
-    );
 }
 
-/// A repeating event, as the core resolved it for `occurrence`: empty for the series itself.
-fn recurring_detail(occurrence: &str) -> EventDetails {
-    EventDetails {
-        account: "alice@test.local".to_owned(),
-        key: "team-sync".to_owned(),
-        calendar: "calendar-a".to_owned(),
-        calendar_name: "Work".to_owned(),
-        title: "Team sync".to_owned(),
-        all_day: false,
-        timezone: "Europe/Amsterdam".to_owned(),
-        start: "2026-08-26T11:30:00".to_owned(),
-        end: "2026-08-26T12:00:00".to_owned(),
-        location: None,
-        notes: None,
-        display_location: None,
-        display_notes: None,
-        conferences: Vec::new(),
-        reminder_minutes: None,
-        recurrence: None,
-        repeat_summary: None,
-        repeat_draft: None,
-        is_recurring: true,
-        can_write: true,
-        can_edit_invitees: false,
-        my_answer: None,
-        occurrence: occurrence.to_owned(),
-        attendees: Vec::new(),
-        editor_meeting: None,
-    }
-}
-
-/// The editor does not answer the question it is about to ask.
+/// The editor says how far a save reaches.
 ///
-/// "Changes apply to the whole series." is true of an editor opened on the series, and states
-/// something the *This event · All events* dialog then contradicts when it was opened on one
-/// occurrence. The note and the question are decided by the same fact, so they can only
-/// disagree if one of them forgets to read it; which is what happened here on two clients
-/// while the third had the rule written down.
-pub(crate) fn the_editor_never_pre_empts_the_scope_question() {
+/// The scope is answered before the editor opens, and the banner says what the answer was: every
+/// event of the series, or this one occurrence.
+pub(crate) fn the_editor_banner_says_which_events_a_save_reaches() {
     let parent = adw::ApplicationWindow::builder().build();
     let (sender, _receiver) = relm4::channel::<AppInput>();
     let note = l10n::event_series_note();
+    let fallback = parent.clone().upcast::<gtk::Widget>();
 
-    // Opened on the series: nothing will be asked, so the note is the only thing that says how
-    // far the save reaches.
     present(
         &parent,
-        &CalendarDialog::Editor(EventEditor::edit(recurring_detail(""), Vec::new())),
+        &fallback,
+        &CalendarDialog::Editor(edit_draft(EventDraftScope::Series)),
         sender.clone(),
         None,
         true,
@@ -159,20 +104,23 @@ pub(crate) fn the_editor_never_pre_empts_the_scope_question() {
         "an editor on the series says how far a save reaches: {labels:?}"
     );
 
-    // Opened on one occurrence: Save asks, so saying it here would be answering for the user.
     present(
         &parent,
-        &CalendarDialog::Editor(EventEditor::edit(
-            recurring_detail("2026-08-26T11:30:00"),
-            Vec::new(),
-        )),
+        &fallback,
+        &CalendarDialog::Editor(edit_draft(EventDraftScope::Occurrence)),
         sender,
         None,
         true,
     );
     let labels = body_labels(l10n::event_edit_title());
     assert!(
+        labels
+            .iter()
+            .any(|label| label == l10n::event_scope_banner_occurrence()),
+        "an editor on one occurrence says so: {labels:?}"
+    );
+    assert!(
         !labels.iter().any(|label| label == note),
-        "the editor answers the scope question it is about to ask: {labels:?}"
+        "one occurrence is not described as the whole series: {labels:?}"
     );
 }

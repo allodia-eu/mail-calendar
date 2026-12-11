@@ -43,6 +43,7 @@ pub(super) fn install_event_click(
     let click_scene = std::rc::Rc::clone(scene);
     let click_hours = hours.clone();
     let input = sender.clone();
+    let plane_for_anchor = plane.clone();
     gesture.connect_released(move |_, presses, x, y| {
         if presses != 1 || semantic_nodes_active() {
             return;
@@ -53,6 +54,10 @@ pub(super) fn install_event_click(
             .find(|hit| hit.contains(x, y));
         if let Some(hit) = hit {
             if let Some(identity) = hit.identity {
+                crate::ui::calendar::anchor::set(
+                    &plane_for_anchor,
+                    crate::ui::calendar::anchor::rectangle(&hit.rect),
+                );
                 input.emit(AppInput::OpenCalendarEvent(identity));
             } else {
                 input.emit(AppInput::ToggleAllDay);
@@ -116,7 +121,12 @@ pub(super) fn rebuild_hits_with(
         );
         let input = sender.clone();
         if let Some(identity) = hit.identity {
+            let (plane, rect) = (
+                fixed.clone(),
+                crate::ui::calendar::anchor::rectangle(&hit.rect),
+            );
             button.connect_clicked(move |_| {
+                crate::ui::calendar::anchor::set(&plane, rect);
                 input.emit(AppInput::OpenCalendarEvent(identity.clone()));
             });
         } else {

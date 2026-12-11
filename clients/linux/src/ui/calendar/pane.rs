@@ -101,7 +101,11 @@ impl CalendarPane {
         new_event.add_css_class("suggested-action");
         new_event.update_property(&[AccessibleProperty::Label(l10n::action_new_event())]);
         let input = sender.clone();
-        new_event.connect_clicked(move |_| input.emit(AppInput::BeginNewEvent));
+        new_event.connect_clicked(move |button| {
+            // The flyout opens under the button.
+            super::anchor::set_widget(button);
+            input.emit(AppInput::BeginNewEvent);
+        });
         header.pack_end(&new_event);
         root.add_top_bar(&header);
 
@@ -220,6 +224,7 @@ impl CalendarPane {
             self.detail = model.dialog.as_ref().and_then(|dialog| {
                 dialogs::present(
                     &self.parent,
+                    self.surfaces.upcast_ref(),
                     dialog,
                     self.sender.clone(),
                     app,

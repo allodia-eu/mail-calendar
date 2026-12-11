@@ -228,7 +228,10 @@ pub(super) fn with_meeting(events: &mut [Event]) {
         meeting_id: Some("990 000 000 001".to_owned()),
         notes: None,
     }];
-    // The account organises it, so its roster is editable: the scheduling assistant opens on it.
+    // The account organises it, so its roster is editable: the scheduling assistant opens on it,
+    // and the `scheduling` screenshot shows it there, with Sofia and Tom busy that afternoon
+    // (`free_busy.rs`). The UI tests of every client invite people who are not on it, so a name
+    // added here moves their assertions.
     sync.participants = std::iter::once(("Eva Jansen", super::REPLY_ACCOUNT, true))
         .chain([
             ("Sofia Ruiz", "sofia.ruiz@northwind.example", false),

@@ -20,6 +20,7 @@
 //! started the app and nobody else.
 
 mod actions;
+mod bounds;
 mod capture;
 mod protocol;
 mod query;

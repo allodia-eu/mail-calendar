@@ -60,9 +60,11 @@ impl AppModel {
             // The detail needs the event in the store, which the calendar refresh puts there: so
             // it is asked for now and again on each calendar surface until it is open
             // (`continue_showcase_meeting`), rather than after a timer.
-            ShowcaseScreen::Meeting => {
+            // The scheduling screen opens the same event in the editor window, which opens the
+            // assistant itself (`showcase::opens_assistant`).
+            ShowcaseScreen::Meeting | ShowcaseScreen::Scheduling => {
                 self.show_calendar();
-                self.showcase_pending = Some(ShowcaseScreen::Meeting);
+                self.showcase_pending = Some(screen);
                 self.continue_showcase_meeting();
             }
         }
@@ -120,17 +122,26 @@ impl AppModel {
         );
     }
 
-    /// Opens the meeting screenshot's event once the calendar holds it, and stops asking once it
-    /// has. In place rather than through the input queue, so a calendar surface arriving before a
-    /// queued open is handled cannot ask a second time and stack a second detail window.
+    /// Opens the meeting screenshot's event, in its peek or its editor window, once the calendar
+    /// holds it, and stops asking once it has. In place rather than through the input queue, so a
+    /// calendar surface arriving before a queued open is handled cannot ask a second time and
+    /// stack a second window.
     fn continue_showcase_meeting(&mut self) {
-        if self.showcase_pending != Some(ShowcaseScreen::Meeting) {
+        let Some(app) = &self.app else {
             return;
-        }
-        if let Some(app) = &self.app {
-            self.calendar.open_event(app, meeting_event());
-        }
-        if self.calendar.shows_detail() {
+        };
+        let opened = match self.showcase_pending {
+            Some(ShowcaseScreen::Meeting) => {
+                self.calendar.open_event(app, meeting_event());
+                self.calendar.shows_detail()
+            }
+            Some(ShowcaseScreen::Scheduling) => {
+                self.calendar.edit_event(app, meeting_event());
+                self.calendar.shows_editor()
+            }
+            _ => return,
+        };
+        if opened {
             self.showcase_pending = None;
         }
     }

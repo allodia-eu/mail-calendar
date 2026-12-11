@@ -257,6 +257,8 @@ export interface EditorCommands {
     setComposerScheme(scheme: Scheme | null): void;
     setComposerPage(page: string | ComposerPage): void;
     setComposerPicturesAllowed(allowed: boolean): void;
+    setComposerPlainText(on: boolean): void;
+    composerPlainText(): string;
     setComposerHostRequests(kinds: readonly HostChannelKind[]): void;
     answerComposerRequest(id: number, answer: unknown): void;
     composerDocument(): string;

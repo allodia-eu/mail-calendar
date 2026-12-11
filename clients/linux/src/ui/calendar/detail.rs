@@ -11,7 +11,6 @@ use std::{
 };
 
 use adw::prelude::*;
-use gtk::accessible::Property as AccessibleProperty;
 use mailcal_bindings::InvitationResponse;
 
 use super::{
@@ -46,29 +45,15 @@ pub(super) fn present_detail(
     let replacing = Rc::new(Cell::new(false));
     connect_dismiss(&window, &replacing, sender.clone());
     if detail.can_write {
-        let edit = gtk::Button::with_label(l10n::action_edit());
-        edit.update_property(&[AccessibleProperty::Label(l10n::action_edit())]);
-        let input = sender.clone();
-        let closing = Rc::clone(&replacing);
-        let dialog = window.clone();
-        edit.connect_clicked(move |_| {
-            closing.set(true);
-            input.emit(AppInput::BeginEditEvent);
-            dialog.close();
-        });
-        header.pack_start(&edit);
-        let delete = gtk::Button::with_label(l10n::action_delete());
-        delete.add_css_class("destructive-action");
-        delete.update_property(&[AccessibleProperty::Label(l10n::action_delete())]);
-        let input = sender.clone();
-        let closing = Rc::clone(&replacing);
-        let dialog = window.clone();
-        delete.connect_clicked(move |_| {
-            closing.set(true);
-            input.emit(AppInput::RequestDeleteCurrentEvent);
-            dialog.close();
-        });
-        header.pack_end(&delete);
+        // The peek's Edit and Delete, asking *This event · All events* on one occurrence.
+        let close: Rc<dyn Fn()> = {
+            let (closing, dialog) = (Rc::clone(&replacing), window.clone());
+            Rc::new(move || {
+                closing.set(true);
+                dialog.close();
+            })
+        };
+        header.pack_start(&super::peek::write_controls(detail, sender, &close));
     }
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let scroll = gtk::ScrolledWindow::new();

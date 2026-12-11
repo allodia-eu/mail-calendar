@@ -249,6 +249,7 @@ fn same_locales(
 fn same_screens(showcase_sh: &str, showcase_ps1: &str, report: &mut Report) -> Vec<String> {
     let mut reference = git::array_words(showcase_sh, "ALL_SCREENS");
     reference.extend(git::array_words(showcase_sh, "EXTRA_SCREENS"));
+    reference.extend(git::array_words(showcase_sh, "DESKTOP_SCREENS"));
     reference.sort();
     reference.dedup();
     let reference = lists::keep(&reference, lists::is_screen_name);
@@ -264,8 +265,8 @@ fn same_screens(showcase_sh: &str, showcase_ps1: &str, report: &mut Report) -> V
         report.note(format!("  {SHOWCASE_SH} : {}", lists::render(&reference)));
         report.note(format!("  {SHOWCASE_PS1}: {}", lists::render(&from_ps)));
         report.note(
-            "Adding a screen means editing ALL_SCREENS (or EXTRA_SCREENS) and the -Screen \
-             ValidateSet.",
+            "Adding a screen means editing ALL_SCREENS (or EXTRA_SCREENS or DESKTOP_SCREENS) \
+             and the -Screen ValidateSet.",
         );
     }
     if reference.is_empty() {

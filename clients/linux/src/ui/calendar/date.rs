@@ -87,18 +87,6 @@ pub(super) fn parse_wall(value: &str) -> Option<PrimitiveDateTime> {
     ))
 }
 
-pub(super) fn wall_string(value: PrimitiveDateTime) -> String {
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-        value.year(),
-        u8::from(value.month()),
-        value.day(),
-        value.hour(),
-        value.minute(),
-        value.second()
-    )
-}
-
 pub(super) fn add_days(date: Date, days: i64) -> Date {
     date.checked_add(Duration::days(days)).unwrap_or(date)
 }
@@ -300,13 +288,13 @@ mod tests {
 
     use super::{
         Shape, add_days, clock, local_date_time, month_full, month_title, parse_date, parse_wall,
-        period_title, wall_string, weekday_full, weekday_short,
+        period_title, weekday_full, weekday_short,
     };
 
     #[test]
-    fn iso_dates_and_wall_clocks_round_trip_without_a_timezone_conversion() {
+    fn iso_dates_and_wall_clocks_read_without_a_timezone_conversion() {
         let wall = parse_wall("2026-07-21T10:15:30").expect("valid wall clock");
-        assert_eq!(wall_string(wall), "2026-07-21T10:15:30");
+        assert_eq!((wall.hour(), wall.minute(), wall.second()), (10, 15, 30));
         assert_eq!(parse_date("2026-02-30"), None);
     }
 

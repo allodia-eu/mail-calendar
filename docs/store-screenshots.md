@@ -31,8 +31,8 @@ same guarantee.
 - **Locales:** `en`, `nl`, `de`, `fr`, `es`, `it`, `pt`: exactly the app's localisation catalog
   ([`project.inlang/settings.json`](../project.inlang/settings.json)); each store listing
   language needs its own screenshots.
-- **Screens (8):** `list`, `list-dark`, `reply`, `settings`, `add-account`, `calendar`,
-  `invitation`, `meeting`. The order they appear in a store gallery is a separate decision, and
+- **Screens (8, and 9 on a desktop):** `list`, `list-dark`, `reply`, `settings`, `add-account`,
+  `calendar`, `invitation`, `meeting`, and on macOS, Windows and Linux `scheduling`. The order they appear in a store gallery is a separate decision, and
   one that is written down: `SCREEN_ORDER` in
   [`scripts/dev/store_payload.py`](../scripts/dev/store_payload.py), which every publisher
   applies (alphabetical would open every listing on `add-account`).
@@ -45,6 +45,12 @@ land on ([`docs/invitations.md`](invitations.md)).
 detail over the week, with Join, the meeting ID and the number to dial in on
 ([`docs/conferencing.md`](conferencing.md)). Every client opens the event the core
 names (`showcase_meeting`), so no seed can leave one of them photographing an empty detail.
+
+**`scheduling`** opens the same meeting in the editor window with the scheduling assistant showing:
+everybody's busy times over the week, one invitee whose calendar is not shared, and the rooms
+([`docs/scheduling-assistant.md`](scheduling-assistant.md)). Desktop only (`DESKTOP_SCREENS` in
+`showcase.sh`): no phone or tablet layout draws the assistant as a window. A test in the core holds
+that the meeting's bar offers the assistant, enabled, in every locale.
 
 **`list-dark` is not a screen of its own: it is `list` again, in the other appearance.** Every
 store capture is pinned to a light/dark appearance (`MAILCAL_APPEARANCE`, `docs/debugging.md`), and

@@ -186,8 +186,12 @@ fn draw_create(scene: &GridScene, context: &cairo::Context, width: f64, day_widt
     let Some(paint) = scene.create else {
         return;
     };
-    let live = drag.live_preview();
     let settled = drag.preview();
+    let live = if scene.held {
+        settled
+    } else {
+        drag.live_preview()
+    };
     let body = Rect {
         x: GUTTER + pixels(live.day) * day_width + 1.0,
         y: f64::from(live.start_minutes) * scene.hour_height / 60.0 + 1.0,

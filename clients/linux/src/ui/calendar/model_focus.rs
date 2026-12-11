@@ -32,6 +32,13 @@ impl CalendarModel {
         }
     }
 
+    /// A day of the month pressed on its own space: the focus goes there, and the flyout opens for
+    /// a whole-day event on it (`docs/event-editor.md`, section 2).
+    pub(crate) fn pick_month_day(&mut self, app: &MailcalApp, date: &str) {
+        self.focus_day(app, date);
+        self.begin_create_on(app, date);
+    }
+
     pub(crate) fn jump_today(&mut self, app: &MailcalApp) {
         self.focus_on(app, today_in(&app.timezone_settings().active));
         self.all_day_expanded = false;

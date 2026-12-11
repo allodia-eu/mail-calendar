@@ -192,12 +192,24 @@ impl GridSurface {
 
     pub(super) fn render(&self, model: &CalendarModel, dark: bool) {
         let mut scene = GridScene::from_model(model, dark);
+        // A slot drawn for the flyout goes once the flyout has.
+        if !matches!(
+            model.dialog,
+            Some(super::model::CalendarDialog::QuickCreate(_))
+        ) && self.scene.borrow_mut().release_held()
+        {
+            self.drawing.queue_draw();
+        }
         // Rebuilding replaces every hit target, for the reason `views::AgendaDrawn` gives; the
         // viewport, scroll, resize and accessibility handlers keep an unchanged page current.
         if self.rendered.replace(true) && self.scene.borrow().same_page(&scene) {
             return;
         }
-        scene.drag = self.scene.borrow_mut().drag.take();
+        {
+            let mut current = self.scene.borrow_mut();
+            scene.drag = current.drag.take();
+            scene.held = current.held;
+        }
         let adjustment = self.scroller.vadjustment();
         scene.set_viewport_top(adjustment.value());
         let header_height = pixel_size(scene.header_height().ceil());
@@ -337,6 +349,7 @@ fn install_create_gesture(
     let end_drawing = drawing.clone();
     let end_sender = sender.clone();
     let end_cancelled = Rc::clone(&cancelled);
+    let end_hits = hits.clone();
     gesture.connect_drag_end(move |gesture, _offset_x, offset_y| {
         if end_cancelled.replace(false) {
             return;
@@ -349,6 +362,10 @@ fn install_create_gesture(
         let slot = end_scene.borrow_mut().finish_create();
         end_drawing.queue_draw();
         if let Some(slot) = slot {
+            let width = f64::from(end_drawing.width());
+            if let Some(rect) = end_scene.borrow().held_rect(width) {
+                super::anchor::set(&end_hits, super::anchor::rectangle(&rect));
+            }
             end_sender.emit(AppInput::BeginNewEventAt(slot));
         }
     });

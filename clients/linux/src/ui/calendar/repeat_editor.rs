@@ -174,35 +174,50 @@ pub(super) fn weekday_of(wall_clock: &str) -> RecurrenceWeekday {
     })
 }
 
-/// The editor's repeat section: the controls when the core handed over a draft, and the sentence
-/// it already decided when it did not.
+/// The editor's repeat section: the controls where the draft offers them, the sentence the core
+/// decided for a series whose rule no control here can change, and nothing on one occurrence,
+/// whose rule is the series'.
 ///
-/// Returns the draft the save handler reads back out of the widgets.
+/// Returns the controls' draft, which the window puts in the editor's draft before a save.
 pub(super) fn append_repeat_section(
     form: &gtk::Box,
     editor: &super::editor::EventEditor,
 ) -> SharedDraft {
-    let draft: SharedDraft = Rc::new(RefCell::new(
-        editor
-            .editing
-            .as_ref()
-            .and_then(|detail| detail.repeat_draft.clone()),
-    ));
-    if editor.can_edit_repeat() {
-        form.append(&repeat_group(&draft, &editor.start));
-        if editor.asks_about_the_series() {
-            form.append(&dim_label(l10n::event_repeat_series_note()));
-        }
+    let draft: SharedDraft = Rc::new(RefCell::new(editor.repeat()));
+    let view = editor.view();
+    if view.offers_repeat {
+        let start = format!("{}T00:00:00", view.start_date);
+        let container = repeat_group(&draft, &start);
+        form.append(&container);
+        // A weekday or an end date the controls would suggest is the start's, so they are drawn
+        // again when the start moves to another day; what was chosen stays in the draft.
+        let shown = Rc::new(RefCell::new(view.start_date));
+        let controls = Rc::clone(&draft);
+        editor.follow(move |view| {
+            if *shown.borrow() != view.start_date {
+                shown.replace(view.start_date.clone());
+                populate(
+                    &container,
+                    &controls,
+                    &format!("{}T00:00:00", view.start_date),
+                );
+            }
+        });
         return draft;
     }
+    let origin = editor.draft().origin;
+    let Some(origin) = origin.filter(|origin| {
+        origin.is_recurring && editor.scope() != mailcal_bindings::EventDraftScope::Occurrence
+    }) else {
+        return draft;
+    };
     let heading = gtk::Label::new(Some(l10n::event_repeat()));
     heading.set_xalign(0.0);
     heading.add_css_class("heading");
     form.append(&heading);
-    let editing = editor.editing.as_ref();
     let summary = gtk::Label::new(Some(&super::repeat::sentence(
-        editing.and_then(|detail| detail.repeat_summary.as_ref()),
-        editing.is_some_and(|detail| detail.is_recurring),
+        origin.repeat_summary.as_ref(),
+        true,
     )));
     summary.set_wrap(true);
     summary.set_xalign(0.0);

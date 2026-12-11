@@ -16,7 +16,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, glib};
 use mailcal_bindings::{
-    EventAttendee, InviteeCheck, MailcalApp, MeetingInvitee, MeetingInviteeRole,
+    EventAttendee, EventDraftChange, InviteeCheck, MailcalApp, MeetingInvitee, MeetingInviteeRole,
     check_meeting_invitee,
 };
 
@@ -39,21 +39,15 @@ pub(super) type TakeTyped = Rc<dyn Fn() -> bool>;
 /// Draws the rows again from the list, after something else (the scheduling assistant) changed it.
 pub(super) type Redraw = Rc<dyn Fn()>;
 
-/// Appends the attendee section to `form`, beneath the calendar picker it depends on. `invited`
-/// hears whether anybody is on the list, at the start and each time the list changes.
+/// Appends the attendee section to `form`. Each change to the list is made in `editor`'s draft.
 pub(super) fn append_invitee_section(
     form: &gtk::Box,
     editor: &EventEditor,
-    calendar: &gtk::DropDown,
     app: Option<Arc<MailcalApp>>,
-    invited: Rc<dyn Fn(bool)>,
 ) -> (Invitees, TakeTyped, Redraw) {
-    let invitees: Invitees = Rc::new(RefCell::new(editor.initial_invitees()));
-    let attendees = editor
-        .editing
-        .as_ref()
-        .map_or_default(|detail| detail.attendees.clone());
-    if editor.editing.is_some() && !editor.can_invite(calendar.selected()) {
+    let invitees: Invitees = Rc::new(RefCell::new(editor.invitees()));
+    let attendees = editor.attendees();
+    if editor.is_edit() && !editor.can_invite() {
         // Shown so an edit is not made blind to who is coming, and stated to be read-only rather
         // than offered as a field that would quietly drop the change.
         if let Some(group) = attendee_group(&attendees) {
@@ -81,20 +75,14 @@ pub(super) fn append_invitee_section(
     error.set_xalign(0.0);
     error.set_wrap(true);
     error.set_visible(false);
-    let organiser: Box<dyn Fn() -> String> = {
-        let editor = editor.clone();
-        let calendar = calendar.clone();
-        Box::new(move || editor.organiser(calendar.selected()))
-    };
     let section = Rc::new(Section {
-        organiser,
+        editor: editor.clone(),
         attendees,
         invitees: Rc::clone(&invitees),
         group: group.clone(),
         rows: RefCell::new(Vec::new()),
         field,
         error: error.clone(),
-        invited,
     });
     section.rebuild();
     section.connect();
@@ -120,18 +108,14 @@ pub(super) fn append_invitee_section(
     controls.append(&input);
     controls.append(&dim_note(l10n::event_invitees_send_note()));
     form.append(&controls);
-    if editor.editing.is_none() {
+    if !editor.is_edit() {
         // A create can move to a calendar whose server sends nothing, and back.
         let unavailable = dim_note(l10n::event_invitees_unavailable());
         form.append(&unavailable);
-        let show = move |editor: &EventEditor, index: u32| {
-            let on = editor.can_invite(index);
-            controls.set_visible(on);
-            unavailable.set_visible(!on);
-        };
-        show(editor, calendar.selected());
-        let editor = editor.clone();
-        calendar.connect_selected_notify(move |calendar| show(&editor, calendar.selected()));
+        editor.follow(move |view| {
+            controls.set_visible(view.offers_invitees);
+            unavailable.set_visible(!view.offers_invitees);
+        });
     }
     let redraw: Redraw = {
         let section = Rc::clone(&section);
@@ -142,7 +126,7 @@ pub(super) fn append_invitee_section(
 }
 
 struct Section {
-    organiser: Box<dyn Fn() -> String>,
+    editor: EventEditor,
     /// The meeting as stored: each row's answer, and the rows nobody edits here.
     attendees: Vec<EventAttendee>,
     invitees: Invitees,
@@ -150,7 +134,6 @@ struct Section {
     rows: RefCell<Vec<adw::ActionRow>>,
     field: RecipientField,
     error: gtk::Label,
-    invited: Rc<dyn Fn(bool)>,
 }
 
 impl Section {
@@ -202,7 +185,7 @@ impl Section {
                     .map(|invitee| invitee.email.clone()),
             )
             .collect();
-        match check_meeting_invitee(typed.to_owned(), invited, (self.organiser)()) {
+        match check_meeting_invitee(typed.to_owned(), invited, self.editor.organiser()) {
             InviteeCheck::Valid { address } => {
                 self.invitees.borrow_mut().push(MeetingInvitee {
                     name: None,
@@ -239,8 +222,13 @@ impl Section {
             self.group.add(row);
         }
         self.rows.replace(rows);
-        let anybody = !self.invitees.borrow().is_empty();
-        (self.invited)(anybody);
+        self.sync();
+    }
+
+    /// Puts the list in the draft, where Save and the video meeting row read it.
+    fn sync(&self) {
+        let invitees = self.invitees.borrow().clone();
+        self.editor.apply(EventDraftChange::Invitees { invitees });
     }
 
     fn invitee_row(
@@ -282,6 +270,7 @@ impl Section {
                     MeetingInviteeRole::Required
                 };
             }
+            section.sync();
         });
         row.add_suffix(&optional);
         let remove = gtk::Button::from_icon_name(icons::CLOSE);
@@ -345,6 +334,8 @@ fn dim_note(text: &str) -> gtk::Label {
     let note = gtk::Label::new(Some(text));
     note.add_css_class("dim-label");
     note.set_wrap(true);
+    // Wraps rather than widening what holds it: the flyout is as wide as its widest line.
+    note.set_max_width_chars(48);
     note.set_xalign(0.0);
     note
 }

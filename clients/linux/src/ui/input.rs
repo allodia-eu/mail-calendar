@@ -10,7 +10,7 @@ use mailcal_bindings::{
 
 use super::{
     allodia_subscription::SubscriptionInput,
-    calendar::{CalendarMode, CreateSlot, EventForm, EventIdentity, PaneInput},
+    calendar::{CalendarMode, CreateSlot, EventIdentity, PaneInput},
     composer_model::ComposerSubmission,
     composer_open::ComposerOpened,
     composer_pop_out::PoppedOut,
@@ -92,17 +92,23 @@ pub(crate) enum AppInput {
     /// A row of the contacts pane was chosen, or an account's group opened or shut.
     ContactsPane(BookInput),
     ShowCalendarDay(String),
-    /// A day of the month was pressed on its own space: the focus goes there, the view stays.
-    FocusCalendarDay(String),
+    /// A day of the month was pressed on its own space: the focus goes there, the view stays, and
+    /// the flyout opens for a whole-day event on it.
+    PickMonthDay(String),
     ToggleAllDay,
     OpenCalendarEvent(EventIdentity),
     BeginNewEvent,
     BeginNewEventAt(CreateSlot),
-    BeginEditEvent,
-    /// The editor's Save, with which occurrences the user said it meant: `true` splits an
-    /// override out of the series, `false` rewrites the series itself (and is the only thing an
-    /// editor opened on the series can mean).
-    SubmitEventForm(Box<EventForm>, bool),
+    /// Edit on the peek or the detail window, for the occurrences the person picked.
+    BeginEditEvent(mailcal_bindings::EventEditScope),
+    /// "More options" on the flyout: the editor window over its draft as it stands.
+    ExpandEventDraft(Box<mailcal_bindings::EventDraft>),
+    /// The peek's expand button: the detail window over the event it shows.
+    ExpandEventDetail,
+    /// Save on the flyout or the editor window. The scope was settled when the editor opened.
+    SaveEventDraft(Box<mailcal_bindings::EventDraft>),
+    /// Delete on the editor window's action bar, confirmed: what the window edits, in its scope.
+    DeleteEventDraft(Box<mailcal_bindings::EventDraft>),
     RequestDeleteEvent(EventIdentity),
     RequestDeleteCurrentEvent,
     DeleteCalendarEvent(EventIdentity),

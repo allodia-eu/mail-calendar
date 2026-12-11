@@ -26,7 +26,6 @@ use timeline::Timeline;
 
 use super::{
     date::{parse_date, parse_wall},
-    editor::EventEditor,
     invitees_editor::{Invitees, Redraw},
     when::WhenRows,
 };
@@ -51,7 +50,7 @@ pub(super) struct Hand {
     pub(super) app: Option<Arc<MailcalApp>>,
     /// The form's own start and end rows, drawn again when the assistant is left.
     pub(super) form_rows: WhenRows,
-    pub(super) form_all_day: adw::SwitchRow,
+    pub(super) form_all_day: gtk::Switch,
     pub(super) invitees: Invitees,
     pub(super) redraw_invitees: Redraw,
     pub(super) zone: String,
@@ -67,11 +66,6 @@ pub(super) struct Hand {
     pub(super) original: Option<(String, String)>,
     /// Where intents go instead of the core, for a test that reads them.
     pub(super) sink: Option<Rc<dyn Fn(SchedulingIntent)>>,
-}
-
-/// What the form's calendar picker and invitees say about offering the assistant.
-pub(super) fn offered(editor: &EventEditor, calendar: u32) -> bool {
-    editor.can_check_availability(calendar)
 }
 
 thread_local! {
