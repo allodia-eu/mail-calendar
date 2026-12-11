@@ -1,10 +1,14 @@
-//! Where the next popover points: the block a click opened, or the slot a drag drew.
+//! Where the next popover points: the block a click opened, or the slot a drag drew; and keeping
+//! a popover at its content's size.
 //!
 //! The grid knows the rectangle and the model does not, so the surface that is clicked sets it here
 //! just before it sends its input, and the pane takes it when it presents the popover. One window,
 //! one main thread: a thread-local is the whole of the hand-over.
 
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::glib::WeakRef;
@@ -61,6 +65,39 @@ pub(super) fn take(host: &gtk::Widget) -> (gtk::Widget, gtk::gdk::Rectangle) {
 /// Forgets a rectangle no popover followed, so a later one does not point at it.
 pub(super) fn clear() {
     NEXT.with(RefCell::take);
+}
+
+/// Keeps `popover` at its content's size as that grows (attendees asked for, an invitee added, a
+/// reason shown).
+///
+/// GTK lays a popover out at the size its surface already has, and closes it when the content no
+/// longer fits; only its parent's layout manager presents it at a new size, and the calendar's
+/// surfaces are a `gtk::Stack`, which has none. So each frame presents it first, in the update
+/// phase that comes before the layout; with nothing changed, that is a no-op.
+pub(super) fn follow_content_size(popover: &gtk::Popover) {
+    let handler = Rc::new(Cell::new(
+        None::<(gtk::gdk::FrameClock, gtk::glib::SignalHandlerId)>,
+    ));
+    {
+        let handler = Rc::clone(&handler);
+        popover.connect_realize(move |popover| {
+            let Some(clock) = popover.frame_clock() else {
+                return;
+            };
+            let weak = popover.downgrade();
+            let id = clock.connect_update(move |_| {
+                if let Some(popover) = weak.upgrade() {
+                    popover.present();
+                }
+            });
+            handler.set(Some((clock, id)));
+        });
+    }
+    popover.connect_unrealize(move |_| {
+        if let Some((clock, id)) = handler.take() {
+            clock.disconnect(id);
+        }
+    });
 }
 
 fn whole(widget: &gtk::Widget) -> gtk::gdk::Rectangle {

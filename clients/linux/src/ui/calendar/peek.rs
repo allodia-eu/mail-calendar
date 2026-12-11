@@ -12,7 +12,7 @@ use mailcal_bindings::{EventEditScope, InvitationResponse};
 
 use super::{
     super::AppInput,
-    answer,
+    anchor, answer,
     conference::conference_group,
     dialogs::{detail_times, title},
     draft_fields::icon_row,
@@ -124,6 +124,7 @@ pub(super) fn present_peek(
         let popover = popover.clone();
         gtk::glib::idle_add_local_once(move || popover.unparent());
     });
+    anchor::follow_content_size(&popover);
     popover.popup();
 }
 

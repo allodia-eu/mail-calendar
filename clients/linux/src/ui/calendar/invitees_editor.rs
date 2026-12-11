@@ -334,6 +334,8 @@ fn dim_note(text: &str) -> gtk::Label {
     let note = gtk::Label::new(Some(text));
     note.add_css_class("dim-label");
     note.set_wrap(true);
+    // Wraps rather than widening what holds it: the flyout is as wide as its widest line.
+    note.set_max_width_chars(48);
     note.set_xalign(0.0);
     note
 }

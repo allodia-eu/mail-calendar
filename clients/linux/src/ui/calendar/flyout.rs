@@ -10,6 +10,7 @@ use mailcal_bindings::{EventDraft, EventDraftChange, EventDraftProblem, MailcalA
 
 use super::{
     super::AppInput,
+    anchor,
     draft_fields::{calendar_header, icon_row, location_entry, time_row, title_entry},
     editor::EventEditor,
     invitees_editor, meeting_row,
@@ -59,23 +60,23 @@ pub(super) fn present_flyout(
     let title = title_entry(&editor, false);
     content.append(&icon_row(icons::DRAFTS, &title));
 
-    // The people, behind a link until asked for, and only where the draft can invite.
+    // The people, behind a link until asked for, and only where the draft can invite. Shown at
+    // once rather than revealed: each frame of a reveal would resize the popover again.
     let people = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let (_, take_typed, _) =
         invitees_editor::append_invitee_section(&people, &editor, app.cloned());
-    let revealer = gtk::Revealer::new();
-    revealer.set_child(Some(&people));
+    people.set_visible(false);
     let add = gtk::Button::with_label(l10n::event_add_attendees());
     add.add_css_class("flat");
     add.set_halign(gtk::Align::Start);
     let people_row = gtk::Box::new(gtk::Orientation::Vertical, 4);
     people_row.append(&add);
-    people_row.append(&revealer);
+    people_row.append(&people);
     let people_row = icon_row(icons::EVENT_PEOPLE, &people_row);
     {
-        let revealer = revealer.clone();
+        let people = people.clone();
         add.connect_clicked(move |add| {
-            revealer.set_reveal_child(true);
+            people.set_visible(true);
             add.set_visible(false);
         });
     }
@@ -181,6 +182,7 @@ pub(super) fn present_flyout(
         let popover = popover.clone();
         gtk::glib::idle_add_local_once(move || popover.unparent());
     });
+    anchor::follow_content_size(&popover);
     popover.popup();
 }
 

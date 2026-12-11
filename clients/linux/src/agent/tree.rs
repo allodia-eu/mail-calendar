@@ -273,19 +273,8 @@ pub(super) fn describe(widget: &gtk::Widget) -> Value {
         node.insert("value".to_owned(), json!(value));
     }
     state(widget, &mut node);
-    if let Some(root) = widget.root()
-        && let Some(bounds) = widget.compute_bounds(root.upcast_ref::<gtk::Widget>())
-    {
-        // Logical pixels in the window's own space, which is what a pointer on that window takes.
-        node.insert(
-            "bounds".to_owned(),
-            json!([
-                bounds.x().round(),
-                bounds.y().round(),
-                bounds.width().round(),
-                bounds.height().round()
-            ]),
-        );
+    if let Some(bounds) = super::bounds::in_window(widget) {
+        node.insert("bounds".to_owned(), json!(bounds));
     }
     node.insert("showing".to_owned(), json!(widget.is_mapped()));
     node.insert("enabled".to_owned(), json!(widget.is_sensitive()));
