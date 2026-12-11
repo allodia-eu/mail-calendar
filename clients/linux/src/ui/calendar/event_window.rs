@@ -279,6 +279,7 @@ pub(super) fn present_event_window(
     window.set_child(Some(&page));
     // The scheduling screenshot shows the assistant over the meeting it opened. Before the window
     // is shown, so it opens at the assistant's size and the compositor centres it there.
+    #[cfg(any(debug_assertions, feature = "dev-harness"))]
     if crate::showcase::opens_assistant() {
         toggle_assistant();
     }

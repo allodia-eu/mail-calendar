@@ -229,51 +229,22 @@ pub(super) fn with_meeting(events: &mut [Event]) {
         notes: None,
     }];
     // The account organises it, so its roster is editable: the scheduling assistant opens on it,
-    // and the `scheduling` screenshot shows it there. Amara, listed first so her row is in view,
-    // is busy right up to it (`free_busy.rs`), and Daniel's calendar is not shared, so the grid
-    // shows the people around the meeting and an unknown answer.
-    sync.participants = std::iter::once(("Eva Jansen", super::REPLY_ACCOUNT, Seat::Organiser))
+    // and the `scheduling` screenshot shows it there, with Sofia and Tom busy that afternoon
+    // (`free_busy.rs`). The UI tests of every client invite people who are not on it, so a name
+    // added here moves their assertions.
+    sync.participants = std::iter::once(("Eva Jansen", super::REPLY_ACCOUNT, true))
         .chain([
-            (
-                "Amara Mensah",
-                "amara.mensah@northwind.example",
-                Seat::Required,
-            ),
-            ("Sofia Ruiz", "sofia.ruiz@northwind.example", Seat::Required),
-            (
-                "Tom de Vries",
-                "tom.devries@northwind.example",
-                Seat::Required,
-            ),
-            (
-                "Daniel Owusu",
-                "daniel.owusu@northwind.example",
-                Seat::Optional,
-            ),
+            ("Sofia Ruiz", "sofia.ruiz@northwind.example", false),
+            ("Tom de Vries", "tom.devries@northwind.example", false),
         ])
-        .map(|(name, address, seat)| {
+        .map(|(name, address, organiser)| {
             let mut participant = Participant::attendee(address);
             participant.name = Some(name.to_owned());
-            match seat {
-                Seat::Organiser => {
-                    participant.roles.insert(ParticipantRole::Owner);
-                    participant.participation_status = ParticipationStatus::Accepted;
-                }
-                Seat::Optional => {
-                    participant.roles.clear();
-                    participant.roles.insert(ParticipantRole::Optional);
-                }
-                Seat::Required => {}
+            if organiser {
+                participant.roles.insert(ParticipantRole::Owner);
+                participant.participation_status = ParticipationStatus::Accepted;
             }
             participant
         })
         .collect();
-}
-
-/// Where a person sits on the design sync's roster.
-#[derive(Clone, Copy)]
-enum Seat {
-    Organiser,
-    Required,
-    Optional,
 }

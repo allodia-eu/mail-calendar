@@ -76,17 +76,27 @@ fn the_showcase_meeting_opens_the_scheduling_assistant_in_every_locale() {
         let detail = app
             .event_detail(target.account.clone(), target.event_key.clone(), None)
             .expect("the meeting");
+        let invited = |address: &str| {
+            detail
+                .attendees
+                .iter()
+                .any(|person| person.email == address)
+        };
         for address in [
             "sofia.ruiz@northwind.example",
+            "tom.devries@northwind.example",
+        ] {
+            assert!(invited(address), "{locale:?}: {address} is not invited");
+        }
+        // The clients' scheduling UI tests invite these two; on the roster already, they would
+        // add nothing.
+        for address in [
             "amara.mensah@northwind.example",
             "daniel.owusu@northwind.example",
         ] {
             assert!(
-                detail
-                    .attendees
-                    .iter()
-                    .any(|person| person.email == address),
-                "{locale:?}: {address} is not invited"
+                !invited(address),
+                "{locale:?}: {address} is invited already"
             );
         }
     }
