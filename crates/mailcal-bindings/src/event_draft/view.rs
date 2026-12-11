@@ -1,7 +1,7 @@
 //! What a client draws for a draft.
 
 use super::{
-    EventDraft, EventDraftMeetingRow, EventDraftScope,
+    EventDraft, EventDraftActionBar, EventDraftMeetingRow, EventDraftScope,
     times::{DAY, STEP, at, date},
 };
 use crate::CalendarRow;
@@ -38,6 +38,9 @@ pub struct EventDraftView {
     pub can_change_calendar: bool,
     pub title: String,
     pub all_day: bool,
+    /// Whether All day can be turned on or off: only on a new event, since an edit writes times
+    /// in the form the stored event has.
+    pub offers_all_day: bool,
     pub start_date: String,
     pub start_minutes: u32,
     pub end_date: String,
@@ -66,6 +69,8 @@ pub struct EventDraftView {
     pub problems: Vec<EventDraftProblem>,
     /// Whether the draft differs from what it opened with, so Discard asks first.
     pub changed: bool,
+    /// The editor window's action bar.
+    pub actions: EventDraftActionBar,
 }
 
 /// What to draw for `draft`.
@@ -109,11 +114,16 @@ pub fn event_draft_view(draft: EventDraft) -> EventDraftView {
             .and_then(|index| u32::try_from(index).ok())
     });
     let calendar = draft.calendar().cloned();
+    let can_check_availability = calendar
+        .as_ref()
+        .is_some_and(|calendar| calendar.can_check_availability);
+    let changed = draft.values != draft.opened;
     EventDraftView {
         scope: draft.scope,
         can_change_calendar: draft.scope == EventDraftScope::New && draft.calendars.len() > 1,
         title: values.title.clone(),
         all_day: values.all_day,
+        offers_all_day: draft.scope == EventDraftScope::New,
         start_date: values.start_date.clone(),
         start_minutes: values.start_minutes,
         end_date: values.end_date.clone(),
@@ -127,15 +137,14 @@ pub fn event_draft_view(draft: EventDraft) -> EventDraftView {
         offers_repeat: draft.offers_repeat(),
         offers_invitees: draft.offers_invitees(),
         organiser: organiser(&draft),
-        can_check_availability: calendar
-            .as_ref()
-            .is_some_and(|calendar| calendar.can_check_availability),
+        can_check_availability,
         can_list_rooms: calendar
             .as_ref()
             .is_some_and(|calendar| calendar.can_list_rooms),
         meeting: draft.meeting_row(),
+        actions: draft.action_bar(&problems, changed, can_check_availability),
         problems,
-        changed: draft.values != draft.opened,
+        changed,
         calendar,
     }
 }

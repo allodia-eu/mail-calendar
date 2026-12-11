@@ -9,16 +9,23 @@
 //! [`MailcalApp::event_draft_new`]: crate::MailcalApp::event_draft_new
 //! [`MailcalApp::event_draft_edit`]: crate::MailcalApp::event_draft_edit
 
+mod actions;
 mod app;
 mod change;
 mod meeting;
 mod save;
 mod times;
+mod typed;
 mod view;
 
+pub use actions::{
+    EventDraftAction, EventDraftActionBar, EventDraftActionBlock, EventDraftActionItem,
+    EventDraftActionSection, event_draft_delete,
+};
 pub use change::{EventDraftChange, event_draft_change};
 pub use meeting::{EventDraftMeetingOption, EventDraftMeetingRow};
 pub use save::event_draft_save;
+pub use typed::event_time_parse;
 pub use view::{EventDraftProblem, EventDraftView, EventTimeChoice, event_draft_view};
 
 use crate::{

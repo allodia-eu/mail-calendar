@@ -134,3 +134,13 @@ fn a_rule_sent_to_one_occurrence_is_ignored() {
     );
     assert_eq!(update_recurrence(draft), None);
 }
+
+#[test]
+fn an_edit_keeps_the_events_form() {
+    for scope in [EventDraftScope::Series, EventDraftScope::Occurrence] {
+        let draft = edit_draft(scope);
+        assert!(!event_draft_view(draft.clone()).offers_all_day);
+        let turned = change(draft.clone(), EventDraftChange::AllDay { all_day: true });
+        assert_eq!(turned, draft, "{scope:?}");
+    }
+}

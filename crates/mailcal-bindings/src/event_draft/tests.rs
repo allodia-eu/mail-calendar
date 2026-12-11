@@ -420,5 +420,8 @@ fn a_calendar_that_sends_no_invitations_offers_no_invitees() {
 #[path = "tests_series.rs"]
 mod series;
 
+#[path = "tests_actions.rs"]
+mod actions;
+
 #[path = "tests_app.rs"]
 mod with_app;

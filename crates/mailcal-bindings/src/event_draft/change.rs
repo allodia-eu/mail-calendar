@@ -79,7 +79,9 @@ pub fn event_draft_change(draft: EventDraft, change: EventDraftChange) -> EventD
                 values.calendar = index;
             }
         }
-        EventDraftChange::AllDay { all_day } => set_all_day(values, all_day),
+        // An edit keeps the stored event's form: the write holds times in it.
+        EventDraftChange::AllDay { all_day } if new => set_all_day(values, all_day),
+        EventDraftChange::AllDay { .. } => {}
         EventDraftChange::StartDate { date: day } => {
             if let (Some(day), Some(old)) = (date(&day), date(&values.start_date)) {
                 move_start(
