@@ -33,6 +33,13 @@ extension CalendarScreenView {
         surfaces.showFlyout(draft, at: .newEvent)
     }
 
+    /// The flyout over a month day a click picked: a whole-day event on that day.
+    func dayFlyout(_ date: String) {
+        guard let surfaces, let draft = model.eventDraftNew(.day(date: date)) else { return }
+        surfaces.point(at: .day(date))
+        surfaces.showFlyout(draft, at: .day(date))
+    }
+
     var detailOpen: Bool { surfaces?.detail != nil }
 
     /// The detail the peek's expand button opened.

@@ -86,12 +86,15 @@ struct EventTimeRow: View {
                     .accessibilityIdentifier("event-end-day")
                 }
             }
-            Toggle(
-                L10n.calendar_all_day(),
-                isOn: Binding(get: { editor.view.allDay }, set: { editor.send(.allDay(allDay: $0)) })
-            )
-            .toggleStyle(.checkbox)
-            .accessibilityIdentifier("event-all-day")
+            // An edit writes times in the stored event's form, so only a new event offers it.
+            if view.offersAllDay {
+                Toggle(
+                    L10n.calendar_all_day(),
+                    isOn: Binding(get: { editor.view.allDay }, set: { editor.send(.allDay(allDay: $0)) })
+                )
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("event-all-day")
+            }
         }
     }
 
@@ -103,7 +106,7 @@ struct EventTimeRow: View {
             label: L10n.event_start(),
             id: "event-start-time",
             picked: { editor.send(.startTime(minutes: view.startChoices[$0].minutes)) },
-            typed: { editor.send(.startTime(minutes: UInt32($0))) }
+            typed: { editor.send(.startTime(minutes: $0)) }
         )
     }
 
@@ -120,7 +123,7 @@ struct EventTimeRow: View {
                     editor.send(.endAfter(minutes: minutes))
                 }
             },
-            typed: { editor.send(.endTime(minutes: UInt32($0))) }
+            typed: { editor.send(.endTime(minutes: $0)) }
         )
     }
 

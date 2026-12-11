@@ -384,7 +384,12 @@ struct CalendarScreenView: View {
                     weekStartsMonday: model.weekStartsMonday,
                     use24Hour: model.use24Hour,
                     onOpen: open,
-                    onFocus: { pickDay($0, calendar: calendar) }
+                    onFocus: { date in
+                        pickDay(date, calendar: calendar)
+                        #if os(macOS)
+                        dayFlyout(date)
+                        #endif
+                    }
                 )
                 .id(model.calendarVersion)
                 .monthSwipe { step($0, mode: .month, today: today) }

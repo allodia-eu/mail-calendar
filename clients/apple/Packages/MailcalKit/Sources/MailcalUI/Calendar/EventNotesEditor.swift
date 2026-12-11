@@ -24,6 +24,8 @@ final class EventNotesEditor {
     /// The notes the editor was given, which are the answer until it has loaded.
     @ObservationIgnored private let seed: String
     @ObservationIgnored private var ready = false
+    /// Set once the editor has loaded the notes, which focuses its text as it does so.
+    private(set) var hasLoaded = false
 
     init(notes: String) {
         seed = notes
@@ -79,6 +81,20 @@ final class EventNotesEditor {
         host.channel.announce()
         host.evaluate(Self.loadScript(seed, placeholder: L10n.event_notes_placeholder()))
         ready = true
+        hasLoaded = true
+    }
+
+    /// Takes the caret out of the notes and the focus off the web view, then calls `then`, for a
+    /// field above them to have it. The page's blur alone leaves the web view first responder.
+    func blur(then: @escaping @MainActor () -> Void) {
+        host.evaluate("document.activeElement && document.activeElement.blur()") { [weak self] _, _ in
+            #if os(macOS)
+            if let view = self?.host.webView, let window = view.window, window.firstResponder === view {
+                window.makeFirstResponder(nil)
+            }
+            #endif
+            then()
+        }
     }
 }
 

@@ -1,8 +1,9 @@
-// The editor window, which More options and Edit open (docs/event-editor.md §2): Save and Discard in
-// the toolbar with the scheduling assistant's button, which opens its own window beside this one;
-// then the scope banner, the calendar, the title, the people, the time, the repeat, the place, the
-// video meeting, and the notes, written in the shared editor bundle. Every value is the core's
-// draft's (`EventDraftEditor`); the notes are read from the bundle before Save and Discard look.
+// The editor window, which More options and Edit open (docs/event-editor.md §2): the core's action
+// bar under the title bar (Save, Discard, Delete on an edit, the scheduling assistant, which opens
+// its own window beside this one); then the scope banner, the calendar, the title, the people, the
+// time, the repeat, the place, the video meeting, and the notes, written in the shared editor
+// bundle. Every value is the core's draft's (`EventDraftEditor`); the notes are read from the
+// bundle before Save and Discard look.
 
 #if os(macOS)
 import MailcalBindings
@@ -68,6 +69,7 @@ private struct EventEditorForm: View {
     @State private var closing = false
     @State private var refusal: String?
     @State private var askingDiscard = false
+    @State private var askingDelete = false
     @State private var warning: SeriesEditWarning?
     @FocusState private var titleFocused: Bool
     @Environment(\.openWindow) private var openWindow
@@ -80,6 +82,67 @@ private struct EventEditorForm: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            EventActionBar(bar: editor.view.actions, run: run)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+                // The window's chrome, as the mail command bar's: the sidebar's material run up
+                // under the title row.
+                .background { SidebarMaterial().ignoresSafeArea(edges: .top) }
+            Divider()
+            page
+        }
+        .recipientSuggestionLayer()
+        .schedulingSession(editor: $editor, model: model)
+        .navigationTitle(editor.isNewEvent ? L10n.event_new_title() : L10n.event_edit_title())
+        .windowCloseGuard {
+            if closing { return true }
+            askDiscard()
+            return false
+        }
+        .onAppear { if editor.isNewEvent { titleFocused = true } }
+        // The notes editor focuses its text as it loads, after the window has opened. It keeps no
+        // caret: a new event gives it back to the title, and an edit puts it nowhere
+        // (docs/calendar.md, "A new event opens with the caret in its title").
+        .onChange(of: notes.hasLoaded) { _, loaded in
+            guard loaded else { return }
+            let isNew = editor.isNewEvent
+            notes.blur {
+                guard isNew else { return }
+                titleFocused = false
+                DispatchQueue.main.async { titleFocused = true }
+            }
+        }
+        .alert(L10n.event_discard_title(), isPresented: $askingDiscard) {
+            Button(L10n.action_discard(), role: .destructive, action: finish)
+            Button(L10n.action_cancel(), role: .cancel) {}
+        } message: {
+            Text(L10n.event_discard_body())
+        }
+        .alert(L10n.action_delete_event(), isPresented: $askingDelete) {
+            Button(L10n.action_delete(), role: .destructive) {
+                model.deleteEventDraft(editor)
+                finish()
+            }
+            Button(L10n.action_cancel(), role: .cancel) {}
+        } message: {
+            Text(deleteMessage)
+        }
+        .alert(
+            L10n.event_series_warning_title(),
+            isPresented: Binding(get: { warning != nil }, set: { if !$0 { warning = nil } }),
+            presenting: warning
+        ) { _ in
+            Button(L10n.action_save(), action: commit)
+            Button(L10n.action_cancel(), role: .cancel) { saving = false }
+        } message: { warning in
+            if let text = seriesWarningText(warning) { Text(text) }
+        }
+    }
+
+    /// The form, with the notes taking what the fields leave.
+    private var page: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -97,53 +160,24 @@ private struct EventEditorForm: View {
                 .frame(minHeight: proxy.size.height, alignment: .top)
             }
         }
-        .recipientSuggestionLayer()
-        .schedulingSession(editor: $editor, model: model)
-        .navigationTitle(editor.isNewEvent ? L10n.event_new_title() : L10n.event_edit_title())
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.action_discard(), action: askDiscard)
-                    .accessibilityIdentifier("event-discard")
-            }
-            if editor.schedulingOpen != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    let notOffered = model.scheduling.snapshot?.notOffered
-                    Button(L10n.scheduling_title(), systemImage: "calendar.badge.clock") {
-                        openWindow(id: DesktopWindow.scheduling)
-                    }
-                    .disabled(notOffered != nil)
-                    .help(notOffered?.text ?? L10n.scheduling_title())
-                    .accessibilityIdentifier("scheduling-open")
-                }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(L10n.action_save(), action: save)
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(saving)
-                    .accessibilityIdentifier("event-save")
-            }
+    }
+
+    /// What the bar's item asks: run here, with the core's answers.
+    private func run(_ action: EventDraftAction) {
+        switch action {
+        case .save: save()
+        case .discard: askDiscard()
+        case .delete: askingDelete = true
+        case .schedulingAssistant: openWindow(id: DesktopWindow.scheduling)
         }
-        .windowCloseGuard {
-            if closing { return true }
-            askDiscard()
-            return false
-        }
-        .onAppear { if editor.isNewEvent { titleFocused = true } }
-        .alert(L10n.event_discard_title(), isPresented: $askingDiscard) {
-            Button(L10n.action_discard(), role: .destructive, action: finish)
-            Button(L10n.action_cancel(), role: .cancel) {}
-        } message: {
-            Text(L10n.event_discard_body())
-        }
-        .alert(
-            L10n.event_series_warning_title(),
-            isPresented: Binding(get: { warning != nil }, set: { if !$0 { warning = nil } }),
-            presenting: warning
-        ) { _ in
-            Button(L10n.action_save(), action: commit)
-            Button(L10n.action_cancel(), role: .cancel) { saving = false }
-        } message: { warning in
-            if let text = seriesWarningText(warning) { Text(text) }
+    }
+
+    /// The confirmation's sentence: what the scope chosen at Edit takes away.
+    private var deleteMessage: String {
+        switch editor.view.scope {
+        case .occurrence: L10n.event_delete_occurrence()
+        case .series: L10n.event_delete_series()
+        case .new, .event: L10n.event_delete_confirm()
         }
     }
 
@@ -231,7 +265,8 @@ private struct EventEditorForm: View {
     private func askDiscard() {
         notes.read { text in
             editor.send(.notes(notes: text))
-            if editor.view.changed { askingDiscard = true } else { finish() }
+            let discard = editor.view.actions.sections.flatMap(\.items).first { $0.action == .discard }
+            if discard?.confirm ?? editor.view.changed { askingDiscard = true } else { finish() }
         }
     }
 

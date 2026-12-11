@@ -35,7 +35,8 @@ struct CalendarMonthView: View {
     /// A tap on a chip opens the event's detail.
     let onOpen: (EventRefID) -> Void
     /// A press on a day's own space puts the calendar's focus there (`docs/calendar.md`, "The focus
-    /// date"); its chips take their presses first.
+    /// date"), and on a Mac opens the flyout over it (docs/event-editor.md §2); its chips take their
+    /// presses first.
     let onFocus: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -174,6 +175,9 @@ struct CalendarMonthView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { onFocus(cell.date) }
+        #if os(macOS)
+        .eventSurfacePopover(.day(cell.date))
+        #endif
     }
 
     /// Days of the neighbouring months are dimmed, without that, the 1st of next month reads as part

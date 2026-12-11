@@ -21,6 +21,8 @@ public final class EventSurfaces {
         case event(EventRefID)
         /// The New event button.
         case newEvent
+        /// A day of the month grid, by its ISO date.
+        case day(String)
     }
 
     /// The quick-create flyout's draft, while it is open.

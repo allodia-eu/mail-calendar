@@ -41,4 +41,11 @@ extension MailboxModel {
         app?.dispatch(intent: intent)
         return true
     }
+
+    /// Dispatches the action bar's Delete for `editor`: what the window edits, in the scope chosen
+    /// at Edit. Nothing for a new event.
+    func deleteEventDraft(_ editor: EventDraftEditor) {
+        guard let intent = eventDraftDelete(draft: editor.draft) else { return }
+        app?.dispatch(intent: intent)
+    }
 }
