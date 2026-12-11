@@ -79,11 +79,11 @@ internal static class DraftStub
             ? origin.CanEditInvitees && draft.Scope != EventDraftScope.Occurrence
             : calendar?.CanInvite == true;
         return new EventDraftView(
-            draft.Scope, calendar, draft.Origin is null, v.Title, v.AllDay, v.StartDate, v.StartMinutes,
+            draft.Scope, calendar, draft.Origin is null, v.Title, v.AllDay, draft.Origin is null, v.StartDate, v.StartMinutes,
             v.EndDate, v.EndMinutes, v.StartDate != v.EndDate, [], [], null, v.Location, v.Notes,
             draft.Scope != EventDraftScope.Occurrence, offersInvitees, calendar?.AccountAddress ?? string.Empty,
             calendar?.CanCheckAvailability == true, calendar?.CanListRooms == true, null, [],
-            !Same(v, draft.Opened));
+            !Same(v, draft.Opened), new EventDraftActionBar([]));
     }
 
     // The core's check, in the shape that matters here: an `@`, not already listed, not the organiser.

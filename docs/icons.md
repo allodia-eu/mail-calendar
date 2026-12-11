@@ -200,9 +200,8 @@ noted beside it, and the two without one are this app's own drawings.
 | An occurrence of a repeating event: the mark in its block's corner on the grid ([`calendar.md`](calendar.md) §4) | `repeat` | `ic_repeat` | `E8EE` RepeatAll | `media-playlist-repeat-symbolic` |
 | The event form's rows ([`event-editor.md`](event-editor.md)): the time, the place and the notes | — | — | — | `document-open-recent-symbolic` / `mark-location-symbolic` / `format-justify-left-symbolic` |
 | The event form's rows ([`event-editor.md`](event-editor.md)), in a column beside them: the title, the people, the time, the repeat, the place, the video meeting and the notes | — | — | `E8D2` Font / `E716` People / `E917` Clock / `E8EE` RepeatAll / `E707` MapPin / `E714` Video / `E70B` QuickNote | — |
-| The event editor window's Save, Discard and Scheduling assistant buttons, each beside its label | — | — | `E74E` Save / `E74D` Delete / `EC92` DateTime | — |
 | The flyout's *More options* and the peek's *Open details* ([`event-editor.md`](event-editor.md)) | — | — | `E740` FullScreen | `view-fullscreen-symbolic` |
-| The editor window's action bar ([`event-editor.md`](event-editor.md)): Save, Discard, Delete, Scheduling assistant | — | — | — | `document-save-symbolic` / `window-close-symbolic` / `user-trash-symbolic` / `x-office-calendar-symbolic` |
+| The editor window's action bar ([`event-editor.md`](event-editor.md)): Save, Discard, Delete, Scheduling assistant | — | — | `E74E` Save / `E711` Cancel / `E74D` Delete / `EC92` DateTime | `document-save-symbolic` / `window-close-symbolic` / `user-trash-symbolic` / `x-office-calendar-symbolic` |
 | Copy a meeting's link | `doc.on.doc` | `ic_content_copy` | `E8C8` Copy | `edit-copy-symbolic` |
 | Dial in to a meeting | `phone` | `ic_call` | `E717` Phone | `call-start-symbolic` |
 | Remove an invitee | `xmark.circle.fill` | `ic_close` | `E711` Cancel | `window-close-symbolic` |

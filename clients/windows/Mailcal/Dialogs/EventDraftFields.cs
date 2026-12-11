@@ -94,7 +94,7 @@ internal static class EventDraftFields
         return box;
     }
 
-    // The form's row glyphs and its buttons', as docs/icons.md maps them.
+    // The form's row glyphs, as docs/icons.md maps them.
     internal const string TitleGlyph = "\uE8D2";
     internal const string PeopleGlyph = "\uE716";
     internal const string TimeGlyph = "\uE917";
@@ -102,18 +102,22 @@ internal static class EventDraftFields
     internal const string PlaceGlyph = "\uE707";
     internal const string MeetingGlyph = "\uE714";
     internal const string NotesGlyph = "\uE70B";
-    internal const string SaveGlyph = "\uE74E";
-    internal const string DiscardGlyph = "\uE74D";
-    internal const string SchedulingGlyph = "\uEC92";
 
     // The glyph column and the space after it, so a line with no glyph starts where the fields do.
     private const double GlyphColumn = 20;
     private const double GlyphSpacing = 12;
     private const double GutterWidth = GlyphColumn + GlyphSpacing;
+    private const double GlyphSize = 16;
+
+    // A header's line and a standard control's height, and past which a first line counts as tall.
+    private const double HeaderLine = 20;
+    private const double ControlLine = 32;
+    private const double TallLine = 60;
 
     /// <summary>
-    /// One row of the form: its glyph in a gutter beside <paramref name="content"/>, level with the
-    /// content's first line, and hidden while the content is.
+    /// One row of the form: its glyph in a gutter beside <paramref name="content"/>, centred on the
+    /// content's first line as laid out (a box, a date picker, or a label such as Attendees), and
+    /// hidden while the content is.
     /// </summary>
     internal static Grid Row(string glyph, UIElement content, ThemeBrushes brushes)
     {
@@ -123,7 +127,8 @@ internal static class EventDraftFields
         var icon = new FontIcon
         {
             Glyph = glyph,
-            FontSize = 16,
+            FontSize = GlyphSize,
+            Height = GlyphSize,
             Foreground = brushes.Of(ThemePalette.SecondaryText),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 8, 0, 0),
@@ -135,21 +140,44 @@ internal static class EventDraftFields
         void Follow() => row.Visibility = content.Visibility;
         content.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Follow());
         Follow();
+        if (content is FrameworkElement laid)
+        {
+            void Place()
+            {
+                if (FirstLine(laid) is not { ActualHeight: > 0 } first)
+                {
+                    return;
+                }
+                var top = first.TransformToVisual(laid).TransformPoint(default).Y;
+                // A control with its label as a header (the repeat) is read from the header; a tall
+                // first line (the notes) from its top, where its text starts.
+                var height = first switch
+                {
+                    ComboBox { Header: not null } or TextBox { Header: not null } => HeaderLine,
+                    { ActualHeight: > TallLine } => ControlLine,
+                    _ => first.ActualHeight,
+                };
+                icon.Margin = new Thickness(0, Math.Max(0, top + ((height - GlyphSize) / 2)), 0, 0);
+            }
+            laid.SizeChanged += (_, _) => Place();
+            laid.Loaded += (_, _) => Place();
+        }
         return row;
     }
 
-    /// <summary>A button's content: its glyph, then its label.</summary>
-    internal static StackPanel Labelled(string glyph, string label) => new()
+    // The first thing drawn in a row: down through its panels to their first shown child.
+    private static FrameworkElement? FirstLine(FrameworkElement element)
     {
-        Orientation = Orientation.Horizontal,
-        Spacing = 8,
-        Children =
+        while (element is Panel panel)
         {
-            new FontIcon { Glyph = glyph, FontSize = 16 },
-            new TextBlock { Text = label },
-        },
-    };
-
+            if (panel.Children.OfType<FrameworkElement>().FirstOrDefault(c => c.Visibility == Visibility.Visible) is not { } next)
+            {
+                return null;
+            }
+            element = next;
+        }
+        return element;
+    }
     /// <summary>
     /// Puts what the text boxes hold on the draft before it is read. A box reports a change a moment
     /// after it (TextChanged is raised asynchronously), so a press straight after typing would

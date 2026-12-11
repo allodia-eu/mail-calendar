@@ -1,7 +1,9 @@
 // An event's time in the flyout, the editor window (docs/event-editor.md §2) and the scheduling
-// assistant: the start's day and time, "to", and the end's, with All day under them. The times are
-// picked from the core's lists, the end's each with how long the event would last; every pick goes
-// to the core, which moves the end with the start. The compact flyout shows the end's day only when
+// assistant: the start's day and time, "to", and the end's, with All day under them where the view
+// offers it. A time is picked from the core's lists, the end's each with how long the event would
+// last, or typed and read by the core (event_time_parse); a text that names no time is marked and
+// put back when the field is left. Every change goes to the core, which moves the end with the
+// start. The compact flyout shows the end's day only when
 // the event spans days or is all day.
 using System;
 using System.Globalization;
@@ -24,8 +26,8 @@ internal sealed class EventTimeRow
     private readonly ToggleSwitch _allDay;
     private readonly CalendarDatePicker _startDate = new();
     private readonly CalendarDatePicker _endDate = new();
-    private readonly ComboBox _startTime = new() { MinWidth = 110 };
-    private readonly ComboBox _endTime = new() { MinWidth = 170 };
+    private readonly ComboBox _startTime = new() { MinWidth = 110, IsEditable = true };
+    private readonly ComboBox _endTime = new() { MinWidth = 170, IsEditable = true };
     private readonly TextBlock _to = new() { VerticalAlignment = VerticalAlignment.Center };
     private StackPanel? _view;
 
@@ -69,6 +71,9 @@ internal sealed class EventTimeRow
             }
         };
 
+        Typed(_startTime, minutes => new EventDraftChange.StartTime(minutes));
+        Typed(_endTime, minutes => new EventDraftChange.EndTime(minutes));
+
         Span = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         Span.Children.Add(_startDate);
         Span.Children.Add(_startTime);
@@ -106,6 +111,40 @@ internal sealed class EventTimeRow
         }
     }
 
+    // A typed time goes to the core as the minutes it reads; one it cannot read marks the field
+    // until the field is left, when what the draft holds is put back.
+    private void Typed(ComboBox box, Func<uint, EventDraftChange> change)
+    {
+        var normal = box.BorderBrush;
+        box.TextSubmitted += (_, e) =>
+        {
+            e.Handled = true;
+            if (MailcalBindingsMethods.EventTimeParse(e.Text) is { } minutes)
+            {
+                box.BorderBrush = normal;
+                Send(change(minutes));
+                Draw();
+                box.Text = box.SelectedItem as string ?? box.Text;
+            }
+            else if (box.Resources.TryGetValue("SystemFillColorCriticalBrush", out var critical)
+                || Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out critical))
+            {
+                box.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)critical;
+            }
+        };
+        // A text the core could not read is handed in before the field reports leaving it, so this
+        // runs after it. Opening the list moves the keyboard into it, which is not leaving.
+        box.LostFocus += (_, _) =>
+        {
+            if (box.IsDropDownOpen)
+            {
+                return;
+            }
+            box.BorderBrush = normal;
+            box.Text = box.SelectedItem as string ?? string.Empty;
+        };
+    }
+
     // A cleared picker says nothing to the core and is drawn back.
     private void Picked(DateTimeOffset? date, Func<string, EventDraftChange> change)
     {
@@ -130,6 +169,7 @@ internal sealed class EventTimeRow
         {
             var view = _editor.View;
             _allDay.IsOn = view.AllDay;
+            _allDay.Visibility = view.OffersAllDay ? Visibility.Visible : Visibility.Collapsed;
             _startDate.Date = Offset(view.StartDate);
             _endDate.Date = Offset(view.EndDate);
             var endDay = !_compact || view.SpansDays || view.AllDay;

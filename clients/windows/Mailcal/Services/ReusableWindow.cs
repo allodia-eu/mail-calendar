@@ -12,6 +12,7 @@
 
 using System;
 using System.Threading.Tasks;
+using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Views;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -78,6 +79,7 @@ internal abstract class ReusableWindow : Window
             return;
         }
         IsParked = true;
+        DialogHelper.HideAll(Content?.XamlRoot);
         WindowChrome.Withdraw(this);
         OnParked();
         (Content as WindowShell)?.Empty();

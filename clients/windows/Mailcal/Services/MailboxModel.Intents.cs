@@ -310,6 +310,18 @@ public sealed partial class MailboxModel
         _app?.Dispatch(intent);
     }
 
+    /// <summary>Deletes what an editor window edits, in the scope chosen at Edit; the core builds
+    /// the write (docs/event-editor.md, section 2).</summary>
+    internal void DeleteEventDraft(EventDraft draft)
+    {
+        if (MailcalBindingsMethods.EventDraftDelete(draft) is not { } intent)
+        {
+            return;
+        }
+        Log.Info("cal: delete an event from its editor");
+        _app?.Dispatch(intent);
+    }
+
     private static string MeetingKind(MeetingChange? change) => change switch
     {
         MeetingChange.Set => "set",

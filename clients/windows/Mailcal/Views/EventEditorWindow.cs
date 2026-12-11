@@ -1,11 +1,10 @@
 // The editor window (docs/event-editor.md §2), which More options and Edit open, in a window of its
-// own as Outlook's is: Save and Discard at the top with the scheduling assistant's button, then the
-// scope banner, the calendar, the title, the people, the time, the repeat, the place and the video
+// own as Outlook's is: the core's action bar at the top (EventActionBar), then the scope banner, the calendar, the title, the people, the time, the repeat, the place and the video
 // meeting, and the notes filling the rest, written in the shared editor bundle.
 //
 // Every value is the core's draft's (EventDraftEditor). The notes are read from the bundle before
-// Save and Discard read the draft; Discard and closing the window ask only when the view says
-// something changed.
+// Save and Discard read the draft; Discard and closing the window ask only when the bar's Discard
+// says something would be lost, and Delete always asks.
 using System;
 using System.Globalization;
 using System.Threading.Tasks;
@@ -39,7 +38,7 @@ internal sealed class EventEditorWindow : ReusableWindow
     private TextBox? _location;
     private TextBlock? _problem;
     private Grid? _form;
-    private Button? _saveButton;
+    private EventActionBar? _actions;
 
     // Set from the press of Save until the window is put away or the save stopped, so a second
     // press sends nothing.
@@ -60,7 +59,7 @@ internal sealed class EventEditorWindow : ReusableWindow
         var brushes = new ThemeBrushes(root);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.Children.Add(Bar(editor));
+        root.Children.Add(Bar(editor, brushes));
 
         _people = new EventInviteeSection(model, editor, brushes, EventDraftFields.CaptionOf(brushes));
         _time = new EventTimeRow(editor, model.Use24Hour, compact: false);
@@ -161,41 +160,36 @@ internal sealed class EventEditorWindow : ReusableWindow
         }
     }
 
-    // Save and Discard, then the scheduling assistant where the draft can invite.
-    private StackPanel Bar(EventDraftEditor editor)
+    // The core's action bar, full width under the title bar, with a line under it.
+    private Border Bar(EventDraftEditor editor, ThemeBrushes brushes)
     {
-        var save = new Button
+        var actions = new EventActionBar(action =>
         {
-            Content = EventDraftFields.Labelled(EventDraftFields.SaveGlyph, L10n.ActionSave()),
-            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
-        };
-        AutomationProperties.SetName(save, L10n.ActionSave());
-        AutomationProperties.SetAutomationId(save, "EventSave");
-        save.Click += (_, _) => _ = SaveAsync();
-        _saveButton = save;
-        var discard = new Button { Content = EventDraftFields.Labelled(EventDraftFields.DiscardGlyph, L10n.ActionDiscard()) };
-        AutomationProperties.SetName(discard, L10n.ActionDiscard());
-        AutomationProperties.SetAutomationId(discard, "EventDiscard");
-        discard.Click += async (_, _) =>
-        {
-            if (!_saving && await MayDiscardAsync())
+            switch (action)
             {
-                Park();
+                case EventDraftAction.Save:
+                    _ = SaveAsync();
+                    break;
+                case EventDraftAction.Discard:
+                    _ = DiscardAsync();
+                    break;
+                case EventDraftAction.Delete:
+                    _ = DeleteAsync();
+                    break;
+                default:
+                    ToggleScheduling();
+                    break;
             }
-        };
-        var assistant = new Button { Content = EventDraftFields.Labelled(EventDraftFields.SchedulingGlyph, L10n.SchedulingTitle()) };
-        AutomationProperties.SetName(assistant, L10n.SchedulingTitle());
-        AutomationProperties.SetAutomationId(assistant, "EventSchedulingAssistant");
-        assistant.Click += (_, _) => OpenScheduling();
-        void Follow() => assistant.Visibility = editor.View.OffersInvitees ? Visibility.Visible : Visibility.Collapsed;
-        editor.Changed += Follow;
-        Follow();
-        return new StackPanel
+        });
+        _actions = actions;
+        editor.Changed += () => actions.Draw(editor.View.Actions);
+        actions.Draw(editor.View.Actions);
+        return new Border
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Padding = new Thickness(24, 12, 24, 4),
-            Children = { save, discard, assistant },
+            Child = actions.View,
+            Padding = new Thickness(16, 4, 16, 4),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            BorderBrush = brushes.Of(ThemePalette.ControlStroke),
         };
     }
 
@@ -245,13 +239,45 @@ internal sealed class EventEditorWindow : ReusableWindow
     private async Task<bool> MayDiscardAsync()
     {
         await TakeNotesAsync();
-        if (_editor is not { View.Changed: true } || Content is not FrameworkElement { XamlRoot: { } root })
+        if (_actions?.Item(EventDraftAction.Discard) is not { Confirm: true }
+            || Content is not FrameworkElement { XamlRoot: { } root })
         {
             return true;
         }
         var answer = await DialogHelper.ConfirmAsync(
             root, L10n.EventDiscardTitle(), L10n.EventDiscardBody(), L10n.ActionDiscard(), automationId: "EventDiscardConfirm");
         return answer == ContentDialogResult.Primary;
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (!_saving && await MayDiscardAsync())
+        {
+            Park();
+        }
+    }
+
+    // What the window edits goes, in the scope chosen at Edit, once the person says so.
+    private async Task DeleteAsync()
+    {
+        if (_saving || _editor is not { } editor || _model is not { } model
+            || Content is not FrameworkElement { XamlRoot: { } root })
+        {
+            return;
+        }
+        var message = editor.View.Scope switch
+        {
+            EventDraftScope.Occurrence => L10n.EventDeleteOccurrence(),
+            EventDraftScope.Series => L10n.EventDeleteSeries(),
+            _ => L10n.EventDeleteConfirm(),
+        };
+        var answer = await DialogHelper.ConfirmAsync(
+            root, L10n.ActionDeleteEvent(), message, L10n.ActionDelete(), automationId: "EventWindowDeleteConfirm");
+        if (answer == ContentDialogResult.Primary && _editor == editor)
+        {
+            model.DeleteEventDraft(editor.Draft);
+            Park();
+        }
     }
 
     private async Task SaveAsync()
@@ -263,7 +289,6 @@ internal sealed class EventEditorWindow : ReusableWindow
             return;
         }
         _saving = true;
-        _saveButton!.IsEnabled = false;
         try
         {
             await TakeNotesAsync();
@@ -293,11 +318,18 @@ internal sealed class EventEditorWindow : ReusableWindow
         finally
         {
             _saving = false;
-            if (_saveButton is { } button)
-            {
-                button.IsEnabled = true;
-            }
         }
+    }
+
+    // The bar's item opens the assistant, and while it shows goes back to the form.
+    private void ToggleScheduling()
+    {
+        if (_scheduling)
+        {
+            App.Shell?.CloseSchedulingWindow();
+            return;
+        }
+        OpenScheduling();
     }
 
     // The assistant opens in a window of its own over the same draft; this form is held while it
@@ -324,10 +356,7 @@ internal sealed class EventEditorWindow : ReusableWindow
             form.IsHitTestVisible = !held;
             form.Opacity = held ? 0.6 : 1;
         }
-        if (_saveButton is { } save)
-        {
-            save.IsEnabled = !held;
-        }
+        _actions?.Hold(held);
     }
 
     // The form's holder, with an automation peer of its own: a panel or a plain content control has
