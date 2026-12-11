@@ -9,24 +9,18 @@ import SwiftUI
 import MailcalBindings
 
 extension ContentView {
-    /// Sizes the macOS window to a store-valid screenshot frame. `screencapture -l` captures the
-    /// window frame (title bar included), and a Retina display doubles it, so 1440×900 points
-    /// lands exactly on the Mac App Store's 2880×1800. Resizing the window from outside would need
-    /// Accessibility permission; the app can just do it itself.
+    /// Sizes the macOS window to a store-valid screenshot frame (`ShowcaseMode.sizeForStore`).
+    /// Resizing the window from outside would need Accessibility permission; the app can just do
+    /// it itself.
     ///
-    /// Deferred a beat, and with the frame autosave detached: AppKit restores the developer's saved
-    /// window frame *after* `onAppear`, so sizing it synchronously here would simply be overwritten.
+    /// Deferred a beat: AppKit restores the developer's saved window frame *after* `onAppear`, so
+    /// sizing it synchronously here would simply be overwritten.
     func showcaseSizeWindowIfNeeded() {
         #if os(macOS)
         guard ShowcaseMode.isOn else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard let window = NSApplication.shared.windows.first(where: \.isVisible) else { return }
-            _ = window.setFrameAutosaveName("")
-            var frame = window.frame
-            frame.size = NSSize(width: 1440, height: 900)
-            window.setFrame(frame, display: true)
-            window.center()
-            logAppleLifecycle("showcase: window sized to \(Int(frame.width))x\(Int(frame.height)) points")
+            ShowcaseMode.sizeForStore(window)
         }
         #endif
     }
@@ -83,9 +77,10 @@ extension ContentView {
             let target = showcaseInvitation()
             guard openShowcaseMessage(account: target.account, key: target.messageKey) else { return }
             didShowcaseDrive = true
-        case .calendar, .meeting:
-            // The meeting screenshot is the same drive: the calendar screen opens its event's
-            // detail itself, from `ShowcaseMode.openingEvent`, once the sync has stored it.
+        case .calendar, .meeting, .scheduling:
+            // The meeting and scheduling screenshots are the same drive: the calendar screen opens
+            // the event's detail (`ShowcaseMode.openingEvent`) or its editor window
+            // (`ShowcaseMode.editingEvent`) itself, once the sync has stored it.
             //
             // The calendar needs no mail rows, it opens on today's week and pulls its own page, so
             // this fires on the first `onAppear` without waiting for the list to load. `showCalendar`

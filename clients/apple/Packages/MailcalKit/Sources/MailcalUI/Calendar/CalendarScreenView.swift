@@ -165,6 +165,9 @@ struct CalendarScreenView: View {
                 openEvent = opening
             }
         }
+        #if os(macOS)
+            .onChange(of: model.calendarVersion, initial: true) { continueShowcaseEdit() }
+        #endif
         .onReceive(tick) { now = ShowcaseMode.now ?? $0 }
         .onChange(of: paneGrid(pager, calendar), initial: true) { model.calendarPaneState.follow($1) }
         .onChange(of: model.calendarSeatRequest) { applySeat($1, calendar: calendar) }

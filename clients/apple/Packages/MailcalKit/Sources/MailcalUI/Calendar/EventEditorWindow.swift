@@ -101,7 +101,14 @@ private struct EventEditorForm: View {
             askDiscard()
             return false
         }
-        .onAppear { if editor.isNewEvent { titleFocused = true } }
+        .onAppear {
+            if editor.isNewEvent { titleFocused = true }
+            // The scheduling screenshot shows the assistant over the meeting it opened. On the
+            // next turn, once the scheduling session has opened.
+            if ShowcaseMode.opensAssistant, offers(.schedulingAssistant) {
+                DispatchQueue.main.async { run(.schedulingAssistant) }
+            }
+        }
         // The notes editor focuses its text as it loads, after the window has opened. It keeps no
         // caret: a new event gives it back to the title, and an edit puts it nowhere
         // (docs/calendar.md, "A new event opens with the caret in its title").
@@ -170,6 +177,11 @@ private struct EventEditorForm: View {
         case .delete: askingDelete = true
         case .schedulingAssistant: openWindow(id: DesktopWindow.scheduling)
         }
+    }
+
+    /// Whether the bar offers `action`, enabled.
+    private func offers(_ action: EventDraftAction) -> Bool {
+        editor.view.actions.sections.contains { $0.items.contains { $0.action == action && $0.enabled } }
     }
 
     /// The confirmation's sentence: what the scope chosen at Edit takes away.

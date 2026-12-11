@@ -7,6 +7,9 @@
 // `isOn` is hard-`false` outside DEBUG, so no showcase path can run in a shipped build, the call
 // sites stay free of `#if DEBUG` and the compiler drops the branches.
 
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 import MailcalBindings
 
@@ -31,6 +34,10 @@ enum ShowcaseMode {
         /// The showcase's video meeting, the Monday design sync, open in the event detail over the
         /// calendar: Join first, then the meeting ID and the number to dial in on.
         case meeting
+        /// The same design sync open in the editor window, All events, with the scheduling
+        /// assistant in front showing everybody's busy times. A desktop screen: no phone or tablet
+        /// draws the assistant as a window of its own.
+        case scheduling
 
         // ---- documentation screens (docs/user-docs.md) ------------------------------------
         //
@@ -102,9 +109,35 @@ enum ShowcaseMode {
     /// Locale-free, as the invitation's is: only the event's title is translated.
     static var openingEvent: EventRefID? {
         guard isOn, screen == .meeting else { return nil }
+        return meetingRef
+    }
+
+    /// The event the scheduling screenshot opens in the editor window, until the calendar has
+    /// opened it; `nil` on every other run.
+    @MainActor static var editingEvent: EventRefID? = isOn && screen == .scheduling ? meetingRef : nil
+
+    /// Whether the editor window opens the scheduling assistant as it appears.
+    static var opensAssistant: Bool { isOn && screen == .scheduling }
+
+    private static var meetingRef: EventRefID {
         let meeting = showcaseMeeting()
         return EventRefID(account: meeting.account, key: meeting.eventKey, occurrence: "")
     }
+
+    #if os(macOS)
+    /// Sizes `window` to a store-valid screenshot frame and centres it. `screencapture -l` captures
+    /// the window frame (title bar included), and a Retina display doubles it, so 1440×900 points
+    /// lands exactly on the Mac App Store's 2880×1800. The frame autosave is detached, or AppKit
+    /// would put the developer's saved frame back.
+    static func sizeForStore(_ window: NSWindow) {
+        _ = window.setFrameAutosaveName("")
+        var frame = window.frame
+        frame.size = NSSize(width: 1440, height: 900)
+        window.setFrame(frame, display: true)
+        window.center()
+        logAppleLifecycle("showcase: window sized to \(Int(frame.width))x\(Int(frame.height)) points")
+    }
+    #endif
 
     /// The trimmed, lower-cased flag; nil when unset.
     private static var raw: String? {

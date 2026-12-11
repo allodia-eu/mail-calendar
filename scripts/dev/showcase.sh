@@ -28,7 +28,7 @@
 #                            screenshot cap. The default is the store set's 1280x720.
 #
 # Examples:
-#   scripts/dev/showcase.sh macos                       # 56 PNGs: 8 captures x 7 languages
+#   scripts/dev/showcase.sh macos                       # 63 PNGs: 9 captures x 7 languages
 #   scripts/dev/showcase.sh iphone --locale nl
 #   scripts/dev/showcase.sh android --screen reply --no-build
 #   scripts/dev/showcase.sh ipad --simulator "iPad Air 13-inch (M4)"
@@ -96,7 +96,7 @@ DESKTOP_SCREENS=(scheduling)
 store_screens_for() { # <platform>: what `--screen all` captures
   case "$1" in
     linux) printf '%s\n' list reply settings add-account calendar invitation meeting scheduling ;;
-    windows) printf '%s\n' "${ALL_SCREENS[@]}" "${DESKTOP_SCREENS[@]}" ;;
+    macos | windows) printf '%s\n' "${ALL_SCREENS[@]}" "${DESKTOP_SCREENS[@]}" ;;
     *) printf '%s\n' "${ALL_SCREENS[@]}" ;;
   esac
 }

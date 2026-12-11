@@ -40,6 +40,16 @@ extension CalendarScreenView {
         surfaces.showFlyout(draft, at: .day(date))
     }
 
+    /// Opens the scheduling screenshot's event in the editor window once the calendar holds it,
+    /// and stops asking once it has.
+    func continueShowcaseEdit() {
+        guard let surfaces, let ref = ShowcaseMode.editingEvent,
+              let draft = model.eventDraftEdit(ref, scope: .allEvents)
+        else { return }
+        ShowcaseMode.editingEvent = nil
+        openEditorWindow(EventDraftEditor(draft), surfaces: surfaces, openWindow: openWindow)
+    }
+
     var detailOpen: Bool { surfaces?.detail != nil }
 
     /// The detail the peek's expand button opened.
