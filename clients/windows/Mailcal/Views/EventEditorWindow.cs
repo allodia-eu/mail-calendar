@@ -119,6 +119,11 @@ internal sealed class EventEditorWindow : ReusableWindow
         {
             _title.Loaded += FocusTitle;
         }
+        // The scheduling screenshot shows the assistant over the meeting it opened.
+        if (ShowcaseMode.OpensAssistant)
+        {
+            OpenScheduling();
+        }
     }
 
     /// <summary>Repaints this window when the app's appearance changes under it.</summary>

@@ -29,6 +29,11 @@ internal sealed class SchedulingWindow : ReusableWindow
         var view = new SchedulingView(model, state, session);
         _view = view;
         Fill(view, L10n.SchedulingTitle(), new SizeInt32(DefaultWidth, DefaultHeight));
+        // The scheduling screenshot is of this window, so it takes the frame the store documents.
+        if (ShowcaseMode.OpensAssistant)
+        {
+            App.Shell?.ShowcaseSizeChild(this);
+        }
         AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
     }
 

@@ -48,6 +48,12 @@ internal enum ShowcaseScreen
     /// calendar: Join first, then the meeting ID and the number to dial in on.
     /// </summary>
     Meeting,
+
+    /// <summary>
+    /// The same meeting in the editor window, with the scheduling assistant's window over it
+    /// showing who is free. Desktop only.
+    /// </summary>
+    Scheduling,
 }
 
 /// <summary>Reads <c>MAILCAL_SHOWCASE</c> and resolves the language the showcase renders in.</summary>
@@ -105,8 +111,15 @@ internal static class ShowcaseMode
         "calendar" => ShowcaseScreen.Calendar,
         "invitation" => ShowcaseScreen.Invitation,
         "meeting" => ShowcaseScreen.Meeting,
+        "scheduling" => ShowcaseScreen.Scheduling,
         _ => ShowcaseScreen.List,
     };
+
+    /// <summary>
+    /// Whether this run photographs the scheduling assistant, which the event editor window then
+    /// opens before it is shown.
+    /// </summary>
+    public static bool OpensAssistant => IsOn && Screen == ShowcaseScreen.Scheduling;
 
     /// <summary>
     /// The locale to seed the showcase mailbox and calendar in: the pinned language when the var

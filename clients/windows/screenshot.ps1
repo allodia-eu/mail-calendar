@@ -9,6 +9,7 @@
 #   ./screenshot.ps1                       # -> $env:TEMP\mailcal-windows.png
 #   ./screenshot.ps1 -Out C:\tmp\shot.png
 #   ./screenshot.ps1 -Owned                # the window the main window owns (Settings), not the main one
+#   ./screenshot.ps1 -Front                # the app's front-most window (the scheduling assistant)
 #
 # ---------------------------------------------------------------------------------------------
 # Why the unpainted margin is cropped off, and then asserted gone:
@@ -41,7 +42,9 @@
 param(
   [string] $Out = (Join-Path $env:TEMP 'mailcal-windows.png'),
   # Capture the visible window the main window owns (Settings) instead of the main window.
-  [switch] $Owned
+  [switch] $Owned,
+  # Capture the app's front-most visible window, the last one it opened, instead of the main window.
+  [switch] $Front
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -68,6 +71,17 @@ public static class ShotNative {
     EnumWindows((h, l) => {
       uint p; GetWindowThreadProcessId(h, out p);
       if (p == pid && IsWindowVisible(h) && GetWindow(h, 4) == owner) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The front-most visible top-level window of process `pid` that no window owns, or zero.
+  // EnumWindows walks the top-level windows in z-order, front first.
+  public static IntPtr FrontOf(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid && IsWindowVisible(h) && GetWindow(h, 4) == IntPtr.Zero) { found = h; return false; }
       return true;
     }, IntPtr.Zero);
     return found;
@@ -100,6 +114,13 @@ if ($Owned) {
   $h = [ShotNative]::OwnedBy($h, [uint32] $proc.Id)
   if ($h -eq [IntPtr]::Zero) {
     Write-Error "the main window owns no visible window, is Settings open?"
+    exit 1
+  }
+}
+elseif ($Front) {
+  $h = [ShotNative]::FrontOf([uint32] $proc.Id)
+  if ($h -eq [IntPtr]::Zero) {
+    Write-Error "the app shows no window"
     exit 1
   }
 }
