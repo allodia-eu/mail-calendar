@@ -437,7 +437,7 @@ impl CalendarModel {
         }
     }
 
-    fn open_dialog(&mut self, dialog: CalendarDialog) {
+    pub(super) fn open_dialog(&mut self, dialog: CalendarDialog) {
         self.dialog = Some(dialog);
         self.dialog_generation = self.dialog_generation.wrapping_add(1);
     }

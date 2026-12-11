@@ -269,7 +269,7 @@ pub(super) fn present_event_window(
             save,
             discard: ask_discard,
             delete,
-            assistant: toggle_assistant,
+            assistant: Rc::clone(&toggle_assistant),
         },
     );
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -277,6 +277,11 @@ pub(super) fn present_event_window(
     page.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     page.append(&stack);
     window.set_child(Some(&page));
+    // The scheduling screenshot shows the assistant over the meeting it opened. Before the window
+    // is shown, so it opens at the assistant's size and the compositor centres it there.
+    if crate::showcase::opens_assistant() {
+        toggle_assistant();
+    }
     window.present();
     // A new event's caret goes to its title; an edit's does not, so nothing covers the dates it
     // was opened to change (`docs/calendar.md`, "A new event opens with the caret in its title").

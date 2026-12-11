@@ -190,8 +190,13 @@ fn fitted(window: &gtk::Window, size: (i32, i32)) -> (i32, i32) {
         Some(monitor) => {
             let area = monitor.geometry();
             // A window grows right and down from where it is, and was put in the middle of the
-            // screen: what it can grow into reaches only so far.
-            let reachable = i32::midpoint(area.width(), window.width());
+            // screen: what it can grow into reaches only so far. One not yet shown is centred at
+            // the size it asks for, so all of the width is open to it.
+            let reachable = if window.is_mapped() {
+                i32::midpoint(area.width(), window.width())
+            } else {
+                area.width()
+            };
             let (_, height) = clamped_size(size, (area.width(), area.height()), SCREEN_MARGIN);
             (size.0.min(reachable - SCREEN_MARGIN / 4).max(1), height)
         }

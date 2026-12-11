@@ -60,6 +60,7 @@ fn people() -> Vec<(&'static str, Vec<Busy>)> {
             "sofia.ruiz@northwind.example",
             vec![
                 (MON, (9, 0), (10, 30), BusyKind::Busy),
+                (MON, (17, 30), (18, 30), BusyKind::Busy),
                 (TUE, (13, 0), (15, 0), BusyKind::Busy),
                 (WED, (10, 0), (12, 0), BusyKind::Tentative),
                 (THU, (9, 0), (17, 0), BusyKind::OutOfOffice),
@@ -70,6 +71,7 @@ fn people() -> Vec<(&'static str, Vec<Busy>)> {
             "tom.devries@northwind.example",
             vec![
                 (MON, (11, 0), (12, 0), BusyKind::Busy),
+                (MON, (14, 30), (15, 30), BusyKind::Tentative),
                 (TUE, (9, 30), (11, 0), BusyKind::Busy),
                 (WED, (13, 0), (17, 0), BusyKind::WorkingElsewhere),
                 (FRI, (10, 0), (11, 30), BusyKind::Busy),
@@ -222,7 +224,7 @@ mod tests {
             let sofia = CalendarAddress::parse("sofia.ruiz@northwind.example").unwrap();
             assert!(matches!(
                 report.get(&sofia),
-                Some(engine_api::PersonBusy::Answered { periods, .. }) if periods.len() == 5
+                Some(engine_api::PersonBusy::Answered { periods, .. }) if periods.len() == 6
             ));
             let stranger = CalendarAddress::parse("nobody@nowhere.example").unwrap();
             let lost = data

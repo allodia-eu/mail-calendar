@@ -209,6 +209,23 @@ impl super::model::CalendarModel {
             Some(CalendarDialog::Peek(_) | CalendarDialog::Detail(_))
         )
     }
+
+    /// Whether the editor window is open.
+    pub(crate) const fn shows_editor(&self) -> bool {
+        matches!(self.dialog, Some(CalendarDialog::Editor(_)))
+    }
+
+    /// The editor window over a whole event, as Edit opens it from the peek.
+    pub(crate) fn edit_event(&mut self, app: &MailcalApp, event: super::EventIdentity) {
+        if let Some(draft) = app.event_draft_edit(
+            event.account,
+            event.key,
+            None,
+            mailcal_bindings::EventEditScope::AllEvents,
+        ) {
+            self.open_dialog(CalendarDialog::Editor(draft));
+        }
+    }
 }
 
 #[cfg(test)]

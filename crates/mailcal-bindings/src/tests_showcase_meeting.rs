@@ -15,22 +15,7 @@ use crate::{
 fn the_showcase_meeting_opens_with_join_and_a_number_in_every_locale() {
     let target = showcase_meeting();
     for locale in ALL_SHOWCASE_LOCALES {
-        let (tx, rx) = mpsc::channel();
-        let app = MailcalApp::new_showcase(
-            Box::new(ChannelObserver { tx }),
-            Box::new(NullLogger),
-            LogLevel::Info,
-            "Europe/Amsterdam".to_owned(),
-            locale,
-            crate::DeviceClass::Unknown,
-        );
-        app.dispatch(Intent::RefreshCalendar);
-        while let Ok(surface) = rx.recv_timeout(Duration::from_secs(5)) {
-            if matches!(surface, Surface::Calendar) {
-                break;
-            }
-        }
-
+        let app = showcase_app(locale);
         let detail = app
             .event_detail(target.account.clone(), target.event_key.clone(), None)
             .unwrap_or_else(|| panic!("{locale:?}: the showcase meeting is not in the calendar"));
@@ -60,6 +45,71 @@ fn the_showcase_meeting_opens_with_join_and_a_number_in_every_locale() {
             "{locale:?}: the week does not mark the meeting with its camera"
         );
     }
+}
+
+/// The `scheduling` screenshot opens the same meeting in the editor window, with the scheduling
+/// assistant over it. A disabled assistant, or a roster without the person whose calendar is not
+/// shared, still photographs as a good PNG, so both are pinned here.
+#[test]
+fn the_showcase_meeting_opens_the_scheduling_assistant_in_every_locale() {
+    let target = showcase_meeting();
+    for locale in ALL_SHOWCASE_LOCALES {
+        let app = showcase_app(locale);
+        let draft = app
+            .event_draft_edit(
+                target.account.clone(),
+                target.event_key.clone(),
+                None,
+                EventEditScope::AllEvents,
+            )
+            .unwrap_or_else(|| panic!("{locale:?}: the showcase meeting cannot be edited"));
+        let view = event_draft_view(draft);
+        let assistant = view
+            .actions
+            .sections
+            .iter()
+            .flat_map(|section| &section.items)
+            .find(|item| item.action == EventDraftAction::SchedulingAssistant)
+            .unwrap_or_else(|| panic!("{locale:?}: the bar offers no scheduling assistant"));
+        assert!(assistant.enabled, "{locale:?}: {:?}", assistant.blocked);
+
+        let detail = app
+            .event_detail(target.account.clone(), target.event_key.clone(), None)
+            .expect("the meeting");
+        for address in [
+            "sofia.ruiz@northwind.example",
+            "amara.mensah@northwind.example",
+            "daniel.owusu@northwind.example",
+        ] {
+            assert!(
+                detail
+                    .attendees
+                    .iter()
+                    .any(|person| person.email == address),
+                "{locale:?}: {address} is not invited"
+            );
+        }
+    }
+}
+
+/// A showcase app whose calendar has been refreshed, so the seeded events are in the store.
+fn showcase_app(locale: ShowcaseLocale) -> std::sync::Arc<MailcalApp> {
+    let (tx, rx) = mpsc::channel();
+    let app = MailcalApp::new_showcase(
+        Box::new(ChannelObserver { tx }),
+        Box::new(NullLogger),
+        LogLevel::Info,
+        "Europe/Amsterdam".to_owned(),
+        locale,
+        crate::DeviceClass::Unknown,
+    );
+    app.dispatch(Intent::RefreshCalendar);
+    while let Ok(surface) = rx.recv_timeout(Duration::from_secs(5)) {
+        if matches!(surface, Surface::Calendar) {
+            break;
+        }
+    }
+    app
 }
 
 fn showcase_today() -> String {
