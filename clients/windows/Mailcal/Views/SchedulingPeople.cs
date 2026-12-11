@@ -27,14 +27,14 @@ internal sealed class SchedulingPeople
     internal const double Width = 300;
 
     private readonly MailboxModel _model;
-    private readonly EventEditorState _state;
+    private readonly EventDraftEditor _state;
     private readonly ThemeBrushes _brushes;
     private readonly StackPanel _panel = new() { Width = Width };
     private readonly Dictionary<SchedulingGroup, RecipientField> _fields = [];
     private readonly Dictionary<SchedulingGroup, (StackPanel Host, TextBlock Note)> _addRows = [];
     private SchedulingRooms? _rooms;
 
-    internal SchedulingPeople(MailboxModel model, EventEditorState state, ThemeBrushes brushes)
+    internal SchedulingPeople(MailboxModel model, EventDraftEditor state, ThemeBrushes brushes)
     {
         _model = model;
         _state = state;
@@ -132,7 +132,7 @@ internal sealed class SchedulingPeople
             line.Children.Add(ring);
         }
 
-        if (_state.CanInvite && row.Group != SchedulingGroup.Organiser && _state.Roster.CanRemove(row.Address))
+        if (_state.View.OffersInvitees && row.Group != SchedulingGroup.Organiser && _state.Roster.CanRemove(row.Address))
         {
             var label = L10n.EventInviteeRemove(who);
             var remove = new Button

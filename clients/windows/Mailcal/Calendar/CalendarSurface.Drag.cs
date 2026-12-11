@@ -4,8 +4,8 @@
 // The owner decides when a press takes hold (CalendarGestureOwner.Drag.cs) and the arithmetic is
 // pure (CalendarDrag.cs). What is left here is the grid's own geometry, inverted: which week and
 // column a press is in and what it landed on, then the block drawn where the drop would leave it with
-// the time beside it, and the finished drag handed to the host, which opens the editor on a new slot
-// or asks the core to move the event.
+// the time beside it, and the finished drag handed to the host, which opens the flyout beside a new
+// slot (held, drawn, until the flyout closes) or asks the core to move the event.
 //
 // Split from CalendarSurface.cs to stay under the 500-line file cap; it is the same class.
 using System;
@@ -25,6 +25,9 @@ internal sealed partial class CalendarSurface : ICalendarDrag
     private const float PillGap = 6f;
 
     private CalendarDragState? _drag;
+
+    // A finished new slot stays drawn, settled on the grid's steps, while the flyout beside it is open.
+    private bool _holding;
     private int _dragWeek;
     private DateOnly _dragDate;
     private EventColors _dragColors;
@@ -40,8 +43,9 @@ internal sealed partial class CalendarSurface : ICalendarDrag
     /// </summary>
     internal Func<string?>? NewEventHex { get; set; }
 
-    /// <summary>Raised when a slot has been drawn, to open the event editor on it.</summary>
-    internal Action<CreateSlot>? CreateAt { get; set; }
+    /// <summary>Raised when a slot has been drawn, to open the flyout beside it: the slot, and where
+    /// it is drawn in this control's coordinates. It stays drawn until <see cref="ReleaseHeld"/>.</summary>
+    internal Action<CreateSlot, Rect>? CreateAt { get; set; }
 
     /// <summary>Raised when an event has been dragged somewhere new, to write it: the host asks
     /// "this event, or all of them?" first when <see cref="CalendarDragState.AsksAboutTheSeries"/>.</summary>
@@ -49,6 +53,7 @@ internal sealed partial class CalendarSurface : ICalendarDrag
 
     bool ICalendarDrag.Begin(float x, float y)
     {
+        ReleaseHeld();
         if (PressAt(x, y, canCreate: true) is not var (week, drag, block))
         {
             return false;
@@ -65,7 +70,7 @@ internal sealed partial class CalendarSurface : ICalendarDrag
 
     void ICalendarDrag.Move(float x, float y)
     {
-        if (_drag is not { } drag)
+        if (_drag is not { } drag || _holding)
         {
             return;
         }
@@ -82,22 +87,25 @@ internal sealed partial class CalendarSurface : ICalendarDrag
 
     bool ICalendarDrag.Finish()
     {
-        if (_drag is not { } drag)
+        if (_drag is not { } drag || _holding)
         {
             return false;
         }
-        EndDrag();
         if (!drag.MovesAnything)
         {
+            EndDrag();
             return false;
         }
-        if (drag.Kind == CalendarDragKind.Create)
+        if (drag.Kind == CalendarDragKind.Create && CreateAt is { } create)
         {
+            _holding = true;
+            Invalidate();
             var slot = drag.Preview;
-            CreateAt?.Invoke(new CreateSlot(_dragDate, slot.StartMinutes, slot.EndMinutes));
+            create(new CreateSlot(_dragDate, slot.StartMinutes, slot.EndMinutes), HeldRect(drag));
         }
         else
         {
+            EndDrag();
             MoveDropped?.Invoke(drag);
         }
         return true;
@@ -105,8 +113,27 @@ internal sealed partial class CalendarSurface : ICalendarDrag
 
     void ICalendarDrag.Cancel() => EndDrag();
 
+    /// <summary>Lets go of the slot a finished drag drew, once the flyout beside it has closed.</summary>
+    internal void ReleaseHeld()
+    {
+        if (_holding)
+        {
+            EndDrag();
+        }
+    }
+
+    // Where the held slot is drawn, in this control's coordinates.
+    private Rect HeldRect(CalendarDragState drag)
+    {
+        var m = _state.Metrics(Viewport());
+        var r = m.BlockRect(drag.Preview.Span)
+            .Translate(m.Gutter + LeftOf(_dragWeek, m), m.ContentTop - _state.ScrollY);
+        return new Rect(r.Left, r.Top, MathF.Max(r.Width, 1f), MathF.Max(r.Height, 1f));
+    }
+
     private void EndDrag()
     {
+        _holding = false;
         _drag = null;
         _dragBlock = null;
         Invalidate();
@@ -192,7 +219,7 @@ internal sealed partial class CalendarSurface : ICalendarDrag
         {
             return;
         }
-        var live = drag.LivePreview;
+        var live = _holding ? drag.Preview : drag.LivePreview;
         var r = m.BlockRect(live.Span)
             .Translate(m.Gutter + LeftOf(_dragWeek, m), m.ContentTop - _state.ScrollY);
         var rect = new Rect(

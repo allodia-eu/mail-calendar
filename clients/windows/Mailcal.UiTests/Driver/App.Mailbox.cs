@@ -305,9 +305,11 @@ internal sealed partial class App
         Agent.Settle();
     }
 
-    /// <summary>Closes every window but the mailbox, and waits until they are gone.</summary>
+    /// <summary>Closes every window but the mailbox, and waits until they are gone. An event
+    /// editor goes first, answering Discard when it asks.</summary>
     internal void CloseExtraWindows()
     {
+        CloseEventEditors();
         foreach (var window in ExtraWindows())
         {
             SendMessage((nint)window.Hwnd, WmClose, 0, 0);
@@ -315,6 +317,16 @@ internal sealed partial class App
         if (!Eventually(() => ExtraWindows().Count == 0, TimeSpan.FromSeconds(10)))
         {
             throw new InvalidOperationException($"windows would not close: {string.Join(" | ", ExtraWindows().Select(w => w.Title))}");
+        }
+    }
+
+    /// <summary>Closes <paramref name="window"/>, as its close button does, and waits until it is gone.</summary>
+    internal void CloseWindow(AppWindow window)
+    {
+        SendMessage((nint)window.Hwnd, WmClose, 0, 0);
+        if (!Eventually(() => Agent.Windows().All(w => w.Hwnd != window.Hwnd), TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException($"the window '{window.Title}' would not close");
         }
     }
 

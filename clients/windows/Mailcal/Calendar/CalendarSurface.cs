@@ -231,6 +231,10 @@ internal sealed partial class CalendarSurface : UserControl
     /// detail. A tap on empty space (or the banner) does not fire it.</summary>
     internal Action<EventOpen>? OpenEvent { get; set; }
 
+    /// <summary>Where the last tap that opened an event landed, in this control's coordinates, for
+    /// the peek to point at; <c>null</c> when the event was opened another way.</summary>
+    internal Windows.Foundation.Point? TapPoint { get; set; }
+
     /// <summary>True when the app is showing 24-hour time.</summary>
     internal bool Use24Hour { get; set; } = true;
 

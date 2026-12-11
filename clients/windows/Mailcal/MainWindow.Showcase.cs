@@ -276,9 +276,12 @@ public sealed partial class MainWindow
                 break;
 
             case ShowcaseScreen.Meeting:
-                // The calendar first, as the calendar screen shows it, then the event's detail
-                // over it once the calendar sync has stored the event: re-entered on every
-                // CalendarVersion bump until it has, rather than after a timer.
+            case ShowcaseScreen.Scheduling:
+                // The calendar first, as the calendar screen shows it, then the event over it once
+                // the calendar sync has stored it: re-entered on every CalendarVersion bump until
+                // it has, rather than after a timer. The meeting screen opens its detail; the
+                // scheduling screen its editor window, which opens the assistant itself
+                // (ShowcaseMode.OpensAssistant).
                 if (!_showcaseContentLoaded)
                 {
                     return;
@@ -298,6 +301,15 @@ public sealed partial class MainWindow
                     return;
                 }
                 _showcaseDriven = true;
+                if (ShowcaseMode.Screen == ShowcaseScreen.Scheduling)
+                {
+                    if (Model.EventDraftEdit(meeting.Account, meeting.EventKey, null, EventEditScope.AllEvents) is { } draft)
+                    {
+                        Log.Info("showcase: editing the video meeting");
+                        OpenEventEditorWindow(draft, Model.SaveEventDraft);
+                    }
+                    break;
+                }
                 // Enqueued after the calendar, so the detail opens over the grid it belongs to.
                 DispatcherQueue.TryEnqueue(() =>
                 {

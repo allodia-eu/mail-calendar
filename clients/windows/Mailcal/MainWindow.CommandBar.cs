@@ -45,7 +45,7 @@ public sealed partial class MainWindow
 
     private void OnMailCommandsLoaded(object sender, RoutedEventArgs e)
     {
-        NameMoreButton();
+        CommandBarGroups.NameMore(MailCommands);
         if (_commandsWired)
         {
             return;
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         Nav.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, (_, _) => SizeNewMailSlot());
         Nav.RegisterPropertyChangedCallback(NavigationView.OpenPaneLengthProperty, (_, _) => SizeNewMailSlot());
         ComposeButton.SizeChanged += (_, _) => SizeNewMailSlot();
-        MailCommands.DynamicOverflowItemsChanging += OnMailCommandsOverflowChanging;
+        CommandBarGroups.Follow(MailCommands);
         SizeNewMailSlot();
         DrawCommandBar();
     }
@@ -101,14 +101,14 @@ public sealed partial class MainWindow
         {
             if (MailCommands.PrimaryCommands.Count > 0)
             {
-                MailCommands.PrimaryCommands.Add(GroupDivider());
+                MailCommands.PrimaryCommands.Add(CommandBarGroups.Divider());
             }
             foreach (var item in section.Items)
             {
                 MailCommands.PrimaryCommands.Add(CommandButton(item));
             }
         }
-        OrderOverflow();
+        CommandBarGroups.OrderOverflow(MailCommands);
         // What always stands in the overflow follows whatever overflowed; the CommandBar draws the
         // separator between the two itself.
         foreach (var item in bar.Menu)
@@ -117,80 +117,6 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// Items leave the bar from its end, and a divider leaves with the last item of the group before
-    /// it, so the overflow keeps the bar's dividers between groups (docs/command-bar.md, rule 4).
-    /// </summary>
-    private void OrderOverflow()
-    {
-        var order = 0;
-        for (var i = MailCommands.PrimaryCommands.Count - 1; i >= 0; i--)
-        {
-            if (MailCommands.PrimaryCommands[i] is AppBarButton button)
-            {
-                button.DynamicOverflowOrder = ++order;
-            }
-        }
-        for (var i = 1; i < MailCommands.PrimaryCommands.Count; i++)
-        {
-            if (MailCommands.PrimaryCommands[i] is AppBarElementContainer divider
-                && MailCommands.PrimaryCommands[i - 1] is AppBarButton before)
-            {
-                divider.DynamicOverflowOrder = before.DynamicOverflowOrder;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The divider between two groups: a line upright on the bar and across the menu. Not an
-    /// AppBarSeparator, which the CommandBar never moves into the overflow: it keeps it on the bar
-    /// and hides it there, and the groups would run together in the menu.
-    /// </summary>
-    private static AppBarElementContainer GroupDivider()
-    {
-        // Loaded from markup, so the brush is a theme resource that follows the window's appearance.
-        var line = (Border)XamlReader.Load(
-            "<Border xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
-            + "Background=\"{ThemeResource DividerStrokeColorDefaultBrush}\" />");
-        var divider = new AppBarElementContainer
-        {
-            Content = line,
-            IsTabStop = false,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-        AutomationProperties.SetAccessibilityView(divider, AccessibilityView.Raw);
-        // Moving into the overflow re-parents it, so it loads again there.
-        divider.Loaded += (_, _) => ShapeDivider(divider);
-        ShapeDivider(divider);
-        return divider;
-    }
-
-    // Upright on the bar, across the menu. IsInOverflow raises no change of its own when the
-    // CommandBar moves an item, so this runs as the item loads in its new place and as the bar's
-    // overflow changes.
-    private static void ShapeDivider(AppBarElementContainer divider)
-    {
-        if (divider.Content is not Border line)
-        {
-            return;
-        }
-        var across = divider.IsInOverflow;
-        divider.Height = across ? 9 : double.NaN;
-        divider.MinHeight = 0;
-        line.Width = across ? double.NaN : 1;
-        line.Height = across ? 1 : 20;
-        line.Margin = across ? new Thickness(0, 4, 0, 4) : new Thickness(4, 0, 4, 0);
-    }
-
-    private void OnMailCommandsOverflowChanging(Microsoft.UI.Xaml.Controls.CommandBar sender, DynamicOverflowItemsChangingEventArgs args) =>
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            foreach (var divider in MailCommands.PrimaryCommands.OfType<AppBarElementContainer>())
-            {
-                ShapeDivider(divider);
-            }
-        });
     private AppBarButton CommandButton(CommandItem item)
     {
         var button = new AppBarButton { Icon = new FontIcon() };
@@ -252,34 +178,5 @@ public sealed partial class MainWindow
         await MailView.RunCommandAsync(item);
     }
 
-    /// <summary>
-    /// Names the overflow button "More actions", the name every client gives it
-    /// (docs/command-bar.md, rule 4). It is the CommandBar's own template part, so it is reached
-    /// once the template has been applied.
-    /// </summary>
-    private void NameMoreButton()
-    {
-        if (Descendant(MailCommands, "MoreButton") is { } more)
-        {
-            AutomationProperties.SetName(more, L10n.A11yMoreActions());
-            ToolTipService.SetToolTip(more, L10n.A11yMoreActions());
-        }
-    }
 
-    private static FrameworkElement? Descendant(DependencyObject root, string name)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is FrameworkElement { Name: var found } element && found == name)
-            {
-                return element;
-            }
-            if (Descendant(child, name) is { } deeper)
-            {
-                return deeper;
-            }
-        }
-        return null;
-    }
 }

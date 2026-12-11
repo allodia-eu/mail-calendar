@@ -50,12 +50,13 @@ internal sealed class MonthGridView : UserControl
     private CultureInfo _culture = CultureInfo.CurrentCulture;
     private bool _use24Hour = true;
 
-    /// <summary>Raised when a day cell's own space is tapped, so the host can move the focus there.</summary>
-    internal Action<DateOnly>? DayPicked { get; set; }
+    /// <summary>Raised when a day cell's own space is tapped, with the cell, so the host can move the
+    /// focus there and offer a new event on it.</summary>
+    internal Action<DateOnly, FrameworkElement>? DayPicked { get; set; }
 
     /// <summary>Raised when an event chip is tapped, with its <c>(account, event)</c>, opens the
     /// detail. A chip tap is handled before it can also fire the cell's <see cref="DayPicked"/>.</summary>
-    internal Action<EventOpen>? EventPicked { get; set; }
+    internal Action<EventOpen, FrameworkElement>? EventPicked { get; set; }
 
     internal MonthGridView()
     {
@@ -194,7 +195,7 @@ internal sealed class MonthGridView : UserControl
 
         // Tappable: the focus moves to this day. Tapped (not a Button) keeps the today highlight and
         // the dim-out reading cleanly, without a control template fighting them.
-        border.Tapped += (_, _) => DayPicked?.Invoke(date);
+        border.Tapped += (_, _) => DayPicked?.Invoke(date, border);
         var name = total > 0 ? $"{date:D}, {total}" : $"{date:D}";
         AutomationProperties.SetName(border, cell.IsFocus ? $"{name}, {L10n.A11yCalendarFocusDay()}" : name);
         return border;
@@ -292,7 +293,7 @@ internal sealed class MonthGridView : UserControl
         element.Tapped += (_, e) =>
         {
             e.Handled = true;
-            EventPicked?.Invoke(new EventOpen(chip.Account, chip.Event, chip.OccurrenceStart));
+            EventPicked?.Invoke(new EventOpen(chip.Account, chip.Event, chip.OccurrenceStart), element);
         };
         AutomationProperties.SetName(
             element,

@@ -236,12 +236,11 @@ into the shared state machine.
 
 ### 5. Calendar event-editor draft and command builder
 
-The same editor domain model exists four times:
+Linux and Windows draw the core's `EventDraft` ([`event-editor.md`](event-editor.md)); the same
+editor domain model still exists twice:
 
 - Android [`EventEditor.kt`](../clients/android/app/src/main/java/eu/allodia/mailcal/EventEditor.kt)
 - Apple [`EventEditorState.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/Calendar/EventEditorState.swift)
-- Windows [`EventEditorState.cs`](../clients/windows/Mailcal/Calendar/EventEditorState.cs)
-- Linux [`editor.rs`](../clients/linux/src/ui/calendar/editor.rs)
 
 These are not primarily widget code. They decide next-whole-hour defaults, create versus edit
 editability, required title/range validation, all-day inclusive UI end versus exclusive stored end,

@@ -202,5 +202,7 @@ if ($NoCapture) { return }
 Start-Sleep -Seconds $SettleSeconds
 
 # Settings is a window of its own, owned by the main one: it is the window these two screens are of.
+# The scheduling assistant is a window of its own too, opened last over the event editor.
 $owned = $Screen -in @('settings', 'signatures')
-& (Join-Path $here 'screenshot.ps1') -Out $Out -Owned:$owned
+$front = $Screen -eq 'scheduling'
+& (Join-Path $here 'screenshot.ps1') -Out $Out -Owned:$owned -Front:$front

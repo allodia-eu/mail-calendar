@@ -69,14 +69,13 @@
          L10n.cs cannot be linked into this assembly, so a rule phrased as a string would be a rule no
          test could reach. -->
     <Compile Include="..\Mailcal\Calendar\InvitationFormat.cs" Link="Calendar\InvitationFormat.cs" />
-    <!-- The event editor's state machine and the tap hit-test, WinUI-free on purpose (the pickers
-         live in the dialog, the paint records in the surface), so the create/edit payload shapes and
-         the §7 hit geometry are pinned here without a UI. -->
-    <Compile Include="..\Mailcal\Calendar\EventEditorState.cs" Link="Calendar\EventEditorState.cs" />
-    <Compile Include="..\Mailcal\Calendar\EventEditorMeeting.cs" Link="Calendar\EventEditorMeeting.cs" />
+    <!-- The event editor's handle on the core's draft and the tap hit-test, WinUI-free on purpose
+         (the controls live in Dialogs/, the paint records in the surface), so what the people field
+         puts on the draft and the §7 hit geometry are pinned here without a UI. -->
+    <Compile Include="..\Mailcal\Calendar\EventDraftEditor.cs" Link="Calendar\EventDraftEditor.cs" />
+    <Compile Include="..\Mailcal\Services\EventNotesRules.cs" Link="Services\EventNotesRules.cs" />
     <Compile Include="..\Mailcal\Calendar\ReminderBucket.cs" Link="Calendar\ReminderBucket.cs" />
     <Compile Include="..\Mailcal\Calendar\InviteeRoster.cs" Link="Calendar\InviteeRoster.cs" />
-    <Compile Include="..\Mailcal\Calendar\EventEditorOpened.cs" Link="Calendar\EventEditorOpened.cs" />
     <Compile Include="..\Mailcal\Calendar\SchedulingLayout.cs" Link="Calendar\SchedulingLayout.cs" />
     <Compile Include="..\Mailcal\Calendar\SchedulingLook.cs" Link="Calendar\SchedulingLook.cs" />
     <Compile Include="..\Mailcal\Calendar\SchedulingSession.cs" Link="Calendar\SchedulingSession.cs" />

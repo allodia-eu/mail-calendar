@@ -132,11 +132,11 @@ public sealed class AttendeesTests(HarnessApp harness)
     [HarnessFact]
     public void TheEditorCarriesTheSameListAndSaysItCannotBeChangedThere() => Case(nameof(TheEditorCarriesTheSameListAndSaysItCannotBeChangedThere), (app, flow) =>
     {
-        // An edit made blind to who is coming is what this prevents. The form is taller than its
-        // scroller, so the roster is below the fold, and the scroll tells reachable from clipped.
+        // An edit made blind to who is coming is what this prevents. The people come straight after
+        // the title in the editor window, so the roster is on screen as it opens.
         var dialog = flow.OpenEditor(Meeting);
-        var heading = flow.RevealAtEnd(dialog, Filter.ById("EventAttendeesHeading").Id!,
-            "the editor shows no attendee list it can scroll to, so an edit would be made blind to who is on the meeting");
+        var heading = app.Agent.Wait(new Filter { Id = "EventAttendeesHeading", Under = dialog, OnScreen = true }, TimeSpan.FromSeconds(10))
+            ?? throw new InvalidOperationException("the editor shows no attendee list, so an edit would be made blind to who is on the meeting");
         var texts = Texts(app, dialog);
         foreach (var who in new[] { Organiser, Unanswered, Accepted })
         {

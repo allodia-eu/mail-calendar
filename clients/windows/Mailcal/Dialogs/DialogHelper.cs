@@ -17,6 +17,7 @@ using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Allodia.Mailcal.Dialogs;
 
@@ -34,6 +35,25 @@ internal static class DialogHelper
     /// this first instead, and comes back later.
     /// </remarks>
     public static bool IsShowing(XamlRoot? root) => root is not null && Open.Contains(root);
+
+    /// <summary>
+    /// Closes every dialog open in <paramref name="root"/>'s window, as None: a window put away to be
+    /// shown again for something else must not bring back a question about what it showed before.
+    /// </summary>
+    public static void HideAll(XamlRoot? root)
+    {
+        if (root is null)
+        {
+            return;
+        }
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
+        {
+            if (popup.Child is ContentDialog dialog)
+            {
+                dialog.Hide();
+            }
+        }
+    }
 
     /// <summary>
     /// Completes once no dialog is open in <paramref name="root"/>'s window, for a caller that must

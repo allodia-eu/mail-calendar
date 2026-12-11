@@ -96,6 +96,7 @@ DESKTOP_SCREENS=(scheduling)
 store_screens_for() { # <platform>: what `--screen all` captures
   case "$1" in
     linux) printf '%s\n' list reply settings add-account calendar invitation meeting scheduling ;;
+    windows) printf '%s\n' "${ALL_SCREENS[@]}" "${DESKTOP_SCREENS[@]}" ;;
     *) printf '%s\n' "${ALL_SCREENS[@]}" ;;
   esac
 }

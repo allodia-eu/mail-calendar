@@ -101,6 +101,8 @@ internal sealed partial class App
     internal void CloseDialogs()
     {
         CloseSettings();
+        CloseEventEditors();
+        CloseFlyouts();
         var close = Filter.ById("CloseButton", "Button");
         var closed = false;
         for (var i = 0; i < 6; i++)
@@ -121,6 +123,72 @@ internal sealed partial class App
             closed = true;
         }
         WaitPopupsGone();
+    }
+
+    /// <summary>Closes every event editor window, answering Discard when it asks whether to lose a
+    /// change, and waits until they are gone.</summary>
+    internal void CloseEventEditors()
+    {
+        foreach (var window in Agent.Windows().Where(w => w.Kind == "EventEditorWindow").ToList())
+        {
+            // A close that lands while a question is still finishing its own close raises none
+            // (one dialog at a time) and keeps the window, so a close that has had no effect is sent
+            // again.
+            var sent = DateTime.MinValue;
+            Eventually(() =>
+            {
+                if (DateTime.UtcNow - sent > TimeSpan.FromSeconds(2)
+                    && Agent.Windows().Any(w => w.Hwnd == window.Hwnd)
+                    && Agent.Find(Filter.ById("EventDiscardConfirm")) is null)
+                {
+                    SendMessage((nint)window.Hwnd, WmClose, 0, 0);
+                    sent = DateTime.UtcNow;
+                }
+                // A window gone is a window the agent refuses to look in.
+                if (Agent.Windows().All(w => w.Hwnd != window.Hwnd))
+                {
+                    return true;
+                }
+                try
+                {
+                    if (Agent.Find(Filter.ById("EventDiscardConfirm") with { Window = window.Hwnd }) is { } question
+                        && Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = question }) is { } discard)
+                    {
+                        Agent.Invoke(discard);
+                    }
+                }
+                catch (AgentRefusal)
+                {
+                    // Closed between the look and the query; the next look says so.
+                }
+                return Agent.Windows().All(w => w.Hwnd != window.Hwnd);
+            }, TimeSpan.FromSeconds(10));
+        }
+        if (Agent.Windows().Any(w => w.Kind == "EventEditorWindow"))
+        {
+            throw new InvalidOperationException("an event editor window would not close");
+        }
+    }
+
+    /// <summary>Closes the event peek and the New event flyout, as Escape does.</summary>
+    internal void CloseFlyouts()
+    {
+        foreach (var id in new[] { "EventPeek", "EventFlyout" })
+        {
+            if (Agent.Find(Filter.ById(id)) is not { } open)
+            {
+                continue;
+            }
+            if (Agent.Find(new Filter { Type = "Button", Under = open }) is { } inside)
+            {
+                Agent.Focus(inside);
+            }
+            Input.Press(Input.Escape);
+            if (!Agent.WaitGone(Filter.ById(id), TimeSpan.FromSeconds(5)))
+            {
+                throw new InvalidOperationException($"#{id} would not close on Escape");
+            }
+        }
     }
 
     /// <summary>Waits until no popup with a size is left in the window: the layer that dims it

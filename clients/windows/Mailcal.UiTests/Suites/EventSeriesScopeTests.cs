@@ -1,9 +1,11 @@
-// Does a write on ONE occurrence actually ask which occurrences it meant? (docs/calendar.md §10.)
+// Does a write on ONE occurrence actually ask which occurrences it meant? (docs/calendar.md §10,
+// docs/event-editor.md §2.) The peek asks it before anything opens: Edit and Delete are each a menu
+// of This event · All events, so the editor opens already scoped and its Save asks nothing.
 //
 // WHY HERE. `Mailcal.Tests` pins which of the two paths a tap takes and can go no further, because
-// the question is a ContentDialog and that assembly links no WinUI. So a scope question decided
-// correctly and never *raised* passes `dotnet test`, and the first person to find out is whoever
-// deletes a standup meaning to cancel one Tuesday.
+// the menu is a flyout and that assembly links no WinUI. So a scope question decided correctly and
+// never *raised* passes `dotnet test`, and the first person to find out is whoever deletes a
+// standup meaning to cancel one Tuesday.
 //
 // WHY IT LOOKS LIKE THIS. The question is reachable only from a surface that names an occurrence,
 // and the only one is the drawn grid: the agenda lists the series, so it names none (the second
@@ -13,9 +15,10 @@
 // The grid seats itself near the current time, so a block is wheeled into the timed area first:
 // one above the viewport has a rectangle too, with a negative y.
 //
-// NOTHING BELOW MATCHES A LOCALISED STRING: the handles are the seeded event's title and the number
-// of answers a dialog offers, three for the scope question and two for the plain confirmation. And
-// nothing writes: every case backs out, so the suite runs against the seeded harness repeatedly.
+// NOTHING BELOW MATCHES A LOCALISED STRING: the handles are the seeded event's title, the menu's
+// item ids, and the number of answers a dialog offers, three for the scope question and two for
+// the plain confirmation. And nothing writes: every case backs out, so the suite runs against the
+// seeded harness repeatedly.
 
 using Allodia.Mailcal.UiTests.Driver;
 using Xunit;
@@ -69,34 +72,32 @@ public sealed class EventSeriesScopeTests(HarnessApp harness)
         throw new InvalidOperationException($"the block for '{title}' would not scroll into the timed area");
     }
 
-    /// <summary>Opens the detail of the grid block for <paramref name="title"/> with a real click, and
+    /// <summary>Opens the peek of the grid block for <paramref name="title"/> with a real click, and
     /// checks it is that event's: the click is aimed by geometry.</summary>
     private static Element OpenGridEvent(App app, CalendarFlow flow, string title)
     {
+        app.CloseDialogs();
         flow.SetShape(Filter.ById("CalendarViewWeek", "MenuItem"));
         Input.Click(RevealBlock(app, title));
-        var dialog = app.Dialog(Filter.ById("CloseButton", "Button"));
-        if (!flow.TextsUnder(dialog).Any(text => text.StartsWith(title, StringComparison.Ordinal)))
+        var peek = flow.WaitPeek();
+        var named = app.Agent.Find(new Filter { Id = "EventPeekTitle", Under = peek })?.Name ?? "";
+        if (!named.StartsWith(title, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"the click at the block for '{title}' opened somebody else's detail");
+            throw new InvalidOperationException($"the click at the block for '{title}' opened the peek of '{named}'");
         }
-        return dialog;
+        return peek;
     }
 
-    /// <summary>Presses <paramref name="button"/> on <paramref name="dialog"/> and returns the dialog
-    /// that replaces it.</summary>
-    private static Element Press(App app, Element dialog, string button)
+    /// <summary>Opens the peek's <paramref name="button"/> menu and returns the scope items it offers.</summary>
+    private static IReadOnlyList<string> Menu(App app, Element peek, string button)
     {
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = button, Type = "Button", Under = dialog })
-            ?? throw new InvalidOperationException($"the dialog offers no #{button}"));
-        var open = new Filter { Type = "Window", Window = app.Mailbox.Hwnd, Has = Filter.ById("CloseButton", "Button") };
-        Element? next = null;
-        if (!App.Eventually(() => (next = app.Agent.FindAll(open).FirstOrDefault(d => d.Handle != dialog.Handle)) is not null, TimeSpan.FromSeconds(15)))
-        {
-            throw new InvalidOperationException($"#{button} opened no dialog in its place");
-        }
-        app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
-        return next!;
+        var menu = app.Agent.Find(new Filter { Id = button, Under = peek }) ?? throw new InvalidOperationException($"the peek offers no #{button}");
+        app.Agent.Invoke(menu);
+        IReadOnlyList<string> items = [];
+        App.Eventually(
+            () => (items = new[] { "EventScopeThis", "EventScopeAll" }.Where(id => app.Agent.Find(Filter.ById(id, "MenuItem")) is not null).ToList()).Count == 2,
+            TimeSpan.FromSeconds(5));
+        return items;
     }
 
     /// <summary>How many of the three answer buttons <paramref name="dialog"/> offers.</summary>
@@ -108,9 +109,10 @@ public sealed class EventSeriesScopeTests(HarnessApp harness)
     public void DeletingOneOccurrenceFromTheGridAsksWhichOccurrencesItMeant() =>
         Case(nameof(DeletingOneOccurrenceFromTheGridAsksWhichOccurrencesItMeant), (app, flow) =>
         {
-            var question = Press(app, OpenGridEvent(app, flow, Repeating), "SecondaryButton");
-            Assert.True(Answers(app, question) == 3,
-                "a delete opened from the grid on a repeating event must offer three answers, this event, all events, cancel. Two means the generic confirmation was raised instead, and answering it removes the whole series.");
+            var items = Menu(app, OpenGridEvent(app, flow, Repeating), "EventPeekDelete");
+            Assert.True(items.Count == 2,
+                "Delete in the peek of one occurrence must be a menu of This event and All events. A plain button deletes without saying which, and the whole series is the likely loss.");
+            Input.Press(Input.Escape);
         });
 
     [HarnessFact]
@@ -119,49 +121,78 @@ public sealed class EventSeriesScopeTests(HarnessApp harness)
         // The control: an agenda row lists the series, so there is no single day to name and the
         // ordinary confirmation is correct.
         flow.SetShape(Filter.ById("CalendarViewAgenda", "MenuItem"));
-        var question = Press(app, flow.OpenDetail(Repeating), "SecondaryButton");
+        flow.Press(flow.OpenPeek(Repeating), "EventPeekDelete");
+        var question = app.Dialog(Filter.ById("CloseButton", "Button"));
         Assert.True(Answers(app, question) == 2, "an agenda row IS the series, there is no occurrence to name, so the scope question must not be put.");
     });
 
     [HarnessFact]
-    public void SavingAnEditToOneOccurrenceAsksWhichOccurrencesItMeant() =>
-        Case(nameof(SavingAnEditToOneOccurrenceAsksWhichOccurrencesItMeant), (app, flow) =>
+    public void EditingOneOccurrenceOpensTheEditorScopedToWhatWasPicked() =>
+        Case(nameof(EditingOneOccurrenceOpensTheEditorScopedToWhatWasPicked), (app, flow) =>
         {
-            // The same question from the same detail, so a client that wired only the delete passes
+            // The same question from the same peek, so a client that wired only the delete passes
             // every case above and fails this one.
-            var editor = Press(app, OpenGridEvent(app, flow, Repeating), "PrimaryButton");
-            Assert.True(app.Agent.Find(new Filter { Id = "EventTitleBox", Under = editor }) is not null, "Edit did not open the event editor");
-            var question = Press(app, editor, "PrimaryButton");
-            Assert.True(Answers(app, question) == 3,
-                "a save from the grid on a repeating event must offer three answers, this event, all events, cancel. Two means the whole series was about to be rewritten to change one Tuesday.");
+            var items = Menu(app, OpenGridEvent(app, flow, Repeating), "EventPeekEdit");
+            Assert.True(items.Count == 2,
+                "Edit in the peek of one occurrence must be a menu of This event and All events: the whole series must not be rewritten to change one Tuesday.");
+            app.Agent.Invoke(app.Agent.Find(Filter.ById("EventScopeThis", "MenuItem"))!);
+            var one = flow.WaitEditor();
+            Assert.True(app.Agent.Find(new Filter { Id = "EventScopeBanner", Under = one }) is not null,
+                "the editor opened on one occurrence does not say so, so Save writes a scope nobody can see");
+            Assert.True(app.Agent.Find(new Filter { Id = "EventRepeatFrequency", Under = one }) is null,
+                "the editor opened on one occurrence offers the repeat, which belongs to the series");
+            app.CloseDialogs();
+
+            Menu(app, OpenGridEvent(app, flow, Repeating), "EventPeekEdit");
+            app.Agent.Invoke(app.Agent.Find(Filter.ById("EventScopeAll", "MenuItem"))!);
+            var all = flow.WaitEditor();
+            Assert.True(app.Agent.Find(new Filter { Id = "EventRepeatFrequency", Under = all }) is not null,
+                "the editor opened on the whole series offers no repeat controls");
         });
 
     [HarnessFact]
-    public void BackingOutOfTheScopeQuestionKeepsWhatWasTyped() => Case(nameof(BackingOutOfTheScopeQuestionKeepsWhatWasTyped), (app, flow) =>
+    public void TheDetailsEditOnOneOccurrenceAsksWhichOccurrencesItMeant() =>
+        Case(nameof(TheDetailsEditOnOneOccurrenceAsksWhichOccurrencesItMeant), (app, flow) =>
+        {
+            // A dialog cannot hold a menu, so the detail asks with the scope question instead.
+            flow.Press(OpenGridEvent(app, flow, Repeating), "EventPeekExpand");
+            var detail = app.Dialog(Filter.ById("CloseButton", "Button"));
+            app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = detail })!);
+            var open = new Filter { Type = "Window", Window = app.Mailbox.Hwnd, Has = Filter.ById("CloseButton", "Button") };
+            Element? question = null;
+            Assert.True(App.Eventually(() => (question = app.Agent.FindAll(open).FirstOrDefault(d => d.Handle != detail.Handle)) is not null, TimeSpan.FromSeconds(15)),
+                "the detail's Edit on one occurrence opened the editor without asking which occurrences it meant");
+            Assert.True(Answers(app, question!) == 3, "the scope question offers this event, all events and cancel");
+        });
+
+    [HarnessFact]
+    public void DiscardAsksBeforeLosingWhatWasTypedAndBackingOutKeepsIt() => Case(nameof(DiscardAsksBeforeLosingWhatWasTypedAndBackingOutKeepsIt), (app, flow) =>
     {
-        // WinUI permits one ContentDialog at a time, so the editor is closed by the time the question
-        // is put, and the only way back is to reopen it over the same state. The editor is
-        // cancelled at the end, so nothing is written.
-        var editor = Press(app, OpenGridEvent(app, flow, Repeating), "PrimaryButton");
+        // The editor is discarded at the end, so nothing is written.
+        Menu(app, OpenGridEvent(app, flow, Repeating), "EventPeekEdit");
+        app.Agent.Invoke(app.Agent.Find(Filter.ById("EventScopeThis", "MenuItem"))!);
+        var editor = flow.WaitEditor();
         var typed = $"{Repeating} (edited)";
-        app.Agent.SetText(app.Agent.Find(new Filter { Id = "EventTitleBox", Under = editor }) ?? throw new InvalidOperationException("the editor has no title field"), typed);
-        var question = Press(app, editor, "PrimaryButton");
-        var reopened = Press(app, question, "CloseButton");
-        var again = app.Agent.Find(new Filter { Id = "EventTitleBox", Under = reopened });
-        Assert.True(again is not null,
-            "backing out of the scope question left no editor on screen. Cancelling a question about a save must not also discard the save.");
-        Assert.True(app.Agent.Read(again).Value == typed,
-            "the reopened editor no longer holds what was typed. On this platform the question cannot be raised OVER the editor, so the editor is reopened, and reopening it on anything but the same state makes cancel and discard the same button.");
+        var title = app.Agent.Find(new Filter { Id = "EventTitleBox", Under = editor }) ?? throw new InvalidOperationException("the editor has no title field");
+        app.Agent.SetText(title, typed);
+        flow.Press(editor, "EventDiscard");
+        var window = flow.Editors().Single().Hwnd;
+        var question = app.Agent.Wait(Filter.ById("EventDiscardConfirm") with { Window = window }, TimeSpan.FromSeconds(10))
+            ?? throw new InvalidOperationException("Discard threw a typed change away without asking");
+        app.Agent.Invoke(app.Agent.Wait(new Filter { Id = "CloseButton", Type = "Button", Under = question }, TimeSpan.FromSeconds(5))!);
+        Assert.True(app.Agent.WaitGone(Filter.ById("EventDiscardConfirm") with { Window = window }, TimeSpan.FromSeconds(5)), "the question did not close");
+        Assert.True(flow.Editors().Count == 1, "backing out of the question closed the editor anyway");
+        Assert.True(app.Agent.Read(title).Value == typed, "backing out of the question lost what was typed");
     });
 
     [HarnessFact]
-    public void BackingOutOfTheScopeQuestionDeletesNothing() => Case(nameof(BackingOutOfTheScopeQuestionDeletesNothing), (app, flow) =>
+    public void BackingOutOfTheScopeMenuDeletesNothing() => Case(nameof(BackingOutOfTheScopeMenuDeletesNothing), (app, flow) =>
     {
-        var question = Press(app, OpenGridEvent(app, flow, Repeating), "SecondaryButton");
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "CloseButton", Type = "Button", Under = question })!);
+        Menu(app, OpenGridEvent(app, flow, Repeating), "EventPeekDelete");
+        Input.Press(Input.Escape);
         app.CloseDialogs();
         flow.SetShape(Filter.ById("CalendarViewWeek", "MenuItem"));
         Assert.True(GridBlock(app, Repeating) is not null,
-            $"'{Repeating}' is no longer drawn after cancelling the scope question. Backing out of a destructive question must write nothing at all.");
+            $"'{Repeating}' is no longer drawn after backing out of the scope menu. Backing out of a destructive question must write nothing at all.");
     });
 }

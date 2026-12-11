@@ -1,5 +1,5 @@
 // The calendar moves the event suites share: the calendar on screen, its agenda list, an event's
-// detail and editor dialogs.
+// peek and detail, the New event flyout and the editor window.
 
 using Allodia.Mailcal.UiTests.Driver;
 
@@ -66,13 +66,13 @@ internal sealed class CalendarFlow(App app)
     }
 
     /// <summary>
-    /// Opens the agenda event titled <paramref name="title"/> and returns its detail dialog. Matched
-    /// on the text inside the row: an agenda row announces its view-model's type name rather than
-    /// its event, because its template carries no automation name.
+    /// Opens the peek of the agenda event titled <paramref name="title"/> and returns it. Matched on
+    /// the text inside the row: an agenda row announces its view-model's type name rather than its
+    /// event, because its template carries no automation name.
     /// </summary>
-    internal Element OpenDetail(string title)
+    internal Element OpenPeek(string title)
     {
-        // A dialog left by a failed case would swallow the press on this one's row.
+        // A dialog, peek or editor left by a failed case would swallow the press on this one's row.
         app.CloseDialogs();
         var agenda = ShowAgenda();
         // The agenda fills in after it is drawn.
@@ -84,20 +84,103 @@ internal sealed class CalendarFlow(App app)
             ?? throw new InvalidOperationException(
                 $"no agenda row for '{title}': the living week is seeded relative to today, so a stale harness is the usual cause (scripts/dev/harness.sh reset)");
         Agent.Invoke(row);
+        return WaitPeek();
+    }
+
+    /// <summary>The peek, once a press has opened it.</summary>
+    internal Element WaitPeek()
+    {
+        var peek = Agent.Wait(Filter.ById("EventPeek"), App.Patience) ?? throw new InvalidOperationException("no peek opened");
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(250));
+        return peek;
+    }
+
+    /// <summary>Presses <paramref name="id"/> in the peek or flyout <paramref name="holder"/>.</summary>
+    internal void Press(Element holder, string id) =>
+        Agent.Invoke(Agent.Find(new Filter { Id = id, Under = holder })
+            ?? throw new InvalidOperationException($"#{holder.Id} offers no #{id}"));
+
+    /// <summary>Opens the event's detail through its peek's expand button and returns the dialog.</summary>
+    internal Element OpenDetail(string title)
+    {
+        Press(OpenPeek(title), "EventPeekExpand");
         return app.Dialog(Filter.ById("CloseButton", "Button"));
     }
 
-    /// <summary>Opens the editor over the event's detail and returns the editor's dialog: the one
-    /// holding the title box, which the detail does not have.</summary>
+    /// <summary>Opens the editor window over the agenda event through its peek's Edit, and returns
+    /// the window's form. An agenda row is the series, so Edit is a button, not a menu.</summary>
     internal Element OpenEditor(string title)
     {
-        OpenDetail(title);
-        var edit = Agent.Find(Filter.ById("PrimaryButton", "Button"))
-            ?? throw new InvalidOperationException($"'{title}' offered no Edit button; the harness calendar should be writable");
-        Agent.Invoke(edit);
-        return app.Dialog(Filter.ById("EventTitleBox"));
+        var peek = OpenPeek(title);
+        if (Agent.Find(new Filter { Id = "EventPeekEdit", Under = peek }) is null)
+        {
+            throw new InvalidOperationException($"'{title}' offered no Edit button; the harness calendar should be writable");
+        }
+        Press(peek, "EventPeekEdit");
+        return WaitEditor();
     }
 
+    /// <summary>The editor window's form, once it has opened.</summary>
+    internal Element WaitEditor()
+    {
+        AppWindow? window = null;
+        if (!App.Eventually(() => (window = Editors().FirstOrDefault()) is not null, App.Patience))
+        {
+            throw new InvalidOperationException($"no event editor window opened; open windows: {string.Join(" | ", Agent.Windows().Select(w => w.Kind))}");
+        }
+        var form = Agent.Wait(Filter.ById("EventEditor") with { Window = window!.Hwnd }, TimeSpan.FromSeconds(10))
+            ?? throw new InvalidOperationException("the event editor window drew no form");
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
+        return form;
+    }
+
+    /// <summary>The open event editor windows.</summary>
+    internal IReadOnlyList<AppWindow> Editors() => Agent.Windows().Where(w => w.Kind == "EventEditorWindow").ToList();
+
+    /// <summary>Presses Save in the editor window and waits until it has closed.</summary>
+    internal void Save(Element editor)
+    {
+        Press(editor, "EventSave");
+        if (!App.Eventually(() => Editors().Count == 0, TimeSpan.FromSeconds(10)))
+        {
+            throw new InvalidOperationException("Save did not close the editor window");
+        }
+    }
+
+    /// <summary>Opens the New event flyout and returns it.</summary>
+    internal Element OpenFlyout()
+    {
+        app.CloseDialogs();
+        ShowAgenda();
+        Agent.Invoke(Agent.Find(Filter.ById("CalendarNewEvent", "Button")) ?? throw new InvalidOperationException("the calendar offers no New event"));
+        var flyout = Agent.Wait(Filter.ById("EventFlyout"), App.Patience) ?? throw new InvalidOperationException("New event opened no flyout");
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(250));
+        return flyout;
+    }
+
+    /// <summary>Opens a new event in the editor window, through the flyout's More options, with its
+    /// invitee field on screen, and returns the window's form.</summary>
+    internal Element OpenNewEvent()
+    {
+        Press(OpenFlyout(), "EventMoreOptions");
+        var editor = WaitEditor();
+        if (Agent.Wait(new Filter { Id = "EventInviteeField", Under = editor }, TimeSpan.FromSeconds(10)) is null)
+        {
+            throw new InvalidOperationException(
+                $"the editor offers no invitee field on {Harness.Alice}'s calendar, whose server sends invitations");
+        }
+        return editor;
+    }
+
+    /// <summary>Deletes the agenda event <paramref name="title"/>, a one-off or the series an agenda
+    /// row stands for, answering the confirmation.</summary>
+    internal void Delete(string title)
+    {
+        Press(OpenPeek(title), "EventPeekDelete");
+        var confirm = app.Dialog(Filter.ById("PrimaryButton", "Button"));
+        Agent.Invoke(Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = confirm })!);
+        app.CloseDialogs();
+    }
     /// <summary>
     /// Opens the detail of the meeting <paramref name="title"/> as it is on
     /// <paramref name="account"/>'s calendar. With two accounts in one app, a meeting between them
@@ -114,6 +197,7 @@ internal sealed class CalendarFlow(App app)
             foreach (var row in rows)
             {
                 Agent.Invoke(row);
+                Press(WaitPeek(), "EventPeekExpand");
                 var dialog = app.Dialog(Filter.ById("CloseButton", "Button"));
                 if (TextsUnder(dialog).Any(text => text.Contains($"({account})", StringComparison.Ordinal)))
                 {
@@ -127,18 +211,6 @@ internal sealed class CalendarFlow(App app)
                 TimeSpan.FromSeconds(20));
         }
         throw new InvalidOperationException($"no copy of '{title}' in {account}'s calendar");
-    }
-
-    /// <summary>Opens the new-event editor, scrolled to its invitee field, and returns it.</summary>
-    internal Element OpenNewEvent()
-    {
-        app.CloseDialogs();
-        ShowAgenda();
-        Agent.Invoke(Agent.Find(Filter.ById("CalendarNewEvent", "Button")) ?? throw new InvalidOperationException("the calendar offers no New event"));
-        var editor = app.Dialog(Filter.ById("EventTitleBox"));
-        RevealAtEnd(editor, "EventInviteeField",
-            $"the editor offers no invitee field on {Harness.Alice}'s calendar, whose server sends invitations");
-        return editor;
     }
 
     /// <summary>
@@ -157,6 +229,16 @@ internal sealed class CalendarFlow(App app)
             return (element = Agent.Find(new Filter { Id = id, Under = dialog })) is { Rendered: true };
         }, TimeSpan.FromSeconds(10));
         return revealed ? element! : throw new InvalidOperationException(missing);
+    }
+
+    /// <summary>Scrolls <paramref name="id"/> under <paramref name="form"/> into view, once it is
+    /// there, and returns it.</summary>
+    internal Element Reveal(Element form, string id, string missing)
+    {
+        var element = Agent.Wait(new Filter { Id = id, Under = form }, TimeSpan.FromSeconds(10)) ?? throw new InvalidOperationException(missing);
+        Agent.ScrollIntoView(element);
+        Agent.Settle(quiet: TimeSpan.FromMilliseconds(200), cap: TimeSpan.FromSeconds(2));
+        return element;
     }
 
     /// <summary>

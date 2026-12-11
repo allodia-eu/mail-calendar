@@ -1,14 +1,15 @@
 // The scheduling assistant (docs/scheduling-assistant.md, rule 14), the view a window of its own
-// holds: the date, start, end, all day and time zone along the top, the people on the left, one
+// holds: the start and end (the event forms' own time row), all day and the time zone along the top, the people on the left, one
 // timeline to their right, and the summary, legend and suggestions under them.
 //
-// It edits the editor's own EventEditorState, so the editor shows what was chosen here when the
-// window closes. Every change is sent on as it is made (SchedulingSession); the core waits until
+// It edits the editor's own draft (EventDraftEditor), so the editor shows what was chosen here as
+// it is chosen. Every change is sent on as it is made (SchedulingSession); the core waits until
 // the changes stop, and what is drawn is read from its snapshot on Surface.Scheduling.
 using System;
 using System.Linq;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Controls;
+using Allodia.Mailcal.Dialogs;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -21,29 +22,28 @@ namespace Allodia.Mailcal.Views;
 internal sealed class SchedulingView : Grid
 {
     private readonly MailboxModel _model;
-    private readonly EventEditorState _state;
+    private readonly EventDraftEditor _state;
     private readonly SchedulingSession _session;
     private readonly ThemeBrushes _brushes;
     private readonly SchedulingPeople _people;
     private readonly SchedulingTimeline _timeline = new();
     private readonly SchedulingFooter _footer;
     private readonly QuietHold _hold = new();
-    private readonly DatePicker _startDate = new();
-    private readonly TimePicker _startTime = new();
-    private readonly DatePicker _endDate = new();
-    private readonly TimePicker _endTime = new();
-    private readonly ToggleSwitch _allDay;
+    private readonly EventTimeRow _time;
     private readonly Grid _grid = new() { ColumnSpacing = 12 };
     private readonly TextBlock _notOffered = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _refusal = new() { TextWrapping = TextWrapping.Wrap };
 
-    // Set while the pickers are written from the state, so their change events write nothing back.
-    private bool _seeding;
+    // The span last sent, so a change to the draft that leaves it (a person added) reveals nothing.
+    private (DateTime Start, DateTime End, bool AllDay) _span;
+
+    // Set while the timeline or a suggestion sets the span, which says itself whether to reveal it.
+    private bool _spanning;
 
     // Set when the chosen time moved by a means other than the drag: the timeline brings it into view.
     private bool _reveal = true;
 
-    internal SchedulingView(MailboxModel model, EventEditorState state, SchedulingSession session)
+    internal SchedulingView(MailboxModel model, EventDraftEditor state, SchedulingSession session)
     {
         _model = model;
         _state = state;
@@ -51,11 +51,8 @@ internal sealed class SchedulingView : Grid
         _brushes = new ThemeBrushes(this);
         _people = new SchedulingPeople(model, state, _brushes);
         _footer = new SchedulingFooter(_brushes);
-        _allDay = ControlComponents.BareSwitch(state.AllDay);
-        _allDay.OnContent = _allDay.OffContent = L10n.CalendarAllDay();
-        AutomationProperties.SetName(_allDay, L10n.CalendarAllDay());
-        _allDay.IsEnabled = state.CanEditForm;
-        _startTime.ClockIdentifier = _endTime.ClockIdentifier = model.Use24Hour ? "24HourClock" : "12HourClock";
+        _time = new EventTimeRow(state, model.Use24Hour, compact: false);
+        _span = (state.Start, state.End, state.AllDay);
         Padding = new Thickness(20, 12, 20, 16);
         RowSpacing = 12;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -95,7 +92,7 @@ internal sealed class SchedulingView : Grid
         _timeline.Span = () => (_state.Start, _state.End);
         _timeline.Moved += (start, end) => SetSpan(start, end, reveal: false);
         _footer.Chosen += suggestion => SetSpan(
-            EventEditorState.ParseWall(suggestion.Start), EventEditorState.ParseWall(suggestion.End), reveal: true);
+            CalendarFormat.ParseWall(suggestion.Start), CalendarFormat.ParseWall(suggestion.End), reveal: true);
         _people.Refused += check =>
         {
             var said = check switch
@@ -110,8 +107,8 @@ internal sealed class SchedulingView : Grid
         };
         _people.RoomsWanted += _session.ListRooms;
         _state.Roster.Changed += OnRosterChanged;
+        _state.Changed += OnDraftChanged;
         _model.SchedulingChanged += Redraw;
-        Seed();
         Redraw();
     }
 
@@ -121,9 +118,20 @@ internal sealed class SchedulingView : Grid
         _hold.Stop();
         _model.SchedulingChanged -= Redraw;
         _state.Roster.Changed -= OnRosterChanged;
+        _state.Changed -= OnDraftChanged;
+        _time.Detach();
     }
 
     private void OnRosterChanged() => _session.Changed(_state);
+
+    // A pick in the time row moved the span: the timeline brings it into view.
+    private void OnDraftChanged()
+    {
+        if (!_spanning && (_state.Start, _state.End, _state.AllDay) != _span)
+        {
+            Changed(reveal: true);
+        }
+    }
 
     private Grid TopRow()
     {
@@ -134,19 +142,8 @@ internal sealed class SchedulingView : Grid
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        AutomationProperties.SetName(_startDate, L10n.EventStartDate());
-        AutomationProperties.SetName(_startTime, L10n.EventStartTime());
-        AutomationProperties.SetName(_endDate, L10n.EventEndDate());
-        AutomationProperties.SetName(_endTime, L10n.EventEndTime());
-        AutomationProperties.SetAutomationId(_startDate, "SchedulingStartDate");
-        AutomationProperties.SetAutomationId(_startTime, "SchedulingStartTime");
-        AutomationProperties.SetAutomationId(_endDate, "SchedulingEndDate");
-        AutomationProperties.SetAutomationId(_endTime, "SchedulingEndTime");
-        AutomationProperties.SetAutomationId(_allDay, "SchedulingAllDay");
-        row.Children.Add(Labelled(L10n.EventStart(), _startDate, _startTime));
-        var end = Labelled(L10n.EventEnd(), _endDate, _endTime);
-        SetColumn(end, 1);
-        row.Children.Add(end);
+        SetColumnSpan(_time.Span, 3);
+        row.Children.Add(_time.Span);
 
         var zone = new TextBlock
         {
@@ -156,7 +153,7 @@ internal sealed class SchedulingView : Grid
         };
         AutomationProperties.SetAutomationId(zone, "SchedulingZone");
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
-        options.Children.Add(_allDay);
+        options.Children.Add(_time.AllDaySwitch);
         options.Children.Add(zone);
         SetRow(options, 1);
         SetColumnSpan(options, 3);
@@ -176,36 +173,7 @@ internal sealed class SchedulingView : Grid
         weeks.Children.Add(WeekButton("", L10n.CalendarNextWeek(), SchedulingLayout.WindowDays, "SchedulingNextWeek"));
         row.Children.Add(weeks);
 
-        _startDate.DateChanged += (_, _) => StartChanged();
-        _startTime.TimeChanged += (_, _) => StartChanged();
-        _endDate.DateChanged += (_, _) => EndChanged();
-        _endTime.TimeChanged += (_, _) => EndChanged();
-        _allDay.Toggled += (_, _) =>
-        {
-            if (_seeding)
-            {
-                return;
-            }
-            _state.AllDay = _allDay.IsOn;
-            Seed();
-            Changed(reveal: true);
-        };
         return row;
-    }
-
-    private static StackPanel Labelled(string label, DatePicker date, TimePicker time)
-    {
-        var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = label,
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-        });
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        line.Children.Add(date);
-        line.Children.Add(time);
-        panel.Children.Add(line);
-        return panel;
     }
 
     private Button WeekButton(string glyph, string name, int days, string id)
@@ -224,33 +192,17 @@ internal sealed class SchedulingView : Grid
         return button;
     }
 
-    // A new start keeps the meeting's length, as dragging it does.
-    private void StartChanged()
-    {
-        if (_seeding)
-        {
-            return;
-        }
-        var start = Wall(_startDate.Date, _state.AllDay ? TimeSpan.Zero : _startTime.Time);
-        var length = _state.End - _state.Start;
-        SetSpan(start, start + length, reveal: true);
-    }
-
-    private void EndChanged()
-    {
-        if (_seeding)
-        {
-            return;
-        }
-        _state.End = Wall(_endDate.Date, _state.AllDay ? TimeSpan.Zero : _endTime.Time);
-        Changed(reveal: true);
-    }
-
     private void SetSpan(DateTime start, DateTime end, bool reveal)
     {
-        _state.Start = start;
-        _state.End = end;
-        Seed();
+        _spanning = true;
+        try
+        {
+            _state.SetSpan(start, end);
+        }
+        finally
+        {
+            _spanning = false;
+        }
         Changed(reveal);
     }
 
@@ -258,27 +210,13 @@ internal sealed class SchedulingView : Grid
     // does not.
     private void Changed(bool reveal)
     {
+        _span = (_state.Start, _state.End, _state.AllDay);
         _reveal |= reveal;
         if (_state.AllDay ? _state.End.Date >= _state.Start.Date : _state.End > _state.Start)
         {
             _session.Changed(_state);
         }
     }
-
-    private void Seed()
-    {
-        _seeding = true;
-        _startDate.Date = new DateTimeOffset(_state.Start.Date, TimeZoneInfo.Local.GetUtcOffset(_state.Start.Date));
-        _endDate.Date = new DateTimeOffset(_state.End.Date, TimeZoneInfo.Local.GetUtcOffset(_state.End.Date));
-        _startTime.Time = _state.Start.TimeOfDay;
-        _endTime.Time = _state.End.TimeOfDay;
-        _startTime.Visibility = _endTime.Visibility = _state.AllDay ? Visibility.Collapsed : Visibility.Visible;
-        _allDay.IsOn = _state.AllDay;
-        _seeding = false;
-    }
-
-    private static DateTime Wall(DateTimeOffset date, TimeSpan time) =>
-        new DateTime(date.Year, date.Month, date.Day, 0, 0, 0, DateTimeKind.Unspecified) + time;
 
     private void Redraw()
     {
@@ -305,7 +243,7 @@ internal sealed class SchedulingView : Grid
         var rooms = _model.SchedulingRooms();
         var bands = SchedulingLayout.Bands(
             [.. snapshot.Rows.Select(row => row.Group)],
-            _state.CanInvite,
+            _state.View.OffersInvitees,
             SchedulingPeople.RoomsNote(rooms) is not null);
         _people.Draw(snapshot.Rows, bands, rooms, held: !_hold.Look.Quiet, SchedulingSpoken.Unknown);
 

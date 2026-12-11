@@ -46,7 +46,7 @@ public sealed class EventAnswerTests(TwoAccountHarnessApp harness)
         var editor = flow.OpenNewEvent();
         flow.InviteeKeys(Harness.Bob, enter: true);
         app.Agent.SetText(app.Agent.Find(new Filter { Id = "EventTitleBox", Under = editor })!, Title);
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Type = "Button", Under = editor })!);
+        flow.Save(editor);
         Harness.WaitSchedulingMail(Harness.Bob, "Invitation:", Title);
 
         var detail = flow.OpenMeetingDetail(Title, Harness.Alice);

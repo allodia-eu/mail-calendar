@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 
     /// <summary>Opens the assistant over an editor's <paramref name="state"/>, in place of one
     /// still open; <paramref name="closed"/> runs when it closes.</summary>
-    internal void OpenSchedulingWindow(EventEditorState state, SchedulingSession session, Action closed)
+    internal void OpenSchedulingWindow(EventDraftEditor state, SchedulingSession session, Action closed)
     {
         _schedulingWindow?.Park();
         ShowWindow(() =>

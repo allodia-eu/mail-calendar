@@ -25,17 +25,17 @@ namespace Allodia.Mailcal.Dialogs;
 internal static class EventRepeatEditor
 {
     /// <summary>The panel holding the controls; it repopulates itself as the choice changes.</summary>
-    internal static StackPanel Build(EventEditorState state, Func<string, UIElement> caption)
+    internal static StackPanel Build(EventDraftEditor state, Func<string, UIElement> caption)
     {
         var panel = new StackPanel { Spacing = 8 };
         Populate(panel, state, caption);
         return panel;
     }
 
-    private static void Populate(StackPanel panel, EventEditorState state, Func<string, UIElement> caption)
+    private static void Populate(StackPanel panel, EventDraftEditor state, Func<string, UIElement> caption)
     {
         panel.Children.Clear();
-        var draft = state.RepeatDraft;
+        var draft = state.Draft.Values.Repeat;
 
         var frequency = new ComboBox
         {
@@ -49,16 +49,16 @@ internal static class EventRepeatEditor
         frequency.SelectionChanged += (_, _) =>
         {
             var picked = EventRepeatChoices.All[Math.Max(0, frequency.SelectedIndex)];
-            state.RepeatDraft = picked == RepeatChoice.Never
+            state.Apply(new EventDraftChange.Repeat(picked == RepeatChoice.Never
                 ? null
-                : state.RepeatDraft is { } held
+                : state.Draft.Values.Repeat is { } held
                     ? held with { Frequency = EventRepeatChoices.Frequency(picked) }
                     : new RepeatDraft(
                         EventRepeatChoices.Frequency(picked),
                         1u,
                         [EventRepeatChoices.WeekdayOf(state.Start)],
                         new RecurrenceEnd.Never(),
-                        null);
+                        null)));
             Populate(panel, state, caption);
         };
         panel.Children.Add(frequency);
@@ -86,11 +86,11 @@ internal static class EventRepeatEditor
         AutomationProperties.SetAutomationId(ends, "EventRepeatEnds");
         ends.SelectionChanged += (_, _) =>
         {
-            if (state.RepeatDraft is not { } held)
+            if (state.Draft.Values.Repeat is not { } held)
             {
                 return;
             }
-            state.RepeatDraft = held with
+            state.Apply(new EventDraftChange.Repeat(held with
             {
                 End = EventRepeatChoices.AllEnds[Math.Max(0, ends.SelectedIndex)] switch
                 {
@@ -100,7 +100,7 @@ internal static class EventRepeatEditor
                         EventRepeatChoices.EndDateWallClock(state.Start.AddYears(1))),
                     _ => new RecurrenceEnd.AfterCount(10u),
                 },
-            };
+            }));
             Populate(panel, state, caption);
         };
         panel.Children.Add(ends);
@@ -114,15 +114,10 @@ internal static class EventRepeatEditor
                 panel.Children.Add(EndCountBox(panel, state, caption, after));
                 break;
         }
-
-        if (!string.IsNullOrEmpty(state.Editing?.Occurrence))
-        {
-            panel.Children.Add(caption(L10n.EventRepeatSeriesNote()));
-        }
     }
 
     private static NumberBox IntervalBox(
-        StackPanel panel, EventEditorState state, Func<string, UIElement> caption, RepeatDraft draft)
+        StackPanel panel, EventDraftEditor state, Func<string, UIElement> caption, RepeatDraft draft)
     {
         var box = Spinner(
             IntervalLabel(EventRepeatChoices.ChoiceOf(draft.Frequency), draft.Interval),
@@ -131,9 +126,9 @@ internal static class EventRepeatEditor
         box.ValueChanged += (_, _) =>
         {
             var next = Clamped(box.Value);
-            if (state.RepeatDraft is { } held && held.Interval != next)
+            if (state.Draft.Values.Repeat is { } held && held.Interval != next)
             {
-                state.RepeatDraft = held with { Interval = next };
+                state.Apply(new EventDraftChange.Repeat(held with { Interval = next }));
                 Populate(panel, state, caption);
             }
         };
@@ -142,7 +137,7 @@ internal static class EventRepeatEditor
 
     private static NumberBox EndCountBox(
         StackPanel panel,
-        EventEditorState state,
+        EventDraftEditor state,
         Func<string, UIElement> caption,
         RecurrenceEnd.AfterCount after)
     {
@@ -151,9 +146,9 @@ internal static class EventRepeatEditor
         box.ValueChanged += (_, _) =>
         {
             var next = Clamped(box.Value);
-            if (state.RepeatDraft is { } held && after.Count != next)
+            if (state.Draft.Values.Repeat is { } held && after.Count != next)
             {
-                state.RepeatDraft = held with { End = new RecurrenceEnd.AfterCount(next) };
+                state.Apply(new EventDraftChange.Repeat(held with { End = new RecurrenceEnd.AfterCount(next) }));
                 Populate(panel, state, caption);
             }
         };
@@ -181,7 +176,7 @@ internal static class EventRepeatEditor
         double.IsNaN(value) ? 1u : (uint)Math.Clamp(value, 1, EventRepeatChoices.Ceiling);
 
     private static StackPanel WeekdayRow(
-        StackPanel panel, EventEditorState state, Func<string, UIElement> caption, RepeatDraft draft)
+        StackPanel panel, EventDraftEditor state, Func<string, UIElement> caption, RepeatDraft draft)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         var culture = CultureInfo.CurrentCulture;
@@ -203,12 +198,12 @@ internal static class EventRepeatEditor
             AutomationProperties.SetAutomationId(toggle, "EventRepeatWeekday");
             toggle.Click += (_, _) =>
             {
-                if (state.RepeatDraft is { } held)
+                if (state.Draft.Values.Repeat is { } held)
                 {
-                    state.RepeatDraft = held with
+                    state.Apply(new EventDraftChange.Repeat(held with
                     {
                         Weekdays = EventRepeatChoices.Toggled(held.Weekdays, picked, order),
-                    };
+                    }));
                 }
                 Populate(panel, state, caption);
             };
@@ -219,7 +214,7 @@ internal static class EventRepeatEditor
 
     private static CalendarDatePicker EndDatePicker(
         StackPanel panel,
-        EventEditorState state,
+        EventDraftEditor state,
         Func<string, UIElement> caption,
         RecurrenceEnd.OnDate on)
     {
@@ -233,13 +228,13 @@ internal static class EventRepeatEditor
         AutomationProperties.SetAutomationId(picker, "EventRepeatEndDate");
         picker.DateChanged += (_, _) =>
         {
-            if (picker.Date is { } date && state.RepeatDraft is { } held)
+            if (picker.Date is { } date && state.Draft.Values.Repeat is { } held)
             {
-                state.RepeatDraft = held with
+                state.Apply(new EventDraftChange.Repeat(held with
                 {
                     End = new RecurrenceEnd.OnDate(
                         EventRepeatChoices.EndDateWallClock(date.DateTime)),
-                };
+                }));
                 Populate(panel, state, caption);
             }
         };

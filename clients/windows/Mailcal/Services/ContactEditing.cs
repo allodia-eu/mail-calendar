@@ -1,7 +1,7 @@
 // The contact editor's decisions: which address books a create may offer, which card an edit goes
 // to, what the form is refused for, and the intent it becomes.
 //
-// WinUI-free on purpose, exactly like EventEditorState.cs: the pickers and the dialog live in
+// WinUI-free on purpose: the pickers and the dialog live in
 // Dialogs/, so what is left here is the part whose failures are silent. Two of them are:
 //
 //   * An edit that named the PERSON rather than one of their cards would file the work address

@@ -89,7 +89,7 @@ internal sealed class SchedulingFooter
     private Button Suggestion(SchedulingSuggestion suggestion, int index, bool use24Hour)
     {
         var culture = CultureInfo.CurrentCulture;
-        var start = EventEditorState.ParseWall(suggestion.Start);
+        var start = CalendarFormat.ParseWall(suggestion.Start);
         var when = $"{start.ToString("dddd d MMMM", culture)}, "
             + CalendarFormat.TimeRange(suggestion.StartMinutes, suggestion.EndMinutes, use24Hour, culture);
         var content = new StackPanel { Spacing = 1 };

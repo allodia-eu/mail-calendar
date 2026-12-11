@@ -168,8 +168,7 @@ public sealed partial class SettingsView
         var options = new List<DefaultMeetingOption> { new(null, L10n.EventMeetingNone()) };
         options.AddRange(row.Choices.Select(choice => new DefaultMeetingOption(
             choice.Id,
-            new MeetingRowOption(new MeetingSelection.Choice(choice.Id), choice.Name, choice.Through)
-                .Label(L10n.EventMeetingNone(), L10n.EventVideoMeeting(), L10n.EventMeetingThrough))));
+            choice.Through is { } through ? L10n.EventMeetingThrough(choice.Name, through) : choice.Name)));
         var box = new ComboBox
         {
             MinWidth = 240,

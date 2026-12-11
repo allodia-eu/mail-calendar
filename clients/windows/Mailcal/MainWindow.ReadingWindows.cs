@@ -173,7 +173,8 @@ public sealed partial class MainWindow
     private bool IsStillOpen(Window window) =>
         (window is ReadingWindow reading && _readingWindows.Contains(reading))
         || (window is ComposerWindow composer && _composerWindows.Contains(composer))
-        || (window is SchedulingWindow scheduling && scheduling == _schedulingWindow);
+        || (window is SchedulingWindow scheduling && scheduling == _schedulingWindow)
+        || (window is EventEditorWindow editor && _eventEditorWindows.Contains(editor));
 
     /// <summary>Opens a draft in a window of its own, for a reply or forward raised inside a
     /// reading window.</summary>
@@ -218,7 +219,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Destroys every reading, composer, scheduling and Settings window this mailbox opened, open or kept.
+    /// Destroys every reading, composer, event editor, scheduling and Settings window this mailbox
+    /// opened, open or kept.
     /// </summary>
     /// <remarks>
     /// They were opened out of the mailbox, and leaving them behind leaves the app running as a
@@ -233,6 +235,8 @@ public sealed partial class MainWindow
         all.AddRange(_composerWindows);
         all.AddRange(_spareReadingWindows);
         all.AddRange(_spareComposerWindows);
+        all.AddRange(_eventEditorWindows);
+        all.AddRange(_spareEventEditorWindows);
         if (_settingsWindow is { } settings)
         {
             all.Add(settings);
@@ -266,6 +270,10 @@ public sealed partial class MainWindow
             window.AppearanceApplied(appearance);
         }
         foreach (var window in _composerWindows)
+        {
+            window.AppearanceApplied(appearance);
+        }
+        foreach (var window in _eventEditorWindows)
         {
             window.AppearanceApplied(appearance);
         }

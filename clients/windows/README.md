@@ -297,10 +297,10 @@ remove the old package first (MSIX blocks reinstalling the same `1.0.0.0` with c
   - `App.xaml(.cs)`, `MainWindow.xaml(.cs)`, the app + the shell (NavigationView sidebar,
     detail host, time-zone-changed prompt).
   - `Views/`, `AccountSetupView`, `MailListView` (+ `MailRowTemplateSelector`),
-    `CalendarView`.
+    `CalendarView`, `EventEditorWindow` (an event's full editor over the core's draft).
   - `Dialogs/`, `RichComposeDialog` (the shared rich composer for new/reply/forward),
-    `EventEditorDialog` (create + edit, with the writable-calendar picker), `EventDetailDialog`
-    (the tap-to-open detail, with Edit/Delete), `CalendarManagerDialog`.
+    `EventFlyout` (the quick form beside a drawn slot), `EventPeek` (the summary beside a
+    clicked event, with Edit/Delete), `EventDetailDialog` (the full detail), `CalendarManagerDialog`.
   - `Services/`, `MailboxModel` (the Observer pump + intent dispatch + a live OS
     time-zone-change watcher via `SystemEvents.TimeChanged`, the twin of macOS
     `MailcalModel.swift`), `CredentialStore` (Windows Credential Manager = the OS secure

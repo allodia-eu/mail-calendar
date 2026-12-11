@@ -1,6 +1,6 @@
-// Who a meeting invites, as the event editor's controls hold it: a plain class, for the reason
-// EventEditorState is one, so Mailcal.Tests drives it without constructing a dialog. The twin of
-// Android's InviteeRoster.kt.
+// Who a meeting invites, as the event editor's controls hold it: a plain class, so Mailcal.Tests
+// drives it without constructing a window. The twin of Android's InviteeRoster.kt. Each change goes
+// on to the core's draft (EventDraftEditor), which decides whether a scope offers a roster at all.
 //
 // The list holds the rows an organiser may edit, never the organiser. Addresses arrive through the
 // composer's own recipient field, so they complete from the same people index as To does, and each
@@ -15,45 +15,35 @@ using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Calendar;
 
-/// <summary>
-/// What an edited invitee list changes, decided by the core: see <c>meeting_invitee_patch</c>.
-/// A delegate for the reason <see cref="RepeatChangeOf"/> is one.
-/// </summary>
-internal delegate MeetingInviteePatch? InviteePatchOf(
-    IReadOnlyList<EventAttendee> attendees, IReadOnlyList<MeetingInvitee> invitees);
-
 /// <summary>Whether a typed address can be invited, decided by the core: see
-/// <c>check_meeting_invitee</c>.</summary>
+/// <c>check_meeting_invitee</c>. A delegate so a test needs no native library.</summary>
 internal delegate InviteeCheck InviteeCheckOf(string typed, IReadOnlyList<string> invited, string organiser);
 
 /// <summary>The invitees an organiser edits, the field they are typed into, and why the last
 /// address was refused.</summary>
 internal sealed class InviteeRoster
 {
-    private readonly EditTarget? _editing;
+    private readonly IReadOnlyList<EventAttendee> _attendees;
     private readonly InviteeCheckOf _checkOf;
     private readonly Func<string> _organiser;
     private readonly List<MeetingInvitee> _invitees;
 
-    /// <param name="editing">The meeting being edited, or <c>null</c> on a create.</param>
+    /// <param name="attendees">Everyone on the meeting being edited, organiser first; none on a
+    /// create.</param>
+    /// <param name="invitees">The rows an organiser edits, as the core's draft opened them.</param>
     /// <param name="checkOf">The core's address check.</param>
     /// <param name="organiser">Who organises the meeting; on a create it follows the calendar
     /// picked.</param>
-    internal InviteeRoster(EditTarget? editing, InviteeCheckOf checkOf, Func<string> organiser)
+    internal InviteeRoster(
+        IReadOnlyList<EventAttendee> attendees,
+        IReadOnlyList<MeetingInvitee> invitees,
+        InviteeCheckOf checkOf,
+        Func<string> organiser)
     {
-        _editing = editing;
+        _attendees = attendees;
         _checkOf = checkOf;
         _organiser = organiser;
-        _invitees = editing is { CanEditInvitees: true }
-            ? editing.Attendees
-                .Where(attendee => !attendee.IsOrganizer && attendee.Role is not null)
-                .Select(attendee => new MeetingInvitee(
-                    attendee.Name.Length == 0 ? null : attendee.Name,
-                    attendee.Email,
-                    attendee.Role!.Value,
-                    Kind: attendee.IsRoom ? MeetingInviteeKind.Room : null))
-                .ToList()
-            : [];
+        _invitees = [.. invitees];
     }
 
     /// <summary>Raised when the list, the field or the refusal moved, so the dialog redraws.</summary>
@@ -76,8 +66,8 @@ internal sealed class InviteeRoster
     /// </summary>
     internal bool KeepsLastInvitee =>
         _invitees.Count == 1
-        && _editing is { Attendees.Count: > 0 } editing
-        && !editing.Attendees.Any(attendee => !attendee.IsOrganizer && attendee.Role is null);
+        && _attendees.Count > 0
+        && !_attendees.Any(attendee => !attendee.IsOrganizer && attendee.Role is null);
 
     /// <summary>The field changed: every finished address in it moves into the list, and what is
     /// left is the token still being typed. From the first finished address the core refuses,
@@ -212,7 +202,7 @@ internal sealed class InviteeRoster
         string? name = null)
     {
         // The rows nobody edits here are on the meeting too, so typing one is not a new invitee.
-        var invited = (_editing?.Attendees ?? [])
+        var invited = _attendees
             .Where(attendee => !attendee.IsOrganizer && attendee.Role is null)
             .Select(attendee => attendee.Email)
             .Concat(_invitees.Select(invitee => invitee.Email))

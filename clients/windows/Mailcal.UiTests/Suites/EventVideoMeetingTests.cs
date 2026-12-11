@@ -1,8 +1,8 @@
 // Putting a video meeting on an event in the editor, and taking it off (docs/conferencing.md,
 // rules 9 to 13), against the harness, whose calendar server writes a meeting made elsewhere into
-// the event. Which choices a calendar offers, and what a save sends, are pinned in Mailcal.Tests
-// (EventEditorMeetingTests); what this is for is the round trip: a pick the dialog never hands the
-// state, a dispatch that drops the change, or a detail that never sees the meeting the save made.
+// the event. Which choices a calendar offers, and what a save sends, are the core's draft's, pinned
+// in mailcal-bindings; what this is for is the round trip: a pick the editor never hands the draft,
+// a dispatch that drops the change, or a detail that never sees the meeting the save made.
 //
 // The harness calendar has no meeting service of its own, so its only choice is Jitsi, which is
 // offered only once a Jitsi server is set. The cases run in the order written: the first four build
@@ -173,8 +173,7 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
         Choose(app, editor, Jitsi);
         Assert.True(app.Agent.Wait(AddedOnSave(editor), TimeSpan.FromSeconds(5)) is not null,
             "a chosen meeting says its link is added at the save (rule 10)");
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Under = editor })!);
-        Assert.True(app.Agent.WaitGone(Filter.ById("EventTitleBox"), TimeSpan.FromSeconds(10)), "Save closes the editor");
+        flow.Save(editor);
 
         Assert.True(DetailComesToOffer(app, flow, join: true),
             "the saved event's detail offers Join on the Jitsi meeting the editor chose");
@@ -190,8 +189,7 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
         Assert.Equal(Jitsi, Selection(app, editor));
         Assert.True(app.Agent.Find(AddedOnSave(editor)) is null, "the meeting the event has is not announced as one still to come (rule 10)");
         Choose(app, editor, Catalog.English("event_meeting_none"));
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Under = editor })!);
-        Assert.True(app.Agent.WaitGone(Filter.ById("EventTitleBox"), TimeSpan.FromSeconds(10)), "Save closes the editor");
+        flow.Save(editor);
 
         Assert.True(DetailComesToOffer(app, flow, join: false),
             "choosing None takes the meeting off, so the detail offers no Join (rule 11)");
@@ -200,9 +198,7 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
     [HarnessFact]
     public void DeletingTheEventAndClearingTheServerLeavesTheHarnessAsItWas() => Case(nameof(DeletingTheEventAndClearingTheServerLeavesTheHarnessAsItWas), (app, flow) =>
     {
-        flow.OpenDetail(Title);
-        app.Agent.Invoke(app.Agent.Find(Filter.ById("SecondaryButton", "Button"))!);
-        app.Agent.Invoke(app.Agent.Wait(new Filter { Id = "PrimaryButton", Type = "Button" }, TimeSpan.FromSeconds(10))!);
+        flow.Delete(Title);
         SetServer(app, "");
     });
 
@@ -218,19 +214,18 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
         Assert.Equal(none, Selection(app, editor));
         Assert.True(app.Agent.Find(AddedOnSave(editor)) is null, "with nobody invited, the default is not taken, so nothing is said about a link (rule 10)");
 
-        flow.RevealAtEnd(editor, "EventInviteeField", "the editor lost its invitee field");
+        flow.Reveal(editor, "EventInviteeField", "the editor lost its invitee field");
         flow.InviteeKeys(Harness.Dave, enter: true);
         Assert.True(RowComesToShow(app, editor, Jitsi), "the first invitee brings the account's default into the row (rule 10)");
         Assert.True(app.Agent.Wait(AddedOnSave(editor), TimeSpan.FromSeconds(5)) is not null, "and says its link is added at the save");
 
-        app.Agent.Invoke(flow.RevealAtEnd(editor, $"EventInviteeRemove:{Harness.Dave}", "Dave is not on the list to remove"));
+        app.Agent.Invoke(flow.Reveal(editor, $"EventInviteeRemove:{Harness.Dave}", "Dave is not on the list to remove"));
         Assert.True(RowComesToShow(app, editor, none), "the last invitee leaving takes the default back out (rule 10)");
 
-        flow.RevealAtEnd(editor, "EventInviteeField", "the editor lost its invitee field");
+        flow.Reveal(editor, "EventInviteeField", "the editor lost its invitee field");
         flow.InviteeKeys(Harness.Dave, enter: true);
         Assert.True(RowComesToShow(app, editor, Jitsi), "an invitee added again brings the default back");
-        app.Agent.Invoke(app.Agent.Find(new Filter { Id = "PrimaryButton", Under = editor })!);
-        Assert.True(app.Agent.WaitGone(Filter.ById("EventTitleBox"), TimeSpan.FromSeconds(10)), "Save closes the editor");
+        flow.Save(editor);
 
         Assert.True(DetailComesToOffer(app, flow, join: true, DefaultTitle),
             "the saved event's detail offers Join on the meeting the default made");
@@ -244,9 +239,7 @@ public sealed class EventVideoMeetingTests(HarnessApp harness)
         // The default and the server are put back even when the case before never made its event.
         try
         {
-            flow.OpenDetail(DefaultTitle);
-            app.Agent.Invoke(app.Agent.Find(Filter.ById("SecondaryButton", "Button"))!);
-            app.Agent.Invoke(app.Agent.Wait(new Filter { Id = "PrimaryButton", Type = "Button" }, TimeSpan.FromSeconds(10))!);
+            flow.Delete(DefaultTitle);
             Harness.WaitSchedulingMail(Harness.Dave, "Cancelled:", DefaultTitle);
         }
         finally

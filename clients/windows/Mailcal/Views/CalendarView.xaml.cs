@@ -89,12 +89,12 @@ public sealed partial class CalendarView : UserControl
             _loading.Show(place.Shown);
         };
         _grid.ZoomSettled = OnZoomSettled;
-        _grid.OpenEvent = OnOpenEvent;
+        _grid.OpenEvent = OnGridEvent;
         _grid.NewEventHex = NewEventHex;
         _grid.CreateAt = OnCreateAt;
         _grid.MoveDropped = OnMoveDropped;
         _month.DayPicked = OnMonthDayPicked;
-        _month.EventPicked = OnOpenEvent;
+        _month.EventPicked = OnMonthEvent;
     }
 
     private bool IsMonth => _pager.Mode == CalendarMode.Month;
@@ -399,18 +399,6 @@ public sealed partial class CalendarView : UserControl
         {
             _grid.SlideTo(CalendarPaint.ParseDate(seat.Anchor));
         }
-    }
-
-    // A press on a month day's own space: the focus moves there and the month stays on screen.
-    private void OnMonthDayPicked(DateOnly date)
-    {
-        if (_focus is null)
-        {
-            return;
-        }
-        Log.Info("cal: focus a day in the month");
-        _focus.Set(date);
-        RefreshMonth();
     }
 
     // Today does something whether or not today is in view (docs/calendar.md §3): the focus moves
