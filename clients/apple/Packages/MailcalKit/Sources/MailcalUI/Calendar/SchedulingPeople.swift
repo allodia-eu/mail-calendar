@@ -83,13 +83,12 @@ struct SchedulingPersonLine: View {
                 SchedulingRowMark(row: row, diameter: avatar)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.shown).lineLimit(1).truncationMode(.middle)
-                    if let note = row.note {
-                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
                     if case .loading(let control) = row.state {
                         ControlRunningNote(control: control, title: L10n.scheduling_loading())
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    } else if let second = row.secondLine {
+                        Text(second).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }

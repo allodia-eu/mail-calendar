@@ -82,8 +82,7 @@ struct SchedulingTimeline: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 3))
+                        .background(.background)
                         .padding(.leading, 8)
                         .frame(height: lineHeight)
                         .offset(y: lineHeight * CGFloat(index))
@@ -133,35 +132,26 @@ struct SchedulingTimeline: View {
         switch row.state {
         case .loading:
             // Not free and not known: a faint wash, never the empty look of free time.
-            let rect = CGRect(x: 0, y: top + 4, width: width, height: lineHeight - 8)
-            context.fill(Path(rect), with: .color(.secondary.opacity(0.08)))
+            let rect = CGRect(x: 0, y: top + blockInset, width: width, height: blockHeight)
+            context.fill(
+                Path(roundedRect: rect, cornerRadius: blockHeight / 2), with: .color(.secondary.opacity(0.08))
+            )
         case .answered(let blocks):
-            for block in blocks { paint(block, in: context, top: top) }
+            for block in blocks { block.kind.look.paint(blockRect(block, top: top), in: context) }
         case .unknown:
-            // Never drawn as free: the whole line is No information. Its reason is drawn over it,
-            // pinned to the visible edge (`unknownReasons`).
-            paint(.noInformation, CGRect(x: 0, y: top + 4, width: width, height: lineHeight - 8), in: context)
+            // No blocks: its reason, pinned to the visible edge, sits in the lane (`unknownReasons`).
+            break
         }
     }
 
-    private func paint(_ block: SchedulingBlock, in context: GraphicsContext, top: CGFloat) {
-        paint(block.kind, blockRect(block, top: top), in: context)
-    }
-
-    private func paint(_ kind: SchedulingBlockKind, _ rect: CGRect, in context: GraphicsContext) {
-        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(kind.fill))
-        if let hatch = kind.hatch {
-            var hatched = context
-            hatched.clip(to: Path(roundedRect: rect, cornerRadius: 3))
-            hatched.translateBy(x: rect.minX, y: rect.minY)
-            hatched.stroke(holdHatchPath(size: rect.size), with: .color(hatch), lineWidth: 1)
-        }
-    }
+    /// A block is two thirds of its line, centred, so the lines read as lanes with gaps between.
+    private var blockHeight: CGFloat { (lineHeight * 2 / 3).rounded() }
+    private var blockInset: CGFloat { ((lineHeight - blockHeight) / 2).rounded() }
 
     private func blockRect(_ block: SchedulingBlock, top: CGFloat) -> CGRect {
         let x = geometry.x(day: block.day, minutes: block.startMinutes)
         let end = geometry.x(day: block.day, minutes: block.endMinutes)
-        return CGRect(x: x, y: top + 4, width: max(end - x, 1), height: lineHeight - 8)
+        return CGRect(x: x, y: top + blockInset, width: max(end - x, 1), height: blockHeight)
     }
 
     /// Every block as an element of its own, named for its person, for VoiceOver.
@@ -199,7 +189,7 @@ struct SchedulingTimeline: View {
         let frameWidth = max(geometry.width(length), 2)
         return RoundedRectangle(cornerRadius: 4)
             .fill(Color.accentColor.opacity(0.12))
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, lineWidth: 2) }
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, lineWidth: 1) }
             .frame(width: frameWidth, height: height)
             .contentShape(Rectangle())
             .offset(x: x)

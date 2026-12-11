@@ -7,7 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.unit.dp
+import uniffi.mailcal_bindings.GridDay
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -58,6 +66,11 @@ class SchedulingStripScreenTest {
                 scheduling = host,
             )
         }
+        compose.waitForIdle()
+    }
+
+    private fun openSheet() {
+        compose.onNodeWithTag("scheduling-summary").performScrollTo().performClick()
         compose.waitForIdle()
     }
 
@@ -118,6 +131,7 @@ class SchedulingStripScreenTest {
         screen(schedulingEditor(), host)
         host.snapshot = snapshotOf(rows, everyoneFree = null)
         compose.waitForIdle()
+        openSheet()
 
         compose.onNodeWithTag("scheduling-row-grace@example.org").performScrollTo()
         compose.onNodeWithTag("scheduling-row-grace@example.org")
@@ -130,7 +144,30 @@ class SchedulingStripScreenTest {
         compose.onNodeWithTag("scheduling-row-ada@example.org")
             .assertContentDescriptionContains(L10n.scheduling_loading(ctx), substring = true)
         compose.onNodeWithText(L10n.scheduling_group_organiser(ctx)).assertExists()
-        compose.onNodeWithText(L10n.scheduling_not_everyone_checked(ctx)).assertExists()
+    }
+
+    @Test
+    fun an_unknown_row_draws_its_reason_in_its_lane_and_no_blocks() {
+        val host = FakeSchedulingHost()
+        screen(schedulingEditor(), host)
+        host.snapshot = snapshotOf(
+            listOf(
+                schedulingRow("me@example.org", "Me", SchedulingGroup.ORGANISER, answered()),
+                schedulingRow(
+                    "ghost@example.org", "Ghost", SchedulingGroup.REQUIRED,
+                    SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_PERMITTED),
+                ),
+            ),
+            everyoneFree = null,
+        )
+        compose.waitForIdle()
+        openSheet()
+
+        compose.onNodeWithTag("scheduling-unknown-lane", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(L10n.scheduling_unknown_not_permitted(ctx), useUnmergedTree = true).assertExists()
+        assertEquals(RowFill.NONE, rowFill(SchedulingRowState.Unknown(SchedulingUnknownReason.NOT_PERMITTED)))
+        // The name column says who, with the address as a second line.
+        compose.onNodeWithText("ghost@example.org", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -139,6 +176,7 @@ class SchedulingStripScreenTest {
         screen(schedulingEditor(), host)
         host.snapshot = snapshotOf(rows)
         compose.waitForIdle()
+        openSheet()
 
         compose.onAllNodesWithTag("scheduling-row-ada@example.org-running", useUnmergedTree = true)
             .assertCountEquals(1)
@@ -147,13 +185,115 @@ class SchedulingStripScreenTest {
     }
 
     @Test
-    fun the_summary_follows_everyone_free_and_the_legend_names_what_is_drawn() {
+    fun the_summary_line_shows_each_verdict() {
+        val host = FakeSchedulingHost()
+        screen(schedulingEditor(), host)
+        val settled = rows.take(2)
+        val cases = listOf(
+            snapshotOf(settled, everyoneFree = true) to L10n.scheduling_everyone_free(ctx),
+            snapshotOf(settled, everyoneFree = false) to L10n.scheduling_someone_busy(ctx),
+            snapshotOf(settled, everyoneFree = null) to L10n.scheduling_not_everyone_checked(ctx),
+            snapshotOf(rows, everyoneFree = null) to L10n.scheduling_loading(ctx),
+        )
+        cases.forEach { (snapshot, words) ->
+            host.snapshot = snapshot
+            compose.waitForIdle()
+            compose.onNodeWithTag("scheduling-summary").assertTextEquals(L10n.scheduling_find_time(ctx), words)
+        }
+        compose.onAllNodesWithTag("scheduling-strip").assertCountEquals(0)
+    }
+
+    @Test
+    fun the_find_a_time_row_is_one_button_of_at_least_48dp_spoken_as_label_then_verdict() {
+        val host = FakeSchedulingHost()
+        screen(schedulingEditor(), host)
+        host.snapshot = snapshotOf(rows.take(2))
+        compose.waitForIdle()
+
+        val line = compose.onNodeWithTag("scheduling-summary").performScrollTo().assertHeightIsAtLeast(48.dp)
+        val config = line.fetchSemanticsNode().config
+        assertEquals(
+            listOf(L10n.scheduling_find_time(ctx), L10n.scheduling_everyone_free(ctx)),
+            config[SemanticsProperties.Text].map { it.text },
+        )
+        assertTrue(SemanticsActions.OnClick in config)
+        assertEquals(Role.Button, config[SemanticsProperties.Role])
+        compose.onNodeWithTag("form-icon-find-time", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun every_section_of_the_editor_has_its_leading_icon_in_one_column() {
+        screen(schedulingEditor(), FakeSchedulingHost())
+
+        val tags = listOf("schedule", "calendar", "location", "notes", "reminder", "repeat", "invitees", "rooms")
+        val lefts = tags.map { tag ->
+            val icon = compose.onNodeWithTag("form-icon-$tag", useUnmergedTree = true).performScrollTo().assertExists()
+            assertTrue(
+                "$tag is decorative",
+                SemanticsProperties.ContentDescription !in icon.fetchSemanticsNode().config,
+            )
+            icon.fetchSemanticsNode().positionInRoot.x
+        }
+        assertEquals("one icon column: $lefts", 1, lefts.toSet().size)
+        compose.onAllNodesWithTag("form-icon-title", useUnmergedTree = true).assertCountEquals(0)
+        // The content starts past the column, at the same place in every section.
+        val contentLeft = compose.onNodeWithTag("event-title", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        assertTrue(contentLeft > lefts.first())
+    }
+
+    @Test
+    fun a_calendar_that_cannot_invite_keeps_its_note_in_the_content_column() {
+        screen(schedulingEditor(canInvite = false), FakeSchedulingHost())
+
+        val note = compose.onNodeWithText(L10n.event_invitees_unavailable(ctx)).performScrollTo()
+        val icon = compose.onNodeWithTag("form-icon-schedule", useUnmergedTree = true)
+        assertTrue(note.fetchSemanticsNode().positionInRoot.x > icon.fetchSemanticsNode().positionInRoot.x)
+    }
+
+    @Test
+    fun the_event_moving_to_another_day_asks_for_it_with_the_sheet_closed() {
+        val host = FakeSchedulingHost()
+        val editor = schedulingEditor()
+        screen(editor, host)
+        host.snapshot = snapshotOf(rows)
+        compose.waitForIdle()
+
+        editor.startDate = java.time.LocalDate.of(2026, 8, 5)
+        compose.waitForIdle()
+        assertEquals(SchedulingIntent.ShowDays("2026-08-05", 2u), host.sent.last { it is SchedulingIntent.ShowDays })
+        compose.onAllNodesWithTag("scheduling-strip").assertCountEquals(0)
+
+        host.snapshot = snapshotOf(rows).copy(days = listOf(GridDay("2026-08-05"), GridDay("2026-08-06")))
+        compose.waitForIdle()
+        val sent = host.sent.size
+        openSheet()
+        compose.onNodeWithTag("scheduling-strip").assertExists()
+        // A sheet opened later asks for nothing more: the window already knows the day.
+        assertEquals(sent, host.sent.size)
+    }
+
+    @Test
+    fun the_summary_line_is_absent_with_only_the_organiser() {
+        val host = FakeSchedulingHost()
+        screen(schedulingEditor(), host)
+        host.snapshot = snapshotOf(rows.take(1))
+        compose.waitForIdle()
+
+        compose.onAllNodesWithTag("scheduling-summary").assertCountEquals(0)
+    }
+
+    @Test
+    fun a_press_opens_the_sheet_with_the_strip_and_the_legend_names_what_is_drawn() {
         val host = FakeSchedulingHost()
         screen(schedulingEditor(), host)
         host.snapshot = snapshotOf(rows, everyoneFree = false)
         compose.waitForIdle()
+        compose.onAllNodesWithTag("scheduling-sheet").assertCountEquals(0)
+        openSheet()
 
-        compose.onNodeWithText(L10n.scheduling_someone_busy(ctx)).assertExists()
+        compose.onNodeWithTag("scheduling-sheet").assertExists()
+        compose.onNodeWithTag("scheduling-sheet-title").assertTextEquals(L10n.scheduling_find_time(ctx))
+        compose.onNodeWithTag("scheduling-strip").assertExists()
         compose.onNodeWithTag("scheduling-legend").assertExists()
         compose.onNodeWithText(L10n.scheduling_block_busy(ctx)).assertExists()
         compose.onNodeWithText(L10n.scheduling_block_no_information(ctx)).assertExists()
@@ -165,6 +305,7 @@ class SchedulingStripScreenTest {
         screen(schedulingEditor(), host)
         host.snapshot = snapshotOf(rows, everyoneFree = false)
         compose.waitForIdle()
+        openSheet()
         compose.onNodeWithTag("scheduling-suggestions-none").assertDoesNotExist()
 
         host.snapshot = snapshotOf(rows, everyoneFree = false, noTimeFound = true)
@@ -173,7 +314,7 @@ class SchedulingStripScreenTest {
     }
 
     @Test
-    fun choosing_a_suggestion_sets_start_and_end() {
+    fun choosing_a_suggestion_sets_start_and_end_and_closes_the_sheet() {
         val host = FakeSchedulingHost()
         val editor = schedulingEditor()
         screen(editor, host)
@@ -184,6 +325,9 @@ class SchedulingStripScreenTest {
             ),
         )
         compose.waitForIdle()
+        openSheet()
+        compose.onNodeWithText(L10n.scheduling_suggestion_optional_busy(ctx, 1) + ", " + L10n.scheduling_suggestion_not_checked(ctx, 2))
+            .assertExists()
 
         compose.onNodeWithTag("scheduling-suggestion-0").performScrollTo().performClick()
         compose.waitForIdle()
@@ -191,8 +335,7 @@ class SchedulingStripScreenTest {
         assertEquals(LocalTime.of(14, 0), editor.startTime)
         assertEquals(LocalTime.of(15, 0), editor.endTime)
         assertEquals("2026-08-04", editor.startDate.toString())
-        compose.onNodeWithText(L10n.scheduling_suggestion_optional_busy(ctx, 1) + ", " + L10n.scheduling_suggestion_not_checked(ctx, 2))
-            .assertExists()
+        compose.onAllNodesWithTag("scheduling-sheet").assertCountEquals(0)
     }
 
     @Test

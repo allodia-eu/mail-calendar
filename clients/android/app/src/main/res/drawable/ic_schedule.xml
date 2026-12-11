@@ -1,0 +1,16 @@
+<!-- Material Symbols "schedule" (filled). The time of an event: the date and time rows of the event editor.
+     Vendored from google/material-design-icons; the drawing code supplies the real colour, so
+     the fillColor here is only a placeholder. The upstream SVG draws in a `0 -960 960 960`
+     viewBox, so the group translates it down by its own height and the path data is upstream's,
+     verbatim. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <group android:translateY="960">
+    <path
+        android:fillColor="#000000"
+        android:pathData="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z"/>
+  </group>
+</vector>

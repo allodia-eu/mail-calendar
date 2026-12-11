@@ -1,6 +1,7 @@
-// The scheduling strip under the invitees in the event editor (docs/scheduling-assistant.md rule
-// 15): the event's days around the chosen time, one row per person, scrolling sideways. The names
-// stay at the start while the timeline moves; the chosen time is one frame across every row.
+// The scheduling strip, held by the sheet the event editor's summary line opens
+// (docs/scheduling-assistant.md rules 15 and 16): the event's days around the chosen time, one row
+// per person, scrolling sideways. The names stay at the start while the timeline moves; the chosen
+// time is one frame across every row.
 //
 // The core decides every row and block; this draws them. The editor sends what it holds
 // (SchedulingSync) and the core debounces, so nothing here waits or retries.
@@ -15,6 +16,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.mailcal_bindings.SchedulingGroup
@@ -59,7 +64,10 @@ import uniffi.mailcal_bindings.SchedulingRow
 import uniffi.mailcal_bindings.SchedulingRowState
 import uniffi.mailcal_bindings.SchedulingSnapshot
 
-private val LABEL_WIDTH = 112.dp
+private val MIN_LABEL_WIDTH = 112.dp
+
+/** The name column: a third of the width it is given, never less than [MIN_LABEL_WIDTH]. */
+internal fun labelWidth(total: Dp): Dp = maxOf(MIN_LABEL_WIDTH, total / 3)
 private const val PX_PER_HOUR_DP = 40f
 
 /** One line of the strip: a group's heading, or a person or room. */
@@ -95,7 +103,7 @@ internal fun SchedulingSync(editor: EventEditorState, host: SchedulingHost, open
 }
 
 @Composable
-internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorState, host: SchedulingHost) {
+internal fun SchedulingStrip(snapshot: SchedulingSnapshot, host: SchedulingHost, window: DayWindow) {
     val ctx = LocalContext.current
     val locale = formattingLocale(LocalConfiguration.current)
     val density = LocalDensity.current
@@ -105,7 +113,6 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
     val scheme = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
     var viewport by remember { mutableIntStateOf(0) }
-    val window = remember { DayWindow() }
     val days = snapshot.days.size
     val first = snapshot.days.firstOrNull()?.date.orEmpty()
     val chosen = snapshot.chosen
@@ -115,7 +122,6 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant)
     val dayStyle = MaterialTheme.typography.labelMedium.copy(color = scheme.onSurface)
 
-    LaunchedEffect(editor.startDate) { window.eventDayChanged(editor.startDate.toString())?.let(host::send) }
     // The chosen time is kept in view when it changes, and the person's own scrolling is left alone.
     LaunchedEffect(chosen, viewport > 0) {
         follow.target(chosen, scroll.value, viewport)?.let { scroll.scrollTo(it) }
@@ -129,8 +135,10 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
         }
     }
 
-    Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("scheduling-strip")) {
-        Column(modifier = Modifier.width(LABEL_WIDTH)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    val nameColumn = labelWidth(maxWidth)
+    Row(modifier = Modifier.fillMaxWidth().testTag("scheduling-strip")) {
+        Column(modifier = Modifier.width(nameColumn)) {
             Spacer(Modifier.height(sizes.header))
             items.forEach { item ->
                 when (item) {
@@ -172,23 +180,28 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
                 items.forEach { item ->
                     when (item) {
                         is StripItem.Heading -> Spacer(Modifier.height(sizes.heading))
-                        is StripItem.Person -> key(item.row.address) { Canvas(
-                            Modifier.fillMaxWidth().height(sizes.row).semantics { hideFromAccessibility() },
-                        ) {
-                            drawHourLines(geometry, days, scheme.outlineVariant)
-                            val fill = rowFill(item.row.state)
-                            if (fill != RowFill.NONE) {
-                                val inset = 8.dp.toPx()
-                                drawHatchFill(
-                                    Rect(0f, inset, size.width, size.height - inset),
-                                    scheme.onSurfaceVariant.copy(alpha = fill.alpha),
-                                )
+                        is StripItem.Person -> key(item.row.address) {
+                            Box(Modifier.fillMaxWidth().height(sizes.row)) {
+                                Canvas(Modifier.matchParentSize().semantics { hideFromAccessibility() }) {
+                                    drawHourLines(geometry, days, scheme.outlineVariant)
+                                    val fill = rowFill(item.row.state)
+                                    if (fill != RowFill.NONE) {
+                                        val inset = size.height * (1f - BLOCK_SHARE) / 2f
+                                        drawHatchFill(
+                                            Rect(0f, inset, size.width, size.height - inset),
+                                            scheme.onSurface.copy(alpha = fill.alpha),
+                                        )
+                                    }
+                                    (item.row.state as? SchedulingRowState.Answered)?.blocks?.forEach { block ->
+                                        val rect = geometry.blockRect(block, size.height, MIN_BLOCK_WIDTH.toPx())
+                                        drawSchedulingBlock(rect, kindStyle(block.kind, scheme), scheme.surface)
+                                    }
+                                }
+                                (item.row.state as? SchedulingRowState.Unknown)?.let { unknown ->
+                                    UnknownLane(unknown, scroll.value, viewport)
+                                }
                             }
-                            (item.row.state as? SchedulingRowState.Answered)?.blocks?.forEach { block ->
-                                val rect = geometry.blockRect(block, size.height, 8.dp.toPx(), MIN_BLOCK_WIDTH.toPx())
-                                drawSchedulingBlock(rect, kindStyle(block.kind, scheme), scheme.surface)
-                            }
-                        } }
+                        }
                     }
                 }
             }
@@ -196,6 +209,31 @@ internal fun SchedulingStrip(snapshot: SchedulingSnapshot, editor: EventEditorSt
                 drawChosenFrame(geometry, chosen, days, scheme.primary)
             }
         }
+    }
+    }
+}
+
+/** An unknown row's reason, in secondary text in its lane; it follows the sideways scroll. */
+@Composable
+private fun UnknownLane(state: SchedulingRowState.Unknown, scroll: Int, viewport: Int) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    Box(
+        Modifier
+            .offset { IntOffset(scroll, 0) }
+            .width(with(density) { viewport.toDp() })
+            .fillMaxHeight()
+            .padding(horizontal = 8.dp)
+            .testTag("scheduling-unknown-lane"),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            schedulingUnknownLabel(ctx, state.reason),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -237,12 +275,13 @@ private fun PersonLabel(row: SchedulingRow, snapshot: SchedulingSnapshot, locale
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (state is SchedulingRowState.Unknown) {
+            // The address goes under a name, a line of its own rather than a tail of the name's.
+            if (row.name?.isNotEmpty() == true) {
                 Text(
-                    schedulingUnknownLabel(ctx, state.reason),
+                    row.address,
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

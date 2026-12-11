@@ -232,8 +232,8 @@ class ReadingHeaderTest {
         show(snapshot())
         rule.onNodeWithTag(READING_DETAILS_TOGGLE_TAG).performClick()
         val people = rule.onAllNodesWithTag(PERSON_MENU_TAG)
-        // The sender's name and address, then the sender, To and Cc in the details.
-        assertTrue(people.fetchSemanticsNodes().size >= 5)
+        // The sender above, then the sender, To and Cc in the details.
+        assertTrue(people.fetchSemanticsNodes().size >= 4)
         rule.onNodeWithText("Bob Babbage").performTouchInput { longClick() }
         rule.onNodeWithText(L10n.action_new_message(ctx)).assertIsDisplayed()
         rule.onNodeWithText(L10n.action_copy_address(ctx)).performClick()
@@ -262,6 +262,16 @@ class ReadingHeaderTest {
         rule.onNodeWithTag(PEOPLE_MORE_TAG).performScrollTo().performClick()
         rule.onNodeWithText("p14@example.test").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(PEOPLE_MORE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSendersAddressSitsDirectlyUnderTheNameInOneFullSizedTarget() {
+        show(snapshot())
+        val name = rule.onNodeWithText("Ada Lovelace", useUnmergedTree = true).getBoundsInRoot()
+        val address = rule.onNodeWithText("ada@example.test", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("the address follows the name with no gap", address.top - name.bottom < 4.dp)
+        val target = rule.onNodeWithTag(READING_SENDER_TAG).getBoundsInRoot()
+        assertTrue(target.bottom - target.top >= 48.dp)
     }
 
     @Test

@@ -178,8 +178,6 @@ impl AppModel {
             AppInput::SelectRow { index, mode } => self.select_row(index, mode),
             AppInput::SelectAllRows => self.selection.select_all(&self.snapshot.rows),
             AppInput::ClearSelection => self.selection.clear(),
-            // Nothing to change: the render that follows every message draws the selection.
-            AppInput::RedrawSelection => {}
             AppInput::BarPick(item) => self.perform_bar_pick(&item, sender.input_sender()),
             AppInput::DeleteSelection => self.delete_selection(sender.input_sender()),
             AppInput::PerformRowsAction { rows, action } => self.perform_rows(rows, action),
