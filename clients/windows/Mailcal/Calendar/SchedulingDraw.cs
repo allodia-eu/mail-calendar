@@ -1,14 +1,17 @@
-// The scheduling assistant's timeline, drawn (docs/scheduling-assistant.md, rules 4, 5 and 10): the
-// day and hour headings, the rows' blocks by kind, and the chosen time as one frame across every
+// The scheduling assistant's timeline, drawn (docs/scheduling-assistant.md, rules 4, 5, 10 and 16):
+// the day and hour headings, the rows' blocks by kind, and the chosen time as one frame across every
 // row. What is drawn where is the core's: a block is a day column and wall-clock minutes, placed by
 // SchedulingLayout, and nothing here decides a kind, a free time or a clash.
 //
-// Every kind is told apart by more than its colour: tentative and unknown time are hatched (the
-// calendar's hold diagonals, CalendarHold), this meeting is outlined, and the legend names each.
+// The drawing is quiet: how each kind looks is SchedulingLook's table, which the legend draws from
+// too. Every kind is told apart by more than its colour: its fill's strength, its edge, the No
+// information hatch, and the legend that names each.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Allodia.Mailcal.Services;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Windows.Foundation;
 using Windows.UI;
@@ -16,56 +19,29 @@ using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Calendar;
 
-/// <summary>The colours of the block kinds, in one theme.</summary>
-internal sealed record SchedulingPalette(
-    Color Busy, Color OutOfOffice, Color WorkingElsewhere, Color Unavailable, Color Chosen, Color Unknown)
+/// <summary>The colours of SchedulingLook's tones, in one theme.</summary>
+internal sealed record SchedulingPalette(Color Accent, Color Away, Color Unavailable, Color Text)
 {
-    internal static SchedulingPalette Of(bool dark) => dark
-        ? new(
-            Color.FromArgb(255, 96, 150, 220),
-            Color.FromArgb(255, 176, 122, 208),
-            Color.FromArgb(255, 95, 193, 174),
-            Color.FromArgb(255, 112, 112, 120),
-            Color.FromArgb(255, 240, 128, 80),
-            Color.FromArgb(255, 130, 130, 138))
-        : new(
-            Color.FromArgb(255, 47, 109, 181),
-            Color.FromArgb(255, 138, 75, 175),
-            Color.FromArgb(255, 46, 139, 122),
-            Color.FromArgb(255, 150, 150, 158),
-            Color.FromArgb(255, 232, 106, 51),
-            Color.FromArgb(255, 150, 150, 158));
+    internal static SchedulingPalette Of(bool dark) => new(
+        // The desktop's accent, stepped for legibility on this theme's ground: Busy's full-strength
+        // edge is what has to hold 3:1 against the surface.
+        ThemePalette.AccentText(dark),
+        dark ? Color.FromArgb(255, 0xA5, 0x8B, 0xB0) : Color.FromArgb(255, 0x7D, 0x5F, 0x8C),
+        Color.FromArgb(255, 128, 128, 128),
+        dark ? Color.FromArgb(255, 230, 230, 235) : Color.FromArgb(255, 28, 28, 30));
 
-    /// <summary>The colour a block of <paramref name="kind"/> is drawn in.</summary>
-    internal Color Of(SchedulingBlockKind kind) => kind switch
+    /// <summary>The colour of <paramref name="tone"/>.</summary>
+    internal Color Of(SchedulingTone tone) => tone switch
     {
-        SchedulingBlockKind.OutOfOffice => OutOfOffice,
-        SchedulingBlockKind.WorkingElsewhere => WorkingElsewhere,
-        SchedulingBlockKind.Unavailable => Unavailable,
-        SchedulingBlockKind.ThisMeeting => Chosen,
-        SchedulingBlockKind.NoInformation => Unknown,
-        _ => Busy,
+        SchedulingTone.Away => Away,
+        SchedulingTone.Unavailable => Unavailable,
+        SchedulingTone.Text => Text,
+        _ => Accent,
     };
 
-    /// <summary>A block's fill: solid where it says busy, faint where it says something softer.</summary>
-    internal Color Fill(SchedulingBlockKind kind) => kind switch
-    {
-        SchedulingBlockKind.Busy or SchedulingBlockKind.OutOfOffice => Of(kind),
-        SchedulingBlockKind.Unavailable => Faded(Unavailable, 150),
-        SchedulingBlockKind.NoInformation => Faded(Unknown, 24),
-        _ => Faded(Of(kind), 60),
-    };
-
-    /// <summary>Whether a block of <paramref name="kind"/> is hatched.</summary>
-    internal static bool Hatched(SchedulingBlockKind kind) =>
-        kind is SchedulingBlockKind.Tentative or SchedulingBlockKind.NoInformation;
-
-    /// <summary>Whether a block of <paramref name="kind"/> is outlined.</summary>
-    internal static bool Outlined(SchedulingBlockKind kind) =>
-        kind is SchedulingBlockKind.Tentative or SchedulingBlockKind.WorkingElsewhere
-            or SchedulingBlockKind.ThisMeeting;
-
-    internal static Color Faded(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
+    /// <summary><paramref name="color"/> at <paramref name="share"/> of its strength.</summary>
+    internal static Color Faded(Color color, float share) =>
+        Color.FromArgb((byte)MathF.Round(Math.Clamp(share, 0f, 1f) * color.A), color.R, color.G, color.B);
 }
 
 /// <summary>What one frame of the timeline draws: the day headings already worded.</summary>
@@ -79,9 +55,8 @@ internal sealed record SchedulingFrame(
 /// <summary>Draws the timeline.</summary>
 internal static class SchedulingDraw
 {
-    private const float BlockInset = 6f;
-    private const float Corner = 3f;
-    private const float FrameThickness = 2f;
+    private const float FrameCorner = 4f;
+    private const float ReasonIndent = 8f;
     private const float DayHeadingRoom = 220f;
 
     /// <summary>One frame, scrolled <paramref name="scrollX"/> along, in a viewport
@@ -108,7 +83,7 @@ internal static class SchedulingDraw
         {
             if (band.Kind == SchedulingBandKind.Heading)
             {
-                ds.FillRectangle(new Rect(0, top + band.Top, width, band.Height), SchedulingPalette.Faded(theme.Line, 70));
+                ds.FillRectangle(new Rect(0, top + band.Top, width, band.Height), SchedulingPalette.Faded(theme.Line, 0.27f));
             }
             ds.DrawLine(0, top + band.Bottom, width, top + band.Bottom, theme.HourLine, 1f);
         }
@@ -127,7 +102,7 @@ internal static class SchedulingDraw
         {
             if (band.Kind == SchedulingBandKind.Row)
             {
-                Row(ds, frame, frame.Rows[band.Row], band, theme, palette, label, first, last, scrollX, top);
+                Row(ds, frame, frame.Rows[band.Row], band, theme, palette, label, first, last, scrollX, width);
             }
         }
 
@@ -138,8 +113,9 @@ internal static class SchedulingDraw
             var rect = ChosenRect(chosen, frame.Bands, scrollX);
             var cut = Math.Min(pinned, (float)rect.Height - 1f);
             rect = new Rect(rect.X, rect.Y + cut, rect.Width, rect.Height - cut);
-            ds.FillRectangle(rect, SchedulingPalette.Faded(palette.Chosen, 28));
-            ds.DrawRectangle(rect, palette.Chosen, FrameThickness);
+            ds.FillRoundedRectangle(rect, FrameCorner, FrameCorner, SchedulingPalette.Faded(palette.Accent, SchedulingLook.FrameFill));
+            var edge = new Rect(rect.X + 0.5, rect.Y + 0.5, Math.Max(rect.Width - 1, 1), Math.Max(rect.Height - 1, 1));
+            ds.DrawRoundedRectangle(edge, FrameCorner, FrameCorner, SchedulingPalette.Faded(palette.Accent, SchedulingLook.FrameEdge), 1f);
         }
     }
 
@@ -188,16 +164,13 @@ internal static class SchedulingDraw
         return new Rect(left, SchedulingLayout.HeaderHeight - 24f, Math.Max(right - left, 2f), bottom - SchedulingLayout.HeaderHeight + 24f);
     }
 
-    /// <summary>A block's rectangle in viewport coordinates.</summary>
+    /// <summary>A block's rectangle in viewport coordinates: two thirds of its row, centred.</summary>
     internal static Rect BlockRect(SchedulingBlock block, SchedulingBand band, float scrollX)
     {
         var left = SchedulingLayout.X((int)block.Day, block.StartMinutes) - scrollX;
         var right = SchedulingLayout.X((int)block.Day, block.EndMinutes) - scrollX;
-        return new Rect(
-            left,
-            SchedulingLayout.HeaderHeight + band.Top + BlockInset,
-            Math.Max(right - left, 1f),
-            band.Height - (BlockInset * 2));
+        var (top, height) = SchedulingLook.BlockSpan(SchedulingLayout.HeaderHeight + band.Top, band.Height);
+        return new Rect(left, top, Math.Max(right - left, 1f), height);
     }
 
     private static void Row(
@@ -211,55 +184,75 @@ internal static class SchedulingDraw
         int first,
         int last,
         float scrollX,
-        float top)
+        float width)
     {
-        switch (row.State)
+        foreach (var block in SchedulingLook.Blocks(row.State))
         {
-            case SchedulingRowState.Answered answered:
-                foreach (var block in answered.Blocks)
-                {
-                    if (block.Day < first || block.Day > last)
-                    {
-                        continue;
-                    }
-                    Block(ds, BlockRect(block, band, scrollX), block.Kind, palette);
-                }
-                break;
-            case SchedulingRowState.Unknown unknown:
-                // Never drawn as free: the shown days are No information, and the row says in words
-                // why nothing is known.
-                var left = SchedulingLayout.X(first, 0) - scrollX;
-                var span = new Rect(
-                    left, top + band.Top + BlockInset,
-                    SchedulingLayout.X(last + 1, 0) - scrollX - left, band.Height - (BlockInset * 2));
-                Block(ds, span, SchedulingBlockKind.NoInformation, palette);
-                var said = frame.Unknown(unknown.Reason);
-                using (var layout = new CanvasTextLayout(ds, said, label, 1000f, 20f))
-                {
-                    var bounds = layout.LayoutBounds;
-                    var y = top + band.Top + ((band.Height - (float)bounds.Height) / 2f);
-                    ds.FillRoundedRectangle(
-                        new Rect(4f, y - 2f, bounds.Width + 8f, bounds.Height + 4f), Corner, Corner, theme.Surface);
-                    ds.DrawTextLayout(layout, 8f, y, theme.Muted);
-                }
-                break;
+            if (block.Day < first || block.Day > last)
+            {
+                continue;
+            }
+            Block(ds, BlockRect(block, band, scrollX), block.Kind, palette);
+        }
+        if (row.State is SchedulingRowState.Unknown unknown)
+        {
+            Reason(ds, frame.Unknown(unknown.Reason), band, theme, label, width);
         }
     }
 
-    private static void Block(CanvasDrawingSession ds, Rect rect, SchedulingBlockKind kind, SchedulingPalette palette)
+    // An Unknown row draws no block, so it never reads as free or busy: only why nothing is known,
+    // in secondary text from the visible left edge of its lane, clipped and ellipsised to it.
+    private static void Reason(
+        CanvasDrawingSession ds, string said, SchedulingBand band, SurfaceTheme theme, CanvasTextFormat label, float width)
     {
-        var colour = palette.Of(kind);
-        ds.FillRoundedRectangle(rect, Corner, Corner, palette.Fill(kind));
-        if (SchedulingPalette.Hatched(kind))
+        var (top, height) = SchedulingLook.BlockSpan(SchedulingLayout.HeaderHeight + band.Top, band.Height);
+        var available = width - (ReasonIndent * 2);
+        if (available <= 0f || height <= 0f)
         {
-            CalendarHold.HatchArea(ds, rect, kind == SchedulingBlockKind.NoInformation
-                ? SchedulingPalette.Faded(colour, 140)
-                : colour);
+            return;
         }
-        if (SchedulingPalette.Outlined(kind))
+        using var layout = new CanvasTextLayout(ds, said, label, available, height)
         {
-            ds.DrawRoundedRectangle(rect, Corner, Corner, colour, 1.5f);
-        }
+            WordWrapping = CanvasWordWrapping.NoWrap,
+            TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
+            TrimmingSign = CanvasTrimmingSign.Ellipsis,
+        };
+        var lane = new Rect(ReasonIndent, top, available, height);
+        using var clip = ds.CreateLayer(1f, lane);
+        var y = top + ((height - (float)layout.LayoutBounds.Height) / 2f);
+        ds.DrawTextLayout(layout, ReasonIndent, y, theme.Muted);
     }
 
+    /// <summary>One block of <paramref name="kind"/> in <paramref name="rect"/>, with rounded ends: what
+    /// the timeline and the legend both draw.</summary>
+    internal static void Block(CanvasDrawingSession ds, Rect rect, SchedulingBlockKind kind, SchedulingPalette palette)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0)
+        {
+            return;
+        }
+        var look = SchedulingLook.Of(kind);
+        var colour = palette.Of(look.Tone);
+        var radius = MathF.Min((float)rect.Width, (float)rect.Height) / 2f;
+        if (look.Fill > 0f)
+        {
+            ds.FillRoundedRectangle(rect, radius, radius, SchedulingPalette.Faded(colour, look.Fill));
+        }
+        if (look.Hatch is { } hatch)
+        {
+            using var shape = CanvasGeometry.CreateRoundedRectangle(ds, rect, radius, radius);
+            using var clip = ds.CreateLayer(1f, shape);
+            CalendarHold.HatchArea(ds, rect, SchedulingPalette.Faded(colour, hatch));
+        }
+        if (look.Edge is { } edge)
+        {
+            // Inside the block, so the edge never makes it wider than its time.
+            var inset = look.EdgeWidth / 2f;
+            var inner = new Rect(
+                rect.X + inset, rect.Y + inset,
+                Math.Max(rect.Width - (inset * 2), 0), Math.Max(rect.Height - (inset * 2), 0));
+            var round = MathF.Max(radius - inset, 0f);
+            ds.DrawRoundedRectangle(inner, round, round, SchedulingPalette.Faded(colour, edge), look.EdgeWidth);
+        }
+    }
 }

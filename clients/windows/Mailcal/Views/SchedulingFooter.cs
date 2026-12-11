@@ -7,10 +7,10 @@ using System.Globalization;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
+using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Views;
@@ -120,28 +120,18 @@ internal sealed class SchedulingFooter
         return button;
     }
 
-    // Every kind the timeline draws, drawn the way it draws it: the same palette, the same hatch.
+    // Every kind the timeline draws, drawn the way it draws it: SchedulingDraw.Block, the same look.
     private void DrawLegend()
     {
         var palette = SchedulingPalette.Of(_legend.ActualTheme == ElementTheme.Dark);
         _legend.Children.Clear();
         foreach (var kind in Kinds)
         {
-            var colour = palette.Of(kind);
-            var swatch = new Grid { Width = 22, Height = 14, VerticalAlignment = VerticalAlignment.Center };
-            swatch.Children.Add(new Border
-            {
-                Background = new SolidColorBrush(palette.Fill(kind)),
-                BorderBrush = SchedulingPalette.Outlined(kind) ? new SolidColorBrush(colour) : null,
-                BorderThickness = new Thickness(SchedulingPalette.Outlined(kind) ? 1.5 : 0),
-                CornerRadius = new CornerRadius(3),
-            });
-            if (SchedulingPalette.Hatched(kind))
-            {
-                swatch.Children.Add(CalendarHold.HatchSwatch(
-                    new SolidColorBrush(kind == SchedulingBlockKind.NoInformation ? SchedulingPalette.Faded(colour, 140) : colour),
-                    22, 14));
-            }
+            var swatch = new CanvasControl { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+            swatch.Draw += (sender, args) => SchedulingDraw.Block(
+                args.DrawingSession, new Windows.Foundation.Rect(0, 0, sender.ActualWidth, sender.ActualHeight), kind, palette);
+            // Win2D keeps a control's device until it is told it has left the tree.
+            swatch.Unloaded += (sender, _) => ((CanvasControl)sender).RemoveFromVisualTree();
             var entry = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             entry.Children.Add(swatch);
             entry.Children.Add(new TextBlock { Text = SchedulingSpoken.Kind(kind), VerticalAlignment = VerticalAlignment.Center });
