@@ -134,6 +134,10 @@ extension CalendarGridView {
         guard let settled = drag, let index = dragWeek else { return }
         drag = nil
         dragWeek = nil
+        #if os(macOS)
+            // The slot stays drawn, and the flyout points at it, until the flyout closes.
+            if settled.kind == .create { holdSlot(settled, week: index) }
+        #endif
         // A press that went nowhere on an existing event is a press, not an edit.
         if settled.movesAnything { onDrop(index, settled) }
     }

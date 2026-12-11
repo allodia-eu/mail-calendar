@@ -1,7 +1,8 @@
-// The event editor, one form for both create and edit, matching the flow of the platform calendar
-// the user knows: title, all-day, start/end, calendar, location, notes, repeat and invitees, with
-// the reminder shown but not yet editable. Presented as a sheet; the calendar picker is a
-// nested sheet grouped by account. The state and every decision live in EventEditorState.
+// The event editor on an iPhone and an iPad, one form for both create and edit, matching the flow
+// of the platform calendar the user knows: title, all-day, start/end, calendar, location, notes,
+// repeat and invitees, with the reminder shown but not yet editable. Presented as a sheet; the
+// calendar picker is a nested sheet grouped by account. The state and every decision live in
+// EventEditorState. A Mac draws the flyout and the editor window instead (EventEditorWindow.swift).
 
 import MailcalBindings
 import SwiftUI
@@ -191,7 +192,7 @@ struct EventEditorView: View {
             // The invitee field's suggestions float over the form rather than pushing it down; see
             // RecipientSuggestionOverlay.swift. Inside the navigation stack, unlike the composer's,
             // because there is no web view here to clear, and so the list keeps out of the bar
-            // holding Cancel and Save: at the top on a phone, at the foot of a Mac's sheet.
+            // holding Cancel and Save at the top.
             .recipientSuggestionLayer()
             .formStyle(.grouped)
             .schedulingSession(editor: $editor, model: model)
@@ -265,14 +266,9 @@ struct EventEditorView: View {
                 if let text = seriesWarningText(pending.warning) { Text(text) }
             }
         }
-        // See EventDetailView: a macOS sheet takes its size from its content, and a `Form` gives it
-        // none. Taller than the detail sheet because this one is a full form.
+        // A sheet that takes its size from its content gets none from a `Form`, so the form asks
+        // for one, taller than the detail's because this is a full form.
         .frame(minWidth: 380, minHeight: 460)
-        #if os(macOS)
-            // Taller again with a meeting's people on it, which would otherwise start below the
-            // sheet's edge. macOS only: an iPhone or iPad sheet is sized by the system.
-            .frame(minHeight: hasPeople ? 640 : nil)
-        #endif
     }
 
     /// Save, straight through on a create, and on an edit of something that can only mean the
@@ -319,14 +315,9 @@ struct EventEditorView: View {
     private func keepInviteeFieldInView(_ proxy: ScrollViewProxy) {
         #if os(iOS)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                withAnimation { proxy.scrollTo(EventInviteesSection.fieldID, anchor: .bottom) }
+                withAnimation { proxy.scrollTo(eventInviteeFieldID, anchor: .bottom) }
             }
         #endif
-    }
-
-    /// Whether the form ends in a list of people, or the field to add them.
-    private var hasPeople: Bool {
-        editor.canInvite || !(editor.editing?.attendees.isEmpty ?? true)
     }
 
     private var calendarRow: some View {

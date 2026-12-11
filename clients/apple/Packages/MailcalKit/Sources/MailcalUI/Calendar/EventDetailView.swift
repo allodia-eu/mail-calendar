@@ -8,11 +8,21 @@
 import MailcalBindings
 import SwiftUI
 
+/// Edit and Delete with the scope already picked, where the screen asks it at the button
+/// (docs/event-editor.md §3).
+struct EventScopedActions {
+    let edit: (EventEditScope) -> Void
+    let delete: (EventEditScope) -> Void
+}
+
 struct EventDetailView: View {
     let detail: EventDetail
     let calendars: [CalendarRow]
     let onEdit: () -> Void
     let onDelete: () -> Void
+    /// On a desktop, Edit and Delete as menus of *This event · All events* on one occurrence;
+    /// `nil` keeps the plain buttons, the screen asking the scope after them.
+    var scoped: EventScopedActions?
     /// Whether the screen will ask *This event · All events* before it deletes. That question is
     /// itself the confirmation, cancelling it writes nothing, so asking to confirm first would
     /// put two dialogs in a row for one delete.
@@ -95,10 +105,21 @@ struct EventDetailView: View {
                 }
                 if detail.canWrite {
                     #if os(macOS)
-                        // A macOS sheet's bottom bar draws one primary action, so Delete takes the
-                        // destructive slot of its own; grouped with Edit it was never drawn.
-                        ToolbarItem(placement: .primaryAction) { editButton }
-                        ToolbarItem(placement: .destructiveAction) { deleteButton }
+                        if let scoped {
+                            ToolbarItem(placement: .primaryAction) {
+                                EventWriteButtons(
+                                    asksAboutTheSeries: asksAboutTheSeries,
+                                    isRecurring: detail.isRecurring,
+                                    edit: scoped.edit,
+                                    delete: scoped.delete
+                                )
+                            }
+                        } else {
+                            // A macOS sheet's bottom bar draws one primary action, so Delete takes
+                            // the destructive slot of its own; grouped with Edit it was never drawn.
+                            ToolbarItem(placement: .primaryAction) { editButton }
+                            ToolbarItem(placement: .destructiveAction) { deleteButton }
+                        }
                     #else
                         ToolbarItemGroup(placement: .primaryAction) {
                             editButton

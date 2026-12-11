@@ -84,6 +84,9 @@ struct CalendarToolbar: ToolbarContent {
         // Disabled, not hidden, when the core offers no calendar a new event can go on, so the
         // toolbar keeps its shape.
         .disabled(!state.canCreateEvent)
+        #if os(macOS)
+            .eventSurfacePopover(.newEvent, edge: .bottom)
+        #endif
     }
 
     /// Segmented where all six fit; a menu showing the current shape where they do not, such as an

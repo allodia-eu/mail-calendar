@@ -1868,7 +1868,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | **Writing** a repeat rule: set one, change one, stop the repeat ¹³ ¹⁶ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **delete** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An **edit** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| A desktop asks it at **Edit** and opens the editor scoped ([`event-editor.md`](event-editor.md)) | ✅ | ⬜ | — | ✅ | — | ✅ |
+| A desktop asks it at **Edit** and opens the editor scoped ([`event-editor.md`](event-editor.md)) | ✅ | ✅ | — | ✅ | — | ✅ |
 | A detail opened on one occurrence reports **that occurrence's** times, not the series' ¹⁴ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **warning** before a series edit throws away what the user did to one occurrence ¹³ ¹⁵ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Drag an **all-day bar** in the banner | — | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |

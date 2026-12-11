@@ -99,20 +99,20 @@ the confirmation a one-off delete asks for. The rule and its reasons: [`calendar
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Core draft (`event_draft_*`) | yes | no | yes |
-| Flyout on a drag and on New event | yes | no | yes |
-| Flyout on a click in a month day | yes | no | yes |
-| A time can be typed as well as picked | yes | no | yes |
-| Peek on a click | yes | no | yes |
-| Editor window with plain-text notes in the editor bundle | yes | no | yes |
-| Scope asked at Edit and Delete | yes | no | yes |
-| The editor window's action bar (`EventDraftView::actions`) | yes | no | yes |
+| Core draft (`event_draft_*`) | yes | yes | yes |
+| Flyout on a drag and on New event | yes | yes | yes |
+| Flyout on a click in a month day | yes | yes | yes |
+| A time can be typed as well as picked | yes | yes | yes |
+| Peek on a click | yes | yes | yes |
+| Editor window with plain-text notes in the editor bundle | yes | yes | yes |
+| Scope asked at Edit and Delete | yes | yes | yes |
+| The editor window's action bar (`EventDraftView::actions`) | yes | yes | yes |
 
-macOS still draws its earlier editor and asks the scope at Save; it adopts the core draft and these
-surfaces in its own change. iOS, iPadOS and Android keep their full-screen editors. The agenda has
-no empty cell to click, so it opens no flyout.
+iOS, iPadOS and Android keep their full-screen editors. The agenda has no empty cell to click,
+so it opens no flyout.
 
 | Platform | Where |
 |---|---|
 | Linux | `clients/linux/src/ui/calendar/`: `flyout.rs`, `peek.rs`, `event_window.rs`, `event_actions.rs` (the action bar), `draft_fields.rs`, `event_notes.rs`, `editor.rs` (the handle on the draft), `when.rs` and `time_list.rs` |
+| macOS | `clients/apple/Packages/MailcalKit/Sources/MailcalUI/Calendar/`: `EventSurfaces.swift` (which surface is open, and where), `EventFlyoutView.swift`, `EventPeekView.swift`, `EventEditorWindow.swift`, `EventActionBar.swift` (the action bar), `EventDraftFields.swift`, `EventTimeField.swift`, `EventNotesEditor.swift`, `EventDraftEditor.swift` (the handle on the draft) and `CalendarGridView.Surfaces.swift` (the held slot) |
 | Windows | `clients/windows/Mailcal/`: `Dialogs/EventFlyout.cs`, `Dialogs/EventPeek.cs`, `Views/EventEditorWindow.cs`, `Views/EventActionBar.cs` (the action bar, over `Controls/CommandBarGroups.cs`), `Dialogs/EventDraftFields.cs`, `Dialogs/EventTimeRow.cs`, `Dialogs/EventNotesEditor.cs`, `Calendar/EventDraftEditor.cs` (the handle on the draft); wired in `Views/CalendarView.Events.cs` |

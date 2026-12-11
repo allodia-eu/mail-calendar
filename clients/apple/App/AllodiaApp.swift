@@ -60,6 +60,7 @@ struct AllodiaApp: App {
             // to prevent.
             ContentView(session: session).closesItsWindows(session: session)
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+                .environment(session.events)
             #else
             ContentView(session: session)
             #endif
@@ -106,9 +107,17 @@ struct AllodiaApp: App {
         }
         .restorationBehavior(.disabled)
 
-        // The scheduling assistant beside the event editor open in the main window: one at a time,
-        // as there is one editor (docs/scheduling-assistant.md, rule 14). Opened from the editor,
-        // so the Window menu does not offer it.
+        // The event editor, opened from the calendar's flyout and peek (docs/event-editor.md): one
+        // at a time, as the scheduling assistant beside it is one.
+        Window(L10n.event_new_title(), id: DesktopWindow.event) {
+            EventEditorWindow(session: session)
+        }
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        // The scheduling assistant beside the event editor: one at a time, as there is one editor
+        // (docs/scheduling-assistant.md, rule 14). Opened from the editor, so the Window menu does
+        // not offer it.
         Window(L10n.scheduling_title(), id: DesktopWindow.scheduling) {
             SchedulingWindow(session: session)
         }

@@ -179,17 +179,6 @@ struct EventEditorState: Identifiable {
         return meetingInviteePatch(attendees: editing.attendees, invitees: roster.invitees)
     }
 
-    /// The invitee field changed; see `InviteeRoster.fieldChanged`.
-    mutating func inviteeFieldChanged(_ value: String) {
-        roster.fieldChanged(value, organiser: organiser)
-    }
-
-    /// Adds the address still being typed; `false` when it cannot be invited. Save calls this
-    /// first, so an address typed and not added is not lost, and a refused one stops the save.
-    mutating func takeTypedInvitee() -> Bool {
-        roster.takeTyped(organiser: organiser)
-    }
-
     /// Whether saving has to ask *This event · All events* first, true exactly when this editor
     /// was opened on one occurrence of a series. Mirrors `CalendarDragState.asksAboutTheSeries`,
     /// because it is the same question about the same thing.

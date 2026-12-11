@@ -10,21 +10,22 @@
 import MailcalBindings
 import SwiftUI
 
-struct EventInviteesSection: View {
-    @Binding var editor: EventEditorState
+/// The address field's row, for a host scrolling it into view.
+let eventInviteeFieldID = "invitee-field"
+
+struct EventInviteesSection<Editor: EventPeopleEditor>: View {
+    @Binding var editor: Editor
     let suggestionsFor: ((String) async -> RecipientSuggestions)?
     /// Told when the address field gains or loses focus; see `EventEditorView`.
     var onFieldFocus: ((Bool) -> Void)?
 
-    /// The address field's row, for a host scrolling it into view.
-    static let fieldID = "invitee-field"
     /// The section's glyph in the editor's column (`editorIcon`).
-    private static let symbol = "person.2"
+    private static var symbol: String { "person.2" }
 
     var body: some View {
-        let attendees = editor.editing?.attendees ?? []
+        let attendees = editor.storedAttendees
         if !editor.canInvite {
-            if editor.editing == nil {
+            if editor.isNewEvent {
                 Section { note(L10n.event_invitees_unavailable()).editorIcon(Self.symbol) }
             } else if !attendees.isEmpty {
                 // Shown so an edit is not made blind to who is coming, and stated to be read-only
@@ -75,7 +76,7 @@ struct EventInviteesSection: View {
                         .buttonStyle(.bordered)
                 }
                 .editorIcon(fixed.isEmpty && editor.roster.invitees.isEmpty ? Self.symbol : nil)
-                .id(Self.fieldID)
+                .id(eventInviteeFieldID)
                 if let refusal = editor.roster.refusal, let text = inviteeRefusal(refusal) {
                     Text(text)
                         .font(.footnote)
@@ -93,6 +94,8 @@ struct EventInviteesSection: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)
+            // Wraps rather than truncating where the flyout, a popover, gives it one line's height.
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
