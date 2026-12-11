@@ -1,17 +1,15 @@
-// Where the event editor's caret opens (docs/calendar.md §11): a new event starts in its title, an
-// edit does not. And where the event detail's focus opens: on its default button, even when the
-// notes hold a link.
+// Where the event editor's caret opens (docs/calendar.md §11): a new event starts in its title, in
+// the flyout and in the editor window, and an edit does not. And where the event detail's focus
+// opens: on its default button, even when the notes hold a link.
 //
-// WHY HERE. EventEditorState, linked into Mailcal.Tests, knows whether it is editing and nothing
-// else; who takes focus is the ContentDialog's, which that assembly cannot link.
+// WHY HERE. Who takes focus is the flyout's and the window's, which Mailcal.Tests cannot link.
 //
-// WHY THE EDIT HALF IS NOT REDUNDANT. A ContentDialog whose content holds a focusable control
-// focuses the first one by itself, and the first one here is the title, so the edit half cannot be
-// met by withholding the request: a client that did not ask would look right in code and be wrong
-// on screen.
+// WHY THE EDIT HALF IS NOT REDUNDANT. A window focuses a control of its own as it activates, so the
+// edit half cannot be met by withholding the request alone: a client that did not ask would look
+// right in code and could be wrong on screen.
 //
 // WHY THE HARNESS. The edit half needs an event that exists. Nothing here writes: the editor is
-// opened and cancelled.
+// opened and discarded.
 
 using Allodia.Mailcal.UiTests.Driver;
 using Xunit;
@@ -28,29 +26,34 @@ public sealed class EventEditorFocusTests(HarnessApp harness)
     private void Case(string name, Action<App, CalendarFlow> body) =>
         harness.Case(name, app => body(app, new CalendarFlow(app)), app => app.CloseDialogs());
 
-    private static Element TitleBox(App app, Element dialog) =>
-        app.Agent.Find(new Filter { Id = "EventTitleBox", Under = dialog })
-        ?? throw new InvalidOperationException("the dialog on screen is not the editor: it has no #EventTitleBox");
+    private static Element TitleBox(App app, Element form) =>
+        app.Agent.Find(new Filter { Id = "EventTitleBox", Under = form })
+        ?? throw new InvalidOperationException($"#{form.Id} on screen has no #EventTitleBox");
 
     [HarnessFact]
     public void ANewEventOpensWithTheCaretInItsTitle() => Case(nameof(ANewEventOpensWithTheCaretInItsTitle), (app, flow) =>
     {
-        app.CloseDialogs();
-        flow.ShowCalendar();
-        var add = app.Agent.Find(Filter.ById("CalendarNewEvent", "Button")) ?? throw new InvalidOperationException("no New event button on the calendar");
-        app.Agent.Invoke(add);
-        var box = TitleBox(app, app.Dialog(Filter.ById("EventTitleBox")));
-        // The request is made on Opened, raised once the dialog has finished presenting.
+        var box = TitleBox(app, flow.OpenFlyout());
+        // The request is made on Opened, raised once the flyout has finished presenting.
         Assert.True(App.Eventually(() => app.Agent.Read(box).Focused, TimeSpan.FromSeconds(10)),
             "a new event opened without the caret in its title, the one field it cannot be saved without (docs/calendar.md §11)");
+    });
+
+    [HarnessFact]
+    public void MoreOptionsOpensTheWindowWithTheCaretInTheTitle() => Case(nameof(MoreOptionsOpensTheWindowWithTheCaretInTheTitle), (app, flow) =>
+    {
+        flow.Press(flow.OpenFlyout(), "EventMoreOptions");
+        var box = TitleBox(app, flow.WaitEditor());
+        Assert.True(App.Eventually(() => app.Agent.Read(box).Focused, TimeSpan.FromSeconds(10)),
+            "the editor window a new event moved to opened without the caret in its title (docs/calendar.md §11)");
     });
 
     [HarnessFact]
     public void EditingAnExistingEventDoesNotPutTheCaretInItsTitle() => Case(nameof(EditingAnExistingEventDoesNotPutTheCaretInItsTitle), (app, flow) =>
     {
         var box = TitleBox(app, flow.OpenEditor(WithLink));
-        // The focus this forbids is placed by the dialog as it presents, so a read straight away can
-        // catch the frame before it and pass for the wrong reason.
+        // The focus this forbids would be placed as the window activates, so a read straight away
+        // can catch the frame before it and pass for the wrong reason.
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300), floor: TimeSpan.FromMilliseconds(1200), cap: TimeSpan.FromSeconds(3));
         Assert.False(app.Agent.Read(box).Focused,
             "editing an event opened with the caret in its title: it has one already, and on a touch host the keyboard covers the dates the editor was opened to change (docs/calendar.md §11)");

@@ -94,9 +94,9 @@ public sealed class SchedulingAssistantTests(ShowcaseApp showcase)
         Assert.True(App.Eventually(() => app.Agent.Find(Filter.ById("SchedulingChosen") with { Window = window.Hwnd })?.Name == $"{meeting}, {when}", TimeSpan.FromSeconds(5)),
             $"choosing '{when}' left the chosen time at '{app.Agent.Find(Filter.ById("SchedulingChosen") with { Window = window.Hwnd })?.Name}'");
 
-        // The assistant edits the editor's own state: opened again, it starts where it was left.
-        app.CloseExtraWindows();
-        var again = Open(app, app.Dialog(Filter.ById("EventTitleBox")));
+        // The assistant edits the editor's own draft: opened again, it starts where it was left.
+        app.CloseWindow(window);
+        var again = Open(app, editor);
         Assert.Equal($"{meeting}, {when}", Node(app, again, "SchedulingChosen", "the reopened assistant has no chosen time").Name);
     });
 }

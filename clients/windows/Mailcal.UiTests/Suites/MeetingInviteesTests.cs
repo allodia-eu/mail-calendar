@@ -40,10 +40,9 @@ public sealed class MeetingInviteesTests(TwoAccountHarnessApp harness)
     public void ANewMeetingInvitesThePeopleOnItsListAsRequiredOrOptional() => Case(nameof(ANewMeetingInvitesThePeopleOnItsListAsRequiredOrOptional), (app, flow) =>
     {
         var dialog = flow.OpenNewEvent();
-        // Setting the title scrolls the form back to it a moment later, so the reveal waits for that.
         app.Agent.SetText(Under(app, dialog, "EventTitleBox")!, Title);
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(300));
-        flow.RevealAtEnd(dialog, "EventInviteeField", "the editor lost its invitee field");
+        flow.Reveal(dialog, "EventInviteeField", "the editor lost its invitee field");
         flow.InviteeKeys("bo");
         var list = app.Agent.Wait(Filter.ById("RecipientSuggestions"), TimeSpan.FromSeconds(10))
             ?? throw new InvalidOperationException("typing a known name offers no suggestions");
@@ -56,8 +55,8 @@ public sealed class MeetingInviteesTests(TwoAccountHarnessApp harness)
         Assert.True(app.Agent.WaitGone(Filter.ById("RecipientSuggestions"), TimeSpan.FromSeconds(5)), "and closes the suggestions");
         app.Agent.Settle(quiet: TimeSpan.FromMilliseconds(250));
         flow.InviteeKeys(Harness.Dave, enter: true);
-        Assert.True(Under(app, dialog, "PrimaryButton") is not null,
-            "Enter in the invitee field adds the address; it does not press Save and close the editor");
+        Assert.True(flow.Editors().Count == 1,
+            "Enter in the invitee field adds the address; it does not save and close the editor");
         foreach (var who in new[] { Harness.Bob, Harness.Dave })
         {
             Assert.True(Under(app, dialog, $"EventInviteeRemove:{who}") is not null, $"{who} is on the list");
@@ -66,11 +65,7 @@ public sealed class MeetingInviteesTests(TwoAccountHarnessApp harness)
         Assert.True(Under(app, dialog, "EventAttendeesHeading") is not null, "with people on the list, the list has its heading");
 
         app.Agent.Toggle(Under(app, dialog, $"EventInviteeOptional:{Harness.Dave}") ?? throw new InvalidOperationException("Dave's row offers no optional switch"));
-        // Enter in an empty field reaches the default button and saves.
-        app.TypeInto(Under(app, dialog, "EventInviteeField")!, "");
-        Input.Press(Input.Enter);
-        Assert.True(app.Agent.WaitGone(Filter.ById("EventInviteeField"), TimeSpan.FromSeconds(10)),
-            "Enter in an empty invitee field must reach the default button and save");
+        flow.Save(dialog);
         Harness.WaitSchedulingMail(Harness.Bob, "Invitation:", Title);
         Harness.WaitSchedulingMail(Harness.Dave, "Invitation:", Title);
     });
@@ -89,12 +84,12 @@ public sealed class MeetingInviteesTests(TwoAccountHarnessApp harness)
     {
         flow.OpenMeetingDetail(Title, Harness.Alice);
         app.Agent.Invoke(app.Agent.Find(Filter.ById("PrimaryButton", "Button"))!);
-        var editor = app.Dialog(Filter.ById("EventTitleBox"));
-        app.Agent.Invoke(flow.RevealAtEnd(editor, $"EventInviteeRemove:{Harness.Dave}", "Dave is not on the list to remove"));
+        var editor = flow.WaitEditor();
+        app.Agent.Invoke(flow.Reveal(editor, $"EventInviteeRemove:{Harness.Dave}", "Dave is not on the list to remove"));
         Element? last = null;
         Assert.True(App.Eventually(() => (last = Under(app, editor, $"EventInviteeRemove:{Harness.Bob}")) is { Enabled: false }, TimeSpan.FromSeconds(5)),
             "a meeting keeps at least one invitee, so the last remove is inert");
-        app.Agent.Invoke(Under(app, editor, "PrimaryButton")!);
+        flow.Save(editor);
         Harness.WaitSchedulingMail(Harness.Dave, "Cancelled:", Title);
         Assert.False(Harness.HasSchedulingMail(Harness.Bob, "Cancelled:", Title), "Bob is still invited, so he is sent no cancellation");
     });

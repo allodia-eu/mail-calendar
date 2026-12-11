@@ -153,11 +153,12 @@ public sealed class SuggestionKeysTests(ShowcaseApp showcase)
     public void TheInviteeFieldAddsTheHighlightedRow() => EditorCase(nameof(TheInviteeFieldAddsTheHighlightedRow), (app, flow) =>
     {
         var editor = flow.OpenEditor(Meeting);
-        var field = flow.RevealAtEnd(editor, "EventInviteeField", $"{Meeting}'s editor offers no invitee field");
-        var rows = Offer(app, field, Uninvited, 2);
-        StepsAndReturns(app, field, rows, app.Mailbox.Hwnd);
+        var hwnd = flow.Editors().Single().Hwnd;
+        var field = flow.Reveal(editor, "EventInviteeField", $"{Meeting}'s editor offers no invitee field");
+        var rows = Offer(app, field, Uninvited, 2, hwnd);
+        StepsAndReturns(app, field, rows, hwnd);
         var first = Address(rows[0]);
-        Key(app, Input.Enter, app.Mailbox.Hwnd);
+        Key(app, Input.Enter, hwnd);
         Assert.True(app.Agent.Wait(new Filter { Id = $"EventInviteeRemove:{first}", Under = editor }, TimeSpan.FromSeconds(5)) is not null,
             $"Return over the highlighted {first} did not put them on the invitee list");
         Assert.True(flow.InviteeFieldValue() == "", "the typed token stayed in the invitee field");
