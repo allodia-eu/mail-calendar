@@ -178,8 +178,8 @@ public sealed partial class EventDetailDialog : ContentDialog
         panel.Children.Add(new TextBlock
         {
             Text = CalendarFormat.EventWhen(
-                EventEditorState.ParseWall(_detail.Start),
-                EventEditorState.ParseWall(_detail.End),
+                CalendarFormat.ParseWall(_detail.Start),
+                CalendarFormat.ParseWall(_detail.End),
                 _detail.AllDay,
                 _model.Use24Hour,
                 culture),

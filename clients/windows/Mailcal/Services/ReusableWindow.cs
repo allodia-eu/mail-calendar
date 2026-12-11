@@ -59,6 +59,10 @@ internal abstract class ReusableWindow : Window
     /// reading its document, say. Not run for <see cref="Park"/> called directly.</summary>
     protected virtual Task LeaveAsync() => Task.CompletedTask;
 
+    /// <summary>Whether the person's close goes ahead: <c>false</c> keeps the window open, as an
+    /// editor does when the person backs out of losing a change.</summary>
+    protected virtual Task<bool> MayLeaveAsync() => Task.FromResult(true);
+
     /// <summary>Tears down what this open of the window showed: forgetting the window, releasing
     /// the view. Runs once per open, whether the window is put away or destroyed.</summary>
     protected abstract void OnParked();
@@ -99,14 +103,22 @@ internal abstract class ReusableWindow : Window
             return;
         }
         _leaving = true;
+        var leaves = true;
         try
         {
-            await LeaveAsync();
+            leaves = await MayLeaveAsync();
+            if (leaves)
+            {
+                await LeaveAsync();
+            }
         }
         finally
         {
             _leaving = false;
-            Park();
+            if (leaves)
+            {
+                Park();
+            }
         }
     }
 

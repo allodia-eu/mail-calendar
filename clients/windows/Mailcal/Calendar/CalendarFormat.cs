@@ -68,6 +68,37 @@ internal static class CalendarFormat
             : $"{start.ToString("D", culture)} {Clock(start)} – {end.ToString("D", culture)} {Clock(end)}";
     }
 
+    /// <summary>
+    /// Parses <c>YYYY-MM-DDTHH:MM:SS</c> or a bare <c>YYYY-MM-DD</c> (all-day) into a wall clock
+    /// (Kind=Unspecified, no zone).
+    /// </summary>
+    internal static DateTime ParseWall(string value)
+    {
+        var formats = new[] { "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd" };
+        if (DateTime.TryParseExact(
+                value, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        {
+            return DateTime.SpecifyKind(dt, DateTimeKind.Unspecified);
+        }
+        return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+    }
+
+    /// <summary>
+    /// How long an event lasts as an end's entry says it, "30 min", "1 h", "2 h 30 min", in the
+    /// catalog's three shapes.
+    /// </summary>
+    internal static string Duration(
+        uint minutes, Func<int, string> mins, Func<int, string> hours, Func<string, string, string> both)
+    {
+        var (h, m) = ((int)(minutes / 60), (int)(minutes % 60));
+        return (h, m) switch
+        {
+            (0, _) => mins(m),
+            (_, 0) => hours(h),
+            _ => both(h.ToString(CultureInfo.InvariantCulture), m.ToString(CultureInfo.InvariantCulture)),
+        };
+    }
+
     /// <summary>The clock a block carries: its start, and its end.</summary>
     internal static string TimeRange(uint startMinutes, uint endMinutes, bool use24Hour, CultureInfo culture) =>
         ClockTime((int)startMinutes, use24Hour, culture) +

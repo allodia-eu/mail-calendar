@@ -13,40 +13,18 @@ namespace Allodia.Mailcal.Tests;
 
 public class SchedulingAssistantTests
 {
-    private static readonly DateTime Now = new(2026, 8, 1, 9, 15, 0, DateTimeKind.Unspecified);
+    private static EventDraftEditor Creating(string zone = "Europe/Amsterdam", CalendarRow[]? calendars = null) =>
+        DraftStub.Editor(DraftStub.New(calendars, zone), DraftStub.Check);
 
-    private static InviteeCheck Check(string typed, IReadOnlyList<string> invited, string organiser)
-    {
-        var address = typed.Trim();
-        if (!address.Contains('@'))
-        {
-            return new InviteeCheck.NotAnAddress();
-        }
-        if (invited.Any(other => string.Equals(other, address, StringComparison.OrdinalIgnoreCase)))
-        {
-            return new InviteeCheck.AlreadyInvited();
-        }
-        return string.Equals(address, organiser, StringComparison.OrdinalIgnoreCase)
-            ? new InviteeCheck.Organiser()
-            : new InviteeCheck.Valid(address);
-    }
-
-    private static EventEditorState Creating(string zone = "Europe/Amsterdam") =>
-        EventEditorState.Create(
-            new CalendarChoice("acct", "work", "Work", "me@example.org", CanInvite: true),
-            zone, Now, inviteeCheckOf: Check);
-
-    private static EventEditorState Editing(bool allDay = false) =>
-        EventEditorState.Edit(
-            new EventDetail(
-                "acct", "/cal/m.ics", "work", "Planning", allDay, "Europe/Amsterdam",
-                allDay ? "2026-08-03" : "2026-08-03T10:00:00", allDay ? "2026-08-04" : "2026-08-03T11:00:00",
-                null, null, null, null, null, null, false, true, true, null, string.Empty,
+    private static EventDraftEditor Editing(bool allDay = false) =>
+        DraftStub.Editor(
+            DraftStub.Edit(
                 [new EventAttendee(string.Empty, "me@example.org", true, null, ResponseStatus.Accepted, IsRoom: false)],
-                null, null, Array.Empty<EventConference>()),
-            "Work",
-            inviteeCheckOf: Check);
+                [],
+                allDay: allDay),
+            DraftStub.Check);
 
+    private static void Move(EventDraftEditor editor, TimeSpan by) => editor.SetSpan(editor.Start + by, editor.End + by);
     private static (SchedulingSession Session, List<SchedulingIntent> Sent) Session()
     {
         var sent = new List<SchedulingIntent>();
@@ -68,8 +46,7 @@ public class SchedulingAssistantTests
     public void AnEditedMeetingCarriesTheTimeItOpenedWithEvenAfterItMoves()
     {
         var editor = Editing();
-        editor.Start = editor.Start.AddHours(2);
-        editor.End = editor.End.AddHours(2);
+        Move(editor, TimeSpan.FromHours(2));
         var open = SchedulingSession.Open(editor, "UTC");
         Assert.Equal("2026-08-03T10:00:00", open.OriginalStart);
         Assert.Equal("2026-08-03T11:00:00", open.OriginalEnd);
@@ -87,9 +64,10 @@ public class SchedulingAssistantTests
     public void AnAllDayUpdateIsInWholeDaysEndingTheDayAfterTheLast()
     {
         var editor = Creating();
-        editor.AllDay = true;
-        editor.Start = new DateTime(2026, 8, 3, 0, 0, 0, DateTimeKind.Unspecified);
-        editor.End = new DateTime(2026, 8, 4, 0, 0, 0, DateTimeKind.Unspecified);
+        editor.Apply(new EventDraftChange.AllDay(true));
+        editor.SetSpan(
+            new DateTime(2026, 8, 3, 0, 0, 0, DateTimeKind.Unspecified),
+            new DateTime(2026, 8, 4, 0, 0, 0, DateTimeKind.Unspecified));
         var update = SchedulingSession.Update(editor);
         Assert.Equal(("2026-08-03", "2026-08-05", true), (update.Start, update.End, update.AllDay));
     }
@@ -128,9 +106,9 @@ public class SchedulingAssistantTests
     public void AnotherCalendarIsAnotherSession()
     {
         var (session, sent) = Session();
-        var editor = Creating();
+        var editor = Creating(calendars: [DraftStub.Calendar(), DraftStub.Calendar("other", "home", "me@other.org")]);
         session.Begin(editor, "UTC");
-        editor.Calendar = new CalendarChoice("other", "home", "Home", "me@other.org", CanInvite: true);
+        editor.Apply(new EventDraftChange.Calendar(1));
         session.Begin(editor, "UTC");
         Assert.Equal(["acct", "other"], sent.OfType<SchedulingIntent.Open>().Select(open => open.Account));
     }
@@ -146,8 +124,7 @@ public class SchedulingAssistantTests
         session.Changed(editor);
         Assert.Equal(new DateOnly(2026, 8, 15), session.FirstDay);
 
-        editor.Start = editor.Start.AddDays(1);
-        editor.End = editor.End.AddDays(1);
+        Move(editor, TimeSpan.FromDays(1));
         session.Changed(editor);
         Assert.Equal(new DateOnly(2026, 8, 2), session.FirstDay);
         Assert.Equal(new SchedulingIntent.ShowDays("2026-08-02", 7), sent[^1]);
@@ -159,8 +136,7 @@ public class SchedulingAssistantTests
         var (session, _) = Session();
         var editor = Creating();
         session.Begin(editor, "UTC");
-        editor.Start = editor.Start.AddDays(3);
-        editor.End = editor.End.AddDays(3);
+        Move(editor, TimeSpan.FromDays(3));
         session.Changed(editor);
         Assert.Equal(new DateOnly(2026, 8, 1), session.FirstDay);
     }

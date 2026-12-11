@@ -145,6 +145,7 @@ internal sealed partial class CalendarSurface
         // on top of the banner region it sits in.
         if (EventAt(x, y) is { } hit)
         {
+            TapPoint = new Windows.Foundation.Point(x, y);
             OpenEvent?.Invoke(hit);
             return;
         }

@@ -1868,7 +1868,7 @@ The scoped release path is frame-qualified on the packaged runtime (note ¹²).
 | **Writing** a repeat rule: set one, change one, stop the repeat ¹³ ¹⁶ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **delete** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An **edit** on a repeating event asks *This event · All events* ¹³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| A desktop asks it at **Edit** and opens the editor scoped ([`event-editor.md`](event-editor.md)) | ✅ | ⬜ | — | ⬜ | — | ✅ |
+| A desktop asks it at **Edit** and opens the editor scoped ([`event-editor.md`](event-editor.md)) | ✅ | ⬜ | — | ✅ | — | ✅ |
 | A detail opened on one occurrence reports **that occurrence's** times, not the series' ¹⁴ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A **warning** before a series edit throws away what the user did to one occurrence ¹³ ¹⁵ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Drag an **all-day bar** in the banner | — | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
@@ -1919,8 +1919,8 @@ calendar picker, matching Samsung Calendar's flow; Linux implements the same pro
 intents behind its 🚧 surface, and its picker is a **flat** `gtk::DropDown` whose every entry names
 its account (`Account · Calendar`) rather than a list in per-account sections.
 **Windows is built and UIA-verified on a Windows host**:
-`EventEditorDialog`, `EventDetailDialog`, the grid/agenda/month tap routing, plus the pure
-`EventEditorState` + `CalendarHitTest` (unit-tested, `dotnet test` green); the
+`EventFlyout`, `EventPeek`, `EventEditorWindow`, `EventDetailDialog`, the grid/agenda/month tap
+routing, plus the pure `EventDraftEditor` + `CalendarHitTest` (unit-tested, `dotnet test` green); the
 create-with-picker → detail → edit → delete flow was driven end-to-end against the Stalwart harness
 (real CalDAV, each write reconciled), including a real touch tap on the drawn grid. Two engine-bounded
 v1 limits, on every platform: **all-day and the calendar are set at create and are display-only on
@@ -2251,11 +2251,9 @@ Stated, not buried.
   `MailcalApp::series_edit_warning` takes the payload the save is about to dispatch, and all five
   clients ask it there. A retitle on Graph is no longer told it will move occurrences it does not
   touch.
-- ~~**On Windows, cancelling the warning discards what the user typed.**~~ Closed: `ShowEditor`
-  is a loop, so backing out of either question reopens the editor over the same
-  `EventEditorState`, which the dialog reads and writes in place, so what was typed is still in
-  it. WinUI still permits one `ContentDialog` at a time; reopening is how that constraint is paid
-  for rather than passed to the user.
+- ~~**On Windows, cancelling the warning discards what the user typed.**~~ Closed: the scope is
+  asked before the editor opens, and the warning is a question over the editor window, which stays
+  open beneath it, so backing out leaves what was typed where it was.
 - ~~**No client asks on an *edit*.**~~ Closed, together with the wrong date that blocked it: a
   detail now reports the times of the occurrence it was opened on (note ¹⁴).
 - **An occurrence's own title, location and notes are still the series'.** The times come from the

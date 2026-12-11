@@ -1,14 +1,12 @@
-// The calendar's event CRUD, create, tap-to-open detail, edit, delete, split out of
-// CalendarView.xaml.cs to keep each file under the 500-line cap (AGENTS.md); it is the same partial
-// class. The seam is a real responsibility boundary: the other file is the grid/agenda/month plumbing
-// (seating, paging, view switching), this one is everything a tap on an event, or the "New event"
-// button, sets in motion.
+// The calendar's event writes and reads (docs/event-editor.md): the flyout a drawn slot, the New
+// event button or a day of the month opens; the peek a click on an event opens; the editor window
+// More options and Edit open; and the detail, delete and answer that follow from the peek. Split out
+// of CalendarView.xaml.cs to keep each file under the 500-line cap; it is the same partial class.
 //
-// The write path is deliberately the same one create and delete already used, an inline dispatch that
-// settles through the CalendarWriteStatus surface (Saving, then Saved, NotSaved or Unconfirmed), so an edit is no more (and
-// no less) durable than a create until the shared offline outbox makes all three durable at once.
+// Every write goes through the core's draft or its own intent and settles through the
+// CalendarWriteStatus surface (Saving, then Saved, NotSaved or Unconfirmed).
 using System;
-using System.Linq;
+using System.Globalization;
 using System.Threading.Tasks;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Dialogs;
@@ -16,41 +14,83 @@ using Allodia.Mailcal.Services;
 using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Windows.Foundation;
 using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.Views;
 
 public sealed partial class CalendarView
 {
-    private void OnNewEvent(object sender, RoutedEventArgs e) => ShowCreate(slot: null);
-
-    /// <summary>A slot drawn out on the grid opens the editor on the time drawn (§10).</summary>
-    private void OnCreateAt(CreateSlot slot) => ShowCreate(slot);
-
-    private async void ShowCreate(CreateSlot? slot)
+    // The New event button: the flyout under it, at the next whole hour.
+    private void OnNewEvent(object sender, RoutedEventArgs e)
     {
-        if (Model is null)
+        if (Model is null || sender is not FrameworkElement button)
         {
             return;
         }
-        // A fresh editor, defaulting to the first writable calendar and the device's own zone (so the
-        // created event reads back the same wall clock when it is opened to edit).
-        var editor = EventEditorState.Create(DefaultChoice(), Model.ActiveZone, Model.WallClock());
-        if (slot is { } drawn)
+        var now = Model.WallClock();
+        var at = new EventDraftAt.Now(EventDraftEditor.Day(now), (uint)((now.Hour * 60) + now.Minute));
+        ShowFlyout(at, button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight }, null);
+    }
+
+    /// <summary>A slot drawn out on the grid: the flyout beside it, the slot held until it closes.</summary>
+    private void OnCreateAt(CreateSlot slot, Rect drawn)
+    {
+        var at = new EventDraftAt.Slot(
+            slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), (uint)slot.StartMinutes, (uint)slot.EndMinutes);
+        var options = new FlyoutShowOptions
         {
-            editor.Start = drawn.Start;
-            editor.End = drawn.End;
+            Position = new Point(drawn.Right, drawn.Top + Math.Min(drawn.Height / 2, 40)),
+            ExclusionRect = drawn,
+            Placement = FlyoutPlacementMode.Auto,
+        };
+        ShowFlyout(at, _grid, options, _grid.ReleaseHeld);
+    }
+
+    // A press on a month day's own space: the focus moves there, and the flyout offers a whole-day
+    // event on it.
+    private void OnMonthDayPicked(DateOnly date, FrameworkElement cell)
+    {
+        if (_focus is null)
+        {
+            return;
         }
-        var dialog = new EventEditorDialog(Model, editor) { XamlRoot = this.XamlRoot };
-        if (await DialogHelper.ShowAsync(dialog) == ContentDialogResult.Primary)
+        Log.Info("cal: focus a day in the month");
+        _focus.Set(date);
+        RefreshMonth();
+        var at = new EventDraftAt.Day(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        ShowFlyout(at, cell, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto }, null);
+    }
+
+    private void ShowFlyout(EventDraftAt at, FrameworkElement target, FlyoutShowOptions options, Action? closed)
+    {
+        if (Model is not { NewEventEnabled: true } model || model.EventDraftNew(at) is not { } draft)
         {
-            Model.CreateEvent(editor.CreateArgs());
+            closed?.Invoke();
+            return;
+        }
+        var flyout = new EventFlyout(
+            model,
+            draft,
+            moreOptions: OpenEditorWindow,
+            save: model.SaveEventDraft,
+            closed: () => closed?.Invoke());
+        flyout.ShowAt(target, options);
+    }
+
+    private void OpenEditorWindow(EventDraft draft)
+    {
+        if (Model is { } model)
+        {
+            App.Shell?.OpenEventEditorWindow(draft, model.SaveEventDraft);
         }
     }
 
     /// <summary>
     /// An event dragged somewhere new on the grid: written, once the user has said which occurrences
-    /// a drag on a repeating event meant. Cancelling the question writes nothing (§10).
+    /// a drag on a repeating event meant. A drag has no menu before it starts, so it asks when it is
+    /// dropped; cancelling the question writes nothing (docs/calendar.md §10).
     /// </summary>
     private async void OnMoveDropped(CalendarDragState drag)
     {
@@ -82,29 +122,82 @@ public sealed partial class CalendarView
         {
             return null;
         }
-        var row = model.Calendars().FirstOrDefault(c => c.IsDefault && c.CanWrite)
-            ?? model.NewEventCalendars()?.Groups.SelectMany(g => g.Calendars).FirstOrDefault();
+        var row = Array.Find(model.Calendars(), c => c.IsDefault && c.CanWrite);
+        if (row is null && model.NewEventCalendars()?.Groups is [{ Calendars: [var first, ..] }, ..])
+        {
+            row = first;
+        }
         return row?.Color.Hex ?? CalendarColors.FallbackHex;
     }
 
-    /// <summary>Opens an event's detail as a tap on it would: the meeting screenshot's way in.</summary>
-    internal void OpenEvent(EventOpen open) => OnOpenEvent(open);
-
-    // A tap on an event (grid block, all-day bar, month chip, or agenda row) opens its detail.
-    //
-    // A loop for the reason ShowEditor is one: a decline is asked about once the detail has closed,
-    // so backing out of the question reopens the detail rather than leaving the user nowhere.
-    private async void OnOpenEvent(EventOpen open)
+    /// <summary>Opens an event's detail, as the peek's expand button would: the meeting
+    /// screenshot's way in.</summary>
+    internal void OpenEvent(EventOpen open)
     {
-        while (true)
+        if (Model?.EventDetail(open.Account, open.Key, open.Occurrence) is { } detail)
         {
-            if (Model?.EventDetail(open.Account, open.Key, open.Occurrence) is not { } detail)
-            {
-                // The event is gone, the store changed under a stale page. Nothing to open.
-                return;
-            }
-            Log.Info($"cal: open detail id={open.Key}");
-            var dialog = new EventDetailDialog(detail, Model) { XamlRoot = this.XamlRoot };
+            _ = ShowDetail(detail);
+        }
+    }
+
+    // A tap on the grid: the peek points where it landed.
+    private void OnGridEvent(EventOpen open)
+    {
+        var options = new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto };
+        if (_grid.TapPoint is { } point)
+        {
+            options.Position = point;
+            _grid.TapPoint = null;
+        }
+        ShowPeek(open, _grid, options);
+    }
+
+    private void OnMonthEvent(EventOpen open, FrameworkElement chip) =>
+        ShowPeek(open, chip, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto });
+
+    private void OnAgendaEventClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is EventItem item)
+        {
+            // An agenda row *is* the series, one row per event, not per occurrence, so there is
+            // no single day to name and a write from here is a series write.
+            var row = AgendaList.ContainerFromItem(item) as FrameworkElement ?? AgendaList;
+            ShowPeek(new EventOpen(item.Account, item.Key, string.Empty), row, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto });
+        }
+    }
+
+    private void ShowPeek(EventOpen open, FrameworkElement target, FlyoutShowOptions options)
+    {
+        if (Model?.EventDetail(open.Account, open.Key, open.Occurrence) is not { } detail)
+        {
+            // The event is gone, the store changed under a stale page. Nothing to open.
+            return;
+        }
+        Log.Info($"cal: open peek id={open.Key}");
+        var actions = new PeekActions(
+            Expand: () => _ = ShowDetail(detail),
+            Edit: scope => OpenEditor(detail, scope),
+            Delete: scope => _ = Delete(detail, scope),
+            Answer: response => _ = Answer(detail, response));
+        new EventPeek(Model, detail, actions, closed: () => { }).ShowAt(target, options);
+    }
+
+    // The editor window over the stored event, already scoped: Save asks nothing more.
+    private void OpenEditor(EventDetail detail, EventEditScope scope)
+    {
+        if (Model?.EventDraftEdit(detail.Account, detail.Key, detail.OccurrenceStart, scope) is { } draft)
+        {
+            OpenEditorWindow(draft);
+        }
+    }
+
+    // The detail the peek expands into. A loop, because a decline is asked about once the detail has
+    // closed (WinUI shows one dialog at a time), and backing out of the question reopens the detail.
+    private async Task ShowDetail(EventDetail detail)
+    {
+        while (Model is { } model)
+        {
+            var dialog = new EventDetailDialog(detail, model) { XamlRoot = this.XamlRoot };
             var result = await DialogHelper.ShowAsync(dialog);
             // The detail re-reads the event while it is open, so act on what it last showed.
             detail = dialog.Detail;
@@ -119,14 +212,89 @@ public sealed partial class CalendarView
             switch (result)
             {
                 case ContentDialogResult.Primary:
-                    await ShowEditor(detail);
+                    await EditFromDetail(detail);
                     break;
                 case ContentDialogResult.Secondary:
-                    await ConfirmDelete(detail);
+                    await DeleteFromDetail(detail);
                     break;
             }
             return;
         }
+    }
+
+    // The detail's Edit and Delete ask This event · All events on one occurrence before anything
+    // happens, as the peek's menus do; a dialog cannot hold a menu. Null is a backed-out question.
+    private async Task<EventEditScope?> AskScope(string title) =>
+        await DialogHelper.ScopeAsync(this.XamlRoot, title) switch
+        {
+            ContentDialogResult.Primary => EventEditScope.ThisEvent,
+            ContentDialogResult.Secondary => EventEditScope.AllEvents,
+            _ => null,
+        };
+
+    private async Task EditFromDetail(EventDetail detail)
+    {
+        if (!IsOccurrence(detail))
+        {
+            OpenEditor(detail, EventEditScope.AllEvents);
+        }
+        else if (await AskScope(L10n.EventSeriesScopeTitle()) is { } scope)
+        {
+            OpenEditor(detail, scope);
+        }
+    }
+
+    private async Task DeleteFromDetail(EventDetail detail)
+    {
+        if (!IsOccurrence(detail))
+        {
+            await Delete(detail, null);
+        }
+        else if (await AskScope(L10n.EventSeriesScopeDeleteTitle()) is { } scope)
+        {
+            await Delete(detail, scope);
+        }
+    }
+    // Which occurrence is read off the detail, not off the reference that opened it: the detail
+    // names what the core resolved, so a stale token asks nothing and the write is the series'.
+    private static bool IsOccurrence(EventDetail detail) =>
+        detail.IsRecurring && !string.IsNullOrEmpty(detail.OccurrenceStart);
+
+    // A delete. The answer to This event · All events is the only question it asks; a write that
+    // names no occurrence (a one-off event, the agenda's series row) asks the ordinary confirmation.
+    private async Task Delete(EventDetail detail, EventEditScope? scope)
+    {
+        if (Model is not { } model)
+        {
+            return;
+        }
+        switch (scope)
+        {
+            case EventEditScope.ThisEvent:
+                model.DeleteEvent(detail.Account, detail.Key, detail.OccurrenceStart);
+                return;
+            case EventEditScope.AllEvents:
+                model.DeleteEvent(detail.Account, detail.Key);
+                return;
+        }
+        var content = detail.IsRecurring ? L10n.EventSeriesNote() : string.Empty;
+        var result = await DialogHelper.ConfirmAsync(
+            this.XamlRoot, L10n.EventDeleteConfirm(), content, L10n.ActionDelete(), automationId: "EventDeleteConfirm");
+        if (result == ContentDialogResult.Primary)
+        {
+            model.DeleteEvent(detail.Account, detail.Key);
+        }
+    }
+
+    // An answer from the peek: Accept and Maybe go at once, Decline asks first.
+    private async Task Answer(EventDetail detail, InvitationResponse response)
+    {
+        if (response == InvitationResponse.Decline)
+        {
+            await ConfirmDecline(detail);
+            return;
+        }
+        Model?.RespondToEvent(detail.Account, detail.Key, response, InvitationText.ReplySubject(response, detail.Title));
     }
 
     // "Decline this meeting?", and the answer on a yes. A declined meeting is hidden from every
@@ -158,125 +326,6 @@ public sealed partial class CalendarView
         }
         Model.RespondToEvent(now.Account, now.Key, response, InvitationText.ReplySubject(response, now.Title));
         return true;
-    }
-
-    // Opens the editor prefilled from a stored event's detail, and dispatches the edit on Save.
-    //
-    // A loop, and that is the whole point of the shape. WinUI permits one ContentDialog at a time,
-    // so a question about a save cannot be raised over the editor the way the other four clients
-    // raise it, the editor has already closed by the time it is asked. Backing out of a question
-    // therefore has to *reopen* the editor, which costs nothing because the dialog reads and
-    // writes the same EventEditorState instance: what the user typed is still in it. Without the
-    // loop, "cancel" and "discard everything I just typed" are the same button.
-    private async Task ShowEditor(EventDetail detail)
-    {
-        if (Model is null)
-        {
-            return;
-        }
-        var calendar = Model.Calendars()
-            .FirstOrDefault(c => c.Account == detail.Account && c.Id == detail.Calendar);
-        var editor = EventEditorState.Edit(
-            detail, calendar?.Name ?? detail.Calendar, calendar?.MeetingChoices);
-        while (true)
-        {
-            var dialog = new EventEditorDialog(Model, editor) { XamlRoot = this.XamlRoot };
-            if (await DialogHelper.ShowAsync(dialog) != ContentDialogResult.Primary)
-            {
-                return;
-            }
-            // Which occurrences the save meant. Asked before the warning, because the answer
-            // decides whether a warning is owed at all: one occurrence's edit writes an override
-            // of its own and costs no other occurrence anything.
-            if (editor.AsksAboutTheSeries)
-            {
-                var scope = await DialogHelper.ScopeAsync(
-                    this.XamlRoot, L10n.EventSeriesScopeTitle());
-                if (scope == ContentDialogResult.Primary)
-                {
-                    Model.UpdateEvent(editor.UpdateArgs(thisOccurrenceOnly: true));
-                    return;
-                }
-                if (scope != ContentDialogResult.Secondary)
-                {
-                    continue;
-                }
-            }
-            // What a whole-series save costs the occurrences the user changed on their own, asked
-            // with the payload in hand, so a retitle is not told it will move anything. The edit
-            // is the only moment anything can be done about it.
-            var args = editor.UpdateArgs(thisOccurrenceOnly: false);
-            if (SeriesWarningText.For(Model.SeriesEditWarning(args)) is { } warning)
-            {
-                var answer = await DialogHelper.ConfirmAsync(
-                    this.XamlRoot, L10n.EventSeriesWarningTitle(), warning, L10n.ActionSave());
-                if (answer != ContentDialogResult.Primary)
-                {
-                    continue;
-                }
-            }
-            Model.UpdateEvent(args);
-            return;
-        }
-    }
-
-    // Confirms then dispatches a delete.
-    //
-    // Two different questions, and which one is asked turns on whether the user opened a single
-    // occurrence. If they did, it is "this event, or all of them?", and that replaces the generic
-    // confirm rather than following it, because it already carries a way out and one delete should
-    // raise one dialog. If they did not (a one-off event, or an agenda row, which *is* the series),
-    // there is no occurrence to name and the ordinary confirmation stands.
-    //
-    // Which occurrence is read off the **detail**, not off the reference that opened it: the detail
-    // names what the core actually resolved, so a token that has gone stale asks nothing and
-    // removes the series, which is what its times say it is describing.
-    private async Task ConfirmDelete(EventDetail detail)
-    {
-        if (Model is null)
-        {
-            return;
-        }
-        if (!string.IsNullOrEmpty(detail.OccurrenceStart))
-        {
-            var scope = await DialogHelper.ScopeAsync(
-                this.XamlRoot, L10n.EventSeriesScopeDeleteTitle());
-            switch (scope)
-            {
-                case ContentDialogResult.Primary:
-                    Model.DeleteEvent(detail.Account, detail.Key, detail.OccurrenceStart);
-                    break;
-                case ContentDialogResult.Secondary:
-                    Model.DeleteEvent(detail.Account, detail.Key);
-                    break;
-            }
-            return;
-        }
-        var content = detail.IsRecurring ? L10n.EventSeriesNote() : string.Empty;
-        var result = await DialogHelper.ConfirmAsync(
-            this.XamlRoot, L10n.EventDeleteConfirm(), content, L10n.ActionDelete());
-        if (result == ContentDialogResult.Primary)
-        {
-            Model.DeleteEvent(detail.Account, detail.Key);
-        }
-    }
-
-    // The calendar the core marked as the default, as the create editor's target (null if none
-    // can be written, and the New event button is disabled in that case).
-    private CalendarChoice? DefaultChoice()
-    {
-        var row = Model?.Calendars().FirstOrDefault(c => c.IsDefault);
-        return row is null ? null : CalendarChoice.Of(row);
-    }
-
-    private void OnAgendaEventClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is EventItem item)
-        {
-            // An agenda row *is* the series, one row per event, not per occurrence, so there is
-            // no single day to name and a write from here is a series write.
-            OnOpenEvent(new EventOpen(item.Account, item.Key, string.Empty));
-        }
     }
 
     private void OnDeleteEvent(object sender, RoutedEventArgs e)

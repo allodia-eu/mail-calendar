@@ -3,8 +3,8 @@
 // the people on every change, ShowDays with the days the timeline shows, ListRooms, and Close when
 // the editor closes. The core waits until the changes stop before it asks, so nothing here waits.
 //
-// A plain class over a send delegate, for the reason EventEditorState is one: Mailcal.Tests reads
-// what it sends without the native library.
+// A plain class over a send delegate, so Mailcal.Tests reads what it sends without the native
+// library.
 using System;
 using System.Globalization;
 using uniffi.mailcal_bindings;
@@ -36,13 +36,12 @@ internal sealed class SchedulingSession(Action<SchedulingIntent> send)
     /// </summary>
     /// <param name="fallbackZone">The zone to ask in when the event has none of its own (a
     /// floating event): the app's.</param>
-    internal void Begin(EventEditorState state, string fallbackZone)
+    internal void Begin(EventDraftEditor state, string fallbackZone)
     {
-        if (state.Calendar is not { } calendar)
+        if (state.CalendarKey is not { } key)
         {
             return;
         }
-        var key = (calendar.Account, calendar.Id);
         if (_opened != key)
         {
             var open = Open(state, fallbackZone);
@@ -56,7 +55,7 @@ internal sealed class SchedulingSession(Action<SchedulingIntent> send)
     }
 
     /// <summary>The editor's time or people changed.</summary>
-    internal void Changed(EventEditorState state)
+    internal void Changed(EventDraftEditor state)
     {
         if (_opened is null)
         {
@@ -112,9 +111,9 @@ internal sealed class SchedulingSession(Action<SchedulingIntent> send)
 
     /// <summary>The Open for <paramref name="state"/>: an existing timed meeting carries the time it
     /// had when the editor opened, so its own busy period is drawn as the meeting (rule 7).</summary>
-    internal static SchedulingIntent.Open Open(EventEditorState state, string fallbackZone)
+    internal static SchedulingIntent.Open Open(EventDraftEditor state, string fallbackZone)
     {
-        var calendar = state.Calendar ?? throw new InvalidOperationException("an editor with no calendar");
+        var calendar = state.CalendarKey ?? throw new InvalidOperationException("an editor with no calendar");
         var opened = state.Opened;
         return new SchedulingIntent.Open(
             calendar.Account,
@@ -126,7 +125,7 @@ internal sealed class SchedulingSession(Action<SchedulingIntent> send)
 
     /// <summary>The Update for <paramref name="state"/>: an all-day event in whole days, its end
     /// the day after its last; everyone invited, rooms as rooms.</summary>
-    internal static SchedulingIntent.Update Update(EventEditorState state) =>
+    internal static SchedulingIntent.Update Update(EventDraftEditor state) =>
         state.AllDay
             ? new SchedulingIntent.Update(
                 Day(state.Start), Day(state.End.AddDays(1)), true, [.. state.Roster.Invitees])

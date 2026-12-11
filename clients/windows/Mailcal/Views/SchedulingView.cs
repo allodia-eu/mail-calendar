@@ -2,8 +2,8 @@
 // holds: the date, start, end, all day and time zone along the top, the people on the left, one
 // timeline to their right, and the summary, legend and suggestions under them.
 //
-// It edits the editor's own EventEditorState, so the editor shows what was chosen here when the
-// window closes. Every change is sent on as it is made (SchedulingSession); the core waits until
+// It edits the editor's own draft (EventDraftEditor), so the editor shows what was chosen here as
+// it is chosen. Every change is sent on as it is made (SchedulingSession); the core waits until
 // the changes stop, and what is drawn is read from its snapshot on Surface.Scheduling.
 using System;
 using System.Linq;
@@ -21,7 +21,7 @@ namespace Allodia.Mailcal.Views;
 internal sealed class SchedulingView : Grid
 {
     private readonly MailboxModel _model;
-    private readonly EventEditorState _state;
+    private readonly EventDraftEditor _state;
     private readonly SchedulingSession _session;
     private readonly ThemeBrushes _brushes;
     private readonly SchedulingPeople _people;
@@ -43,7 +43,7 @@ internal sealed class SchedulingView : Grid
     // Set when the chosen time moved by a means other than the drag: the timeline brings it into view.
     private bool _reveal = true;
 
-    internal SchedulingView(MailboxModel model, EventEditorState state, SchedulingSession session)
+    internal SchedulingView(MailboxModel model, EventDraftEditor state, SchedulingSession session)
     {
         _model = model;
         _state = state;
@@ -54,7 +54,6 @@ internal sealed class SchedulingView : Grid
         _allDay = ControlComponents.BareSwitch(state.AllDay);
         _allDay.OnContent = _allDay.OffContent = L10n.CalendarAllDay();
         AutomationProperties.SetName(_allDay, L10n.CalendarAllDay());
-        _allDay.IsEnabled = state.CanEditForm;
         _startTime.ClockIdentifier = _endTime.ClockIdentifier = model.Use24Hour ? "24HourClock" : "12HourClock";
         Padding = new Thickness(20, 12, 20, 16);
         RowSpacing = 12;
@@ -95,7 +94,7 @@ internal sealed class SchedulingView : Grid
         _timeline.Span = () => (_state.Start, _state.End);
         _timeline.Moved += (start, end) => SetSpan(start, end, reveal: false);
         _footer.Chosen += suggestion => SetSpan(
-            EventEditorState.ParseWall(suggestion.Start), EventEditorState.ParseWall(suggestion.End), reveal: true);
+            CalendarFormat.ParseWall(suggestion.Start), CalendarFormat.ParseWall(suggestion.End), reveal: true);
         _people.Refused += check =>
         {
             var said = check switch
@@ -186,7 +185,7 @@ internal sealed class SchedulingView : Grid
             {
                 return;
             }
-            _state.AllDay = _allDay.IsOn;
+            _state.Apply(new EventDraftChange.AllDay(_allDay.IsOn));
             Seed();
             Changed(reveal: true);
         };
@@ -242,14 +241,13 @@ internal sealed class SchedulingView : Grid
         {
             return;
         }
-        _state.End = Wall(_endDate.Date, _state.AllDay ? TimeSpan.Zero : _endTime.Time);
+        _state.SetSpan(_state.Start, Wall(_endDate.Date, _state.AllDay ? TimeSpan.Zero : _endTime.Time));
         Changed(reveal: true);
     }
 
     private void SetSpan(DateTime start, DateTime end, bool reveal)
     {
-        _state.Start = start;
-        _state.End = end;
+        _state.SetSpan(start, end);
         Seed();
         Changed(reveal);
     }
@@ -305,7 +303,7 @@ internal sealed class SchedulingView : Grid
         var rooms = _model.SchedulingRooms();
         var bands = SchedulingLayout.Bands(
             [.. snapshot.Rows.Select(row => row.Group)],
-            _state.CanInvite,
+            _state.View.OffersInvitees,
             SchedulingPeople.RoomsNote(rooms) is not null);
         _people.Draw(snapshot.Rows, bands, rooms, held: !_hold.Look.Quiet, SchedulingSpoken.Unknown);
 

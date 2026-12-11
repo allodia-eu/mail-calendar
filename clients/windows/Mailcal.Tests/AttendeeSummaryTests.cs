@@ -65,21 +65,4 @@ public class AttendeeSummaryTests
             AttendeeSummary.Subtitle(
                 Attendee("Grace", "grace@example.com", role: MeetingInviteeRole.Required), Organizer, Optional));
     }
-
-    [Fact]
-    public void TheEditorCarriesTheAttendeesThroughSoTheyCanBeShownReadOnly()
-    {
-        // The editor prefills from the same detail read; without this the list would be empty in
-        // the editor while the detail sheet showed it, on the same event.
-        var attendees = new[] { Attendee("Anna Jansen", "anna@example.com") };
-        var detail = new EventDetail(
-            "acct", "/cal/e.ics", "work", "Standup", false, "Europe/Amsterdam",
-            "2026-01-05T09:30:00", "2026-01-05T10:00:00", null, null, null, null, null, null, false,
-            true, false, null, string.Empty, attendees, null, null,
-            Array.Empty<EventConference>());
-
-        var editor = EventEditorState.Edit(detail, "Work");
-
-        Assert.Equal(attendees, editor.Editing!.Attendees);
-    }
 }

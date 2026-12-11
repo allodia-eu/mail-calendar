@@ -1,11 +1,11 @@
 // The meeting's invitee list inside the event editor: who it invites, and whether each one is
 // required or optional, as the organiser edits it. The Windows twin of Android's EventInvitees.kt.
 //
-// Offered only where the core says a meeting may be organised (docs/calendar.md, "Organising a
-// meeting"): on a create, a calendar whose server sends the invitations; on an edit, a meeting this
-// account organises. Somebody else's meeting shows its list read-only, with the sentence saying so,
-// and a create on a calendar that cannot invite says why nobody can be added. The state is
-// InviteeRoster's; this file only draws it.
+// Offered only where the core's draft says a meeting may be organised (docs/calendar.md, "Organising
+// a meeting"): on a create, a calendar whose server sends the invitations; on an edit of the series,
+// a meeting this account organises. Somebody else's meeting, and one occurrence of a series, show the
+// list read-only; a create on a calendar that cannot invite says why nobody can be added. The state
+// is InviteeRoster's; this file only draws it.
 using System;
 using System.Linq;
 using Allodia.Mailcal.Calendar;
@@ -22,7 +22,7 @@ namespace Allodia.Mailcal.Dialogs;
 internal sealed class EventInviteeSection
 {
     private readonly MailboxModel _model;
-    private readonly EventEditorState _state;
+    private readonly EventDraftEditor _state;
     private readonly ThemeBrushes _brushes;
     private readonly Func<string, UIElement> _caption;
     private readonly StackPanel _panel = new() { Spacing = 4 };
@@ -37,9 +37,12 @@ internal sealed class EventInviteeSection
     // Who the rows were last drawn for, see Refresh.
     private string? _drawn;
 
+    // What the section was last built for: whether the draft offers a roster, and who organises.
+    private (bool Offers, string Organiser)? _built;
+
     /// <param name="caption">The editor's own secondary-text style, for the notes under the list.</param>
     internal EventInviteeSection(
-        MailboxModel model, EventEditorState state, ThemeBrushes brushes, Func<string, UIElement> caption)
+        MailboxModel model, EventDraftEditor state, ThemeBrushes brushes, Func<string, UIElement> caption)
     {
         _model = model;
         _state = state;
@@ -52,14 +55,29 @@ internal sealed class EventInviteeSection
         _heading.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         AutomationProperties.SetAutomationId(_heading, "EventAttendeesHeading");
         state.Roster.Changed += Refresh;
+        state.Changed += FollowDraft;
         Rebuild();
     }
 
-    /// <summary>
-    /// Stops following the roster. The editor reopens over the same state after a question it
-    /// raised is backed out of, so a closed editor's section must not go on redrawing.
-    /// </summary>
-    internal void Detach() => _state.Roster.Changed -= Refresh;
+    /// <summary>Stops following the draft: the form holding the section has closed, and the
+    /// draft may go on to another form.</summary>
+    internal void Detach()
+    {
+        _state.Roster.Changed -= Refresh;
+        _state.Changed -= FollowDraft;
+    }
+
+    /// <summary>Whether the section draws anything at all.</summary>
+    internal bool ShowsAnything => _panel.Children.Count > 0;
+
+    // Whether a roster is offered, and who organises, follow the calendar picked.
+    private void FollowDraft()
+    {
+        if (_built != (_state.View.OffersInvitees, _state.View.Organiser))
+        {
+            Rebuild();
+        }
+    }
 
     /// <summary>The section, rebuilt in place when the picked calendar changes.</summary>
     internal UIElement View => _panel;
@@ -70,9 +88,14 @@ internal sealed class EventInviteeSection
     /// </summary>
     internal bool TakeTyped()
     {
-        if (!_state.CanInvite)
+        if (!_state.View.OffersInvitees)
         {
             return true;
+        }
+        // The field reports a change a moment after it, so what it holds now is read first.
+        if (_field is { } field && field.Text != _state.Roster.Field)
+        {
+            _state.Roster.FieldChanged(field.Text);
         }
         var added = _state.Roster.TakeTyped();
         if (!added)
@@ -88,11 +111,11 @@ internal sealed class EventInviteeSection
         _panel.Children.Clear();
         _field = null;
         _drawn = null;
-        var editing = _state.Editing;
-        var attendees = editing?.Attendees ?? [];
-        if (!_state.CanInvite)
+        _built = (_state.View.OffersInvitees, _state.View.Organiser);
+        var attendees = _state.Attendees;
+        if (!_state.View.OffersInvitees)
         {
-            if (editing is null)
+            if (!_state.IsEdit)
             {
                 var unavailable = _caption(L10n.EventInviteesUnavailable());
                 AutomationProperties.SetAutomationId(unavailable, "EventInviteesUnavailable");
@@ -170,7 +193,7 @@ internal sealed class EventInviteeSection
         }
         _drawn = drawn;
         _rows.Children.Clear();
-        var attendees = _state.Editing?.Attendees ?? [];
+        var attendees = _state.Attendees;
         for (var index = 0; index < roster.Invitees.Count; index++)
         {
             var invitee = roster.Invitees[index];

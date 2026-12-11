@@ -5,8 +5,8 @@
 //
 // Every decision lives in the pure ContactEditing (Services/, unit-tested in Mailcal.Tests): what
 // the form is refused for, which intent it becomes, and how a book or a card is labelled. This
-// file is the WinUI chrome over it, built imperatively like EventEditorDialog so there is no
-// client-side state to drift and the tree is deterministic.
+// file is the WinUI chrome over it, built imperatively so there is no client-side state to drift
+// and the tree is deterministic.
 //
 // The value fields are LISTS the user adds to and removes from, and their order is the card's
 // order: the first address is the person's primary one, which is what the avatar and the list row

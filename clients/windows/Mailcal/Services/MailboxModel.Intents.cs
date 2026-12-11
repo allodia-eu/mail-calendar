@@ -286,45 +286,34 @@ public sealed partial class MailboxModel
     public void PermanentlyDelete(string account, string key) => _app?.Dispatch(new Intent.PermanentlyDelete(account, key));
 
     /// <summary>
-    /// Create a calendar event from the editor's payload, then refresh.
+    /// Saves an event draft: the core builds the create or the edit from it (docs/event-editor.md
+    /// §1), and the write settles through the <c>CalendarWriteStatus</c> surface.
     /// </summary>
     /// <remarks>
-    /// The <see cref="CreateArgs"/> already carry the wall-clock strings the core wants, a timed event
-    /// is a wall clock in the device zone (so it reads back the same clock on edit), an all-day event a
-    /// bare date with an exclusive end. Routing to the chosen (or default) writable calendar is the
-    /// core's job; this only marshals the payload.
+    /// The editor said why before it got here when the core would not save the draft, so nothing
+    /// is dispatched then.
     /// </remarks>
-    internal void CreateEvent(CreateArgs args)
+    internal void SaveEventDraft(EventDraft draft)
     {
-        Log.Info($"cal: create an event meeting={MeetingKind(args.Meeting)}");
-        _app?.Dispatch(new Intent.Events(new EventIntent.Create(
-            args.Title, args.Start, args.End, args.Account, args.Calendar, args.AllDay, args.Timezone,
-            args.Notes, args.Location, args.Recurrence,
-            args.Invitees is null ? null : [.. args.Invitees], args.Meeting?.Change(CatalogMeetingWords()))));
+        if (MailcalBindingsMethods.EventDraftSave(draft, CatalogMeetingWords()) is not { } intent)
+        {
+            return;
+        }
+        // The kind of write and of meeting change only: a meeting's link is the user's.
+        var (write, meeting) = intent is Intent.Events { Intent: var events } ? events switch
+        {
+            EventIntent.Create create => ("create", create.Meeting),
+            EventIntent.Update update => ("edit", update.Meeting),
+            _ => ("other", null),
+        } : ("other", null);
+        Log.Info($"cal: {write} an event meeting={MeetingKind(meeting)}");
+        _app?.Dispatch(intent);
     }
 
-    /// <summary>
-    /// Edit a stored calendar event from the editor's payload, then refresh.
-    /// </summary>
-    /// <remarks>
-    /// A provider-neutral patch: only the present fields change (the recurrence rule, the invitees an
-    /// organiser did not touch, and alarms survive). Notes/location are three-state, empty clears, a value sets. The write settles
-    /// through the same <c>CalendarWriteStatus</c> surface as create and delete.
-    /// </remarks>
-    internal void UpdateEvent(UpdateArgs args)
+    private static string MeetingKind(MeetingChange? change) => change switch
     {
-        // The kind of change only: a meeting's link is the user's.
-        Log.Info($"cal: edit an event meeting={MeetingKind(args.Meeting)}");
-        _app?.Dispatch(new Intent.Events(new EventIntent.Update(
-            args.Account, args.Key, args.Title, args.Start, args.End, args.Notes, args.Location,
-            args.Occurrence, args.Recurrence, args.TimesFromOccurrence, args.Invitees,
-            args.Meeting?.Change(CatalogMeetingWords()))));
-    }
-
-    private static string MeetingKind(MeetingPick? pick) => pick switch
-    {
-        MeetingPick.Set => "set",
-        MeetingPick.Remove => "remove",
+        MeetingChange.Set => "set",
+        MeetingChange.Remove => "remove",
         _ => "unchanged",
     };
 
@@ -338,21 +327,19 @@ public sealed partial class MailboxModel
         L10n.EventMeetingDialIn(),
         L10n.EventMeetingConferenceId());
 
-    /// <summary>
-    /// What saving <paramref name="args"/> over the whole series would cost the occurrences the
-    /// user changed on their own, or <c>null</c> when there is nothing to say.
-    /// </summary>
-    /// <remarks>
-    /// Asked with the payload about to be dispatched, so the answer is about <em>this</em> edit: on
-    /// a server that folds a moved occurrence back only when the series moves, a retitle costs
-    /// nothing and is not warned about. A local read, off the path the user waits on.
-    /// </remarks>
-    internal SeriesEditWarning? SeriesEditWarning(UpdateArgs args) =>
-        _app?.SeriesEditWarning(args.Account, args.Key, new ProposedEdit(
-            // The real one: a rule change is the edit two of the four providers answer by
-            // discarding every override, so the warning has to be asked knowing about it.
-            args.Title, args.Start, args.End, args.Notes, args.Location, args.Recurrence));
+    /// <summary>What saving <paramref name="draft"/> over its whole series would cost the
+    /// occurrences changed on their own, or <c>null</c> when there is nothing to say; always
+    /// <c>null</c> for a draft that is not a series edit. A local read.</summary>
+    internal SeriesEditWarning? EventDraftSeriesWarning(EventDraft draft) => _app?.EventDraftSeriesWarning(draft);
 
+    /// <summary>A new event's draft at <paramref name="at"/>, on the default calendar; <c>null</c>
+    /// when no calendar can take one.</summary>
+    internal EventDraft? EventDraftNew(EventDraftAt at) => _app?.EventDraftNew(at);
+
+    /// <summary>An edit of the stored event, opened from <paramref name="occurrence"/> for
+    /// <paramref name="scope"/>; <c>null</c> when it is gone or cannot be written.</summary>
+    internal EventDraft? EventDraftEdit(string account, string key, string? occurrence, EventEditScope scope) =>
+        _app?.EventDraftEdit(account, key, occurrence, scope);
     /// <summary>
     /// Answer a meeting from its event in the calendar, for the whole meeting. The core delivers it
     /// the way the invitation card's answer goes, and raises the reply question where a server
