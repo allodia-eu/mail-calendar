@@ -17,7 +17,7 @@ namespace Allodia.Mailcal.Dialogs;
 internal sealed class EventFlyout
 {
     /// <summary>The flyout's width: room for the start and end with their durations.</summary>
-    private const double Width = 460;
+    private const double Width = 492;
 
     private readonly EventDraftEditor _editor;
     private readonly Flyout _flyout = new() { ShouldConstrainToRootBounds = false };
@@ -60,12 +60,12 @@ internal sealed class EventFlyout
         top.Children.Add(expand);
 
         panel.Children.Add(top);
-        panel.Children.Add(_title);
-        panel.Children.Add(People());
-        panel.Children.Add(new EventTimeRow(_editor, model.Use24Hour, compact: true).View);
-        panel.Children.Add(EventDraftFields.Meeting(_editor, _brushes));
-        panel.Children.Add(_location);
-        panel.Children.Add(_notes);
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.TitleGlyph, _title, _brushes));
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.PeopleGlyph, People(), _brushes));
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.TimeGlyph, new EventTimeRow(_editor, model.Use24Hour, compact: true).View, _brushes));
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.MeetingGlyph, EventDraftFields.Meeting(_editor, _brushes), _brushes));
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.PlaceGlyph, _location, _brushes));
+        panel.Children.Add(EventDraftFields.Row(EventDraftFields.NotesGlyph, _notes, _brushes));
         panel.Children.Add(_problem);
         panel.Children.Add(Footer(moreOptions, save));
 

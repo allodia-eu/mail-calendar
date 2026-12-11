@@ -9,6 +9,7 @@ using Allodia.Mailcal.Services;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using uniffi.mailcal_bindings;
@@ -92,6 +93,62 @@ internal static class EventDraftFields
         box.TextChanged += (_, _) => editor.Apply(new EventDraftChange.Title(box.Text));
         return box;
     }
+
+    // The form's row glyphs and its buttons', as docs/icons.md maps them.
+    internal const string TitleGlyph = "\uE8D2";
+    internal const string PeopleGlyph = "\uE716";
+    internal const string TimeGlyph = "\uE917";
+    internal const string RepeatGlyph = "\uE8EE";
+    internal const string PlaceGlyph = "\uE707";
+    internal const string MeetingGlyph = "\uE714";
+    internal const string NotesGlyph = "\uE70B";
+    internal const string SaveGlyph = "\uE74E";
+    internal const string DiscardGlyph = "\uE74D";
+    internal const string SchedulingGlyph = "\uEC92";
+
+    // The glyph column and the space after it, so a line with no glyph starts where the fields do.
+    private const double GlyphColumn = 20;
+    private const double GlyphSpacing = 12;
+    private const double GutterWidth = GlyphColumn + GlyphSpacing;
+
+    /// <summary>
+    /// One row of the form: its glyph in a gutter beside <paramref name="content"/>, level with the
+    /// content's first line, and hidden while the content is.
+    /// </summary>
+    internal static Grid Row(string glyph, UIElement content, ThemeBrushes brushes)
+    {
+        var row = new Grid { ColumnSpacing = GlyphSpacing };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(GlyphColumn) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var icon = new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = 16,
+            Foreground = brushes.Of(ThemePalette.SecondaryText),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        row.Children.Add(icon);
+        content.SetValue(Grid.ColumnProperty, 1);
+        row.Children.Add(content);
+        void Follow() => row.Visibility = content.Visibility;
+        content.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Follow());
+        Follow();
+        return row;
+    }
+
+    /// <summary>A button's content: its glyph, then its label.</summary>
+    internal static StackPanel Labelled(string glyph, string label) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 8,
+        Children =
+        {
+            new FontIcon { Glyph = glyph, FontSize = 16 },
+            new TextBlock { Text = label },
+        },
+    };
 
     /// <summary>
     /// Puts what the text boxes hold on the draft before it is read. A box reports a change a moment
@@ -227,6 +284,7 @@ internal static class EventDraftFields
             Foreground = brushes.Of(ThemePalette.Critical),
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
+            Margin = new Thickness(GutterWidth, 0, 0, 0),
         };
         AutomationProperties.SetAutomationId(line, "EventProblem");
         return line;

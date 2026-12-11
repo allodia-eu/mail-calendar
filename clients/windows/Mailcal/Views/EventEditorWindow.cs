@@ -75,15 +75,15 @@ internal sealed class EventEditorWindow : ReusableWindow
             fields.Children.Add(banner);
         }
         fields.Children.Add(EventDraftFields.CalendarHeader(editor, brushes));
-        fields.Children.Add(_title);
-        fields.Children.Add(_people.View);
-        fields.Children.Add(_time.View);
-        if (Repeat(editor, brushes) is { } repeat)
+        fields.Children.Add(EventDraftFields.Row(EventDraftFields.TitleGlyph, _title, brushes));
+        fields.Children.Add(EventDraftFields.Row(EventDraftFields.PeopleGlyph, _people.View, brushes));
+        fields.Children.Add(EventDraftFields.Row(EventDraftFields.TimeGlyph, _time.View, brushes));
+        if (Repeat(editor, brushes) is FrameworkElement repeat)
         {
-            fields.Children.Add(repeat);
+            fields.Children.Add(EventDraftFields.Row(EventDraftFields.RepeatGlyph, repeat, brushes));
         }
-        fields.Children.Add(_location);
-        fields.Children.Add(EventDraftFields.Meeting(editor, brushes));
+        fields.Children.Add(EventDraftFields.Row(EventDraftFields.PlaceGlyph, _location, brushes));
+        fields.Children.Add(EventDraftFields.Row(EventDraftFields.MeetingGlyph, EventDraftFields.Meeting(editor, brushes), brushes));
         fields.Children.Add(_problem);
 
         // The notes take what the fields leave of the window, and the whole form scrolls once the
@@ -92,8 +92,9 @@ internal sealed class EventEditorWindow : ReusableWindow
         form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         form.Children.Add(fields);
-        Grid.SetRow(_notes.View, 1);
-        form.Children.Add(_notes.View);
+        var notesRow = EventDraftFields.Row(EventDraftFields.NotesGlyph, _notes.View, brushes);
+        Grid.SetRow(notesRow, 1);
+        form.Children.Add(notesRow);
         _form = form;
         var scroller = new ScrollViewer { Content = form };
         void Fit() => _notes.View.Height = Math.Max(200, scroller.ViewportHeight - fields.ActualHeight - 46);
@@ -163,11 +164,17 @@ internal sealed class EventEditorWindow : ReusableWindow
     // Save and Discard, then the scheduling assistant where the draft can invite.
     private StackPanel Bar(EventDraftEditor editor)
     {
-        var save = new Button { Content = L10n.ActionSave(), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var save = new Button
+        {
+            Content = EventDraftFields.Labelled(EventDraftFields.SaveGlyph, L10n.ActionSave()),
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+        };
+        AutomationProperties.SetName(save, L10n.ActionSave());
         AutomationProperties.SetAutomationId(save, "EventSave");
         save.Click += (_, _) => _ = SaveAsync();
         _saveButton = save;
-        var discard = new Button { Content = L10n.ActionDiscard() };
+        var discard = new Button { Content = EventDraftFields.Labelled(EventDraftFields.DiscardGlyph, L10n.ActionDiscard()) };
+        AutomationProperties.SetName(discard, L10n.ActionDiscard());
         AutomationProperties.SetAutomationId(discard, "EventDiscard");
         discard.Click += async (_, _) =>
         {
@@ -176,7 +183,8 @@ internal sealed class EventEditorWindow : ReusableWindow
                 Park();
             }
         };
-        var assistant = new Button { Content = L10n.SchedulingTitle() };
+        var assistant = new Button { Content = EventDraftFields.Labelled(EventDraftFields.SchedulingGlyph, L10n.SchedulingTitle()) };
+        AutomationProperties.SetName(assistant, L10n.SchedulingTitle());
         AutomationProperties.SetAutomationId(assistant, "EventSchedulingAssistant");
         assistant.Click += (_, _) => OpenScheduling();
         void Follow() => assistant.Visibility = editor.View.OffersInvitees ? Visibility.Visible : Visibility.Collapsed;
@@ -193,7 +201,7 @@ internal sealed class EventEditorWindow : ReusableWindow
 
     // The repeat controls where the draft offers them; a series whose rule no control here can
     // state shows the rule as a sentence. Nothing on one occurrence: a rule belongs to the series.
-    private static UIElement? Repeat(EventDraftEditor editor, ThemeBrushes brushes)
+    private static FrameworkElement? Repeat(EventDraftEditor editor, ThemeBrushes brushes)
     {
         var caption = EventDraftFields.CaptionOf(brushes);
         if (editor.View.OffersRepeat)

@@ -1,7 +1,8 @@
-// An event's time in the flyout and the editor window (docs/event-editor.md §2): All day, then the
-// start's day and time, "to", and the end's. The times are picked from the core's lists, the end's
-// each with how long the event would last; every pick goes to the core, which moves the end with the
-// start. The compact flyout shows the end's day only when the event spans days or is all day.
+// An event's time in the flyout, the editor window (docs/event-editor.md §2) and the scheduling
+// assistant: the start's day and time, "to", and the end's, with All day under them. The times are
+// picked from the core's lists, the end's each with how long the event would last; every pick goes
+// to the core, which moves the end with the start. The compact flyout shows the end's day only when
+// the event spans days or is all day.
 using System;
 using System.Globalization;
 using System.Linq;
@@ -26,6 +27,7 @@ internal sealed class EventTimeRow
     private readonly ComboBox _startTime = new() { MinWidth = 110 };
     private readonly ComboBox _endTime = new() { MinWidth = 170 };
     private readonly TextBlock _to = new() { VerticalAlignment = VerticalAlignment.Center };
+    private StackPanel? _view;
 
     // The lists as last filled, so a redraw that changes nothing in them keeps them as they are.
     private string _startKey = string.Empty;
@@ -67,19 +69,25 @@ internal sealed class EventTimeRow
             }
         };
 
-        var span = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        span.Children.Add(_startDate);
-        span.Children.Add(_startTime);
-        span.Children.Add(_to);
-        span.Children.Add(_endDate);
-        span.Children.Add(_endTime);
-        View = new StackPanel { Spacing = 8, Children = { _allDay, span } };
+        Span = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        Span.Children.Add(_startDate);
+        Span.Children.Add(_startTime);
+        Span.Children.Add(_to);
+        Span.Children.Add(_endDate);
+        Span.Children.Add(_endTime);
         editor.Changed += Draw;
         Draw();
     }
 
-    /// <summary>The row, as the form places it.</summary>
-    internal StackPanel View { get; }
+    /// <summary>The start and the end on one line, for a form that places All day itself.</summary>
+    internal StackPanel Span { get; }
+
+    /// <summary>The All day switch, for a form that places it itself.</summary>
+    internal ToggleSwitch AllDaySwitch => _allDay;
+
+    /// <summary>The span with All day under it, as the event forms place them. Use either this or
+    /// <see cref="Span"/> and <see cref="AllDaySwitch"/>: a control has one parent.</summary>
+    internal StackPanel View => _view ??= new StackPanel { Spacing = 8, Children = { Span, _allDay } };
 
     /// <summary>Stops following the draft: the form has closed.</summary>
     internal void Detach() => _editor.Changed -= Draw;

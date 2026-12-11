@@ -27,17 +27,22 @@ public sealed class EventFlyoutTests(HarnessApp harness)
     private static IReadOnlyList<Element> Blocks(App app) =>
         app.Agent.FindAll(new Filter { Window = app.Mailbox.Hwnd }).Where(e => e.Class == "CalendarItem").ToList();
 
-    // A column of the week grid, near its right edge, with no block under the span the drag covers:
-    // a press on a block moves it rather than drawing a slot.
+    // A place in the week grid, from its right edge and its lower half first, with no block under the
+    // span the drag covers: a press on a block moves it rather than drawing a slot. The grid opens
+    // scrolled to the time of day, so which hours are free depends on when the case runs.
     private static (int X, int Top, int Bottom) FreeSpan(App app, Element grid)
     {
-        var top = (int)(grid.Y + (grid.Height * 0.55));
-        var bottom = (int)(grid.Y + (grid.Height * 0.7));
-        for (var x = (int)(grid.X + grid.Width - 40); x > grid.X + 80; x -= 60)
+        var blocks = Blocks(app);
+        foreach (var from in new[] { 0.55, 0.75, 0.35, 0.15 })
         {
-            if (!Blocks(app).Any(b => x >= b.X && x <= b.X + b.Width && b.Y < bottom && b.Y + b.Height > top))
+            var top = (int)(grid.Y + (grid.Height * from));
+            var bottom = (int)(grid.Y + (grid.Height * (from + 0.15)));
+            for (var x = (int)(grid.X + grid.Width - 40); x > grid.X + 80; x -= 60)
             {
-                return (x, top, bottom);
+                if (!blocks.Any(b => x >= b.X && x <= b.X + b.Width && b.Y < bottom && b.Y + b.Height > top))
+                {
+                    return (x, top, bottom);
+                }
             }
         }
         throw new InvalidOperationException("every column of the week has a block where the drag would start");
