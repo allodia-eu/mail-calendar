@@ -164,6 +164,17 @@ internal static class SchedulingLayout
         return Math.Clamp(start - HourWidth, 0f, max);
     }
 
+    /// <summary>
+    /// The scroll offset the timeline opens at (rule 14): <paramref name="opens"/>, the core's
+    /// opening minute on the meeting's first day, at the left edge; further only when the meeting's
+    /// end would be out of view, and then no further than an hour before its start.
+    /// </summary>
+    internal static float OpenAt(float opens, float start, float end, float viewport, float content)
+    {
+        var at = end > opens + viewport ? Math.Max(opens, Math.Min(end - viewport, start - HourWidth)) : opens;
+        return Math.Clamp(at, 0f, Math.Max(content - viewport, 0f));
+    }
+
     private static DateTime Snap(DateTime at)
     {
         var minutes = (at.Hour * 60) + at.Minute + (at.Second / 60d);

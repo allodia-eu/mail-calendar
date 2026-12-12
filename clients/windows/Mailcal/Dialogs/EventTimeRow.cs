@@ -24,8 +24,8 @@ internal sealed class EventTimeRow
     private readonly bool _use24Hour;
     private readonly bool _compact;
     private readonly ToggleSwitch _allDay;
-    private readonly CalendarDatePicker _startDate = new();
-    private readonly CalendarDatePicker _endDate = new();
+    private readonly CalendarDatePicker _startDate = DateEntry.Picker();
+    private readonly CalendarDatePicker _endDate = DateEntry.Picker();
     private readonly ComboBox _startTime = new() { MinWidth = 110, IsEditable = true };
     private readonly ComboBox _endTime = new() { MinWidth = 170, IsEditable = true };
     private readonly TextBlock _to = new() { VerticalAlignment = VerticalAlignment.Center };

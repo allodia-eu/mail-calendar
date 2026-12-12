@@ -7,6 +7,9 @@ using System;
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 using uniffi.mailcal_bindings;
 
@@ -28,13 +31,38 @@ internal sealed class SchedulingWindow : ReusableWindow
         _closed = closed;
         var view = new SchedulingView(model, state, session);
         _view = view;
-        Fill(view, L10n.SchedulingTitle(), new SizeInt32(DefaultWidth, DefaultHeight));
+        Fill(Unfocused(view), L10n.SchedulingTitle(), new SizeInt32(DefaultWidth, DefaultHeight));
         // The scheduling screenshot is of this window, so it takes the frame the store documents.
         if (ShowcaseMode.OpensAssistant)
         {
             App.Shell?.ShowcaseSizeChild(this);
         }
         AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
+    }
+
+    // The assistant opens with no field holding the keyboard (rule 14): WinUI would give it to the
+    // first one, the start date. The holder takes it instead, drawing no focus, and leaves the tab
+    // order once it lets go, so Tab goes on to the start date and never comes back to it.
+    private static ContentControl Unfocused(SchedulingView view)
+    {
+        var holder = new ContentControl
+        {
+            Content = view,
+            IsTabStop = true,
+            UseSystemFocusVisuals = false,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
+        AutomationProperties.SetAccessibilityView(holder, AccessibilityView.Raw);
+        holder.Loaded += (_, _) => holder.Focus(FocusState.Programmatic);
+        holder.LostFocus += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, holder))
+            {
+                holder.IsTabStop = false;
+            }
+        };
+        return holder;
     }
 
     /// <summary>Repaints this window when the app's appearance changes under it.</summary>

@@ -50,6 +50,19 @@ public class AppCultureTests
         Assert.All(L10n.Locales, locale =>
             Assert.Equal(L10n.FormattingTag(locale), AppCulture.Resolve(locale)?.Name));
 
+    // WinUI's date picker writes by the host's region unless handed the app culture's short date.
+    [Fact]
+    public void ADatePickerIsHandedTheLanguagesShortDate()
+    {
+        Assert.Equal("{day.integer(2)}.{month.integer(2)}.{year.full}", AppCulture.PickerFormat(AppCulture.Resolve("de")!));
+        Assert.Equal("{day.integer(2)}/{month.integer(2)}/{year.full}", AppCulture.PickerFormat(En));
+        Assert.All(L10n.Locales, locale =>
+        {
+            var format = AppCulture.PickerFormat(AppCulture.Resolve(locale)!);
+            Assert.True(format.IndexOf("{day", StringComparison.Ordinal) < format.IndexOf("{month", StringComparison.Ordinal), $"{locale}: {format}");
+        });
+    }
+
     // Bare `en` is CLDR's American English, which writes the month before the day.
     [Fact]
     public void EnglishWritesTheDayBeforeTheMonth()

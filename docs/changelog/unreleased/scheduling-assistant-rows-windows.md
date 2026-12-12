@@ -1,50 +1,50 @@
-# The scheduling assistant's rows line up with the people
+# The scheduling assistant keeps its suggestions under the timeline
 
 Platforms: windows
 Bump: patch
 
-> The timeline's lanes drew more rows than the people list held, so busy blocks sat beside the
-> wrong name, and an empty band stood above the legend. Its date pickers followed the system
-> region rather than the app's language.
+> An empty band stood between the timeline and the legend, and every date picker (the event
+> editor, the assistant, a repeat's end, automatic replies, the learning range) followed the system
+> region rather than the app's language. The assistant also opens with no field focused.
 
 **English**
 
 ```
-In the scheduling assistant, each person's busy times now line up with their name, and dates follow the app's language.
+In the scheduling assistant, the suggested times now follow straight under the timeline, and every date field now follows the app's language.
 ```
 
 **Nederlands**
 
 ```
-In de planningsassistent staan de bezette tijden van iedereen nu naast de juiste naam, en volgen datums de taal van de app.
+In de planningsassistent staan de voorgestelde tijden nu direct onder de tijdlijn, en elk datumveld volgt nu de taal van de app.
 ```
 
 **Deutsch**
 
 ```
-Im Terminplanungsassistenten stehen die belegten Zeiten jeder Person jetzt neben dem richtigen Namen, und Datumsangaben folgen der Sprache der App.
+Im Terminplanungsassistenten stehen die vorgeschlagenen Zeiten jetzt direkt unter der Zeitleiste, und alle Datumsfelder folgen jetzt der Sprache der App.
 ```
 
 **Français**
 
 ```
-Dans l'assistant de planification, les créneaux occupés de chacun sont désormais alignés sur son nom, et les dates suivent la langue de l'application.
+Dans l'assistant de planification, les créneaux suggérés suivent désormais directement la chronologie, et chaque champ de date suit désormais la langue de l'application.
 ```
 
 **Español**
 
 ```
-En el asistente de programación, las horas ocupadas de cada persona quedan ahora junto a su nombre, y las fechas siguen el idioma de la aplicación.
+En el asistente de programación, las horas sugeridas aparecen ahora justo debajo de la línea de tiempo, y todos los campos de fecha siguen ahora el idioma de la aplicación.
 ```
 
 **Italiano**
 
 ```
-Nell'assistente di pianificazione, gli impegni di ciascuno sono ora allineati al suo nome e le date seguono la lingua dell'app.
+Nell'assistente di pianificazione, gli orari suggeriti compaiono ora subito sotto la sequenza temporale e tutti i campi data seguono ora la lingua dell'app.
 ```
 
 **Português**
 
 ```
-No assistente de agendamento, os períodos ocupados de cada pessoa ficam agora junto ao seu nome, e as datas seguem o idioma da aplicação.
+No assistente de agendamento, os horários sugeridos aparecem agora logo abaixo da cronologia, e todos os campos de data seguem agora o idioma da aplicação.
 ```

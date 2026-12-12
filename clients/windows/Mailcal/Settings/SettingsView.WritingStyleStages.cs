@@ -2,6 +2,7 @@
 // learn from, from the core's presets and the days it bounds, and the review, which says what was
 // read on the device and what Learn would send where before anything leaves it.
 
+using Allodia.Mailcal.Controls;
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -69,12 +70,10 @@ public sealed partial class SettingsView
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         CalendarDatePicker Picker(string header, DateOnly day, string id)
         {
-            var picker = new CalendarDatePicker
-            {
-                Header = header,
-                Date = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue)),
-                MaxDate = new DateTimeOffset(latest.ToDateTime(TimeOnly.MinValue)),
-            };
+            var picker = DateEntry.Picker();
+            picker.Header = header;
+            picker.Date = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue));
+            picker.MaxDate = new DateTimeOffset(latest.ToDateTime(TimeOnly.MinValue));
             AutomationProperties.SetName(picker, header);
             AutomationProperties.SetAutomationId(picker, id);
             return picker;
