@@ -26,13 +26,27 @@ extension CalendarGridView {
     /// What the open popover points at, when that is something in this grid; one that matches
     /// nothing otherwise.
     var popoverWeekAnchor: EventSurfaces.Anchor {
-        if let anchor = surfaces?.anchor, case .grid = anchor { return anchor }
-        return .grid(week: .min, rect: .zero)
+        switch surfaces?.anchor {
+        case let anchor? where anchor.isInGrid: anchor
+        default: .grid(week: .min, rect: .zero)
+        }
     }
 
     /// Where that is in the grid's own coordinates: a week says where it begins in the strip.
     var popoverRect: CGRect? {
-        guard case let .grid(week, rect) = popoverWeekAnchor, week != .min else { return nil }
+        let week: Int, rect: CGRect
+        switch popoverWeekAnchor {
+        case let .grid(index, slot) where index != .min:
+            (week, rect) = (index, slot)
+        case let .block(index, ref):
+            guard let shown = weekAt(index),
+                  let block = paints.paint(for: shown, version: calendarVersion, dark: dark, use24Hour: use24Hour)
+                      .block(for: ref)
+            else { return nil }
+            (week, rect) = (index, block.rect(dayWidth: dayWidth, hourHeight: hourHeight))
+        default:
+            return nil
+        }
         return rect.offsetBy(dx: strip.origin(ofWeek: week, dayWidth: dayWidth), dy: -hourOffset)
     }
 

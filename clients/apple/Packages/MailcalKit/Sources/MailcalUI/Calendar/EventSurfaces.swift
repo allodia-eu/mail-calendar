@@ -17,6 +17,17 @@ public final class EventSurfaces {
         /// A rectangle in one week of the time grid, in that week's own coordinates: the slot a
         /// drag drew, or the block a click opened.
         case grid(week: Int, rect: CGRect)
+        /// An event's block in one week of the time grid, found again on every frame: a peek
+        /// opened without a click, which may open before the grid has settled its zoom.
+        case block(week: Int, EventRefID)
+
+        /// Whether the time grid draws the popover pointing here.
+        var isInGrid: Bool {
+            switch self {
+            case .grid, .block: true
+            case .event, .newEvent, .day: false
+            }
+        }
         /// An event drawn as a view of its own: an all-day bar, a month chip, an agenda row.
         case event(EventRefID)
         /// The New event button.
@@ -41,6 +52,8 @@ public final class EventSurfaces {
     private(set) var windowOpen = false
     /// The event the full detail is open on, from the peek's expand button.
     var detail: EventRefID?
+    /// An event to open the peek on once the grid has drawn its block: the meeting screenshot's.
+    var peekWhenDrawn: EventRefID?
 
     init(model: MailboxModel) {
         self.model = model

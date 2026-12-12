@@ -50,6 +50,11 @@ extension CalendarScreenView {
         openEditorWindow(EventDraftEditor(draft), surfaces: surfaces, openWindow: openWindow)
     }
 
+    /// The meeting screenshot's event, in the peek beside its block, as a click opens it.
+    func openShowcaseEvent(_ ref: EventRefID) {
+        surfaces?.peekWhenDrawn = ref
+    }
+
     var detailOpen: Bool { surfaces?.detail != nil }
 
     /// The detail the peek's expand button opened.
@@ -80,6 +85,11 @@ extension CalendarScreenView {
 }
 #else
 extension CalendarScreenView {
+    /// The meeting screenshot's event, in the detail sheet a tap opens.
+    func openShowcaseEvent(_ ref: EventRefID) {
+        openEvent = ref
+    }
+
     var detailOpen: Bool { false }
 
     var detailBinding: Binding<EventRefID?> { $openEvent }

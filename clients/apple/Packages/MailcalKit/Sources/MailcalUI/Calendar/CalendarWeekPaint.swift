@@ -113,6 +113,11 @@ final class CalendarWeekPaint: Sendable {
     func block(at point: CGPoint, dayWidth: CGFloat, hourHeight: CGFloat) -> CalendarBlockPaint? {
         blocks.last { $0.rect(dayWidth: dayWidth, hourHeight: hourHeight).contains(point) }
     }
+
+    /// The block `ref` begins in: the first of an event that crosses into the next day.
+    func block(for ref: EventRefID) -> CalendarBlockPaint? {
+        blocks.first { $0.account == ref.account && $0.event == ref.key }
+    }
 }
 
 /// The weeks the grid has painted, held until the calendar, the appearance or the clock changes.

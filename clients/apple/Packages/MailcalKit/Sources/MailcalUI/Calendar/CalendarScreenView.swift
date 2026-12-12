@@ -162,7 +162,7 @@ struct CalendarScreenView: View {
             seed(calendar: calendar, today: today)
             if let opening = model.showcaseOpeningEvent {
                 model.showcaseOpeningEvent = nil
-                openEvent = opening
+                openShowcaseEvent(opening)
             }
         }
         #if os(macOS)
