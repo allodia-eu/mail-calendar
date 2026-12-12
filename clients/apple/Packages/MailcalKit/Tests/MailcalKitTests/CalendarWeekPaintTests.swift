@@ -143,4 +143,17 @@ private func week(_ segments: [TimedSegment]) -> CalendarWeekPaint {
     @Test func aBlockShowsItsTimeAsARange() {
         #expect(paint(segment(start: 540, end: 720)).range == "09:00–12:00")
     }
+
+    /// A peek opened without a click points where the event begins: an event over midnight is two
+    /// blocks, and the first is its start.
+    @Test func aPeekFindsTheBlockAnEventBeginsIn() {
+        let painted = week([
+            segment(event: "other", day: 0),
+            segment(event: "late", day: 2, start: 22 * 60, end: 24 * 60),
+            segment(event: "late", day: 3, start: 0, end: 60),
+        ])
+        let ref = EventRefID(account: "acct", key: "late", occurrence: "")
+        #expect(painted.block(for: ref)?.day == 2)
+        #expect(painted.block(for: EventRefID(account: "acct", key: "gone", occurrence: "")) == nil)
+    }
 }
