@@ -111,7 +111,7 @@ struct SchedulingAssistantView: View {
                         snapshot: snapshot, lines: lines, geometry: geometry, lineHeight: lineHeight,
                         use24Hour: model.use24Hour,
                         move: { apply(schedulingMoved(snapshot.chosen, to: $0, first: firstColumn(snapshot))) },
-                        offset: $scrolled, nearEnd: widen
+                        offset: $scrolled, nearEnd: widen, opensOnWorkingDay: true
                     )
                 }
             }
