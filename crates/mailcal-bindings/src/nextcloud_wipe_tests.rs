@@ -11,8 +11,9 @@ fn a_refused_password_marked_for_wipe_takes_the_account_away() {
         ("POST /index.php/core/wipe/check ", 200, r#"{"wipe":true}"#),
         ("POST /index.php/core/wipe/success ", 200, "[]"),
     ]);
+    // The wipe may run before the first snapshot is read, so the one account booted is not looked
+    // up here: it is the one account the store must have deleted.
     let (app, store) = boot("nextcloud-wipe", vec![nextcloud_account(&server.base)]);
-    let id = app.accounts_snapshot().accounts[0].id.clone();
 
     let finished = server.wait_for("POST /index.php/core/wipe/success ");
     assert!(finished.ends_with("token=app-password"), "{finished}");
@@ -24,7 +25,7 @@ fn a_refused_password_marked_for_wipe_takes_the_account_away() {
         );
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(store.deleted.lock().unwrap().contains(&id));
+    assert_eq!(store.deleted.lock().unwrap().len(), 1);
     assert!(
         server.requests_to("DELETE ").is_empty(),
         "a wiped password is not withdrawn on top"
