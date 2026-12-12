@@ -7,7 +7,9 @@
 //! This file holds the values the rules forbid, so the public-hygiene check excludes it by name,
 //! the way it excludes its own pattern list.
 
-use crate::{desktop_handoff, fixture::Repo, license_dir, portal_runtime, public_hygiene};
+use crate::{
+    desktop_handoff, fixture::Repo, license_dir, portal_runtime, private_bus, public_hygiene,
+};
 
 /// A manifest with a `default-members` list that does not name the closed directory.
 const CLEAN_MANIFEST: &str =
@@ -318,4 +320,27 @@ fn a_client_readme_may_explain_the_seam() {
         ),
     ]);
     assert_eq!(license_dir::run(repo.root()), Ok(true));
+}
+
+// ---- private session buses ---------------------------------------------------------------------
+
+#[test]
+fn a_session_through_the_wrapper_passes() {
+    let repo = Repo::new(&[
+        (
+            "scripts/dev/with-private-bus.sh",
+            "XDG_RUNTIME_DIR=\"$RUNTIME\" dbus-run-session -- \"$@\" &\n",
+        ),
+        (
+            "scripts/dev/shots.sh",
+            "scripts/dev/with-private-bus.sh \"$APP\" &\n# never a bare dbus-run-session\n",
+        ),
+    ]);
+    assert_eq!(private_bus::run(repo.root()), Ok(true));
+}
+
+#[test]
+fn a_bare_session_bus_is_caught() {
+    let repo = Repo::new(&[("scripts/dev/shots.sh", "dbus-run-session -- \"$APP\" &\n")]);
+    assert_eq!(private_bus::run(repo.root()), Ok(false));
 }

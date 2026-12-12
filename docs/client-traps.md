@@ -540,3 +540,19 @@ that same file.
   one that ships**, and they disagree about focus: a critical in the app need not reproduce under
   `cargo test`, and the suite can raise the same message elsewhere. Confirm the backtrace names your
   site before changing anything, and finish on the shipped toolkit.
+- **On Linux, a file the snap or Flatpak is handed shows as 0 bytes and the send fails with
+  "Couldn't prepare this message": suspect the desktop's document portal before the app.** A
+  sandboxed app reads a picked, dropped or pasted file at the `/run/user/<uid>/doc/<id>/` path the
+  document portal exports, and every `xdg-document-portal` that starts unmounts whatever is at
+  `$XDG_RUNTIME_DIR/doc` and mounts its own. One started on a private session bus in the real
+  runtime directory (a dev script's `dbus-run-session`) takes the desktop's store over, and keeps
+  it after its bus is gone: files exported since then resolve to paths that do not exist in the
+  sandbox. The tell: `gdbus call --session --dest org.freedesktop.portal.Documents --object-path
+  /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.Info <id>` grants the
+  app the file, yet `ls /run/user/<uid>/doc/by-app/<app id>/<id>` finds nothing, and
+  `pgrep -a xdg-document-po` lists more than one. ⚠️ Such a session's accessibility bus listened on
+  the desktop's `$XDG_RUNTIME_DIR/at-spi/bus` too, and a leaked one unmounts the store and deletes
+  that socket as it exits. So stop the leaked sessions first, then `systemctl --user restart
+  xdg-document-portal.service at-spi-dbus-bus.service`. Dev scripts start a session bus only
+  through [`with-private-bus.sh`](../scripts/dev/with-private-bus.sh)
+  (`cargo xtask check-private-bus`).
