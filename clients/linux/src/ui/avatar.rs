@@ -182,8 +182,21 @@ fn circle(avatar: &AvatarData, size: i32, glyph: Option<&'static str>) -> gtk::W
         .content_width(size)
         .content_height(size)
         .build();
+    let glyph = glyph.map(|name| {
+        let image = gtk::Image::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .icon_name(name)
+            .build();
+        image.set_pixel_size(size / 2);
+        image
+    });
+    // The glyph follows the scheme with the circle: each redraw picks the swatch it is drawn on.
+    let tinted = glyph.as_ref().map(ObjectExt::downgrade);
     area.set_draw_func(move |_, context, width, height| {
         draw(context, width, height, &drawn, pixbuf.as_ref());
+        if let Some(image) = tinted.as_ref().and_then(gtk::glib::WeakRef::upgrade) {
+            super::avatar_tint::tint(&image, &swatch(&drawn).text);
+        }
     });
     redraw_with_scheme(&area);
 
@@ -192,11 +205,6 @@ fn circle(avatar: &AvatarData, size: i32, glyph: Option<&'static str>) -> gtk::W
             .accessible_role(gtk::AccessibleRole::Presentation)
             .child(&area)
             .build();
-        let glyph = gtk::Image::builder()
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .icon_name(glyph)
-            .build();
-        glyph.set_pixel_size(size / 2);
         overlay.add_overlay(&glyph);
         return overlay.upcast();
     }
@@ -328,11 +336,7 @@ fn draw(
     avatar: &AvatarData,
     pixbuf: Option<&gtk::gdk_pixbuf::Pixbuf>,
 ) {
-    let swatch = if adw::StyleManager::default().is_dark() {
-        &avatar.dark
-    } else {
-        &avatar.light
-    };
+    let swatch = swatch(avatar);
     let center_x = f64::from(width) / 2.0;
     let center_y = f64::from(height) / 2.0;
     let radius = f64::from(width.min(height)) / 2.0 - 1.0;
@@ -377,6 +381,15 @@ fn draw(
     context.set_source_rgb(edge.0, edge.1, edge.2);
     context.set_line_width(2.0);
     let _ = context.stroke();
+}
+
+/// The colours for the scheme the app is drawn in.
+fn swatch(avatar: &AvatarData) -> &Swatch {
+    if adw::StyleManager::default().is_dark() {
+        &avatar.dark
+    } else {
+        &avatar.light
+    }
 }
 
 fn border_path(context: &gtk::cairo::Context, center_x: f64, center_y: f64, radius: f64) {

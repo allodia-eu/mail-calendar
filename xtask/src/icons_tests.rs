@@ -1,4 +1,4 @@
-use super::{Columns, linux_registry, run, served_names, windows_glyphs};
+use super::{Columns, linux_registry, run, served_names, unclassed_strokes, windows_glyphs};
 use crate::fixture::Repo;
 
 const DOC: &str = "\
@@ -200,5 +200,26 @@ fn a_glyph_in_a_file_at_the_projects_top_level_is_found() {
         run(repo.root()),
         Ok(false),
         "E715 is drawn and the doc omits it"
+    );
+}
+
+#[test]
+fn an_outline_without_a_paint_class_is_caught() {
+    let repo = tree(&[(
+        "clients/linux/icons/idk/cogged-wheel.svg",
+        "<svg><path fill='none' stroke='rgb(0,0,0)' d='M 1 1 L 2 2'/></svg>",
+    )]);
+    assert_eq!(run(repo.root()), Ok(false));
+}
+
+#[test]
+fn only_an_unclassed_shape_with_no_fill_counts() {
+    let outlined =
+        "<path class='transparent-fill foreground-stroke' fill='none' d='M 1 1'/><g fill=\"none\">";
+    assert_eq!(unclassed_strokes(outlined), 0);
+    assert_eq!(unclassed_strokes("<path fill=\"#2e3436\" d='M 1 1'/>"), 0);
+    assert_eq!(
+        unclassed_strokes("<rect fill=\"none\" width='2'/><path\n  fill='none'\n  d='M 1 1'>"),
+        2
     );
 }

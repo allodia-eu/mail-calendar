@@ -200,6 +200,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::modal::tests::a_modal_presented_before_its_parent_waits_for_it();
     crate::ui::avatar::tests::avatars_and_unread_dots_are_presentational();
     crate::ui::avatar::tests::a_scrolled_past_avatar_leaves_nothing_behind();
+    crate::ui::avatar_tint::tests::a_glyph_takes_the_swatch_text_colour();
     crate::ui::outbox::tests::the_pane_row_appears_only_while_something_is_waiting();
     crate::ui::outbox::tests::the_pane_highlights_the_outbox_rather_than_everyones_inbox();
     crate::ui::outbox::tests::a_queued_row_states_its_case_and_offers_a_retry_only_when_one_is_safe(
