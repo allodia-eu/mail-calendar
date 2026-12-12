@@ -82,7 +82,11 @@ $failed = @()
 $skipped = @()
 $wall = [Diagnostics.Stopwatch]::StartNew()
 
+# The suites launch this checkout's app; another checkout's debug build would take those launches
+# over, and an installed copy is left running (own-app.ps1).
+. (Join-Path $PSScriptRoot '..\own-app.ps1')
 if ($chosen) {
+  Assert-NoOtherDevApp
   Write-Host "==> $(($chosen.Name) -join ', ')" -ForegroundColor Cyan
   # The suites are a program of their own (xUnit v3), run directly rather than through a test host.
   # The verbose reporter prints each case as it starts and as it ends, so a run cut short, by a hang
@@ -125,7 +129,7 @@ if ($chosen) {
 
 # Never fatal: a crashed app that Windows Error Reporting still holds refuses to be stopped, and the
 # summary below is what says what the run found.
-if (-not $KeepApp) { Get-Process Mailcal -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+if (-not $KeepApp) { try { Stop-OwnApp } catch { Write-Host "==> the app could not be stopped: $($_.Exception.Message)" -ForegroundColor Yellow } }
 
 Write-Host ''
 Write-Host ("$($passed.Count) passed, $($failed.Count) failed, $($skipped.Count) skipped, $($excluded.Count) suite(s) not selected, in {0:N0}s" -f $wall.Elapsed.TotalSeconds)

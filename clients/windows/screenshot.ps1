@@ -103,8 +103,9 @@ function Get-FrameInset([IntPtr] $h) {
   }
 }
 
-$proc = Get-Process Mailcal -ErrorAction SilentlyContinue |
-  Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+# This checkout's app, never an installed copy (own-app.ps1).
+. (Join-Path $PSScriptRoot 'own-app.ps1')
+$proc = Get-OwnApp | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $proc) {
   Write-Error "no running Mailcal window found, launch it first (build-and-run.ps1)"
   exit 1

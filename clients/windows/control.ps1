@@ -46,16 +46,16 @@ function Find-Exe {
   return $exe.FullName
 }
 
-function Stop-Running {
-  $running = Get-Process Mailcal -ErrorAction SilentlyContinue
-  if ($running) { $running | Stop-Process -Force; Start-Sleep -Milliseconds 500 }
-}
+# This checkout's copy only, never an installed one (own-app.ps1).
+. (Join-Path $here 'own-app.ps1')
+function Stop-Running { Stop-OwnApp }
 
 # Relaunch the built exe with exactly the given hook set (the app is single-instanced, so the hook
 # needs a fresh process). Preserves MAILCAL_DEV_ACCOUNT so the relaunch stays on the harness.
 function Invoke-Relaunch([string] $Hook, [string] $HookValue = '1') {
   $exe = Find-Exe
   Stop-Running
+  Assert-NoOtherDevApp
   # Clear every hook first, so a verb never inherits the one before it from this shell.
   #
   # MAILCAL_SHOWCASE belongs in this list even though no verb here sets it: showcase.ps1 sets it with
