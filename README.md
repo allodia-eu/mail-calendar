@@ -91,6 +91,8 @@ built-in showcase data, not a real mailbox.
 | ![The inbox on macOS](docs/images/screenshots/macos/list.webp) | ![An invitation on macOS](docs/images/screenshots/macos/invitation.webp) |
 | **The calendar** | **Dark appearance** |
 | ![The calendar on macOS](docs/images/screenshots/macos/calendar.webp) | ![The inbox on macOS, dark](docs/images/screenshots/macos/list-dark.webp) |
+| **The scheduling assistant** | |
+| ![The scheduling assistant on macOS](docs/images/screenshots/macos/scheduling.webp) | |
 
 ### Windows
 
@@ -99,6 +101,8 @@ built-in showcase data, not a real mailbox.
 | ![The inbox on Windows](docs/images/screenshots/windows/list.webp) | ![An invitation on Windows](docs/images/screenshots/windows/invitation.webp) |
 | **The calendar** | **Dark appearance** |
 | ![The calendar on Windows](docs/images/screenshots/windows/calendar.webp) | ![The inbox on Windows, dark](docs/images/screenshots/windows/list-dark.webp) |
+| **The scheduling assistant** | |
+| ![The scheduling assistant on Windows](docs/images/screenshots/windows/scheduling.webp) | |
 
 ### Linux
 
@@ -107,6 +111,8 @@ built-in showcase data, not a real mailbox.
 | ![The inbox on Linux](docs/images/screenshots/linux/list.webp) | ![An invitation on Linux](docs/images/screenshots/linux/invitation.webp) |
 | **The calendar** | **Dark appearance** |
 | ![The calendar on Linux](docs/images/screenshots/linux/calendar.webp) | ![The inbox on Linux, dark](docs/images/screenshots/linux/list-dark.webp) |
+| **The scheduling assistant** | |
+| ![The scheduling assistant on Linux](docs/images/screenshots/linux/scheduling.webp) | |
 
 ### iPad
 
