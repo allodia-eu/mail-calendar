@@ -141,6 +141,15 @@ if [[ -n "$ALLODIA_FEATURE" ]]; then
   FEATURES="$FEATURES,mailcal-linux/$ALLODIA_FEATURE"
 fi
 
+# A copy already holding the app's id would take this launch over (`linux_app_id_holder`). The
+# script stops no copy of its own accord: it may be the developer's installed app.
+holder="$(linux_app_id_holder)"
+if [[ -n "$holder" ]]; then
+  die "another copy of the app is running and would take this launch over:
+       pid ${holder}
+     Quit it and run this again (this checkout's own: scripts/dev/control.sh linux stop)."
+fi
+
 if [[ "$TARGET" == sdk ]]; then
   if ! sdk_available; then
     die "the GNOME $(sdk_runtime_version) runtime is not installed. Either install it once,

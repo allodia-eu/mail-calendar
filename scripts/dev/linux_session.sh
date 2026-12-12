@@ -52,6 +52,21 @@ linux_agent_socket() {
   printf '%s\n' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mailcal-agent/$checkout.sock"
 }
 
+# The process holding the app's id on the session bus, as "<pid> <command line>", or nothing.
+# The client is single-instance (`clients/linux/src/main.rs`, no `NON_UNIQUE`), so a launch while
+# any copy holds the id, the installed app included, is handed to that copy and never opens a
+# window of its own. Prints nothing without `gdbus`.
+linux_app_id_holder() {
+  local answer pid
+  command -v gdbus >/dev/null 2>&1 || return 0
+  answer="$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.GetConnectionUnixProcessID "$MAILCAL_APP_ID" 2>/dev/null)" ||
+    return 0
+  pid="$(sed -n 's/.*uint32 \([0-9][0-9]*\).*/\1/p' <<<"$answer")"
+  [[ -n "$pid" ]] || return 0
+  printf '%s %s\n' "$pid" "$(ps -o args= -p "$pid" 2>/dev/null)"
+}
+
 # The flatpak arguments that let a sandboxed client listen where `linux_agent_socket` says.
 linux_agent_sandbox_args() {
   printf '%s\n' "--filesystem=xdg-run/mailcal-agent:create"

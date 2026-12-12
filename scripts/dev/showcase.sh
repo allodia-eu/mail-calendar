@@ -672,7 +672,9 @@ linux_cleanup() {
 # Captured on a headless compositor, never on the developer's session: sway tiles one client
 # full-bleed with no border, so the output *is* the window, and grim reads it with no portal
 # permission and no focus. The app runs on the Wayland backend with the GL renderer, which is what
-# ships. scripts/dev/linux_session.sh owns the mechanics and the reasons.
+# ships. scripts/dev/linux_session.sh owns the mechanics and the reasons. The app runs on a session
+# bus of its own, so a copy of the app already running, the installed one included, neither takes
+# the launch over nor is stopped.
 linux_capture() { # <locale> <screen> <out>
   local offset
   offset="$(client_log_size)"
@@ -681,7 +683,7 @@ linux_capture() { # <locale> <screen> <out>
   linux_session_start ${LINUX_OUTPUT}
   MAILCAL_SHOWCASE="$1" MAILCAL_SHOWCASE_SCREEN="$2" \
     WAYLAND_DISPLAY="$LINUX_SESSION_DISPLAY" \
-    env -u DISPLAY "$LINUX_BIN" >/dev/null 2>&1 &
+    dbus-run-session -- env -u DISPLAY "$LINUX_BIN" >/dev/null 2>&1 &
   disown
   sleep "$(settle_for "$2")"
   require_showcase_launch "$1" "$offset" "$2"
@@ -860,6 +862,7 @@ fi
 if [[ "$platform" == "linux" ]]; then
   require_cmd sway
   require_cmd grim
+  require_cmd dbus-run-session
   trap linux_cleanup EXIT INT TERM
 fi
 # Windows resolves its PowerShell before build_once, which shells out through it.
