@@ -12,7 +12,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/sdk.sh"
 [[ -n "${WAYLAND_DISPLAY:-}" ]] ||
   die "Linux calendar performance needs the real desktop session, not a headless compositor"
 command -v jq >/dev/null || die "Linux calendar performance needs jq"
-require_cmd dbus-run-session
 
 OUT="$REPO_ROOT/target/linux-calendar-perf"
 RESULT="$OUT/result.json"
@@ -25,7 +24,7 @@ sdk_cargo build --release -p mailcal-linux --features dev-harness
 echo "==> measuring 600 in-motion frames with at least 125 events in the visible week"
 # A private session bus gives this run its own GApplication name. Otherwise an already-running app
 # accepts the activation and this instrumented process exits before writing a trace.
-dbus-run-session -- "$REPO_ROOT/scripts/dev/sdk.sh" exec \
+"$REPO_ROOT/scripts/dev/with-private-bus.sh" "$REPO_ROOT/scripts/dev/sdk.sh" exec \
   --env=MAILCAL_SHOWCASE=1 \
   --env=MAILCAL_SHOWCASE_SCREEN=calendar \
   --env=MAILCAL_CALENDAR_VIEW=week \

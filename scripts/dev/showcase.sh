@@ -321,7 +321,7 @@ stop_client() {
     macos) pkill -f "$MACOS_BIN" 2>/dev/null || true ;;
     iphone | ipad) xcrun simctl terminate "$SIM_UDID" "$APPLE_BUNDLE_ID" 2>/dev/null || true ;;
     android) "${ADB[@]}" shell am force-stop "$ANDROID_PKG" >/dev/null 2>&1 || true ;;
-    linux) pkill -f "$LINUX_BIN" 2>/dev/null || true ;;
+    linux) linux_stop_client ;;
   esac
 }
 
@@ -665,16 +665,32 @@ LINUX_BIN="$REPO_ROOT/target/debug/mailcal-linux"
 # client running until the machine is rebooted. `INT`/`TERM` as well as `EXIT`, because Ctrl-C is
 # how a long set actually gets abandoned.
 linux_cleanup() {
+  linux_stop_client
   linux_session_stop
   return 0
+}
+
+# The bus wrapper of the capture in flight, waited for when the app is stopped.
+LINUX_BUS_PID=""
+
+# Stops the app alone, by a pattern anchored at the start of its command line, and waits for the
+# wrapper to take its bus away. ⚠️ An unanchored `pkill -f "$LINUX_BIN"` also matches
+# `dbus-run-session`, whose arguments name the binary, and a killed `dbus-run-session` leaves its
+# daemon and every portal it started running (scripts/dev/with-private-bus.sh).
+linux_stop_client() {
+  pkill -f "^$LINUX_BIN( |$)" 2>/dev/null || true
+  if [[ -n "$LINUX_BUS_PID" ]]; then
+    wait "$LINUX_BUS_PID" 2>/dev/null || true
+    LINUX_BUS_PID=""
+  fi
 }
 
 # Captured on a headless compositor, never on the developer's session: sway tiles one client
 # full-bleed with no border, so the output *is* the window, and grim reads it with no portal
 # permission and no focus. The app runs on the Wayland backend with the GL renderer, which is what
 # ships. scripts/dev/linux_session.sh owns the mechanics and the reasons. The app runs on a session
-# bus of its own, so a copy of the app already running, the installed one included, neither takes
-# the launch over nor is stopped.
+# bus of its own (scripts/dev/with-private-bus.sh), so a copy of the app already running, the
+# installed one included, neither takes the launch over nor is stopped.
 linux_capture() { # <locale> <screen> <out>
   local offset
   offset="$(client_log_size)"
@@ -683,8 +699,8 @@ linux_capture() { # <locale> <screen> <out>
   linux_session_start ${LINUX_OUTPUT}
   MAILCAL_SHOWCASE="$1" MAILCAL_SHOWCASE_SCREEN="$2" \
     WAYLAND_DISPLAY="$LINUX_SESSION_DISPLAY" \
-    dbus-run-session -- env -u DISPLAY "$LINUX_BIN" >/dev/null 2>&1 &
-  disown
+    "$REPO_ROOT/scripts/dev/with-private-bus.sh" env -u DISPLAY "$LINUX_BIN" >/dev/null 2>&1 &
+  LINUX_BUS_PID=$!
   sleep "$(settle_for "$2")"
   require_showcase_launch "$1" "$offset" "$2"
   linux_session_capture "$3"
@@ -862,7 +878,6 @@ fi
 if [[ "$platform" == "linux" ]]; then
   require_cmd sway
   require_cmd grim
-  require_cmd dbus-run-session
   trap linux_cleanup EXIT INT TERM
 fi
 # Windows resolves its PowerShell before build_once, which shells out through it.
