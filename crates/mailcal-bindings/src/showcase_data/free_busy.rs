@@ -54,6 +54,12 @@ fn room_names(locale: ShowcaseLocale) -> [&'static str; 3] {
     }
 }
 
+/// The room the design sync is booked in, and its name in `locale`. Not the Amstel room: the
+/// clients' UI tests add that one to the meeting themselves.
+pub(super) fn meeting_room(locale: ShowcaseLocale) -> (&'static str, &'static str) {
+    (ROOMS[1].0, room_names(locale)[1])
+}
+
 fn people() -> Vec<(&'static str, Vec<Busy>)> {
     vec![
         (
@@ -95,7 +101,10 @@ fn people() -> Vec<(&'static str, Vec<Busy>)> {
         ),
         (
             "room.vecht@northwind.example",
-            vec![(TUE, (9, 0), (17, 0), BusyKind::Busy)],
+            vec![
+                (MON, (12, 30), (14, 0), BusyKind::Busy),
+                (TUE, (9, 0), (17, 0), BusyKind::Busy),
+            ],
         ),
     ]
 }

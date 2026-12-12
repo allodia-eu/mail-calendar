@@ -16,7 +16,7 @@ use super::{
     layout::{
         Band, DAY_HEADER, HEADER, Item, Metrics, PIXELS_PER_HOUR, SNAP_MINUTES, arrange, day_width,
         dragged_minutes, frame_span, in_frame, moved_start, reveal, shifted, strip_width,
-        total_height,
+        total_height, x_of,
     },
     paint::{self, Scene},
     roster::shown_name,
@@ -380,6 +380,17 @@ impl Timeline {
     /// Scrolls so the chosen time is in view, once the strip is laid out.
     pub(super) fn reveal_chosen(&self, chosen: SchedulingChosen) {
         let mut pending = self.pending.get();
+        pending.reveal = Some(chosen);
+        self.pending.set(pending);
+        self.settle();
+    }
+
+    /// Opens on the working day: `opens_at` minutes into the meeting's first day at the left
+    /// edge, then further only when the meeting's end would be out of view
+    /// (`docs/scheduling-assistant.md`, rule 14).
+    pub(super) fn open_at(&self, chosen: SchedulingChosen, opens_at: u32) {
+        let mut pending = self.pending.get();
+        pending.offset = Some(x_of(chosen.start_day, f64::from(opens_at), PIXELS_PER_HOUR));
         pending.reveal = Some(chosen);
         self.pending.set(pending);
         self.settle();

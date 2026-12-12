@@ -47,7 +47,7 @@ detail over the week, with Join, the meeting ID and the number to dial in on
 names (`showcase_meeting`), so no seed can leave one of them photographing an empty detail.
 
 **`scheduling`** opens the same meeting in the editor window with the scheduling assistant showing:
-everybody's busy times over the week and the rooms
+everybody's busy times over the working day, and the meeting's room
 ([`docs/scheduling-assistant.md`](scheduling-assistant.md)). Desktop only (`DESKTOP_SCREENS` in
 `showcase.sh`): no phone or tablet layout draws the assistant as a window. A test in the core holds
 that the meeting's bar offers the assistant, enabled, in every locale.
