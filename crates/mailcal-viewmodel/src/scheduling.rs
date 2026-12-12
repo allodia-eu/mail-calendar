@@ -182,6 +182,10 @@ pub struct SchedulingGrid {
     pub rows: Vec<Row>,
     /// The meeting's span.
     pub chosen: ChosenSpan,
+    /// Where the timeline opens, in minutes into the chosen start's day: the start of the working
+    /// day, or an hour before a meeting that starts earlier. A client puts it at the left edge and
+    /// scrolls further only when the meeting's end would otherwise be out of view.
+    pub opens_at_minutes: u32,
     /// Whether every required person and every room is free over it: `Some(false)` as soon as
     /// one is known to be busy, `Some(true)` only when each was answered over all of it and is
     /// free, `None` otherwise (loading, unknown, or nobody to ask).
@@ -241,10 +245,23 @@ pub fn project(input: &Input<'_>) -> SchedulingGrid {
         days,
         rows,
         chosen: shape.chosen,
+        opens_at_minutes: opens_at(&input.chosen, shape.chosen.start_minutes),
         everyone_free,
         suggestions,
         no_time_found,
         timezone: zone.as_str().to_owned(),
+    }
+}
+
+/// Where the working day starts, in minutes from midnight: where the timeline opens.
+const WORKDAY_START_MINUTES: u32 = 8 * 60;
+
+/// Where the timeline opens on the meeting's first day: the working day's start, or an hour
+/// before a timed meeting that starts earlier.
+fn opens_at(chosen: &Chosen, start_minutes: u32) -> u32 {
+    match chosen {
+        Chosen::Timed { .. } => WORKDAY_START_MINUTES.min(start_minutes.saturating_sub(60)),
+        Chosen::AllDay { .. } => WORKDAY_START_MINUTES,
     }
 }
 

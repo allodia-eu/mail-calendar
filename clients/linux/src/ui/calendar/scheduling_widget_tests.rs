@@ -97,6 +97,7 @@ fn snapshot(everyone_free: Option<bool>) -> SchedulingSnapshot {
             end_day: 1,
             end_minutes: 11 * 60,
         },
+        opens_at_minutes: 8 * 60,
         everyone_free,
         suggestions: vec![SchedulingSuggestion {
             start: "2026-12-10T14:00:00".to_owned(),

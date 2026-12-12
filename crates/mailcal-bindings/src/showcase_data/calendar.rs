@@ -10,7 +10,8 @@
 use engine_core::{
     calendar::{
         Calendar, Conference, ConferenceKey, ConferenceOrigin, ConferenceService, ConferenceUri,
-        EntryPoint, Event, NativeState, Participant, ParticipantRole, ParticipationStatus,
+        EntryPoint, Event, NativeState, Participant, ParticipantKind, ParticipantRole,
+        ParticipationStatus,
     },
     ids::{CalendarId, EventId, Uid},
     membership::Memberships,
@@ -204,7 +205,7 @@ pub fn showcase_meeting() -> ShowcaseMeeting {
 /// Gives the Monday design sync, the same meeting in every locale, a Teams meeting with its
 /// meeting ID and a dial-in number, so the detail shows Join and the grid its camera glyph
 /// (`docs/conferencing.md`). Reserved numbers and a made-up meeting: nothing here dials anyone.
-pub(super) fn with_meeting(events: &mut [Event]) {
+pub(super) fn with_meeting(events: &mut [Event], locale: super::ShowcaseLocale) {
     let Some(sync) = events
         .iter_mut()
         .find(|event| event.id.key().as_str() == MEETING_EVENT_KEY)
@@ -229,9 +230,10 @@ pub(super) fn with_meeting(events: &mut [Event]) {
         notes: None,
     }];
     // The account organises it, so its roster is editable: the scheduling assistant opens on it,
-    // and the `scheduling` screenshot shows it there, with Sofia and Tom busy that afternoon
-    // (`free_busy.rs`). The UI tests of every client invite people who are not on it, so a name
-    // added here moves their assertions.
+    // and the `scheduling` screenshot shows it there, with Sofia, Tom and the room busy that day
+    // (`free_busy.rs`). The UI tests of every client invite people and a room that are not on it,
+    // so a name added here moves their assertions.
+    let (room, room_name) = super::free_busy::meeting_room(locale);
     sync.participants = std::iter::once(("Eva Jansen", super::REPLY_ACCOUNT, true))
         .chain([
             ("Sofia Ruiz", "sofia.ruiz@northwind.example", false),
@@ -246,5 +248,11 @@ pub(super) fn with_meeting(events: &mut [Event]) {
             }
             participant
         })
+        .chain(std::iter::once({
+            let mut participant = Participant::attendee(room);
+            participant.name = Some(room_name.to_owned());
+            participant.kind = Some(ParticipantKind::Location);
+            participant
+        }))
         .collect();
 }

@@ -155,6 +155,10 @@ pub struct SchedulingSnapshot {
     pub rows: Vec<SchedulingRow>,
     /// The meeting's span.
     pub chosen: SchedulingChosen,
+    /// Where the timeline opens, in minutes into `chosen.start_day`: the start of the working
+    /// day (08:00), or an hour before a meeting that starts earlier. A client puts it at the left
+    /// edge and scrolls further only when the meeting's end would otherwise be out of view.
+    pub opens_at_minutes: u32,
     /// `Some(true)` only when every required person and every room was answered over the whole
     /// span and is free; `Some(false)` as soon as one is known to be busy; `None` while any is
     /// unknown or loading, or nobody required is on the meeting.

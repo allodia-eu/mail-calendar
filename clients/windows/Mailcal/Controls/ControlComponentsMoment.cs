@@ -88,11 +88,9 @@ internal static partial class ControlComponents
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         // At local midnight of the day shown, so the day the picker draws is the day the core holds:
         // nothing here converts it to another zone.
-        var date = new CalendarDatePicker
-        {
-            Date = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local)),
-            MinWidth = 160,
-        };
+        var date = DateEntry.Picker();
+        date.Date = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local));
+        date.MinWidth = 160;
         Look(date, control, quiet, automationId + "_Day");
         AutomationProperties.SetName(date, names.Day);
         AutomationProperties.SetAutomationId(date, automationId + "_Day");

@@ -55,6 +55,31 @@ import Testing
         #expect(geometry.dragged(from: 1430, by: 20) == 1455)
     }
 
+    @Test func theTimelineOpensOnTheWorkingDay() {
+        let geometry = SchedulingGeometry(hourWidth: 40)
+        // 14:00 to 15:00 on the second day, opening at 08:00: in a 12-hour view the end is in view.
+        let afternoon = SchedulingChosen(startDay: 1, startMinutes: 840, endDay: 1, endMinutes: 900)
+        #expect(geometry.opening(afternoon, opensAt: 480, viewWidth: 480) == geometry.x(day: 1, minutes: 480))
+        // In a 6-hour view the end would be out of view: an hour before the start, as an edit shows it.
+        #expect(geometry.opening(afternoon, opensAt: 480, viewWidth: 240) == geometry.x(day: 1, minutes: 780))
+        #expect(geometry.chosenInView(afternoon) == geometry.x(day: 1, minutes: 780))
+        // Never before the first column.
+        let early = SchedulingChosen(startDay: 0, startMinutes: 30, endDay: 0, endMinutes: 60)
+        #expect(geometry.chosenInView(early) == 0)
+    }
+
+    @Test func anHourAtTheLeadingEdgeIsLabelledAndOneThatWouldBeCutIsNot() {
+        let shown: ClosedRange<CGFloat> = 352...1_000
+        // Opening on 08:00 puts its line on the edge: labelled, beside the line rather than across it.
+        #expect(schedulingHourLabel(at: 352, shown: shown) == .besideLine)
+        #expect(schedulingHourLabel(at: 352.5, shown: shown) == .besideLine)
+        // A line just inside the edge would have its centred label cut.
+        #expect(schedulingHourLabel(at: 358, shown: shown) == nil)
+        #expect(schedulingHourLabel(at: 364, shown: shown) == .onLine)
+        #expect(schedulingHourLabel(at: 994, shown: shown) == nil)
+        #expect(schedulingHourLabel(at: 340, shown: shown) == nil)
+    }
+
     @Test func anOffsetIsADayAndAWallClock() {
         let first = "2026-12-07"
         #expect(schedulingWallClock(first: first, offset: 0) == wall("2026-12-07T00:00:00"))

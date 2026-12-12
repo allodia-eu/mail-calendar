@@ -6,8 +6,8 @@ use time::{Date, Month};
 
 use super::{
     HEADING_HEIGHT, Item, MAX_DAYS, Metrics, PIXELS_PER_HOUR, ROW_HEIGHT, Shown, arrange,
-    clamped_size, dragged_minutes, frame_span, in_frame, moved_start, pinned_label_x, reveal,
-    shift_for_first_day, shifted, strip_width, total_height, update_span, x_of,
+    clamped_size, dragged_minutes, frame_span, in_frame, moved_start, opening, pinned_label_x,
+    reveal, shift_for_first_day, shifted, strip_width, total_height, update_span, x_of,
 };
 
 fn day(month: u8, day: u8) -> Date {
@@ -133,6 +133,16 @@ fn the_window_never_passes_a_month_and_lets_the_far_side_go() {
     let earlier = full.extended(0.2, 6.0).unwrap();
     assert_eq!(earlier.count, MAX_DAYS);
     assert_eq!(earlier.first, day(11, 24));
+}
+
+#[test]
+fn the_timeline_opens_at_its_opening_and_moves_only_for_the_end() {
+    // A meeting that fits from the opening, an all-day one that does not, and one whose end is
+    // beyond the view: the last moves just far enough, never past an hour before its start.
+    assert_eq!(opening(800.0, (1600.0, 1675.0), 1000.0, 100.0), 800.0);
+    assert_eq!(opening(800.0, (0.0, 2400.0), 1000.0, 100.0), 800.0);
+    assert_eq!(opening(800.0, (1900.0, 2000.0), 1000.0, 100.0), 1000.0);
+    assert_eq!(opening(800.0, (1900.0, 3500.0), 1000.0, 100.0), 1800.0);
 }
 
 #[test]

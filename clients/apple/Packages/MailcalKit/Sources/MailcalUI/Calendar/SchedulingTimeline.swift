@@ -22,12 +22,17 @@ struct SchedulingTimeline: View {
     @Binding var offset: CGFloat
     /// The timeline was scrolled to its end; `nil` where it shows no more days.
     var nearEnd: (() -> Void)?
+    /// Opens on the working day (rule 14) rather than around the chosen time, as a phone's strip
+    /// does.
+    var opensOnWorkingDay = false
 
     /// The start a drag holds, until the snapshot catches up with it.
     @State private var held: Int?
     /// Where the drag began.
     @State private var dragOrigin: Int?
     @State private var position = ScrollPosition(edge: .leading)
+    /// The working day was shown, once its width was known.
+    @State private var opened = false
 
     private var width: CGFloat { geometry.dayWidth * CGFloat(max(snapshot.days.count, 1)) }
     private var height: CGFloat { lineHeight * CGFloat(lines.count) }
@@ -56,7 +61,8 @@ struct SchedulingTimeline: View {
         } action: { _, near in
             if near { nearEnd?() }
         }
-        .onAppear { showChosen() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { open(width: $0) }
+        .onAppear { if !opensOnWorkingDay { showChosen() } }
         // A time set elsewhere (a suggestion, the pickers above) is scrolled to; one dragged here
         // is already in view, and only lets go of the drag once the snapshot has caught up.
         .onChange(of: chosen) { _, now in
@@ -95,7 +101,14 @@ struct SchedulingTimeline: View {
 
     /// Brings the chosen time into view, an hour of context before it.
     private func showChosen() {
-        position.scrollTo(x: max(geometry.x(chosen.startOffset) - geometry.hourWidth, 0))
+        position.scrollTo(x: geometry.chosenInView(chosen))
+    }
+
+    /// Shows the working day the first time the timeline's width is known.
+    private func open(width: CGFloat) {
+        guard opensOnWorkingDay, !opened, width > 0 else { return }
+        opened = true
+        position.scrollTo(x: geometry.opening(chosen, opensAt: snapshot.opensAtMinutes, viewWidth: width))
     }
 
     private var rows: some View {

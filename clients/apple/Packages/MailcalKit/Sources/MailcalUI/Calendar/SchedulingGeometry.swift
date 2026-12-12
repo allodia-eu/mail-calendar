@@ -40,6 +40,19 @@ struct SchedulingGeometry: Equatable {
         Self.snapped(offset + Int((dx / hourWidth * 60).rounded()))
     }
 
+    /// Where the leading edge goes for the chosen time to show, an hour of context before it.
+    func chosenInView(_ chosen: SchedulingChosen) -> CGFloat {
+        max(x(chosen.startOffset) - hourWidth, 0)
+    }
+
+    /// Where the leading edge goes when the timeline opens in a view `viewWidth` wide: the core's
+    /// `opensAt` on the chosen time's first day, or where an edit shows the chosen time when its
+    /// end would be out of view from there (rule 14).
+    func opening(_ chosen: SchedulingChosen, opensAt: UInt32, viewWidth: CGFloat) -> CGFloat {
+        let open = max(x(Int(chosen.startDay) * schedulingDayMinutes + Int(opensAt)), 0)
+        return x(chosen.endOffset) <= open + viewWidth ? open : chosenInView(chosen)
+    }
+
     /// `minutes` on the nearest 15-minute step.
     static func snapped(_ minutes: Int) -> Int {
         Int((Double(minutes) / Double(schedulingSnapMinutes)).rounded()) * schedulingSnapMinutes

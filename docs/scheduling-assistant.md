@@ -127,7 +127,11 @@ the editor is open.
     an add field, one timeline scrolling sideways across days, the chosen-time frame, the legend and
     the suggestions. On Windows and macOS it is a window of its own (a dialog cannot hold the
     timeline; [`reading-window.md`](reading-window.md) is the precedent), on Linux the editor window
-    grows to hold it, on iPad a full-screen view.
+    grows to hold it, on iPad a full-screen view. The timeline **opens on the working day**: the
+    core's `opens_at_minutes` (08:00 on the meeting's first day, or an hour before a meeting that
+    starts earlier) is at the left edge, and a client scrolls further only when the meeting's end
+    would otherwise be out of view. It opens with no field focused (Tab reaches each), the summary
+    and suggestions sit directly under the rows, and its date fields are in the app's language.
 15. **Phone** (iOS, Android): **one "Find a time" row** under the invitees. It reads as the action
     it is: a calendar-and-clock glyph, the label `scheduling_find_time` in the accent colour, and a
     chevron, with the verdict of rule 11 as a second, smaller line in secondary text

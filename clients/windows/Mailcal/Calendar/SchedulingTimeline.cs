@@ -113,16 +113,26 @@ internal sealed partial class SchedulingTimeline : Grid
     }
 
     /// <summary>Draws <paramref name="frame"/>, whose first day is <paramref name="first"/>; with
-    /// <paramref name="reveal"/>, scrolled so the chosen time is in view.</summary>
-    internal void Show(SchedulingFrame frame, DateOnly first, bool reveal)
+    /// <paramref name="reveal"/>, scrolled so the chosen time is in view. With
+    /// <paramref name="opensAt"/>, the assistant has just opened: the view starts that many minutes
+    /// into the chosen time's first day (rule 14).</summary>
+    internal void Show(SchedulingFrame frame, DateOnly first, bool reveal, uint? opensAt = null)
     {
         var moved = first != FirstDay;
         FirstDay = first;
         _frame = frame;
         _canvas.Height = SchedulingLayout.HeaderHeight + SchedulingLayout.Height(frame.Bands) + 1;
         // A week the timeline had not shown starts at the chosen time; within one, the view moves
-        // only when the chosen time has left it.
-        _reveal = reveal || moved ? (moved ? Reveal.Always : Reveal.IfHidden) : _reveal;
+        // only when the chosen time has left it. An opening not yet laid out waits for its width.
+        if (opensAt is { } opens)
+        {
+            _reveal = Reveal.Open;
+            _opensAt = opens;
+        }
+        else if (reveal || (moved && _reveal != Reveal.Open))
+        {
+            _reveal = moved ? Reveal.Always : Reveal.IfHidden;
+        }
         Resize();
         _spoken.Clear();
         _canvas.Invalidate();
@@ -133,10 +143,14 @@ internal sealed partial class SchedulingTimeline : Grid
         None,
         IfHidden,
         Always,
+        Open,
     }
 
     // Kept until the canvas has a width to reveal it in: the first snapshot arrives before layout.
     private Reveal _reveal;
+
+    // Where the view opens, in minutes into the chosen time's first day.
+    private uint _opensAt;
 
     private void Resize()
     {
@@ -147,12 +161,12 @@ internal sealed partial class SchedulingTimeline : Grid
         _scroll.LargeChange = Math.Max(viewport - SchedulingLayout.HourWidth, SchedulingLayout.HourWidth);
         if (viewport > 0 && _reveal != Reveal.None && _frame?.Chosen is { } chosen)
         {
-            _scroll.Value = SchedulingLayout.ScrollToShow(
-                SchedulingLayout.X(chosen.Day, chosen.Start),
-                SchedulingLayout.X(chosen.EndDay, chosen.End),
-                (float)viewport,
-                content,
-                _reveal == Reveal.Always ? float.MinValue : Offset);
+            var start = SchedulingLayout.X(chosen.Day, chosen.Start);
+            var end = SchedulingLayout.X(chosen.EndDay, chosen.End);
+            _scroll.Value = _reveal == Reveal.Open
+                ? SchedulingLayout.OpenAt(SchedulingLayout.X(chosen.Day, _opensAt), start, end, (float)viewport, content)
+                : SchedulingLayout.ScrollToShow(
+                    start, end, (float)viewport, content, _reveal == Reveal.Always ? float.MinValue : Offset);
             _reveal = Reveal.None;
         }
         _canvas.Invalidate();

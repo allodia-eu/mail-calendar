@@ -108,6 +108,8 @@ struct State {
     requested: Option<Shown>,
     /// The chosen time moved: show it again once the strip is laid out.
     reveal: bool,
+    /// The assistant was opened: show the working day once the strip is laid out.
+    opening: bool,
 }
 
 impl Assistant {
@@ -238,7 +240,7 @@ impl Assistant {
             state.requested = None;
             state.snapshot = None;
         }
-        self.state.borrow_mut().reveal = true;
+        self.state.borrow_mut().opening = true;
         self.edited(false);
     }
 
@@ -413,7 +415,7 @@ impl Assistant {
     /// shown moved.
     fn apply(&self, snapshot: SchedulingSnapshot) {
         let snapshot = Rc::new(snapshot);
-        let (before, reveal) = {
+        let (before, reveal, opening) = {
             let mut state = self.state.borrow_mut();
             let before = state
                 .snapshot
@@ -421,7 +423,11 @@ impl Assistant {
                 .and_then(|old| old.days.first())
                 .and_then(|day| parse_date(&day.date));
             state.snapshot = Some(Rc::clone(&snapshot));
-            (before, std::mem::take(&mut state.reveal))
+            (
+                before,
+                std::mem::take(&mut state.reveal),
+                std::mem::take(&mut state.opening),
+            )
         };
         self.render();
         let after = snapshot.days.first().and_then(|day| parse_date(&day.date));
@@ -433,7 +439,10 @@ impl Assistant {
                     + shift_for_first_day(before, after, layout::PIXELS_PER_HOUR),
             );
         }
-        if reveal {
+        if opening {
+            self.timeline
+                .open_at(snapshot.chosen, snapshot.opens_at_minutes);
+        } else if reveal {
             self.timeline.reveal_chosen(snapshot.chosen);
         }
     }

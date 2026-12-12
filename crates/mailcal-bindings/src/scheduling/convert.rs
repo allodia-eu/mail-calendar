@@ -31,6 +31,7 @@ pub(super) fn snapshot(grid: vm::SchedulingGrid) -> SchedulingSnapshot {
             end_day: grid.chosen.end_day,
             end_minutes: grid.chosen.end_minutes,
         },
+        opens_at_minutes: grid.opens_at_minutes,
         everyone_free: grid.everyone_free,
         suggestions: grid
             .suggestions

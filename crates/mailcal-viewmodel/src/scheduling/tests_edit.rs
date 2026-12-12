@@ -152,3 +152,44 @@ fn only_a_period_equal_to_the_original_is_the_meeting_itself() {
     assert_eq!(blocks(&grid, "a@x.test")[0].3, BlockKind::Busy);
     assert_eq!(grid.everyone_free, Some(false));
 }
+
+#[test]
+fn the_timeline_opens_on_the_working_day_or_an_hour_before_an_earlier_meeting() {
+    let zone = zone();
+    let opens = |chosen: Chosen| {
+        project(&Input {
+            chosen,
+            ..input_on(&[], &zone, None)
+        })
+        .opens_at_minutes
+    };
+    let timed = |hour, minute| Chosen::Timed {
+        start: wall(8, hour, minute),
+        end: wall(8, hour + 1, minute),
+    };
+    assert_eq!(
+        opens(timed(16, 0)),
+        8 * 60,
+        "an afternoon meeting opens at 08:00"
+    );
+    assert_eq!(opens(timed(9, 0)), 8 * 60, "an hour before 09:00 is 08:00");
+    assert_eq!(
+        opens(timed(7, 30)),
+        6 * 60 + 30,
+        "an early meeting keeps an hour before it"
+    );
+    assert_eq!(
+        opens(timed(0, 30)),
+        0,
+        "never before the day's own midnight"
+    );
+    let all_day = Chosen::AllDay {
+        first: CalendarDate::new(2026, 7, 8).unwrap(),
+        end: CalendarDate::new(2026, 7, 9).unwrap(),
+    };
+    assert_eq!(
+        opens(all_day),
+        8 * 60,
+        "an all-day event opens on the working day"
+    );
+}

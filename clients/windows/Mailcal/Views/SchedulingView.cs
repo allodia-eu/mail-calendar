@@ -41,7 +41,13 @@ internal sealed class SchedulingView : Grid
     private bool _spanning;
 
     // Set when the chosen time moved by a means other than the drag: the timeline brings it into view.
-    private bool _reveal = true;
+    private bool _reveal;
+
+    // Set until a snapshot with days has been drawn: the timeline opens on the working day.
+    private bool _opening = true;
+
+    private readonly ScrollViewer _scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly Grid _top;
 
     internal SchedulingView(MailboxModel model, EventDraftEditor state, SchedulingSession session)
     {
@@ -56,22 +62,28 @@ internal sealed class SchedulingView : Grid
         Padding = new Thickness(20, 12, 20, 16);
         RowSpacing = 12;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        // The people scroll; the summary and the suggestions stay in view under them.
-        Children.Add(TopRow());
+        // The people scroll; the summary and the suggestions follow them directly and stay in view,
+        // and the room the window has to spare is left under the suggestions.
+        _top = TopRow();
+        Children.Add(_top);
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(_notOffered);
         body.Children.Add(_grid);
         body.Children.Add(_refusal);
-        var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        scroller.ViewChanged += (_, _) =>
-            _timeline.Pin(scroller.VerticalOffset - _timeline.TransformToVisual(body).TransformPoint(default).Y);
-        SetRow(scroller, 1);
-        Children.Add(scroller);
+        _scroller.Content = body;
+        _scroller.ViewChanged += (_, _) =>
+            _timeline.Pin(_scroller.VerticalOffset - _timeline.TransformToVisual(body).TransformPoint(default).Y);
+        SetRow(_scroller, 1);
+        Children.Add(_scroller);
         SetRow(_footer.View, 2);
         Children.Add(_footer.View);
+        SizeChanged += (_, _) => FitPeople();
+        _top.SizeChanged += (_, _) => FitPeople();
+        _footer.View.SizeChanged += (_, _) => FitPeople();
 
         _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SchedulingPeople.Width) });
         _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -123,6 +135,13 @@ internal sealed class SchedulingView : Grid
     }
 
     private void OnRosterChanged() => _session.Changed(_state);
+
+    // An Auto row measures the people at their full height, so they are capped at what the window
+    // leaves beside the top row and the footer, and scroll beyond it.
+    private void FitPeople() => _scroller.MaxHeight = Math.Max(
+        ActualHeight - Padding.Top - Padding.Bottom - _top.ActualHeight - _footer.View.ActualHeight
+            - (RowSpacing * (RowDefinitions.Count - 1)),
+        0d);
 
     // A pick in the time row moved the span: the timeline brings it into view.
     private void OnDraftChanged()
@@ -260,8 +279,10 @@ internal sealed class SchedulingView : Grid
                 (chosen.StartDay, chosen.StartMinutes, chosen.EndDay, chosen.EndMinutes),
                 SchedulingSpoken.Unknown),
             first,
-            _reveal);
+            _reveal,
+            _opening ? (uint?)snapshot.OpensAtMinutes : null);
         _reveal = false;
+        _opening &= snapshot.Days.Length == 0;
         _footer.Draw(snapshot, _model.Use24Hour);
     }
 }

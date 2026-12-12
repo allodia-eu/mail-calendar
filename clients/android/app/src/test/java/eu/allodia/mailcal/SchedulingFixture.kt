@@ -76,6 +76,7 @@ internal fun snapshotOf(
     days = listOf(GridDay("2026-08-03"), GridDay("2026-08-04")),
     rows = rows,
     chosen = SchedulingChosen(0, 600u, 0, 660u),
+    opensAtMinutes = 480u,
     everyoneFree = everyoneFree,
     suggestions = suggestions,
     noTimeFound = noTimeFound,

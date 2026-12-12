@@ -53,7 +53,8 @@ private struct SchedulingRuler: View {
     let days: [GridDay]
     let geometry: SchedulingGeometry
     let use24Hour: Bool
-    /// The stretch in view: an hour label that would be cut at either edge is left out.
+    /// The stretch in view: an hour label that would be cut at either edge is left out
+    /// (`schedulingHourLabel`).
     let shown: ClosedRange<CGFloat>
 
     var body: some View {
@@ -64,21 +65,35 @@ private struct SchedulingRuler: View {
                 if left + 4 + heading.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width <= shown.upperBound {
                     context.draw(heading, at: CGPoint(x: left + 4, y: 10), anchor: .leading)
                 }
-                for hour in 1..<24 where fits(left + geometry.x(hour * 60)) {
-                    context.draw(
-                        Text(hourLabel(hour, use24Hour: use24Hour)).font(.caption2)
-                            .foregroundStyle(.secondary),
-                        at: CGPoint(x: left + geometry.x(hour * 60), y: 30), anchor: .center
-                    )
+                for hour in 1..<24 {
+                    let x = left + geometry.x(hour * 60)
+                    guard let place = schedulingHourLabel(at: x, shown: shown) else { continue }
+                    let label = Text(hourLabel(hour, use24Hour: use24Hour)).font(.caption2)
+                        .foregroundStyle(.secondary)
+                    switch place {
+                    case .onLine: context.draw(label, at: CGPoint(x: x, y: 30), anchor: .center)
+                    case .besideLine: context.draw(label, at: CGPoint(x: x + 4, y: 30), anchor: .leading)
+                    }
                 }
             }
         }
         // The headings are read from each day's blocks; the hours are decoration.
         .accessibilityHidden(true)
     }
+}
 
-    /// Whether an hour label centred at `x` is drawn whole.
-    private func fits(_ x: CGFloat) -> Bool {
-        x >= shown.lowerBound + 12 && x <= shown.upperBound - 12
-    }
+/// Where an hour's label goes on the ruler.
+enum SchedulingHourLabel: Equatable {
+    /// Centred on its line.
+    case onLine
+    /// Just after its line, which is on the leading edge, where a centred label would be cut.
+    case besideLine
+}
+
+/// Where the label of an hour whose line is at `x` is drawn while `shown` is in view, or `nil` when
+/// it would be cut at either edge. A line on the leading edge, where the timeline opens, keeps its
+/// label beside it.
+func schedulingHourLabel(at x: CGFloat, shown: ClosedRange<CGFloat>) -> SchedulingHourLabel? {
+    if abs(x - shown.lowerBound) <= 1 { return .besideLine }
+    return x >= shown.lowerBound + 12 && x <= shown.upperBound - 12 ? .onLine : nil
 }

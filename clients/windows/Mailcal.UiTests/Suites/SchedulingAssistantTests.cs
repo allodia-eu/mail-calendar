@@ -67,6 +67,21 @@ public sealed class SchedulingAssistantTests(ShowcaseApp showcase)
             Node(app, window, "SchedulingSummary", "the assistant shows no summary line").Name);
     });
 
+    // Rule 14: the window opens with no field holding the keyboard, and Tab goes to the first one.
+    [OfflineFact]
+    public void TheAssistantOpensWithNoFieldFocusedAndTabReachesTheStartDate() => Case(nameof(TheAssistantOpensWithNoFieldFocusedAndTabReachesTheStartDate), (app, flow) =>
+    {
+        var window = Open(app, flow.OpenEditor(Meeting));
+        string[] fields = ["EventStartDate", "EventStartTime", "EventEndDate", "EventEndTime", "EventAllDay"];
+        Assert.False(App.Eventually(() => app.Agent.Focused() is { } held && held.Window == window.Hwnd && (fields.Contains(held.Id) || held.Id.StartsWith("SchedulingAdd:", StringComparison.Ordinal)), TimeSpan.FromSeconds(2)),
+            $"the assistant opened with '{app.Agent.Focused()?.Id}' holding the keyboard");
+
+        Input.BringToFront(window.Hwnd);
+        Input.Press(Input.Tab);
+        Assert.True(App.Eventually(() => app.Agent.Focused() is { Id: "EventStartDate" } held && held.Window == window.Hwnd, TimeSpan.FromSeconds(5)),
+            $"Tab from the opened assistant went to '{app.Agent.Focused()?.Id}', not the start date");
+    });
+
     [OfflineFact]
     public void ARoomTypedByAddressIsInvitedUnderItsListedName() => Case(nameof(ARoomTypedByAddressIsInvitedUnderItsListedName), (app, flow) =>
     {

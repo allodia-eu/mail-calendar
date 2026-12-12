@@ -42,6 +42,9 @@ struct EventEditorView: View {
     @Environment(\.colorScheme) private var scheme
     @FocusState private var titleFocused: Bool
 
+    /// The start and end pickers' locale: the app's language, on the chosen clock where known.
+    private var timesLocale: Locale { model.map { pickerLocale(use24Hour: $0.use24Hour) } ?? L10n.appLocale }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -86,12 +89,14 @@ struct EventEditorView: View {
                         displayedComponents: editor.allDay ? [.date] : [.date, .hourAndMinute]
                     )
                     .editorIcon(nil)
+                    .environment(\.locale, timesLocale)
                     DatePicker(
                         L10n.event_end(),
                         selection: $editor.end,
                         displayedComponents: editor.allDay ? [.date] : [.date, .hourAndMinute]
                     )
                     .editorIcon(nil)
+                    .environment(\.locale, timesLocale)
 
                     // Calendar, a picker on create, display-only on edit (no cross-calendar move yet).
                     Button { if editor.canEditForm { picking = true } } label: { calendarRow }

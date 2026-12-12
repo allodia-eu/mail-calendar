@@ -245,6 +245,17 @@ impl Shown {
     }
 }
 
+/// Where the timeline opens (`docs/scheduling-assistant.md`, rule 14): `opens` at the left edge;
+/// further only when the frame's end would be out of view from there, and then no further than
+/// `lead` before its start. An all-day frame that does not fit stays at `opens`.
+pub(super) fn opening(opens: f64, frame: (f64, f64), view_width: f64, lead: f64) -> f64 {
+    let (left, right) = frame;
+    if right <= opens + view_width {
+        return opens;
+    }
+    opens.max((right - view_width).min(left - lead))
+}
+
 /// The offset to scroll to so that a frame lying at `frame` shows in a view `view_width` wide now
 /// at `offset`, or `None` when it already does. The frame's start lands `lead` in from the left.
 pub(super) fn reveal(frame: (f64, f64), offset: f64, view_width: f64, lead: f64) -> Option<f64> {

@@ -85,14 +85,16 @@ fn the_showcase_meeting_opens_the_scheduling_assistant_in_every_locale() {
         for address in [
             "sofia.ruiz@northwind.example",
             "tom.devries@northwind.example",
+            "room.vecht@northwind.example",
         ] {
             assert!(invited(address), "{locale:?}: {address} is not invited");
         }
-        // The clients' scheduling UI tests invite these two; on the roster already, they would
-        // add nothing.
+        // The clients' scheduling UI tests invite these; on the roster already, they would add
+        // nothing.
         for address in [
             "amara.mensah@northwind.example",
             "daniel.owusu@northwind.example",
+            "room.amstel@northwind.example",
         ] {
             assert!(
                 !invited(address),

@@ -227,6 +227,25 @@ public class SchedulingAssistantTests
     }
 
     [Fact]
+    public void TheTimelineOpensOnTheWorkingDayAndGoesFurtherOnlyToShowTheEnd()
+    {
+        var content = SchedulingLayout.ContentWidth(SchedulingLayout.WindowDays);
+        var eight = SchedulingLayout.X(0, 8 * 60);
+        float OpenAt(uint start, uint end, float viewport) => SchedulingLayout.OpenAt(
+            eight, SchedulingLayout.X(0, start), SchedulingLayout.X(0, end), viewport, content);
+
+        // 16:00 to 16:45 fits beside 08:00.
+        Assert.Equal(eight, OpenAt(16 * 60, (16 * 60) + 45, 1000f));
+        // In a narrow view the end is brought in, and no further than an hour before the start.
+        Assert.Equal(SchedulingLayout.X(0, (16 * 60) + 45) - 300f, OpenAt(16 * 60, (16 * 60) + 45, 300f));
+        Assert.Equal(SchedulingLayout.X(0, 9 * 60), OpenAt(10 * 60, 18 * 60, 300f));
+        // A whole day never fits, and nothing earlier than 08:00 is shown for it.
+        Assert.Equal(eight, OpenAt(0, 24 * 60, 1000f));
+        // Late on the last day, the view stops at the timeline's end.
+        Assert.Equal(content - 1000f, SchedulingLayout.OpenAt(content - 100f, content - 50f, content, 1000f, content));
+    }
+
+    [Fact]
     public void ARoomIsInvitedAsARoomAndARefusedAddressStaysToBeCorrected()
     {
         var editor = Creating();

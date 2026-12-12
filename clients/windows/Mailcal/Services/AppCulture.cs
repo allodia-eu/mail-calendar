@@ -20,6 +20,7 @@
 // bug with the sign flipped. It is also the closest analogue of Android's empty locale list.
 
 using System.Globalization;
+using System.Linq;
 
 namespace Allodia.Mailcal.Services;
 
@@ -48,6 +49,52 @@ internal static class AppCulture
         L10n.Locales.Contains(choice) ? CultureInfo.GetCultureInfo(L10n.FormattingTag(choice)) : null;
 
     /// <summary>
+    /// The language tag dates are formatted in when a language was chosen ("de", "en-GB"), or
+    /// <c>null</c> while the app follows the host's regional format. WinUI's own date controls
+    /// read neither <c>CultureInfo</c> nor the resource override, so they are handed it.
+    /// </summary>
+    public static string? Tag { get; private set; }
+
+    /// <summary>
+    /// <paramref name="culture"/>'s short date as a WinRT date template, the form
+    /// <c>CalendarDatePicker.DateFormat</c> takes: "dd.MM.yyyy" becomes
+    /// "{day.integer(2)}.{month.integer(2)}.{year.full}". The picker writes its date by the host's
+    /// regional format otherwise, whatever its <c>Language</c> says.
+    /// </summary>
+    public static string PickerFormat(CultureInfo culture)
+    {
+        var pattern = culture.DateTimeFormat.ShortDatePattern;
+        var format = new System.Text.StringBuilder();
+        for (var i = 0; i < pattern.Length;)
+        {
+            var c = pattern[i];
+            var run = 1;
+            while (i + run < pattern.Length && pattern[i + run] == c)
+            {
+                run++;
+            }
+            format.Append((c, run) switch
+            {
+                ('d', 1) => "{day.integer}",
+                ('d', 2) => "{day.integer(2)}",
+                ('d', 3) => "{dayofweek.abbreviated}",
+                ('d', _) => "{dayofweek.full}",
+                ('M', 1) => "{month.integer}",
+                ('M', 2) => "{month.integer(2)}",
+                ('M', 3) => "{month.abbreviated}",
+                ('M', _) => "{month.full}",
+                ('y', <= 2) => "{year.abbreviated}",
+                ('y', _) => "{year.full}",
+                ('/', _) => string.Concat(Enumerable.Repeat(culture.DateTimeFormat.DateSeparator, run)),
+                ('\'', _) or ('"', _) => string.Empty,
+                _ => new string(c, run),
+            });
+            i += run;
+        }
+        return format.ToString();
+    }
+
+    /// <summary>
     /// Pins the process's formatting culture to <paramref name="choice"/>, so dates render in the
     /// language the chrome is in. A "system" choice is left to the host. Call at startup before any
     /// window is created (App's constructor), alongside the resource-language override.
@@ -62,6 +109,7 @@ internal static class AppCulture
         // culture yet (the pool threads the engine's callbacks arrive on), while the Current* pair
         // covers the UI thread we are already running on, whose culture is read the moment the
         // first row renders.
+        Tag = culture.Name;
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentCulture = culture;

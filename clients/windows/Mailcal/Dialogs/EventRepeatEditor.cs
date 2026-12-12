@@ -14,6 +14,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Allodia.Mailcal.Calendar;
+using Allodia.Mailcal.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -218,13 +219,10 @@ internal static class EventRepeatEditor
         Func<string, UIElement> caption,
         RecurrenceEnd.OnDate on)
     {
-        var picker = new CalendarDatePicker
-        {
-            Header = L10n.EventRepeatEndsDate(),
-            Date = new DateTimeOffset(
-                EventRepeatChoices.EndDateOf(on.Date, state.Start), TimeSpan.Zero),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
+        var picker = DateEntry.Picker();
+        picker.Header = L10n.EventRepeatEndsDate();
+        picker.Date = new DateTimeOffset(EventRepeatChoices.EndDateOf(on.Date, state.Start), TimeSpan.Zero);
+        picker.HorizontalAlignment = HorizontalAlignment.Stretch;
         AutomationProperties.SetAutomationId(picker, "EventRepeatEndDate");
         picker.DateChanged += (_, _) =>
         {
