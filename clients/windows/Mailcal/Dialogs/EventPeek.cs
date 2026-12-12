@@ -34,7 +34,10 @@ internal sealed class EventPeek
 {
     private const double Width = 380;
 
-    private readonly Flyout _flyout = new() { ShouldConstrainToRootBounds = false };
+    // A window of its own, so a peek is never cut off by a small window. Not in the showcase: a
+    // popup window is not in its owner's PrintWindow, and the screen it composes onto cannot be
+    // copied while the desktop is locked, so the meeting screenshot keeps the peek in the window.
+    private readonly Flyout _flyout = new() { ShouldConstrainToRootBounds = ShowcaseMode.IsOn };
     private readonly EventDetail _detail;
     private readonly ThemeBrushes _brushes;
 

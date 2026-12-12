@@ -67,4 +67,39 @@ public class CalendarHitTestTests
         Assert.Equal(-1, CalendarHitTest.BandAt(bands, drawnLanes: 1, m, dx: 50f, x: 100f, y: 70f));
         Assert.Equal(0, CalendarHitTest.BandAt(bands, drawnLanes: 2, m, dx: 50f, x: 100f, y: 70f)); // drawn: hittable
     }
+    [Fact]
+    public void A_peek_opened_without_a_tap_finds_the_block_an_event_begins_in()
+    {
+        // An event over midnight is two blocks; the earliest is where it begins, wherever the core
+        // listed it.
+        var blocks = new[]
+        {
+            (new BlockSpan(3, 0, 1, 0, 60), "acct", "late"),
+            (new BlockSpan(0, 0, 1, 540, 600), "acct", "other"),
+            (new BlockSpan(2, 0, 1, 1320, 1440), "acct", "late"),
+        };
+        Assert.Equal(2, CalendarHitTest.BlockOf(blocks, "acct", "late"));
+        Assert.Equal(-1, CalendarHitTest.BlockOf(blocks, "acct", "gone"));
+        Assert.Equal(-1, CalendarHitTest.BlockOf(blocks, "other-acct", "late"));
+    }
+
+    [Fact]
+    public void A_peek_opens_beside_the_part_of_its_block_the_grid_shows()
+    {
+        var m = Metrics();
+        var block = new BlockSpan(Day: 1, Column: 0, Columns: 1, StartMinutes: 540, EndMinutes: 600);
+        var blocks = new[] { block };
+
+        // Unscrolled, its whole drawn rect, and a tap inside it opens the same block.
+        var shown = CalendarHitTest.ShownRect(block, m, dx: 50f, scrollY: 0f);
+        Assert.Equal(new GridRect(150f, 351f, 250f, 381f), shown);
+        Assert.Equal(0, CalendarHitTest.BlockAt(blocks, m, 50f, 0f, 200f, 366f));
+
+        // Half scrolled under the banner, only the half still drawn.
+        Assert.Equal(new GridRect(150f, 81f, 250f, 96f), CalendarHitTest.ShownRect(block, m, dx: 50f, scrollY: 285f));
+
+        // Scrolled out of sight, or on a week off the glass, there is nothing to open beside.
+        Assert.Null(CalendarHitTest.ShownRect(block, m, dx: 50f, scrollY: 400f));
+        Assert.Null(CalendarHitTest.ShownRect(block, m, dx: 800f, scrollY: 0f));
+    }
 }
