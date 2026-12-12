@@ -193,6 +193,13 @@ fn linux(root: &Path, documented: &BTreeSet<String>, report: &mut Report) -> Res
         if !sources.contains(relative) {
             report.note(format!("{file} is not compiled into {GRESOURCE}"));
         }
+        if unclassed_strokes(&git::read(root, &file)?) > 0 {
+            report.note(format!(
+                "{file} has a shape drawn by its stroke alone (fill none) with no paint class: \
+                 GTK's symbolic loader fills an unclassed shape with the text colour, so it draws \
+                 as a solid block. Give it class 'transparent-fill foreground-stroke'"
+            ));
+        }
     }
 
     let reuse = git::read(root, "REUSE.toml")?;
@@ -203,6 +210,28 @@ fn linux(root: &Path, documented: &BTreeSet<String>, report: &mut Report) -> Res
         ));
     }
     Ok(())
+}
+
+/// How many shapes in `svg` have no fill and no `class`: GTK recolours a symbolic icon by class,
+/// and fills a shape without one, which turns an outline into a solid block.
+pub(crate) fn unclassed_strokes(svg: &str) -> usize {
+    svg.split('<')
+        .skip(1)
+        .filter(|element| {
+            let tag = element
+                .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                .next();
+            matches!(
+                tag,
+                Some("path" | "circle" | "rect" | "ellipse" | "polygon" | "polyline" | "line")
+            )
+        })
+        .map(|element| element.split('>').next().unwrap_or(element))
+        .filter(|attributes| {
+            (attributes.contains("fill='none'") || attributes.contains("fill=\"none\""))
+                && !attributes.contains("class=")
+        })
+        .count()
 }
 
 /// The names the registry defines, test module excluded: its sentinel is a name no theme has, on

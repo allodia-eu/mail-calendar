@@ -31,10 +31,13 @@
   </metadata>
   <path
           id='building'
+          class='transparent-fill foreground-stroke'
           style=''
           fill='none'
           fill-rule='nonzero'
-          stroke='url(#gpa:foreground) rgb(0,0,0)'
+          stroke='rgb(0,0,0)'
+          gpa:stroke='foreground'
+          gpa:states='outline'
           stroke-opacity='1'
           stroke-width='2'
           stroke-linecap='round'

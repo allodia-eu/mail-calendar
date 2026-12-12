@@ -19,6 +19,7 @@ mod allodia_subscription;
 mod allodia_subscription_facts;
 mod allodia_sync;
 mod avatar;
+mod avatar_tint;
 mod browser_sign_in;
 mod calendar;
 mod calendar_actions;
