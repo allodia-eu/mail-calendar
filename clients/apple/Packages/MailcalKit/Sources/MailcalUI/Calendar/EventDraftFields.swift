@@ -86,6 +86,8 @@ struct EventTimeRow: View {
                     .accessibilityIdentifier("event-end-day")
                 }
             }
+            // The day pickers; the times are fields of their own that format themselves.
+            .environment(\.locale, L10n.appLocale)
             // An edit writes times in the stored event's form, so only a new event offers it.
             if view.offersAllDay {
                 Toggle(

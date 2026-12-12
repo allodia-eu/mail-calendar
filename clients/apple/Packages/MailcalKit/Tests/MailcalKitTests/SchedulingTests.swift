@@ -68,6 +68,18 @@ import Testing
         #expect(geometry.chosenInView(early) == 0)
     }
 
+    @Test func anHourAtTheLeadingEdgeIsLabelledAndOneThatWouldBeCutIsNot() {
+        let shown: ClosedRange<CGFloat> = 352...1_000
+        // Opening on 08:00 puts its line on the edge: labelled, beside the line rather than across it.
+        #expect(schedulingHourLabel(at: 352, shown: shown) == .besideLine)
+        #expect(schedulingHourLabel(at: 352.5, shown: shown) == .besideLine)
+        // A line just inside the edge would have its centred label cut.
+        #expect(schedulingHourLabel(at: 358, shown: shown) == nil)
+        #expect(schedulingHourLabel(at: 364, shown: shown) == .onLine)
+        #expect(schedulingHourLabel(at: 994, shown: shown) == nil)
+        #expect(schedulingHourLabel(at: 340, shown: shown) == nil)
+    }
+
     @Test func anOffsetIsADayAndAWallClock() {
         let first = "2026-12-07"
         #expect(schedulingWallClock(first: first, offset: 0) == wall("2026-12-07T00:00:00"))

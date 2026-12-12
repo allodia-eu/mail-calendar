@@ -52,6 +52,14 @@ private func days(_ iso: [String]) -> [Date] {
         #expect(displayCalendar(zone: "Europe/Amsterdam").locale == L10n.appLocale)
     }
 
+    @Test func aDatePickerFormatsInTheAppLanguageOnTheChosenClock() {
+        // A picker formats in its environment's locale, which is the host's unless it is given the
+        // app's: a German app showed "7/12/2026" on an English Mac.
+        #expect(pickerLocale(use24Hour: true).language.languageCode == L10n.appLocale.language.languageCode)
+        #expect(pickerLocale(use24Hour: true).hourCycle == .zeroToTwentyThree)
+        #expect(pickerLocale(use24Hour: false).hourCycle == .oneToTwelve)
+    }
+
     @Test func theGridSpeaksDutchWhenTheAppDoes() {
         let dutch = Locale(identifier: "nl")
         let week = days(["2026-07-06", "2026-07-08", "2026-07-12"])

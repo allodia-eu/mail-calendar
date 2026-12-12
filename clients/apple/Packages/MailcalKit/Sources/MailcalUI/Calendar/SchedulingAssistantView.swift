@@ -18,6 +18,9 @@ struct SchedulingAssistantView: View {
     @State private var refusal: InviteeCheck?
     /// How far the timeline is scrolled sideways, which its ruler follows.
     @State private var scrolled: CGFloat = 0
+    /// The rows' own height, which their scroll view takes no more than, so the footer sits under
+    /// them.
+    @State private var rowsHeight: CGFloat?
 
     #if os(macOS)
         private let geometry = SchedulingGeometry(hourWidth: 44)
@@ -43,7 +46,7 @@ struct SchedulingAssistantView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                SchedulingTimeBar(fields: fields, apply: apply)
+                SchedulingTimeBar(fields: fields, use24Hour: model.use24Hour, apply: apply)
                     .padding(.horizontal)
                     .padding(.vertical, 10)
                 Divider()
@@ -77,9 +80,10 @@ struct SchedulingAssistantView: View {
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                grid(snapshot)
+                grid(snapshot).layoutPriority(1)
                 Divider()
                 footer(snapshot).padding()
+                Spacer(minLength: 0)
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -114,7 +118,9 @@ struct SchedulingAssistantView: View {
                         offset: $scrolled, nearEnd: widen, opensOnWorkingDay: true
                     )
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
             }
+            .frame(maxHeight: rowsHeight ?? .infinity)
         }
         .onChange(of: snapshot.chosen.startDay) { _, day in
             if shown.follow(chosenDay: day, firstDay: fields.firstDay) {
@@ -150,6 +156,7 @@ struct SchedulingAssistantView: View {
 /// the meeting's length, as the editor's own end follows it.
 struct SchedulingTimeBar: View {
     let fields: SchedulingFields
+    let use24Hour: Bool
     let apply: (SchedulingEdit) -> Void
 
     var body: some View {
@@ -167,6 +174,7 @@ struct SchedulingTimeBar: View {
                 zone
             }
         }
+        .environment(\.locale, pickerLocale(use24Hour: use24Hour))
     }
 
     @ViewBuilder

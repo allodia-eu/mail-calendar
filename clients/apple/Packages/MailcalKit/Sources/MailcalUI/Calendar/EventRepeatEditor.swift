@@ -154,6 +154,7 @@ struct EventRepeatSection: View {
                     displayedComponents: [.date]
                 )
                 .editorIcon(nil)
+                .environment(\.locale, L10n.appLocale)
             case .afterCount(let count):
                 Stepper(
                     L10n.event_repeat_ends_times(count: Int(count)),

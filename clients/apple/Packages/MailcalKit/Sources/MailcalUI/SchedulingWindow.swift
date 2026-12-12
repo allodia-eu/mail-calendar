@@ -20,6 +20,7 @@ public struct SchedulingWindow: View {
         Group {
             if let fields = model.scheduling.fields {
                 SchedulingAssistantView(model: model, fields: fields, apply: model.requestSchedulingEdit)
+                    .opensWithoutFocus()
                     .onAppear(perform: sizeForShowcase)
             } else {
                 // No editor open: nothing to schedule.
