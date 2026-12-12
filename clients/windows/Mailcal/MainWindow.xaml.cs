@@ -29,6 +29,13 @@ public sealed partial class MainWindow : Window
     {
         Model = new MailboxModel();
         this.InitializeComponent();
+        if (ShowcaseMode.IsOn)
+        {
+            // Mica tints itself from the wallpaper, and only while the window is active: a store
+            // screenshot must not depend on the host, so the showcase draws Mica's plain fallback.
+            SystemBackdrop = null;
+            ShowcaseBackdrop.Visibility = Visibility.Visible;
+        }
         // Window.Title is still what the taskbar, Alt-Tab and UI Automation read; the TitleBar
         // control only draws the strip. Both come from the same catalog key, so they can't disagree.
         this.Title = L10n.AppTitle();
