@@ -934,7 +934,8 @@ case "$platform" in
   macos) pkill -f "$MACOS_BIN" 2>/dev/null || true ;;
   linux) pkill -f "$LINUX_BIN" 2>/dev/null || true ;;
   # Don't leave the last capture's window sitting on the developer's desktop.
-  windows) "$WINDOWS_PS" -NoProfile -Command "Get-Process Mailcal -ErrorAction SilentlyContinue | Stop-Process -Force" >/dev/null 2>&1 || true ;;
+  # Only this checkout's copy: an installed one is left running.
+  windows) "$WINDOWS_PS" -NoProfile -Command ". '$(to_win_path "$REPO_ROOT/clients/windows/own-app.ps1")'; Stop-OwnApp" >/dev/null 2>&1 || true ;;
 esac
 
 info "wrote $captured screenshot(s) to $PLATFORM_OUT_DIR"

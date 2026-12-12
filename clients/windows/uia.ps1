@@ -78,6 +78,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
 
 # Pressing, as against finding: every click, hover, drag, wheel and keystroke goes through winapp.
 . (Join-Path $PSScriptRoot 'winapp.ps1')
+# This checkout's app, never an installed copy's windows.
+. (Join-Path $PSScriptRoot 'own-app.ps1')
 
 $uiaDpiSource = @'
 using System;
@@ -131,7 +133,7 @@ Set-Variable -Name UiaAny -Value ([System.Windows.Automation.Condition]::TrueCon
 The running client's main window as an AutomationElement, or $null when it isn't up.
 #>
 function Get-MailcalWindow {
-  $proc = Get-Process Mailcal -ErrorAction SilentlyContinue | Select-Object -First 1
+  $proc = Get-OwnApp | Select-Object -First 1
   if (-not $proc) { return $null }
   # THE MAILBOX, BY TITLE, and not Process.MainWindowHandle. That property is whichever top-level
   # window Windows hands back, and this app opens message and composer windows beside the mailbox
@@ -153,8 +155,7 @@ function Get-MailcalWindow {
     }
   }
   # Before the mailbox has a title, at the very start of a launch.
-  $started = Get-Process Mailcal -ErrorAction SilentlyContinue |
-    Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  $started = Get-OwnApp | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if ($started) { $script:UiaElement::FromHandle($started.MainWindowHandle) }
 }
 
@@ -378,7 +379,7 @@ the automation id of its content (#SettingsView), since its title is localised. 
 returned is that content, which is what a lookup is scoped under.
 #>
 function Find-SettingsDialog {
-  $proc = Get-Process Mailcal -ErrorAction SilentlyContinue | Select-Object -First 1
+  $proc = Get-OwnApp | Select-Object -First 1
   if (-not $proc) { return $null }
   $tops = $script:UiaElement::RootElement.FindAll($script:UiaChildren, $script:UiaAny)
   for ($i = 0; $i -lt $tops.Count; $i++) {

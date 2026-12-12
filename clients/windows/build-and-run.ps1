@@ -107,20 +107,22 @@ elseif ($devAccountOn) {
 
 # A previously-launched instance keeps Mailcal.exe / mailcal_bindings.dll open, so the build's
 # copy-to-output step fails after 10 retries (MSB3021, "the file is locked by Mailcal"). Stop
-# any running instance first, so the dev loop is re-runnable while the app is still open, the
-# Windows twin of the terminate-before-launch the Apple/Android flows do. (The app is single-
-# instanced, so a stale process would also swallow a fresh MAILCAL_* launch hook, see control.ps1.)
+# this checkout's running copy first, so the dev loop is re-runnable while the app is still open,
+# the Windows twin of the terminate-before-launch the Apple/Android flows do.
 #
 # The MCP relay is the same trap wearing a different hat, and a worse one: mailcal-mcp.exe is
 # spawned by the *assistant*, not by us, and it lives as long as that client's session, so a
 # developer with Claude Desktop connected has one running right now and did not start it. Without
 # this the build fails at the copy step (MSB3021) naming a process they have never heard of.
-$running = @(Get-Process Mailcal, mailcal-mcp -ErrorAction SilentlyContinue)
-if ($running) {
+#
+# Only processes run from this checkout's build output are stopped: an installed copy locks none
+# of it and is left running (own-app.ps1).
+. (Join-Path $here 'own-app.ps1')
+$running = Get-OwnApp -Relay
+if ($running.Count -gt 0) {
   $names = ($running | Group-Object ProcessName | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '
   Write-Host "==> Stopping $names process(es) to free the build output" -ForegroundColor Yellow
-  $running | Stop-Process -Force
-  Start-Sleep -Milliseconds 500  # let the OS release the file handles before the build copies over them
+  Stop-OwnApp -Relay
 }
 
 # Default the arch to the host's, so a bare run builds something that runs natively here.
@@ -332,6 +334,8 @@ Write-Host "==> Logs: $logPath (rotates .1-.3, ~4 MB cap)" -ForegroundColor Gree
 #    Name the mailbox on the launch line: the banner above scrolls away behind a minutes-long
 #    build, and this is the last thing left on screen when the window appears.
 if ($launching) {
+  # Another checkout's debug build would take this launch over (own-app.ps1).
+  Assert-NoOtherDevApp
   Write-Host "==> Launching against $mailbox" -ForegroundColor Cyan
   Start-Process $exe.FullName
 }

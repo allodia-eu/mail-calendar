@@ -130,7 +130,7 @@ internal sealed partial class App : IDisposable
         PrepareStore(environment);
         WithEnvironment(environment, activate);
         Process? process = null;
-        if (!Eventually(() => (process = Process.GetProcessesByName("Mailcal").FirstOrDefault()) is not null, TimeSpan.FromSeconds(30)))
+        if (!Eventually(() => (process = OwnApp().FirstOrDefault()) is not null, TimeSpan.FromSeconds(30)))
         {
             throw new InvalidOperationException("the activation started no app within 30 s");
         }
@@ -333,11 +333,49 @@ internal sealed partial class App : IDisposable
         }
     });
 
+    // This checkout's copies are ended. One whose path cannot be read is one Windows Error Reporting
+    // holds after a crash, or another user's: End can neither close nor kill it, and only waits for
+    // it to go. An installed copy is left running.
     private static void Stop()
     {
         foreach (var running in Process.GetProcessesByName("Mailcal"))
         {
-            End(running);
+            if (PathOf(running) is not { } path || IsOwn(path))
+            {
+                End(running);
+            }
+            else
+            {
+                running.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The running copies of this checkout's build. An installed copy (an MSIX) rendezvouses on a
+    /// single-instance key of its own and keeps its data in its package's sandbox, so a suite neither
+    /// stops nor drives it (clients/windows/own-app.ps1).
+    /// </summary>
+    private static IEnumerable<Process> OwnApp() =>
+        Process.GetProcessesByName("Mailcal").Where(running => PathOf(running) is { } path && IsOwn(path));
+
+    private static bool IsOwn(string path) => path.StartsWith(
+        Path.Combine(Repo, "clients", "windows", "Mailcal", "bin") + Path.DirectorySeparatorChar,
+        StringComparison.OrdinalIgnoreCase);
+
+    private static string? PathOf(Process process)
+    {
+        try
+        {
+            return process.MainModule?.FileName;
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

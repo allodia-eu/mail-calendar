@@ -85,10 +85,9 @@ function Find-Exe {
   return $exe.FullName
 }
 
-function Stop-Running {
-  $running = Get-Process Mailcal -ErrorAction SilentlyContinue
-  if ($running) { $running | Stop-Process -Force; Start-Sleep -Milliseconds 500 }
-}
+# This checkout's copy only, never an installed one (own-app.ps1).
+. (Join-Path $here 'own-app.ps1')
+function Stop-Running { Stop-OwnApp }
 
 # Guard 1: does this build even know what MAILCAL_SHOWCASE_SCREEN is?
 #
@@ -173,6 +172,8 @@ $exe = Find-Exe
 Assert-ShowcaseBinary $exe
 
 Stop-Running
+# Another checkout's debug build would take this launch over and be photographed instead.
+Assert-NoOtherDevApp
 
 # Exactly the showcase flags, and nothing else: a stray MAILCAL_DEV_ACCOUNT would point the app at
 # the harness and MAILCAL_OPEN_FIRST/_CALENDAR would fight the screen driver for the same surface.
