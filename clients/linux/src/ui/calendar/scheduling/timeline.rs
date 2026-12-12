@@ -15,7 +15,7 @@ use mailcal_bindings::{SchedulingChosen, SchedulingRow, SchedulingSnapshot};
 use super::{
     layout::{
         Band, DAY_HEADER, HEADER, Item, Metrics, PIXELS_PER_HOUR, SNAP_MINUTES, arrange, day_width,
-        dragged_minutes, frame_span, in_frame, moved_start, reveal, shifted, strip_width,
+        dragged_minutes, frame_span, in_frame, moved_start, opening, reveal, shifted, strip_width,
         total_height, x_of,
     },
     paint::{self, Scene},
@@ -56,6 +56,8 @@ pub(super) type Moved = Rc<dyn Fn(i32, u32) -> bool>;
 /// chosen time.
 #[derive(Clone, Copy, Default)]
 struct Pending {
+    /// The chosen time and the core's opening minute, while the timeline has not opened yet.
+    open: Option<(SchedulingChosen, u32)>,
     offset: Option<f64>,
     reveal: Option<SchedulingChosen>,
 }
@@ -390,8 +392,7 @@ impl Timeline {
     /// (`docs/scheduling-assistant.md`, rule 14).
     pub(super) fn open_at(&self, chosen: SchedulingChosen, opens_at: u32) {
         let mut pending = self.pending.get();
-        pending.offset = Some(x_of(chosen.start_day, f64::from(opens_at), PIXELS_PER_HOUR));
-        pending.reveal = Some(chosen);
+        pending.open = Some((chosen, opens_at));
         self.pending.set(pending);
         self.settle();
     }
@@ -428,6 +429,21 @@ impl Timeline {
             return;
         }
         let room = adjustment.upper() - page + 1.0;
+        if let Some((chosen, opens_at)) = pending.open {
+            let opens = x_of(chosen.start_day, f64::from(opens_at), PIXELS_PER_HOUR);
+            let at = opening(
+                opens,
+                frame_span(chosen, PIXELS_PER_HOUR),
+                page,
+                PIXELS_PER_HOUR,
+            );
+            if at.max(0.0) > room {
+                return;
+            }
+            adjustment.set_value(at.max(0.0));
+            self.reallocate_later();
+            pending.open = None;
+        }
         if let Some(offset) = pending.offset {
             if offset.max(0.0) > room {
                 return;
