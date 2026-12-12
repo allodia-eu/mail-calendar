@@ -39,14 +39,16 @@ public sealed partial class CalendarView
     {
         var at = new EventDraftAt.Slot(
             slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), (uint)slot.StartMinutes, (uint)slot.EndMinutes);
-        var options = new FlyoutShowOptions
-        {
-            Position = new Point(drawn.Right, drawn.Top + Math.Min(drawn.Height / 2, 40)),
-            ExclusionRect = drawn,
-            Placement = FlyoutPlacementMode.Auto,
-        };
-        ShowFlyout(at, _grid, options, _grid.ReleaseHeld);
+        ShowFlyout(at, _grid, Beside(drawn), _grid.ReleaseHeld);
     }
+
+    // Beside what the grid drew, never over it.
+    private static FlyoutShowOptions Beside(Rect drawn) => new()
+    {
+        Position = new Point(drawn.Right, drawn.Top + Math.Min(drawn.Height / 2, 40)),
+        ExclusionRect = drawn,
+        Placement = FlyoutPlacementMode.Auto,
+    };
 
     // A press on a month day's own space: the focus moves there, and the flyout offers a whole-day
     // event on it.
@@ -130,15 +132,11 @@ public sealed partial class CalendarView
         return row?.Color.Hex ?? CalendarColors.FallbackHex;
     }
 
-    /// <summary>Opens an event's detail, as the peek's expand button would: the meeting
+    /// <summary>Opens an event's peek beside its block once the grid draws it: the meeting
     /// screenshot's way in.</summary>
-    internal void OpenEvent(EventOpen open)
-    {
-        if (Model?.EventDetail(open.Account, open.Key, open.Occurrence) is { } detail)
-        {
-            _ = ShowDetail(detail);
-        }
-    }
+    internal void PeekWhenDrawn(EventOpen open) => _grid.PeekWhenDrawn(open.Account, open.Key);
+
+    private void OnPeekBeside(EventOpen open, Rect block) => ShowPeek(open, _grid, Beside(block));
 
     // A tap on the grid: the peek points where it landed.
     private void OnGridEvent(EventOpen open)

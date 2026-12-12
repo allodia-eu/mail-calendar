@@ -427,6 +427,7 @@ internal sealed partial class CalendarSurface : UserControl
         }
 
         ReportRest(m);
+        PeekIfDrawn(m);
 
         // Nothing is moving. Spend the idle frames painting the pages a flick will land on next, one
         // per frame, so a page turn never builds a week's paint mid-fling (§7). This presents nothing
