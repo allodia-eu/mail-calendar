@@ -134,18 +134,24 @@ public sealed partial class CalendarView
 
     /// <summary>Opens an event's peek beside its block once the grid draws it: the meeting
     /// screenshot's way in.</summary>
-    internal void PeekWhenDrawn(EventOpen open) => _grid.PeekWhenDrawn(open.Account, open.Key);
-
-    private void OnPeekBeside(EventOpen open, Rect block) => ShowPeek(open, _grid, Beside(block));
-
-    // A tap on the grid: the peek points where it landed.
-    private void OnGridEvent(EventOpen open)
+    internal void PeekWhenDrawn(EventOpen open)
     {
-        var options = new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto };
-        if (_grid.TapPoint is { } point)
+        _unfocusedPeek = true;
+        _grid.PeekWhenDrawn(open.Account, open.Key);
+    }
+
+    // The screenshot's peek, which no pointer opened: it would take focus as if from the keyboard
+    // and ring its first button. A click's peek takes focus, so Escape closes it.
+    private bool _unfocusedPeek;
+
+    // A tap on the grid: the peek opens beside what was tapped, never over it.
+    private void OnGridEvent(EventOpen open, Rect shown)
+    {
+        var options = Beside(shown);
+        if (_unfocusedPeek)
         {
-            options.Position = point;
-            _grid.TapPoint = null;
+            _unfocusedPeek = false;
+            options.ShowMode = FlyoutShowMode.Transient;
         }
         ShowPeek(open, _grid, options);
     }

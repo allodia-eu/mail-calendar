@@ -102,4 +102,15 @@ public class CalendarHitTestTests
         Assert.Null(CalendarHitTest.ShownRect(block, m, dx: 50f, scrollY: 400f));
         Assert.Null(CalendarHitTest.ShownRect(block, m, dx: 800f, scrollY: 0f));
     }
+
+    [Fact]
+    public void A_tapped_all_day_band_opens_its_peek_beside_the_part_the_banner_shows()
+    {
+        var m = Metrics();
+        // Day 5 for three days, lane 1: (500, 20, 800, 40) in the banner, (550, 60, 850, 80) translated,
+        // and the glass ends at 770, so the rest of it is the next week's and not beside anything.
+        var band = new BandSpan(Day: 5, Days: 3, Lane: 1);
+        Assert.Equal(0, CalendarHitTest.BandAt(new[] { band }, drawnLanes: 2, m, dx: 50f, x: 600f, y: 70f));
+        Assert.Equal(new GridRect(550f, 60f, 770f, 80f), CalendarHitTest.ShownRect(band, m, dx: 50f));
+    }
 }

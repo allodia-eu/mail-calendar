@@ -90,7 +90,6 @@ public sealed partial class CalendarView : UserControl
         };
         _grid.ZoomSettled = OnZoomSettled;
         _grid.OpenEvent = OnGridEvent;
-        _grid.PeekBeside = OnPeekBeside;
         _grid.NewEventHex = NewEventHex;
         _grid.CreateAt = OnCreateAt;
         _grid.MoveDropped = OnMoveDropped;

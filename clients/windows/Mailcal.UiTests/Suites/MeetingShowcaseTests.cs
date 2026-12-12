@@ -43,12 +43,19 @@ public sealed class MeetingShowcaseTests(MeetingShowcaseApp showcase) : IClassFi
         var block = app.Agent.FindAll(new Filter { Under = grid })
             .FirstOrDefault(e => e.Class == "CalendarItem" && e.Name.Contains(Meeting, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"the week draws no '{Meeting}' block");
-        var gap = GapDip * Input.Scale(grid.Window);
+        AssertBeside(peek, block);
+    }, reset: false); // A reset closes flyouts, and the peek is what this case is about.
+
+    /// <summary>The peek opens beside the block it is about (docs/event-editor.md): next to it,
+    /// never over it.</summary>
+    internal static void AssertBeside(Element peek, Element block)
+    {
+        var gap = GapDip * Input.Scale(block.Window);
         var overlaps = peek.X < block.X + block.Width && block.X < peek.X + peek.Width
             && peek.Y < block.Y + block.Height && block.Y < peek.Y + peek.Height;
         var near = peek.X - gap < block.X + block.Width && block.X - gap < peek.X + peek.Width
             && peek.Y - gap < block.Y + block.Height && block.Y - gap < peek.Y + peek.Height;
         Assert.False(overlaps, $"the peek ({peek.X},{peek.Y} {peek.Width}x{peek.Height}) covers its block ({block.X},{block.Y} {block.Width}x{block.Height})");
         Assert.True(near, $"the peek ({peek.X},{peek.Y} {peek.Width}x{peek.Height}) is not beside its block ({block.X},{block.Y} {block.Width}x{block.Height})");
-    }, reset: false); // A reset closes flyouts, and the peek is what this case is about.
+    }
 }

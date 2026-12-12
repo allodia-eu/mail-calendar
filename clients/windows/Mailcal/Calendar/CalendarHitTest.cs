@@ -93,17 +93,24 @@ internal static class CalendarHitTest
 
     /// <summary>
     /// The part of <paramref name="block"/> the grid shows, translated as <see cref="BlockAt"/>
-    /// translates, or <c>null</c> when none of it is on the glass: what a peek opened without a
-    /// tap opens beside.
+    /// translates, or <c>null</c> when none of it is on the glass: what its peek opens beside.
     /// </summary>
-    internal static GridRect? ShownRect(BlockSpan block, SurfaceMetrics m, float dx, float scrollY)
+    internal static GridRect? ShownRect(BlockSpan block, SurfaceMetrics m, float dx, float scrollY) =>
+        Shown(m.BlockRect(block).Translate(dx, m.ContentTop - scrollY), m, m.ContentTop, m.Viewport.Height);
+
+    /// <summary>The part of an all-day <paramref name="band"/> the banner shows, translated as
+    /// <see cref="BandAt"/> translates, or <c>null</c>.</summary>
+    internal static GridRect? ShownRect(BandSpan band, SurfaceMetrics m, float dx) =>
+        Shown(m.BandRect(band).Translate(dx, m.Viewport.HeaderHeight), m, m.Viewport.HeaderHeight, m.ContentTop);
+
+    // Clipped to the days on the glass (right of the hour ruler) and to the region drawn in.
+    private static GridRect? Shown(GridRect r, SurfaceMetrics m, float top, float bottom)
     {
-        var r = m.BlockRect(block).Translate(dx, m.ContentTop - scrollY);
         var shown = new GridRect(
             MathF.Max(r.Left, m.Viewport.Gutter),
-            MathF.Max(r.Top, m.ContentTop),
+            MathF.Max(r.Top, top),
             MathF.Min(r.Right, m.Viewport.Width),
-            MathF.Min(r.Bottom, m.Viewport.Height));
+            MathF.Min(r.Bottom, bottom));
         return shown.Width > 0 && shown.Height > 0 ? shown : null;
     }
 }

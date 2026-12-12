@@ -1,6 +1,5 @@
 // A peek opened without a tap: the showcase's meeting screen asks for one on an event, and the grid
-// hands back the event's block, as drawn, once a week on the glass draws it at rest.
-using System;
+// opens it as a tap there would, once a week on the glass draws the block at rest.
 using System.Linq;
 using Windows.Foundation;
 
@@ -10,12 +9,8 @@ internal sealed partial class CalendarSurface
 {
     private (string Account, string Event)? _peekWhenDrawn;
 
-    /// <summary>The block asked for by <see cref="PeekWhenDrawn"/>: the occurrence it draws, and
-    /// the part of it on the glass, in this surface's coordinates.</summary>
-    internal Action<EventOpen, Rect>? PeekBeside { get; set; }
-
-    /// <summary>Calls <see cref="PeekBeside"/> with the block the event begins in, once the grid has
-    /// drawn it and come to rest.</summary>
+    /// <summary>Raises <see cref="OpenEvent"/> for the block the event begins in, as a tap on it
+    /// would, once the grid has drawn it and come to rest.</summary>
     internal void PeekWhenDrawn(string account, string ev)
     {
         _peekWhenDrawn = (account, ev);
@@ -45,10 +40,11 @@ internal sealed partial class CalendarSurface
             }
             _peekWhenDrawn = null;
             var open = new EventOpen(blocks[i].Account, blocks[i].Event, blocks[i].OccurrenceStart);
-            var rect = new Rect(shown.Left, shown.Top, shown.Width, shown.Height);
             // Off the frame callback, as a tap's own handler is.
-            DispatcherQueue.TryEnqueue(() => PeekBeside?.Invoke(open, rect));
+            DispatcherQueue.TryEnqueue(() => OpenEvent?.Invoke(open, ToRect(shown)));
             return;
         }
     }
+
+    private static Rect ToRect(GridRect r) => new(r.Left, r.Top, r.Width, r.Height);
 }
