@@ -186,8 +186,9 @@ snapcraft's `parse-info` takes the store listing from it, so there is still one 
 | Version | | `craftctl set version` from `/VERSION` |
 | Licence | | the same `project_license()` the metainfo states, filled in by `package-snap.sh`, with each `LicenseRef-` id written `Proprietary`: snapd admits no other name for a licence outside its SPDX list |
 
-The store's category, screenshots and banner have no field in a snap and are set in the publisher's
-dashboard, with the gallery images from the same store as Flathub's, below.
+The store's category, screenshots and banner have no field in a snap. The publisher sets the
+category and banner in its dashboard and pushes the gallery through the Store's API: one gallery
+for every language, so the English Linux captures, the first five in `SCREEN_ORDER`.
 
 ---
 
