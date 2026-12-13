@@ -37,6 +37,8 @@ import uniffi.mailcal_bindings.CalendarWriteStatus
 import uniffi.mailcal_bindings.ContactRow
 import uniffi.mailcal_bindings.DisplaySettings
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.ListView
+import uniffi.mailcal_bindings.ListViewMenu
 import uniffi.mailcal_bindings.MoreOnServer
 import uniffi.mailcal_bindings.EventRow
 import uniffi.mailcal_bindings.Intent
@@ -103,6 +105,9 @@ class MainActivity : AppCompatActivity() {
     // through searchHorizon instead, so the two are never both up.
     internal var emptyReason by mutableStateOf<EmptyReason?>(null)
     internal var moreOnServer by mutableStateOf<MoreOnServer?>(null)
+    // The list's filter and sort, and the menu that changes them (null on a search and the Outbox).
+    internal var listView by mutableStateOf<ListView?>(null)
+    internal var listMenu by mutableStateOf<ListViewMenu?>(null)
     // The display-timezone setting (active zone + any pending device-zone change). Owned by
     // the Rust core; null until the first settings pull after construction.
     internal var timeZone by mutableStateOf<TimeZoneSnapshot?>(null)

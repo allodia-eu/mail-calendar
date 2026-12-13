@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.Intent
+import uniffi.mailcal_bindings.ListViewMenu
 
 @Composable
 internal fun MailboxTopBar(
@@ -30,6 +32,10 @@ internal fun MailboxTopBar(
     onOpenSettings: () -> Unit,
     // What an account's removal names in its confirmation.
     removalOf: (String) -> AccountRemoval? = { null },
+    // The list's filter and sort menu, or null where the list offers none (docs/list-view.md).
+    listMenu: ListViewMenu? = null,
+    filtered: Boolean = false,
+    onListViewPick: (Intent) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     Row(
@@ -68,6 +74,7 @@ internal fun MailboxTopBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            listMenu?.let { ListViewMenuButton(menu = it, filtered = filtered, onPick = onListViewPick) }
             // Conversation grouping, language, time zone, per-account fetch depth + sync
             // behaviour, the default quote style, and the database reset live in Settings.
             IconButton(onClick = onOpenSettings) {

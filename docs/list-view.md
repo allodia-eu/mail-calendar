@@ -43,7 +43,4 @@ store's order, so the sync pass's rebuild reads it.
 | macOS | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/apple/Packages/MailcalKit/Sources/MailcalUI/ListViewControls.swift`, `EmptyMailboxView.swift` |
 | iOS/iPadOS | ✅ the list's navigation bar | ✅ under the bar | ✅ | the same files |
 | Windows | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/windows/Mailcal/Views/MailListView.ListView.cs`, `Services/ListViewChoices.cs` |
-| Android | ⬜ | ⬜ | ⬜ | |
-
-A platform marked ⬜ does not draw the menu, so its lists keep the default view; nothing it draws
-is wrong meanwhile.
+| Android | ✅ the list's top bar | ✅ under the bar | ✅ | `clients/android/app/src/main/java/eu/allodia/mailcal/ListViewMenu.kt`, `MailboxEmpty.kt` |
