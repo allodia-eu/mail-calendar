@@ -192,6 +192,14 @@ enum ShowcaseMode {
         return Date(timeIntervalSince1970: TimeInterval(showcaseNow(deviceTimezone: deviceTimeZone())))
     }
 
+    /// The day the calendar opens on in `layout` on a showcase run, else nil: the core's, so a
+    /// phone's three days captured at the weekend stay in the seeded week (docs/store-screenshots.md).
+    static func calendarOpening(_ layout: CalendarLayout, calendar: Calendar) -> Date? {
+        guard isOn else { return nil }
+        let day = showcaseCalendarOpens(deviceTimezone: deviceTimeZone(), layout: layout)
+        return parseISODate(day, calendar: calendar)
+    }
+
     /// The sample reply text to open the composer pre-filled with when replying to the showcase's
     /// designated message, else nil, every other message, and every non-showcase run, keeps the
     /// normal empty composer. Plain text; see `docs/composer-security.md` Gate 11.
