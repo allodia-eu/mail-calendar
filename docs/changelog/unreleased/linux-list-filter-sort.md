@@ -1,6 +1,6 @@
-# Filter and sort a mail list on Linux
+# Filter and sort a mail list
 
-Platforms: linux
+Platforms: windows, linux
 Bump: minor
 
 > Every mail list gets a filter and sort menu: one filter at a time, shown as a chip that clears it.

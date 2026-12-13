@@ -42,7 +42,7 @@ store's order, so the sync pass's rebuild reads it.
 | Linux | ✅ the list header's funnel button | ✅ beside it | ✅ | `clients/linux/src/ui/list_view_menu.rs`, `ui/mailbox_empty.rs` |
 | macOS | ⬜ | ⬜ | ⬜ | |
 | iOS/iPadOS | ⬜ | ⬜ | ⬜ | |
-| Windows | ⬜ | ⬜ | ⬜ | |
+| Windows | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/windows/Mailcal/Views/MailListView.ListView.cs`, `Services/ListViewChoices.cs` |
 | Android | ⬜ | ⬜ | ⬜ | |
 
 A platform marked ⬜ does not draw the menu, so its lists keep the default view; nothing it draws

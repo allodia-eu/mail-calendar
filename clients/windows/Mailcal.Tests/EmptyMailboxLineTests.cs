@@ -16,7 +16,11 @@ public class EmptyMailboxLineTests
     private const string NoMail = "No mail in this folder yet.";
 
     private static string Line(EmptyReason? reason) =>
-        EmptyMailboxLine.For(reason, NoMail, months => $"No mail from the last {months} months.");
+        EmptyMailboxLine.For(
+            reason,
+            NoMail,
+            months => $"No mail from the last {months} months.",
+            filter => $"No {filter} mail here.");
 
     [Fact]
     public void ADepthBoundedListNamesItsMonthCount()
@@ -49,5 +53,26 @@ public class EmptyMailboxLineTests
         Assert.True(EmptyMailboxLine.OffersSyncDepth(new EmptyReason.OutsideSyncDepth(6)));
         Assert.False(EmptyMailboxLine.OffersSyncDepth(new EmptyReason.NoMail()));
         Assert.False(EmptyMailboxLine.OffersSyncDepth(null));
+    }
+
+    [Fact]
+    public void AListItsFilterEmptiedNamesTheFilterAndOffersOnlyToClearIt()
+    {
+        // "No mail in this folder" would be untrue under a filter (docs/list-view.md, rule 10),
+        // and widening the depth would not bring back what the filter hides.
+        var filtered = new EmptyReason.Filtered(ListFilter.Flagged);
+        Assert.Equal("No Flagged mail here.", Line(filtered));
+        Assert.True(EmptyMailboxLine.OffersClearFilter(filtered));
+        Assert.False(EmptyMailboxLine.OffersSyncDepth(filtered));
+        Assert.Equal(ListFilter.Flagged, EmptyMailboxLine.FilteredBy(filtered));
+    }
+
+    [Fact]
+    public void OnlyAFilteredListOffersToClearTheFilter()
+    {
+        Assert.False(EmptyMailboxLine.OffersClearFilter(new EmptyReason.NoMail()));
+        Assert.False(EmptyMailboxLine.OffersClearFilter(new EmptyReason.OutsideSyncDepth(3)));
+        Assert.False(EmptyMailboxLine.OffersClearFilter(null));
+        Assert.Null(EmptyMailboxLine.FilteredBy(new EmptyReason.NoMail()));
     }
 }
