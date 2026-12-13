@@ -532,6 +532,7 @@ macos_capture() { # <locale> <screen> <out>
   sleep 1
   MAILCAL_SHOWCASE="$1" MAILCAL_SHOWCASE_SCREEN="$2" \
     "$MACOS_BIN" -AppleLanguages "($1)" -ApplePersistenceIgnoreState YES >/dev/null 2>&1 &
+  local pid=$!
   # Detach it, so the next iteration's pkill doesn't print a "Terminated" job notice over the log.
   disown
   sleep "$(settle_for "$2")"
@@ -544,7 +545,7 @@ macos_capture() { # <locale> <screen> <out>
   # draws grey traffic lights, a grey default button and a grey selection. Every later check,
   # file present, right size, not blank; passes on that image, so the run must refuse here or the
   # set silently ships looking disabled.
-  id="$(macos_window_id --activate)" || status=$?
+  id="$(macos_window_id --activate --pid "$pid")" || status=$?
   case "$status" in
     0) ;;
     3) die "the macOS app is running, but its window is on another Space (Mission Control desktop),
