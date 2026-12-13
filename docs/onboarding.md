@@ -70,7 +70,7 @@ nothing, so there the way back, or the core's own cap on the wait, is what ends 
 
 ## Where it sits relative to the welcome screen
 
-The analytics consent screen comes first and is unchanged ([`analytics.md`](analytics.md)): it is
+The analytics consent screen comes first, in a build that offers analytics ([`analytics.md`](analytics.md)): it is
 about what leaves the device, it is answered before anything is connected, and its answer is not
 this screen's business. This screen follows it. Someone who declined analytics still sees this
 card; the two choices are unrelated, and neither is evidence about the other.

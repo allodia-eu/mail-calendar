@@ -327,8 +327,8 @@ fn a_build_without_the_allodia_route_still_opens_the_category_asked_for() {
 /// (`docs/settings.md`, `docs/ai.md` rule 4).
 #[test]
 fn writing_style_is_listed_only_while_offered_and_after_signatures() {
-    assert!(!visible_categories(false).contains(&Category::WritingStyle));
-    let offered = visible_categories(true);
+    assert!(!visible_categories(false, true).contains(&Category::WritingStyle));
+    let offered = visible_categories(true, true);
     let at = offered
         .iter()
         .position(|category| *category == Category::WritingStyle)

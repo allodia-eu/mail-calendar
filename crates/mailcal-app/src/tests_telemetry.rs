@@ -166,6 +166,42 @@ async fn nothing_is_sent_and_no_id_is_minted_before_consent() {
     );
 }
 
+/// A build with nowhere to send offers nothing to agree to: the question reads settled off on a
+/// first launch, so no welcome screen asks it, and an answer given anyway is not recorded.
+#[tokio::test]
+async fn a_build_that_cannot_report_never_asks_and_records_nothing() {
+    let scratch = ScratchPreferences::empty();
+    let path = scratch.path();
+    let app = App::new(
+        Engine::open_in_memory().unwrap(),
+        one_account(),
+        TimeZoneInit {
+            device_zone: engine_api::TimeZoneId::utc(),
+            prefs_path: Some(path.clone()),
+        },
+        None,
+        std::sync::Arc::new(SilentObserver),
+        Telemetry::not_offered(),
+    );
+
+    let consent = app.analytics_consent();
+    assert!(
+        consent.asked,
+        "nothing to ask, so nothing puts the question up"
+    );
+    assert!(!consent.enabled);
+
+    app.set_analytics_consent(true);
+    assert!(!app.analytics_consent().enabled, "no consent can be given");
+    app.settle_preferences();
+    let stored = load_preferences(&path);
+    assert_eq!(stored.analytics_consent, None, "no answer is written");
+    assert_eq!(
+        stored.analytics_install_id, None,
+        "no identifier is written"
+    );
+}
+
 /// Declining is recorded (so we never ask again) and sends nothing.
 #[tokio::test]
 async fn declining_is_remembered_and_sends_nothing() {

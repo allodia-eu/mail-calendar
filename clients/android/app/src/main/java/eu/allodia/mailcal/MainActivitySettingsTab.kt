@@ -11,6 +11,7 @@ import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.PreferenceIntent
 import uniffi.mailcal_bindings.SwipeDirection
 import uniffi.mailcal_bindings.aboutInfo
+import uniffi.mailcal_bindings.analyticsAvailable
 import uniffi.mailcal_bindings.signatureImageRefusal
 import uniffi.mailcal_bindings.signatureNameRefusal
 import uniffi.mailcal_bindings.standardPort
@@ -99,6 +100,7 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                                 instance.setPreference(PreferenceIntent.SetNewMailNotifications(it))
                             },
                             // Privacy, withdraw (or belatedly give) the usage-statistics consent.
+                            analyticsOffered = analyticsAvailable(),
                             analyticsEnabled = analyticsConsent?.enabled == true,
                             onSetAnalytics = { instance.setPreference(PreferenceIntent.SetAnalyticsConsent(it)) },
                             analyticsPayloadPreview = { instance.analyticsPayloadPreview() },

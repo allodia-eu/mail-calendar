@@ -160,6 +160,12 @@ if ($Configuration -eq 'Release') { $cargoArgs += '--release' }
 #    (core-features.ps1, BUILDING.md). Nothing is added in a build from source.
 . (Join-Path $here 'core-features.ps1')
 $cargoArgs += Get-CoreCargoFeatures -Root $root
+#    The UI suites' first-run dataset and Settings list assume a build that offers analytics
+#    (docs/analytics.md), as CI's does. A Debug build from a checkout with no relay of its own gets
+#    an address that resolves nowhere, for this cargo call only.
+if ($Configuration -eq 'Debug' -and -not (Get-InjectedValue -Root $root -Name 'ALLODIA_TELEMETRY_URL')) {
+  $cargoArgs += @('--config', "env.ALLODIA_TELEMETRY_URL='https://telemetry.invalid'")
+}
 & cargo @cargoArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 Assert-StaticCrt $nativeLib

@@ -81,12 +81,15 @@ pub(super) const CATEGORIES: [Category; 16] = [
 /// goes rather than its contents: a sidebar row that opens an empty page reads as a broken page
 /// rather than as a build without a route, and that is what every build from source would see.
 /// [`Category::WritingStyle`] is absent while the core offers no page for it (`docs/ai.md` rule 4).
-pub(super) fn visible_categories(writing_style: bool) -> Vec<Category> {
+/// [`Category::Privacy`] is absent in a build that offers no analytics, which is
+/// `mailcal_bindings::analytics_available()` (`docs/analytics.md`).
+pub(super) fn visible_categories(writing_style: bool, analytics: bool) -> Vec<Category> {
     CATEGORIES
         .into_iter()
         .filter(|category| match category {
             Category::Allodia => mailcal_bindings::allodia_sign_in_available(),
             Category::WritingStyle => writing_style,
+            Category::Privacy => analytics,
             _ => true,
         })
         .collect()
@@ -218,4 +221,16 @@ fn index_of(shown: &[Category], wanted: Category) -> Option<i32> {
         .iter()
         .position(|category| *category == wanted)
         .and_then(|index| i32::try_from(index).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Category, visible_categories};
+
+    /// Privacy holds only the analytics switch, so a build that cannot report drops the category.
+    #[test]
+    fn privacy_is_listed_only_where_the_build_offers_analytics() {
+        assert!(!visible_categories(false, false).contains(&Category::Privacy));
+        assert!(visible_categories(false, true).contains(&Category::Privacy));
+    }
 }

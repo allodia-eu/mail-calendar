@@ -104,7 +104,8 @@ internal fun SettingsScreen(
     onSetNewMailNotifications: (Boolean) -> Unit,
     // About, read once by the caller: it is a call into the cdylib (SettingsAbout.kt).
     about: AboutInfo,
-    // Privacy
+    // Privacy, a category only in a build that offers analytics.
+    analyticsOffered: Boolean,
     analyticsEnabled: Boolean,
     onSetAnalytics: (Boolean) -> Unit,
     analyticsPayloadPreview: () -> String,
@@ -146,7 +147,7 @@ internal fun SettingsScreen(
     val ctx = LocalContext.current
     var open by remember(initialCategory) { mutableStateOf(initialCategory) }
     var confirmingReset by remember { mutableStateOf(false) }
-    val shown = SettingsCategory.shown(allodia.available, writingStyle?.page != null)
+    val shown = SettingsCategory.shown(allodia.available, writingStyle?.page != null, analyticsOffered)
     // A category the core stops drawing while it is open (Writing style, once the writing assistant
     // is no longer offered) is left for the hub rather than kept as a title over nothing, and stays
     // left if it comes back.

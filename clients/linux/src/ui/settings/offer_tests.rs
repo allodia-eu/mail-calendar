@@ -85,7 +85,7 @@ pub(crate) fn not_offered_settings_holds_none_of_it(parent: &adw::ApplicationWin
     let (sender, _receiver) = relm4::channel::<AppInput>();
     let mut settings = SettingsWindow::default();
     let mut state = SettingsState::default();
-    let first = visible_categories(false)[0];
+    let first = visible_categories(false, true)[0];
     let render = |settings: &mut SettingsWindow, state: &SettingsState| {
         settings.render(
             state.render_state(),

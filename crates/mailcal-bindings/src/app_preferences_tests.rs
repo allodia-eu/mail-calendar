@@ -145,10 +145,35 @@ fn a_try_again_that_fails_again_is_said_on_the_notice() {
         .any(|notice| notice.id == id && notice.remedy_failed)));
 }
 
+/// A first launch asks the analytics question exactly when the build offers analytics. CI runs
+/// this crate's tests both with a relay baked in and without one (the from-source job), so each
+/// answer is exercised.
+#[test]
+fn a_first_launch_asks_about_analytics_only_where_the_build_offers_it() {
+    let (app, _dir, _rx) = app("preferences-analytics-offered");
+    let consent = app.analytics_consent();
+    assert_eq!(consent.asked, !crate::analytics_available());
+    assert!(!consent.enabled);
+
+    if !crate::analytics_available() {
+        set(
+            &app,
+            PreferenceIntent::SetAnalyticsConsent { enabled: true },
+        );
+        assert!(
+            !app.analytics_consent().enabled,
+            "a build that cannot report takes no consent"
+        );
+    }
+}
+
 /// The analytics decision raises Settings like every other preference, so no client repeats it
-/// into a copy of its own.
+/// into a copy of its own. Only a build that offers analytics takes the decision at all.
 #[test]
 fn the_analytics_decision_signals_settings() {
+    if !crate::analytics_available() {
+        return;
+    }
     let (app, _dir, rx) = app("preferences-analytics");
     while rx.try_recv().is_ok() {}
     set(

@@ -96,6 +96,7 @@ class SettingsAiOfferTest {
                     signatures = testSignaturesUi(),
                     notifications = NOTIFICATIONS_ON,
                     onSetNewMailNotifications = {},
+                    analyticsOffered = true,
                     analyticsEnabled = false,
                     onSetAnalytics = {},
                     analyticsPayloadPreview = { "{}" },

@@ -112,6 +112,10 @@ sdk_available || die "the GNOME $(sdk_runtime_version) runtime is required to ve
 
 if [[ "$NO_BUILD" == 0 ]]; then
   info "building the Linux dev-harness client inside the GNOME $(sdk_runtime_version) SDK"
+  # The welcome and Privacy legs need a build that offers analytics (docs/analytics.md). A checkout
+  # with no relay of its own builds with an address that resolves nowhere, as CI does.
+  [[ -n "$(injected_value ALLODIA_TELEMETRY_URL)" ]] ||
+    SDK_CARGO_EXTRA+=(--env=ALLODIA_TELEMETRY_URL=https://telemetry.invalid)
   sdk_cargo build -p mailcal-linux -p mailcal-mcp-shim --features mailcal-linux/dev-harness
   # On the host, not in the SDK: it drives the compositor from outside the sandbox. Built here so
   # the pointer leg does not stop to compile it halfway through a run.
