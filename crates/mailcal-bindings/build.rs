@@ -8,7 +8,7 @@
 //! Without this script the two names below were readable **only** from the real environment, so a
 //! line in the repo's `.env` was a silent no-op and `option_env!`'s invisibility to cargo's
 //! fingerprint left a cached crate holding the old empty value. Both failures look identical from
-//! outside: an app that says `analytics: no relay endpoint in this build` and sends nothing, which
+//! outside: an app that says `analytics: not offered, this build has no relay endpoint`, which
 //! reads as a broken feature rather than a build that never got the value.
 
 use mailcal_buildenv::{Injected, PACKAGED_CORE_VAR, REQUIRE_VAR, development_core_refusal};

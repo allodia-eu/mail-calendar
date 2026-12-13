@@ -107,7 +107,9 @@ Every client meets all of these:
   question as settled off (`Telemetry::not_offered`) and ignores an answer, so no welcome screen
   asks it and nothing is written; `analytics_available()` answers `false`, and every client drops
   Settings → Privacy, which holds nothing else. A switch that sends nothing whichever way it is set
-  would mislead the person reading it.
+  would mislead the person reading it. The UI suites test those surfaces, so the builds they drive
+  get an address that resolves nowhere when the checkout has none, as CI's do (`test-linux-ui.sh`,
+  a Debug `build-and-run.ps1`).
 - **Opt-in, default OFF.** No pre-ticked box, no implied consent, no "by continuing you agree".
 - **Unbundled.** Never part of accepting terms, creating an account, or completing setup.
 - **Asked once, on the welcome screen at first boot**: the first thing a new user sees, *ahead* of
@@ -130,10 +132,10 @@ Every client meets all of these:
   every feature, every protocol and every key in `PROPERTY_KEYS`, and
   `the_payload_preview_matches_what_actually_goes_on_the_wire` finds every event actually sent in
   it. A client draws the string as it comes, monospaced, unwrapped and scrolling, and builds or
-  filters nothing of its own. **This holds in a build with no relay too**
+  filters nothing of its own. **This holds in a build whose sink could not be built too**
   (`Telemetry::unsent`, not `Telemetry::off`): a build that cannot send still knows its device, and
   a hollow preview (`os_version: "0"`, `device_class: "unknown"`) would be a lie told on the one
-  screen whose whole purpose is not to tell one.
+  screen whose whole purpose is not to tell one. A build with no relay shows no preview at all.
 - **Refusal costs nothing.** The app is fully functional; "Get started" is always enabled and is the
   only way forward, so the switch is genuinely optional rather than a toll gate.
 - **Withdrawable in one click**, in Settings → Privacy, as easily as it was given (GDPR Art. 7(3)).

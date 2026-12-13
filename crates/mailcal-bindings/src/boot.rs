@@ -255,8 +255,8 @@ pub(crate) fn build_accounts(
         registry: Arc::clone(&registry),
     };
     // Analytics. Consent is recorded in the same preferences file; the sink spawns its delivery
-    // worker, so build it inside the runtime. A build with no relay baked in (every local build;
-    // see `analytics::relay_config`) gets a telemetry that records consent and sends nothing.
+    // worker, so build it inside the runtime. A build with no relay baked in (every build from
+    // source; see `analytics::relay_config`) gets a telemetry that asks nothing and sends nothing.
     // A Nextcloud server's refusal may be a remote wipe, which is asked once the app exists.
     let (refusals, refused) = std::sync::mpsc::channel();
     let device_class = mailcal_app::DeviceClass::from(device_info.device_class);

@@ -48,7 +48,7 @@ fn relay_config() -> Option<RelayConfig> {
 ///
 /// A client asks before it draws Settings → Privacy, and drops the category when the answer is
 /// `false`, the ordinary answer for a build from source. Such a build never asks the consent
-/// question either: [`build_telemetry`] gives it a core that reads the question as settled off.
+/// question either: its core reads the question as settled off.
 /// Cheap and constant; a client may call it per screen.
 #[must_use]
 #[uniffi::export]

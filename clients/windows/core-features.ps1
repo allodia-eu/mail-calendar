@@ -10,25 +10,33 @@
 # links nothing closed and offers no sign-in. The twin of `core_cargo_features` in
 # scripts/dev/lib.sh and of the Gradle build's `credentialValue`.
 
-function Get-CoreCargoFeatures {
-  param([Parameter(Mandatory = $true)][string]$Root)
+# An injected build value: the environment's, then the repo's gitignored `.env`, the order and the
+# file the core's own build script reads. Blank counts as absent, the way a CI run without access to
+# the secrets sets the empty string rather than leaving the name unbound. The twin of
+# `injected_value` in scripts/dev/lib.sh.
+function Get-InjectedValue {
+  param([Parameter(Mandatory = $true)][string]$Root, [Parameter(Mandatory = $true)][string]$Name)
 
-  # Environment first, then the repo's gitignored `.env` -- the order and the file the core's own
-  # build script reads. Blank counts as absent, the way a CI run without access to the secrets sets
-  # the empty string rather than leaving the name unbound.
-  $value = $env:MAILCAL_ALLODIA_CLIENT_ID
+  $value = [Environment]::GetEnvironmentVariable($Name)
   if ([string]::IsNullOrWhiteSpace($value)) {
     $envFile = Join-Path $Root '.env'
     if (Test-Path -LiteralPath $envFile) {
       foreach ($line in Get-Content -LiteralPath $envFile) {
         $trimmed = ($line.Trim()) -replace '^export\s+', ''
         # The last assignment wins, as it does for a shell that sources the file.
-        if ($trimmed -match '^MAILCAL_ALLODIA_CLIENT_ID\s*=\s*(.*)$') {
+        if ($trimmed -match ('^' + [regex]::Escape($Name) + '\s*=\s*(.*)$')) {
           $value = $Matches[1].Trim().Trim('"', "'")
         }
       }
     }
   }
-  if ([string]::IsNullOrWhiteSpace($value)) { return @() }
+  if ([string]::IsNullOrWhiteSpace($value)) { return $null }
+  return $value
+}
+
+function Get-CoreCargoFeatures {
+  param([Parameter(Mandatory = $true)][string]$Root)
+
+  if (-not (Get-InjectedValue -Root $Root -Name 'MAILCAL_ALLODIA_CLIENT_ID')) { return @() }
   return @('--features', 'allodia-license')
 }
