@@ -7,9 +7,11 @@ import MailcalBindings
 
 extension MailboxModel: CalendarFocusing {
     /// The focus as the calendar opens: today on a launch's first opening, as the core does not
-    /// persist it, and wherever it was left on any opening after that.
+    /// persist it (a showcase run's opening day instead), and wherever it was left after that.
     func openingCalendarFocus(today: Date) -> Date {
-        if calendarFocus == nil { setCalendarFocus(today) }
+        if calendarFocus == nil {
+            setCalendarFocus(ShowcaseMode.calendarOpening(calendarLayout, calendar: gridCalendar) ?? today)
+        }
         return calendarFocus.flatMap { parseISODate($0, calendar: gridCalendar) } ?? today
     }
 

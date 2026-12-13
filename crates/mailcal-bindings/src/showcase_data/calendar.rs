@@ -152,6 +152,35 @@ fn weekday_delta(now: OffsetDateTime, weekday: i64) -> i64 {
     weekday - i64::from(now.weekday().number_days_from_monday())
 }
 
+/// The day a showcase calendar drawn in `layout` opens on, as `YYYY-MM-DD`.
+///
+/// Today, unless a page starting there would run past the seeded week, the only days that hold
+/// events: a three-day page opened on a Saturday would end on next week's empty Monday, so it
+/// opens on the Friday. A day, a week or a month shows the seeded week from any of its days.
+#[uniffi::export]
+#[must_use]
+pub fn showcase_calendar_opens(device_timezone: String, layout: crate::CalendarLayout) -> String {
+    let now = super::seeded_now(&crate::device_zone(device_timezone));
+    let day = (now + time::Duration::days(opening_offset(now.weekday(), layout))).date();
+    format!(
+        "{:04}-{:02}-{:02}",
+        day.year(),
+        u8::from(day.month()),
+        day.day()
+    )
+}
+
+/// The day offset from today that [`showcase_calendar_opens`] opens `layout` on: zero, or as far
+/// back as keeps the page's last day in the seeded week.
+fn opening_offset(today: time::Weekday, layout: crate::CalendarLayout) -> i64 {
+    let columns = match layout {
+        crate::CalendarLayout::Day => 1,
+        crate::CalendarLayout::ThreeDay => 3,
+        _ => return 0,
+    };
+    (7 - columns - i64::from(today.number_days_from_monday())).min(0)
+}
+
 /// A wall-clock at `hour:minute` on `weekday` (Monday = 0 … Sunday = 6) of the current week,
 /// Europe/Amsterdam.
 pub(super) fn zoned_wd(
@@ -255,4 +284,34 @@ pub(super) fn with_meeting(events: &mut [Event], locale: super::ShowcaseLocale) 
             participant
         }))
         .collect();
+}
+
+#[cfg(test)]
+mod tests {
+    use time::Weekday;
+
+    use super::opening_offset;
+    use crate::CalendarLayout;
+
+    #[test]
+    fn a_three_day_page_opens_today_until_it_would_leave_the_seeded_week() {
+        let opens = |day| opening_offset(day, CalendarLayout::ThreeDay);
+        assert_eq!(opens(Weekday::Monday), 0);
+        assert_eq!(opens(Weekday::Friday), 0);
+        assert_eq!(opens(Weekday::Saturday), -1);
+        assert_eq!(opens(Weekday::Sunday), -2);
+    }
+
+    #[test]
+    fn every_other_layout_opens_today() {
+        for layout in [
+            CalendarLayout::Day,
+            CalendarLayout::WorkWeek,
+            CalendarLayout::Week,
+            CalendarLayout::Month,
+            CalendarLayout::Agenda,
+        ] {
+            assert_eq!(opening_offset(Weekday::Sunday, layout), 0);
+        }
+    }
 }

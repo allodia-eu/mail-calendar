@@ -25,17 +25,20 @@ final class CalendarOpeningTests: XCTestCase {
             XCTAssertEqual(onScreen.count, 7, "a tablet opens on the week, saw \(onScreen)")
         } else {
             XCTAssertEqual(onScreen.count, 3, "a phone opens on three days, saw \(onScreen)")
-            XCTAssertEqual(onScreen.first, today, "a phone's three days start today")
+            XCTAssertEqual(onScreen.first, opening, "a phone's three days start on the showcase's opening day")
         }
     }
 
     private let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-    /// Today's short weekday, as the headings write it in English.
-    private var today: String {
+    /// The first of a showcase phone's three days, as the headings write it in English: today, or
+    /// on a Saturday or Sunday the Friday, so the page stays in the seeded week
+    /// (docs/store-screenshots.md).
+    private var opening: String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_GB")
         format.dateFormat = "EEE"
-        return format.string(from: Date())
+        let today = weekdays.firstIndex(of: format.string(from: Date())) ?? 0
+        return weekdays[min(today, weekdays.count - 3)]
     }
 }

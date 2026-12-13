@@ -118,6 +118,7 @@ internal fun CalendarScreen(
     // The notice card under the calendar's bar, and nothing without one (docs/notices.md rule 2).
     notice: @Composable () -> Unit = {},
     clock: () -> LocalDateTime = { LocalDateTime.now() },
+    opensOn: LocalDate? = null, // The day the calendar first opens on; null opens today.
     /** An event whose detail is open when the screen first appears: the meeting screenshot's. */
     initialEvent: EventOpen? = null,
     /** Told once [initialEvent] is on screen, so a later visit to the calendar does not reopen it. */
@@ -144,15 +145,14 @@ internal fun CalendarScreen(
     val today = now.toLocalDate()
     val nowMinutes = now.hour * 60 + now.minute
 
-    // The grid's origin is a WEEK: the unit the core is queried in. The days scroll through it and
-    // past it as one strip.
-    // Seeded from the CORE's persisted layout, so the calendar reopens in the shape it was left in:
-    // and reopens the same way on every client, rather than each one keeping its own idea.
+    // The grid's origin is a WEEK, the unit the core is queried in; the days scroll through it as one
+    // strip. Its shape is the core's persisted layout, so the calendar reopens as it was left.
+    val opening = opensOn ?: today
     val pager = remember {
-        val focus = calendarFocus ?: LocalCalendarFocus(today)
-        CalendarPager(today, display.layout.toMode(), weekStartFor, focus)
+        val focus = calendarFocus ?: LocalCalendarFocus(opening)
+        CalendarPager(opening, display.layout.toMode(), weekStartFor, focus)
     }
-    LaunchedEffect(Unit) { calendarFocus?.set(today) }
+    LaunchedEffect(Unit) { calendarFocus?.set(opening) }
     val pagerState = rememberPagerState(initialPage = CALENDAR_PAGE_ORIGIN) { CALENDAR_PAGE_COUNT }
     // The open editor (create or edit), or null; and the event whose detail is open, or null.
     var editor by remember { mutableStateOf<EventEditorState?>(null) }
