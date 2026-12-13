@@ -147,7 +147,8 @@ extension ContentView {
             // survives: an empty folder is one a pull is a reasonable answer to.
             .overlay { EmptyMailboxView(
                 reason: model.emptyReason, more: model.moreOnServer,
-                onFetch: model.fetchOlderMessages
+                onFetch: model.fetchOlderMessages,
+                onClearFilter: { model.setListFilter(nil) }
             ) { settingsCategory = .accounts } }
             // Sync, on a platform with no room for a button that says so.
             .refreshable { await pullToSync() }
@@ -159,10 +160,25 @@ extension ContentView {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     SearchHorizonStrip(horizon: model.searchHorizon) { settingsCategory = .accounts }
+                    filterChipStrip
                     selectionBar
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { syncStrip } }
+    }
+
+    /// The filter in force, under the bar that holds the filter and sort menu
+    /// (`docs/list-view.md`, rule 4): a bar with Select and New Mail in it has no room beside the
+    /// button for a chip a finger can hit.
+    @ViewBuilder private var filterChipStrip: some View {
+        if model.listMenu != nil, model.listView?.filter != nil {
+            HStack {
+                listFilterChip
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
     }
 
     /// What the list says about mail arriving, below the rows and outside the pull-to-refresh box

@@ -1,6 +1,6 @@
 # Filter and sort a mail list
 
-Platforms: windows, linux
+Platforms: macos, ios, windows, linux
 Bump: minor
 
 > Every mail list gets a filter and sort menu: one filter at a time, shown as a chip that clears it.

@@ -40,8 +40,8 @@ store's order, so the sync pass's rebuild reads it.
 |---|:---:|:---:|:---:|---|
 | Shared core | ✅ (`list_menu`) | ✅ (`list_view.filter`) | ✅ (`EmptyReason::Filtered`) | `crates/mailcal-viewmodel/src/list_view.rs`, `crates/mailcal-app/src/list_view.rs` |
 | Linux | ✅ the list header's funnel button | ✅ beside it | ✅ | `clients/linux/src/ui/list_view_menu.rs`, `ui/mailbox_empty.rs` |
-| macOS | ⬜ | ⬜ | ⬜ | |
-| iOS/iPadOS | ⬜ | ⬜ | ⬜ | |
+| macOS | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/apple/Packages/MailcalKit/Sources/MailcalUI/ListViewControls.swift`, `EmptyMailboxView.swift` |
+| iOS/iPadOS | ✅ the list's navigation bar | ✅ under the bar | ✅ | the same files |
 | Windows | ✅ the list header's filter button | ✅ beside it | ✅ | `clients/windows/Mailcal/Views/MailListView.ListView.cs`, `Services/ListViewChoices.cs` |
 | Android | ⬜ | ⬜ | ⬜ | |
 

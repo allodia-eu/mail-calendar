@@ -6,7 +6,6 @@
 import Foundation
 import MailcalBindings
 import Network
-import os
 import SwiftUI
 
 /// Bridges the Rust-driven `Observer` callback into a SwiftUI closure. Rust may call it
@@ -19,36 +18,6 @@ final class SurfaceObserver: Observer {
         TestAgent.surfaceChanged()
         #endif
         onChange(surface)
-    }
-}
-
-/// Forwards the Rust core's log records (over the FFI `Logger` port) to the unified logging
-/// system, so every layer, the shared Rust core, the bindings, and this host, lands in one
-/// stream (viewable in Console.app, or `log stream --predicate
-/// 'subsystem == "eu.allodia.mailcal"'`). The Apple counterpart of the Windows file Log
-/// and Android's android.util.Log forwarders. The core gates by level before crossing the
-/// FFI, and its messages carry no sensitive content, so they are logged `.public`.
-final class CoreLogger: MailcalBindings.Logger {
-    private let osLog = os.Logger(subsystem: Brand.appID, category: "core")
-    func log(level: LogLevel, target: String, message: String) {
-        let line = "[\(target)] \(message)"
-        switch level {
-        case .error: osLog.error("\(line, privacy: .public)")
-        case .warn: osLog.notice("\(line, privacy: .public)")
-        case .info: osLog.info("\(line, privacy: .public)")
-        case .debug, .trace: osLog.debug("\(line, privacy: .public)")
-        }
-        // Also tee to a file, so diagnostics survive a force-quit (e.g. a hang) and are easy
-        // to grab; FileLog picks the platform-appropriate Apple data directory.
-        let levelText: String
-        switch level {
-        case .error: levelText = "ERROR"
-        case .warn: levelText = "WARN"
-        case .info: levelText = "INFO"
-        case .debug: levelText = "DEBUG"
-        case .trace: levelText = "TRACE"
-        }
-        FileLog.shared.append(level: levelText, target: target, message: message)
     }
 }
 
@@ -105,6 +74,10 @@ final class MailboxModel {
     /// looked through `searchHorizon` instead, so the two are never both up.
     var emptyReason: EmptyReason?
     var moreOnServer: MoreOnServer?
+    /// How the list is filtered and sorted, and the menu that changes it; the menu is `nil` on a
+    /// search and on the Outbox, which offer none (`docs/list-view.md`).
+    var listView: ListView?
+    var listMenu: ListViewMenu?
     var events: [EventRow] = []
     /// The contacts list, one row per unified **person** (cards sharing an address are merged), and
     /// the pane's address books. Pulled on `Surface::Contacts` and when switching to the tab.
