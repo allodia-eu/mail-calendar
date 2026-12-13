@@ -80,6 +80,7 @@ const EARLY_CHECKS: &[&str] = &[
     "check-desktop-handoff",
     "check-notification-registration",
     "check-portal-runtime",
+    "check-private-bus",
     "check-store-sandbox",
     "check-line-endings",
     "check-license-dir",

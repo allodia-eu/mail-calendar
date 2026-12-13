@@ -2,7 +2,7 @@
 # Run a command against a private headless Wayland compositor, then take it away again.
 #
 #   scripts/dev/with-headless-session.sh cargo test -p mailcal-linux --all-features
-#   scripts/dev/with-headless-session.sh dbus-run-session -- <something needing a session bus too>
+#   scripts/dev/with-headless-session.sh scripts/dev/with-private-bus.sh <something needing a session bus too>
 #
 # What the GTK widget tests need is a display that is **not** the developer's. Left on the desktop
 # they drive the live compositor: windows flash on screen, and a test that pumps the main loop

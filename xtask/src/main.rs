@@ -56,6 +56,7 @@ mod log_hygiene;
 mod notification_registration;
 mod own_stdio;
 mod portal_runtime;
+mod private_bus;
 mod prose;
 mod public_hygiene;
 mod report;
@@ -128,6 +129,11 @@ pub(crate) const TASKS: &[Task] = &[
         name: "check-portal-runtime",
         label: "portal runtime (one shared Tokio runtime)",
         run: portal_runtime::run,
+    },
+    Task {
+        name: "check-private-bus",
+        label: "private bus (dev sessions keep out of the desktop's runtime directory)",
+        run: private_bus::run,
     },
     Task {
         name: "check-store-sandbox",

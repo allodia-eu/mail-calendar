@@ -168,9 +168,8 @@ sdk_exec() {
 # compilation; so this is the deliberate check, not the inner loop.
 sdk_test() {
   if [[ -z "${SDK_TEST_SESSION:-}" ]]; then
-    require_cmd dbus-run-session
     SDK_TEST_SESSION=1 exec "$REPO_ROOT/scripts/dev/with-headless-session.sh" \
-      dbus-run-session -- "$SDK_SH" test "$@"
+      "$REPO_ROOT/scripts/dev/with-private-bus.sh" "$SDK_SH" test "$@"
   fi
   # No --env=WAYLAND_DISPLAY: --socket=wayland already binds whatever the host's $WAYLAND_DISPLAY
   # names to `wayland-0` inside the sandbox, and naming the host's socket in there would name one
