@@ -12,11 +12,14 @@ a new guide never breaks these tests, and a change to the tree's *shape* always 
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -269,6 +272,44 @@ class ReleaseCurrency(DocsTreeCase):
         pages[("en", "guides/setup")] = page(title="Set up", updated_for="next", body=SHOT_BLOCK)
         problems = self.audit(released=True, pages=pages, version="0.4.0")
         self.assertEqual([problem for problem in problems if "lags /VERSION" in problem], [])
+
+
+class PagesElsewhere(DocsTreeCase):
+    """The publisher keeps the pages; the version and the catalog stay in the source checkout.
+
+    Run against the publisher's tree, the checker finds no `VERSION` and no catalog beside the
+    pages. It must hold them to its own checkout's, not fail on the tree's shape or skip.
+    """
+
+    def split(self, **kwargs):
+        """Build the tree, then move `VERSION` and the catalog to a source checkout of their own."""
+        docs = self.build(**kwargs)
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        source = Path(holder.name)
+        (docs / "VERSION").rename(source / "VERSION")
+        (docs / "project.inlang").rename(source / "project.inlang")
+        return docs, source
+
+    def test_pages_are_held_to_the_source_checkouts_version(self):
+        pages = default_pages()
+        pages[("en", "guides/setup")] = page(title="Set up", updated_for="0.3.0", body=SHOT_BLOCK)
+        docs, source = self.split(pages=pages, version="0.4.0")
+        self.assertEqual(subject.audit(docs, source=source), [])
+        problems = subject.audit(docs, released=True, source=source)
+        self.assertIn("lags /VERSION (0.4.0)", "\n".join(problems))
+
+    def test_the_catalog_is_the_source_checkouts(self):
+        docs, source = self.split(catalog=["en", "nl"])
+        problems = subject.audit(docs, source=source)
+        self.assertIn("not in the app's catalog", "\n".join(problems))
+
+    def test_the_command_line_reads_its_own_checkout_for_another_trees_pages(self):
+        docs, source = self.split(version="0.4.0")
+        with unittest.mock.patch.object(subject, "REPO_ROOT", source), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(subject.main(["check_user_docs.py", str(docs), "--released"]), 0)
+        self.assertNotIn("SKIP", out.getvalue())
 
 
 class Typography(DocsTreeCase):
