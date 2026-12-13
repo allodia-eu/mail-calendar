@@ -378,9 +378,23 @@ internal sealed partial class App
             Agent.Invoke(cancel);
             Agent.Settle();
         }
+        CloseRecentSearches();
         // Waited out, not pressed and left: a press made while a dialog's dimming layer is still
         // closing opens nothing.
         CloseDialogs();
+    }
+
+    /// <summary>Puts away the recent searches under the search field, as moving the focus out of
+    /// the field does: an emptied field with the focus offers them (docs/search.md, rule 11).</summary>
+    private void CloseRecentSearches()
+    {
+        var list = Filter.ById("SuggestionsPopup", "Window") with { Window = Mailbox.Hwnd, OnScreen = true };
+        if (Agent.Find(list) is null)
+        {
+            return;
+        }
+        Agent.Focus(RowsList());
+        Agent.WaitGone(list, TimeSpan.FromSeconds(5));
     }
 
     /// <summary>The screen pixels under <paramref name="element"/>, read with its window in front:

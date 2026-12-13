@@ -1,10 +1,12 @@
 // The search field in the window's top row: how wide it is, what typing in it does, and when the
-// core hears about it. Split out of MainWindow.xaml.cs so the shell file stays about the shell.
+// core hears about it. Split out of MainWindow.xaml.cs so the shell file stays about the shell; the
+// scope menu, the recent searches and the form around it are MainWindow.SearchMenus.cs.
 //
-// The field is the WINDOW's, not the message list's. Its default scope is every account and every
-// folder (docs/search.md, rule 2), so a control drawn over one column was acting on all of them;
-// the caption is the only row here whose centre is not a pane's.
+// The field is the WINDOW's, not the message list's. Its default scope is a whole mailbox and every
+// mailbox is one choice away (docs/search.md, rules 2 and 4), so a control drawn over one column was
+// acting on more than it; the caption is the only row here whose centre is not a pane's.
 
+using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -16,6 +18,7 @@ public sealed partial class MainWindow
     // so a search costs the same on every platform.
     private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(250);
 
+    private readonly SearchField _searchField = new();
     private DispatcherTimer? _searchDebounce;
     private string _pendingSearch = string.Empty;
 
@@ -24,10 +27,11 @@ public sealed partial class MainWindow
     // measurement, and it is the field that yields when the two would meet.
     private const double CaptionLeadingClusterDip = 240;
 
-    // The field never shrinks past the point where a subject line is unreadable in it, and never
-    // grows into the full-width bar that reads as a browser's address bar rather than a search.
-    private const double SearchFieldMinDip = 280;
-    private const double SearchFieldMaxDip = 560;
+    // The field with its scope menu and form button never shrinks past the point where a subject
+    // line is unreadable in it, and never grows into the full-width bar that reads as a browser's
+    // address bar rather than a search.
+    private const double SearchFieldMinDip = 400;
+    private const double SearchFieldMaxDip = 680;
 
     /// <summary>
     /// Sizes the caption's search field, from the window it is in.
@@ -39,16 +43,16 @@ public sealed partial class MainWindow
     /// sum of the two, because a centred control cannot take more room on one side than the other.
     /// </remarks>
     private void OnTitleBarSizeChanged(object sender, SizeChangedEventArgs e) =>
-        SearchBox.Width = Math.Clamp(
+        SearchGroup.Width = Math.Clamp(
             e.NewSize.Width - (2 * CaptionLeadingClusterDip),
             SearchFieldMinDip,
             SearchFieldMaxDip);
 
     private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        // Act on typed input AND the built-in clear (X) button, which raises a ProgrammaticChange,
-        // otherwise clearing the box leaves search mode stuck on. We never set the text in code
-        // apart from that, and show no suggestions.
+        // Moving through the recent searches writes each into the field; that is a highlight, not
+        // a query. Typed input and the built-in clear (X) button, a ProgrammaticChange, are both
+        // acted on, or clearing the box would leave search mode stuck on.
         if (args.Reason == AutoSuggestionBoxTextChangeReason.SuggestionChosen)
         {
             return;
@@ -59,12 +63,60 @@ public sealed partial class MainWindow
         Model.SearchQuery = query;
         if (string.IsNullOrEmpty(query))
         {
-            // Leaving search is a navigation, not a query: never made to wait.
+            // Leaving search is a navigation, not a query: never made to wait. Emptied by hand,
+            // the field offers the recent searches again (rule 11).
             _searchDebounce?.Stop();
-            Model.Search(query);
+            AskCore(_searchField.Typed(query), query);
+            ShowRecentSearches();
             return;
         }
+        HideRecentSearches();
         ScheduleSearch(query);
+    }
+
+    /// <summary>Enter in the field, its search button, or a recent search picked: run it now and
+    /// have the core remember it, rather than after the debounce.</summary>
+    private void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var query = args.ChosenSuggestion as string ?? args.QueryText;
+        HideRecentSearches();
+        if (args.ChosenSuggestion is not null)
+        {
+            sender.Text = query;
+            // The list is a popup of its own, and a press on it leaves the focus on the window's
+            // first stop as it closes; the caret belongs back in the field, to refine the search.
+            // Programmatic, so it does not ask for the recent searches again.
+            sender.Focus(FocusState.Programmatic);
+        }
+        SubmitSearch(query);
+    }
+
+    /// <summary>Runs <paramref name="query"/> now and has the core remember it; a blank one leaves
+    /// search instead. The field already says <paramref name="query"/>.</summary>
+    private void SubmitSearch(string query)
+    {
+        _searchDebounce?.Stop();
+        Model.SearchQuery = query;
+        AskCore(_searchField.Submitted(query), query);
+    }
+
+    private void AskCore(SearchAsk ask, string query)
+    {
+        switch (ask)
+        {
+            case SearchAsk.Search:
+                Model.Search(query);
+                break;
+            case SearchAsk.Leave:
+                Model.Search(null);
+                break;
+            case SearchAsk.Submit:
+                Model.SubmitSearch(query);
+                break;
+            case SearchAsk.Nothing:
+            default:
+                break;
+        }
     }
 
     // Restart the debounce; the tick fires on the UI thread, where a dispatched intent belongs.
@@ -80,7 +132,7 @@ public sealed partial class MainWindow
             _searchDebounce.Tick += (_, _) =>
             {
                 _searchDebounce!.Stop();
-                Model.Search(_pendingSearch);
+                AskCore(_searchField.Typed(_pendingSearch), _pendingSearch);
             };
         }
         _searchDebounce.Stop();

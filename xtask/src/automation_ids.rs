@@ -63,6 +63,7 @@ pub(crate) const PLATFORM: &[(&str, &str)] = &[
         "the NavigationView's back button",
     ),
     ("TextBox", "the AutoSuggestBox's inner text box"),
+    ("SuggestionsPopup", "the AutoSuggestBox's suggestion list"),
     ("printerSelector", "the Windows print dialog"),
     ("PrintButton", "the Windows print dialog"),
     ("NoPreviewAvailableText", "the Windows print dialog"),

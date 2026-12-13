@@ -35,10 +35,6 @@ public sealed partial class MailboxModel
     public void SetMode(ViewModeKind mode) =>
         _app?.Dispatch(new Intent.SetViewMode(mode == ViewModeKind.Threaded ? ViewMode.Threaded : ViewMode.Flat));
 
-    /// <summary>Run a ranked full-text search, or clear it (empty query).</summary>
-    public void Search(string query) =>
-        _app?.Dispatch(new Intent.Search(string.IsNullOrEmpty(query) ? null : query));
-
     /// <summary>
     /// Focus one account's folders (by id), or the unified "all inboxes" view (<c>null</c>).
     /// The core resets the selected folder when the account changes.

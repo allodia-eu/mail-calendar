@@ -51,19 +51,116 @@
                 IconSource="{StaticResource AppCaptionIcon}"
                 SizeChanged="OnTitleBarSizeChanged"
                 PaneToggleRequested="OnTitleBarPaneToggle" />
-            <!-- The search field, over the middle of the window. Its default scope is every
-                 account and every folder (docs/search.md, rule 2), so drawn over the message list
-                 it was a control whose reach was wider than the one column it sat on; the window's
-                 top row is the only surface here whose centre is not a pane's.
+            <!-- The search field, over the middle of the window. Its default scope is a whole
+                 mailbox and every mailbox is one choice away (docs/search.md, rules 2 and 4), so
+                 drawn over the message list it was a control whose reach was wider than the one
+                 column it sat on; the window's top row is the only surface here whose centre is
+                 not a pane's.
 
                  Mail only: a field over the calendar or contacts would narrow nothing on screen,
                  and each of those surfaces carries its own. Its width is set in
-                 MainWindow.Search.cs, from the room the caption's own furniture leaves it. -->
-            <AutoSuggestBox x:Name="SearchBox" QueryIcon="Find"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{x:Bind MailChromeShown(Model.MainVisibility, Model.MailVisibility), Mode=OneWay}"
-                            PlaceholderText="{x:Bind l10n:L10n.SearchPlaceholder(), Mode=OneTime}"
-                            TextChanged="OnSearchChanged" />
+                 MainWindow.Search.cs, from the room the caption's own furniture leaves it.
+
+                 The scope menu at its start and the search form at its end (docs/search.md, rules
+                 4 and 13) are on screen whether or not a search runs: a scope can be chosen before
+                 anything is typed, and the form can be where a search starts. The three are one
+                 bar, as a field with its own menus reads: one frame and fill, thin dividers between
+                 the parts and no frame of their own on the parts inside it; while the field has the
+                 focus the whole bar takes a text box's focused frame (MainWindow.SearchMenus.cs). -->
+            <Grid x:Name="SearchGroup"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Visibility="{x:Bind MailChromeShown(Model.MainVisibility, Model.MailVisibility), Mode=OneWay}">
+                <Border Background="{ThemeResource TextControlBackground}"
+                        BorderBrush="{ThemeResource TextControlBorderBrush}"
+                        BorderThickness="{ThemeResource TextControlBorderThemeThickness}"
+                        CornerRadius="{ThemeResource ControlCornerRadius}" />
+                <Border x:Name="SearchFocusFrame" Visibility="Collapsed"
+                        Background="{ThemeResource TextControlBackgroundFocused}"
+                        BorderBrush="{ThemeResource TextControlBorderBrushFocused}"
+                        BorderThickness="{ThemeResource TextControlBorderThemeThicknessFocused}"
+                        CornerRadius="{ThemeResource ControlCornerRadius}" />
+                <Grid Margin="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <DropDownButton x:Name="SearchScopeButton" Grid.Column="0"
+                                    VerticalAlignment="Stretch" Padding="12,0,10,0"
+                                    Background="Transparent" BorderThickness="0" CornerRadius="4,0,0,4"
+                                    AutomationProperties.AutomationId="SearchScopeMenu"
+                                    AutomationProperties.HelpText="{x:Bind l10n:L10n.SearchScopeMenu(), Mode=OneTime}"
+                                    ToolTipService.ToolTip="{x:Bind l10n:L10n.SearchScopeMenu(), Mode=OneTime}"
+                                    Content="{x:Bind Model.SearchScopeText, Mode=OneWay}">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout x:Name="SearchScopeFlyout" Placement="BottomEdgeAlignedLeft"
+                                        Opening="OnSearchScopeMenuOpening" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <Rectangle Grid.Column="1" Width="1" Margin="0,6"
+                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <!-- The suggestions are the recent searches (rule 11), shown only while the field
+                         is focused and empty; typing puts them away. -->
+                    <AutoSuggestBox x:Name="SearchBox" Grid.Column="2" QueryIcon="Find"
+                                    VerticalAlignment="Center"
+                                    PlaceholderText="{x:Bind l10n:L10n.SearchPlaceholder(), Mode=OneTime}"
+                                    TextChanged="OnSearchChanged"
+                                    QuerySubmitted="OnSearchSubmitted"
+                                    GotFocus="OnSearchFocused"
+                                    LostFocus="OnSearchFocusLeft">
+                        <!-- The bar draws the frame, the fill and the focus; the field draws none. -->
+                        <AutoSuggestBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                        </AutoSuggestBox.Resources>
+                        <AutoSuggestBox.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Grid ColumnSpacing="12" AutomationProperties.Name="{x:Bind Mode=OneTime}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="14" Glyph="&#xE81C;" AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                               Text="{x:Bind Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                                    <!-- Takes no focus of its own; the caret and the list are put
+                                         back after a removal (OnForgetRecentSearch). -->
+                                    <Button Grid.Column="2" Padding="6" Background="Transparent" BorderThickness="0"
+                                            AllowFocusOnInteraction="False" IsTabStop="False"
+                                            Tag="{x:Bind Mode=OneTime}" Click="OnForgetRecentSearch"
+                                            AutomationProperties.AutomationId="SearchRecentForget"
+                                            AutomationProperties.Name="{x:Bind l10n:L10n.SearchRecentForget(), Mode=OneTime}"
+                                            ToolTipService.ToolTip="{x:Bind l10n:L10n.SearchRecentForget(), Mode=OneTime}">
+                                        <FontIcon FontSize="10" Glyph="&#xE711;" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </AutoSuggestBox.ItemTemplate>
+                    </AutoSuggestBox>
+                    <Rectangle Grid.Column="3" Width="1" Margin="0,6"
+                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <Button x:Name="SearchOptionsButton" Grid.Column="4"
+                            VerticalAlignment="Stretch" Padding="12,0"
+                            Background="Transparent" BorderThickness="0" CornerRadius="0,4,4,0"
+                            AutomationProperties.AutomationId="SearchOptions"
+                            AutomationProperties.Name="{x:Bind l10n:L10n.SearchOptions(), Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind l10n:L10n.SearchOptions(), Mode=OneTime}">
+                        <FontIcon FontSize="16" Glyph="&#xE71C;" />
+                        <Button.Flyout>
+                            <Flyout x:Name="SearchFormFlyout" Placement="BottomEdgeAlignedRight"
+                                    Opening="OnSearchFormOpening">
+                                <views:SearchFormPanel x:Name="SearchFormPanel" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Grid>
         </Grid>
 
         <!-- The mail command bar (docs/command-bar.md), across the whole window under the

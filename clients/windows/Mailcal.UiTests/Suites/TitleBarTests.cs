@@ -34,12 +34,19 @@ public sealed class TitleBarTests(SystemAppearanceApp showcase) : IClassFixture<
         app.Agent.Find(Filter.ById("AppTitleBar") with { Window = app.Mailbox.Hwnd })
         ?? throw new InvalidOperationException("no #AppTitleBar: without the app's own TitleBar the system draws a caption that ignores the app's theme");
 
-    /// <summary>The search field, a sibling of the caption control rather than its content
-    /// (MainWindow.xaml says why).</summary>
-    private static Element SearchField(App app) =>
-        app.Agent.Find(Filter.ById("SearchBox") with { Window = app.Mailbox.Hwnd }) is { Rendered: true } field
-            ? app.Steady(field)
-            : throw new InvalidOperationException("the window's top row carries no search field (docs/search.md)");
+    /// <summary>The search bar's left edge and width: the field with the scope menu at its start
+    /// and the form button at its end, a sibling of the caption control rather than its content
+    /// (MainWindow.xaml says why). Measured from the two ends, because the bar's own layout grid
+    /// has no automation peer.</summary>
+    private static (double X, double Width) SearchField(App app)
+    {
+        Element End(string id) =>
+            app.Agent.Find(Filter.ById(id, "Button") with { Window = app.Mailbox.Hwnd }) is { Rendered: true } part
+                ? app.Steady(part)
+                : throw new InvalidOperationException($"the window's top row carries no #{id} (docs/search.md)");
+        var (start, end) = (End("SearchScopeMenu"), End("SearchOptions"));
+        return (start.X, end.X + end.Width - start.X);
+    }
 
     /// <summary>The sidebar's first entry's width: open, it spans the pane; collapsed, the icon strip.</summary>
     private static double PaneItemWidth(App app)
@@ -69,7 +76,7 @@ public sealed class TitleBarTests(SystemAppearanceApp showcase) : IClassFixture<
         var x = (int)(field.X + field.Width) + 24;
         if (x + 40 > window.Right)
         {
-            throw new InvalidOperationException($"no bare caption to sample: the search field ends at {field.X + field.Width} and the window at {window.Right}");
+            throw new InvalidOperationException($"no bare caption to sample: the search bar ends at {field.X + field.Width} and the window at {window.Right}");
         }
         var luminance = App.Luminance(app.Mailbox.Hwnd, new Rectangle(x, window.Y + 12, 40, 8)).Median;
         var dark = Desktop.Dark();
@@ -124,7 +131,7 @@ public sealed class TitleBarTests(SystemAppearanceApp showcase) : IClassFixture<
         var field = SearchField(app);
         var fieldCentre = field.X + (field.Width / 2);
         var windowCentre = window.X + (window.Width / 2.0);
-        Assert.True(Math.Abs(fieldCentre - windowCentre) <= 2, $"the search field's centre ({fieldCentre}) is the window's ({windowCentre})");
+        Assert.True(Math.Abs(fieldCentre - windowCentre) <= 2, $"the search bar's centre ({fieldCentre}) is the window's ({windowCentre})");
         // Two fields for one query is worse than either placement.
         Assert.True(app.Agent.Find(new Filter { Type = "Edit", Under = app.RowsList() }) is null, "the message list draws no search field of its own");
     });

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The search form at the end of the caption's search field (docs/search.md, rules 13 and 14):
+     Search in, From, To, Subject, Keywords, Date and Has files. It opens on what is in the field,
+     read into its fields by the core, and Search sends the fields back for the core to write as a
+     query. -->
+<UserControl
+    x:Class="Allodia.Mailcal.Views.SearchFormPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l10n="using:Allodia.Mailcal"
+    IsTabStop="False">
+    <Grid Width="400" RowSpacing="12" ColumnSpacing="18" KeyDown="OnKeyDown">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchScopeMenu(), Mode=OneTime}" />
+        <ComboBox x:Name="ScopeBox" Grid.Row="0" Grid.Column="1" MinWidth="200"
+                  AutomationProperties.AutomationId="SearchFormScope"
+                  AutomationProperties.Name="{x:Bind l10n:L10n.SearchScopeMenu(), Mode=OneTime}"
+                  SelectionChanged="OnScopeChanged" />
+
+        <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormFrom(), Mode=OneTime}" />
+        <TextBox x:Name="FromBox" Grid.Row="1" Grid.Column="1"
+                 AutomationProperties.AutomationId="SearchFormFrom"
+                 AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormFrom(), Mode=OneTime}"
+                 PlaceholderText="{x:Bind l10n:L10n.SearchFormPeopleHint(), Mode=OneTime}" />
+
+        <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormTo(), Mode=OneTime}" />
+        <TextBox x:Name="ToBox" Grid.Row="2" Grid.Column="1"
+                 AutomationProperties.AutomationId="SearchFormTo"
+                 AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormTo(), Mode=OneTime}"
+                 PlaceholderText="{x:Bind l10n:L10n.SearchFormPeopleHint(), Mode=OneTime}" />
+
+        <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormSubject(), Mode=OneTime}" />
+        <TextBox x:Name="SubjectBox" Grid.Row="3" Grid.Column="1"
+                 AutomationProperties.AutomationId="SearchFormSubject"
+                 AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormSubject(), Mode=OneTime}" />
+
+        <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormKeywords(), Mode=OneTime}" />
+        <TextBox x:Name="KeywordsBox" Grid.Row="4" Grid.Column="1"
+                 AutomationProperties.AutomationId="SearchFormKeywords"
+                 AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormKeywords(), Mode=OneTime}" />
+
+        <TextBlock Grid.Row="5" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormDate(), Mode=OneTime}" />
+        <ComboBox x:Name="DateBox" Grid.Row="5" Grid.Column="1" MinWidth="200"
+                  AutomationProperties.AutomationId="SearchFormDate"
+                  AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormDate(), Mode=OneTime}" />
+
+        <TextBlock Grid.Row="6" VerticalAlignment="Center" Text="{x:Bind l10n:L10n.SearchFormHasFiles(), Mode=OneTime}" />
+        <ToggleSwitch x:Name="HasFilesSwitch" Grid.Row="6" Grid.Column="1" OnContent="" OffContent=""
+                      AutomationProperties.AutomationId="SearchFormHasFiles"
+                      AutomationProperties.Name="{x:Bind l10n:L10n.SearchFormHasFiles(), Mode=OneTime}" />
+
+        <Button Grid.Row="7" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                Style="{StaticResource AccentButtonStyle}"
+                AutomationProperties.AutomationId="SearchFormSearch"
+                Content="{x:Bind l10n:L10n.SearchFormSearch(), Mode=OneTime}"
+                Click="OnSearch" />
+    </Grid>
+</UserControl>
