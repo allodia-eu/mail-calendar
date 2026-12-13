@@ -304,6 +304,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                                 },
                                 notice = noticeCard,
                                 clock = ShowcaseMode.clock(this@MailboxTabContent),
+                                opensOn = ShowcaseMode.calendarOpening(this@MailboxTabContent, display.layout),
                                 initialEvent = ShowcaseMode.openingEvent(this@MailboxTabContent),
                                 onInitialEventShown = { didDriveShowcaseOpen = true },
                             )

@@ -15,10 +15,13 @@ package eu.allodia.mailcal
 import android.content.pm.ApplicationInfo
 import androidx.appcompat.app.AppCompatDelegate
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import uniffi.mailcal_bindings.CalendarLayout
 import uniffi.mailcal_bindings.ShowcaseLocale
 import uniffi.mailcal_bindings.deviceTimeZone
+import uniffi.mailcal_bindings.showcaseCalendarOpens
 import uniffi.mailcal_bindings.showcaseInvitation
 import uniffi.mailcal_bindings.showcaseLocaleForLanguage
 import uniffi.mailcal_bindings.showcaseMeeting
@@ -169,6 +172,11 @@ internal object ShowcaseMode {
         )
         return { pinned }
     }
+
+    // The day the calendar opens on in `layout`: the core's, on a showcase run, so a three-day page
+    // captured at the weekend stays in the seeded week; null on every other run, which opens today.
+    fun calendarOpening(activity: MainActivity, layout: CalendarLayout): LocalDate? =
+        if (isOn(activity)) LocalDate.parse(showcaseCalendarOpens(deviceTimeZone(), layout)) else null
 
     // The app's effective language: its per-app locale (AppCompat), else the system default.
     //

@@ -37,6 +37,11 @@ same guarantee.
   [`scripts/dev/store_payload.py`](../scripts/dev/store_payload.py), which every publisher
   applies (alphabetical would open every listing on `add-account`).
 
+**`calendar`** is the seeded week, which alone holds events. A grid opens on today, except a
+phone's three days on a Saturday or Sunday, which would run into next week: every client opens on
+the day the core names (`showcase_calendar_opens`), so a weekend capture still shows three full
+days.
+
 **`invitation`** is the one screen that shows mail and calendar working as one product: a meeting
 request open in the reading view, with Accept / Maybe / Decline over a preview of the day it would
 land on ([`docs/invitations.md`](invitations.md)).
