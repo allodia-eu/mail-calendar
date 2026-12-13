@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,12 +108,16 @@ internal fun SearchScopeRow(state: SearchBarState, modifier: Modifier = Modifier
 @Composable
 internal fun RecentSearchList(state: SearchBarState, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         state.recent.forEach { query ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { state.pick(query) }
+                    .clickable {
+                        keyboard?.hide()
+                        state.pick(query)
+                    }
                     .padding(start = 16.dp, end = 4.dp)
                     .testTag("recent-search"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +153,11 @@ internal fun RecentSearchList(state: SearchBarState, modifier: Modifier = Modifi
 internal fun SearchFormSheet(state: SearchBarState) {
     val form = state.form ?: return
     val ctx = LocalContext.current
-    ModalBottomSheet(onDismissRequest = state::dismissForm) {
+    // Open in full: half-way, the sheet hides its own Search button.
+    ModalBottomSheet(
+        onDismissRequest = state::dismissForm,
+        sheetState = rememberFullSheetState(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -199,8 +208,12 @@ internal fun SearchFormSheet(state: SearchBarState) {
                     modifier = Modifier.testTag("search-form-has-files"),
                 )
             }
+            val keyboard = LocalSoftwareKeyboardController.current
             Button(
-                onClick = state::submitForm,
+                onClick = {
+                    keyboard?.hide()
+                    state.submitForm()
+                },
                 modifier = Modifier
                     .align(Alignment.End)
                     .padding(vertical = 8.dp)

@@ -31,8 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import uniffi.mailcal_bindings.SearchForm
@@ -198,6 +201,7 @@ internal class SearchBarState(private val core: SearchCore) {
 @Composable
 internal fun SearchField(state: SearchBarState, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
     // Focus the field the moment search opens, so the keyboard comes up without a second tap.
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(state.open) {
@@ -211,6 +215,11 @@ internal fun SearchField(state: SearchBarState, modifier: Modifier = Modifier) {
         delay(SEARCH_DEBOUNCE_MS)
         state.commitQuery()
     }
+    // The field keeps its own cursor. A query put in from elsewhere (a recent search, the form)
+    // replaces the text with the cursor at its end; a plain string would leave the cursor where it
+    // was, inside the new query.
+    var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
+    if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length))
     BackHandler(enabled = state.open) {
         if (state.form != null) state.dismissForm() else state.close()
     }
@@ -222,15 +231,24 @@ internal fun SearchField(state: SearchBarState, modifier: Modifier = Modifier) {
             )
         }
         OutlinedTextField(
-            value = state.query,
-            onValueChange = state::type,
+            value = field,
+            onValueChange = {
+                field = it
+                state.type(it.text)
+            },
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester),
             singleLine = true,
             placeholder = { Text(L10n.search_placeholder(ctx)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { state.submit() }),
+            // A search run puts the keyboard away, as the platform's own search fields do.
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboard?.hide()
+                    state.submit()
+                },
+            ),
             trailingIcon = {
                 if (state.query.isNotBlank()) {
                     IconButton(onClick = state::clearQuery) {

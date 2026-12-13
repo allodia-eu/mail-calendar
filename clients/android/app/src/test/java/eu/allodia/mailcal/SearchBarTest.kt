@@ -8,13 +8,17 @@ package eu.allodia.mailcal
 
 import android.content.Context
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -225,6 +229,26 @@ class SearchBarTest {
         assertNull(state.form)
         assertEquals("from:bob after:2026-12-07", state.query)
         assertEquals(listOf("from:bob after:2026-12-07"), core.submitted)
+    }
+
+    @Test
+    fun a_query_put_in_from_the_form_leaves_the_cursor_at_its_end() {
+        val state = state()
+        state.openSearch()
+        compose.setContent { SearchField(state = state) }
+        compose.onNode(hasSetTextAction()).performTextInput("from:bob planning")
+        compose.waitForIdle()
+
+        state.openForm()
+        core.written = "planning from:bob after:2026-12-07"
+        compose.runOnUiThread { state.submitForm() }
+        compose.waitForIdle()
+
+        // Left where it was, the cursor would sit inside the new query and the next letter typed
+        // would land in the middle of it.
+        val selection = compose.onNode(hasSetTextAction()).fetchSemanticsNode()
+            .config[SemanticsProperties.TextSelectionRange]
+        assertEquals(TextRange("planning from:bob after:2026-12-07".length), selection)
     }
 
     @Test
