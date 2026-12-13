@@ -31,7 +31,7 @@ What it does, in order:
    commentary (the fragments are about to be deleted; that rationale is not).
 5. Deletes the consumed fragments and the summary, and adds the release to the index table in
    `docs/changelog.md`.
-6. Runs `scripts/dev/bump-version.sh`, which writes `/VERSION` and its two committed mirrors and
+6. Runs `scripts/dev/bump-version.sh`, which writes `/VERSION` and its committed mirrors and
    proves they agree.
 7. Publishes the documentation (`docs_release.py --publish`): stamps `updated_for` onto every page,
    uploads the new blobs, and asks the live site whether they arrived. After the bump, because a

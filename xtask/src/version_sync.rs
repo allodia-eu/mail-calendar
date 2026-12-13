@@ -3,7 +3,8 @@
 //! The top-level `/VERSION` file is the single marketing version (`docs/versioning.md`). Two build
 //! systems cannot read an external file, so they carry a committed mirror this check pins to it:
 //! Cargo's `[workspace.package] version`, and `project.yml`'s `MARKETING_VERSION`. `Cargo.lock` is
-//! a third in all but name.
+//! a third in all but name. `clients/android/version-code` is the Android `versionCode` written
+//! out, because F-Droid's update check reads a number from a file and cannot compute one.
 //!
 //! The other three clients derive their version from `/VERSION` at build time, so there is nothing
 //! to drift, but a hardcoded literal creeping back is exactly the regression that would silently
@@ -31,6 +32,7 @@ pub(crate) fn run(root: &Path) -> Result<bool, String> {
     };
 
     committed_mirrors(root, &version, &mut report)?;
+    android_version_code_mirror(root, parts, &mut report)?;
     derived_mechanisms(root, &mut report)?;
     release_note(root, &version, parts, &mut report);
 
@@ -78,6 +80,39 @@ fn committed_mirrors(root: &Path, version: &str, report: &mut Report) -> Result<
         report.note(format!(
             "clients/apple/project.yml MARKETING_VERSION is '{}', expected '{version}'.",
             found.unwrap_or_default()
+        ));
+    }
+    Ok(())
+}
+
+/// The Android `versionCode` for a version, as `app/build.gradle.kts` derives it.
+fn android_version_code([major, minor, patch]: [u64; 3]) -> u64 {
+    major * 10_000_000 + minor * 100_000 + patch * 1_000
+}
+
+/// The written-out `versionCode`, which must equal what Gradle derives from `/VERSION`, and Gradle
+/// must still derive it with the same formula.
+fn android_version_code_mirror(
+    root: &Path,
+    parts: [u64; 3],
+    report: &mut Report,
+) -> Result<(), String> {
+    let path = "clients/android/version-code";
+    let expected = android_version_code(parts);
+    let found = git::read(root, path).unwrap_or_default();
+    if found.trim().parse::<u64>().ok() != Some(expected) {
+        report.note(format!(
+            "{path} is '{}', expected '{expected}', the versionCode Gradle derives from /VERSION.",
+            found.trim()
+        ));
+    }
+    let gradle_path = "clients/android/app/build.gradle.kts";
+    if !git::read(root, gradle_path)?
+        .contains("verMajor * 10_000_000 + verMinor * 100_000 + verPatch * 1_000")
+    {
+        report.note(format!(
+            "{gradle_path} no longer derives versionCode as major·10⁷ + minor·10⁵ + patch·10³: \
+             change {path} and this check with it."
         ));
     }
     Ok(())
@@ -326,8 +361,8 @@ fn has_release_version_literal(template: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        assigns_numeric_literal, has_release_version_literal, locked_version, marketing_version,
-        parse_triple, workspace_package_version,
+        android_version_code, assigns_numeric_literal, has_release_version_literal, locked_version,
+        marketing_version, parse_triple, workspace_package_version,
     };
 
     #[test]
@@ -376,6 +411,12 @@ mod tests {
     fn versions_compare_as_integers_not_strings() {
         // "0.10.0" sorts below "0.9.0" as text, and above it as a version.
         assert!(parse_triple("0.10.0").unwrap() > parse_triple("0.9.0").unwrap());
+    }
+
+    #[test]
+    fn the_android_version_code_is_positional() {
+        assert_eq!(android_version_code([0, 23, 0]), 2_300_000);
+        assert_eq!(android_version_code([1, 2, 3]), 10_203_000);
     }
 
     #[test]

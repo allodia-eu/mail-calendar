@@ -36,7 +36,7 @@ scripts/dev/release.py               # X.Y.Z computed from the fragments' `Bump:
 ```
 
 It calls [`bump-version.sh`](../scripts/dev/bump-version.sh), which is still the only thing that
-writes `/VERSION` and its two committed mirrors, and still runs the drift guard:
+writes `/VERSION` and its committed mirrors, and still runs the drift guard:
 
 ```sh
 scripts/dev/bump-version.sh 0.3.0     # by hand, if you are fixing drift rather than releasing
@@ -84,7 +84,7 @@ Two different things, kept distinct on purpose:
 | **Rust core** | `/VERSION` mirror in `[workspace.package]` | n/a | `Cargo.toml` (committed mirror; CI-pinned) |
 | **Apple** (macOS/iOS/iPadOS) | `CFBundleShortVersionString` = `MARKETING_VERSION`, re-stamped from `/VERSION` at release | `CFBundleVersion` = `CURRENT_PROJECT_VERSION` = **dotted UTC timestamp** `date -u +%Y.%m%d.%H%M` | `Scripts/package.sh`; `project.yml` holds a drift-checked `MARKETING_VERSION` mirror for the dev loop |
 | **Windows** | assembly `<Version>` read from `/VERSION`; MSIX package version = `<semver>.0` | MSIX **revision fixed at `.0`** (the Store reserves it); the Store treats `MAJOR.MINOR.PATCH` as the sortable version | `Mailcal.csproj` (`<Version>`), `package.ps1` (`-Version` default + manifest stamp) |
-| **Android** | `versionName` = `/VERSION` | `versionCode` = `major·10⁷ + minor·10⁵ + patch·10³` (+ a 0–999 build slot, unused) | `app/build.gradle.kts` (fully derived) |
+| **Android** | `versionName` = `/VERSION` | `versionCode` = `major·10⁷ + minor·10⁵ + patch·10³` (+ a 0–999 build slot, unused) | `app/build.gradle.kts` (fully derived); `clients/android/version-code` writes the code out for F-Droid (CI-pinned) |
 | **Linux** | AppStream `<release version>` = `/VERSION`, with the **date** taken from that release's own assembled note | n/a (Flatpak sorts by the AppStream release list; there is no second number) | `scripts/dev/flatpak_metadata.py`, from `clients/linux/flatpak/*.metainfo.xml.in` (fully derived, generated at build time, never committed) |
 
 ### Why each build-number encoding
@@ -116,12 +116,16 @@ Two different things, kept distinct on purpose:
 
 ## Committed mirrors (the only hand-synced values)
 
-Two files cannot read `/VERSION` at build time, so they carry a copy the version-sync check pins:
+Three files carry a copy the version-sync check pins, because their reader cannot derive it from
+`/VERSION` at build time:
 
 - `Cargo.toml` `[workspace.package].version`: Cargo has no file-include.
 - `clients/apple/project.yml` `MARKETING_VERSION`: consumed by XcodeGen when generating the project
   for the dev loop; `package.sh` overrides it at release anyway, but a stale value would misreport
   the dev build.
+- `clients/android/version-code`: the Android `versionCode`, written out. Gradle still derives its
+  own; this copy is for F-Droid's update check, which reads the code at a release tag with a
+  regular expression and cannot compute one. The check also holds Gradle to the same formula.
 
 Everything else (Android, the Windows assembly version, the Apple release stamp, the Windows Store
 package version, the Linux AppStream release) is **derived**, so there is nothing to keep in sync;
@@ -159,7 +163,7 @@ client derives it:
 1. Change [`/VERSION`](../VERSION) only by cutting a release (`scripts/dev/release.py`, which calls
    `scripts/dev/bump-version.sh`), never a per-client literal and never in a feature PR.
 2. Keep the derivation identical in spirit across platforms: marketing version = `/VERSION`, build
-   number derived per store, no committed value except the two pinned mirrors.
+   number derived per store, no committed value except the pinned mirrors.
 3. The version-sync check ([`cargo xtask check-version-sync`](../xtask/src/version_sync.rs))
    fails the build if a mirror drifts, a derivation stops reading `/VERSION`, or `/VERSION` names a
    release with no note under `docs/changelog/released/`; it runs on **every** push, not behind

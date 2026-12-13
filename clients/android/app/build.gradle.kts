@@ -12,7 +12,8 @@ plugins {
 // The marketing version, single source of truth in the top-level /VERSION file (docs/versioning.md).
 // The user-visible versionName IS that string; the Play versionCode is derived from it by the shared
 // formula so both are fully computed and nothing here can drift from the other clients. rootProject is
-// clients/android, so ../../VERSION resolves to the repo root. Bump with scripts/dev/bump-version.sh.
+// clients/android, so ../../VERSION resolves to the repo root. Bump with scripts/dev/bump-version.sh,
+// which also writes the code to clients/android/version-code for F-Droid's update check.
 val marketingVersion = rootProject.file("../../VERSION").readText().trim()
 val (verMajor, verMinor, verPatch) = marketingVersion.split(".").map(String::toInt)
 // major*10^7 + minor*10^5 + patch*10^3 (+ a 0-999 build slot, unused here): 0.2.0 -> 200000,

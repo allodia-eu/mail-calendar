@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Bump the one app version: write /VERSION and update its two committed mirrors in lockstep, then
+# Bump the one app version: write /VERSION and update its committed mirrors in lockstep, then
 # verify with the drift guard. Everything else (Android versionCode/name, the Windows assembly
 # version + Store package version, the Apple marketing version + build number) is DERIVED from
-# /VERSION at build time, so this touches only the source of truth and the two files that cannot
-# read it. See docs/versioning.md.
+# /VERSION at build time, so this touches only the source of truth, the two files that cannot read
+# it, and the Android versionCode written out for F-Droid's update check. See docs/versioning.md.
 #
 #     scripts/dev/bump-version.sh 0.3.0
 #
@@ -49,7 +49,13 @@ sed -i.bak -E 's/^version = "[0-9]+\.[0-9]+\.[0-9]+"/version = "'"$new"'"/' Carg
 sed -i.bak -E 's/(MARKETING_VERSION:[[:space:]]*)"[0-9]+\.[0-9]+\.[0-9]+"/\1"'"$new"'"/' \
   clients/apple/project.yml && rm -f clients/apple/project.yml.bak
 
-# 4. Cargo.lock records a version for every workspace member, so bumping Cargo.toml without it
+# 4. The Android versionCode, written out for F-Droid's update check, which reads a number from a
+#    file and cannot compute one. The same formula as app/build.gradle.kts; 10# keeps a part with a
+#    leading zero decimal.
+IFS=. read -r major minor patch <<<"$new"
+printf '%d\n' $((10#$major * 10000000 + 10#$minor * 100000 + 10#$patch * 1000)) \
+  >clients/android/version-code
+# 5. Cargo.lock records a version for every workspace member, so bumping Cargo.toml without it
 #    leaves the two disagreeing. Nothing notices until a build passes `--locked`, which refuses to
 #    update the lock and stops with "cannot update the lock file". The only build that does is the
 #    Flatpak, and it only runs on a tag, so the failure appears at the release and nowhere before it.
@@ -60,7 +66,7 @@ cargo update --workspace --offline --quiet 2>/dev/null ||
   cargo update --workspace --quiet ||
   { echo "bump-version.sh: could not refresh Cargo.lock; a --locked build will fail" >&2; exit 1; }
 
-# 4. Prove it.
+# 6. Prove it.
 cargo xtask check-version-sync
 
 echo "Bumped ${old:-<none>} -> $new. Review 'git diff', then commit and tag (e.g. git tag v$new) when releasing."
