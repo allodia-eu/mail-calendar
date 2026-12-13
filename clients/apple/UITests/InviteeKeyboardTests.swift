@@ -49,18 +49,18 @@ final class InviteeKeyboardTests: XCTestCase {
     private var addField: Filter { .id("scheduling-add-required").role("AXTextField") }
 
     private func pick(in app: App) throws {
-        RecipientKeys.type(prefix, in: app)
+        try app.typeKeys(prefix)
         let rows = try RecipientKeys.rows(app, atLeast: 1, "the list did not offer \(known)")
         XCTAssertEqual(rows.first.map(RecipientKeys.address), known, "the top row is someone else")
         try RecipientKeys.expectHighlighted(0, in: app, "before any key")
-        RecipientKeys.press(.return, in: app)
+        try RecipientKeys.press(.return, in: app)
     }
 
     private func typeNew(in app: App) throws {
-        RecipientKeys.type(newAddress, in: app)
+        try app.typeKeys(newAddress)
         try RecipientKeys.rows(app, atLeast: 1, "the known address was not offered")
         try RecipientKeys.expectHighlighted(nil, in: app, "for a whole address")
-        RecipientKeys.press(.return, in: app)
+        try RecipientKeys.press(.return, in: app)
     }
 
     /// Puts the caret in the field with a real tap, as a person would.

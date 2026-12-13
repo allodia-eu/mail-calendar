@@ -36,7 +36,7 @@ final class ComposerUndoTests: XCTestCase {
     func testAFinishedRecipientUndoesToTextNotASecondPill() throws {
         let (app, _) = try openComposer()
         // The composer opens with the caret in To.
-        type("bob@example.test,", in: app)
+        try app.typeKeys("bob@example.test,")
         try app.wait(pill("bob@example.test"), timeout: 5, "no pill")
 
         XCTAssertTrue(
@@ -56,7 +56,7 @@ final class ComposerUndoTests: XCTestCase {
 
     func testARemovedRecipientComesBack() throws {
         let (app, _) = try openComposer()
-        type("bob@example.test,", in: app)
+        try app.typeKeys("bob@example.test,")
         try app.press(pill("bob@example.test"), timeout: 5, "no pill")
         try app.waitGone(pill("bob@example.test"), "the pill was not removed")
 
@@ -72,7 +72,7 @@ final class ComposerUndoTests: XCTestCase {
     private func openComposer() throws -> (App, XCUIElement) {
         let app = try ShowcaseApp.launch()
         try ShowcaseApp.showMailbox(app)
-        ShowcaseApp.attachHardwareKeyboard(app)
+        try ShowcaseApp.attachHardwareKeyboard(app)
         try app.press(.button("New Mail"))
         let web = app.input.webViews.firstMatch
         // The message's own text view, not the web view: the view exists before its page has
@@ -88,20 +88,12 @@ final class ComposerUndoTests: XCTestCase {
     /// (`TYPING_PAUSE_MS`).
     private func typeTwoRuns(into web: XCUIElement, in app: App) throws {
         try ShowcaseApp.composerBody(app).tap()
-        app.input.typeText("alpha")
+        try app.waitForFocus(in: web)
+        try app.type("alpha")
         XCTAssertTrue(text("alpha", in: web).waitForExistence(timeout: 5), "nothing was typed")
         Thread.sleep(forTimeInterval: 1.5)
-        app.input.typeText(" beta")
+        try app.type(" beta")
         XCTAssertTrue(text("alpha beta", in: web).waitForExistence(timeout: 5), "nothing was typed")
-    }
-
-    /// One key at a time, so the app settles between them: typed in one call, a key that lands
-    /// while a pill or the suggestion list moves the header is lost. Never in the body, where a
-    /// pause between keys is the end of a step (`TYPING_PAUSE_MS`).
-    private func type(_ text: String, in app: App) {
-        for letter in text {
-            app.input.typeText(String(letter))
-        }
     }
 
     /// Text in the message, which only XCUITest can read.

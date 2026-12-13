@@ -19,6 +19,8 @@ final class ContactBooksTests: XCTestCase {
 
         try chooseBook(under: "eva.jansen@example.com", in: app)
         try app.waitGone(elsewhere, timeout: 10, "choosing a book did not narrow the list")
+        // The rows that stay are redrawn too; one read mid-redraw is not on screen.
+        try app.settle()
         XCTAssertTrue(try app.exists(here), "choosing a book hid a contact filed in it")
 
         // Ticked in the menu, and All contacts no longer.

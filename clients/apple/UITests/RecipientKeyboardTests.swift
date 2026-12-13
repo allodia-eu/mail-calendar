@@ -13,16 +13,16 @@ final class RecipientKeyboardTests: XCTestCase {
 
     func testTheTopRowStartsHighlightedAndUpDownAndReturnPickIt() throws {
         let app = try openComposer()
-        RecipientKeys.type(prefix, in: app)
+        try app.typeKeys(prefix)
         let rows = try RecipientKeys.rows(app, atLeast: 2, "the list did not offer two people")
         try RecipientKeys.expectHighlighted(0, in: app, "before any key")
 
-        RecipientKeys.press(.downArrow, in: app)
+        try RecipientKeys.press(.downArrow, in: app)
         try RecipientKeys.expectHighlighted(1, in: app, "after Down")
-        RecipientKeys.press(.upArrow, in: app)
+        try RecipientKeys.press(.upArrow, in: app)
         try RecipientKeys.expectHighlighted(0, in: app, "after Up")
 
-        RecipientKeys.press(.return, in: app)
+        try RecipientKeys.press(.return, in: app)
         try app.wait(
             pill(RecipientKeys.address(rows[0])), timeout: 5,
             "Return did not add the highlighted row: \(RecipientKeys.state(to, in: app))")
@@ -32,11 +32,11 @@ final class RecipientKeyboardTests: XCTestCase {
 
     func testUpFromTheTopRowLeavesTheTypedText() throws {
         let app = try openComposer()
-        RecipientKeys.type(prefix, in: app)
+        try app.typeKeys(prefix)
         try RecipientKeys.rows(app, atLeast: 1, "the list did not open")
-        RecipientKeys.press(.upArrow, in: app)
+        try RecipientKeys.press(.upArrow, in: app)
         try RecipientKeys.expectHighlighted(nil, in: app, "after Up from the top row")
-        RecipientKeys.press(.downArrow, in: app)
+        try RecipientKeys.press(.downArrow, in: app)
         try RecipientKeys.expectHighlighted(0, in: app, "after Down from no highlight")
     }
 
@@ -46,9 +46,9 @@ final class RecipientKeyboardTests: XCTestCase {
     func testEscapeClosesTheListAndKeepsTheText() throws {
         try XCTSkipIf(true, "XCUITest's Escape does not reach the app on a simulator")
         let app = try openComposer()
-        RecipientKeys.type(prefix, in: app)
+        try app.typeKeys(prefix)
         try RecipientKeys.rows(app, atLeast: 1, "the list did not open")
-        RecipientKeys.press(.escape, in: app)
+        try RecipientKeys.press(.escape, in: app)
         XCTAssertTrue(try app.goes(RecipientKeys.row), "Escape left the list open: \(RecipientKeys.state(to, in: app))")
         XCTAssertEqual(try app.wait(to).value, prefix, "Escape changed the typed text")
         XCTAssertTrue(try app.exists(.button("Send")), "Escape closed the composer")
@@ -58,10 +58,10 @@ final class RecipientKeyboardTests: XCTestCase {
     func testAWholeNewAddressStartsWithNothingHighlighted() throws {
         let app = try openComposer()
         let typed = "tom.devries@northwind.ex"
-        RecipientKeys.type(typed, in: app)
+        try app.typeKeys(typed)
         try RecipientKeys.rows(app, atLeast: 1, "the known address was not offered")
         try RecipientKeys.expectHighlighted(nil, in: app, "for a whole address")
-        RecipientKeys.press(.return, in: app)
+        try RecipientKeys.press(.return, in: app)
         try app.wait(
             pill(typed), timeout: 5, "Return did not add the address as typed: \(RecipientKeys.state(to, in: app))")
         XCTAssertFalse(

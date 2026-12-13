@@ -4,8 +4,9 @@
 // The agent reads the app's own accessibility objects in process, so a lookup costs milliseconds
 // where an XCUITest query snapshots the whole tree across processes; and it acts as VoiceOver does,
 // so it refuses what a person could not do. What it cannot give is a finger or a keyboard: a long
-// press, a pinch, a drag, a tap whose landing place is the question, typed keys and chords. Those
-// go through `input`, aimed at the frame the agent reported.
+// press, a pinch, a drag, a tap whose landing place is the question, typed keys and chords. A touch
+// goes through `input`, aimed at the frame the agent reported; a key through `type`, `typeKeys`,
+// `key` or `chord`, never `input` (`fromKeyboard` and `type` say why).
 
 import XCTest
 
@@ -208,6 +209,34 @@ final class App {
     /// How long `chord` waits for its effect before it takes the chord for dropped and resends it.
     private static let resendAfter: TimeInterval = 3
 
+    // MARK: Keys, where the keyboard is the question
+
+    /// Types `text` in one go, as a paste from the keyboard would arrive.
+    ///
+    /// With XCUITest's own wait for animations, unlike every other key here: one event costs at
+    /// most its two timeouts, and on an iPad text typed into a message's web editor without that
+    /// wait is now and then lost with the caret already in it.
+    func type(_ text: String) throws {
+        try waitForFocus()
+        input.typeText(text)
+    }
+
+    /// Types `text` one key at a time, as a person types, each key once the screen is still: each
+    /// keystroke asks the core again, and a key that lands while a recipient pill or the suggestion
+    /// list moves the field is lost. Never into a message body, where a pause between keys is the
+    /// end of an undo step (`TYPING_PAUSE_MS`).
+    func typeKeys(_ text: String) throws {
+        try waitForFocus()
+        for key in text {
+            try fromKeyboard { input.typeText(String(key)) }
+        }
+    }
+
+    /// Presses one key, with `modifiers` held.
+    func key(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags = []) throws {
+        try fromKeyboard { input.typeKey(key, modifierFlags: modifiers) }
+    }
+
     /// Sends a chord from the keyboard, and returns whether `arrived` came to hold.
     ///
     /// ⚠️ On an iPad simulator a chord into a focused field is now and then dropped before the app
@@ -220,10 +249,43 @@ final class App {
         _ key: String, _ modifiers: XCUIElement.KeyModifierFlags, timeout: TimeInterval = 5,
         arrived: () throws -> Bool
     ) throws -> Bool {
-        input.typeKey(key, modifierFlags: modifiers)
+        try self.key(key, modifiers)
         if try holds(within: Self.resendAfter, arrived) { return true }
-        input.typeKey(key, modifierFlags: modifiers)
+        try self.key(key, modifiers)
         return try holds(within: timeout, arrived)
+    }
+
+    /// Sends keys once the screen is still, as the agent measures it, and not after XCUITest's own
+    /// wait for animations: XCUITest makes that wait before and after every key and gives it up
+    /// only after 60 s ("App animations complete notification not received"). An iPad screen now
+    /// and then never reports its animations ended, and one address typed into it a key at a time
+    /// then took most of an hour. A key goes to whatever holds focus, so the agent's wait, capped
+    /// at `capBeforeKey`, is all it needs; a touch keeps XCUITest's, since where it lands is the
+    /// question.
+    ///
+    /// `idleAnimationWaitEnabled` is XCUIApplication's switch for that wait, private: where an
+    /// Xcode lacks it, keys wait as XCUITest does.
+    private func fromKeyboard(_ send: () -> Void) throws {
+        try settle(quietMs: Self.beforeActing, capMs: Self.capBeforeKey)
+        let switchable = input.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
+        if switchable { input.setValue(false, forKey: "idleAnimationWaitEnabled") }
+        defer { if switchable { input.setValue(true, forKey: "idleAnimationWaitEnabled") } }
+        send()
+    }
+
+    /// The longest a key waits for a screen that keeps moving.
+    private static let capBeforeKey = 1_000
+
+    /// Returns once something inside `element`, or anywhere, holds the keyboard's focus. A web
+    /// editor takes it a moment after the tap that gives it, with nothing in the tree the agent
+    /// reads changing, and keys sent before then go to wherever the focus still is.
+    func waitForFocus(in element: XCUIElement? = nil) throws {
+        let focused = (element ?? input).descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch
+        guard focused.waitForExistence(timeout: 10) else {
+            throw AgentRefusal(
+                verb: "type", code: "no-focus", reply: ["error": "nothing holds the keyboard's focus"])
+        }
     }
 
     // MARK: Helpers

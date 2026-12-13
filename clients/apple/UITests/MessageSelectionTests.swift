@@ -47,7 +47,7 @@ final class MessageSelectionTests: XCTestCase {
         try ShowcaseApp.showMailbox(app)
         try app.wait(rows, "no rows")
 
-        app.input.typeKey("a", modifierFlags: .command)
+        try app.key("a", .command)
         try app.settle()
         XCTAssertFalse(try app.exists(.button("Done")), "⌘A outside the mode entered it")
 
@@ -66,24 +66,24 @@ final class MessageSelectionTests: XCTestCase {
     func testCommandAInTheSearchFieldStaysTheFields() throws {
         let app = try ShowcaseApp.launch()
         try ShowcaseApp.showMailbox(app)
-        ShowcaseApp.attachHardwareKeyboard(app)
+        try ShowcaseApp.attachHardwareKeyboard(app)
         if ShowcaseApp.pad {
             try app.press(.button("Select"))
         }
         // Typed with the keyboard, because the chord under test is what the keyboard sends.
         let field = try app.wait(.text("Search mail").role("AXSearchField"))
         try app.tap(field)
-        app.input.typeText("lunch")
+        try app.type("lunch")
         try app.settle()
 
         // What ⌘A did shows only in what the next key replaces, so a dropped chord (`App.chord`)
         // is told by the x landing after the text: that x goes, and the chord is sent once more.
         for attempt in 1...2 {
-            app.input.typeKey("a", modifierFlags: .command)
-            app.input.typeText("x")
+            try app.key("a", .command)
+            try app.type("x")
             try app.settle()
             guard attempt == 1, try app.read(field).value == "lunchx" else { break }
-            app.input.typeKey(XCUIKeyboardKey.delete, modifierFlags: [])
+            try app.key(XCUIKeyboardKey.delete.rawValue)
         }
 
         XCTAssertEqual(try app.read(field).value, "x", "⌘A did not select the field's text")

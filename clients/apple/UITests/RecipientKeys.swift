@@ -8,20 +8,13 @@ enum RecipientKeys {
     /// The rows of the open list, top to bottom.
     static let row = Filter.id("recipient-suggestion")
 
-    /// One key at a time, as a person types: each keystroke asks the core again.
-    static func type(_ text: String, in app: App) {
-        for letter in text {
-            app.input.typeText(String(letter))
-        }
-    }
-
     /// ⚠️ Return goes as a typed newline, as `RecipientFinishTests` sends it: on a simulator
     /// `typeKey(.return)` with the list open reached nothing, the field and its list unchanged.
-    static func press(_ key: XCUIKeyboardKey, in app: App) {
+    static func press(_ key: XCUIKeyboardKey, in app: App) throws {
         if key == .return {
-            app.input.typeText("\n")
+            try app.typeKeys("\n")
         } else {
-            app.input.typeKey(key, modifierFlags: [])
+            try app.key(key.rawValue)
         }
     }
 
