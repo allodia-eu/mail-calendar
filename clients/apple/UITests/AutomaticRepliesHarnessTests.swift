@@ -63,9 +63,10 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
             web.textViews.firstMatch.waitForExistence(timeout: ShowcaseApp.timeout),
             "the editor drew no message")
         web.textViews.firstMatch.tap()
-        ShowcaseApp.attachHardwareKeyboard(app)
-        app.input.typeKey("a", modifierFlags: .command)
-        app.input.typeText(words)
+        try app.waitForFocus(in: web)
+        try ShowcaseApp.attachHardwareKeyboard(app)
+        try app.key("a", .command)
+        try app.type(words)
         XCTAssertTrue(
             web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
                 .waitForExistence(timeout: 5),

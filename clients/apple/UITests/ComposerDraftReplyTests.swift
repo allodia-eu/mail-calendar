@@ -44,6 +44,7 @@ final class ComposerDraftReplyTests: XCTestCase {
         XCTAssertTrue(text(drafted, in: web).waitForExistence(timeout: 5), "no draft in the reply")
 
         try ShowcaseApp.composerBody(app).tap()
+        try app.waitForFocus(in: web)
         XCTAssertTrue(
             try app.chord("z", .command) { !text(drafted, in: web).exists },
             "one undo did not take the draft out")
@@ -58,8 +59,8 @@ final class ComposerDraftReplyTests: XCTestCase {
         let (app, web) = try reply(to: "Welcome to Allodia Mail & Calendar")
         try ShowcaseApp.composerBody(app).tap()
         // The reply's body takes the caret as the page settles; a key sent before then is lost.
-        try app.settle()
-        app.input.typeText("Mine")
+        try app.waitForFocus(in: web)
+        try app.type("Mine")
         XCTAssertTrue(text("Mine", in: web).waitForExistence(timeout: 5), "nothing was typed")
         try app.press(control)
         try app.press(.button("Draft"))
@@ -116,7 +117,7 @@ final class ComposerDraftReplyTests: XCTestCase {
     /// `offered` is false.
     private func reply(to subject: String, offered: Bool = true) throws -> (App, XCUIElement) {
         let app = try ShowcaseApp.launch(offered ? ["MAILCAL_OFFER_AI": "1"] : [:])
-        ShowcaseApp.attachHardwareKeyboard(app)
+        try ShowcaseApp.attachHardwareKeyboard(app)
         try ShowcaseApp.openMessage(containing: subject, in: app)
         try app.press(.button("Reply"), "the message has no Reply")
         let web = app.input.webViews.firstMatch

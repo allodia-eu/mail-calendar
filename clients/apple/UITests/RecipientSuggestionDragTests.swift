@@ -22,7 +22,7 @@ final class RecipientSuggestionDragTests: XCTestCase {
         try app.wait(.text("New Message").role("AXHeading"), "Compose did not open the composer")
 
         // The composer opens with the caret in To.
-        app.input.typeText("e")
+        try app.type("e")
         guard let first = onScreenSuggestion(app) else { return XCTFail("To offered no suggestions") }
         // One list. The field's suggestions reach every layer above it, past the hosted header, so
         // a second layer over the composer draws them again, over the navigation bar, and VoiceOver

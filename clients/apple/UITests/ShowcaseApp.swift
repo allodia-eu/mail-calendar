@@ -98,8 +98,8 @@ enum ShowcaseApp {
     /// Select is the chord to spend, because delivered it does nothing
     /// (`MessageSelectionTests.testCommandAInSelectModePicksEveryRow`). It is not always enough on
     /// an iPad, which is what `App.chord` is for.
-    static func attachHardwareKeyboard(_ app: App) {
-        app.input.typeKey("a", modifierFlags: .command)
+    static func attachHardwareKeyboard(_ app: App) throws {
+        try app.key("a", .command)
     }
 
     /// A message row on screen whose subject, sender or preview mentions `text`.

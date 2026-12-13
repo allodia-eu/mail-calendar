@@ -56,7 +56,8 @@ final class ComposerHeaderTapTests: XCTestCase {
         try app.point(app.wait(.button("Attach files")), at: CGVector(dx: 0, dy: 1))
             .withOffset(CGVector(dx: 20, dy: 80))
             .tap()
-        app.input.typeText("below")
+        try app.waitForFocus(in: web)
+        try app.type("below")
 
         XCTAssertTrue(
             web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "below")).firstMatch
