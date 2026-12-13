@@ -54,7 +54,7 @@ impl<P: Provider> App<P> {
         let scope = if account.is_some() {
             SearchScope::CurrentFolder
         } else {
-            SearchScope::AllFolders
+            SearchScope::AllMailboxes
         };
         let searched = searched(scope, account, folder, &mailboxes);
         let hits = self

@@ -172,6 +172,12 @@ icons! {
     FILTER_HAS_FILES = ATTACHMENT;
     CLEAR_FILTER = CLOSE;
 
+    // Around the search field (docs/search.md).
+    /// The search form at the end of the field: the same funnel, mail picked out by conditions.
+    SEARCH_OPTIONS = LIST_VIEW;
+    /// A recent search under the field.
+    RECENT_SEARCH = "document-open-recent-symbolic";
+
     // Why the mail list is empty.
     /// Apple draws its inbox tray here too: the folder holds nothing yet.
     EMPTY_FOLDER = INBOX;

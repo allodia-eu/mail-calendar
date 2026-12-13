@@ -190,7 +190,7 @@ impl AppWidgets {
         inner.set_resize_start_child(false);
         inner.set_shrink_start_child(false);
         inner.set_vexpand(true);
-        let mail_header = MailToolbar::new(search.entry()).widget().clone();
+        let mail_header = MailToolbar::new(search.widget()).widget().clone();
         let primary = gtk::Stack::new();
         primary.set_transition_type(gtk::StackTransitionType::Crossfade);
         primary.add_named(&inner, Some("mail"));

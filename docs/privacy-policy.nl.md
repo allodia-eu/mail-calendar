@@ -1,6 +1,6 @@
 # Privacybeleid: Allodia Mail & Calendar
 
-**Versie 2.12 · Van kracht: 2026-12-09**
+**Versie 2.13 · Van kracht: 2026-12-13**
 
 Allodia Mail & Calendar is een e-mail- en agenda-app die op je eigen apparaat draait en verbinding
 maakt met de e-mailprovider die **jij** kiest. Dit beleid legt in gewone taal uit wat dat betekent
@@ -149,6 +149,13 @@ verwachten: in een bericht dat **jij** verstuurt, naar de ontvangers die **jij**
 eigen provider. Een ingesloten afbeelding reist mee in dat bericht; er wordt niets opgehaald op
 het moment dat je ontvanger het leest, dus over dat lezen kan niets worden teruggemeld. De inhoud
 van een handtekening komt nooit in het diagnostisch logboek.
+
+**Je recente zoekopdrachten.** De app onthoudt de laatste acht zoekopdrachten in je e-mail, zodat
+ze terugkomen als je in het lege zoekveld klikt. Een zoekopdracht wordt onthouden als je op Enter
+drukt, het zoekformulier gebruikt of een van de resultaten opent, nooit terwijl je nog typt. Ze
+staan in een bestand op je apparaat, naast je andere instellingen, en gaan nergens anders heen:
+niet naar Allodia, niet naar je provider en niet in het diagnostisch logboek. Je kunt elke
+zoekopdracht afzonderlijk uit de lijst verwijderen.
 
 Privacybescherming die op elk platform is ingebouwd:
 
@@ -463,7 +470,7 @@ gehost in Nederland en Duitsland.
 
 | Gegevens | Bewaard | Waar |
 |---|---|---|
-| Je e-mail, afspraken, contacten, instellingen, handtekeningen, diagnostisch logboek | Op je apparaat, onder jouw controle; verwijder de gegevens van de app of de app zelf en het is weg | Je apparaat |
+| Je e-mail, afspraken, contacten, instellingen, handtekeningen, recente zoekopdrachten, diagnostisch logboek | Op je apparaat, onder jouw controle; verwijder de gegevens van de app of de app zelf en het is weg | Je apparaat |
 | Je Allodia-account en de lijst met e-mailaccounts die het gelijk houdt, als je er een aanmaakt | Tot je ons vraagt het te verwijderen | Servers beheerd door Allodia, EU |
 | Gebruiksstatistieken (opt-in) | Tot je ze intrekt, maximaal 24 maanden | Servers beheerd door Allodia, EU |
 | Je abonnement en de betaalgeschiedenis ervan, als je bij ons koopt | Tot je je account verwijdert, facturen uitgezonderd (hieronder) | Servers beheerd door Allodia, EU; betaalafhandeling door Mollie, NL |

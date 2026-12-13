@@ -1,6 +1,6 @@
 # Privacy Policy: Allodia Mail & Calendar
 
-**Version 2.12 · Effective: 2026-12-09**
+**Version 2.13 · Effective: 2026-12-13**
 
 Allodia Mail & Calendar is a mail and calendar app that runs on your device and connects to the
 mail provider **you** choose. This policy explains, in plain language, what that means for your
@@ -138,6 +138,12 @@ message **you** send, to the recipients **you** address it to, through your own 
 embedded image travels as part of that message; it is not fetched from anywhere at the moment your
 recipient reads it, so nothing about their reading can be reported back. Signature content is never
 written to the diagnostic log.
+
+**Your recent searches.** The app remembers the last eight mail searches you ran, so it can offer
+them again when you click the empty search field. A search is remembered when you press Enter,
+use the search form or open one of its results, never while you are still typing. They are kept
+in a file on your device alongside your other settings and go nowhere else: not to Allodia, not to
+your provider, and not into the diagnostic log. You can remove any one of them from the list.
 
 Privacy protections that are built in, on every platform:
 
@@ -433,7 +439,7 @@ Netherlands and Germany.
 
 | Data | Kept | Where |
 |---|---|---|
-| Your mail, events, contacts, settings, signatures, diagnostic log | On your device, under your control; delete the app's data or the app and it's gone | Your device |
+| Your mail, events, contacts, settings, signatures, recent searches, diagnostic log | On your device, under your control; delete the app's data or the app and it's gone | Your device |
 | Your Allodia account and the mail-account list it keeps in step, if you create one | Until you ask us to delete it | Allodia-operated servers, EU |
 | Usage statistics (opt-in) | Until you withdraw, at most 24 months | Allodia-operated servers, EU |
 | Your subscription and its payment history, if you buy from us | Until you delete your account, invoices excepted (below) | Allodia-operated servers, EU; payment handling by Mollie, NL |

@@ -39,6 +39,7 @@ struct Fixture {
     rows: Rc<Cell<u32>>,
     entry: gtk::Entry,
     applied: Rc<Cell<u32>>,
+    searched: Rc<Cell<u32>>,
     banner: adw::Banner,
     opened: Rc<Cell<u32>>,
 }
@@ -47,6 +48,7 @@ fn fixture() -> Fixture {
     let clicks = Rc::new(Cell::new(0));
     let rows = Rc::new(Cell::new(0));
     let applied = Rc::new(Cell::new(0));
+    let searched = Rc::new(Cell::new(0));
     let opened = Rc::new(Cell::new(0));
     let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
     content.append(&gtk::Label::new(Some("Inbox")));
@@ -60,6 +62,13 @@ fn fixture() -> Fixture {
     let entry = gtk::Entry::new();
     entry.set_widget_name("search");
     content.append(&entry);
+    let find = gtk::SearchEntry::new();
+    find.set_widget_name("find");
+    find.connect_activate({
+        let searched = searched.clone();
+        move |_| searched.set(searched.get() + 1)
+    });
+    content.append(&find);
     let list = gtk::ListBox::new();
     let work = adw::ActionRow::builder()
         .title("Work")
@@ -118,6 +127,7 @@ fn fixture() -> Fixture {
         rows,
         entry,
         applied,
+        searched,
         banner,
         opened,
     }
@@ -273,6 +283,11 @@ fn a_field_is_submitted_as_return_submits_it(fixture: &Fixture) {
         "verb": "set-text", "h": server, "text": "https://meet.example.org/", "activate": true
     }));
     assert_eq!(fixture.applied.get(), 1);
+    // A search field has no activation of its own for GTK to call: Return reaches it as its
+    // `activate` signal, and so must a submit.
+    let find = only(&json!({ "verb": "query", "id": "find" }));
+    ok(&json!({ "verb": "set-text", "h": find, "text": "invoice", "activate": true }));
+    assert_eq!(fixture.searched.get(), 1);
 }
 
 fn a_button_says_its_child_label_and_a_hidden_banner_says_nothing(fixture: &Fixture) {

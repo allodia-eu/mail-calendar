@@ -10,11 +10,11 @@ use crate::ui::{AppInput, command_bar::CommandBarRow, search::SearchBar};
 pub(crate) fn search_and_the_window_controls_belong_to_the_header_bar() {
     let (sender, _receiver) = relm4::channel::<AppInput>();
     let search = SearchBar::new(&sender);
-    let toolbar = MailToolbar::new(search.entry());
+    let toolbar = MailToolbar::new(search.widget());
 
     assert_eq!(
         toolbar.widget().title_widget().as_ref(),
-        Some(search.entry().upcast_ref::<gtk::Widget>()),
+        Some(search.widget().upcast_ref::<gtk::Widget>()),
         "the search field is the header bar's centred item"
     );
     assert!(toolbar.widget().shows_start_title_buttons());
@@ -29,7 +29,7 @@ pub(crate) fn search_and_the_window_controls_belong_to_the_header_bar() {
 pub(crate) fn the_header_and_the_command_bar_span_every_pane() {
     let (sender, _receiver) = relm4::channel::<AppInput>();
     let search = SearchBar::new(&sender);
-    let header = MailToolbar::new(search.entry()).widget().clone();
+    let header = MailToolbar::new(search.widget()).widget().clone();
     let bar = CommandBarRow::new(&sender);
     let panes = gtk::Paned::new(gtk::Orientation::Horizontal);
     panes.set_start_child(Some(&gtk::Label::new(Some("folders"))));

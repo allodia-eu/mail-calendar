@@ -262,8 +262,7 @@ pub use oauth_routes::{OAuthRoutes, is_oauth_callback, oauth_routes};
 pub use protocol::{
     AccountPageIntent, AiEndpointIntent, AiIntent, AllodiaIntent, BulkAction, EventIntent,
     FolderIntent, Intent, InvitationResponse, McpIntent, NoticeIntent, OutboxIntent,
-    PreferenceIntent, SearchScope, SelectedRow, SignatureIntent, StyleLearningIntent,
-    WritingStyleIntent,
+    PreferenceIntent, SelectedRow, SignatureIntent, StyleLearningIntent, WritingStyleIntent,
 };
 pub use protocol_surface::{Observer, Surface};
 pub use records::{
@@ -271,6 +270,7 @@ pub use records::{
     MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow, ThreadMessage,
     ThreadRow, TimeZoneSnapshot, ViewMode,
     list_view::*,
+    search::*,
     settings::{
         AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, PushScope, QuoteSettings,
         QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,

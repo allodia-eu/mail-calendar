@@ -240,6 +240,14 @@ search_for() { # <query>
   ui settle
 }
 
+# Picks a search scope (docs/search.md, rule 4) through the scope menu's own action: its items are
+# drawn in a popover of their own, and the action is what each of them activates.
+search_scope() { # <current-folder|subfolders|current-mailbox|all-mailboxes>
+  ui_one id=search-scope
+  ui action name=search.scope target="'$1'" h="$UI_H"
+  ui settle
+}
+
 # Milliseconds since <start>, an EPOCHREALTIME.
 elapsed_ms() { # <start>
   awk -v a="$1" -v b="$EPOCHREALTIME" 'BEGIN { printf "%d", (b - a) * 1000 }'

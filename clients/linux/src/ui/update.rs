@@ -152,8 +152,7 @@ impl AppModel {
                 self.respond_to_event(event, response, reply_subject);
             }
             AppInput::DismissCalendarDialog => self.calendar.dismiss_dialog(),
-            AppInput::SearchMail(query) => self.search_mail(query),
-            AppInput::SetSearchScope(scope) => self.set_search_scope(scope),
+            AppInput::Search(input) => self.search_input(input),
             AppInput::OpenSyncDepthSettings => self.open_sync_depth_settings(),
             AppInput::FetchOlderMessages { account, key } => {
                 self.dispatch(Intent::FetchOlderMessages { account, key });

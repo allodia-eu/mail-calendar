@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use mailcal_bindings::{
     AccountCapability, AgentDraft, BulkAction, CommandItem, ContactDetail, ContactEdit,
-    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, MailtoPrefill, SearchScope, SelectedRow,
-    SharePrefill, Surface,
+    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, MailtoPrefill, SelectedRow, SharePrefill,
+    Surface,
 };
 
 use super::{
@@ -113,10 +113,8 @@ pub(crate) enum AppInput {
     RequestDeleteCurrentEvent,
     DeleteCalendarEvent(EventIdentity),
     DismissCalendarDialog,
-    /// What is in the mail-search field. Empty leaves search, which the core answers by
-    /// restoring the account and folder the search was opened from.
-    SearchMail(String),
-    SetSearchScope(SearchScope),
+    /// The mail-search field, its scope menu, recent searches and form.
+    Search(super::search_actions::SearchInput),
     /// The horizon line's route to the setting that decides how far back a search can reach.
     OpenSyncDepthSettings,
     /// Hold one folder one step further back than its account's depth and fetch what that adds.

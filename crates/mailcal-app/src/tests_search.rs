@@ -18,6 +18,8 @@ use crate::tests_fakes as fakes;
 
 // The two rules with enough cases to crowd this file out of the 500-line limit; declared here
 // rather than in `lib.rs` so the whole of mail search stays one test module.
+mod recent;
+mod scopes;
 mod staleness;
 mod threaded;
 
@@ -123,40 +125,6 @@ async fn searching_inside_trash_finds_trashed_mail() {
         flat_subjects(&app.mailbox_list()),
         vec!["Report in the trash"]
     );
-}
-
-#[tokio::test]
-async fn the_default_scope_searches_every_account_even_with_one_selected() {
-    // Standing in one account's folder does not narrow the default scope: "all folders" means
-    // every account's, so the other account's newer hit still leads.
-    let surfaces = Arc::new(Mutex::new(Vec::new()));
-    let app = app(
-        vec![
-            account(
-                "work",
-                FakeProvider::with(vec![dated("w1", "a", "Report from work", 1)]),
-            ),
-            account(
-                "home",
-                FakeProvider::with(vec![dated("h1", "a", "Report from home", 2)]),
-            ),
-        ],
-        &surfaces,
-    );
-    app.dispatch(Intent::RefreshMail).await;
-    app.dispatch(Intent::SelectAccount(Some("work".to_owned())))
-        .await;
-    app.dispatch(Intent::Search(Some("Report".to_owned())))
-        .await;
-
-    let snapshot = app.mailbox_list();
-    assert_eq!(
-        flat_subjects(&snapshot),
-        vec!["Report from home", "Report from work"],
-    );
-    // …while the switcher stays on the account the user is in, so leaving search returns
-    // there rather than to the unified view.
-    assert_eq!(snapshot.selected_account.as_deref(), Some("work"));
 }
 
 #[tokio::test]

@@ -33,15 +33,7 @@ pub use intent_preferences::PreferenceIntent;
 pub use intent_signatures::SignatureIntent;
 pub use intent_writing_style::{StyleLearningIntent, WritingStyleIntent};
 
-/// Which folders an active search covers: the host's scope filter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum SearchScope {
-    /// Every account, every folder, except each account's Trash. The default.
-    AllFolders,
-    /// Only what the mailbox list was showing when the search started: the selected folder,
-    /// or (in the unified view) every account's Inbox.
-    CurrentFolder,
-}
+pub use crate::records::search::SearchScope;
 
 /// One selected mailbox-list row: a message (flat mode) or a whole conversation (threaded mode).
 ///

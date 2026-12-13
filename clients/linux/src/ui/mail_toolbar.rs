@@ -10,7 +10,7 @@ pub(crate) struct MailToolbar {
 impl MailToolbar {
     /// The search field, centred, and the window's own controls at both ends: this bar spans the
     /// window, so its corners are the window's.
-    pub(crate) fn new(search: &gtk::SearchEntry) -> Self {
+    pub(crate) fn new(search: &impl IsA<gtk::Widget>) -> Self {
         let root = adw::HeaderBar::new();
         root.set_show_start_title_buttons(true);
         root.set_show_end_title_buttons(true);

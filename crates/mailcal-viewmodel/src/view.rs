@@ -236,6 +236,9 @@ pub struct MailboxListSnapshot {
     /// How the list is sorted and narrowed. The default for a list that cannot be (a search, the
     /// Outbox), whose [`list_menu`](Self::list_menu) is `None`.
     pub list_view: ListView,
+    /// The search scopes a client offers beside the search field, and the one in force
+    /// (`docs/search.md`, rule 4). On every list, since a scope can be chosen before a search.
+    pub search_scopes: crate::SearchScopeMenu,
     /// The sort and filter menu, or `None` for a list that offers none: search results, which
     /// keep their own order (`docs/search.md`), and the Outbox (`docs/list-view.md`).
     pub list_menu: Option<ListViewMenu>,

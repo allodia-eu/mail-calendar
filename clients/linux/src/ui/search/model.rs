@@ -1,17 +1,12 @@
-//! Pure mail-search state for the Linux client: what is typed, how it is narrowed, and the two
-//! sentences the results surface states about them.
+//! Pure mail-search state for the Linux client: what is typed, the recent searches to offer under
+//! the field, the search form's fields, and the sentences the results surface states.
 //!
-//! The search itself is the **core's**; the query, the scope semantics and the newest-first
-//! ordering all live there (`docs/search.md`), and nothing here matches, filters or sorts. What
-//! this owns is the one invariant a client can break on its own: **what the filter shows is what
-//! the core is applying**. The core drops the scope whenever the query clears, so every
-//! transition here that empties the query resets the toggle in the same move. Otherwise the field
-//! empties, the core widens back to all mail, and the filter goes on claiming the search is
-//! narrowed to one folder.
+//! The search itself is the **core's**; the query, the scope and its menu, the newest-first order,
+//! which searches are recent and what a form's fields mean as a query all live there
+//! (`docs/search.md`), and nothing here matches, filters or sorts.
 
-use mailcal_bindings::{MailboxListSnapshot, SearchHorizon, SearchScope};
+use mailcal_bindings::{SearchDate, SearchForm, SearchHorizon, SearchScope};
 
-use super::super::folder_pane;
 use crate::l10n;
 
 /// What a change in the field means for the core.
@@ -27,85 +22,104 @@ pub(crate) enum QueryChange {
     Leave,
 }
 
-/// The search chrome's state: the query behind the field, and the scope the filter is showing.
+/// The search chrome's state.
 ///
 /// Deliberately not the results; those arrive in the mailbox snapshot like any other list, so
-/// there is no second copy of the rows to fall out of step with the core's.
-#[derive(Debug)]
+/// there is no second copy of the rows to fall out of step with the core's. Nor the scope: the
+/// snapshot carries the core's menu.
+#[derive(Debug, Default)]
 pub(crate) struct SearchState {
     query: String,
-    scope: SearchScope,
-}
-
-impl Default for SearchState {
-    fn default() -> Self {
-        Self {
-            query: String::new(),
-            scope: SearchScope::AllFolders,
-        }
-    }
+    /// The recent searches as the core last listed them.
+    recent: Vec<String>,
+    /// The form's fields as the core read them from the field, counted so a render fills the
+    /// form once per opening and leaves what is typed into it alone after.
+    form: (u64, SearchForm),
+    /// Text for the field, counted the same way: the query a submitted form stands for, the one
+    /// moment the field is written by anything but the person typing in it.
+    fill: (u64, String),
 }
 
 impl SearchState {
-    pub(crate) fn scope(&self) -> SearchScope {
-        self.scope
-    }
-
     /// What the field holds.
     pub(crate) fn query(&self) -> &str {
         &self.query
     }
 
-    /// Whether a search is running; what the whole search chrome is revealed by.
+    /// Whether a search is running; what the horizon line is revealed by.
     ///
     /// Blank, not empty: the core reads a whitespace-only query as no search at all, so a client
-    /// calling that active would draw a scope filter and a horizon line over an ordinary folder.
+    /// calling that active would draw a horizon line over an ordinary folder.
     pub(crate) fn is_active(&self) -> bool {
         !self.query.trim().is_empty()
     }
 
-    /// Records what the field now holds, and answers with what to ask the core for.
-    ///
-    /// Leaving resets the scope here because the core resets it there, as one action: a narrowing
-    /// the user can no longer see is a narrowing they will not think of, and the next search would
-    /// silently be smaller than it looks (`docs/search.md`, rule 6).
+    /// Records what the field now holds, and answers with what to ask the core for: nothing when
+    /// the field says what it said before, as it does once a picked or submitted search has been
+    /// written into it and its own debounce reports the same text.
     pub(crate) fn set_query(&mut self, query: String) -> Option<QueryChange> {
+        if query == self.query {
+            return None;
+        }
         let was_active = self.is_active();
         self.query = query;
         if self.is_active() {
             return Some(QueryChange::Run(self.query.clone()));
         }
-        self.scope = SearchScope::AllFolders;
         was_active.then_some(QueryChange::Leave)
     }
 
-    pub(crate) fn set_scope(&mut self, scope: SearchScope) {
-        self.scope = scope;
+    pub(crate) fn recent(&self) -> &[String] {
+        &self.recent
+    }
+
+    pub(crate) fn set_recent(&mut self, recent: Vec<String>) {
+        self.recent = recent;
+    }
+
+    /// Takes `query` off the list on screen; the core takes it off the stored one.
+    pub(crate) fn forget(&mut self, query: &str) {
+        self.recent.retain(|known| known != query);
+    }
+
+    pub(crate) fn form(&self) -> &(u64, SearchForm) {
+        &self.form
+    }
+
+    /// The form opens on `form`.
+    pub(crate) fn open_form(&mut self, form: SearchForm) {
+        self.form = (self.form.0 + 1, form);
+    }
+
+    pub(crate) fn fill(&self) -> &(u64, String) {
+        &self.fill
+    }
+
+    /// Writes `text` into the field on the next render.
+    pub(crate) fn fill_field(&mut self, text: String) {
+        self.fill = (self.fill.0 + 1, text);
     }
 }
 
-/// What the narrowing half of the filter covers: the mailbox list as it stands, named the way the
-/// pane beside it names the same thing (`docs/search.md`, rule 4).
-///
-/// The core keeps the selected account and folder on a search snapshot precisely so this can be
-/// read off it; the filter names the view the search was opened from, not the results.
-pub(crate) fn scope_label(snapshot: &MailboxListSnapshot) -> String {
-    let Some(account) = snapshot.selected_account.as_deref() else {
-        // The unified view: "this scope" is every account's Inbox, not any one folder.
-        return l10n::search_scope_inboxes().to_owned();
-    };
-    let Some(key) = snapshot.selected.as_deref() else {
-        return l10n::search_scope_account().to_owned();
-    };
-    folder_pane::folders_of(snapshot, account)
-        .iter()
-        .find(|folder| folder.key == key)
-        .map_or_else(
-            // A key with no row behind it: the folder list has moved on under the search, and the
-            // filter would otherwise offer to narrow to a folder that is no longer there.
-            || l10n::search_scope_folder().to_owned(),
-            |folder| crate::ui::folder_names::folder_label(folder.role.as_ref(), &folder.name),
-        )
+/// A scope's name, in the scope menu and the form's Search in.
+pub(crate) fn scope_label(scope: SearchScope) -> &'static str {
+    match scope {
+        SearchScope::CurrentFolder => l10n::search_scope_current_folder(),
+        SearchScope::Subfolders => l10n::search_scope_subfolders(),
+        SearchScope::CurrentMailbox => l10n::search_scope_current_mailbox(),
+        SearchScope::AllMailboxes => l10n::search_scope_all_mailboxes(),
+    }
+}
+
+/// A date preset's name, in the form's Date.
+pub(crate) fn date_label(date: SearchDate) -> &'static str {
+    match date {
+        SearchDate::Any => l10n::search_date_any(),
+        SearchDate::Today => l10n::search_date_today(),
+        SearchDate::Last7Days => l10n::search_date_last_7_days(),
+        SearchDate::Last30Days => l10n::search_date_last_30_days(),
+        SearchDate::Last12Months => l10n::search_date_last_12_months(),
+    }
 }
 
 /// How far back the results reach, or `None` for a list nobody searched.

@@ -412,14 +412,19 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     recipients::an_owners_enter_finishes_nothing();
     recipients::only_focus_outside_the_field_leaves_it();
 
-    search::the_filter_and_the_horizon_are_shown_for_a_search_and_nothing_else();
-    search::the_filter_names_the_folder_it_would_narrow_to();
-    search::moving_the_filter_dispatches_only_the_side_that_became_active();
-    search::rendering_the_cores_state_dispatches_nothing_back();
+    search::the_field_sits_between_its_scope_and_its_form();
+    search::the_horizon_is_shown_for_a_search_and_nothing_else();
+    search::the_scope_menu_draws_the_cores_menu();
+    search::a_pick_is_sent_and_a_render_is_not();
+    search::the_forms_search_in_follows_the_core();
+    search::the_form_is_filled_once_per_opening();
+    search::the_forms_search_sends_its_fields();
+    search::a_submitted_form_fills_the_field_once();
     search::a_render_behind_the_typing_leaves_the_field_alone();
+    search::enter_submits_the_typed_query();
+    search::a_recent_search_is_picked_or_forgotten();
     search::escape_leaves_search();
     search::typing_is_debounced_on_the_contracts_beat();
-    search::the_field_is_separate_from_the_list_details();
 
     signatures::a_signatures_own_text_is_never_parsed_as_markup();
     signatures::the_page_is_drawn_from_the_cores_record_and_asks_only_what_the_person_did();

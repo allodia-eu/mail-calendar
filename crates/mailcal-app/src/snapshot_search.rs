@@ -90,6 +90,20 @@ impl<P: Provider> App<P> {
         snapshot
     }
 
+    /// Searches for `query`, or leaves search for `None` or a blank query.
+    pub(crate) async fn search(&self, query: Option<String>) {
+        let query = query.filter(|q| !q.trim().is_empty());
+        if query.is_some() {
+            self.forget_list_filter();
+        }
+        // One write of query, scope and generation together: every rebuild in flight for an
+        // older search is discarded rather than published (`rebuild_snapshot`), and the rebuild
+        // below answers this one.
+        self.set_search(query);
+        self.reset_window();
+        self.rebuild_snapshot().await;
+    }
+
     /// The active search, and the generation that dates it, read together.
     pub(crate) fn search_state(&self) -> SearchState {
         self.search.lock().expect("search mutex poisoned").clone()
@@ -288,12 +302,31 @@ impl<P: Provider> App<P> {
 ///
 /// The generation counts every change, a scope change included, and wraps: nothing reads it as a
 /// quantity, only for equality with the value a rebuild started from.
+///
+/// `recent` is the recent searches (`recent_searches`), held here so the one lock covers every
+/// part of search; unlike the rest, it is persisted.
 #[derive(Clone, Default)]
 pub(crate) struct SearchState {
     pub(crate) query: Option<String>,
     pub(crate) scope: SearchScope,
     pub(crate) generation: u64,
+    pub(crate) recent: Vec<String>,
 }
+
+impl SearchState {
+    /// No search, with the recent searches the preferences file holds.
+    pub(crate) fn with_recent(recent: Vec<String>) -> Self {
+        Self {
+            recent,
+            ..Self::default()
+        }
+    }
+}
+
+#[path = "recent_searches.rs"]
+mod recent_searches;
+#[path = "search_form.rs"]
+mod search_form;
 
 /// The narrower of two horizons; any month count beats "all mail", and the smaller count wins.
 fn narrowest(left: SearchHorizon, right: SearchHorizon) -> SearchHorizon {
