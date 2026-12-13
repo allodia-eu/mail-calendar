@@ -29,9 +29,9 @@ public sealed class ListViewMenuTests(ShowcaseApp showcase)
     private static bool Listed(App app, string title) =>
         app.Rows().Any(row => row.Name.Contains(title, StringComparison.Ordinal));
 
-    /// <summary>Opens the menu and puts <paramref name="label"/> on. A <c>RadioMenuFlyoutItem</c>
-    /// offers UI Automation a toggle and nothing to invoke, so the pick is a toggle put on, as
-    /// Narrator's is.</summary>
+    /// <summary>Opens the menu and presses <paramref name="label"/>. A <c>RadioMenuFlyoutItem</c>
+    /// offers UI Automation a toggle and nothing to invoke, so the press is one toggle, as
+    /// Narrator's is; an item already checked is pressed too, not skipped.</summary>
     private static void Pick(App app, string label)
     {
         var button = Filter.ById("ListViewMenu", "Button") with { Window = app.Mailbox.Hwnd };
@@ -40,7 +40,7 @@ public sealed class ListViewMenuTests(ShowcaseApp showcase)
         var menuItem = new Filter { Type = "MenuItem", Name = label };
         Assert.True(app.Open(() => app.Agent.Find(button), () => (item = app.Agent.Find(menuItem)) is not null),
             $"the filter and sort menu offers no '{label}' (docs/list-view.md, rule 2)");
-        app.Agent.SetToggle(item!, true);
+        app.Agent.Toggle(item!);
         app.Agent.WaitGone(menuItem, TimeSpan.FromSeconds(5));
     }
 
@@ -73,6 +73,22 @@ public sealed class ListViewMenuTests(ShowcaseApp showcase)
         Assert.True(app.Agent.WaitGone(Chip(app), App.Patience), "one press on the chip left the filter in force (docs/list-view.md, rule 4)");
         Assert.True(App.Eventually(() => Listed(app, ReadTitle), App.Patience),
             $"'{ReadTitle}' did not come back once the chip cleared the filter");
+    },
+    ClearAnyFilter);
+
+    [OfflineFact]
+    public void PickingTheCheckedFilterAgainClearsIt() => showcase.Case(nameof(PickingTheCheckedFilterAgainClearsIt), app =>
+    {
+        app.RowsList();
+        Pick(app, Unread);
+        Assert.True(app.Agent.Wait(Chip(app), App.Patience) is not null, "no chip stands beside the button once Unread is in force (docs/list-view.md, rule 4)");
+        Assert.True(App.Eventually(() => !Listed(app, ReadTitle), App.Patience),
+            $"'{ReadTitle}' is read and still listed under the Unread filter");
+
+        Pick(app, Unread);
+        Assert.True(app.Agent.WaitGone(Chip(app), App.Patience), "choosing the checked filter left it in force (docs/list-view.md, rule 3)");
+        Assert.True(App.Eventually(() => Listed(app, ReadTitle), App.Patience),
+            $"'{ReadTitle}' did not come back once choosing Unread again cleared the filter");
     },
     ClearAnyFilter);
 
