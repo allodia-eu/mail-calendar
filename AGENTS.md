@@ -208,8 +208,8 @@ Obligations that reach outside this repo or the doc:
   MUST say *"⚠️ publish: allodia.eu/privacy needs the matching update"* and is not done until the
   copy matches.
 - **[`VERSION`](VERSION) holds the last released version; only a release PR moves it**
-  (`scripts/dev/release.py`). A feature PR never touches `VERSION`, `Cargo.toml` or
-  `clients/apple/project.yml`.
+  (`scripts/dev/release.py`). A feature PR never touches `VERSION`, `Cargo.toml`,
+  `clients/apple/project.yml` or `clients/android/version-code`.
 - **A user-facing change writes its changelog fragment in the same change**:
   `docs/changelog/unreleased/<slug>.md`, every catalog locale, `Platforms:` and `Bump: minor` or
   `patch`, one sentence. `store-copy` checks its shape; **nothing detects a missing fragment.**
