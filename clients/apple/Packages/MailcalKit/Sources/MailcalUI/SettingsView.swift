@@ -22,6 +22,8 @@ struct SettingsView: View {
     let removeAccount: (String) -> Void
 
     @State private var selection: SettingsCategory
+    /// The widest category name in the current language, as drawn unconstrained.
+    @State private var longestTitle: CGFloat = 0
 
     /// Opens on `openOn`, every caller names one, because a caller that is pointing at a
     /// specific setting must land on it. An explicit `init` because `@State`'s default cannot
@@ -51,7 +53,7 @@ struct SettingsView: View {
                 List(SettingsCategory.displayed(model), selection: $selection) { category in
                     Label(category.title, systemImage: category.icon).tag(category)
                 }
-                .navigationSplitViewColumnWidth(200)
+                .navigationSplitViewColumnWidth(sidebarWidth)
             } detail: {
                 SettingsDetailScroll {
                     SettingsCategoryDetail(model: model, category: selection, close: close, removeAccount: removeAccount)
@@ -62,7 +64,8 @@ struct SettingsView: View {
                 .settingsNotice(model, openAccount: selection == .accounts ? model.accountPage : nil)
             }
         }
-        .frame(width: 720, height: 520)
+        .frame(width: sidebarWidth + 520, height: 520)
+        .background { labelMeasure }
         // An account's page asked for from another category, a row naming the account, is shown
         // where it lives.
         .onChange(of: model.accountPage) { _, page in
@@ -74,6 +77,27 @@ struct SettingsView: View {
         .onChange(of: SettingsCategory.displayed(model)) { _, _ in
             selection = SettingsCategory.reachable(selection, in: model)
         }
+    }
+
+    /// Wide enough for every category name whole: a fixed width cut the longer ones off in Dutch
+    /// and German. The sheet grows with it, so the detail keeps its width.
+    ///
+    /// The row's own insets, icon column and a legacy scroller take 84 pt beside the title. That is
+    /// a constant rather than a reading of a drawn row: a row's width feeding the column's makes a
+    /// layout loop AppKit stops with an exception.
+    private var sidebarWidth: CGFloat {
+        max(200, (longestTitle + 84).rounded(.up))
+    }
+
+    /// Every category name at its natural width, unseen, for `sidebarWidth`.
+    private var labelMeasure: some View {
+        VStack(alignment: .leading) {
+            ForEach(SettingsCategory.displayed(model)) { Text($0.title) }
+        }
+        .fixedSize()
+        .hidden()
+        .accessibilityHidden(true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { longestTitle = $0 }
     }
 }
 

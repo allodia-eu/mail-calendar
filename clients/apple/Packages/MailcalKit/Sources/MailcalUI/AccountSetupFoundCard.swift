@@ -330,25 +330,34 @@ extension AccountSetupDetectView {
         }
     }
 
+    /// The security name is a piece of its own, so a narrow card moves it to the next line whole
+    /// rather than breaking "SSL/TLS" at the slash.
     private func serverRow(_ row: DetectedServerRow) -> some View {
-        detectedRow(
-            protocolName: row.`protocol`,
-            detail: "\(row.hostname):\(row.port) · \(row.security)"
-        )
+        detectedRow(protocolName: row.`protocol`) {
+            WrappingRow {
+                Text(verbatim: "\(row.hostname):\(row.port) ·")
+                Text(row.security)
+            }
+        }
     }
 
     /// One discovered server, as a labelled row rather than a `·`-joined string: the protocol reads
     /// as the label it is, and the host/port/security line up down the card when there are two.
     private func detectedRow(protocolName: String, detail: String) -> some View {
+        detectedRow(protocolName: protocolName) {
+            Text(detail).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func detectedRow(
+        protocolName: String, @ViewBuilder detail: () -> some View
+    ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(protocolName)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
-            Text(detail)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            detail().font(.callout).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
