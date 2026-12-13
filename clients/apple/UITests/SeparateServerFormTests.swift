@@ -158,17 +158,24 @@ final class SeparateServerFormTests: XCTestCase {
     }
 
     /// The fixture is Nextcloud, so its sign-in leads and the password waits behind it. On the
-    /// page the form opens below the fold, so it is scrolled to.
+    /// page the form opens below the fold, and on an iPhone the field the link brings is still
+    /// below it once pressed, out of the tree, so the page is scrolled until the field shows: a
+    /// third of the screen at a time, held before letting go, since a swipe flings it past the
+    /// form.
     private func choosePasswordIfOffered(_ app: App) throws {
         // Until the form has come in, the screen it replaces may still hold a password field.
         try app.settle()
-        for _ in 0..<6 {
+        for _ in 0..<8 {
             if try app.exists(password) { break }
             if try app.exists(usePassword) {
                 try app.press(usePassword)
-                break
+                try app.settle()
+                continue
             }
-            app.input.swipeUp()
+            let from = app.input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let to = app.input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .default,
+                       thenHoldForDuration: 0.3)
             try app.settle()
         }
         try app.wait(password, timeout: 10, "the form drew no password field")
