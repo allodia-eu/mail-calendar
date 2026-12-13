@@ -92,6 +92,7 @@ mod jmap_actions;
 mod launch;
 mod launcher_badge;
 mod linked_text;
+mod list_view_menu;
 mod mail_actions;
 mod mail_actions_menu;
 mod mail_toolbar;

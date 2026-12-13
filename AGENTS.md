@@ -155,6 +155,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`undo.md`](docs/undo.md) | Undo and redo in the composer |
 | [`composer-layout.md`](docs/composer-layout.md) | Composer arrangement, scrolling, file tiles, toolbar |
 | [`search.md`](docs/search.md) | Search ordering, scope and exit |
+| [`list-view.md`](docs/list-view.md) | Filtering and sorting a mail list; the filter chip |
 | [`list-selection.md`](docs/list-selection.md) | Multi-select and batch actions |
 | [`command-bar.md`](docs/command-bar.md) | Desktop mail command bar; Delete vs Delete permanently |
 | [`row-actions.md`](docs/row-actions.md) | A list row's menu, conversation rows |

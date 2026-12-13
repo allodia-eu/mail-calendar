@@ -22,6 +22,8 @@ mod folders_and_accounts;
 mod importance;
 #[path = "view_tests/search.rs"]
 mod search;
+#[path = "view_tests/sorted.rs"]
+mod sorted;
 #[path = "view_tests/threaded.rs"]
 mod threaded;
 

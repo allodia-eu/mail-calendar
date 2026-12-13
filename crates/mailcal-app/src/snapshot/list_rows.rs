@@ -62,12 +62,13 @@ impl<P: Provider> App<P> {
         window: usize,
     ) -> Arc<Vec<Arc<MailListRow>>> {
         let mailboxes = in_view.mailboxes();
+        let view = self.list_view();
         if let Some(cached) = self
             .row_cache
             .lock()
             .expect("row-cache mutex poisoned")
             .as_ref()
-            .filter(|cached| cached.serves(accounts, mailboxes.as_deref(), window))
+            .filter(|cached| cached.serves(accounts, mailboxes.as_deref(), view, window))
         {
             return Arc::clone(&cached.rows);
         }
@@ -77,10 +78,10 @@ impl<P: Provider> App<P> {
         // pairs it with its view flags by bumping the `Arc` rather than deep-copying it.
         let generation = self.row_cache_generation.load(Ordering::SeqCst);
         let load_start = Instant::now();
-        let read = match &mailboxes {
-            Some(mailboxes) => self.engine.mailbox_window(mailboxes, window).await,
-            None => self.engine.mail_window(accounts, window).await,
-        };
+        // Newest on top and unfiltered, this is the newest-first read of the folder or account.
+        let read = self
+            .read_listed(accounts, mailboxes.as_deref(), view, window)
+            .await;
         let rows: Arc<Vec<Arc<MailListRow>>> =
             Arc::new(read.unwrap_or_default().into_iter().map(Arc::new).collect());
         log::debug!(
@@ -105,6 +106,7 @@ impl<P: Provider> App<P> {
                 accounts: accounts.to_vec(),
                 mailboxes,
                 window: effective_window,
+                view,
                 rows: Arc::clone(&rows),
                 members: Arc::new(Vec::new()),
                 completed: false,

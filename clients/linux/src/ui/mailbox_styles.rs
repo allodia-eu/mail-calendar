@@ -41,6 +41,11 @@ row .mailcal-badge {
   padding: 0;
 }
 statuspage.mailcal-list-empty image.icon { -gtk-icon-size: 64px; }
+button.mailcal-filter-chip {
+  border-radius: 9999px;
+  padding: 2px 10px;
+  background-color: alpha(@accent_bg_color, 0.18);
+}
 #recipient-suggestions > row:selected { background-color: alpha(currentColor, 0.12); }
 ";
 

@@ -139,6 +139,9 @@ noted beside it, and the two without one are this app's own drawings.
 | Swipe: archive | `archivebox` | `ic_archive` | `Symbol.MoveToFolder` | — |
 | Swipe: star | `star` | `ic_star` | `Symbol.Favorite` | — |
 | Swipe: delete | `trash` | `ic_delete` | `Symbol.Delete` | — |
+| The filter and sort menu ([`list-view.md`](list-view.md)) | — | — | — | `mailcal-filter-symbolic` (`filter`) |
+| The filter in force, on its chip and its empty list: Unread / Flagged / To me / Has files | — | — | — | `mail-unread-symbolic` / `starred-symbolic` / `avatar-default-symbolic` / `mail-attachment-symbolic` |
+| Clear the filter, on its chip | — | — | — | `window-close-symbolic` |
 
 ### Why a list is empty
 

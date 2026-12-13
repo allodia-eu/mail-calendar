@@ -17,6 +17,7 @@ pub use crate::list_rows::{FlatRow, SnapshotRow, ThreadMessage, ThreadRow};
 use crate::{
     folders::{AccountFolderRow, FolderRole, FolderRow, sorted_folder_rows},
     list_rows::ListedRows,
+    list_view::{ListFilter, ListSort, ListView, ListViewMenu},
     outbox::QueuedRow,
     row_reach::AccountPlaces,
     view_rows::{build_flat, build_search, build_threaded},
@@ -131,6 +132,9 @@ pub enum EmptyReason {
     /// Only the last N months were ever downloaded, so the server may hold older mail this
     /// device never asked for. What a client offers the sync-depth setting against.
     OutsideSyncDepth(u16),
+    /// The list is narrowed to a filter and nothing meets it: what a client offers to clear the
+    /// filter against (`docs/list-view.md`).
+    Filtered(ListFilter),
 }
 
 /// An immutable mailbox-list snapshot for a host to render.
@@ -229,6 +233,12 @@ pub struct MailboxListSnapshot {
     /// A folder change the server refused, until the user dismisses it or changes a folder
     /// again. In every view mode, beside the pane it concerns.
     pub folder_notice: Option<crate::FolderNotice>,
+    /// How the list is sorted and narrowed. The default for a list that cannot be (a search, the
+    /// Outbox), whose [`list_menu`](Self::list_menu) is `None`.
+    pub list_view: ListView,
+    /// The sort and filter menu, or `None` for a list that offers none: search results, which
+    /// keep their own order (`docs/search.md`), and the Outbox (`docs/list-view.md`).
+    pub list_menu: Option<ListViewMenu>,
     /// Where each account's moves land and which folders a conversation's move leaves alone,
     /// for the row menu (`docs/row-actions.md`). Not carried across the FFI: a client reads
     /// the menu, never the folders behind it.
@@ -276,11 +286,39 @@ pub fn build(
     mode: ViewMode,
     limit: usize,
 ) -> MailboxListSnapshot {
+    build_sorted(
+        messages,
+        folders,
+        accounts,
+        account_folders,
+        (selected_account, selected_folder),
+        mode,
+        ListSort::default(),
+        limit,
+    )
+}
+
+/// [`build`] in the order the person chose (`docs/list-view.md`). `selected` is the selected
+/// account and folder.
+#[must_use]
+// [`build`]'s eight inputs and the order.
+#[allow(clippy::too_many_arguments)]
+pub fn build_sorted(
+    messages: &[AccountMessage],
+    folders: &[Mailbox],
+    accounts: &[AccountRow],
+    account_folders: Vec<AccountFolderRow>,
+    (selected_account, selected_folder): (Option<&str>, Option<&str>),
+    mode: ViewMode,
+    sort: ListSort,
+    limit: usize,
+) -> MailboxListSnapshot {
     let items: Vec<&AccountMessage> = messages.iter().collect();
     let mut snapshot = match mode {
-        ViewMode::Flat => build_flat(&items, limit),
-        ViewMode::Threaded => build_threaded(&items, limit),
+        ViewMode::Flat => build_flat(&items, sort, limit),
+        ViewMode::Threaded => build_threaded(&items, sort, limit),
     };
+    snapshot.list_view.sort = sort;
     snapshot.folders = sorted_folder_rows(folders);
     snapshot.unified_unread = unified_unread(&account_folders);
     snapshot.account_folders = account_folders;
@@ -330,7 +368,7 @@ pub fn search_results(
         // The same projection the mailbox list uses, reading `in_scope` as "matched the query":
         // it lists only conversations a match touched and orders each on its newest match. What
         // a search changes is the count below, not the grouping.
-        ViewMode::Threaded => build_threaded(&items, limit),
+        ViewMode::Threaded => build_threaded(&items, ListSort::default(), limit),
     };
     // Search results have no "show more", so `total` is what is on screen and never the wider
     // set behind it; `build_threaded` reports every visible thread, which would offer the host a

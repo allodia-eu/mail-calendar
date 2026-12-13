@@ -36,6 +36,7 @@ mod folders;
 #[cfg(feature = "engine")]
 pub mod invitation;
 mod list_rows;
+pub mod list_view;
 mod more_on_server;
 #[cfg(feature = "engine")]
 mod outbox;
@@ -57,6 +58,8 @@ pub mod sync_progress;
 pub mod text;
 #[cfg(feature = "engine")]
 pub mod view;
+#[cfg(feature = "engine")]
+mod view_order;
 #[cfg(feature = "engine")]
 mod view_rows;
 pub mod writing_style;
@@ -93,6 +96,10 @@ pub use folders::{
 #[cfg(feature = "engine")]
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
 pub use list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow};
+pub use list_view::{
+    ListDirectionItem, ListDirectionLabel, ListFilter, ListFilterItem, ListSort, ListSortDirection,
+    ListSortKey, ListSortKeyItem, ListView, ListViewMenu, list_view_menu,
+};
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
@@ -138,3 +145,5 @@ pub use view::{
     AccountMessage, AccountRow, EmptyReason, MailboxListSnapshot, SearchHorizon, ViewMode,
     unified_unread,
 };
+#[cfg(feature = "engine")]
+pub use view_order::mail_order;

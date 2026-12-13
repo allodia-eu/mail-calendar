@@ -159,6 +159,7 @@ impl AppModel {
                 self.dispatch(Intent::FetchOlderMessages { account, key });
             }
             AppInput::ShowMore => self.dispatch(Intent::ShowMore),
+            AppInput::SetListView(change) => self.dispatch(change.intent()),
             AppInput::OpenListedMessage { message, draft } => {
                 self.open_or_resume(*message, draft, sender.input_sender());
             }

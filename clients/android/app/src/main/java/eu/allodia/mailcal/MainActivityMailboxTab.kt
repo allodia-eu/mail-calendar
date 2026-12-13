@@ -434,6 +434,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             onFetchOlder = { more ->
                                 instance.dispatch(Intent.FetchOlderMessages(more.account, more.folder))
                             },
+                            onClearFilter = { instance.dispatch(Intent.SetListFilter(null)) },
                             // Each account's notice mark in the switcher, and the notice card
                             // over the list (docs/notices.md).
                             marks = notices.marks,

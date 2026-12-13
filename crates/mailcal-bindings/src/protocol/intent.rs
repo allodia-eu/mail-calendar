@@ -12,7 +12,7 @@ use super::{BulkAction, InvitationResponse, SearchScope, SelectedRow};
 // module's scope rather than the parent's.
 #[allow(unused_imports, reason = "named by an intra-doc link on a variant")]
 use crate::Surface;
-use crate::{AddressBookRef, ContactEdit, ViewMode};
+use crate::{AddressBookRef, ContactEdit, ListFilter, ListSort, ViewMode};
 
 /// A host intent: the single inbound channel of the unidirectional loop.
 ///
@@ -28,6 +28,18 @@ pub enum Intent {
     SetViewMode {
         /// The mode to switch to.
         mode: ViewMode,
+    },
+    /// Order the list on screen for as long as the app runs: send the `choose` of the sort key
+    /// or direction chosen in `MailboxListSnapshot::list_menu` (`docs/list-view.md`).
+    SetListSort {
+        /// The sort.
+        sort: ListSort,
+    },
+    /// Narrow the list on screen to one filter, or show all of it again (`None`): send the
+    /// `choose` of the filter chosen in the menu, or `None` from the filter's clear button.
+    SetListFilter {
+        /// The filter, or `None`.
+        filter: Option<ListFilter>,
     },
     /// Show full-text search results (newest first), or clear search (`None`) for the folder
     /// view. Clearing also resets the scope to `AllFolders`.

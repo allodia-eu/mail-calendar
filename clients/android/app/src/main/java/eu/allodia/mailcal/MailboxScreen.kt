@@ -114,6 +114,7 @@ internal fun MailboxScreen(
     moreOnServer: MoreOnServer? = null,
     totalRows: ULong = 0uL,
     onFetchOlder: (MoreOnServer) -> Unit = {},
+    onClearFilter: () -> Unit = {},
     // Each account's notice mark, by id, for the account switcher (docs/notices.md rule 6).
     marks: Map<String, AccountMark> = emptyMap(),
     // The notice card at the top of the list, and nothing without one (docs/notices.md rule 2).
@@ -329,6 +330,7 @@ internal fun MailboxScreen(
                     onOpenSettings = onOpenSettings,
                     more = moreOnServer,
                     onFetchOlder = onFetchOlder,
+                    onClearFilter = onClearFilter,
                 )
                 // A floating "new mail" pill at the top of the list: appears when mail arrives
                 // while the user is scrolled down, and pulls the list to the top on tap

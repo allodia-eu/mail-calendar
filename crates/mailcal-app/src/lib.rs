@@ -79,6 +79,7 @@ mod invitations_tests;
 // Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
 mod lifecycle;
+mod list_view;
 mod live_mailbox;
 mod mail_compose;
 mod mail_compose_quote;
@@ -246,6 +247,8 @@ pub struct App<P> {
     /// Standing, like `unfiled_copy`: nothing else holds the message once it has left the outbox.
     compose_request: Mutex<Option<compose_request::ComposeOpening>>,
     view_mode: Mutex<ViewMode>,
+    /// How the person sorted and narrowed each list this session (`list_view`).
+    list_views: Mutex<list_view::ListViewState>,
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
     /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
@@ -337,14 +340,10 @@ pub struct App<P> {
     /// [`row_cache_dropped`](Self::row_cache_dropped) for why the two ways of getting there are
     /// not the same.
     row_cache: Mutex<Option<CachedRows>>,
-    /// Whether the cached list was **dropped** rather than never read.
-    ///
-    /// An empty [`row_cache`](Self::row_cache) alone cannot say that, and the live path
-    /// (`live_mailbox`) must tell them apart. A never-loaded list is a first sync: a streamed
-    /// commit *should* seed it and paint rows as they arrive, because there is nothing on screen
-    /// to lose. A **dropped** one is the opposite: the list is already showing rows read from
-    /// the store, so projecting it from a delta would take them off screen until the pass's
-    /// authoritative rebuild put them back a beat later. Cleared by
+    /// Whether the cached list was **dropped** rather than never read, which the live path
+    /// (`live_mailbox`) must tell apart: a streamed commit seeds a never-loaded list (a first
+    /// sync, nothing on screen to lose) but never a dropped one, whose rows on screen a delta
+    /// would take away until the pass's rebuild put them back. Cleared by
     /// [`load_rows`](Self::load_rows) once the store read repopulates it.
     row_cache_dropped: AtomicBool,
     /// Messages (by `(account id, provider key)`) hidden from the list **optimistically** the

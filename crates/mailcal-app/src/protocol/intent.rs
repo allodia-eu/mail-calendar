@@ -5,7 +5,9 @@
 
 use engine_api::AccountId;
 use mailcal_composer::ComposerDocument;
-use mailcal_viewmodel::{QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode};
+use mailcal_viewmodel::{
+    ListFilter, ListSort, QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode,
+};
 
 // Named only by intra-doc links below, which rustdoc resolves against this module's scope.
 #[allow(unused_imports, reason = "named by intra-doc links on the variants")]
@@ -28,6 +30,13 @@ pub enum Intent {
     RefreshMail,
     /// Switch the mailbox list between a flat and a threaded view.
     SetViewMode(ViewMode),
+    /// Order the list on screen, for as long as the app runs (`docs/list-view.md`). A client
+    /// sends what the chosen item of
+    /// [`MailboxListSnapshot::list_menu`](mailcal_viewmodel::MailboxListSnapshot) carries.
+    SetListSort(ListSort),
+    /// Narrow the list on screen to one filter, or show all of it again (`None`). The filter is
+    /// forgotten as soon as another list shows (`docs/list-view.md`).
+    SetListFilter(Option<ListFilter>),
     /// Show full-text search results for a query (newest first), or clear search (`None`)
     /// to return to the folder view. Clearing also resets the scope to its default, so the
     /// next search opens across everything rather than inheriting the last one's narrowing.
