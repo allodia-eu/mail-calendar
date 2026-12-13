@@ -329,9 +329,9 @@ def version_tuple(raw: str) -> Optional[Tuple[int, ...]]:
 # ---- the audits ---------------------------------------------------------------------------------
 
 
-def check_locales(root: Path) -> List[str]:
+def check_locales(source: Path) -> List[str]:
     """The docs locale set must be a subset of the app's own catalog."""
-    settings = load_json(root / "project.inlang" / "settings.json", root)
+    settings = load_json(source / "project.inlang" / "settings.json", source)
     catalog = settings.get("locales")
     if not isinstance(catalog, list) or not catalog:
         raise DocumentShapeError("project.inlang/settings.json has no `locales` list")
@@ -598,9 +598,13 @@ def check_current(pages: Dict[str, Dict[str, Page]], raw_version: str) -> List[s
     return problems
 
 
-def audit(root: Path, released: bool = False) -> List[str]:
-    """Run every check against a docs tree. Returns the problems; raises on a shape change."""
-    raw_version = (root / "VERSION").read_text(encoding="utf-8").strip()
+def audit(root: Path, released: bool = False, source: Optional[Path] = None) -> List[str]:
+    """Run every check against a docs tree. Returns the problems; raises on a shape change.
+
+    `source` holds `VERSION` and the catalog; it is `root` unless the pages live elsewhere.
+    """
+    source = root if source is None else source
+    raw_version = (source / "VERSION").read_text(encoding="utf-8").strip()
     version = version_tuple(raw_version)
     if version is None:
         raise DocumentShapeError("/VERSION is not MAJOR.MINOR.PATCH: %r" % raw_version)
@@ -610,7 +614,7 @@ def audit(root: Path, released: bool = False) -> List[str]:
     manifest = load_json(root / "docs" / "user" / "screenshots.json", root)
 
     problems = []  # type: List[str]
-    problems.extend(check_locales(root))
+    problems.extend(check_locales(source))
     problems.extend(check_parity(pages))
     problems.extend(check_nav(nav, pages))
     problems.extend(check_frontmatter(pages, version))
@@ -644,7 +648,9 @@ def main(argv: Sequence[str]) -> int:
         return 0
 
     try:
-        problems = audit(root, released=released)
+        # The pages may be another tree's (the publisher's, which holds no `VERSION` and no
+        # catalog); the version and the languages they are held to are this checkout's.
+        problems = audit(root, released=released, source=REPO_ROOT)
     except DocumentShapeError as error:
         print("ERROR: %s" % error, file=sys.stderr)
         print(
