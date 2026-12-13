@@ -70,6 +70,22 @@ public sealed class CalendarSurfacesTests(CalendarShowcaseApp showcase) : IClass
     });
 
     [OfflineFact]
+    public void AClickOnABlockOpensThePeekBesideItNotOverIt() => showcase.Case(nameof(AClickOnABlockOpensThePeekBesideItNotOverIt), app =>
+    {
+        // Tuesday's lunch, with room around it on every side for the peek to take.
+        var grid = Grid(app);
+        Element? block = null;
+        Assert.True(App.Eventually(() => (block = app.Agent.FindAll(new Filter { Under = grid })
+                .FirstOrDefault(e => e.Class == "CalendarItem" && e.Name.Contains("Lunch with Sofia", StringComparison.Ordinal))) is not null,
+                TimeSpan.FromSeconds(10)),
+            "the showcase week draws no 'Lunch with Sofia', so the calendar has not loaded");
+        Input.Click(block!);
+        var peek = app.Agent.Wait(Filter.ById("EventPeek") with { OnScreen = true }, App.Patience)
+            ?? throw new InvalidOperationException("a click on a block opened no peek");
+        MeetingShowcaseTests.AssertBeside(peek, block!);
+    });
+
+    [OfflineFact]
     public void PickingADifferentZoomActuallyPutsTheWeekGridAway() => showcase.Case(nameof(PickingADifferentZoomActuallyPutsTheWeekGridAway), app =>
     {
         // What stops the case above passing on a surface that is always there. Month, because it is

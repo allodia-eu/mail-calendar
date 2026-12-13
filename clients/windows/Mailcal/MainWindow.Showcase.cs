@@ -279,7 +279,7 @@ public sealed partial class MainWindow
             case ShowcaseScreen.Scheduling:
                 // The calendar first, as the calendar screen shows it, then the event over it once
                 // the calendar sync has stored it: re-entered on every CalendarVersion bump until
-                // it has, rather than after a timer. The meeting screen opens its detail; the
+                // it has, rather than after a timer. The meeting screen opens its peek; the
                 // scheduling screen its editor window, which opens the assistant itself
                 // (ShowcaseMode.OpensAssistant).
                 if (!_showcaseContentLoaded)
@@ -310,11 +310,11 @@ public sealed partial class MainWindow
                     }
                     break;
                 }
-                // Enqueued after the calendar, so the detail opens over the grid it belongs to.
+                // Enqueued after the calendar; the peek opens beside the block once the grid draws it.
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     Log.Info("showcase: opening the video meeting");
-                    CalendarDetail.OpenEvent(new EventOpen(meeting.Account, meeting.EventKey, string.Empty));
+                    CalendarDetail.PeekWhenDrawn(new EventOpen(meeting.Account, meeting.EventKey, string.Empty));
                 });
                 break;
 

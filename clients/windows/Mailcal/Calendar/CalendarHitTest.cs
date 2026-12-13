@@ -10,6 +10,7 @@
 // Mailcal.Tests and the whole "does this point fall on this event" contract is pinned headlessly,
 // exactly like the flick race. The surface (CalendarSurface.Input) computes the per-week strip offset
 // and maps the returned index back to the block's (account, event); this file owns only the geometry.
+using System;
 using System.Collections.Generic;
 
 namespace Allodia.Mailcal.Calendar;
@@ -63,5 +64,53 @@ internal static class CalendarHitTest
             }
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The index of the block <paramref name="account"/>'s <paramref name="ev"/> begins in, or
+    /// <c>-1</c>: an event over midnight is a block on each day, and the earliest is its start.
+    /// </summary>
+    internal static int BlockOf(
+        IReadOnlyList<(BlockSpan Span, string Account, string Event)> blocks, string account, string ev)
+    {
+        var found = -1;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var (span, a, e) = blocks[i];
+            if (a != account || e != ev)
+            {
+                continue;
+            }
+            if (found < 0 || (span.Day, span.StartMinutes).CompareTo(Start(blocks[found].Span)) < 0)
+            {
+                found = i;
+            }
+        }
+        return found;
+
+        static (int, int) Start(BlockSpan s) => (s.Day, s.StartMinutes);
+    }
+
+    /// <summary>
+    /// The part of <paramref name="block"/> the grid shows, translated as <see cref="BlockAt"/>
+    /// translates, or <c>null</c> when none of it is on the glass: what its peek opens beside.
+    /// </summary>
+    internal static GridRect? ShownRect(BlockSpan block, SurfaceMetrics m, float dx, float scrollY) =>
+        Shown(m.BlockRect(block).Translate(dx, m.ContentTop - scrollY), m, m.ContentTop, m.Viewport.Height);
+
+    /// <summary>The part of an all-day <paramref name="band"/> the banner shows, translated as
+    /// <see cref="BandAt"/> translates, or <c>null</c>.</summary>
+    internal static GridRect? ShownRect(BandSpan band, SurfaceMetrics m, float dx) =>
+        Shown(m.BandRect(band).Translate(dx, m.Viewport.HeaderHeight), m, m.Viewport.HeaderHeight, m.ContentTop);
+
+    // Clipped to the days on the glass (right of the hour ruler) and to the region drawn in.
+    private static GridRect? Shown(GridRect r, SurfaceMetrics m, float top, float bottom)
+    {
+        var shown = new GridRect(
+            MathF.Max(r.Left, m.Viewport.Gutter),
+            MathF.Max(r.Top, top),
+            MathF.Min(r.Right, m.Viewport.Width),
+            MathF.Min(r.Bottom, bottom));
+        return shown.Width > 0 && shown.Height > 0 ? shown : null;
     }
 }

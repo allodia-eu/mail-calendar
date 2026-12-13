@@ -227,13 +227,10 @@ internal sealed partial class CalendarSurface : UserControl
     /// <summary>Raised when a pinch settles, so the host can persist the horizon and the shape.</summary>
     internal Action<CalendarMode, int>? ZoomSettled { get; set; }
 
-    /// <summary>Raised when a tap lands on an event, with its <c>(account, event)</c>, opens the
-    /// detail. A tap on empty space (or the banner) does not fire it.</summary>
-    internal Action<EventOpen>? OpenEvent { get; set; }
-
-    /// <summary>Where the last tap that opened an event landed, in this control's coordinates, for
-    /// the peek to point at; <c>null</c> when the event was opened another way.</summary>
-    internal Windows.Foundation.Point? TapPoint { get; set; }
+    /// <summary>Raised when a tap lands on an event, or <see cref="PeekWhenDrawn"/> finds one: the
+    /// occurrence, and the part of its block or bar the glass shows, in this control's coordinates,
+    /// for the peek to open beside. A tap on empty space (or the banner) does not fire it.</summary>
+    internal Action<EventOpen, Windows.Foundation.Rect>? OpenEvent { get; set; }
 
     /// <summary>True when the app is showing 24-hour time.</summary>
     internal bool Use24Hour { get; set; } = true;
@@ -427,6 +424,7 @@ internal sealed partial class CalendarSurface : UserControl
         }
 
         ReportRest(m);
+        PeekIfDrawn(m);
 
         // Nothing is moving. Spend the idle frames painting the pages a flick will land on next, one
         // per frame, so a page turn never builds a week's paint mid-fling (§7). This presents nothing

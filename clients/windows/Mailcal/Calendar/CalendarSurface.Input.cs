@@ -143,10 +143,9 @@ internal sealed partial class CalendarSurface
         // A tap on an event opens its detail, hit-test with the renderer's own geometry (§7), so a tap
         // lands on exactly what is drawn. This takes precedence over the banner toggle: a drawn band is
         // on top of the banner region it sits in.
-        if (EventAt(x, y) is { } hit)
+        if (HitAt(x, y) is var (open, shown))
         {
-            TapPoint = new Windows.Foundation.Point(x, y);
-            OpenEvent?.Invoke(hit);
+            OpenEvent?.Invoke(open, ToRect(shown));
             return;
         }
 

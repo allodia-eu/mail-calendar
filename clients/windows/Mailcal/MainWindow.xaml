@@ -22,6 +22,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- Mica's own plain fallback, shown in its place in the showcase only (MainWindow.xaml.cs). -->
+        <Border x:Name="ShowcaseBackdrop" Grid.RowSpan="3" Visibility="Collapsed"
+                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+
         <!-- The window's caption, drawn by the app rather than by the system, on the terms
              Services/WindowCaption.cs states; the height and the brand icon are the application's
              (App.xaml), so this window and the reading and composer windows beside it cannot come

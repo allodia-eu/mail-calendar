@@ -39,14 +39,16 @@ public sealed partial class CalendarView
     {
         var at = new EventDraftAt.Slot(
             slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), (uint)slot.StartMinutes, (uint)slot.EndMinutes);
-        var options = new FlyoutShowOptions
-        {
-            Position = new Point(drawn.Right, drawn.Top + Math.Min(drawn.Height / 2, 40)),
-            ExclusionRect = drawn,
-            Placement = FlyoutPlacementMode.Auto,
-        };
-        ShowFlyout(at, _grid, options, _grid.ReleaseHeld);
+        ShowFlyout(at, _grid, Beside(drawn), _grid.ReleaseHeld);
     }
+
+    // Beside what the grid drew, never over it.
+    private static FlyoutShowOptions Beside(Rect drawn) => new()
+    {
+        Position = new Point(drawn.Right, drawn.Top + Math.Min(drawn.Height / 2, 40)),
+        ExclusionRect = drawn,
+        Placement = FlyoutPlacementMode.Auto,
+    };
 
     // A press on a month day's own space: the focus moves there, and the flyout offers a whole-day
     // event on it.
@@ -130,24 +132,26 @@ public sealed partial class CalendarView
         return row?.Color.Hex ?? CalendarColors.FallbackHex;
     }
 
-    /// <summary>Opens an event's detail, as the peek's expand button would: the meeting
+    /// <summary>Opens an event's peek beside its block once the grid draws it: the meeting
     /// screenshot's way in.</summary>
-    internal void OpenEvent(EventOpen open)
+    internal void PeekWhenDrawn(EventOpen open)
     {
-        if (Model?.EventDetail(open.Account, open.Key, open.Occurrence) is { } detail)
-        {
-            _ = ShowDetail(detail);
-        }
+        _unfocusedPeek = true;
+        _grid.PeekWhenDrawn(open.Account, open.Key);
     }
 
-    // A tap on the grid: the peek points where it landed.
-    private void OnGridEvent(EventOpen open)
+    // The screenshot's peek, which no pointer opened: it would take focus as if from the keyboard
+    // and ring its first button. A click's peek takes focus, so Escape closes it.
+    private bool _unfocusedPeek;
+
+    // A tap on the grid: the peek opens beside what was tapped, never over it.
+    private void OnGridEvent(EventOpen open, Rect shown)
     {
-        var options = new FlyoutShowOptions { Placement = FlyoutPlacementMode.Auto };
-        if (_grid.TapPoint is { } point)
+        var options = Beside(shown);
+        if (_unfocusedPeek)
         {
-            options.Position = point;
-            _grid.TapPoint = null;
+            _unfocusedPeek = false;
+            options.ShowMode = FlyoutShowMode.Transient;
         }
         ShowPeek(open, _grid, options);
     }

@@ -28,7 +28,11 @@ internal sealed partial class CalendarSurface
     /// would ignore it. The banner and grid regions are split by <paramref name="y"/> so a block
     /// scrolled up under the banner cannot steal a banner tap.
     /// </remarks>
-    internal EventOpen? EventAt(float x, float y)
+    internal EventOpen? EventAt(float x, float y) => HitAt(x, y)?.Open;
+
+    /// <summary>As <see cref="EventAt"/>, with the part of what was hit the glass shows, for the
+    /// peek to open beside rather than over it.</summary>
+    internal (EventOpen Open, GridRect Shown)? HitAt(float x, float y)
     {
         var m = _state.Metrics(Viewport());
         var weeks = _state.SecondWeekVisible(m)
@@ -53,7 +57,9 @@ internal sealed partial class CalendarSurface
                 if (i >= 0)
                 {
                     var band = page.Bands[i];
-                    return new EventOpen(band.Account, band.Event, band.OccurrenceStart);
+                    var shown = CalendarHitTest.ShownRect(band.Span, m, dx)
+                        ?? m.BandRect(band.Span).Translate(dx, m.Viewport.HeaderHeight);
+                    return (new EventOpen(band.Account, band.Event, band.OccurrenceStart), shown);
                 }
             }
             else if (y >= m.ContentTop)
@@ -63,7 +69,9 @@ internal sealed partial class CalendarSurface
                 if (i >= 0)
                 {
                     var block = page.Blocks[i];
-                    return new EventOpen(block.Account, block.Event, block.OccurrenceStart);
+                    var shown = CalendarHitTest.ShownRect(block.Span, m, dx, _state.ScrollY)
+                        ?? m.BlockRect(block.Span).Translate(dx, m.ContentTop - _state.ScrollY);
+                    return (new EventOpen(block.Account, block.Event, block.OccurrenceStart), shown);
                 }
             }
         }

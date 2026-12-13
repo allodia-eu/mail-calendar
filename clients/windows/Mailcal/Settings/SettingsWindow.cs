@@ -45,7 +45,12 @@ internal sealed class SettingsWindow : ReusableWindow
     internal SettingsWindow(MainWindow owner)
     {
         _owner = owner;
-        SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        // Not in the showcase: Mica tints itself from the wallpaper, so a store screenshot keeps the
+        // shell's plain surface, which is Mica's own fallback.
+        if (!ShowcaseMode.IsOn)
+        {
+            SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        }
         OwnedBy(owner);
         LimitSize();
         AppWindow.Changed += OnAppWindowChanged;
@@ -62,7 +67,10 @@ internal sealed class SettingsWindow : ReusableWindow
         Fill(view, L10n.SettingsTitle(), DefaultLogicalSize, keepPlace: true);
         if (first && Content is Views.WindowShell shell)
         {
-            shell.ShowBackdrop();
+            if (!ShowcaseMode.IsOn)
+            {
+                shell.ShowBackdrop();
+            }
             SettingsView.WatchStepOut(shell, () => _view);
         }
         AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
