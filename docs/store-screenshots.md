@@ -41,10 +41,11 @@ same guarantee.
 request open in the reading view, with Accept / Maybe / Decline over a preview of the day it would
 land on ([`docs/invitations.md`](invitations.md)).
 
-**`meeting`** is the calendar's half of that story: the showcase's design sync open in the event
-detail over the week, with Join, the meeting ID and the number to dial in on
-([`docs/conferencing.md`](conferencing.md)). Every client opens the event the core
-names (`showcase_meeting`), so no seed can leave one of them photographing an empty detail.
+**`meeting`** is the calendar's half of that story: the showcase's design sync open over the week
+as a click opens it, with Join ([`docs/conferencing.md`](conferencing.md)). On a desktop that is
+the peek beside its block ([`docs/event-editor.md`](event-editor.md)); on a phone and a tablet, the
+detail, which adds the meeting ID and the number to dial in on. Every client opens the event the
+core names (`showcase_meeting`), so no seed can leave one of them photographing an empty surface.
 
 **`scheduling`** opens the same meeting in the editor window with the scheduling assistant showing:
 everybody's busy times over the working day, and the meeting's room

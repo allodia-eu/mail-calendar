@@ -89,7 +89,9 @@ struct CalendarGridView: View, Animatable {
     @State var drag: CalendarDragState?
     @State var dragWeek: Int?
     /// What each week on screen wears, built once per page rather than once per frame.
-    @State private var paints = CalendarWeekPaints()
+    ///
+    /// Not `private`: CalendarGridView.Surfaces.swift finds a peeked block in it.
+    @State var paints = CalendarWeekPaints()
     #if os(macOS)
         /// The flyout and the peek, which point at a slot or a block here (docs/event-editor.md).
         @Environment(EventSurfaces.self) var surfaces: EventSurfaces?
@@ -198,8 +200,32 @@ struct CalendarGridView: View, Animatable {
         .clipped()
         #if os(macOS)
             .eventSurfacePopover(popoverWeekAnchor, rect: popoverRect)
+            .onChange(
+                of: PeekWhenDrawn(ref: surfaces?.peekWhenDrawn, version: calendarVersion),
+                initial: true
+            ) { peek(weeks) }
         #endif
     }
+
+    #if os(macOS)
+        private struct PeekWhenDrawn: Equatable {
+            let ref: EventRefID?
+            let version: Int
+        }
+
+        /// Opens the peek the surfaces wait to open, on its block, once a week on screen draws it.
+        private func peek(_ weeks: [CalendarStripWeek]) {
+            guard let surfaces, let ref = surfaces.peekWhenDrawn else { return }
+            for week in weeks {
+                let paint = paints.paint(for: week, version: calendarVersion, dark: dark, use24Hour: use24Hour)
+                guard let block = paint.block(for: ref) else { continue }
+                surfaces.peekWhenDrawn = nil
+                surfaces.point(at: .block(week: week.index, block.ref))
+                surfaces.showPeek(block.ref)
+                return
+            }
+        }
+    #endif
 
     /// One week's content, in its own coordinates: the strip decides where that lands.
     private func weekBody(_ week: CalendarStripWeek) -> some View {
