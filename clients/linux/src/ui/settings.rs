@@ -392,7 +392,10 @@ fn window_content(category: Category, ctx: &PageContext) -> (gtk::Box, gtk::Stac
     let stack = gtk::Stack::new();
     stack.set_hexpand(true);
     stack.set_vexpand(true);
-    let shown = visible_categories(ctx.app.writing_style_page().is_some());
+    let shown = visible_categories(
+        ctx.app.writing_style_page().is_some(),
+        mailcal_bindings::analytics_available(),
+    );
     let selected = category::initial_category(&shown, category);
     let mut button_group: Option<gtk::ToggleButton> = None;
     for category in shown {

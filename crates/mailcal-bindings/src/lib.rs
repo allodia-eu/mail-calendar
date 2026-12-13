@@ -208,7 +208,7 @@ pub use allodia_subscription_card::{
     AllodiaWriteFailure,
 };
 pub use allodia_sync::{AllodiaAccountKind, AllodiaAccountOffer, AllodiaAccountSyncMode};
-pub use analytics::{AnalyticsConsent, DeviceClass, DeviceInfo, Platform};
+pub use analytics::{AnalyticsConsent, DeviceClass, DeviceInfo, Platform, analytics_available};
 pub use app_display::stored_appearance;
 pub use app_month::{calendar_event_swatch, calendar_palette};
 pub use app_sender_name::sender_label;

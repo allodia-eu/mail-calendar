@@ -106,8 +106,19 @@ internal enum class SettingsCategory {
          *
          * [WRITING_STYLE] is absent while the core does not offer the writing assistant
          * (docs/ai.md rule 4): its page is then none.
+         *
+         * [PRIVACY] is absent in a build that offers no analytics (`analyticsAvailable()`,
+         * docs/analytics.md): the category holds nothing else.
          */
-        fun shown(allodiaAvailable: Boolean, writingStyleOffered: Boolean = false): List<SettingsCategory> =
-            entries.filter { (it != ALLODIA || allodiaAvailable) && (it != WRITING_STYLE || writingStyleOffered) }
+        fun shown(
+            allodiaAvailable: Boolean,
+            writingStyleOffered: Boolean = false,
+            analyticsOffered: Boolean = true,
+        ): List<SettingsCategory> =
+            entries.filter {
+                (it != ALLODIA || allodiaAvailable) &&
+                    (it != WRITING_STYLE || writingStyleOffered) &&
+                    (it != PRIVACY || analyticsOffered)
+            }
     }
 }

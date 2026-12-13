@@ -6,9 +6,9 @@
 //! [`relay_config`] reads `ALLODIA_TELEMETRY_URL` with `option_env!`, so it is baked in at
 //! compile time or not at all. Two consequences, both deliberate:
 //!
-//! - **A plain `cargo build` has no telemetry endpoint**, so it can never send anything. The
-//!   harness, the demo, the showcase, and every developer's local build are silent by construction,
-//!   not by remembering to switch something off.
+//! - **A plain `cargo build` has no telemetry endpoint**, so it can never send anything, and it
+//!   asks nothing ([`analytics_available`]). The harness, the demo, the showcase, and every build
+//!   from source are silent by construction, not by remembering to switch something off.
 //! - **The host cannot choose the destination.** It is not a constructor argument, so no client;
 //!   and nothing a client is tricked into loading; can point the stream somewhere else. The only
 //!   endpoint is the one release CI bakes in.
@@ -44,22 +44,32 @@ fn relay_config() -> Option<RelayConfig> {
     })
 }
 
+/// Whether this build offers analytics at all: it does when a relay is baked in.
+///
+/// A client asks before it draws Settings → Privacy, and drops the category when the answer is
+/// `false`, the ordinary answer for a build from source. Such a build never asks the consent
+/// question either: [`build_telemetry`] gives it a core that reads the question as settled off.
+/// Cheap and constant; a client may call it per screen.
+#[must_use]
+#[uniffi::export]
+pub fn analytics_available() -> bool {
+    relay_config().is_some()
+}
+
 /// Builds the analytics wiring for a **real** app.
 ///
-/// Falls back to [`Telemetry::unsent`] when this build has no relay baked in, or when the sink
-/// cannot be constructed; **not** to `Telemetry::off`, which is the demo/showcase shape and
-/// throws the device facts away. The difference is user-visible: consent is recorded either way,
-/// so the welcome screen and the Settings toggle work identically in a local build, and the
+/// A build with no relay baked in gets [`Telemetry::not_offered`]: it can never send, so it asks
+/// nothing. A build whose sink cannot be constructed falls back to [`Telemetry::unsent`], **not**
+/// to `Telemetry::off`, which is the demo/showcase shape and throws the device facts away: the
 /// "see exactly what we send" panel must show the payload this device would *really* produce.
-/// A build with no relay has nowhere to send; it does not have nothing to say.
 ///
 /// Analytics failing to initialise must never stop the app from starting.
 ///
 /// Must be called from inside the app's tokio runtime (the sink spawns its delivery worker).
 pub(crate) fn build_telemetry(device: DeviceInfo) -> Telemetry {
     let Some(config) = relay_config() else {
-        log::info!("analytics: no relay endpoint in this build, nothing will be sent");
-        return Telemetry::unsent(device.into());
+        log::info!("analytics: not offered, this build has no relay endpoint");
+        return Telemetry::not_offered();
     };
     match HttpTelemetrySink::new(config) {
         Ok(sink) => Telemetry::new(device.into(), Box::new(sink)),

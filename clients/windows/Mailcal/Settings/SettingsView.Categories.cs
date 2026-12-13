@@ -42,7 +42,9 @@ public sealed partial class SettingsView
         // (docs/automatic-replies.md rule 1).
         (AutomaticRepliesTag, L10n.SettingsCategoryAutomaticReplies()),
         ("notifications", L10n.SettingsCategoryNotifications()),
-        ("privacy", L10n.SettingsCategoryPrivacy()),
+        // Only in a build that offers analytics: the category holds nothing else
+        // (docs/analytics.md).
+        MailcalBindingsMethods.AnalyticsAvailable() ? ("privacy", L10n.SettingsCategoryPrivacy()) : null,
         ("accounts", L10n.SettingsCategoryAccounts()),
         ("advanced", L10n.SettingsCategoryAdvanced()),
         ("diagnostics", L10n.SettingsCategoryDiagnostics()),

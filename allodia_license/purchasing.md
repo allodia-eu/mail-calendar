@@ -222,8 +222,9 @@ it blocks the release.
 
 ⚠️ **"Android" does not name one answer, because a store's payment rules bind the builds that
 store distributes.** Play's apply to an app published through Play. They do not reach an APK
-published on F-Droid or downloaded from Allodia, which therefore sells through Allodia's own
-checkout with no programme to enrol in, exactly as Windows and Linux do. Reading the rule off the
+downloaded from Allodia, which therefore sells through Allodia's own checkout with no programme to
+enrol in, exactly as Windows and Linux do. The APK F-Droid publishes sells nothing: F-Droid builds
+it from source without the Allodia registration, so it carries no Allodia account at all. Reading the rule off the
 platform instead of the channel gets the un-Googled build wrong in the expensive direction: it
 would offer a person no way to pay at all.
 
@@ -239,7 +240,7 @@ contains. The flavour therefore drops the dependency (`playImplementation`), the
 | Sold by | Google Play | Allodia's own checkout |
 | Google library in the APK | yes | **none** |
 | `com.android.vending.BILLING` | merged in | **absent** |
-| Goes to | Play | F-Droid, and the download we host |
+| Goes to | Play | the download we host, and F-Droid (built there without the registration) |
 
 Each flavour supplies its own `allodiaBillingProvider`, so nothing above that line branches on the
 build. ⚠️ **The two shops do not have the same shape and the seam does not pretend otherwise**: Play

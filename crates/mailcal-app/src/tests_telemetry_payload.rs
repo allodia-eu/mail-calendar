@@ -288,16 +288,15 @@ async fn the_payload_preview_shows_every_kind_and_every_label() {
     );
 }
 
-/// A build with **no relay baked in**, which is every local build, and any release built without
-/// `ALLODIA_TELEMETRY_URL`; must still preview the payload *this device* would produce.
+/// A build whose relay is baked in but whose sink could not be built must still preview the payload
+/// *this device* would produce.
 ///
-/// The regression this pins: the no-relay path used to fall back to `Telemetry::off`, which is the
-/// demo/showcase shape and drops the device facts on the floor. The consent screen then rendered a
-/// hollow payload (`os_version: "0"`, `device_class: "unknown"`, `app_version: "0.0.0"`) on the
-/// one screen whose entire purpose is to tell the user the truth about what we send. Nothing caught
-/// it, because every other test wires a sink.
+/// The regression this pins: the path without a sink used to fall back to `Telemetry::off`, which
+/// is the demo/showcase shape and drops the device facts on the floor. The consent screen then
+/// rendered a hollow payload (`os_version: "0"`, `device_class: "unknown"`, `app_version: "0.0.0"`)
+/// on the one screen whose entire purpose is to tell the user the truth about what we send.
 #[tokio::test]
-async fn a_build_with_no_relay_still_previews_the_real_device() {
+async fn a_build_without_a_sink_still_previews_the_real_device() {
     let scratch = ScratchPreferences::empty();
     let path = scratch.path();
     let app = App::new(
@@ -309,7 +308,7 @@ async fn a_build_with_no_relay_still_previews_the_real_device() {
         },
         None,
         std::sync::Arc::new(SilentObserver),
-        // Exactly what `build_telemetry` constructs when `ALLODIA_TELEMETRY_URL` is absent.
+        // Exactly what `build_telemetry` constructs when the sink cannot be built.
         Telemetry::unsent(device()),
     );
 

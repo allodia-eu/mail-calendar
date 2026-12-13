@@ -14,12 +14,13 @@
 
 use std::{collections::BTreeMap, sync::Mutex};
 
-use engine_api::{AccountId, Provider, UtcDateTime};
+use engine_api::{AccountId, Provider};
 
 use crate::{App, EventIntent, Intent, Surface, preferences_file::PreferencesFile};
 
 mod event;
 mod payload;
+mod state;
 
 pub(crate) use event::EventKind;
 pub use event::{DurationBucket, Event, Feature, Protocol};
@@ -27,6 +28,7 @@ use payload::AccountMix;
 pub use payload::{
     Batch, Context, DeviceClass, DeviceInfo, PROPERTY_KEYS, Platform, SCHEMA, WireEvent,
 };
+use state::TelemetryState;
 
 /// The version of the consent notice the current payload corresponds to. Bump it when what we
 /// send materially widens: a stored consent at an older version is **stale**, so the app asks
@@ -60,100 +62,12 @@ pub trait TelemetrySink: Send + Sync + core::fmt::Debug {
 pub struct AnalyticsConsent {
     /// Whether the consent question is **settled**. `false` on first run, that, and only that,
     /// is what puts the welcome screen up. Once asked we never ask again unless [`NOTICE_VERSION`]
-    /// moves. It also reads `true` in a build with no preferences store (the demo, the showcase),
-    /// where the question is settled by construction: nothing can be written or sent.
+    /// moves. It also reads `true` in a build with no preferences store (the demo, the showcase)
+    /// and in one that offers no analytics, where the question is settled by construction:
+    /// nothing can be written or sent.
     pub asked: bool,
     /// Whether analytics is on. `false` unless the user actively opted in.
     pub enabled: bool,
-}
-
-/// The persisted consent decision and the install id it licenses.
-pub(crate) struct TelemetryState {
-    consent: Option<bool>,
-    install_id: Option<String>,
-    notice_version: Option<u32>,
-    file: PreferencesFile,
-}
-
-impl TelemetryState {
-    /// Loads the stored decision (unasked, with no install id, when absent or unreadable).
-    pub(crate) fn new(file: PreferencesFile) -> Self {
-        let prefs = file.load();
-        Self {
-            consent: prefs.analytics_consent,
-            install_id: prefs.analytics_install_id,
-            notice_version: prefs.analytics_notice_version,
-            file,
-        }
-    }
-
-    /// The consent decision as the host sees it. A stored "yes" against an **older** notice
-    /// version reads back as *not asked* and *not enabled*: so widening the payload re-asks
-    /// instead of quietly inheriting a consent that was given for less.
-    fn consent(&self) -> AnalyticsConsent {
-        // No store: the demo, the showcase, and most tests. Nothing can be written to the device
-        // and nothing can be sent, so there is nothing to consent to *and* nowhere to record an
-        // answer: a consent screen here could never be dismissed for good, and would reappear on
-        // every launch. Report the question as settled, and settled **off**.
-        if !self.file.is_stored() {
-            return AnalyticsConsent {
-                asked: true,
-                enabled: false,
-            };
-        }
-        let current = self.notice_version == Some(NOTICE_VERSION);
-        match self.consent {
-            Some(true) if current => AnalyticsConsent {
-                asked: true,
-                enabled: true,
-            },
-            // Declined stays declined across a notice bump: we asked once and were told no.
-            Some(false) => AnalyticsConsent {
-                asked: true,
-                enabled: false,
-            },
-            _ => AnalyticsConsent {
-                asked: false,
-                enabled: false,
-            },
-        }
-    }
-
-    /// The install id events may carry; `Some` **only** while consent is live and current.
-    /// Every emit path goes through this, so the gate cannot be bypassed by forgetting a check.
-    fn install_id(&self) -> Option<String> {
-        self.consent()
-            .enabled
-            .then(|| self.install_id.clone())
-            .flatten()
-    }
-
-    /// Records the user's decision. Opting in mints a fresh install id; opting out clears it and
-    /// returns the id that was in force, so the caller can ask the backend to erase it.
-    fn set(&mut self, enabled: bool) -> Option<String> {
-        let withdrawn = (!enabled).then(|| self.install_id.take()).flatten();
-        self.consent = Some(enabled);
-        self.notice_version = Some(NOTICE_VERSION);
-        // GDPR Art. 7(1): a controller must be able to *demonstrate* that consent was given,
-        // which means recording when. Withdrawal erases the moment too; there is no live consent
-        // to demonstrate. Held only in the file; there is no in-memory reader.
-        let consented_at = if enabled {
-            self.install_id = Some(mint_install_id());
-            Some(now_rfc3339())
-        } else {
-            self.install_id = None;
-            None
-        };
-        let (consent, install_id, notice_version) =
-            (self.consent, self.install_id.clone(), self.notice_version);
-        self.file.edit(move |prefs| {
-            prefs.analytics_consent = consent;
-            prefs.analytics_install_id.clone_from(&install_id);
-            prefs.analytics_notice_version = notice_version;
-            prefs.analytics_consented_at.clone_from(&consented_at);
-        });
-        withdrawn
-    }
 }
 
 /// Everything the analytics feature needs, grouped so `App` grows one field rather than four.
@@ -165,6 +79,8 @@ impl TelemetryState {
 /// off and no screen appears, since it would otherwise reappear on every launch and no UI
 /// automation could get past it. The decision is kept in the app's preferences file, bound when the
 /// app is built.
+///
+/// [`Telemetry::not_offered`] is a real build with nowhere to report: it asks nothing at all.
 pub struct Telemetry {
     state: Mutex<TelemetryState>,
     sink: Option<Box<dyn TelemetrySink>>,
@@ -175,6 +91,9 @@ pub struct Telemetry {
     /// key we look a protocol up by and never send, only the derived [`AccountMix`] goes on
     /// the wire.
     accounts: Mutex<BTreeMap<String, Protocol>>,
+    /// Whether this build offers analytics at all. `false` settles the question off and ignores
+    /// an answer, whatever the preferences file holds.
+    offered: bool,
 }
 
 impl core::fmt::Debug for Telemetry {
@@ -183,24 +102,33 @@ impl core::fmt::Debug for Telemetry {
         f.debug_struct("Telemetry")
             .field("has_sink", &self.sink.is_some())
             .field("device", &self.device)
+            .field("offered", &self.offered)
             .finish_non_exhaustive()
     }
 }
 
 impl Telemetry {
-    /// The live shape: a host-reported device and a sink.
-    #[must_use]
-    pub fn new(device: DeviceInfo, sink: Box<dyn TelemetrySink>) -> Self {
+    fn shape(
+        sink: Option<Box<dyn TelemetrySink>>,
+        device: Option<DeviceInfo>,
+        offered: bool,
+    ) -> Self {
         Self {
             state: Mutex::new(TelemetryState::new(PreferencesFile::default())),
-            sink: Some(sink),
-            device: Some(device),
+            sink,
+            device,
             accounts: Mutex::new(BTreeMap::new()),
+            offered,
         }
     }
 
-    /// A real build that knows its device but has **no relay baked in**, which is every local
-    /// build, and any release built without `ALLODIA_TELEMETRY_URL`.
+    /// The live shape: a host-reported device and a sink.
+    #[must_use]
+    pub fn new(device: DeviceInfo, sink: Box<dyn TelemetrySink>) -> Self {
+        Self::shape(Some(sink), Some(device), true)
+    }
+
+    /// A build that has a relay but could not construct its sink.
     ///
     /// It still asks for consent and records the answer, and
     /// [`analytics_payload_preview`](App::analytics_payload_preview) still renders the **true**
@@ -209,24 +137,22 @@ impl Telemetry {
     /// user on the very screen whose entire purpose is not to. It simply has nowhere to send it.
     #[must_use]
     pub fn unsent(device: DeviceInfo) -> Self {
-        Self {
-            state: Mutex::new(TelemetryState::new(PreferencesFile::default())),
-            sink: None,
-            device: Some(device),
-            accounts: Mutex::new(BTreeMap::new()),
-        }
+        Self::shape(None, Some(device), true)
+    }
+
+    /// A build with **no relay baked in**: every build from source, and any release built without
+    /// `ALLODIA_TELEMETRY_URL`. It can never send, so it offers nothing to agree to: the question
+    /// reads settled off, no screen asks it, and nothing is written to the device.
+    #[must_use]
+    pub fn not_offered() -> Self {
+        Self::shape(None, None, false)
     }
 
     /// Analytics disabled outright: no device, no sink, nothing ever sent. The demo, the
     /// showcase, and every test.
     #[must_use]
     pub fn off() -> Self {
-        Self {
-            state: Mutex::new(TelemetryState::new(PreferencesFile::default())),
-            sink: None,
-            device: None,
-            accounts: Mutex::new(BTreeMap::new()),
-        }
+        Self::shape(None, None, true)
     }
 }
 
@@ -243,6 +169,12 @@ impl<P: Provider> App<P> {
     /// toggle.
     #[must_use]
     pub fn analytics_consent(&self) -> AnalyticsConsent {
+        if !self.telemetry.offered {
+            return AnalyticsConsent {
+                asked: true,
+                enabled: false,
+            };
+        }
         self.telemetry
             .state
             .lock()
@@ -256,8 +188,11 @@ impl<P: Provider> App<P> {
     /// everything held under it (GDPR Art. 17), which is possible precisely *because* the id is
     /// stable. Either way the decision is persisted, so we ask exactly once. Repeating the
     /// decision in force changes nothing: it neither mints a new id nor asks for an erasure.
-    /// Signals [`Surface::Settings`].
+    /// Signals [`Surface::Settings`]. A build that offers no analytics ignores it.
     pub fn set_analytics_consent(&self, enabled: bool) {
+        if !self.telemetry.offered {
+            return;
+        }
         let withdrawn = {
             let mut state = self
                 .telemetry
@@ -456,34 +391,4 @@ impl<P: Provider> App<P> {
         let context = Context::build(device, self.account_mix());
         sink.send(Batch::new(install_id, context, &[event]));
     }
-}
-
-/// A fresh, opaque install id: 16 bytes of CSPRNG output, base64url. Not derived from the
-/// device, the accounts, the addresses, or anything else; it identifies nothing but itself, and
-/// it exists only because the user said yes. (Same construction as the OAuth CSRF `state`.)
-fn mint_install_id() -> String {
-    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-    use ring::rand::{SecureRandom, SystemRandom};
-
-    let mut bytes = [0u8; 16];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .expect("system CSPRNG fills 16 bytes");
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-/// The current instant as RFC3339 (`…Z`), matching how the notification high-water-marks are
-/// stored in the same preferences file.
-fn now_rfc3339() -> String {
-    let now = time::OffsetDateTime::now_utc();
-    UtcDateTime::new(
-        now.year(),
-        u8::from(now.month()),
-        now.day(),
-        now.hour(),
-        now.minute(),
-        now.second(),
-    )
-    .expect("a civil UTC time from the system clock is always representable")
-    .to_string()
 }

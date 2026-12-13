@@ -30,7 +30,7 @@ back to.
 | `MAILCAL_MS_CLIENT_ID` | every target | The Application (client) ID of an Azure app registration |
 | `MAILCAL_ALLODIA_CLIENT_ID` | every target | The client id for signing in to an **Allodia account**, which only Allodia's own builds carry. A build without it has no Allodia sign-in at all, which is the whole of what an unbranded build is missing here. It also needs the `allodia-license` feature: see below. |
 | `MAILCAL_ALLODIA_HOST` | every target | Which account service that sign-in talks to. Defaults to Allodia's own; set it only to point a development build at a local instance. |
-| `ALLODIA_TELEMETRY_URL` | every target | Where consented product analytics are reported ([`docs/analytics.md`](docs/analytics.md)). A build without it constructs no sink and sends nothing at all; it still asks for consent and still previews the payload truthfully, it simply has nowhere to send. |
+| `ALLODIA_TELEMETRY_URL` | every target | Where consented product analytics are reported ([`docs/analytics.md`](docs/analytics.md)). A build without it sends nothing and asks nothing: no consent question and no Settings → Privacy. |
 | `ALLODIA_TELEMETRY_APP_KEY` | every target | Which product the relay is being told about. Not a secret (it ships in the binary) and not required: a build with the endpoint but not this one falls back to a default and still reports. |
 
 Google's three are three genuinely different registrations: Google issues a **separate client per

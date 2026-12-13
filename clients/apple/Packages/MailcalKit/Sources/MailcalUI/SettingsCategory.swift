@@ -23,7 +23,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     /// opens an empty pane reads as a broken pane, and it is what every build from source shows.
     ///
     /// Writing style goes too while the core does not offer the writing assistant, which is when
-    /// its page is `nil` (docs/ai.md rule 4).
+    /// its page is `nil` (docs/ai.md rule 4), and Privacy in a build that offers no analytics,
+    /// since it holds nothing else (docs/analytics.md).
     @MainActor static func displayed(_ model: MailboxModel) -> [SettingsCategory] {
         var shown = allCases
         if !allodiaSignInAvailable() {
@@ -31,6 +32,9 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         }
         if model.writingStyle.page == nil {
             shown.removeAll { $0 == .writingStyle }
+        }
+        if !analyticsAvailable() {
+            shown.removeAll { $0 == .privacy }
         }
         return shown
     }

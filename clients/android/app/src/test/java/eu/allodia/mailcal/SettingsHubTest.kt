@@ -130,6 +130,7 @@ class SettingsHubTest {
                 signatures = testSignaturesUi(signatures),
                 notifications = NOTIFICATIONS_ON,
                 onSetNewMailNotifications = {},
+                analyticsOffered = true,
                 analyticsEnabled = false,
                 onSetAnalytics = {},
                 analyticsPayloadPreview = { "{}" },
