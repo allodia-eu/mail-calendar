@@ -83,7 +83,6 @@ private fun TestMailbox(position: MailListPosition, search: SearchBarState) {
         drawerState = rememberDrawerState(DrawerValue.Closed),
         position = position,
         search = search,
-        currentScopeLabel = "Inbox",
         onRefresh = {},
         onShowMore = {},
         onOpen = { _, _ -> },
@@ -109,8 +108,9 @@ class MailboxReturnTest {
     private val position = MailListPosition()
 
     /** Everything the search chrome dispatched at the core, in order. */
-    private val queries = mutableListOf<String?>()
-    private val search = SearchBarState(onSearch = { queries += it }, onSetScope = {})
+    private val core = FakeSearchCore()
+    private val queries get() = core.queries
+    private val search = SearchBarState(core)
 
     /** The mailbox, with a switch that opens a message the way MainScreen's `when` does. */
     private lateinit var openMessage: (Boolean) -> Unit
