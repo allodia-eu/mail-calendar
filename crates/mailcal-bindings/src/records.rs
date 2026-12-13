@@ -9,10 +9,12 @@
 //! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports
 //! every half, so the splits are invisible to a host.
 
+pub(crate) mod list_view;
 pub(crate) mod settings;
 
 use crate::{
     composer_importance::MessageImportance,
+    records::list_view::{ListFilter, ListView, ListViewMenu},
     records_avatar::Avatar,
     records_folders::{AccountFolderRow, FolderRow},
     records_outbox::QueuedRow,
@@ -263,6 +265,11 @@ pub struct MailboxListSnapshot {
     /// two things: the sync-depth setting, and `Intent::FetchOlderMessages` for this folder
     /// alone (`docs/folder-pane.md`, rule 36).
     pub more_on_server: Option<MoreOnServer>,
+    /// How the list is sorted and narrowed. While `filter` is set, show it beside the menu's
+    /// button with a way to clear it (`docs/list-view.md`).
+    pub list_view: ListView,
+    /// The filter and sort menu, or `None` where the list offers none (a search, the Outbox).
+    pub list_menu: Option<ListViewMenu>,
 }
 
 /// A folder the server holds more of than this device does.
@@ -284,7 +291,7 @@ pub struct MoreOnServer {
 ///
 /// The folder's badge counts what the **server** holds, the list shows what sync depth kept, and
 /// these are the two ways those can differ (`docs/folder-pane.md`).
-#[derive(uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum EmptyReason {
     /// Sync depth is all-time, so this device has the whole folder: it really is empty.
     NoMail,
@@ -292,6 +299,11 @@ pub enum EmptyReason {
     OutsideSyncDepth {
         /// The depth in months, as the sync-depth setting names it.
         months: u32,
+    },
+    /// No message meets `filter`: say so, and offer to clear it (`docs/list-view.md`).
+    Filtered {
+        /// The filter in force.
+        filter: ListFilter,
     },
 }
 

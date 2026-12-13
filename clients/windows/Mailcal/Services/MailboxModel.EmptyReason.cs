@@ -27,6 +27,8 @@ public sealed partial class MailboxModel
                 Raise(nameof(EmptyMailboxOffersSyncDepth));
                 Raise(nameof(EmptyMailboxOffersFetch));
                 Raise(nameof(EmptyMailboxBody));
+                Raise(nameof(EmptyMailboxOffersClearFilter));
+                Raise(nameof(EmptyMailboxFilterGlyph));
             }
         }
     }
@@ -38,7 +40,8 @@ public sealed partial class MailboxModel
     public string EmptyMailboxText => EmptyMailboxLine.For(
         _emptyReason,
         L10n.MailboxEmptyNoMail(),
-        L10n.MailboxEmptyWindowed);
+        L10n.MailboxEmptyWindowed,
+        ListEmptyFiltered);
 
     /// <summary>The sentence under the headline; only the depth-bounded case has one.</summary>
     public string EmptyMailboxBody => MoreOnServerNotice.EmptyBody(
@@ -50,4 +53,14 @@ public sealed partial class MailboxModel
     /// <summary>Whether the panel offers the depth setting: only where widening would find
     /// something.</summary>
     public bool EmptyMailboxOffersSyncDepth => EmptyMailboxLine.OffersSyncDepth(_emptyReason);
+
+    /// <summary>Whether the panel offers to clear the filter that emptied the list
+    /// (docs/list-view.md, rule 10).</summary>
+    public bool EmptyMailboxOffersClearFilter => EmptyMailboxLine.OffersClearFilter(_emptyReason);
+
+    /// <summary>The glyph over the panel of a list its filter emptied (empty otherwise).</summary>
+    public string EmptyMailboxFilterGlyph =>
+        EmptyMailboxLine.FilteredBy(_emptyReason) is { } filter
+            ? ListViewChoices.Glyph(filter)
+            : string.Empty;
 }

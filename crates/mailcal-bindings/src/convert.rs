@@ -170,6 +170,8 @@ impl TryFrom<Intent> for AppIntent {
         Ok(match intent {
             Intent::RefreshMail => Self::RefreshMail,
             Intent::SetViewMode { mode } => Self::SetViewMode(mode.into()),
+            Intent::SetListSort { sort } => Self::SetListSort(sort.into()),
+            Intent::SetListFilter { filter } => Self::SetListFilter(filter.map(Into::into)),
             Intent::Search { query } => Self::Search(query),
             Intent::SetSearchScope { scope } => Self::SetSearchScope(scope.into()),
             Intent::SelectAccount { account } => Self::SelectAccount(account),

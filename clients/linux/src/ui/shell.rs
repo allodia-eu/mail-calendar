@@ -16,6 +16,7 @@ use super::{
     detached::DetachedWindows,
     folder_actions,
     folder_pane::{self, FolderPaneRendering, FolderPaneSelection},
+    list_view_menu::ListViewControls,
     mail_actions::PermanentDeleteDialog,
     mail_toolbar::{self, MailToolbar},
     message_pane::MessagePane,
@@ -39,6 +40,7 @@ use crate::l10n;
 pub(crate) struct AppWidgets {
     root: adw::ApplicationWindow,
     subtitle: adw::WindowTitle,
+    list_view: ListViewControls,
     sidebar: gtk::ListBox,
     message_pane: MessagePane,
     search: SearchBar,
@@ -115,6 +117,8 @@ impl AppWidgets {
         list_header.set_show_end_title_buttons(false);
         let subtitle = adw::WindowTitle::new(l10n::sidebar_all_inboxes(), "");
         list_header.set_title_widget(Some(&subtitle));
+        let list_view = ListViewControls::new(&sender);
+        list_header.pack_end(list_view.widget());
         list_toolbar.add_top_bar(&list_header);
         let search = SearchBar::new(&sender);
         list_toolbar.add_top_bar(search.details());
@@ -224,6 +228,7 @@ impl AppWidgets {
         Self {
             root,
             subtitle,
+            list_view,
             sidebar,
             message_pane,
             search,
@@ -294,6 +299,7 @@ impl AppWidgets {
         self.subtitle.set_title(&model.list_title());
         self.subtitle.set_subtitle(&model.subtitle());
         self.search.render(&model.search, &model.snapshot);
+        self.list_view.render(&model.snapshot);
         laps.end(Pane::Header);
         // Two keys, not one: opening an account's tree must not rebuild the message list, which
         // would replace an open conversation's row mid-disclosure.

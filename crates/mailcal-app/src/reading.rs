@@ -88,6 +88,8 @@ impl<P: Provider> App<P> {
         // One trace across the retries: a reading-open that never comes back is the same open to
         // the user however many attempts it took, and separate ids would hide that.
         let mut trace = OpenTrace::new();
+        // Read under a filter, it stays listed until the filter goes (`docs/list-view.md`).
+        self.keep_listed(&message);
         // Claim the slot before the first `await`: a publish only lands in an open one, so this is
         // what lets a close taken mid-open drop the body that arrives after it.
         self.reading.open(reader.clone());

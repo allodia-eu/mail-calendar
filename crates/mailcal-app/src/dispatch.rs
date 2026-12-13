@@ -66,6 +66,8 @@ impl<P: Provider> App<P> {
                 self.reset_window();
                 self.rebuild_snapshot().await;
             }
+            Intent::SetListSort(sort) => self.set_list_sort(sort).await,
+            Intent::SetListFilter(filter) => self.set_list_filter(filter).await,
             Intent::SelectAccount(account) => {
                 // The account's own all-mail view, or the unified list. Either way the folder
                 // goes with it: a folder belongs to one account, and `Scope` will not hold one
@@ -117,6 +119,9 @@ impl<P: Provider> App<P> {
             Intent::Search(query) => {
                 // An empty query clears search; otherwise a non-blank query is active.
                 let query = query.filter(|q| !q.trim().is_empty());
+                if query.is_some() {
+                    self.forget_list_filter();
+                }
                 // One write of query, scope and generation together: every rebuild in flight
                 // for an older search is discarded rather than published
                 // (`rebuild_snapshot`), and the rebuild below answers this keystroke.

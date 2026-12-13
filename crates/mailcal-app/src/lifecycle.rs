@@ -103,6 +103,7 @@ impl<P: Provider> App<P> {
             unfiled_copy: Mutex::new(None),
             compose_request: Mutex::new(None),
             view_mode: Mutex::new(view_mode),
+            list_views: Mutex::default(),
 
             visible_limit: Mutex::new(PAGE),
             search: Mutex::new(crate::snapshot_search::SearchState::default()),

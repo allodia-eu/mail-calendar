@@ -429,6 +429,9 @@ impl<P: Provider> App<P> {
                 (EmptyReason::OutsideSyncDepth(a), EmptyReason::OutsideSyncDepth(b)) => {
                     EmptyReason::OutsideSyncDepth(a.min(b))
                 }
+                // Not a depth: the filter's reason is given over this one (`list_view`).
+                (filtered @ EmptyReason::Filtered(_), _)
+                | (_, filtered @ EmptyReason::Filtered(_)) => filtered,
             })
     }
 

@@ -70,7 +70,8 @@ extension ContentView {
                 .overlay {
                     EmptyMailboxView(
                         reason: model.emptyReason, more: model.moreOnServer,
-                        onFetch: model.fetchOlderMessages
+                        onFetch: model.fetchOlderMessages,
+                        onClearFilter: { model.setListFilter(nil) }
                     ) { settingsCategory = .accounts }
                 }
             }
@@ -117,14 +118,21 @@ extension ContentView {
     /// every account and folder rather than the column it sat over, so the window's centre is
     /// where it belongs. Settings is reached from the sidebar (or ⌘,), which is where every other
     /// destination in this app lives.
+    ///
+    /// The filter and sort menu ends the row, with the chip of a filter in force beside it
+    /// (`docs/list-view.md`), where Outlook puts its own.
     private var messageListHeader: some View {
-        Text(searchText.isEmpty ? currentFolderName : L10n.search_results())
-            .font(.headline)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+        HStack(spacing: 8) {
+            Text(searchText.isEmpty ? currentFolderName : L10n.search_results())
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+            listFilterChip
+            listViewMenuButton
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     /// The calendar: the paged time grid, the month, or the agenda.

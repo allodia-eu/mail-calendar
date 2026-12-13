@@ -20,7 +20,7 @@ use std::{
 };
 
 use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit, ThreadId};
-use mailcal_viewmodel::{AccountMessage, AccountRow, view};
+use mailcal_viewmodel::{AccountMessage, AccountRow, ListView, view};
 
 use crate::{
     App, CachedRows,
@@ -78,6 +78,11 @@ impl<P: Provider> App<P> {
         upserted: &[Message],
         removed: &[ProviderKey],
     ) -> bool {
+        // A sorted or narrowed list is cut by the store in its own order, and a delta cannot say
+        // where a row falls in it or whether it meets the filter: the pass's rebuild reads it.
+        if self.list_view() != ListView::default() {
+            return false;
+        }
         let removed: HashSet<&str> = removed.iter().map(ProviderKey::as_str).collect();
         let view_accounts = self.live_view_accounts();
         let window = self.load_window();
@@ -240,6 +245,7 @@ impl<P: Provider> App<P> {
                 .and_then(|cached| cached.full_total);
             snapshot.total = snapshot.total.max(counted.unwrap_or(0));
         }
+        crate::list_view::describe(&mut snapshot, ListView::default());
         snapshot.folders.clone_from(&current.folders);
         snapshot
             .account_folders

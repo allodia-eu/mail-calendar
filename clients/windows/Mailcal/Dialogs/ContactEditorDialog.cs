@@ -18,6 +18,8 @@ using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.mailcal_bindings;
+// The bindings have a ListView of their own: the mail list's filter and sort.
+using ListView = Microsoft.UI.Xaml.Controls.ListView;
 
 namespace Allodia.Mailcal.Dialogs;
 

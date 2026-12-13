@@ -1,5 +1,6 @@
 package eu.allodia.mailcal
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.ListFilter
 import uniffi.mailcal_bindings.MoreOnServer
 
 /**
@@ -34,6 +36,8 @@ internal fun MailboxEmpty(
     // The server holds more of this one folder (rule 36), and what pressing fetch does.
     more: MoreOnServer? = null,
     onFetchOlder: (MoreOnServer) -> Unit = {},
+    // Shows all of the list again when a filter emptied it (`docs/list-view.md`, rule 10).
+    onClearFilter: () -> Unit = {},
 ) {
     if (reason == null) return
     val ctx = LocalContext.current
@@ -77,6 +81,24 @@ internal fun MailboxEmpty(
                     Text(L10n.mailbox_empty_change(ctx))
                 }
             }
+            is EmptyReason.Filtered -> {
+                Text(
+                    text = filteredEmpty(ctx, reason.filter),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onClearFilter, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(L10n.list_filter_clear(ctx))
+                }
+            }
         }
     }
+}
+
+private fun filteredEmpty(ctx: Context, filter: ListFilter): String = when (filter) {
+    ListFilter.UNREAD -> L10n.list_empty_unread(ctx)
+    ListFilter.FLAGGED -> L10n.list_empty_flagged(ctx)
+    ListFilter.TO_ME -> L10n.list_empty_to_me(ctx)
+    ListFilter.HAS_FILES -> L10n.list_empty_has_files(ctx)
 }

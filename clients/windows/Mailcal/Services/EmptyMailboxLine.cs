@@ -21,11 +21,18 @@ internal static class EmptyMailboxLine
     /// </summary>
     /// <param name="noMail">The words for a folder this device holds whole, and that is empty.</param>
     /// <param name="lastMonths">The words for a depth-bounded list, given its month count.</param>
-    internal static string For(EmptyReason? reason, string noMail, Func<int, string> lastMonths) =>
+    /// <param name="filtered">The words for a list its filter emptied, given the filter
+    /// (docs/list-view.md, rule 10).</param>
+    internal static string For(
+        EmptyReason? reason,
+        string noMail,
+        Func<int, string> lastMonths,
+        Func<ListFilter, string> filtered) =>
         reason switch
         {
             EmptyReason.NoMail => noMail,
             EmptyReason.OutsideSyncDepth months => lastMonths((int)months.Months),
+            EmptyReason.Filtered by => filtered(by.Filter),
             _ => string.Empty,
         };
 
@@ -37,4 +44,12 @@ internal static class EmptyMailboxLine
     /// </summary>
     internal static bool OffersSyncDepth(EmptyReason? reason) =>
         reason is EmptyReason.OutsideSyncDepth;
+
+    /// <summary>Whether the panel offers to clear the filter: only where the filter emptied the
+    /// list, and then it is the one thing to offer.</summary>
+    internal static bool OffersClearFilter(EmptyReason? reason) => reason is EmptyReason.Filtered;
+
+    /// <summary>The filter that emptied the list, for the panel's glyph, or <c>null</c>.</summary>
+    internal static ListFilter? FilteredBy(EmptyReason? reason) =>
+        reason is EmptyReason.Filtered by ? by.Filter : null;
 }

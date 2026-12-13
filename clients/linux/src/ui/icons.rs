@@ -163,6 +163,15 @@ icons! {
     ADDRESS_BOOK = CONTACTS;
     SETTINGS = "preferences-system-symbolic";
 
+    // The list header's filter and sort (docs/list-view.md).
+    /// The icon-development-kit's funnel, as on Settings → Rules: mail picked out by a condition.
+    LIST_VIEW = "mailcal-filter-symbolic";
+    FILTER_UNREAD = MARK_UNREAD;
+    FILTER_FLAGGED = FLAG;
+    FILTER_TO_ME = PERSON;
+    FILTER_HAS_FILES = ATTACHMENT;
+    CLEAR_FILTER = CLOSE;
+
     // Why the mail list is empty.
     /// Apple draws its inbox tray here too: the folder holds nothing yet.
     EMPTY_FOLDER = INBOX;

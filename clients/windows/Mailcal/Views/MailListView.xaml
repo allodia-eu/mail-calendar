@@ -312,13 +312,51 @@
              rather than the column it sat over, so the window's centre is where it belongs
              (docs/search.md). The title trims with an ellipsis rather than wrapping a character
              per line when the pane is narrow. (Conversation grouping moved to the Settings window,
-             reached from the pane's Settings gear.) -->
-        <Grid Grid.Row="0" Padding="16,12">
+             reached from the pane's Settings gear.)
+
+             At its end, the filter and sort button and, while a filter is in force, the chip that
+             clears it in one press (docs/list-view.md). The menu is the core's and is built as it
+             opens (MailListView.ListView.cs); a search and the Outbox offer none. -->
+        <Grid Grid.Row="0" Padding="16,12,12,12" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <TextBlock x:Name="HeaderText" VerticalAlignment="Center"
                        Style="{StaticResource SubtitleTextBlockStyle}"
                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        AutomationProperties.AutomationId="MailboxHeader"
                        Text="{x:Bind Model.ListTitle, Mode=OneWay}" />
+            <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,4,8,4"
+                    CornerRadius="12"
+                    AutomationProperties.AutomationId="ListFilterChip"
+                    AutomationProperties.Name="{x:Bind Model.ListFilterText, Mode=OneWay}"
+                    AutomationProperties.HelpText="{x:Bind l10n:L10n.ListFilterClear(), Mode=OneTime}"
+                    ToolTipService.ToolTip="{x:Bind l10n:L10n.ListFilterClear(), Mode=OneTime}"
+                    Click="OnClearListFilter"
+                    Visibility="{x:Bind Model.ListFilterChipVisible, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon FontSize="14" AutomationProperties.AccessibilityView="Raw"
+                              Glyph="{x:Bind Model.ListFilterGlyph, Mode=OneWay}" />
+                    <TextBlock VerticalAlignment="Center" Text="{x:Bind Model.ListFilterText, Mode=OneWay}" />
+                    <FontIcon FontSize="10" Glyph="&#xE711;" AutomationProperties.AccessibilityView="Raw" />
+                </StackPanel>
+            </Button>
+            <!-- A DropDownButton rather than a Button with a flyout: it tells a screen reader the
+                 menu is collapsed or expanded, which a plain Button does not. -->
+            <DropDownButton Grid.Column="2" VerticalAlignment="Center"
+                            Background="Transparent" BorderThickness="0"
+                            AutomationProperties.AutomationId="ListViewMenu"
+                            AutomationProperties.Name="{x:Bind l10n:L10n.ListViewMenu(), Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind l10n:L10n.ListViewMenu(), Mode=OneTime}"
+                            Visibility="{x:Bind Model.HasListMenu, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <FontIcon FontSize="16" Glyph="&#xE71C;" />
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="ListViewFlyout" Placement="BottomEdgeAlignedRight"
+                                Opening="OnListViewMenuOpening" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
         </Grid>
 
         <StackPanel Grid.Row="1">
@@ -431,6 +469,10 @@
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     AutomationProperties.AutomationId="EmptyMailbox"
                     Visibility="{x:Bind Model.HasEmptyReason, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <FontIcon FontSize="32" HorizontalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                      Glyph="{x:Bind Model.EmptyMailboxFilterGlyph, Mode=OneWay}"
+                      Visibility="{x:Bind Model.EmptyMailboxOffersClearFilter, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                        Style="{StaticResource BodyStrongTextBlockStyle}"
                        AutomationProperties.AutomationId="EmptyMailboxText"
@@ -459,6 +501,12 @@
                              Content="{x:Bind l10n:L10n.MailboxEmptyChange(), Mode=OneTime}"
                              Click="OnChangeSyncDepth"
                              Visibility="{x:Bind Model.EmptyMailboxOffersSyncDepth, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+            <!-- The filter emptied the list, so clearing it is the one thing to offer. -->
+            <Button HorizontalAlignment="Center"
+                    AutomationProperties.AutomationId="EmptyMailboxClearFilter"
+                    Content="{x:Bind l10n:L10n.ListFilterClear(), Mode=OneTime}"
+                    Click="OnClearListFilter"
+                    Visibility="{x:Bind Model.EmptyMailboxOffersClearFilter, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
 
         <!-- The Outbox: every account's unsent messages, in the list's own row, in place of the

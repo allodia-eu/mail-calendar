@@ -127,6 +127,8 @@ pub(crate) enum AppInput {
     },
     /// The list's scroller neared its end with rows still to show: grow the core's window.
     ShowMore,
+    /// A pick in the list header's filter and sort menu, or its filter chip.
+    SetListView(super::list_view_menu::ListViewChange),
     /// Open a message from its list row: a draft resumes in a composer, told by the row's own
     /// `draft` wherever it is listed (`docs/drafts.md`).
     OpenListedMessage {

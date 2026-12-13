@@ -21,6 +21,7 @@ use engine_api::{Importance, MailRow, UtcDateTime};
 
 use crate::{
     avatar::{self, Avatar},
+    list_view::ListSort,
     row_reach::MessageKind,
     search::search_order,
     text::preview_line,
@@ -28,6 +29,7 @@ use crate::{
         AccountMessage, FlatRow, MailboxListSnapshot, SnapshotRow, ThreadMessage, ThreadRow,
         ViewMode,
     },
+    view_order,
 };
 
 /// A message's tiebreaker: `(account, provider key)`; precisely the identity a host reconciles a
@@ -134,16 +136,17 @@ fn folders(item: &AccountMessage) -> Vec<String> {
 /// A flat list of the **in-scope** messages, newest received first. Builds a row only for the
 /// first `limit` messages: the full ordering runs first, so the window is the true newest
 /// `limit`; `total` carries the full in-scope count.
-pub(crate) fn build_flat(messages: &[&AccountMessage], limit: usize) -> MailboxListSnapshot {
+pub(crate) fn build_flat(
+    messages: &[&AccountMessage],
+    sort: ListSort,
+    limit: usize,
+) -> MailboxListSnapshot {
     let mut ordered: Vec<&AccountMessage> =
         messages.iter().copied().filter(|m| m.in_scope).collect();
-    // Newest received first, ties broken on `row_key` so the window doesn't depend on the order
-    // the caller supplied (the app's message cache and its store reload need not agree).
-    ordered.sort_by(|a, b| {
-        Reverse(instant(&a.row.mail))
-            .cmp(&Reverse(instant(&b.row.mail)))
-            .then_with(|| row_key(a).cmp(&row_key(b)))
-    });
+    // Newest received first (or the order the person chose), ties broken on `row_key` so the
+    // window doesn't depend on the order the caller supplied (the app's message cache and its
+    // store reload need not agree).
+    ordered.sort_by(|a, b| view_order::compare(sort, a, b));
     MailboxListSnapshot {
         mode: ViewMode::Flat,
         total: ordered.len(),
@@ -195,11 +198,11 @@ pub(crate) fn build_search(hits: &[&AccountMessage], limit: usize) -> MailboxLis
     }
 }
 
-/// One grouped thread awaiting projection: its latest-activity instant (the sort key), its
-/// `(account, thread_id)`, and its member messages; built for every thread, but turned into
+/// One grouped thread awaiting projection: the member that places it (`view_order::placing`),
+/// its `(account, thread_id)`, and its member messages; built for every thread, but turned into
 /// a [`ThreadRow`] only for the windowed ones.
 type GroupedThread<'a> = (
-    Option<UtcDateTime>,
+    &'a AccountMessage,
     (String, String),
     Vec<&'a AccountMessage>,
 );
@@ -211,7 +214,11 @@ type GroupedThread<'a> = (
 /// lists the conversations that touch it while each still carries its Sent replies. A
 /// [`ThreadRow`] is built only for the first `limit` visible threads (the window); `total`
 /// carries the full count of visible threads.
-pub(crate) fn build_threaded(messages: &[&AccountMessage], limit: usize) -> MailboxListSnapshot {
+pub(crate) fn build_threaded(
+    messages: &[&AccountMessage],
+    sort: ListSort,
+    limit: usize,
+) -> MailboxListSnapshot {
     let mut groups: HashMap<(String, String), Vec<&AccountMessage>> = HashMap::new();
     for item in messages {
         let thread = item
@@ -226,29 +233,23 @@ pub(crate) fn build_threaded(messages: &[&AccountMessage], limit: usize) -> Mail
             .push(item);
     }
 
-    // Keep only threads that touch the shown view (an in-scope member), then order by latest
-    // activity using a cheap key, so only the windowed threads pay for a full row build below.
+    // Keep only threads that touch the shown view (an in-scope member), then order them by the
+    // member that places each (`view_order::placing`: the latest IN-SCOPE message, so a
+    // follow-up the owner sends, filed in Sent and out of scope in the Inbox, rides in the
+    // conversation without jumping it up the list), so only the windowed threads pay for a full
+    // row build below.
     let mut ordered: Vec<GroupedThread> = groups
         .into_iter()
-        .filter(|(_, members)| members.iter().any(|item| item.in_scope))
-        .map(|(key, members)| {
-            // Order a thread by its latest IN-SCOPE message: the newest one that actually touches
-            // the viewed folder. A follow-up the owner sends (filed in Sent, out of scope in the
-            // Inbox) rides in the conversation for reference but must NOT jump the thread up the
-            // list. The group is kept because a member is in scope, so this is always defined.
-            let latest = members
-                .iter()
-                .filter(|item| item.in_scope)
-                .map(|item| instant(&item.row.mail))
-                .max()
-                .unwrap_or(None);
-            (latest, key, members)
+        .filter_map(|(key, members)| {
+            let placed = view_order::placing(&members)?;
+            Some((placed, key, members))
         })
         .collect();
-    // Newest first, ties broken on the unique `(account, thread_id)` key; `groups` is a `HashMap`,
-    // whose iteration order is re-seeded on every rebuild (see this module's header).
-    ordered
-        .sort_by(|(a, ka, _), (b, kb, _)| Reverse(*a).cmp(&Reverse(*b)).then_with(|| ka.cmp(kb)));
+    // Ties broken on the unique `(account, thread_id)` key; `groups` is a `HashMap`, whose
+    // iteration order is re-seeded on every rebuild (see this module's header).
+    ordered.sort_by(|(a, ka, _), (b, kb, _)| {
+        view_order::compare_placed(sort, a, b).then_with(|| ka.cmp(kb))
+    });
 
     MailboxListSnapshot {
         mode: ViewMode::Threaded,

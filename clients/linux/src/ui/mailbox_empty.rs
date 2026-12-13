@@ -14,27 +14,28 @@
 use std::{cell::Cell, rc::Rc};
 
 use adw::prelude::*;
-use mailcal_bindings::{EmptyReason, MailboxListSnapshot};
+use mailcal_bindings::{EmptyReason, ListFilter, MailboxListSnapshot};
 
-use super::{AppInput, mailbox_entries::FooterData, mailbox_more::MoreRows};
+use super::{
+    AppInput,
+    list_view_menu::{self, ListViewChange},
+    mailbox_entries::FooterData,
+    mailbox_more::MoreRows,
+};
 use crate::{l10n, ui::icons};
 
 /// What the notice drew last, so a render that changes neither the reason nor the folder leaves
 /// the widgets, and a button the user just pressed, alone.
 #[derive(Clone, PartialEq, Eq)]
 struct Drawn {
-    /// `None`: no reason; `Some(0)`: the folder is empty; `Some(m)`: outside `m` months.
-    reason: Option<u32>,
+    reason: Option<EmptyReason>,
     more: Option<FooterData>,
 }
 
 impl Drawn {
     fn of(snapshot: &MailboxListSnapshot) -> Self {
         Self {
-            reason: snapshot.empty_reason.as_ref().map(|reason| match reason {
-                EmptyReason::NoMail => 0,
-                EmptyReason::OutsideSyncDepth { months } => *months,
-            }),
+            reason: snapshot.empty_reason.clone(),
             more: snapshot.more_on_server.as_ref().map(FooterData::of),
         }
     }
@@ -140,8 +141,30 @@ impl MailboxNotice {
                 actions.append(&change_button(more.is_none(), &self.sender));
                 page.set_child(Some(&actions));
             }
+            EmptyReason::Filtered { filter } => {
+                // The filter emptied the list, so clearing it is the one thing to offer.
+                page.set_icon_name(Some(list_view_menu::filter_icon(*filter)));
+                page.set_title(filtered_title(*filter));
+                let clear = gtk::Button::with_label(l10n::list_filter_clear());
+                clear.add_css_class("pill");
+                clear.set_halign(gtk::Align::Center);
+                let input = self.sender.clone();
+                clear.connect_clicked(move |_| {
+                    input.emit(AppInput::SetListView(ListViewChange::Filter(None)));
+                });
+                page.set_child(Some(&clear));
+            }
         }
         self.page.set_child(Some(&page));
+    }
+}
+
+fn filtered_title(filter: ListFilter) -> &'static str {
+    match filter {
+        ListFilter::Unread => l10n::list_empty_unread(),
+        ListFilter::Flagged => l10n::list_empty_flagged(),
+        ListFilter::ToMe => l10n::list_empty_to_me(),
+        ListFilter::HasFiles => l10n::list_empty_has_files(),
     }
 }
 

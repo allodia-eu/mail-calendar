@@ -139,6 +139,9 @@ noted beside it, and the two without one are this app's own drawings.
 | Swipe: archive | `archivebox` | `ic_archive` | `Symbol.MoveToFolder` | — |
 | Swipe: star | `star` | `ic_star` | `Symbol.Favorite` | — |
 | Swipe: delete | `trash` | `ic_delete` | `Symbol.Delete` | — |
+| The filter and sort menu ([`list-view.md`](list-view.md)) | `line.3.horizontal.decrease.circle`, `.fill` while a filter is in force | `ic_filter_list`, tinted while a filter is in force | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
+| The filter in force, on its chip and its empty list: Unread / Flagged / To me / Has files | `envelope.badge` / `flag` / `person` / `paperclip` | `ic_mail` / `ic_star` / `ic_account_circle` / `ic_attachment` | `E715` Mail / `E7C1` Flag / `E77B` Contact / `E723` Attach | `mail-unread-symbolic` / `starred-symbolic` / `avatar-default-symbolic` / `mail-attachment-symbolic` |
+| Clear the filter, on its chip | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |
 
 ### Why a list is empty
 

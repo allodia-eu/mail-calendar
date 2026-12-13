@@ -168,6 +168,8 @@ impl From<AppSnapshot> for MailboxListSnapshot {
             search_horizon: snapshot.search_horizon.map(SearchHorizon::from),
             empty_reason: snapshot.empty_reason.map(EmptyReason::from),
             more_on_server: snapshot.more_on_server.map(MoreOnServer::from),
+            list_view: snapshot.list_view.into(),
+            list_menu: snapshot.list_menu.map(Into::into),
         }
     }
 }
@@ -190,6 +192,9 @@ impl From<AppEmptyReason> for EmptyReason {
             AppEmptyReason::NoMail => Self::NoMail,
             AppEmptyReason::OutsideSyncDepth(months) => Self::OutsideSyncDepth {
                 months: u32::from(months),
+            },
+            AppEmptyReason::Filtered(filter) => Self::Filtered {
+                filter: filter.into(),
             },
         }
     }

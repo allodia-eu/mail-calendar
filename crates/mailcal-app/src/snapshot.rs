@@ -51,6 +51,11 @@ impl<P: Provider> App<P> {
         // never pair a folder key with an account that was not showing it.
         let scope = self.scope.lock().expect("scope mutex poisoned").clone();
         let mode = *self.view_mode.lock().expect("view-mode mutex poisoned");
+        // A filter belongs to the list it was set on; this one is what shows now.
+        self.list_views
+            .lock()
+            .expect("list-view mutex poisoned")
+            .forget_elsewhere(&scope);
         self.rebuild_snapshot_in(&scope, mode, query, generation)
             .await;
     }
@@ -75,6 +80,7 @@ impl<P: Provider> App<P> {
         let account_rows = self.account_rows().await;
         let rows_read = start.elapsed();
         let scope = scope.clone();
+        let view_generation = self.list_view_generation();
         let limit = self.visible_limit();
         let window = self.load_window();
 
@@ -119,6 +125,7 @@ impl<P: Provider> App<P> {
         }
         if *self.scope.lock().expect("scope mutex poisoned") != scope
             || *self.view_mode.lock().expect("view-mode mutex poisoned") != mode
+            || self.list_view_generation() != view_generation
         {
             log::info!(
                 "rebuild_snapshot: {rows} row(s) superseded by a newer selection after {}ms, \
@@ -171,19 +178,32 @@ impl<P: Provider> App<P> {
             None => Vec::new(),
         };
         let account_folders = self.all_account_folders(account_rows).await;
-        let mut snapshot = view::build(
+        let list_view = self.list_view();
+        let mut snapshot = view::build_sorted(
             &items,
             &folders,
             account_rows,
             account_folders,
-            selected.map(AccountId::as_str),
-            folder,
+            (selected.map(AccountId::as_str), folder),
             mode,
+            list_view.sort,
             limit,
         );
-        snapshot.total = self
-            .uncapped_total(snapshot.total, selected, folder, &accounts, mode, &in_view)
-            .await;
+        snapshot.total = match list_view.filter {
+            // A filtered folder's own count: the folder's, or its window's, would offer rows the
+            // filter keeps out.
+            Some(filter) if mode == ViewMode::Flat => {
+                let counted = self
+                    .count_listed(&accounts, in_view.mailboxes().as_deref(), filter)
+                    .await;
+                snapshot.total.max(counted.unwrap_or_default())
+            }
+            _ => {
+                self.uncapped_total(snapshot.total, selected, folder, &accounts, mode, &in_view)
+                    .await
+            }
+        };
+        crate::list_view::describe(&mut snapshot, list_view);
         // Set after the build rather than threaded through it: the Outbox belongs to the
         // pane, not to the list `view::build` shapes, and that call already carries eight
         // arguments of list.
@@ -191,6 +211,7 @@ impl<P: Provider> App<P> {
         let explain_start = Instant::now();
         self.explain_list(&mut snapshot, selected, folder, &accounts, &folders)
             .await;
+        crate::list_view::explain_filtered(&mut snapshot);
         // Reads the device's folder counts (one grouped scan of the whole account), so it is
         // timed apart from the rows: it costs the account's size, not the folder's.
         log::debug!("explain_list: {}ms", explain_start.elapsed().as_millis());
@@ -338,12 +359,15 @@ impl<P: Provider> App<P> {
         // A step that only grows the window, inside the load the cache already holds, asks
         // for the conversations of the very same rows: the store was asked once, for all of
         // them, and the cache kept the answer.
+        // Under a filter a conversation's other members are shown but never place it: they are
+        // not what the filter kept (`docs/list-view.md`).
+        let filtered = self.list_view().filter.is_some();
+        let member_message = |member: &Arc<MailListRow>| AccountMessage {
+            in_scope: !filtered && in_view.holds(member),
+            ..account_message(in_view, account_rows, member)
+        };
         if let Some(members) = self.completed_members(&base) {
-            items.extend(
-                members
-                    .iter()
-                    .map(|member| account_message(in_view, account_rows, member)),
-            );
+            items.extend(members.iter().map(member_message));
             return items;
         }
         // Complete each windowed conversation with the members that fall outside the window
@@ -385,7 +409,7 @@ impl<P: Provider> App<P> {
                 continue;
             }
             let member = Arc::new(member);
-            items.push(account_message(in_view, account_rows, &member));
+            items.push(member_message(&member));
             members.push(member);
         }
         self.keep_thread_members(accounts, in_view, generation, window, members, Some(&base));

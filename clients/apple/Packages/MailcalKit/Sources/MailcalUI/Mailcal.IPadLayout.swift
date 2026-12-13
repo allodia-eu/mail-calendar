@@ -70,6 +70,7 @@ extension ContentView {
                 .navigationSplitViewColumnWidth(min: 340, ideal: 420, max: 560)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
+                        listViewMenuButton
                         // A phone has no modifier keys, so picking several messages is a mode:
                         // Select enters it, Done leaves it (`docs/list-selection.md`).
                         selectToggleButton

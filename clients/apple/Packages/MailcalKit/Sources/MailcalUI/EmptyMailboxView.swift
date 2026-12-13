@@ -18,6 +18,7 @@ struct EmptyMailboxView: View {
     /// Set when the server holds more of this folder (docs/folder-pane.md, rule 36).
     let more: MoreOnServer?
     let onFetch: (MoreOnServer) -> Void
+    let onClearFilter: () -> Void
     let openSettings: () -> Void
 
     var body: some View {
@@ -44,6 +45,15 @@ struct EmptyMailboxView: View {
                 }
                 Button(L10n.mailbox_empty_change(), action: openSettings)
                     .accessibilityIdentifier("more-on-server.change")
+            }
+        case .filtered(let filter):
+            // The filter emptied the list, so clearing it is the one thing to offer
+            // (`docs/list-view.md`, rule 10).
+            ContentUnavailableView {
+                Label(ListViewWords.empty(filter), systemImage: ListViewWords.glyph(filter))
+            } actions: {
+                Button(L10n.list_filter_clear(), action: onClearFilter)
+                    .accessibilityIdentifier("list-view.empty-clear")
             }
         }
     }

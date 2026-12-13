@@ -1,8 +1,7 @@
 //! UniFFI bindings over `mailcal-app`: a [`MailcalApp`] object exposing the unidirectional loop.
-//! A host `dispatch`es an [`Intent`] (fire-and-forget, on an internal runtime), the app notifies
-//! a foreign [`Observer`] when a [`Surface`] changes, and the host pulls that surface's snapshot
-//! ([`MailcalApp::mailbox_list`]). FFI types mirror the `mailcal-app` types, which stay
-//! binding-free.
+//! A host `dispatch`es an [`Intent`] (fire-and-forget), the app notifies a foreign [`Observer`]
+//! when a [`Surface`] changes, and the host pulls that surface's snapshot
+//! ([`MailcalApp::mailbox_list`]). FFI types mirror the binding-free `mailcal-app` types.
 
 use std::{
     collections::HashSet,
@@ -271,6 +270,7 @@ pub use records::{
     AccountRow, AttachmentRow, CalendarWriteStatus, EmptyReason, FlatRow, MailPerson,
     MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow, ThreadMessage,
     ThreadRow, TimeZoneSnapshot, ViewMode,
+    list_view::*,
     settings::{
         AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, PushScope, QuoteSettings,
         QuoteStyleKind, SendAccountOption, SendAccountSetting, SwipeActionKind, SwipeDirection,

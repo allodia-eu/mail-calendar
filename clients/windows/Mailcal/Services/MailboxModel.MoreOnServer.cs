@@ -15,10 +15,11 @@ public sealed partial class MailboxModel
     private MoreOnServer? _moreOnServer;
     private bool _moreOnServerFooterVisible;
 
-    /// <summary>Takes the list notices off a snapshot: why the list is empty, and what the server
-    /// still holds for this folder.</summary>
+    /// <summary>Takes the list notices off a snapshot: its filter and sort, why the list is empty,
+    /// and what the server still holds for this folder.</summary>
     private void ApplyListNotices(MailboxListSnapshot snapshot)
     {
+        ApplyListView(snapshot);
         EmptyReason = snapshot.EmptyReason;
         var footer = MoreOnServerNotice.FooterShown(
             snapshot.MoreOnServer, snapshot.Rows.Count(), snapshot.Total);

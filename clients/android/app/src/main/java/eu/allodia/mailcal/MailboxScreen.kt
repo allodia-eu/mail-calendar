@@ -44,6 +44,9 @@ import uniffi.mailcal_bindings.BulkAction
 import uniffi.mailcal_bindings.CommandBar
 import uniffi.mailcal_bindings.ComposeOrigin
 import uniffi.mailcal_bindings.EmptyReason
+import uniffi.mailcal_bindings.Intent
+import uniffi.mailcal_bindings.ListView
+import uniffi.mailcal_bindings.ListViewMenu
 import uniffi.mailcal_bindings.MoreOnServer
 import uniffi.mailcal_bindings.RowMenu
 import uniffi.mailcal_bindings.SelectedRow
@@ -114,6 +117,11 @@ internal fun MailboxScreen(
     moreOnServer: MoreOnServer? = null,
     totalRows: ULong = 0uL,
     onFetchOlder: (MoreOnServer) -> Unit = {},
+    onClearFilter: () -> Unit = {},
+    // The list's filter and sort, the menu that changes them, and what a pick sends.
+    listView: ListView? = null,
+    listMenu: ListViewMenu? = null,
+    onListViewPick: (Intent) -> Unit = {},
     // Each account's notice mark, by id, for the account switcher (docs/notices.md rule 6).
     marks: Map<String, AccountMark> = emptyMap(),
     // The notice card at the top of the list, and nothing without one (docs/notices.md rule 2).
@@ -231,6 +239,9 @@ internal fun MailboxScreen(
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onOpenSettings = onOpenSettings,
                     removalOf = removalOf,
+                    listMenu = listMenu,
+                    filtered = listView?.filter != null,
+                    onListViewPick = onListViewPick,
                 )
             }
             // While searching, the scope filter sits under the field: "this folder" (whatever the
@@ -242,6 +253,9 @@ internal fun MailboxScreen(
                 // the core leaves the horizon unset for a list nobody searched.
                 SearchHorizonNotice(horizon = searchHorizon, onOpenSettings = onOpenSettings)
             }
+            // The filter in force, one press from all the mail again (docs/list-view.md, rule 4).
+            val filter = listView?.filter
+            if (listMenu != null && filter != null) ListFilterChipStrip(filter, onClearFilter)
             HorizontalDivider()
             notice()
             val listState = position.listState
@@ -329,6 +343,7 @@ internal fun MailboxScreen(
                     onOpenSettings = onOpenSettings,
                     more = moreOnServer,
                     onFetchOlder = onFetchOlder,
+                    onClearFilter = onClearFilter,
                 )
                 // A floating "new mail" pill at the top of the list: appears when mail arrives
                 // while the user is scrolled down, and pulls the list to the top on tap

@@ -75,6 +75,7 @@ extension ContentView {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { sidebarToggle }
                     ToolbarItemGroup(placement: .topBarTrailing) {
+                        listViewMenuButton
                         // A phone has no modifier keys, so picking several messages is a mode:
                         // Select enters it, Done leaves it (`docs/list-selection.md`).
                         selectToggleButton

@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use mailcal_bindings::{
-    Avatar, MailboxListSnapshot, ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage,
-    ThreadRow, ViewMode,
+    Avatar, ListSort, ListSortDirection, ListSortKey, ListView, MailboxListSnapshot,
+    ReadingSnapshot, SelectedRow, SnapshotRow, Swatch, ThreadMessage, ThreadRow, ViewMode,
 };
 
 use super::{avatar::AvatarData, mailbox::ThreadKey};
@@ -26,6 +26,15 @@ pub(super) fn empty_mailbox() -> MailboxListSnapshot {
         // Nor is there a folder on screen to explain the emptiness of.
         empty_reason: None,
         more_on_server: None,
+        // Newest on top and unfiltered, with no menu until the core says what the list offers.
+        list_view: ListView {
+            filter: None,
+            sort: ListSort {
+                key: ListSortKey::Date,
+                direction: ListSortDirection::Descending,
+            },
+        },
+        list_menu: None,
         // No Outbox: this client draws none yet (`docs/sending.md`, "Known gaps"), and an
         // empty one would take the row off screen in any case (`docs/folder-pane.md`,
         // rule 18).

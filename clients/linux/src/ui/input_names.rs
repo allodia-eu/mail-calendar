@@ -59,6 +59,7 @@ impl fmt::Debug for AppInput {
             Self::OpenSyncDepthSettings => "OpenSyncDepthSettings",
             Self::FetchOlderMessages { .. } => "FetchOlderMessages",
             Self::ShowMore => "ShowMore",
+            Self::SetListView(_) => "SetListView",
             Self::OpenListedMessage { .. } => "OpenListedMessage",
             Self::OpenConversation(_) => "OpenConversation",
             Self::RowMenuPick(_) => "RowMenuPick",
