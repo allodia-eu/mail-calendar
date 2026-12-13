@@ -122,18 +122,18 @@ impl AppModel {
         );
     }
 
-    /// Opens the meeting screenshot's event, in its peek or its editor window, once the calendar
-    /// holds it, and stops asking once it has. In place rather than through the input queue, so a
-    /// calendar surface arriving before a queued open is handled cannot ask a second time and
-    /// stack a second window.
+    /// Opens the meeting screenshot's event: in its peek, beside its block once the grid draws it,
+    /// as a click there would; or in its editor window once the calendar holds it. Stops asking
+    /// once it has. In place rather than through the input queue, so a calendar surface arriving
+    /// before a queued open is handled cannot ask a second time and stack a second window.
     fn continue_showcase_meeting(&mut self) {
         let Some(app) = &self.app else {
             return;
         };
         let opened = match self.showcase_pending {
             Some(ShowcaseScreen::Meeting) => {
-                self.calendar.open_event(app, meeting_event());
-                self.calendar.shows_detail()
+                self.calendar.open_when_drawn(meeting_event());
+                true
             }
             Some(ShowcaseScreen::Scheduling) => {
                 self.calendar.edit_event(app, meeting_event());

@@ -109,6 +109,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::calendar::widget_tests::
         an_unchanged_page_keeps_its_hit_targets_and_a_new_one_replaces_them();
     crate::ui::calendar::widget_tests::the_loading_pill_follows_the_page_and_stays_on_screen();
+    crate::ui::calendar::open_drawn_widget_tests::
+        an_event_opened_without_a_click_opens_beside_its_block();
     crate::ui::calendar::labels_widget_tests::a_page_still_loading_draws_its_grid_and_events();
     crate::ui::calendar::dialog_tests::neither_series_question_states_its_title_twice();
     crate::ui::calendar::dialog_tests::the_editor_banner_says_which_events_a_save_reaches();
