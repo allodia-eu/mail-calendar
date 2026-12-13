@@ -115,6 +115,8 @@ pub(crate) struct CalendarModel {
     pub(super) dialog_generation: u64,
     /// Whether any calendar can take a new event, as the core offers them.
     pub(super) can_create: bool,
+    /// An event to open beside its block once the grid draws it, which only the showcase asks.
+    pub(super) open_when_drawn: Option<EventIdentity>,
 }
 
 impl CalendarModel {
@@ -160,6 +162,7 @@ impl CalendarModel {
             dialog: None,
             dialog_generation: 0,
             can_create: !app.new_event_calendars().groups.is_empty(),
+            open_when_drawn: None,
         }
     }
 
@@ -195,6 +198,7 @@ impl CalendarModel {
             dialog: None,
             dialog_generation: 0,
             can_create: false,
+            open_when_drawn: None,
         }
     }
 

@@ -202,12 +202,10 @@ pub(super) fn reminder(minutes: Option<i32>) -> String {
 // Only the showcase hooks ask, so only their builds have it.
 #[cfg(any(debug_assertions, feature = "dev-harness"))]
 impl super::model::CalendarModel {
-    /// Whether an event's detail is open.
-    pub(crate) const fn shows_detail(&self) -> bool {
-        matches!(
-            self.dialog,
-            Some(CalendarDialog::Peek(_) | CalendarDialog::Detail(_))
-        )
+    /// Opens `event` as a click on its block would, beside the block, once the grid has drawn
+    /// it: an open no pointer made otherwise points at no block at all.
+    pub(crate) fn open_when_drawn(&mut self, event: super::EventIdentity) {
+        self.open_when_drawn = Some(event);
     }
 
     /// Whether the editor window is open.

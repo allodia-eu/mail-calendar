@@ -41,7 +41,7 @@ mod when;
 pub(crate) use drag::CreateSlot;
 pub(crate) use editor::meeting_words;
 #[cfg(test)]
-pub(crate) use grid::{labels_widget_tests, widget_tests};
+pub(crate) use grid::{labels_widget_tests, open_drawn_widget_tests, widget_tests};
 pub(crate) use model::{CalendarMode, CalendarModel, EventIdentity};
 pub(crate) use pane::CalendarPane;
 pub(super) use scheduling::pull as scheduling_pulled;

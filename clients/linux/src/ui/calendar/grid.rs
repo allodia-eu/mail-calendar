@@ -8,7 +8,11 @@ use std::{
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
 
-use super::{super::AppInput, loading::LoadingPill, model::CalendarModel};
+use super::{
+    super::AppInput,
+    loading::LoadingPill,
+    model::{CalendarModel, EventIdentity},
+};
 use crate::l10n;
 
 mod create;
@@ -19,6 +23,9 @@ pub(in crate::ui::calendar) mod hits;
 mod labels;
 #[cfg(test)]
 pub(crate) mod labels_widget_tests;
+mod open_drawn;
+#[cfg(test)]
+pub(crate) use open_drawn::widget_tests as open_drawn_widget_tests;
 #[cfg(feature = "dev-harness")]
 mod perf;
 mod scene;
@@ -47,6 +54,8 @@ pub(super) struct GridSurface {
     /// Whether `render` has laid a page out yet: until it has, the empty scene is not a page.
     rendered: Cell<bool>,
     framing: Rc<Framing>,
+    /// The event last asked to open once drawn, so a render repeats no request.
+    open_asked: RefCell<Option<EventIdentity>>,
     /// Retained so enabling a screen reader while the app is open rebuilds the semantic overlay.
     _accessibility_settings: gtk::gio::Settings,
     #[cfg(feature = "dev-harness")]
@@ -183,6 +192,7 @@ impl GridSurface {
             labels,
             rendered: Cell::new(false),
             framing,
+            open_asked: RefCell::new(None),
             _accessibility_settings: accessibility_settings,
             #[cfg(feature = "dev-harness")]
             perf_started: Rc::new(Cell::new(false)),
@@ -191,6 +201,7 @@ impl GridSurface {
     }
 
     pub(super) fn render(&self, model: &CalendarModel, dark: bool) {
+        self.open_when_drawn(model.open_when_drawn.as_ref());
         let mut scene = GridScene::from_model(model, dark);
         // A slot drawn for the flyout goes once the flyout has.
         if !matches!(
@@ -247,6 +258,25 @@ impl GridSurface {
             &self.perf_started,
             hits::semantic_nodes_active(),
         );
+    }
+
+    fn open_when_drawn(&self, event: Option<&EventIdentity>) {
+        let Some(event) = event else {
+            return;
+        };
+        if self.open_asked.borrow().as_ref() == Some(event) {
+            return;
+        }
+        self.open_asked.replace(Some(event.clone()));
+        let grid = open_drawn::Grid {
+            drawing: self.drawing.clone(),
+            hits: self.hits.clone(),
+            adjustment: self.scroller.vadjustment(),
+            scene: Rc::clone(&self.scene),
+            framing: Rc::clone(&self.framing),
+            sender: self.sender.clone(),
+        };
+        open_drawn::open_when_drawn(grid, event.clone());
     }
 
     pub(super) fn opened(&self) {
