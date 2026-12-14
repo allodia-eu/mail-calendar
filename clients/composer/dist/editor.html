@@ -2371,7 +2371,6 @@
     editor.appendChild(emptyLine(doc));
     editor.appendChild(quoteContainer(doc, seed));
     caretInto(lead, !initialText);
-    focusEditor(editor);
   }
   function completeComposerQuoteAttribution(editor, attribution) {
     const container = Array.from(editor.children).find((child) => child.classList.contains("allodia-quote"));

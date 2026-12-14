@@ -7,9 +7,9 @@ import { blocksFromHtml } from "./read_html";
 import type { ComposerDocument } from "./types";
 import type { BodySeed } from "./wire";
 
-/// Focuses the message area so the composer opens ready to type; a host calls this when it opens a
-/// reply or forward, where the addresses and subject are already filled in and writing is the only
-/// thing left to do. On a touch client this is also what raises the keyboard (once the host gives
+/// Focuses the message area so the composer opens ready to type; a host calls this when the core
+/// opens the composer in the body (`ComposeOpening.opens_in_body`: To already holds a recipient),
+/// where writing is the only thing left to do. On a touch client this is also what raises the keyboard (once the host gives
 /// its web view native focus; DOM focus alone will not).
 ///
 /// The caret is only *placed* when there is not already one in the editor: `setComposerQuote` has
