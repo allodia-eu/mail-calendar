@@ -32,6 +32,14 @@ public sealed class SearchControlsTests(ShowcaseApp showcase)
 
     private static Filter Recent(string query) => new() { Type = "ListItem", Name = query };
 
+    // The bar is the mail surface's, and the suite before this one may have left another on screen.
+    private void Case(string name, Action<App> body, Action<App> cleanup) =>
+        showcase.Case(name, app =>
+        {
+            app.ShowMail();
+            body(app);
+        }, cleanup);
+
     private static void Clear(App app)
     {
         app.Agent.SetText(Box(app), "");
@@ -51,7 +59,7 @@ public sealed class SearchControlsTests(ShowcaseApp showcase)
     }
 
     [OfflineFact]
-    public void TheScopeMenuOffersTheCoresScopesAndAPickRenamesItsButton() => showcase.Case(nameof(TheScopeMenuOffersTheCoresScopesAndAPickRenamesItsButton), app =>
+    public void TheScopeMenuOffersTheCoresScopesAndAPickRenamesItsButton() => Case(nameof(TheScopeMenuOffersTheCoresScopesAndAPickRenamesItsButton), app =>
     {
         // The unified view offers no Current mailbox, which is All mailboxes there.
         Assert.Equal(AllMailboxes, ScopeButton(app).Name);
@@ -62,7 +70,7 @@ public sealed class SearchControlsTests(ShowcaseApp showcase)
     app => PickScope(app, AllMailboxes));
 
     [OfflineFact]
-    public void ASubmittedSearchComesBackUnderTheEmptyFieldAndCanBeRemoved() => showcase.Case(nameof(ASubmittedSearchComesBackUnderTheEmptyFieldAndCanBeRemoved), app =>
+    public void ASubmittedSearchComesBackUnderTheEmptyFieldAndCanBeRemoved() => Case(nameof(ASubmittedSearchComesBackUnderTheEmptyFieldAndCanBeRemoved), app =>
     {
         app.TypeInto(Box(app), Query);
         Input.Press(Input.Enter);
@@ -82,10 +90,7 @@ public sealed class SearchControlsTests(ShowcaseApp showcase)
 
         var forget = app.Agent.Find(Filter.ById("SearchRecentForget", "Button") with { Under = item })
             ?? throw new InvalidOperationException($"'{Query}' carries no remove button (docs/search.md, rule 12)");
-        // At the button's point, with the mailbox in front rather than the list's own window: raising
-        // the list's popup window first takes the focus out of the field, which shuts the list.
-        Input.BringToFront(app.Mailbox.Hwnd);
-        Input.ClickAt((int)(forget.X + forget.Width / 2), (int)(forget.Y + forget.Height / 2));
+        Input.ClickInPlace(forget, app.Mailbox.Hwnd);
         Assert.True(app.Agent.WaitGone(Recent(Query), App.Patience), $"'{Query}' is still listed after its remove button was pressed");
         Assert.True(App.Eventually(() => app.Agent.Read(Box(app)).Focused, App.Patience),
             "removing a recent search took the caret out of the field");
@@ -93,7 +98,7 @@ public sealed class SearchControlsTests(ShowcaseApp showcase)
     Clear);
 
     [OfflineFact]
-    public void TheFormOpensOnTheFieldAndWritesItsFieldsBackAsAQuery() => showcase.Case(nameof(TheFormOpensOnTheFieldAndWritesItsFieldsBackAsAQuery), app =>
+    public void TheFormOpensOnTheFieldAndWritesItsFieldsBackAsAQuery() => Case(nameof(TheFormOpensOnTheFieldAndWritesItsFieldsBackAsAQuery), app =>
     {
         app.Agent.SetText(Box(app), "from:eva " + Query);
         var options = app.Agent.Wait(Filter.ById("SearchOptions", "Button") with { Window = app.Mailbox.Hwnd }, App.Patience)

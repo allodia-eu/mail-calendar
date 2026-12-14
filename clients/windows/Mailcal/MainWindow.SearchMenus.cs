@@ -141,7 +141,26 @@ public sealed partial class MainWindow
     private void OnSearchFormOpening(object? sender, object e)
     {
         SearchFormPanel.ShowScopes(Model.SearchScopes);
-        SearchFormPanel.Fill(Model.SearchFormFor(SearchBox.Text));
+        SearchFormPanel.Fill(Model.SearchFormFor(SearchFieldText()));
+    }
+
+    // What the field shows: its inner text box's text. The AutoSuggestBox's own Text catches up only
+    // on the TextChanged that follows, so a form opened straight after text was set into the field
+    // would otherwise open on the text before it.
+    private string SearchFieldText() =>
+        Inner(SearchBox) is { } box ? box.Text : SearchBox.Text;
+
+    private static TextBox? Inner(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as TextBox ?? Inner(child)) is { } box)
+            {
+                return box;
+            }
+        }
+        return null;
     }
 
     /// <summary>The form's Search: the core writes the fields as a query, which goes into the

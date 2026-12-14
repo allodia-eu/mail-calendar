@@ -116,6 +116,31 @@ internal static class Input
             throw new InvalidOperationException($"'{element.Name}' (#{element.Id}) is not drawn, so a pointer cannot rest on it");
         }
         BringToFront(element.Window);
+        Approach(element);
+        Thread.Sleep(dwellMs);
+    }
+
+    /// <summary>
+    /// Clicks the middle of <paramref name="element"/>, reached in steps, with the window
+    /// <paramref name="front"/> in front rather than the element's own. For a control in a list
+    /// that is a popup window of its own, such as a search field's suggestions: raising the popup's
+    /// window takes the focus out of the field, which shuts the list before the press lands.
+    /// </summary>
+    internal static void ClickInPlace(Element element, long front)
+    {
+        if (!element.Rendered)
+        {
+            throw new InvalidOperationException($"'{element.Name}' (#{element.Id}) is not drawn, so a press cannot land on it");
+        }
+        BringToFront(front);
+        var (x, y) = Approach(element);
+        Thread.Sleep(100);
+        ClickAt(x, y);
+    }
+
+    // Moves the pointer onto the middle of the element as a hand does, so it is over it on arrival.
+    private static (int X, int Y) Approach(Element element)
+    {
         var (toX, toY) = ((int)(element.X + element.Width / 2), (int)(element.Y + element.Height / 2));
         var (fromX, fromY) = (toX - 60, toY - 40);
         const int steps = 12;
@@ -124,7 +149,7 @@ internal static class Input
             MoveTo(fromX + ((toX - fromX) * i / steps), fromY + ((toY - fromY) * i / steps));
             Thread.Sleep(15);
         }
-        Thread.Sleep(dwellMs);
+        return (toX, toY);
     }
 
     /// <summary>Moves the pointer to a screen point, in physical pixels, as a mouse moves it.</summary>
