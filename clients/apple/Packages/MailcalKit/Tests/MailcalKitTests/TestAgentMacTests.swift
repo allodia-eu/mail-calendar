@@ -28,9 +28,10 @@ struct TestAgentMacTests {
         return try! JSONSerialization.jsonObject(with: Data(reply.utf8)) as! [String: Any]
     }
 
-    /// The one element `filter` matches, on screen.
+    /// The one element `filter` matches, on screen. The wait is the agent's own bound: a window
+    /// just ordered front on a busy runner can take seconds to be read, and a match returns at once.
     private func only(_ filter: [String: Any]) async throws -> Int {
-        let reply = await ask(["verb": "wait", "timeoutMs": 2000].merging(filter) { $1 })
+        let reply = await ask(["verb": "wait"].merging(filter) { $1 })
         let elements = reply["elements"] as? [[String: Any]] ?? []
         #expect(elements.count == 1, "\(filter) matched \(reply)")
         return try #require(elements.first?["h"] as? Int)
