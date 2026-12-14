@@ -49,8 +49,10 @@ struct AllodiaSubscriptionSettings: View {
 
     var body: some View {
         Group {
+            // One row, the page's last: a Form draws its rows lazily, and this one leaves the
+            // screen, which lets go of a purchase below, only when the page does.
             if let card, card.state != .hidden {
-                GroupBox {
+                Section {
                     VStack(alignment: .leading, spacing: 10) {
                         heading(card.state)
                         content(card.state)
@@ -59,8 +61,6 @@ struct AllodiaSubscriptionSettings: View {
                         }
                         if let note { caption(note) }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Card.inset)
                 }
             }
         }

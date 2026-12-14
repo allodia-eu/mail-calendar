@@ -1,16 +1,26 @@
-// The card every page draws its sections and lists in: a `GroupBox`, its content inset by one
-// measure, so a section's text and a list row's text start at the same distance from the edge.
+// A Settings page's sections and lists are sections of its `Form` (`SettingsForm`), which holds
+// every row to the page's width.
 
 import SwiftUI
 
 enum Card {
-    /// Added inside a `GroupBox` to its own padding: about 10 points from the card's edge on macOS,
-    /// as System Settings' grouped lists, and about 20 on iOS, as an inset grouped list.
+    /// Added inside a `GroupBox` to its own padding, for a card outside a Settings page (setup,
+    /// onboarding): about 10 points from the card's edge on macOS, about 20 on iOS.
     static let inset: CGFloat = 6
 }
 
-/// A list of rows in a card, a divider between each two, the rows and dividers inset as a card's
-/// content is. Each row pads itself vertically.
+/// A Settings page: a grouped `Form`, inset grouped on iPhone and iPad and System Settings' grouped
+/// look on the Mac. A page draws its own, so what is applied to the page (appearing, a sheet, an
+/// alert) is applied once rather than to every row.
+struct SettingsForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Form { content }.formStyle(.grouped)
+    }
+}
+
+/// A list of rows as one section of the page's `Form`, which draws the dividers between them.
 struct SettingsList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
     let data: Data
     let id: KeyPath<Data.Element, ID>
@@ -23,16 +33,8 @@ struct SettingsList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View
     }
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 0) {
-                let first = data.first?[keyPath: id]
-                ForEach(data, id: id) { element in
-                    if element[keyPath: id] != first { Divider() }
-                    row(element)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Card.inset)
+        Section {
+            ForEach(data, id: id) { row($0) }
         }
     }
 }

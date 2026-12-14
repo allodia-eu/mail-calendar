@@ -11,12 +11,23 @@ struct AccountSignInSection: View {
     let entry: AccountEntry
     let section: AccountSignIn
 
+    /// Whether the section has a control to draw. Without one, the line saying how the account
+    /// signs in is the row itself, rather than a footer under an empty row.
+    private var hasControls: Bool {
+        !section.routes.isEmpty || section.browser != nil || section.password != nil
+            || section.switches
+    }
+
     var body: some View {
+        let line = AccountSettingsLabels.signInLine(section.line, entry)
         SettingsGroup(
             heading: L10n.settings_account_signin_heading(),
-            description: AccountSettingsLabels.signInLine(section.line, entry)
+            description: hasControls ? line : ""
         ) {
             VStack(alignment: .leading, spacing: 8) {
+                if !hasControls {
+                    Text(line)
+                }
                 // A route pressed while the browser waits starts the sign-in again
                 // (docs/provider-oauth.md rule 13).
                 ForEach(Array(section.routes.enumerated()), id: \.offset) { _, route in
@@ -49,9 +60,10 @@ struct AccountSignInSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-        }
-        .signInQuestion(AccountSignInRules.question(section.browser)) { attempt, answer in
-            model.answerSignInQuestion(entry.id, attempt: attempt, answer)
+            // On the one row: a modifier on a Form's section reaches each of its rows.
+            .signInQuestion(AccountSignInRules.question(section.browser)) { attempt, answer in
+                model.answerSignInQuestion(entry.id, attempt: attempt, answer)
+            }
         }
     }
 }

@@ -20,20 +20,16 @@ struct AllodiaSyncSettings: View {
 
     var body: some View {
         if let devices = model.allodiaDevices, !devices.nothingFound {
-            GroupBox {
+            SettingsGroup(
+                heading: L10n.settings_allodia_sync_heading(),
+                description: L10n.settings_allodia_sync_description()
+            ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L10n.settings_allodia_sync_heading()).font(.headline)
-                    Text(L10n.settings_allodia_sync_description())
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     content(devices)
                     if let failure = devices.failure {
                         failureView(failure)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Card.inset)
             }
         }
     }

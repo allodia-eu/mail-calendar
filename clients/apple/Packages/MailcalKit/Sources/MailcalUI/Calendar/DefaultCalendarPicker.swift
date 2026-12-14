@@ -21,8 +21,7 @@ struct DefaultCalendarPicker: View {
     var body: some View {
         let offered = model.newEventCalendars()
         if offered.groups.isEmpty {
-            Text(L10n.settings_default_calendar_none())
-                .foregroundStyle(.secondary)
+            LabeledContent(L10n.settings_default_calendar_heading(), value: L10n.settings_default_calendar_none())
         } else {
             Picker(
                 L10n.settings_default_calendar_heading(),
@@ -46,8 +45,6 @@ struct DefaultCalendarPicker: View {
                 }
             }
             .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
             .accessibilityIdentifier("settings-default-calendar")
         }
     }

@@ -36,15 +36,15 @@ struct AccountSharedStoresSection: View {
                     Text(AccountSettingsLabels.sharedNote(note))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // On the one row: a modifier on a Form's section reaches each of its rows.
+            .confirmAlert(
+                $confirmingOff, action: L10n.action_switch_off(),
+                title: { L10n.settings_account_shared_off_title(store: $0.title) },
+                message: { _ in L10n.settings_account_shared_off_message() },
+                confirm: { set($0, on: false) })
         }
-        .confirmAlert(
-            $confirmingOff, action: L10n.action_switch_off(),
-            title: { L10n.settings_account_shared_off_title(store: $0.title) },
-            message: { _ in L10n.settings_account_shared_off_message() },
-            confirm: { set($0, on: false) })
     }
 
     private func set(_ store: AccountSharedStore, on: Bool) {

@@ -65,7 +65,7 @@ final class WritingStyleSettingsTests: XCTestCase {
 
         try app.wait(.text("Learn from which account?"), "the flow did not open on the accounts")
         try app.wait(.button("Next").enabled(false), "Next was free with no account chosen")
-        try app.press(.button(account))
+        try app.press(.button(account).under(try app.wait(.id("writingStyle.choices"))))
         try app.press(.button("Next").enabled(true), "Next stayed held with an account chosen")
 
         try app.wait(.text("Which sent mail?"), "Next did not go on to the range")

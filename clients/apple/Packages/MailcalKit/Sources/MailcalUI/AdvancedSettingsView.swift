@@ -31,7 +31,7 @@ struct AdvancedSettingsView: View {
 
     var body: some View {
         let page = model.advancedPage
-        VStack(alignment: .leading, spacing: 20) {
+        SettingsForm {
             if let panel = page.assistants {
                 McpSettingsView(model: model, panel: panel)
             }
@@ -41,29 +41,24 @@ struct AdvancedSettingsView: View {
     }
 
     private func resetGroup(_ page: AdvancedPage) -> some View {
-        SettingsGroup(
-            heading: L10n.action_reset_database(),
-            description: L10n.settings_advanced_reset_description()
-        ) {
-            VStack(alignment: .leading, spacing: 8) {
-                ControlButton(
-                    title: L10n.action_reset_database(), role: .destructive, control: page.reset
-                ) { confirmingReset = true }
-                if let outcome = page.resetOutcome {
-                    Text(ResetOutcomeWords.text(outcome))
-                        .font(.callout)
-                        .foregroundStyle(outcome == .failed ? .red : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        // No heading: it would only say the button's words again.
+        SettingsGroup(heading: "", description: L10n.settings_advanced_reset_description()) {
+            ControlButton(
+                title: L10n.action_reset_database(), role: .destructive, control: page.reset
+            ) { confirmingReset = true }
+            // An `alert`, not a `confirmationDialog`: iPadOS presents the latter as a popover,
+            // which drops the `.cancel` button.
+            .alert(L10n.reset_title(), isPresented: $confirmingReset) {
+                Button(L10n.reset_confirm(), role: .destructive) { model.resetDatabase() }
+                Button(L10n.action_cancel(), role: .cancel) {}
+            } message: {
+                Text(L10n.reset_message())
             }
-        }
-        // An `alert`, not a `confirmationDialog`: iPadOS presents the latter as a popover, which
-        // drops the `.cancel` button.
-        .alert(L10n.reset_title(), isPresented: $confirmingReset) {
-            Button(L10n.reset_confirm(), role: .destructive) { model.resetDatabase() }
-            Button(L10n.action_cancel(), role: .cancel) {}
-        } message: {
-            Text(L10n.reset_message())
+            if let outcome = page.resetOutcome {
+                Text(ResetOutcomeWords.text(outcome))
+                    .font(.callout)
+                    .foregroundStyle(outcome == .failed ? .red : .secondary)
+            }
         }
     }
 }

@@ -62,7 +62,6 @@ struct DefaultMeetingList: View {
         } else {
             choices(row)
                 .pickerStyle(.menu)
-                .fixedSize()
                 .accessibilityIdentifier("settings-default-meeting-\(row.account)")
         }
     }

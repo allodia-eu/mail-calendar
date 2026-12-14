@@ -24,7 +24,7 @@ struct SettingsCategoryDetail: View {
         case .general: generalDetail
         case .calendar: calendarDetail
         case .videoconferencing:
-            VStack(alignment: .leading, spacing: 20) {
+            SettingsForm {
                 if !model.accountsSnapshot.meetingAccounts.isEmpty {
                     settingsGroup(L10n.settings_meeting_accounts(), L10n.settings_meeting_accounts_hint()) {
                         MeetingAccountsList(model: model)
@@ -61,24 +61,20 @@ struct SettingsCategoryDetail: View {
 
     @ViewBuilder
     private var generalDetail: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            settingsGroup(L10n.settings_language_heading(), L10n.settings_language_description()) {
+        SettingsForm {
+            settingsGroup("", L10n.settings_language_description()) {
                 LanguagePicker()
             }
-            settingsGroup(
-                L10n.settings_appearance_heading(), L10n.settings_appearance_description()
-            ) {
+            settingsGroup("", L10n.settings_appearance_description()) {
                 AppearancePicker(model: model)
             }
-            settingsGroup(L10n.tz_picker_title(), L10n.settings_timezone_description()) {
+            settingsGroup("", L10n.settings_timezone_description()) {
                 TimeZonePicker(active: model.activeZone) { model.setTimeZone($0) }
             }
             // The 12/24-hour clock spans mail AND calendar, one app must not disagree with itself:
             // so it belongs under General rather than under Calendar. Last in the group on every
             // platform: Language → Appearance → Time zone → Time format (docs/settings.md).
-            settingsGroup(
-                L10n.settings_time_format_heading(), L10n.settings_time_format_description()
-            ) {
+            settingsGroup("", L10n.settings_time_format_description()) {
                 TimeFormatPicker(model: model)
             }
             // The permanent way back from the one-time offer, and the only way in for someone who
@@ -101,18 +97,14 @@ struct SettingsCategoryDetail: View {
 
     @ViewBuilder
     private var calendarDetail: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            settingsGroup(
-                L10n.settings_week_start_heading(), L10n.settings_week_start_description()
-            ) {
+        SettingsForm {
+            settingsGroup("", L10n.settings_week_start_description()) {
                 WeekStartPicker(model: model)
             }
-            settingsGroup(L10n.settings_horizon_heading(), L10n.settings_horizon_description()) {
+            settingsGroup("", L10n.settings_horizon_description()) {
                 CalendarHorizonPicker(model: model)
             }
-            settingsGroup(
-                L10n.settings_default_calendar_heading(), L10n.settings_default_calendar_description()
-            ) {
+            settingsGroup("", L10n.settings_default_calendar_description()) {
                 DefaultCalendarPicker(model: model)
             }
         }
@@ -122,14 +114,13 @@ struct SettingsCategoryDetail: View {
 
     @ViewBuilder
     private var readingDetail: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            settingsGroup(L10n.settings_grouping_heading(), L10n.settings_grouping_description()) {
+        SettingsForm {
+            settingsGroup("", L10n.settings_grouping_description()) {
                 Picker(L10n.settings_grouping_heading(), selection: groupingBinding) {
                     Text(L10n.settings_grouping_threaded()).tag(ViewMode.threaded)
                     Text(L10n.settings_grouping_flat()).tag(ViewMode.flat)
                 }
                 .pickerStyle(.menu)
-                .labelsHidden()
             }
             settingsGroup(L10n.settings_swipe_heading(), L10n.settings_swipe_description()) {
                 SwipeActionsPicker(model: model)
@@ -158,11 +149,11 @@ struct SettingsCategoryDetail: View {
 
     @ViewBuilder
     private var composingDetail: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        SettingsForm {
             settingsGroup(L10n.quote_style_label(), L10n.settings_composing_description()) {
                 QuoteStyleSettings(model: model)
             }
-            settingsGroup(L10n.settings_send_account_heading(), L10n.settings_send_account_description()) {
+            settingsGroup("", L10n.settings_send_account_description()) {
                 DefaultSendAccountPicker(model: model)
             }
         }
@@ -170,24 +161,8 @@ struct SettingsCategoryDetail: View {
 
     // MARK: Signatures, the reusable library, then which one each account starts with
 
-    @ViewBuilder
     private var signaturesDetail: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // The library first: an account picker with nothing to pick says nothing, so a
-            // first-time user needs to write a signature before the defaults below mean anything.
-            settingsGroup(
-                L10n.settings_signatures_library_heading(),
-                L10n.settings_signatures_library_description()
-            ) {
-                SignatureLibraryView(model: model)
-            }
-            settingsGroup(
-                L10n.settings_signatures_defaults_heading(),
-                L10n.settings_signatures_defaults_description()
-            ) {
-                AccountSignatureDefaults(model: model)
-            }
-        }
+        SignatureLibraryView(model: model)
     }
 
     // MARK: Notifications, the new-mail notification toggle
@@ -196,12 +171,10 @@ struct SettingsCategoryDetail: View {
     /// from the shared catalog, like its Android twin (SettingsNotifications.kt).
     @ViewBuilder
     private var notificationsDetail: some View {
-        settingsGroup(
-            L10n.settings_notifications_heading(), L10n.settings_notifications_description()
-        ) {
-            Toggle(isOn: notificationsBinding) { EmptyView() }
-                .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
+        SettingsForm {
+            settingsGroup("", L10n.settings_notifications_description()) {
+                Toggle(L10n.settings_notifications_heading(), isOn: notificationsBinding)
+            }
         }
     }
 
@@ -216,8 +189,10 @@ struct SettingsCategoryDetail: View {
 
     @ViewBuilder
     private var privacyDetail: some View {
-        settingsGroup(L10n.settings_analytics_heading(), L10n.settings_analytics_description()) {
-            AnalyticsConsentControl(model: model)
+        SettingsForm {
+            settingsGroup(L10n.settings_analytics_heading(), L10n.settings_analytics_description()) {
+                AnalyticsConsentControl(model: model)
+            }
         }
     }
 
@@ -225,7 +200,8 @@ struct SettingsCategoryDetail: View {
     // Only reachable in a build that carries the registration: `SettingsCategory.displayed` drops
     // the category otherwise, so this draws unconditionally.
 
-    // MARK: A labelled GroupBox section (heading + description + content)
+    // MARK: A labelled section (heading, its controls, then what it is for). A section of one
+    // picker has no heading: the picker's own label, the same words, names its row.
 
     private func settingsGroup(
         _ heading: String,

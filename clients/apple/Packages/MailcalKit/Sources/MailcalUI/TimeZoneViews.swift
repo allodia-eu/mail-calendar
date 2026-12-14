@@ -146,7 +146,7 @@ struct TimeZonePicker: View {
 
     var body: some View {
         Picker(
-            L10n.tz_picker_label(),
+            L10n.tz_picker_title(),
             selection: Binding(get: { active }, set: { onSelect($0) })
         ) {
             // The active zone may be one the list does not carry (rare); include it so the
@@ -159,8 +159,6 @@ struct TimeZonePicker: View {
             }
         }
         .pickerStyle(.menu)
-        .labelsHidden()
-        .frame(maxWidth: 240)
     }
 }
 
@@ -214,8 +212,6 @@ struct LanguagePicker: View {
             }
         }
         .pickerStyle(.menu)
-        .labelsHidden()
-        .frame(maxWidth: 200)
         // `AppleLanguages` is read once, at launch, so a change only takes effect after a
         // restart: apply it, then prompt (and offer to relaunch right away).
         .onChange(of: selection) { _, choice in

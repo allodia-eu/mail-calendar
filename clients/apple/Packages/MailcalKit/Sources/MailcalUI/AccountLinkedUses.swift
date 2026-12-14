@@ -51,21 +51,20 @@ struct AccountLinkedFromSection: View {
     @State private var asking: StopLinkingAsk?
 
     var body: some View {
-        GroupBox {
+        SettingsGroup(heading: L10n.settings_account_linked_from_heading(), description: "") {
+            // One row, which carries the question: a modifier on a Form's section reaches each of
+            // its rows.
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.settings_account_linked_from_heading()).font(.headline)
                 ForEach(Array(linked.enumerated()), id: \.element.account.id) { index, taking in
                     if index > 0 { Divider() }
                     row(taking)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
+            .confirmAlert(
+                $asking, action: L10n.settings_account_stop_linking(),
+                title: { $0.title }, message: { $0.message },
+                confirm: { model.changeAccount($0.intent) })
         }
-        .confirmAlert(
-            $asking, action: L10n.settings_account_stop_linking(),
-            title: { $0.title }, message: { $0.message },
-            confirm: { model.changeAccount($0.intent) })
     }
 
     private func row(_ taking: AccountLinkedFrom) -> some View {

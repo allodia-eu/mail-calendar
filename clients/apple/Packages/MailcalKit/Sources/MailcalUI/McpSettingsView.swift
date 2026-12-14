@@ -39,14 +39,13 @@ struct McpSettingsView: View {
 
     @State private var copied = false
 
+    /// Sections of the Advanced page's Form.
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            masterGroup
-            if panel.enabled {
-                accountsGroup
-                sendingGroup
-                configurationGroup
-            }
+        masterGroup
+        if panel.enabled {
+            accountsGroup
+            sendingGroup
+            configurationGroup
         }
     }
 
@@ -130,21 +129,11 @@ struct McpSettingsView: View {
         Binding(get: { value }, set: { model.mcp(intent($0)) })
     }
 
-    /// A labelled section, matching the shape the sibling settings panels use.
-    @ViewBuilder
     private func group(
         _ heading: String,
         _ description: String,
-        @ViewBuilder content: () -> some View
+        @ViewBuilder content: @escaping () -> some View
     ) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(heading).font(.headline)
-                Text(description).font(.callout).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 8) { content() }.padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
-        }
+        SettingsGroup(heading: heading, description: description, content: content)
     }
 }

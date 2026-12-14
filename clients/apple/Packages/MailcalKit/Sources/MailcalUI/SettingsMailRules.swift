@@ -19,10 +19,9 @@ struct SettingsMailRules: View {
     private var page: RulesPage? { model.mailRules.page }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsForm {
             if let page { content(page) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         // Quick work draws nothing disabled on this page (docs/waiting.md rule 8).
         .heldQuietly(while: page?.runs ?? false, for: Self.heldLookAfter)
         .onAppear {
@@ -71,9 +70,9 @@ struct SettingsMailRules: View {
     @ViewBuilder
     private func content(_ page: RulesPage) -> some View {
         if page.state == .noAccounts {
-            MailRulesNote(L10n.rules_no_accounts(), id: "rules-no-accounts")
+            Section { MailRulesNote(L10n.rules_no_accounts(), id: "rules-no-accounts") }
         } else {
-            HStack(alignment: .bottom, spacing: 12) {
+            Section {
                 ControlPicker(
                     title: L10n.rules_account(),
                     labels: page.accounts.map(MailRulesWords.account),
@@ -85,17 +84,15 @@ struct SettingsMailRules: View {
                     }
                 }
                 .accessibilityIdentifier("rules-account")
-                Spacer(minLength: 0)
-                // Beside the account it reads again, once its rules are listed.
+                // Under the account it reads again, once its rules are listed.
                 if page.state == .listed {
                     ControlButton(title: L10n.rules_refresh(), control: page.refresh) {
                         model.rules(.refresh)
                     }
-                    .buttonStyle(.bordered)
                 }
-            }
-            if let lasting = page.outcome, !lasting.transient {
-                MailRulesOutcomeText(outcome: lasting, id: "rules-outcome")
+                if let lasting = page.outcome, !lasting.transient {
+                    MailRulesOutcomeText(outcome: lasting, id: "rules-outcome")
+                }
             }
             state(page)
         }
@@ -106,14 +103,18 @@ struct SettingsMailRules: View {
         switch page.state {
         case .noAccounts: EmptyView()
         case .loading:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(L10n.rules_loading()).font(.callout)
+            Section {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.rules_loading()).font(.callout)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("rules-loading")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("rules-loading")
-        case .notConnected: MailRulesNote(L10n.rules_not_connected(), id: "rules-not-connected")
-        case .notOffered: MailRulesNote(L10n.rules_not_offered(), id: "rules-not-offered")
+        case .notConnected:
+            Section { MailRulesNote(L10n.rules_not_connected(), id: "rules-not-connected") }
+        case .notOffered:
+            Section { MailRulesNote(L10n.rules_not_offered(), id: "rules-not-offered") }
         case let .failed(failure):
             SettingsGroup(heading: L10n.rules_read_failed(), description: MailRulesWords.failure(failure)) {
                 failedControls(page)
@@ -146,27 +147,28 @@ struct SettingsMailRules: View {
     @ViewBuilder
     private func list(_ page: RulesPage) -> some View {
         if page.inactive {
-            MailRulesNote(L10n.rules_inactive(), id: "rules-inactive")
+            Section { MailRulesNote(L10n.rules_inactive(), id: "rules-inactive") }
         }
         if page.rules.isEmpty {
-            GroupBox {
-                MailRulesNote(L10n.rules_empty(), id: "rules-empty")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Card.inset)
-            }
+            Section { MailRulesNote(L10n.rules_empty(), id: "rules-empty") }
         } else {
             SettingsList(page.rules, id: \.key) { row($0) }
         }
         if let add = page.add {
-            ControlButton(title: L10n.rules_new(), systemImage: "plus", control: add) {
-                model.rules(.new)
+            Section {
+                newRule(add)
             }
-            .buttonStyle(.bordered)
-            .focused($focus, equals: .newRule)
-            .accessibilityFocused($spoken, equals: .newRule)
-            .accessibilityIdentifier("rules-new")
-            .id(MailRulesFocus.newRule)
         }
+    }
+
+    private func newRule(_ add: ControlState) -> some View {
+        ControlButton(title: L10n.rules_new(), systemImage: "plus", control: add) {
+            model.rules(.new)
+        }
+        .focused($focus, equals: .newRule)
+        .accessibilityFocused($spoken, equals: .newRule)
+        .accessibilityIdentifier("rules-new")
+        .id(MailRulesFocus.newRule)
     }
 
     /// One rule as a list row: what it is and does, which opens the editor where the rule offers

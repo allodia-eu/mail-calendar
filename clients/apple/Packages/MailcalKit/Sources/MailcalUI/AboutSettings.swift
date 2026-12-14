@@ -16,11 +16,11 @@ struct AboutSettingsView: View {
     private let about = aboutInfo(platform: .apple)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            group(L10n.app_title(), L10n.about_version(version: about.version)) {
-                EmptyView()
+        SettingsForm {
+            Section {
+                LabeledContent(L10n.app_title(), value: L10n.about_version(version: about.version))
             }
-            group(L10n.about_support_heading(), L10n.about_support_description()) {
+            SettingsGroup(heading: L10n.about_support_heading(), description: L10n.about_support_description()) {
                 Text(about.supportUrl).textSelection(.enabled)
                 if let url = URL(string: about.supportUrl) {
                     // Opens in the user's browser: this app's only web views are the locked-down
@@ -28,7 +28,9 @@ struct AboutSettingsView: View {
                     Link(L10n.about_support_action(), destination: url)
                 }
             }
-            group(L10n.about_attributions_heading(), L10n.about_attributions_description()) {
+            SettingsGroup(
+                heading: L10n.about_attributions_heading(), description: L10n.about_attributions_description()
+            ) {
                 ForEach(about.attributions, id: \.name) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).textSelection(.enabled)
@@ -37,23 +39,6 @@ struct AboutSettingsView: View {
                     }
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func group(
-        _ heading: String,
-        _ description: String,
-        @ViewBuilder content: () -> some View
-    ) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(heading).font(.headline)
-                Text(description).font(.callout).foregroundStyle(.secondary)
-                content().padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
         }
     }
 }

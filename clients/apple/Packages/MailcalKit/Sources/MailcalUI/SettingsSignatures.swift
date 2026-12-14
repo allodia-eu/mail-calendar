@@ -11,8 +11,8 @@
 import MailcalBindings
 import SwiftUI
 
-/// The library: every signature the user has written, each editable and deletable, plus the
-/// button that writes a new one.
+/// The Signatures page: the library, every signature the user has written, each editable and
+/// deletable, plus the button that writes a new one; then the per-account defaults.
 struct SignatureLibraryView: View {
     var model: MailboxModel
 
@@ -33,29 +33,24 @@ struct SignatureLibraryView: View {
 
     private var page: SignaturesPage { model.signatures }
 
+    /// The editor and the delete question hang on the Form, not on a row: a Form draws only the
+    /// rows on screen, and a row scrolled away presents nothing.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if page.signatures.isEmpty {
-                Text(L10n.settings_signatures_empty())
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(page.signatures, id: \.id) { signature in
-                    row(signature)
-                }
-            }
-            ControlButton(
-                title: L10n.settings_signatures_add(), systemImage: "plus", control: page.add
+        SettingsForm {
+            // The library first: an account picker with nothing to pick says nothing, so a
+            // first-time user needs to write a signature before the defaults below mean anything.
+            SettingsGroup(
+                heading: L10n.settings_signatures_library_heading(),
+                description: L10n.settings_signatures_library_description()
             ) {
-                editing = EditingSignature(
-                    session: SignatureEditorSession(id: page.newId, page: page),
-                    isNew: true,
-                    name: L10n.settings_signatures_default_name(),
-                    bodyHTML: nil
-                )
+                library
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            SettingsGroup(
+                heading: L10n.settings_signatures_defaults_heading(),
+                description: L10n.settings_signatures_defaults_description()
+            ) {
+                AccountSignatureDefaults(model: model)
+            }
         }
         .sheet(item: $editing) { context in
             SignatureEditorView(
@@ -74,6 +69,29 @@ struct SignatureLibraryView: View {
             message: { _ in L10n.settings_signatures_delete_message() },
             confirm: { model.deleteSignature($0.id) }
         )
+    }
+
+    @ViewBuilder
+    private var library: some View {
+        if page.signatures.isEmpty {
+            Text(L10n.settings_signatures_empty())
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(page.signatures, id: \.id) { signature in
+                row(signature)
+            }
+        }
+        ControlButton(
+            title: L10n.settings_signatures_add(), systemImage: "plus", control: page.add
+        ) {
+            editing = EditingSignature(
+                session: SignatureEditorSession(id: page.newId, page: page),
+                isNew: true,
+                name: L10n.settings_signatures_default_name(),
+                bodyHTML: nil
+            )
+        }
     }
 
     @ViewBuilder
@@ -103,7 +121,6 @@ struct SignatureLibraryView: View {
             .labelStyle(.iconOnly)
             .help(L10n.settings_signatures_delete())
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -120,29 +137,26 @@ struct AccountSignatureDefaults: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(page.accounts, id: \.accountId) { account in
-                    VStack(alignment: .leading, spacing: 6) {
-                        // With one account the address is still shown: the setting is per account,
-                        // and a user who later adds a second must not have to relearn that.
-                        Text(account.email)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        slotPicker(
-                            L10n.settings_signatures_new_message_label(),
-                            account.accountId,
-                            .newMessage,
-                            account.newMessage
-                        )
-                        slotPicker(
-                            L10n.settings_signatures_reply_forward_label(),
-                            account.accountId,
-                            .replyForward,
-                            account.replyForward
-                        )
-                    }
-                }
+            // A row each: the address, then its two pickers.
+            ForEach(page.accounts, id: \.accountId) { account in
+                // With one account the address is still shown: the setting is per account, and a
+                // user who later adds a second must not have to relearn that.
+                Text(account.email)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                slotPicker(
+                    L10n.settings_signatures_new_message_label(),
+                    account.accountId,
+                    .newMessage,
+                    account.newMessage
+                )
+                slotPicker(
+                    L10n.settings_signatures_reply_forward_label(),
+                    account.accountId,
+                    .replyForward,
+                    account.replyForward
+                )
             }
         }
     }

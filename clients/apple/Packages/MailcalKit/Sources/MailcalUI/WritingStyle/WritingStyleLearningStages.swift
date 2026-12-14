@@ -107,6 +107,10 @@ struct StyleChoiceList: View {
         .padding(.horizontal, 16)
         .background(
             Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        // A container of its own: an account's picker on the page under the sheet carries the same
+        // address as its label.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("writingStyle.choices")
         #endif
     }
 }
