@@ -150,26 +150,56 @@ struct SearchFormView: View {
                 .pickerStyle(.inline)
                 .accessibilityIdentifier("search.form.scope")
             }
-            TextField(L10n.search_form_from(), text: $form.from, prompt: Text(L10n.search_form_people_hint()))
-                .accessibilityIdentifier("search.form.from")
-            TextField(L10n.search_form_to(), text: $form.to, prompt: Text(L10n.search_form_people_hint()))
-                .accessibilityIdentifier("search.form.to")
-            TextField(L10n.search_form_subject(), text: $form.subject)
-                .accessibilityIdentifier("search.form.subject")
-            TextField(L10n.search_form_keywords(), text: $form.keywords)
-                .accessibilityIdentifier("search.form.keywords")
-            Picker(L10n.search_form_date(), selection: $form.date) {
-                ForEach(searchDates(), id: \.self) { date in
-                    Text(SearchField.label(date)).tag(date)
-                }
+            #if os(iOS)
+            // A touch form draws a field's prompt but not its title, so each field carries its
+            // name as a label, and the hint the Mac puts in From and To goes under them.
+            Section {
+                people
+            } footer: {
+                Text(L10n.search_form_people_hint())
             }
-            Toggle(L10n.search_form_has_files(), isOn: $form.hasAttachment)
+            Section { details }
+            #else
+            people
+            details
+            #endif
         }
         #if os(iOS)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         #endif
         .onSubmit { onSearch(form) }
+    }
+
+    @ViewBuilder private var people: some View {
+        field(L10n.search_form_from(), $form.from, hint: L10n.search_form_people_hint(), id: "search.form.from")
+        field(L10n.search_form_to(), $form.to, hint: L10n.search_form_people_hint(), id: "search.form.to")
+    }
+
+    @ViewBuilder private var details: some View {
+        field(L10n.search_form_subject(), $form.subject, id: "search.form.subject")
+        field(L10n.search_form_keywords(), $form.keywords, id: "search.form.keywords")
+        Picker(L10n.search_form_date(), selection: $form.date) {
+            ForEach(searchDates(), id: \.self) { date in
+                Text(SearchField.label(date)).tag(date)
+            }
+        }
+        Toggle(L10n.search_form_has_files(), isOn: $form.hasAttachment)
+    }
+
+    /// A text field named by `title`: beside it on the Mac, with `hint` as its prompt; as a label
+    /// on a touch screen, where the hint is the section's footer.
+    private func field(_ title: String, _ text: Binding<String>, hint: String? = nil, id: String) -> some View {
+        #if os(iOS)
+        // An empty prompt, or the field repeats its label; the title stays its spoken name.
+        LabeledContent(title) {
+            TextField(title, text: text, prompt: Text(verbatim: ""))
+                .accessibilityIdentifier(id)
+        }
+        #else
+        TextField(title, text: text, prompt: hint.map { Text($0) })
+            .accessibilityIdentifier(id)
+        #endif
     }
 
     private var searchButton: some View {
