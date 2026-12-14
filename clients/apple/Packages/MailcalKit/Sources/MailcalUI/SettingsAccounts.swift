@@ -41,27 +41,34 @@ struct AccountsSettingsView: View {
         Binding(get: { model.accountPage }, set: { model.accountPage = $0 })
     }
 
+    /// Opens the setup form. The Mac's Settings window presents it over itself. On iOS Settings is a
+    /// modal the form cannot present over, so this asks for it and closes, and `ContentView` opens
+    /// it once Settings is off screen.
+    private func addAccount() {
+        #if os(macOS)
+        model.addingAccount = true
+        #else
+        model.addAccountWhenSettingsCloses = true
+        close()
+        #endif
+    }
+
     private var list: some View {
         SettingsForm {
-            // The only place a later account is added (docs/settings.md, Accounts). It closes
-            // Settings the way an offer below does, for the reason given there.
+            // The only place a later account is added (docs/settings.md, Accounts).
             Section {
                 Button(L10n.action_add_account()) {
                     model.setupError = nil
-                    model.addAccountWhenSettingsCloses = true
-                    close()
+                    addAccount()
                 }
                 .accessibilityIdentifier("settings-add-account")
             }
             // What the person's other devices have to say, above their own accounts: an offer
             // becomes one of them.
-            // Settings is a modal, and the setup sheet cannot present over it, so this asks for
-            // it and closes, and `ContentView` opens it once this is off screen.
             AllodiaSyncSettings(model: model) { offer in
                 model.setupStartEmail = offer.email
                 model.setupStartOffer = offer
-                model.addAccountWhenSettingsCloses = true
-                close()
+                addAccount()
             }
             if model.accountsSnapshot.accounts.isEmpty {
                 Section {

@@ -118,17 +118,16 @@ extension ContentView {
                     selected: model.destination == .contacts
                 ) { showContacts() }
             }
-            // ⌘, lives here, on the app's one Settings affordance. It used to hang off a second
-            // gear in the message-list header; that button is gone, so the shortcut moved rather
-            // than leaving the standard macOS key with nothing to open.
-            //
-            // Never selected: Settings opens over the app, it does not take the pane's surface.
+            // Never selected: Settings opens over the app, it does not take the pane's surface. On
+            // the Mac it opens its window on the category it was left on, as the app menu's
+            // Settings… (⌘,) does.
             pinnedDestination(title: L10n.nav_settings(), icon: "gearshape", selected: false) {
+                #if os(macOS)
+                openWindow(id: DesktopWindow.settings)
+                #else
                 settingsCategory = .general
+                #endif
             }
-            #if os(macOS)
-            .keyboardShortcut(",", modifiers: .command)
-            #endif
         }
         .labelStyle(PinnedRowLabelStyle())
         #if os(macOS)

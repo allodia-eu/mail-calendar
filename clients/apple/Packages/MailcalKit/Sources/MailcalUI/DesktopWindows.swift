@@ -10,6 +10,7 @@ public enum DesktopWindow {
     public static let composer = "composer"
     public static let scheduling = "scheduling"
     public static let event = "event"
+    public static let settings = "settings"
 }
 
 /// Which message a reading window is for.
@@ -64,7 +65,8 @@ final class DesktopDrafts {
 }
 
 extension View {
-    /// Closes the reading and composer windows when the window this is attached to goes.
+    /// Closes the reading, composer, event and Settings windows when the window this is attached to
+    /// goes.
     ///
     /// The mailbox is what those windows were opened out of, and leaving them behind would leave
     /// the app running as a scatter of message windows with no way back to the list
@@ -99,6 +101,7 @@ private struct ClosesItsWindows: ViewModifier {
                 dismissWindow(id: DesktopWindow.composer, value: window)
             }
             dismissWindow(id: DesktopWindow.event)
+            dismissWindow(id: DesktopWindow.settings)
         }
     }
 }

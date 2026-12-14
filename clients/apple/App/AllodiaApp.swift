@@ -123,6 +123,16 @@ struct AllodiaApp: App {
         }
         .restorationBehavior(.disabled)
         .commandsRemoved()
+
+        // Settings, in a window of its own beside the mailbox (docs/settings.md): one, opened by
+        // Settings… (⌘,) and by everything that points at a setting. It stays in the Window menu.
+        Window(L10n.settings_title(), id: DesktopWindow.settings) {
+            SettingsWindow(session: session)
+        }
+        .defaultSize(width: 900, height: 640)
+        .defaultPosition(.center)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
         #endif
     }
 }

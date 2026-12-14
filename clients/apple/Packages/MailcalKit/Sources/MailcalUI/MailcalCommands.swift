@@ -33,10 +33,21 @@ extension FocusedValues {
 public struct MailcalCommands: Commands {
     @FocusedValue(\.mailCommands) private var mail
     @FocusedValue(\.calendarCommands) private var calendar
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     public init() {}
 
     public var body: some Commands {
+        #if os(macOS)
+        // The app menu's Settings… (⌘,), where every Mac app has it: the Settings window, on the
+        // category it was left on.
+        CommandGroup(replacing: .appSettings) {
+            Button(L10n.menu_settings()) { openWindow(id: DesktopWindow.settings) }
+                .keyboardShortcut(",")
+        }
+        #endif
         // In place of File ▸ New Window, which would open a second main window and with it a
         // second core (`AllodiaApp`).
         CommandGroup(replacing: .newItem) {
