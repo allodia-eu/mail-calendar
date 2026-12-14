@@ -226,10 +226,13 @@ fn a_detected_imap_card_confirms_servers_rather_than_asking_for_them(
         .and_then(|window| window.child())
         .expect("detected IMAP content");
 
+    // The security name is a label of its own, so a narrow card moves it to the next line whole.
     let shown = rendered_labels(&child);
+    let securities = shown.iter().filter(|text| *text == "TLS").count();
+    assert_eq!(securities, 2, "{shown:?}");
     for expected in [
-        "imap.example.test:993 · TLS",
-        "smtp.example.test:465 · TLS",
+        "imap.example.test:993\u{a0}·",
+        "smtp.example.test:465\u{a0}·",
         "caldav.example.test",
     ] {
         assert!(

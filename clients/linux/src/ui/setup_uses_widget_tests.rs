@@ -71,7 +71,7 @@ pub(super) fn the_found_card_offers_each_use_and_keeps_one_on(window: &adw::Appl
     let incoming = gtk::Label::new(None);
     let server = crate::ui::setup_widget_tests::descendants::<gtk::Label>(&child)
         .into_iter()
-        .find(|label| label.label() == "imap.example.test:993 · TLS")
+        .find(|label| label.label() == "imap.example.test:993\u{a0}·")
         .unwrap_or(incoming);
     mail.set_active(false);
     assert!(

@@ -6,6 +6,7 @@ package eu.allodia.mailcal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -207,12 +208,17 @@ internal fun FoundView(
 }
 
 
+// Protocol, server and security name are pieces of their own, so a narrow card moves each to the
+// next line whole rather than breaking "SSL/TLS" at the slash. A no-break space keeps each separator
+// beside what it follows.
 @Composable
 private fun ServerRow(row: uniffi.mailcal_bindings.DetectedServerRow) {
-    Text(
-        text = "${row.protocol} · ${row.hostname}:${row.port} · ${row.security}",
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    val style = MaterialTheme.typography.bodyMedium
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("${row.protocol}\u00A0·", style = style)
+        Text("${row.hostname}:${row.port}\u00A0·", style = style)
+        Text(row.security, style = style, softWrap = false)
+    }
 }
 
 @Composable

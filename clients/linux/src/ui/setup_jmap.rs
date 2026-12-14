@@ -30,7 +30,7 @@ pub(super) fn detected_fields(
 ) -> Option<ConnectPane> {
     content.append(&section(l10n::setup_detect_section_email()));
     if !form.server_url.trim().is_empty() {
-        content.append(&detected_row("JMAP", &host_of(&form.server_url)));
+        content.append(&detected_row("JMAP", &body(&host_of(&form.server_url))));
     }
     if form.sign_in == JmapSignIn::Checking {
         // Neither the offer nor the secret field belongs here until the server has answered.

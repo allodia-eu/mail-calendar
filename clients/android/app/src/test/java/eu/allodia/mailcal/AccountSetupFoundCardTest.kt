@@ -70,6 +70,18 @@ class AccountSetupFoundCardTest {
     private fun matching(text: String): Int =
         compose.onAllNodesWithText(text).fetchSemanticsNodes().size
 
+    // A narrow phone breaks one "host:port · SSL/TLS" string at the slash; each piece is a text of
+    // its own so it moves to the next line whole.
+    @Test
+    fun eachServerRowIsMadeOfPiecesThatMoveWhole() {
+        card(ImapAuthState.Password)
+        assertEquals(2, matching("SSL/TLS"))
+        compose.onNodeWithText("IMAP\u00A0·").assertIsDisplayed()
+        compose.onNodeWithText("imap.example.com:993\u00A0·").assertIsDisplayed()
+        compose.onNodeWithText("SMTP\u00A0·").assertIsDisplayed()
+        compose.onNodeWithText("smtp.example.com:465\u00A0·").assertIsDisplayed()
+    }
+
     @Test
     fun aClosedSignInThatRefusesPasswordsSaysSoAndDrawsNoFieldAndNoConnect() {
         card(ImapAuthState.RegistrationNeeded(passwordAlsoWorks = false))

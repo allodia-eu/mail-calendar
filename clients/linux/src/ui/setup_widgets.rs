@@ -70,14 +70,14 @@ pub(super) fn show_error(content: &gtk::Box, error: Option<&str>) {
 
 /// One discovered server, as a labelled row rather than an editable field: detection already
 /// found it, and the user's job here is to recognise it, not to retype it.
-pub(super) fn detected_row(protocol: &str, detail: &str) -> gtk::Box {
+pub(super) fn detected_row(protocol: &str, detail: &impl IsA<gtk::Widget>) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let name = body(protocol);
     name.add_css_class("caption-heading");
     name.add_css_class("dim-label");
     name.set_width_chars(6);
     row.append(&name);
-    row.append(&body(detail));
+    row.append(detail);
     row
 }
 
