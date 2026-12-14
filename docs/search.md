@@ -93,7 +93,7 @@ On a desktop it therefore belongs to the **window**, centred in its top row, whi
 placement and the only surface whose centre is not a pane's. On a phone the list is the window, so
 the field stays the platform's own list search (`.searchable`, a `SearchBar` on Android).
 
-Two Apple placements depart from the other clients, each for the platform's reason:
+Three Apple placements depart from the other clients, each for the platform's reason:
 
 - **On iPhone and iPad the scope menu and the form's button share a strip under the field**,
   shown once the field is pressed, rather than the system scope bar (`.searchScopes`) and a button
