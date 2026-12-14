@@ -34,6 +34,8 @@ public struct ContentView: View {
     #if os(macOS)
     /// The drafts the composer windows show, which a composer popped out of the pane joins.
     let desktopDrafts: DesktopDrafts
+    /// What this window and the Settings window ask of each other.
+    let settingsWindow: SettingsWindowRequests
     #endif
     /// What to say about a composer that could not open, raised instead of opening an empty one:
     /// for a draft, its next save would replace the stored copy (`docs/drafts.md`).
@@ -126,6 +128,7 @@ public struct ContentView: View {
         self.model = session.model
         #if os(macOS)
         self.desktopDrafts = session.drafts
+        self.settingsWindow = session.settingsWindow
         #endif
     }
 
@@ -247,7 +250,7 @@ public struct ContentView: View {
         // forced scheme also reaches the sheets and covers presented from here, because they inherit
         // this environment.
         .preferredColorScheme(AppearanceMode.colorScheme(model.appearance))
-        .modifier(RemovalFailureAlert(model: model, showing: settingsCategory == nil))
+        .modifier(RemovalFailureAlert(model: model, showing: !settingsShowing))
     }
 
     /// DEBUG/verification only: with `MAILCAL_OPEN_FIRST=1` (or `MAILCAL_REPLY=1`), auto-open the
@@ -389,16 +392,11 @@ public struct ContentView: View {
         // hub-and-spoke. iOS presents it like the composer (`taskPresentation`): the iPad split
         // needs a regular-width container to show its two panes side by side, which a page sheet
         // keeps and a form sheet does not (it is compact and would collapse it to the iPhone hub),
-        // and iPhone reads as compact and shows the hub either way. macOS keeps the sheet.
+        // and iPhone reads as compact and shows the hub either way. macOS opens a window of its own
+        // (Mailcal.SettingsWindow.swift).
         #if os(macOS)
-        .sheet(item: $settingsCategory, onDismiss: addAccountIfSettingsAskedFor) { category in
-            SettingsView(
-                model: model,
-                close: { settingsCategory = nil },
-                removeAccount: removeAccount,
-                openOn: category
-            )
-        }
+        .modifier(OpensSettingsWindow(
+            category: $settingsCategory, requests: settingsWindow, removeAccount: removeAccount))
         #else
         .taskPresentation(
             item: $settingsCategory, onDismiss: addAccountIfSettingsAskedFor, swipeCloses: true
@@ -424,41 +422,13 @@ public struct ContentView: View {
             .preferredColorScheme(windowScheme)
         }
         #endif
-        // Adding another account while the app runs: the same setup form as first-run, as a
-        // sheet. On success the model connects + stores it and dismisses; Cancel backs out.
-        //
-        // It cannot open while Settings is up, one modal does not present another, and the press
-        // is silently dropped, so an offer pressed in there closes Settings and is opened by
-        // `addAccountIfSettingsAskedFor` on the way out.
-        .sheet(isPresented: $model.addingAccount, onDismiss: setupSheetDismissed) {
-            AccountSetupScreen(model: model, firstRun: false)
-                // Ended by its own Cancel or Skip, never by a swipe: either may go back to a link
-                // step rather than out of setup.
-                .interactiveDismissDisabled()
-                .onAppear { setupSheetUp = true }
-        }
-        // The account connected: ask what to call its sender. After the add rather than before,
-        // because the first screen is the address field and nothing else (docs/onboarding.md)
-        // and only a connected account can be asked what its provider already calls this
-        // person. Skipping is one action and leaves the account sending as a bare address.
-        // One account after another: dismissed however, the next one waiting is asked. Held while
-        // the setup sheet is still going away, since a sheet presented during a dismissal is
-        // dropped, and the queue would then wait on a dismissal that never comes.
-        .sheet(item: senderNameSheet, onDismiss: model.senderNameAnswered) { prompt in
-            SenderNameStepView(model: model, account: prompt.id) { model.senderNamePrompt = nil }
-        }
-    }
-
-    private var senderNameSheet: Binding<SenderNamePrompt?> {
-        Binding(
-            get: { setupSheetUp ? nil : model.senderNamePrompt },
-            set: { model.senderNamePrompt = $0 }
-        )
-    }
-
-    private func setupSheetDismissed() {
-        setupSheetUp = false
-        presentRequestedSettings()
+        // Adding another account while the app runs. On iOS it cannot open while Settings is up,
+        // one modal does not present another, and the press is silently dropped, so an offer
+        // pressed in there closes Settings and is opened by `addAccountIfSettingsAskedFor` on the
+        // way out. On the Mac the Settings window presents it while it is open.
+        .modifier(AccountSetupSheets(
+            model: model, here: !settingsShowing, setupSheetUp: $setupSheetUp,
+            dismissed: presentRequestedSettings))
     }
 
     private func presentRequestedSettings() {
@@ -467,11 +437,12 @@ public struct ContentView: View {
         settingsCategory = request
     }
 
+    #if os(iOS)
     /// Opens the setup sheet for an offer that was pressed inside Settings.
     ///
-    /// Settings is itself a modal on both platforms, and a second modal presented over one is
-    /// silently dropped, the button does nothing at all. So the press closes Settings and the
-    /// intent is spent here, on the dismissal's own completion rather than after a guessed delay.
+    /// Settings is a modal on iOS, and a second modal presented over one is silently dropped, the
+    /// button does nothing at all. So the press closes Settings and the intent is spent here, on
+    /// the dismissal's own completion rather than after a guessed delay.
     private func addAccountIfSettingsAskedFor() {
         // Settings opens on the list next time, not on the page it was left on.
         model.accountPage = nil
@@ -480,5 +451,6 @@ public struct ContentView: View {
         model.addAccountWhenSettingsCloses = false
         model.addingAccount = true
     }
+    #endif
 
 }

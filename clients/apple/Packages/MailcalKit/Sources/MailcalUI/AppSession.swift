@@ -26,6 +26,8 @@ public final class AppSession {
     let drafts = DesktopDrafts()
     /// The calendar's flyout, peek and editor window, shared by the main window and the editor's.
     public let events: EventSurfaces
+    /// What the main window and the Settings window ask of each other.
+    let settingsWindow = SettingsWindowRequests()
     #endif
 
     public init() {

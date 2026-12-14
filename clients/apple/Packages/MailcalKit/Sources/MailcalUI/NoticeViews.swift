@@ -151,10 +151,9 @@ struct SettingsNotice: View {
 
     var body: some View {
         if let notice = model.settingsNotice(openAccount: openAccount) {
-            // The floor is what keeps the Mac's Settings sheet whole: its split view asks this for
+            // The floor is what keeps the Mac's Settings window whole: its split view asks this for
             // a size at next to no width, the notice's text, fixed vertically, answers one word a
-            // line, and the page grows past the sheet's fixed height, pushing its header and
-            // sidebar out of the window.
+            // line, and the page grows taller than the window, pushing its sidebar out of it.
             GroupBox {
                 NoticeEntry(model: model, notice: notice)
                     .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
