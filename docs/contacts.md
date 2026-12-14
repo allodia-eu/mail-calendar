@@ -386,12 +386,14 @@ the **body** and raises the keyboard there; one whose To is empty (a new message
 with it in **To**. The mode does not matter: a reply that came out with no recipient opens in To.
 The recipient is required and the note is not, and on a phone reaching To from the body is a tap
 back up. A blank entry, or only commas, is not a recipient. Exactly one of the two is focused, and
-a client reads the one flag rather than deriving two that can disagree. Three traps, all silent: the
+a client reads the one flag rather than deriving two that can disagree. Four traps, all silent: the
 focus must be taken **after** the editor's seed snapshot, or moving the caret reads as the user
 having typed and the composer opens dirty; a toolkit that has not finished presenting or mapping
 the field **drops** the request without complaining, leaving a field that looks ready and a
 keyboard that never came; and a caret placed inside the editor's page takes no keys until the web
-view itself holds the toolkit's focus, so typing goes to whatever does.
+view itself holds the toolkit's focus, so typing goes to whatever does; and the editor's seeds only
+place the caret, never focus the page (`focusComposerBody` alone does), since WebKit on macOS hands
+the web view the window's focus when the page focuses itself, taking it from To.
 
 ---
 

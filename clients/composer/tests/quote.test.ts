@@ -124,3 +124,17 @@ describe("a reopened quote's attribution", () => {
     expect(editor.querySelector<HTMLElement>(".allodia-quote")!.dataset.quoteLine).toBe("");
   });
 });
+
+describe("seeding a quote", () => {
+  test("places the caret above the quote without taking focus, which is the host's to give", () => {
+    // A forward opens in To (`ComposeOpening.opens_in_body`): a seed that focused the message
+    // would pull the caret out of the field the user has to start in.
+    const { editor } = harness("");
+    setComposerQuote(editor, { style: "Indented", body_html: "", body_plain: "original" });
+
+    const doc = editor.ownerDocument;
+    expect(doc.activeElement).not.toBe(editor);
+    const range = doc.getSelection()!.getRangeAt(0);
+    expect(range.startContainer).toBe(editor.firstElementChild!);
+  });
+});

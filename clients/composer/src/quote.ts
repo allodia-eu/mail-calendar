@@ -4,7 +4,7 @@
 // renderings ride on the container's dataset, so flipping the style is a re-render here rather
 // than a round-trip to the core.
 
-import { caretInto, documentOf, emptyLine, focusEditor } from "./dom";
+import { caretInto, documentOf, emptyLine } from "./dom";
 import { writtenHtml } from "./page_regions";
 import { plainText } from "./plain_text";
 import type { Block, QuoteAttribution, QuoteHeader, QuoteStyle, QuoteValue } from "./types";
@@ -130,9 +130,9 @@ export function setComposerQuote(editor: HTMLElement, seed: QuoteSeed): void {
   editor.appendChild(quoteContainer(doc, seed));
 
   // The caret goes in the lead paragraph, above the quote; at its end when it was pre-filled, so
-  // the user carries on typing after the seeded text.
+  // the user carries on typing after the seeded text. Placed, not focused: a forward opens in To,
+  // and a host whose composer opens in the body focuses it with `focusComposerBody`.
   caretInto(lead, !initialText);
-  focusEditor(editor);
 }
 
 /// Fills in whichever half of a reopened quote's attribution it does not carry, from the one the
