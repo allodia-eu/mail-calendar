@@ -13,7 +13,7 @@ struct AccountSyncTechnologySection: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        GroupBox {
+        Section {
             HStack(spacing: 8) {
                 Text(L10n.settings_account_sync_technology_heading()).font(.headline)
                 Spacer()
@@ -33,8 +33,6 @@ struct AccountSyncTechnologySection: View {
                     explanation.presentationCompactAdaptation(.popover)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
         }
     }
 

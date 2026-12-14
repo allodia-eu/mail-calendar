@@ -17,10 +17,9 @@ struct SettingsAutomaticReplies: View {
     private var page: AutomaticRepliesPage? { model.automaticReplies }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsForm {
             if let page { content(page) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         // Quick work draws nothing disabled on this page (docs/waiting.md rule 8).
         .heldQuietly(while: page?.runs ?? false, for: SettingsMailRules.heldLookAfter)
         .onAppear { model.automaticRepliesPageOpened() }
@@ -43,9 +42,11 @@ struct SettingsAutomaticReplies: View {
     @ViewBuilder
     private func content(_ page: AutomaticRepliesPage) -> some View {
         if page.state == .noAccounts {
-            MailRulesNote(L10n.automatic_replies_no_accounts(), id: "automatic-replies-no-accounts")
+            Section {
+                MailRulesNote(L10n.automatic_replies_no_accounts(), id: "automatic-replies-no-accounts")
+            }
         } else {
-            HStack(alignment: .bottom, spacing: 12) {
+            Section {
                 ControlPicker(
                     title: L10n.automatic_replies_account(),
                     labels: page.accounts.map(AutomaticRepliesWords.account),
@@ -57,19 +58,17 @@ struct SettingsAutomaticReplies: View {
                     }
                 }
                 .accessibilityIdentifier("automatic-replies-account")
-                Spacer(minLength: 0)
-                // Beside the account it reads again, once its reply is read; after a failed
+                // Under the account it reads again, once its reply is read; after a failed
                 // re-read its Try again stands in for it.
                 if page.state == .read, page.readFailed == nil {
                     ControlButton(title: L10n.automatic_replies_refresh(), control: page.refresh) {
                         model.automaticReplies(.refresh)
                     }
-                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("automatic-replies-refresh")
                 }
-            }
-            if let lasting = page.outcome, !lasting.transient {
-                AutomaticRepliesOutcomeText(outcome: lasting)
+                if let lasting = page.outcome, !lasting.transient {
+                    AutomaticRepliesOutcomeText(outcome: lasting)
+                }
             }
             state(page)
         }
@@ -80,16 +79,22 @@ struct SettingsAutomaticReplies: View {
         switch page.state {
         case .noAccounts: EmptyView()
         case .loading:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(L10n.automatic_replies_loading()).font(.callout)
+            Section {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.automatic_replies_loading()).font(.callout)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("automatic-replies-loading")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("automatic-replies-loading")
         case .notConnected:
-            MailRulesNote(L10n.automatic_replies_not_connected(), id: "automatic-replies-not-connected")
+            Section {
+                MailRulesNote(L10n.automatic_replies_not_connected(), id: "automatic-replies-not-connected")
+            }
         case .notOffered:
-            MailRulesNote(L10n.automatic_replies_not_offered(), id: "automatic-replies-not-offered")
+            Section {
+                MailRulesNote(L10n.automatic_replies_not_offered(), id: "automatic-replies-not-offered")
+            }
         case let .failed(failure):
             SettingsGroup(
                 heading: L10n.automatic_replies_read_failed(),
@@ -101,11 +106,10 @@ struct SettingsAutomaticReplies: View {
         case .read:
             if let failure = page.readFailed {
                 // The reply as last read stays below, with what was typed on it.
-                VStack(alignment: .leading, spacing: 8) {
+                Section {
                     Text(AutomaticRepliesWords.readAgainFailed(failure))
                         .font(.callout)
                         .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("automatic-replies-read-again-failed")
                     failedControls(page)
                 }

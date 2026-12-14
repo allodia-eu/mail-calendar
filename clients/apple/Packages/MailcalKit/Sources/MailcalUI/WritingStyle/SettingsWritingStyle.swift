@@ -17,7 +17,7 @@ struct SettingsWritingStyle: View {
 
     var body: some View {
         if let page = model.writingStyle.page {
-            VStack(alignment: .leading, spacing: 20) {
+            SettingsForm {
                 SettingsGroup(
                     heading: L10n.writing_style_library_heading(),
                     description: L10n.writing_style_intro()
@@ -193,20 +193,18 @@ struct SettingsWritingStyle: View {
 
     private func accountsGroup(_ page: WritingStylePage) -> some View {
         SettingsGroup(heading: L10n.writing_style_accounts_heading(), description: "") {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(page.accounts, id: \.accountId) { slot in
-                    ControlPicker(
-                        title: slot.email,
-                        labels: [L10n.writing_style_none()] + page.styles.map(\.name),
-                        selected: page.styles.firstIndex { $0.id == slot.selected }.map { $0 + 1 }
-                            ?? 0,
-                        control: slot.picker
-                    ) { index in
-                        problem = nil
-                        model.changeWritingStyle(.assign(
-                            account: slot.accountId,
-                            style: index == 0 ? nil : page.styles[index - 1].id))
-                    }
+            ForEach(page.accounts, id: \.accountId) { slot in
+                ControlPicker(
+                    title: slot.email,
+                    labels: [L10n.writing_style_none()] + page.styles.map(\.name),
+                    selected: page.styles.firstIndex { $0.id == slot.selected }.map { $0 + 1 }
+                        ?? 0,
+                    control: slot.picker
+                ) { index in
+                    problem = nil
+                    model.changeWritingStyle(.assign(
+                        account: slot.accountId,
+                        style: index == 0 ? nil : page.styles[index - 1].id))
                 }
             }
         }

@@ -20,7 +20,7 @@ struct AllodiaAccountSettings: View {
 
     var body: some View {
         if let card = model.allodia.card {
-            VStack(alignment: .leading, spacing: 12) {
+            SettingsForm {
                 accountBox(card)
                 // A subscription belongs to an account, so there is nothing to say about one
                 // before somebody has signed in. Keyed by the account, so whoever signs in next
@@ -33,23 +33,15 @@ struct AllodiaAccountSettings: View {
     }
 
     private func accountBox(_ card: AllodiaCard) -> some View {
-        GroupBox {
+        SettingsGroup(heading: L10n.settings_allodia_heading(), description: L10n.settings_allodia_description()) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(L10n.settings_allodia_heading()).font(.headline)
-                Text(L10n.settings_allodia_description())
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 content(card)
                 if let failure = card.failure {
                     Text(AllodiaCardRules.failure(failure))
                         .font(.caption)
                         .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
         }
     }
 

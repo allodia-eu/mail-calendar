@@ -108,6 +108,21 @@ that same file.
 
 ## Apple
 
+- **A vertical `ScrollView` does not hold its content to the screen's width.** One child that
+  takes its ideal width (a `.fixedSize()` view, a menu picker showing a long account address)
+  widens the whole page, which is then centred and cut off at both edges. It shows only with long
+  data or a long language, so an English showcase never sees it. A page of settings is a `Form`
+  with `.formStyle(.grouped)` (`SettingsForm` in
+  [`SettingsList.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/SettingsList.swift)),
+  which holds every row to the width by construction; `SettingsFitTests` checks every category in
+  Dutch and German. Two things follow from a `Form`:
+  - **An iOS menu `Picker` ignores `.lineLimit` and `currentValueLabel`'s line limit**: UIKit
+    draws its value, and a long one wraps to three lines and outgrows the row. `ControlPicker`
+    draws a `Menu` holding the picker inline, with its own one-line label cut in the middle.
+  - **A `Form` draws its rows lazily.** A row's `.task`, `.onAppear` and `.onDisappear` run as it
+    scrolls in and out, and a `.sheet`, `.alert` or `confirmAlert` on a row that is off screen is
+    not presented. Put a presentation on the `Form` or on the row whose control raises it, never on
+    a `Section` (which may hand it to each of its rows).
 - **A SwiftUI `Menu` is not a `Button` with a menu attached, and a row of buttons shows it.** Its
   height follows neither `.buttonStyle(.bordered)`, a `.frame` on it or its label, nor
   `.menuStyle(.button)`, so beside real buttons it is shorter. It has no finite ideal *width*, so

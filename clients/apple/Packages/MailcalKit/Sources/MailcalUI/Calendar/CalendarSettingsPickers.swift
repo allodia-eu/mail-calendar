@@ -26,7 +26,6 @@ struct TimeFormatPicker: View {
             Text(L10n.settings_time_format_12()).tag(TimeFormat.twelveHour)
         }
         .pickerStyle(.menu)
-        .labelsHidden()
         .accessibilityIdentifier("settings-time-format")
     }
 }
@@ -51,7 +50,6 @@ struct AppearancePicker: View {
             Text(L10n.settings_appearance_dark()).tag(Appearance.dark)
         }
         .pickerStyle(.menu)
-        .labelsHidden()
         .accessibilityIdentifier("settings-appearance")
     }
 }
@@ -72,7 +70,6 @@ struct WeekStartPicker: View {
             Text(L10n.settings_week_start_sunday()).tag(WeekStart.sunday)
         }
         .pickerStyle(.menu)
-        .labelsHidden()
         .accessibilityIdentifier("settings-week-start")
     }
 }
@@ -96,7 +93,6 @@ struct CalendarHorizonPicker: View {
             }
         }
         .pickerStyle(.menu)
-        .labelsHidden()
         .accessibilityIdentifier("settings-horizon")
     }
 }

@@ -26,43 +26,36 @@ struct AccountPageView: View {
     @State private var confirmingRemoval: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        SettingsForm {
             // The notices come and go as a change below runs, so a page scrolled past them keeps
-            // its place when they do.
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                // What the core says is wrong with this account, at the top of its page, each with
-                // its remedy (docs/notices.md rule 6).
-                ForEach(model.notices(about: entry.id), id: \.id) { notice in
-                    GroupBox {
+            // its place when they do: one row, so that it is the row's height that changes.
+            Section {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    // What the core says is wrong with this account, at the top of its page, each
+                    // with its remedy (docs/notices.md rule 6).
+                    ForEach(model.notices(about: entry.id), id: \.id) { notice in
+                        Divider()
                         NoticeEntry(model: model, notice: notice, onAccountPage: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Card.inset)
                     }
-                }
-                // What setup opened this page to say: a use the provider's sign-in withheld.
-                if let notice = model.accountPageNotice, notice.account == entry.id {
-                    GroupBox {
+                    // What setup opened this page to say: a use the provider's sign-in withheld.
+                    if let notice = model.accountPageNotice, notice.account == entry.id {
+                        Divider()
                         VStack(alignment: .leading, spacing: 4) {
                             Label(notice.title, systemImage: "exclamationmark.triangle.fill")
                                 .font(.headline)
                             Text(notice.detail)
                                 .font(.callout)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Card.inset)
                     }
                 }
+                .keepsPlaceAbove()
             }
-            .keepsPlaceAbove()
             // Whether this one travels: first, because it decides whether anything below it is
             // anybody else's business (docs/settings.md).
             if let sharing = page.sharing {
-                GroupBox {
+                Section {
                     AccountSharingControl(model: model, accountId: entry.id, sharing: sharing)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Card.inset)
                 }
             }
             if let name = page.senderName {
@@ -137,13 +130,20 @@ struct AccountPageView: View {
     /// Last, and the only destructive control on the page: a remove sits below the things you
     /// might actually adjust, not among them.
     private var removeSection: some View {
+        Section {
+            removeButton
+        }
+    }
+
+    private var removeButton: some View {
         ControlButton(
             title: L10n.action_remove_account(), systemImage: "trash", role: .destructive,
             control: page.remove
         ) {
             confirmingRemoval = entry.id
         }
-        .buttonStyle(.bordered)
+        // The icon as red as the words.
+        .tint(.red)
         .confirmAlert(
             $confirmingRemoval, action: L10n.action_remove(),
             title: { _ in L10n.remove_account_title() },
@@ -169,20 +169,22 @@ struct AccountUsesSection: View {
             heading: L10n.settings_account_uses_heading(),
             description: L10n.settings_account_uses_description()
         ) {
+            // One row, which carries the questions: a modifier on a Form's section reaches each
+            // of its rows.
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(uses, id: \.capability) { toggle in
                     row(toggle)
                 }
             }
+            .confirmAlert(
+                $confirmingOff, action: L10n.action_switch_off(),
+                title: { L10n.account_use_off_title(capability: AccountSettingsLabels.use($0)) },
+                message: { _ in L10n.account_use_off_message() },
+                confirm: { set($0, on: false) })
+            // The Review under a use paused for a new server asks the question here, as the
+            // outage banner does (docs/account-autodetect.md rule 14).
+            .serverChangeReview(model, $serverChange)
         }
-        .confirmAlert(
-            $confirmingOff, action: L10n.action_switch_off(),
-            title: { L10n.account_use_off_title(capability: AccountSettingsLabels.use($0)) },
-            message: { _ in L10n.account_use_off_message() },
-            confirm: { set($0, on: false) })
-        // The Review under a use paused for a new server asks the question here, as the outage
-        // banner does (docs/account-autodetect.md rule 14).
-        .serverChangeReview(model, $serverChange)
     }
 
     @ViewBuilder

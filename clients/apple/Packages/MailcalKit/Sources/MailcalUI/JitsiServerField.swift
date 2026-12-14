@@ -27,7 +27,6 @@ struct JitsiServerField: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField(L10n.settings_jitsi_server(), text: $text, prompt: Text(verbatim: "https://meet.example.org"))
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 #if os(iOS)
                     .textInputAutocapitalization(.never)

@@ -42,16 +42,17 @@ struct AccountsSettingsView: View {
     }
 
     private var list: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        SettingsForm {
             // The only place a later account is added (docs/settings.md, Accounts). It closes
             // Settings the way an offer below does, for the reason given there.
-            Button(L10n.action_add_account()) {
-                model.setupError = nil
-                model.addAccountWhenSettingsCloses = true
-                close()
+            Section {
+                Button(L10n.action_add_account()) {
+                    model.setupError = nil
+                    model.addAccountWhenSettingsCloses = true
+                    close()
+                }
+                .accessibilityIdentifier("settings-add-account")
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("settings-add-account")
             // What the person's other devices have to say, above their own accounts: an offer
             // becomes one of them.
             // Settings is a modal, and the setup sheet cannot present over it, so this asks for
@@ -63,8 +64,10 @@ struct AccountsSettingsView: View {
                 close()
             }
             if model.accountsSnapshot.accounts.isEmpty {
-                Text(L10n.settings_accounts_empty())
-                    .foregroundStyle(.secondary)
+                Section {
+                    Text(L10n.settings_accounts_empty())
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 SettingsList(model.accountsSnapshot.accounts, id: \.id) { row($0) }
             }
@@ -112,13 +115,9 @@ private struct AccountPageScreen: View {
         if let entry = model.accountEntry(id), let page = model.accountPageState.record,
            page.account == id
         {
-            ScrollView {
-                AccountPageView(model: model, entry: entry, page: page, remove: remove)
-                    .id(entry.id)
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .settingsNotice(model, openAccount: id)
+            AccountPageView(model: model, entry: entry, page: page, remove: remove)
+                .id(entry.id)
+                .settingsNotice(model, openAccount: id)
             .navigationTitle(entry.address)
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -147,27 +146,20 @@ struct RemovalFailureAlert: ViewModifier {
     }
 }
 
-/// A labelled settings section: a heading, a line saying what it is for, and its controls, in the
-/// card every category draws.
+/// A labelled section of a Settings page's `Form`: its heading over its controls, and the line
+/// saying what it is for under them, where iOS and System Settings put a section's explanation.
 struct SettingsGroup<Content: View>: View {
     let heading: String
     let description: String
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                if !heading.isEmpty {
-                    Text(heading).font(.headline)
-                }
-                if !description.isEmpty {
-                    Text(description).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                content().padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
+        Section {
+            content()
+        } header: {
+            if !heading.isEmpty { Text(heading) }
+        } footer: {
+            if !description.isEmpty { Text(description) }
         }
     }
 }

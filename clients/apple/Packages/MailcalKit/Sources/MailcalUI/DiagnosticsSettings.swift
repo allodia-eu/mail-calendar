@@ -18,17 +18,17 @@ struct DiagnosticsSettingsView: View {
     @State private var debugLogging = DiagnosticsPrefs.debugLogging
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            group(L10n.diagnostics_log_heading(), L10n.diagnostics_log_description()) {
+        SettingsForm {
+            SettingsGroup(heading: L10n.diagnostics_log_heading(), description: L10n.diagnostics_log_description()) {
                 statusRows
-                Divider()
+            }
+            Section {
                 Button(L10n.diagnostics_view_log()) { showingViewer = true }
                 shareControl
                 copyPathRow
             }
-            group(L10n.diagnostics_debug_heading(), L10n.diagnostics_debug_description()) {
+            SettingsGroup(heading: "", description: L10n.diagnostics_debug_description()) {
                 Toggle(L10n.diagnostics_debug_heading(), isOn: debugBinding)
-                    .labelsHidden()
             }
         }
         .onAppear { snapshot = FileLog.shared.snapshot() }
@@ -68,7 +68,6 @@ struct DiagnosticsSettingsView: View {
                 Text(L10n.diagnostics_share_log())
             }
         }
-        .padding(.top, 4)
         #else
         Button(L10n.diagnostics_share_log()) { confirmingShare = true }
             // An `alert`, not a `confirmationDialog`: iPadOS presents the latter as a popover, and a
@@ -121,24 +120,5 @@ struct DiagnosticsSettingsView: View {
                 model.setDiagnosticsDebugLogging($0)
             }
         )
-    }
-
-    // MARK: The same labelled GroupBox section both host screens use
-
-    @ViewBuilder
-    private func group(
-        _ heading: String,
-        _ description: String,
-        @ViewBuilder content: () -> some View
-    ) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(heading).font(.headline)
-                Text(description).font(.callout).foregroundStyle(.secondary)
-                content()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Card.inset)
-        }
     }
 }

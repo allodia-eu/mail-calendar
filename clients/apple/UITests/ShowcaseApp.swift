@@ -25,11 +25,19 @@ enum ShowcaseApp {
         try launch(hooks.merging(["MAILCAL_SHOWCASE": "en"]) { current, _ in current }, args: [])
     }
 
+    /// Launches on the showcase dataset in `language`, its chrome and its data alike: for a test
+    /// that is about how long copy is laid out, not what it says.
+    static func launch(_ hooks: [String: String] = [:], language: String) throws -> App {
+        try launch(
+            hooks.merging(["MAILCAL_SHOWCASE": language]) { current, _ in current }, args: [],
+            language: language)
+    }
+
     /// Launches with exactly `environment`, and the agent's socket.
-    static func launch(_ environment: [String: String], args: [String]) throws -> App {
+    static func launch(_ environment: [String: String], args: [String], language: String = "en") throws -> App {
         let input = XCUIApplication()
         let agent = Agent(path: Agent.socketPath)
-        input.launchArguments = ["-AppleLanguages", "(en)"] + args
+        input.launchArguments = ["-AppleLanguages", "(\(language))"] + args
         input.launchEnvironment = environment.merging(["MAILCAL_TEST_AGENT": agent.path]) { $1 }
         input.launch()
         XCTAssertTrue(input.wait(for: .runningForeground, timeout: timeout), "the app did not launch")

@@ -202,9 +202,14 @@ struct HeldFields<Content: View>: View {
     }
 }
 
-/// A menu picker under its title, and `note` when there is one: `labels` listed, `selected`
-/// shown. `pick` is told the position the person picked, and only when it differs from `selected`.
-/// `segmented` draws every position at once, for a choice of a few short ones.
+/// A Form row: a menu picker labelled with its title, and `note` under it when there is one:
+/// `labels` listed, `selected` shown. `pick` is told the position the person picked, and only when
+/// it differs from `selected`. `segmented` draws every position at once under the title, for a
+/// choice of a few short ones.
+///
+/// The row takes the Form's width and the chosen label is cut short in it, in the middle: a
+/// picker that drew its whole label (an address with "Rules not available" after it) made the
+/// page wider than an iPhone (docs/client-traps.md).
 struct ControlPicker: View {
     let title: String
     var note: String?
@@ -216,31 +221,57 @@ struct ControlPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Drawn here rather than left to the Picker: outside a Form, a `.menu` Picker renders
-            // its label on macOS but drops it on iOS.
-            Text(title).font(.subheadline).bold()
+            if segmented {
+                Text(title)
+                HStack(spacing: 8) {
+                    picker
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .heldLook(control)
+                    Running(control: control)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    menu.heldLook(control)
+                    Running(control: control)
+                }
+            }
             if let note {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
-                if segmented {
-                    picker
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .heldLook(control)
-                } else {
-                    picker
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .fixedSize()
-                        .heldLook(control)
-                }
-                Running(control: control)
-            }
         }
+    }
+
+    private var current: String {
+        labels.indices.contains(selected) ? labels[selected] : ""
+    }
+
+    /// The Mac's pop-up button cuts its label short by itself. iOS draws a menu picker's label
+    /// in UIKit, which wraps it, past three lines out of the row, and takes no line limit; a
+    /// `Menu`'s label is SwiftUI's own, and keeps to one.
+    @ViewBuilder
+    private var menu: some View {
+        #if os(iOS)
+        LabeledContent {
+            Menu {
+                picker.pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(current).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(current)
+        } label: {
+            Text(title).layoutPriority(1)
+        }
+        #else
+        picker.pickerStyle(.menu)
+        #endif
     }
 
     private var picker: some View {
@@ -277,8 +308,8 @@ struct ControlTextField: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // The Form's own style: borderless in an iOS row, bordered on the Mac.
             TextField(title, text: $draft, axis: axis)
-                .textFieldStyle(.roundedBorder)
                 .labelsHidden()
                 .lineLimit(axis == .vertical ? 3...8 : 1...1)
                 .focused($focused)

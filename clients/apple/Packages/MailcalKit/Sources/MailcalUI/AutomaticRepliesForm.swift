@@ -12,34 +12,31 @@ struct AutomaticRepliesFormView: View {
     /// Opens the message's editor.
     let edit: () -> Void
 
+    /// Sections of the page's `Form`.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 10) {
-                    ControlToggle(
-                        title: L10n.automatic_replies_switch(),
-                        note: form.sendingNow ? L10n.automatic_replies_sending_now() : nil,
-                        on: form.enabled,
-                        control: form.switch
-                    ) { model.automaticReplyChange(.setEnabled(enabled: $0)) }
-                    .accessibilityIdentifier("automatic-replies-switch")
-                    if let start = form.start { moment(.start, start) }
-                    if let end = form.end { moment(.end, end) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Card.inset)
-            }
-            if let subject = form.subject {
-                SettingsGroup(heading: L10n.automatic_replies_subject(), description: L10n.automatic_replies_subject_hint()) {
-                    AutomaticReplySubjectField(subject: subject) {
-                        model.automaticReplyChange(.setSubject(subject: $0))
-                    }
+        Section {
+            ControlToggle(
+                title: L10n.automatic_replies_switch(),
+                note: form.sendingNow ? L10n.automatic_replies_sending_now() : nil,
+                on: form.enabled,
+                control: form.switch
+            ) { model.automaticReplyChange(.setEnabled(enabled: $0)) }
+            .accessibilityIdentifier("automatic-replies-switch")
+            if let start = form.start { moment(.start, start) }
+            if let end = form.end { moment(.end, end) }
+        }
+        if let subject = form.subject {
+            SettingsGroup(heading: L10n.automatic_replies_subject(), description: L10n.automatic_replies_subject_hint()) {
+                AutomaticReplySubjectField(subject: subject) {
+                    model.automaticReplyChange(.setSubject(subject: $0))
                 }
             }
-            SettingsGroup(heading: L10n.automatic_replies_message(), description: "") {
-                AutomaticReplyMessageRow(message: form.message, open: edit)
-            }
-            if let audience = form.audience {
+        }
+        SettingsGroup(heading: L10n.automatic_replies_message(), description: "") {
+            AutomaticReplyMessageRow(message: form.message, open: edit)
+        }
+        if let audience = form.audience {
+            Section {
                 ControlPicker(
                     title: L10n.automatic_replies_audience(),
                     labels: audience.offered.map(AutomaticRepliesWords.audience),
@@ -52,11 +49,12 @@ struct AutomaticRepliesFormView: View {
                 }
                 .accessibilityIdentifier("automatic-replies-audience")
             }
+        }
+        Section {
             if let refusal = form.refusal {
                 Text(AutomaticRepliesWords.refusal(refusal))
                     .font(.callout)
                     .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("automatic-replies-refusal")
             }
             HStack(spacing: 12) {
@@ -81,7 +79,6 @@ struct AutomaticRepliesFormView: View {
     /// One end of the window: its day, or what no day means at that end, and beside a day its time.
     private func moment(_ bound: AutomaticReplyBound, _ moment: AutomaticReplyMoment) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Divider()
             ControlMoment(
                 names: AutomaticRepliesWords.bound(bound),
                 day: moment.date,

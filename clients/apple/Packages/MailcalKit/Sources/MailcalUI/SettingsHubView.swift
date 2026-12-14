@@ -75,13 +75,8 @@ struct SettingsHubView: View {
                 }
             }
             .navigationDestination(for: SettingsCategory.self) { category in
-                // Scrolled, like the iPad detail beside it. A category's detail is as tall as its
-                // content, and a plain view in a NavigationStack does not scroll, so everything
-                // past the first screenful was unreachable rather than merely below the fold.
                 SettingsDetailScroll {
                     SettingsCategoryDetail(model: model, category: category, close: close, removeAccount: removeAccount)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .settingsNotice(model, openAccount: nil)
                 .navigationTitle(category.title)
@@ -115,8 +110,6 @@ struct SettingsHubView: View {
             NavigationStack {
                 SettingsDetailScroll {
                     SettingsCategoryDetail(model: model, category: selection ?? .general, close: close, removeAccount: removeAccount)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .settingsNotice(model, openAccount: nil)
                 .navigationTitle((selection ?? .general).title)

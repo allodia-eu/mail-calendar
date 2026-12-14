@@ -57,8 +57,6 @@ struct SettingsView: View {
             } detail: {
                 SettingsDetailScroll {
                     SettingsCategoryDetail(model: model, category: selection, close: close, removeAccount: removeAccount)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .answersScrollBy()
                 .settingsNotice(model, openAccount: selection == .accounts ? model.accountPage : nil)
