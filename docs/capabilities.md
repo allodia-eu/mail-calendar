@@ -183,9 +183,9 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ planned · — not applicable.
 | **Filter and sort** a mail list: one filter at a time (Unread, Flagged, To me, Has files) shown as a chip that clears it, and sort by date, sender, subject, size, importance or flag, over the whole folder ([`docs/list-view.md`](docs/list-view.md)) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Search: `from:`/`to:` DSL, unified across accounts; **newest first**, the open mailbox but its Trash by default ([`docs/search.md`](docs/search.md)) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Search `from:`, `to:` and `cc:` match **part of an address or a name** (`from:dennis`, `from:example.com`); a whole address matches only itself | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Search **scope menu** beside the field: current folder, subfolders, current mailbox, all mailboxes | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| **Recent searches** under the empty search field, kept on the device, each removable | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
-| **Search form** beside the field (From, To, Subject, Keywords, Date, Has files, Search in), written into the field as search syntax | ✅ | ⬜ | ⬜ | ✅ | ✅ | ✅ |
+| Search **scope menu** beside the field: current folder, subfolders, current mailbox, all mailboxes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Recent searches** under the empty search field, kept on the device, each removable | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Search form** beside the field (From, To, Subject, Keywords, Date, Has files, Search in), written into the field as search syntax | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Search says **how far back it looked**: results state the sync depth they cover ("Searching the last 3 months"), with a link to change it, so an empty answer never reads as "there is no such message" ([`docs/search.md`](docs/search.md)) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Search results follow the **conversation grouping** the list is set to: a match is shown as the conversation it belongs to, carrying the whole thread and labelled by the message that matched | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Configurable **per-account** fetch depth and **message size**, with **every folder** synced within that depth, not only the ones the server gives a role + progress | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

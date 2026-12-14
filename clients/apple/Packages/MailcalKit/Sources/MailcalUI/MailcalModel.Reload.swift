@@ -179,6 +179,8 @@ extension MailboxModel {
         showingDrafts = snapshot?.showingDrafts ?? false
         selected = snapshot?.selected
         searchHorizon = snapshot?.searchHorizon
+        searchScopes = snapshot?.searchScopes
+        recentSearches = app?.recentSearches() ?? []
         emptyReason = snapshot?.emptyReason
         moreOnServer = snapshot?.moreOnServer
         listView = snapshot?.listView

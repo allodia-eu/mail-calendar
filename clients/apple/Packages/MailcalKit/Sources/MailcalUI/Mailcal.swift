@@ -39,6 +39,16 @@ public struct ContentView: View {
     /// for a draft, its next save would replace the stored copy (`docs/drafts.md`).
     @State var composeOpenFailed: String?
     @State var searchText = ""
+    /// The search form, open on what the field held (Mailcal.Search.swift), or `nil` when closed.
+    @State var searchFormSeed: SearchFormSeed?
+    #if os(iOS)
+    /// Whether the list's search is presented: the field focused, or a search open under it.
+    @State var searchPresented = false
+    #else
+    /// Whether the toolbar's search field has the focus, as the field reports it
+    /// (Mailcal.Toolbar.swift).
+    @State var searchFocused = false
+    #endif
     /// Settings is showing on this category, or `nil` when it is closed.
     ///
     /// One value rather than a `Bool` beside an optional category: two `@State` writes in a
@@ -278,6 +288,9 @@ public struct ContentView: View {
             // Attached here rather than to the `WindowGroup`, for the reason the mail-link
             // routing below is: both need this view's model.
             .toolbar { windowToolbar }
+            // Under the toolbar's field, in the window rather than in a popover: a popover takes
+            // the key window, and the field would lose the focus that keeps the list up.
+            .overlay(alignment: .top) { recentSearchesPanel }
             // The toolbar paints nothing: on mail the command bar's material runs up under it, so
             // the title row and the bar are one band (Mailcal.CommandBar.swift). Clear rather than
             // hidden: a hidden background makes the title bar transparent to AppKit, which then

@@ -1,6 +1,6 @@
 # Recent searches, a scope menu and a search form
 
-Platforms: windows, android, linux
+Platforms: all
 Bump: minor
 
 > The search field lists recent searches, offers four scopes beside it and opens a form that

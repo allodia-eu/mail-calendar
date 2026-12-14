@@ -93,14 +93,28 @@ On a desktop it therefore belongs to the **window**, centred in its top row, whi
 placement and the only surface whose centre is not a pane's. On a phone the list is the window, so
 the field stays the platform's own list search (`.searchable`, a `SearchBar` on Android).
 
+Two Apple placements depart from the other clients, each for the platform's reason:
+
+- **On iPhone and iPad the scope menu and the form's button share a strip under the field**,
+  shown once the field is pressed, rather than the system scope bar (`.searchScopes`) and a button
+  in the field. The scope bar is a segmented control, which cuts four scope names short on a
+  phone, and `.searchable` has no place for a button of the client's own inside the field.
+- **On an iPad the scope menu waits for the first letter**, and before it the form's Search in
+  (rows, not a menu) is the way to choose a scope. Opening a menu takes the focus from an empty
+  field, an iPad then ends its search, and the strip leaves the screen with the menu's pick.
+- **On the Mac the recent searches are a panel in the window under the field**, not a popover
+  (Linux) or the field's suggestion list (Windows). A popover takes the key window, so the field
+  loses the focus that keeps the recent searches up, and the toolbar's field is the app's own
+  rather than `.searchable`, which has no suggestions of its own.
+
 ## Per-platform
 
 | Platform | Newest-first order | Current mailbox by default (2) | Scope menu (4) | Back/exit restores the view | Horizon stated (8) | Grouping obeyed (9) | Clear (×) in the field | Debounced (10) | Recent searches (11, 12) | Search form (13) | Part of an address (14) | The field sits | Where |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|---|
 | Shared core | ✅ | ✅ | ✅ (`search_scopes`, `Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | ✅ (`recent_searches`, `Intent::SubmitSearch`, `Intent::ForgetSearch`) | ✅ (`search_query`, `search_form`) | ✅ (the engine) | n/a | `crates/mailcal-viewmodel/src/search.rs`, `search_form.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
 | Android | ✅ | ✅ | ✅ (a chip under the field) | ✅ (incl. system back) | ✅ | ✅ | ✅ | ✅ | ✅ (over the list) | ✅ (a bottom sheet) | ✅ | over the list | `clients/android/.../SearchBar.kt`, `SearchExtras.kt` |
-| macOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `SearchHorizonStrip.swift` |
-| iOS/iPadOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | ⬜ | ⬜ | ✅ | `.searchable` over the list | `clients/apple/…/SearchHorizonStrip.swift` |
+| macOS | ✅ | ✅ | ✅ (a `Menu` at the start of the field) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (a panel under the field) | ✅ (a popover at its end) | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |
+| iOS/iPadOS | ✅ | ✅ | ✅ (a `Menu` on a strip under the field; on an iPad from the first letter) | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | ✅ (`.searchSuggestions`) | ✅ (a sheet, its button on the same strip) | ✅ | `.searchable` over the list | `clients/apple/…/Mailcal.Layout.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |
 | Windows | ✅ | ✅ | ✅ (`DropDownButton`) | ✅ | ✅ | ✅ | ✅ (`AutoSuggestBox`) | ✅ | ✅ (the `AutoSuggestBox`'s suggestions) | ✅ (a `Flyout` at its end) | ✅ | centred over the window's caption | `clients/windows/…/MainWindow.Search.cs`, `MainWindow.SearchMenus.cs`, `SearchFormPanel.xaml`, `SearchHorizonLine.cs` |
 | Linux | ✅ | ✅ | ✅ (`MenuButton`) | ✅ | ✅ | ✅ | ✅ (`gtk::SearchEntry`) | ✅ | ✅ (a popover under the field) | ✅ (a popover at its end) | ✅ | centred in the window toolbar | `clients/linux/src/ui/mail_toolbar.rs`, `ui/search/` |
 | MCP (`search`, `list_messages`) | ✅ | n/a (every account) | ✅ | n/a | ✅ (`sync_depth_months`) | n/a | n/a | n/a | n/a | n/a | ✅ | n/a | `crates/mailcal-mcp/src/tools/read.rs` |
@@ -120,10 +134,6 @@ conversation is not addressable that way. `query_search` passes `ViewMode::Flat`
   progress surface says a sync is running in the meantime (`docs/sync-progress.md`).
 - **The field is in the window's top row everywhere but Android**, which is right: on a phone the
   list *is* the window, so the platform's own list search is the honest placement there.
-- **The scope menu, the recent searches and the search form are on Linux, Android and Windows
-  only.** macOS and iOS/iPadOS draw none of them; they get the current mailbox default and
-  partial addresses from the core. Bringing them up is client wiring: the
-  intents, the menu and the form's conversions exist.
 - **A broad query can miss a recent match.** Ordering by date over a set the engine truncated by
   *relevance* means a message that ranked below an account's 500th-best can be dropped even though
   it is newer than results that are shown. Raising the cap trades latency for coverage (measured on

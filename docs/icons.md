@@ -85,9 +85,9 @@ noted beside it, and the two without one are this app's own drawings.
 | New message | `square.and.pencil` | `ic_edit` | `E70F` Edit | `mail-message-new-symbolic` |
 | Search | `magnifyingglass` | `ic_search` | the search box's own | — |
 | Clear the search | `xmark.circle.fill` | `ic_close` | the search box's own | — |
-| The search form ([`search.md`](search.md), rule 13) | — | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
-| A recent search, under the field (rule 11) | — | `ic_history` | `E81C` History | `document-open-recent-symbolic` |
-| Remove a recent search (rule 12) | — | `ic_close` | `E711` Cancel | `window-close-symbolic` |
+| The search form ([`search.md`](search.md), rule 13) | `slider.horizontal.3` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
+| A recent search, under the field (rule 11) | `clock.arrow.circlepath` | `ic_history` | `E81C` History | `document-open-recent-symbolic` |
+| Remove a recent search (rule 12) | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |
 | Show the folders (phone) | `line.3.horizontal` | `ic_menu` | — | — |
 | Back | the system's own | `ic_arrow_back` | — | — |
 | Jump to newly arrived mail | — | `ic_keyboard_arrow_up` | — | — |
