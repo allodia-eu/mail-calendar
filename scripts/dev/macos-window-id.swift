@@ -14,6 +14,9 @@
 // can tell, because the file is present, the right size, and not blank. That shipped a full docs
 // set once; the same code path feeds the store screenshots.
 //
+// Pass `--pid <pid>` to accept only that process's windows. The developer's installed Allodia Mail
+// has the same name, and without it its window (their own mail) is the one photographed.
+//
 // Exit codes: 0 printed an id · 1 the window list was unavailable · 2 the app has no such window ·
 // 3 the window exists but is not on the active Space · 4 the app would not come to the front.
 //
@@ -31,9 +34,14 @@ import Foundation
 
 let arguments = CommandLine.arguments.dropFirst()
 let shouldActivate = arguments.contains("--activate")
+let pidFilter = arguments.firstIndex(of: "--pid").flatMap { index in
+    arguments.index(after: index) < arguments.endIndex
+        ? pid_t(arguments[arguments.index(after: index)]) : nil
+}
 // The default is CFBundleDisplayName from clients/apple/project.yml; callers pass
 // scripts/dev/lib.sh's APPLE_APP_NAME, which is the same string kept in one place.
-let owner = arguments.first(where: { !$0.hasPrefix("--") }) ?? "Allodia Mail & Calendar"
+let owner = arguments.first(where: { !$0.hasPrefix("--") && pid_t($0) == nil })
+    ?? "Allodia Mail & Calendar"
 
 /// Brings `pid` forward and waits for the system to agree, because activation is asynchronous:
 /// returning the instant `activate()` is called would photograph the window one frame before it
@@ -55,6 +63,7 @@ func normalWindows(_ options: CGWindowListOption) -> [[String: Any]]? {
     else { return nil }
     return windows.filter {
         $0[kCGWindowOwnerName as String] as? String == owner
+            && (pidFilter == nil || $0[kCGWindowOwnerPID as String] as? pid_t == pidFilter)
             // Layer 0 is a normal window; menu bars, popovers and the Dock sit on other layers.
             && $0[kCGWindowLayer as String] as? Int == 0
     }
