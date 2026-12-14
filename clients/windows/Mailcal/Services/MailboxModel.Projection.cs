@@ -167,7 +167,7 @@ public sealed partial class MailboxModel
         Mode = snapshot.Mode == ViewMode.Threaded ? ViewModeKind.Threaded : ViewModeKind.Flat;
         SelectedAccount = snapshot.SelectedAccount;
         SelectedFolder = snapshot.Selected;
-        SearchHorizon = snapshot.SearchHorizon;
+        ApplySearch(snapshot);
         ApplyListNotices(snapshot);
 
         var rows = snapshot.Rows.Select(row =>

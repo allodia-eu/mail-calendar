@@ -159,6 +159,11 @@ pub(super) fn set_text(args: &SetText) -> Answer {
                 // row answers: its other signal would set the text and commit nothing.
                 Some(row) if row.shows_apply_button() => row.emit_by_name::<()>("apply", &[]),
                 Some(row) => row.emit_by_name::<()>("entry-activated", &[]),
+                // A search field registers no activation for `gtk_widget_activate` to call;
+                // Return reaches it as its own `activate` signal.
+                None if widget.is::<gtk::SearchEntry>() => {
+                    widget.emit_by_name::<()>("activate", &[]);
+                }
                 None => {
                     widget.activate();
                 }

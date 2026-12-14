@@ -13,17 +13,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import uniffi.mailcal_bindings.Intent
+import uniffi.mailcal_bindings.MailcalApp
+import uniffi.mailcal_bindings.SearchDate
+import uniffi.mailcal_bindings.SearchForm
 import uniffi.mailcal_bindings.SearchScope
 import uniffi.mailcal_bindings.SnapshotRow
 
 /**
- * Everything the mailbox screen keeps between visits. Built once, by the activity, with the two
- * search dispatches the core answers ([SearchBarState] owns the rest).
+ * Everything the mailbox screen keeps between visits. Built once, by the activity, with what the
+ * search chrome asks of the core ([SearchBarState] owns the rest).
  */
-internal class MailboxUiState(
-    onSearch: (query: String?) -> Unit,
-    onSetSearchScope: (SearchScope) -> Unit,
-) {
+internal class MailboxUiState(searchCore: SearchCore) {
     /** Where the list is scrolled to. */
     val list = MailListPosition()
 
@@ -32,7 +33,36 @@ internal class MailboxUiState(
      * clears its query on nothing but this client asking, so the query survives every screen swap,
      * and a chrome that did not would leave the list narrowed with nothing on screen saying so.
      */
-    val search = SearchBarState(onSearch, onSetSearchScope)
+    val search = SearchBarState(searchCore)
+}
+
+/**
+ * [SearchCore] over the app, read through [app] at each call: the activity builds its state before
+ * the core connects. Every read here is from the core's memory, safe on the UI thread.
+ */
+internal class AppSearchCore(private val app: () -> MailcalApp?) : SearchCore {
+    override fun search(query: String?) {
+        app()?.dispatch(Intent.Search(query))
+    }
+
+    override fun submit(query: String) {
+        app()?.dispatch(Intent.SubmitSearch(query))
+    }
+
+    override fun forget(query: String) {
+        app()?.dispatch(Intent.ForgetSearch(query))
+    }
+
+    override fun setScope(scope: SearchScope) {
+        app()?.dispatch(Intent.SetSearchScope(scope))
+    }
+
+    override fun recent(): List<String> = app()?.recentSearches().orEmpty()
+
+    override fun formOf(query: String): SearchForm =
+        app()?.searchForm(query) ?: SearchForm("", "", "", query, SearchDate.ANY, false)
+
+    override fun queryOf(form: SearchForm): String = app()?.searchQuery(form).orEmpty()
 }
 
 // The identity of a row in the list. The account is part of it because a provider key / thread id

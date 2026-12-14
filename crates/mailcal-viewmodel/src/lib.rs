@@ -51,6 +51,7 @@ pub mod rules;
 #[cfg(feature = "engine")]
 pub mod scheduling;
 pub mod search;
+mod search_form;
 pub mod sender;
 pub mod settings;
 pub mod signatures;
@@ -123,7 +124,11 @@ pub use row_menu::{
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
-pub use search::{HitFilter, SEARCH_LIMIT, SearchScope, search_order, searched};
+pub use search::{
+    HitFilter, SEARCH_LIMIT, SearchScope, SearchScopeMenu, search_order, search_scope_menu,
+    searched,
+};
+pub use search_form::{RECENT_SEARCHES, SearchDate, SearchForm, forget_search, remember_search};
 pub use sender::{address_label, sender_label};
 pub use settings::{
     AccountSyncRow, DefaultMailAppOutcome, DefaultMailAppSupport, McpAccountRow, McpSettings,

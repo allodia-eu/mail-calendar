@@ -55,10 +55,20 @@ extension ContentView {
     /// dispatch, in the window's centre rather than above one column.
     private var toolbarSearchField: some View {
         HStack(spacing: 6) {
+            // The scope menu at the start of the field (`docs/search.md`, rule 4), up whether or
+            // not anything is typed, so the scope can be chosen first.
+            if let scopes = model.searchScopes, !scopes.offered.isEmpty {
+                SearchScopeMenuButton(menu: scopes, onChoose: model.setSearchScope)
+                Divider().frame(height: 14)
+            }
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.search_placeholder(), text: $searchText)
-                .textFieldStyle(.plain)
-                .onChange(of: searchText) { _, query in model.search(query) }
+            ToolbarSearchTextField(text: $searchText) { focused in
+                searchFocused = focused
+                if focused { model.refreshRecentSearches() }
+            } onSubmit: {
+                runSearch(searchText)
+            }
+            .onChange(of: searchText) { _, query in model.search(query) }
             // The way out of search, and the only one this layout has: the phone's field carries
             // its own and the sidebar's back gesture is not on screen here. Emptying the field is
             // what leaves search (`onChange` above dispatches the clear), so the button has one
@@ -72,13 +82,33 @@ extension ContentView {
                 .accessibilityLabel(L10n.search_clear())
                 .help(L10n.search_clear())
             }
+            SearchOptionsButton(action: openSearchForm)
+                .foregroundStyle(.secondary)
+                .popover(item: $searchFormSeed, arrowEdge: .bottom) { seed in searchFormView(seed) }
         }
         // Padding only, and no background of our own: the toolbar draws the item its own
         // capsule and hugs whatever is inside it, so a second one nests a pill in a pill, and
         // with no padding at all the magnifying glass sits hard against the rounded edge.
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .frame(minWidth: 200, idealWidth: 360, maxWidth: 460)
+        .frame(minWidth: 280, idealWidth: 460, maxWidth: 560)
+    }
+}
+
+/// The toolbar's text field, holding its own focus state and reporting it: a `@FocusState` the
+/// content view declares does not follow a field the window toolbar hosts.
+private struct ToolbarSearchTextField: View {
+    @Binding var text: String
+    let onFocus: (Bool) -> Void
+    let onSubmit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(L10n.search_placeholder(), text: $text)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit(onSubmit)
+            .onChange(of: focused) { _, now in onFocus(now) }
     }
 }
 #endif

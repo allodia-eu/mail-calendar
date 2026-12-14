@@ -1,28 +1,33 @@
 # Mail search: cross-platform contract
 
-**Scope.** What a mail search covers, in what order it shows what it found, and how a client
-offers to narrow it. Search runs entirely **in the core** (a full-text query per account against
-the local store, no network), so the semantics below are the same on every client by construction;
-only the scope filter's UI is per-platform.
+**Scope.** What a mail search covers, in what order it shows what it found, how a client offers
+to narrow or widen it, the recent searches under the field and the search form beside it. Search
+runs entirely **in the core** (a full-text query per account against the local store, no
+network), so the semantics below are the same on every client by construction; only the controls
+are per-platform.
 
 **Principle.** Search answers *"where is that message"*. A person looking for a message knows
-roughly **when** it arrived and rarely which folder it ended up in, so search looks
-**everywhere by default** and shows what it finds **newest first**.
+roughly **when** it arrived and rarely which folder it ended up in, so search looks through **the
+whole mailbox by default** and shows what it finds **newest first**.
 
 ## The rules
 
 | # | Rule | Why |
 |---|---|---|
 | 1 | **Results are ordered newest first**, never by relevance. The tie-break is `(account, provider key)`, so the row sequence is total and identical across rebuilds. | A relevance order interleaves this morning's mail with a three-year-old thread and reads as no order at all. The engine's ranking still decides *which* hits are candidates; it does not decide the display order. |
-| 2 | **The default scope is every account and every folder, except Trash.** | Outlook's "All mailboxes". A message the user threw away is not what they are looking for, and a deleted copy sitting beside the live one is noise. |
+| 2 | **The default scope is the current mailbox: the open account, every folder except Trash.** The unified view shows every account, so there it is every account, each without its Trash. | Outlook's default, "Current Mailbox". The folder is rarely known, but the account usually is: it is the one the person opened. A message the user threw away is not what they are looking for, and a deleted copy sitting beside the live one is noise. |
 | 3 | **Trash stays reachable**: open it and narrow to the current folder (rule 4). The exclusion is a default, not a wall. | A folder you cannot search is a folder you cannot use. |
-| 4 | A client offers a **two-way scope filter**: *this scope* or *all mail*. "This scope" **mirrors the mailbox list exactly**: the selected folder, or the selected account's whole mailbox (Trash included), or, in the unified view, every account's Inbox. | The narrowing has to mean what the user sees. In the unified all-inboxes view "this folder" is the set of inboxes on screen, not any one folder. |
+| 4 | A client offers the core's **scope menu** at the start of the field, or under it on a phone (`MailboxListSnapshot::search_scopes`), whether or not a search runs: **Current folder**, which **mirrors the mailbox list exactly** (the selected folder, the selected account's whole mailbox with Trash, or, in the unified view, every account's Inbox); **Subfolders**, that and every folder inside it; **Current mailbox** (rule 2); and **All mailboxes**, every account without Trash. The unified view offers no Current mailbox, which is All mailboxes there. | Outlook's four. The narrowing has to mean what the user sees: in the unified view "this folder" is the set of inboxes on screen, not any one folder. On screen before a search, the scope can be chosen before the first letter is typed. |
 | 5 | **Leaving search restores the view it was opened from**: the same account and folder, unsearched. On a client with a system back gesture, that gesture leaves search rather than the app. | Search is a mode over the list, not a destination. |
 | 6 | **Clearing the query resets the scope** to the default, in the core *and* in the client's control, as one action. | A narrowing the user can no longer see is a narrowing they will not think of: the next search would silently be smaller than it looks. |
 | 7 | The scope is **session state, never persisted**. | It is a filter on one search, not a preference. |
 | 8 | **A search states how far back it looked**, on the results surface, with a route to the sync-depth setting. The horizon is the **narrowest** sync depth among the accounts the scope covered. | Search reads the local store and nothing else, so it finds only what sync depth kept. Unqualified, an empty result claims *"there is no such message"* when it means *"not in the last three months"*; only the second is something the user can fix. One three-month account makes the whole answer three months old at best, so the narrowest wins. |
 | 9 | **Results follow the list's grouping.** With conversations on, a match is shown as the conversation it belongs to: the row carries the **whole** thread, is labelled by the newest message that **matched**, and sorts on that message (rule 1, measured against the query). | Search is a mode over the list, not a second kind of list: a row that stands for its whole thread in the mailbox has to stand for its whole thread here, or selecting one and archiving it means two different things on two screens ([`list-selection.md`](list-selection.md)). Labelling and sorting on the match is what keeps the answer legible: a row summarised by an unrelated later reply reads as the wrong result. |
 | 10 | **What is on screen answers the query as it now stands.** A search overtaken while it ran is discarded, never published; and the field is quiet for **250 ms** before the core is asked at all. | Searches run concurrently and finish out of order, by wide margins: a two-letter prefix matches half the mailbox and takes a second and a half, the finished query a tenth. Published unconditionally, the screen goes to whichever finished last, which is reliably the broadest and least useful one, and nothing corrects it until an unrelated rebuild lands. |
+| 11 | **The empty field offers the recent searches**, newest first, at most eight (`MailcalApp::recent_searches`), when it is focused or pressed; typing puts them away, and picking one runs it. A search becomes recent when it is **submitted** (Enter, a recent one picked, the form's Search: `Intent::SubmitSearch`) or **one of its results is opened**; typing alone records nothing. The same words again, in any case, move to the top. | Outlook's. Typing is not searching (rule 10): recorded per keystroke, the list would fill with the prefixes of one search. A result opened is a search that found what it was for, whether or not anyone pressed Enter. |
+| 12 | **Recent searches stay on the device, and each one can be removed** (`Intent::ForgetSearch`). They are kept in the preferences file (`Preferences::recent_searches`) and sent nowhere. | The words someone searched for can say as much as the mail itself ([`privacy-policy.md`](privacy-policy.md)). |
+| 13 | **The search form writes ordinary search syntax.** A button at the end of the field opens Search in (rule 4), From, To, Subject, Keywords, Date (any time, today, the last 7 or 30 days, the last 12 months, counted in the display time zone) and Has files. Search writes the fields into the field as a query (`MailcalApp::search_query`) and submits it; opening the form reads the field back into it (`MailcalApp::search_form`), and whatever the fields cannot hold stays in Keywords. Several people in From or To, separated by commas, are alternatives. | One language for both: a search built in the form can be edited in the field, remembered and picked again like a typed one. The query is parsed and written by the engine (`MailQuery`), so quoting has one owner. |
+| 14 | **`from:`, `to:` and `cc:` match part of an address or of a name**: `from:dennis` finds every sender with *dennis* in the address or the name, `from:example.com` a whole domain. A whole address (`local@domain`) matches that address only. | People remember a name or a domain, rarely an address. A whole address is a precise question and gets a precise answer. |
 
 The horizon (rule 8) is `MailboxListSnapshot::search_horizon`, `None` for every list nobody
 searched, so a client keys the whole line off one field. It is folded over the accounts
@@ -35,8 +40,9 @@ The ordering (rule 1) and the scope semantics (rules 2–4, 6) live in the core:
 [`search`](../crates/mailcal-viewmodel/src/search.rs) decides which accounts and folders answer
 (`searched`) and the order of what they found (`search_order`, which
 [`view_rows::build_search`](../crates/mailcal-viewmodel/src/view_rows.rs) sorts by), and
-`Intent::SetSearchScope` carries the filter. A client that does nothing gets rules 1–3 and 5–7 for
-free; only rule 4 needs UI. The module builds without the `engine` feature, so a host that has
+`Intent::SetSearchScope` carries the choice; `search_scope_menu` decides what the menu offers. A
+client that does nothing gets rules 1–3, 5–10, 12 and 14 for free; rules 4, 11 and 13 need UI, and
+only to draw what the core decides. The module builds without the `engine` feature, so a host that has
 no store and asks a server instead (the webmail, in a browser) decides the same scope and order
 with the same code.
 
@@ -79,25 +85,39 @@ flight may reach the screen is rule 10, and it is settled in the core.
 ## Where the field lives
 
 Rules 1 to 8 are about what a search *answers*, and none of them moves with the box it is typed
-into. What the placement has to respect is rule 2: the default scope is **every account and every
-folder**, so a field that sits over the message list is a control whose reach is wider than the
-column it is drawn on.
+into. What the placement has to respect is rules 2 and 4: the default scope is **a whole mailbox**
+and every mailbox is one choice away, so a field that sits over the message list is a control
+whose reach is wider than the column it is drawn on.
 
 On a desktop it therefore belongs to the **window**, centred in its top row, which is Outlook's own
 placement and the only surface whose centre is not a pane's. On a phone the list is the window, so
 the field stays the platform's own list search (`.searchable`, a `SearchBar` on Android).
 
+Three Apple placements depart from the other clients, each for the platform's reason:
+
+- **On iPhone and iPad the scope menu and the form's button share a strip under the field**,
+  shown once the field is pressed, rather than the system scope bar (`.searchScopes`) and a button
+  in the field. The scope bar is a segmented control, which cuts four scope names short on a
+  phone, and `.searchable` has no place for a button of the client's own inside the field.
+- **On an iPad the scope menu waits for the first letter**, and before it the form's Search in
+  (rows, not a menu) is the way to choose a scope. Opening a menu takes the focus from an empty
+  field, an iPad then ends its search, and the strip leaves the screen with the menu's pick.
+- **On the Mac the recent searches are a panel in the window under the field**, not a popover
+  (Linux) or the field's suggestion list (Windows). A popover takes the key window, so the field
+  loses the focus that keeps the recent searches up, and the toolbar's field is the app's own
+  rather than `.searchable`, which has no suggestions of its own.
+
 ## Per-platform
 
-| Platform | Newest-first order | Trash excluded by default | Scope filter (rule 4) | Back/exit restores the view | Horizon stated (rule 8) | Grouping obeyed (rule 9) | Clear (×) in the field | Debounced (rule 10) | The field sits | Where |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|---|
-| Shared core | ✅ | ✅ | ✅ (`Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | n/a | `crates/mailcal-viewmodel/src/search.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
-| Android | ✅ | ✅ | ✅ | ✅ (incl. system back) | ✅ | ✅ | ✅ | ✅ | over the list | `clients/android/.../SearchBar.kt` |
-| macOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `SearchHorizonStrip.swift` |
-| iOS/iPadOS | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | `.searchable` over the list | `clients/apple/…/SearchHorizonStrip.swift` |
-| Windows | ✅ | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ (`AutoSuggestBox`) | ✅ | centred over the window's caption | `clients/windows/…/MainWindow.Search.cs`, `SearchHorizonLine.cs` |
-| Linux | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`gtk::SearchEntry`) | ✅ | centred in the window toolbar | `clients/linux/src/ui/mail_toolbar.rs`, `ui/search/bar.rs` |
-| MCP (`search`, `list_messages`) | ✅ | ✅ | ✅ | n/a | ✅ (`sync_depth_months`) | n/a | n/a | n/a | n/a | `crates/mailcal-mcp/src/tools/read.rs` |
+| Platform | Newest-first order | Current mailbox by default (2) | Scope menu (4) | Back/exit restores the view | Horizon stated (8) | Grouping obeyed (9) | Clear (×) in the field | Debounced (10) | Recent searches (11, 12) | Search form (13) | Part of an address (14) | The field sits | Where |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|---|
+| Shared core | ✅ | ✅ | ✅ (`search_scopes`, `Intent::SetSearchScope`) | ✅ | ✅ (`search_horizon`) | ✅ | n/a | ✅ (`search_generation`) | ✅ (`recent_searches`, `Intent::SubmitSearch`, `Intent::ForgetSearch`) | ✅ (`search_query`, `search_form`) | ✅ (the engine) | n/a | `crates/mailcal-viewmodel/src/search.rs`, `search_form.rs`, `crates/mailcal-app/src/snapshot_search.rs` |
+| Android | ✅ | ✅ | ✅ (a chip under the field) | ✅ (incl. system back) | ✅ | ✅ | ✅ | ✅ | ✅ (over the list) | ✅ (a bottom sheet) | ✅ | over the list | `clients/android/.../SearchBar.kt`, `SearchExtras.kt` |
+| macOS | ✅ | ✅ | ✅ (a `Menu` at the start of the field) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (a panel under the field) | ✅ (a popover at its end) | ✅ | centred in the window toolbar | `clients/apple/…/Mailcal.Toolbar.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |
+| iOS/iPadOS | ✅ | ✅ | ✅ (a `Menu` on a strip under the field; on an iPad from the first letter) | ✅ | ✅ | ✅ | ✅ (`.searchable`) | ✅ | ✅ (`.searchSuggestions`) | ✅ (a sheet, its button on the same strip) | ✅ | `.searchable` over the list | `clients/apple/…/Mailcal.Layout.swift`, `Mailcal.Search.swift`, `SearchControls.swift`, `SearchField.swift`, `SearchHorizonStrip.swift` |
+| Windows | ✅ | ✅ | ✅ (`DropDownButton`) | ✅ | ✅ | ✅ | ✅ (`AutoSuggestBox`) | ✅ | ✅ (the `AutoSuggestBox`'s suggestions) | ✅ (a `Flyout` at its end) | ✅ | centred over the window's caption | `clients/windows/…/MainWindow.Search.cs`, `MainWindow.SearchMenus.cs`, `SearchFormPanel.xaml`, `SearchHorizonLine.cs` |
+| Linux | ✅ | ✅ | ✅ (`MenuButton`) | ✅ | ✅ | ✅ | ✅ (`gtk::SearchEntry`) | ✅ | ✅ (a popover under the field) | ✅ (a popover at its end) | ✅ | centred in the window toolbar | `clients/linux/src/ui/mail_toolbar.rs`, `ui/search/` |
+| MCP (`search`, `list_messages`) | ✅ | n/a (every account) | ✅ | n/a | ✅ (`sync_depth_months`) | n/a | n/a | n/a | n/a | n/a | ✅ | n/a | `crates/mailcal-mcp/src/tools/read.rs` |
 
 Rule 9 does not apply to MCP, deliberately: that surface answers with **messages**, whatever the
 user's list is set to. A caller pages it by offset and asks for one message's body by key, and a
@@ -114,10 +134,6 @@ conversation is not addressable that way. `query_search` passes `ViewMode::Flat`
   progress surface says a sync is running in the meantime (`docs/sync-progress.md`).
 - **The field is in the window's top row everywhere but Android**, which is right: on a phone the
   list *is* the window, so the platform's own list search is the honest placement there.
-- **The scope filter is on Android and Linux only.** macOS, iOS/iPadOS and Windows get the
-  ordering and the Trash default from the core, but offer no way to narrow to the current folder
-  yet; their search is always "all mail". Bringing them up is client wiring: the intent already
-  exists.
 - **A broad query can miss a recent match.** Ordering by date over a set the engine truncated by
   *relevance* means a message that ranked below an account's 500th-best can be dropped even though
   it is newer than results that are shown. Raising the cap trades latency for coverage (measured on

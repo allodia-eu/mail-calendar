@@ -57,6 +57,7 @@ internal fun MainActivity.reload() {
     drafts.showingDrafts = snapshot.showingDrafts
     selectedFolder = snapshot.selected
     searchHorizon = snapshot.searchHorizon
+    mailbox.search.showScopes(snapshot.searchScopes)
     emptyReason = snapshot.emptyReason
     moreOnServer = snapshot.moreOnServer
     listView = snapshot.listView

@@ -169,6 +169,9 @@
          a quiet one, an "all mail" horizon rendered with the months sentence would read as a
          confident, wrong claim about what the device holds. -->
     <Compile Include="..\Mailcal\Services\SearchHorizonLine.cs" Link="Services\SearchHorizonLine.cs" />
+    <!-- Which intent a change in the search field asks for: the field written by a picked recent
+         search or a submitted form must not ask the core a second time (docs/search.md, rule 11). -->
+    <Compile Include="..\Mailcal\Services\SearchField.cs" Link="Services\SearchField.cs" />
     <Compile Include="..\Mailcal\Services\EmptyMailboxLine.cs" Link="Services\EmptyMailboxLine.cs" />
     <Compile Include="..\Mailcal\Services\ListViewChoices.cs" Link="Services\ListViewChoices.cs" />
     <Compile Include="..\Mailcal\Services\MoreOnServerNotice.cs" Link="Services\MoreOnServerNotice.cs" />

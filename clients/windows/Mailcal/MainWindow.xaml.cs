@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         // actually coming up in rather than from the desktop's (MainWindow.Theme.cs).
         ApplyAppearance(AppearanceChoice.AtLaunch);
         InitTitleBar();
+        InitSearch();
         InitSettingsShortcut();
         SetWindowIcon();
         // The item only exists once the NavigationView's template has been applied.

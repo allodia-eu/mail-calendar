@@ -35,6 +35,8 @@ pub(super) fn empty_mailbox() -> MailboxListSnapshot {
             },
         },
         list_menu: None,
+        // No scopes until the core offers them.
+        search_scopes: mailcal_bindings::SearchScopeMenu::default(),
         // No Outbox: this client draws none yet (`docs/sending.md`, "Known gaps"), and an
         // empty one would take the row off screen in any case (`docs/folder-pane.md`,
         // rule 18).

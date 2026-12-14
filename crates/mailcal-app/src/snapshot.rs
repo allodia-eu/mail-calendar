@@ -16,7 +16,9 @@ use std::{
 };
 
 use engine_api::{AccountId, Keyword, MailListRow, MailboxRole, Provider, SystemKeyword};
-use mailcal_viewmodel::{AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, view};
+use mailcal_viewmodel::{
+    AccountMessage, AccountRow, MailboxListSnapshot, ViewMode, search_scope_menu, view,
+};
 
 use crate::{App, Scope};
 
@@ -108,6 +110,8 @@ impl<P: Provider> App<P> {
         let rows = snapshot.rows.len();
         let total = snapshot.total;
         snapshot.places = self.all_account_places(&account_rows).await;
+        snapshot.search_scopes =
+            search_scope_menu(self.search_state().scope, scope.account().is_some());
         self.restamp_expansion(&mut snapshot);
         // Fills in the photos already known, and reports the senders nobody has looked up
         // yet. A map read per row: the fetch that answers the rest happens after the

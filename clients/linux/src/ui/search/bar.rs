@@ -1,18 +1,24 @@
-//! The mail-search chrome over the message list: the field, the scope filter under it, and the
-//! horizon line under that.
+//! The mail-search chrome: the field in the window's header bar, with the scope menu at its start
+//! and the search form at its end; the recent searches under the field; and the horizon line over
+//! the message list while a search runs.
 //!
 //! The field is always on screen, as it is beside the contacts list and in the other desktop
 //! clients; search is a mode over the list, so leaving it is emptying the field rather than
-//! dismissing a surface. The filter and the horizon appear only while a search is running: both
-//! describe a search, and neither has anything to say about a folder.
+//! dismissing a surface. So are the scope menu and the form: a scope can be chosen before
+//! anything is typed, and the form can be where a search starts.
+
+use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::{accessible::Property as AccessibleProperty, glib::SignalHandlerId};
-use mailcal_bindings::{MailboxListSnapshot, SearchScope};
+use gtk::accessible::Property as AccessibleProperty;
+use mailcal_bindings::MailboxListSnapshot;
 
 use super::{
-    super::AppInput,
-    model::{SearchState, horizon_label, scope_label},
+    super::{AppInput, search_actions::SearchInput},
+    form::SearchOptions,
+    model::{SearchState, horizon_label},
+    recent::RecentSearches,
+    scope::ScopeMenu,
 };
 use crate::l10n;
 
@@ -24,18 +30,20 @@ use crate::l10n;
 /// 150 ms default onto the number the contract names, so every client waits the same beat.
 const SEARCH_DELAY_MS: u32 = 250;
 
+/// The widest the field and its two menus grow, in a wide window; a narrower one shrinks them.
+const SEARCH_MAX_WIDTH: i32 = 640;
+
 pub(crate) struct SearchBar {
+    root: adw::Clamp,
     entry: gtk::SearchEntry,
-    filter: gtk::Revealer,
-    current: gtk::ToggleButton,
-    /// The narrowing side's caption, which every render re-reads from the snapshot.
-    current_label: gtk::Label,
-    all: gtk::ToggleButton,
-    /// Both toggles' handlers. The two are grouped, so activating one deactivates the other and
-    /// fires on both; rendering the core's scope has to silence the pair, not just the one set.
-    scope_handlers: [SignalHandlerId; 2],
-    horizon_row: gtk::Box,
+    scope: ScopeMenu,
+    recent: Rc<RecentSearches>,
+    options: SearchOptions,
+    details: gtk::Revealer,
     horizon: gtk::Label,
+    sender: relm4::Sender<AppInput>,
+    /// The fill last written into the field.
+    filled: std::cell::Cell<u64>,
 }
 
 impl SearchBar {
@@ -44,50 +52,24 @@ impl SearchBar {
         entry.set_placeholder_text(Some(l10n::search_placeholder()));
         entry.update_property(&[AccessibleProperty::Label(l10n::search_placeholder())]);
         entry.set_search_delay(SEARCH_DELAY_MS);
-        entry.set_margin_top(6);
-        entry.set_margin_bottom(6);
-        entry.set_margin_start(12);
-        entry.set_margin_end(12);
+        entry.set_hexpand(true);
         entry.set_width_request(320);
-        let input = sender.clone();
-        entry.connect_search_changed(move |entry| {
-            input.emit(AppInput::SearchMail(entry.text().to_string()));
-        });
-        // Escape. `GtkSearchEntry` raises it as a signal of its own, so this needs no key
-        // controller: and therefore none of the capture-phase trouble a `GtkEntry` brings.
-        //
-        // The field is emptied here rather than on the next render, because this is the only
-        // moment the query changes without a keystroke behind it. Leaving is dispatched outright
-        // instead of via the clear's own `search-changed`: that one is on the debounce timer, and
-        // a user who has pressed Escape may not watch the list think first.
-        let input = sender.clone();
-        entry.connect_stop_search(move |entry| {
-            entry.set_text("");
-            input.emit(AppInput::SearchMail(String::new()));
-        });
+        let recent = RecentSearches::new(&entry, sender);
+        connect_field(&entry, &recent, sender);
 
-        let current = gtk::ToggleButton::new();
-        let current_label = scope_button_label(&current);
-        // The generic name until the first render reads the snapshot: the narrowing side always
-        // ends up naming the view on screen, and "All mail" sitting on it would name the other.
-        set_scope_text(&current, &current_label, l10n::search_scope_folder());
-        let all = gtk::ToggleButton::new();
-        // Set once and never again: the widening side says the same thing whatever is on screen.
-        set_scope_text(&all, &scope_button_label(&all), l10n::search_scope_all());
-        // Grouped, so the pair behaves as one two-way choice: the core always has a scope, and an
-        // ungrouped toggle would let the user click the active side off into a state it has not
-        // got. `all` is the core's default and so opens active.
-        all.set_group(Some(&current));
-        all.set_active(true);
-        let scope_handlers = [
-            connect_scope(&current, sender, SearchScope::CurrentFolder),
-            connect_scope(&all, sender, SearchScope::AllFolders),
-        ];
-        let scope = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        scope.set_homogeneous(true);
-        scope.add_css_class("linked");
-        scope.append(&current);
-        scope.append(&all);
+        let scope = ScopeMenu::new(sender);
+        let options = SearchOptions::new(sender);
+        let linked = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        linked.add_css_class("linked");
+        linked.set_margin_top(6);
+        linked.set_margin_bottom(6);
+        linked.append(scope.widget());
+        linked.append(&entry);
+        linked.append(options.widget());
+        let root = adw::Clamp::new();
+        root.set_maximum_size(SEARCH_MAX_WIDTH);
+        root.set_tightening_threshold(SEARCH_MAX_WIDTH);
+        root.set_child(Some(&linked));
 
         let horizon = gtk::Label::new(None);
         horizon.set_xalign(0.0);
@@ -105,124 +87,213 @@ impl SearchBar {
         let input = sender.clone();
         change.connect_clicked(move |_| input.emit(AppInput::OpenSyncDepthSettings));
         let horizon_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        horizon_row.set_margin_bottom(6);
+        horizon_row.set_margin_start(12);
+        horizon_row.set_margin_end(12);
         horizon_row.append(&horizon);
         horizon_row.append(&change);
-
-        let revealed = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        revealed.set_margin_bottom(6);
-        revealed.set_margin_start(12);
-        revealed.set_margin_end(12);
-        revealed.append(&scope);
-        revealed.append(&horizon_row);
-        let filter = gtk::Revealer::new();
-        filter.set_child(Some(&revealed));
+        let details = gtk::Revealer::new();
+        details.set_child(Some(&horizon_row));
 
         Self {
+            root,
             entry,
-            filter,
-            current,
-            current_label,
-            all,
-            scope_handlers,
-            horizon_row,
+            scope,
+            recent,
+            options,
+            details,
             horizon,
+            sender: sender.clone(),
+            filled: std::cell::Cell::new(0),
         }
     }
 
+    /// The field with its scope menu and form button: the header bar's centred item.
+    pub(crate) fn widget(&self) -> &adw::Clamp {
+        &self.root
+    }
+
+    #[cfg(test)]
+    fn linked(&self) -> gtk::Widget {
+        self.root.child().expect("the linked field and menus")
+    }
+
+    #[cfg(test)]
     pub(crate) fn entry(&self) -> &gtk::SearchEntry {
         &self.entry
     }
 
+    #[cfg(test)]
+    pub(crate) fn scope_button(&self) -> &gtk::MenuButton {
+        self.scope.widget()
+    }
+
     pub(crate) fn details(&self) -> &gtk::Revealer {
-        &self.filter
+        &self.details
     }
 
     /// Brings the chrome to what the model and the core's snapshot say.
     ///
-    /// Every control is driven from state rather than left where the user put it, which is what
-    /// keeps the filter honest: the core resets the scope when a search ends, and a toggle still
-    /// showing the old narrowing would describe a search that is no longer running.
-    ///
-    /// **The field is the exception, and deliberately so.** A search is asynchronous: the query
-    /// goes out, the core searches, and the snapshot arrives a moment later; by which time the
-    /// typing has moved on. Writing the model's query back into the field then discards whatever
-    /// arrived since and leaves the cursor at position 0, so the next keystroke lands at the front
-    /// of the word. Nothing but the field itself ever sets the query, so there is nothing to
-    /// mirror; the one place the model clears it without a keystroke; Escape; clears the field
-    /// there, in the same action.
+    /// **The field is the exception.** A search is asynchronous: the query goes out, the core
+    /// searches, and the snapshot arrives a moment later; by which time the typing has moved on.
+    /// Writing the model's query back into the field then discards whatever arrived since and
+    /// leaves the cursor at position 0. So the field is written only when the model says to, once
+    /// per submitted form, and the one place a query is cleared without a keystroke; Escape;
+    /// clears the field there, in the same action.
     pub(crate) fn render(&self, state: &SearchState, snapshot: &MailboxListSnapshot) {
-        self.filter.set_reveal_child(state.is_active());
-        set_scope_text(&self.current, &self.current_label, &scope_label(snapshot));
-        self.set_scope(state.scope());
-        match horizon_label(snapshot.search_horizon.as_ref()) {
+        let (fill, text) = state.fill();
+        if *fill != self.filled.get() {
+            self.filled.set(*fill);
+            self.recent.dismiss();
+            self.entry.set_text(text);
+            self.entry.set_position(-1);
+        }
+        self.scope.render(&snapshot.search_scopes);
+        self.options.render(state.form(), &snapshot.search_scopes);
+        self.recent
+            .render(state.recent(), &self.entry, &self.sender);
+        match horizon_label(snapshot.search_horizon.as_ref()).filter(|_| state.is_active()) {
             Some(text) => {
                 self.horizon.set_text(&text);
-                self.horizon_row.set_visible(true);
+                self.details.set_reveal_child(true);
             }
-            None => self.horizon_row.set_visible(false),
+            None => self.details.set_reveal_child(false),
         }
     }
+}
 
-    /// Moves the filter to the core's scope without dispatching one back.
-    fn set_scope(&self, scope: SearchScope) {
-        let current = matches!(scope, SearchScope::CurrentFolder);
-        if self.current.is_active() == current {
+/// What the field does beyond typing: Enter, Escape, the arrow keys over the recent searches, and
+/// asking for them when it is focused or pressed while empty.
+fn connect_field(
+    entry: &gtk::SearchEntry,
+    recent: &Rc<RecentSearches>,
+    sender: &relm4::Sender<AppInput>,
+) {
+    let input = sender.clone();
+    entry.connect_search_changed(move |entry| {
+        input.emit(AppInput::Search(SearchInput::Typed(
+            entry.text().to_string(),
+        )));
+    });
+    // Shown again once the field is emptied by hand, put away by the first character typed: on
+    // every change rather than the debounced one, so the list never covers what is being typed.
+    let (input, list) = (sender.clone(), Rc::clone(recent));
+    entry.connect_changed(move |entry| {
+        if entry.text().is_empty() {
+            if holds_focus(entry) {
+                ask(&list, &input);
+            }
+        } else {
+            list.dismiss();
+        }
+    });
+    let (input, list) = (sender.clone(), Rc::clone(recent));
+    entry.connect_activate(move |entry| {
+        if list.is_shown() && list.pick_highlighted(entry, &input) {
             return;
         }
-        for (button, handler) in [&self.current, &self.all]
-            .into_iter()
-            .zip(&self.scope_handlers)
-        {
-            button.block_signal(handler);
+        list.dismiss();
+        let query = entry.text().to_string();
+        if !query.trim().is_empty() {
+            input.emit(AppInput::Search(SearchInput::Submit(query)));
         }
-        self.current.set_active(current);
-        self.all.set_active(!current);
-        for (button, handler) in [&self.current, &self.all]
-            .into_iter()
-            .zip(&self.scope_handlers)
-        {
-            button.unblock_signal(handler);
+    });
+    // Escape. `GtkSearchEntry` raises it as a signal of its own, so this needs no key controller.
+    // With the recent searches showing it puts them away; otherwise it leaves search, emptied
+    // here rather than on the next render, because this is a moment the query changes without a
+    // keystroke behind it, and dispatched outright rather than via the debounce.
+    let (input, list) = (sender.clone(), Rc::clone(recent));
+    entry.connect_stop_search(move |entry| {
+        if list.is_shown() {
+            list.dismiss();
+            return;
         }
-    }
+        entry.set_text("");
+        input.emit(AppInput::Search(SearchInput::Typed(String::new())));
+    });
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let list = Rc::clone(recent);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let by = match key {
+            gtk::gdk::Key::Down => 1,
+            gtk::gdk::Key::Up => -1,
+            _ => return gtk::glib::Propagation::Proceed,
+        };
+        if !list.is_shown() {
+            return gtk::glib::Propagation::Proceed;
+        }
+        list.step(by);
+        gtk::glib::Propagation::Stop
+    });
+    entry.add_controller(keys);
+    let focus = gtk::EventControllerFocus::new();
+    let (input, list, field) = (sender.clone(), Rc::clone(recent), entry.clone());
+    focus.connect_enter(move |_| {
+        if field.text().is_empty() {
+            ask(&list, &input);
+        }
+    });
+    // A window that stops being the active one reports a leave too, with the caret still in the
+    // field; only a caret that moved elsewhere puts the list away.
+    let (list, field) = (Rc::clone(recent), entry.clone());
+    focus.connect_leave(move |_| {
+        if !holds_focus(&field) {
+            list.dismiss();
+        }
+    });
+    entry.add_controller(focus);
+    let press = gtk::GestureClick::new();
+    let (input, list, field) = (sender.clone(), Rc::clone(recent), entry.clone());
+    press.connect_released(move |_, _, _, _| {
+        if field.text().is_empty() && !list.is_shown() {
+            ask(&list, &input);
+        }
+    });
+    entry.add_controller(press);
+    dismiss_on_press_elsewhere(entry, recent);
 }
 
-/// Gives a toggle a caption of our own. A folder's name is the server's and as long as the server
-/// likes, in a pane the user can drag down to 260 px; so it ellipsizes rather than pushing the
-/// other side of the filter off.
-fn scope_button_label(button: &gtk::ToggleButton) -> gtk::Label {
-    let label = gtk::Label::new(None);
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_max_width_chars(16);
-    button.set_child(Some(&label));
-    label
+/// Puts the list away on a press anywhere in the window but the field. Selecting a message leaves
+/// the caret where it was, so no focus change would say the person moved on.
+fn dismiss_on_press_elsewhere(entry: &gtk::SearchEntry, recent: &Rc<RecentSearches>) {
+    let watched = std::cell::Cell::new(false);
+    let list = Rc::clone(recent);
+    entry.connect_map(move |field| {
+        let Some(window) = field.root().filter(|_| !watched.replace(true)) else {
+            return;
+        };
+        let press = gtk::GestureClick::new();
+        press.set_button(0);
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let (list, field, inside) = (Rc::clone(&list), field.clone(), window.clone());
+        press.connect_pressed(move |_, _, x, y| {
+            let on_field = inside
+                .pick(x, y, gtk::PickFlags::DEFAULT)
+                .is_some_and(|hit| {
+                    hit.is_ancestor(&field) || hit == *field.upcast_ref::<gtk::Widget>()
+                });
+            if !on_field {
+                list.dismiss();
+            }
+        });
+        window.add_controller(press);
+    });
 }
 
-/// Sets a toggle's caption **and** the name an assistive technology announces for it.
-///
-/// Both, always. A `GtkButton` names itself from a label handed to `set_label`; a child put there
-/// directly carries no such relation, so the button reaches the accessibility bus **unnamed**; a
-/// screen reader offering "toggle button" twice with nothing to tell them apart. GTK exposes no
-/// getter for an accessible label, so no widget test can see this: the oracle is the AT-SPI run
-/// (`scripts/dev/test-linux-ui.sh`).
-fn set_scope_text(button: &gtk::ToggleButton, label: &gtk::Label, text: &str) {
-    label.set_text(text);
-    button.update_property(&[AccessibleProperty::Label(text)]);
+/// Whether the caret is in `entry`, asked of the window: the focus flags are cleared while the
+/// window is not the active one, and the field still has the caret then.
+fn holds_focus(entry: &gtk::SearchEntry) -> bool {
+    entry
+        .root()
+        .and_then(|root| root.focus())
+        .is_some_and(|focus| focus.is_ancestor(entry))
 }
 
-/// Dispatches `scope` when `button` becomes the active side. Only on becoming active: a grouped
-/// toggle fires on the side being switched *off* too, which would send the scope the user just
-/// left.
-fn connect_scope(
-    button: &gtk::ToggleButton,
-    sender: &relm4::Sender<AppInput>,
-    scope: SearchScope,
-) -> SignalHandlerId {
-    let input = sender.clone();
-    button.connect_toggled(move |button| {
-        if button.is_active() {
-            input.emit(AppInput::SetSearchScope(scope));
-        }
-    })
+/// Wants the recent searches, and has the model fetch them for the render that shows them.
+fn ask(list: &RecentSearches, input: &relm4::Sender<AppInput>) {
+    list.want();
+    input.emit(AppInput::Search(SearchInput::WantRecent));
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 package eu.allodia.mailcal
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,9 +78,6 @@ internal fun MailboxScreen(
     // The search chrome (field shown, query, scope), owned by the caller for the same reason and
     // holding the dispatch to the core. Behaviour and invariants live in SearchBar.kt.
     search: SearchBarState,
-    // Names the "current" side of the scope filter: whatever the list was showing when search
-    // opened.
-    currentScopeLabel: String,
     // How far back the active search reached, or null when the list is not a search. The core
     // decides it from the sync depths of the accounts the scope covered.
     searchHorizon: SearchHorizon? = null,
@@ -244,11 +242,9 @@ internal fun MailboxScreen(
                     onListViewPick = onListViewPick,
                 )
             }
-            // While searching, the scope filter sits under the field: "this folder" (whatever the
-            // list was showing) or all mail. It is offered from the first keystroke, so narrowing
-            // never means retyping the query.
+            // While searching, the scope menu sits under the field (SearchExtras.kt).
             if (search.open) {
-                SearchScopeFilter(state = search, currentLabel = currentScopeLabel)
+                SearchScopeRow(state = search)
                 // …and under it, how far back the results reach. Only while there is a query:
                 // the core leaves the horizon unset for a list nobody searched.
                 SearchHorizonNotice(horizon = searchHorizon, onOpenSettings = onOpenSettings)
@@ -345,6 +341,15 @@ internal fun MailboxScreen(
                     onFetchOlder = onFetchOlder,
                     onClearFilter = onClearFilter,
                 )
+                // An open, empty search field offers the recent searches over the rows.
+                if (search.showsRecent) {
+                    RecentSearchList(
+                        state = search,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surface),
+                    )
+                }
                 // A floating "new mail" pill at the top of the list: appears when mail arrives
                 // while the user is scrolled down, and pulls the list to the top on tap
                 // (Gmail-style). It dismisses itself once the top is reached, so it never
@@ -397,4 +402,5 @@ internal fun MailboxScreen(
             Snackbar(snackbarData = data)
         }
     }
+    SearchFormSheet(state = search)
 }

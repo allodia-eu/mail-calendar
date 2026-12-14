@@ -2,10 +2,11 @@
 //! to 4 and 6): which accounts are searched, which of an account's folders count, and newest first.
 //!
 //! The scope decides two separate things, and they are easy to conflate: **which accounts**
-//! are searched, and **which of an account's folders** count. "All folders" searches every
-//! account minus each one's Trash; "current folder" mirrors whatever the mailbox list was
-//! showing: one folder of one account, that account's whole mailbox, or (in the unified view)
-//! every account's Inbox.
+//! are searched, and **which of an account's folders** count. The default, the current mailbox,
+//! is the open account minus its Trash; "all mailboxes" is every account minus each one's Trash;
+//! the current folder (and its subfolders) mirrors whatever the mailbox list was showing: one
+//! folder of one account, that account's whole mailbox, or (in the unified view) every
+//! account's Inbox.
 //!
 //! Over `engine-core` types alone, so every host decides it here: one that searches its own
 //! store, and one that asks a server and has no store at all. The account is whatever a host
@@ -24,13 +25,11 @@ use engine_core::{
 /// more".
 pub const SEARCH_LIMIT: usize = 100;
 
-/// Which folders an active search covers.
+/// Which folders an active search covers, narrowest first.
 ///
-/// Search answers "where is that message", so it looks **everywhere** by default; every
-/// account, every folder, and offers narrowing as a filter, the way Outlook does. The one
-/// folder left out of the default is Trash: a message the user threw away is not what they
-/// are looking for, and a deleted copy sitting beside the live one is noise. Trash is still
-/// reachable; open it and search [`CurrentFolder`](Self::CurrentFolder).
+/// Trash is left out of the two mailbox-wide scopes: a message the user threw away is not what
+/// they are looking for, and a deleted copy beside the live one is noise. It stays reachable:
+/// open it and search [`CurrentFolder`](Self::CurrentFolder).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(
     feature = "serde",
@@ -38,13 +37,58 @@ pub const SEARCH_LIMIT: usize = 100;
     serde(rename_all = "snake_case")
 )]
 pub enum SearchScope {
-    /// Every account, every folder, except each account's Trash. The default.
-    #[default]
-    AllFolders,
-    /// Only what the mailbox list was showing when the search started: the selected folder,
-    /// or (in the unified view) every account's Inbox. Mirrors the list exactly, so
-    /// searching *inside* Trash (or an account's all-mail view) finds trashed mail.
+    /// Only what the mailbox list was showing: the selected folder, the open account's whole
+    /// mailbox, or (in the unified view) every account's Inbox. Mirrors the list exactly, so
+    /// searching *inside* Trash finds trashed mail.
     CurrentFolder,
+    /// [`CurrentFolder`](Self::CurrentFolder) and every folder inside it, however deep.
+    Subfolders,
+    /// The open account, every folder but its Trash; every account in the unified view, which
+    /// shows them all. The default.
+    #[default]
+    CurrentMailbox,
+    /// Every account, every folder but each one's Trash.
+    AllMailboxes,
+}
+
+/// The scopes a client offers beside the search field, and the one in force.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchScopeMenu {
+    /// What the person can choose, narrowest first.
+    pub offered: Vec<SearchScope>,
+    /// The scope in force, always one of `offered`.
+    pub chosen: SearchScope,
+}
+
+/// The scope menu while the list shows one account (`account_open`) or the unified view.
+///
+/// The unified view shows every account, so its current mailbox is all of them: it offers no
+/// [`CurrentMailbox`](SearchScope::CurrentMailbox), and that scope reads as
+/// [`AllMailboxes`](SearchScope::AllMailboxes) there.
+#[must_use]
+pub fn search_scope_menu(scope: SearchScope, account_open: bool) -> SearchScopeMenu {
+    if account_open {
+        return SearchScopeMenu {
+            offered: vec![
+                SearchScope::CurrentFolder,
+                SearchScope::Subfolders,
+                SearchScope::CurrentMailbox,
+                SearchScope::AllMailboxes,
+            ],
+            chosen: scope,
+        };
+    }
+    SearchScopeMenu {
+        offered: vec![
+            SearchScope::CurrentFolder,
+            SearchScope::Subfolders,
+            SearchScope::AllMailboxes,
+        ],
+        chosen: match scope {
+            SearchScope::CurrentMailbox => SearchScope::AllMailboxes,
+            other => other,
+        },
+    }
 }
 
 /// Which of one account's matched messages the active scope keeps.
@@ -53,10 +97,10 @@ pub enum HitFilter {
     /// Everything except the account's Trash (`None` when it has no trash folder, in which
     /// case nothing is excluded).
     ExceptTrash(Option<String>),
-    /// Only the messages filed in this folder key.
-    Only(String),
-    /// Everything the account holds, Trash included; what "current folder" means when the
-    /// account's own all-mail view is showing, and the only way to search trashed mail.
+    /// Only the messages filed in one of these folder keys.
+    Within(Vec<String>),
+    /// Everything the account holds, Trash included; what the current folder means when the
+    /// account's own all-mail view is showing.
     Everything,
 }
 
@@ -70,22 +114,23 @@ impl HitFilter {
         selected_account: Option<&A>,
         selected_folder: Option<&str>,
     ) -> Option<Self> {
-        match scope {
-            SearchScope::AllFolders => {
-                Some(Self::ExceptTrash(role_key(folders, &MailboxRole::Trash)))
+        let except_trash = || Self::ExceptTrash(role_key(folders, &MailboxRole::Trash));
+        let deep = scope == SearchScope::Subfolders;
+        match (scope, selected_account) {
+            (SearchScope::AllMailboxes, _) | (SearchScope::CurrentMailbox, None) => {
+                Some(except_trash())
             }
-            SearchScope::CurrentFolder => match selected_account {
-                // One account is open: only it contributes, narrowed to the selected folder;
-                // or its whole mailbox when the account's all-mail view is showing.
-                Some(selected) if selected == account => Some(
-                    selected_folder
-                        .map_or(Self::Everything, |folder| Self::Only(folder.to_owned())),
-                ),
-                Some(_) => None,
-                // The unified view: "current folder" is the set of inboxes on screen. An
-                // account with no Inbox role shows nothing there, so it searches nothing here.
-                None => role_key(folders, &MailboxRole::Inbox).map(Self::Only),
-            },
+            (_, Some(selected)) if selected != account => None,
+            (SearchScope::CurrentMailbox, Some(_)) => Some(except_trash()),
+            // One account is open: its selected folder, or its whole mailbox when the
+            // account's all-mail view is showing.
+            (_, Some(_)) => Some(selected_folder.map_or(Self::Everything, |folder| {
+                Self::Within(folder_tree(folders, folder, deep))
+            })),
+            // The unified view: the current folder is the set of inboxes on screen. An account
+            // with no Inbox role shows nothing there, so it searches nothing here.
+            (_, None) => role_key(folders, &MailboxRole::Inbox)
+                .map(|inbox| Self::Within(folder_tree(folders, &inbox, deep))),
         }
     }
 
@@ -96,10 +141,37 @@ impl HitFilter {
             Self::ExceptTrash(trash) => trash
                 .as_deref()
                 .is_none_or(|key| !folders.any(|folder| folder == key)),
-            Self::Only(key) => folders.any(|folder| folder == key),
+            Self::Within(keys) => folders.any(|folder| keys.iter().any(|key| key == folder)),
             Self::Everything => true,
         }
     }
+}
+
+/// `root`, and with `deep` every folder inside it at any depth, by key.
+fn folder_tree(folders: &[Mailbox], root: &str, deep: bool) -> Vec<String> {
+    let mut tree = vec![root.to_owned()];
+    if !deep {
+        return tree;
+    }
+    // Each pass adds the children of what the last one added; a cycle a server reported cannot
+    // loop, since a key already in the tree is not added twice.
+    let mut next = 0;
+    while next < tree.len() {
+        let parent = tree[next].clone();
+        next += 1;
+        for folder in folders {
+            let key = folder.id.key().as_str();
+            if folder
+                .parent
+                .as_ref()
+                .is_some_and(|id| id.key().as_str() == parent)
+                && !tree.iter().any(|known| known == key)
+            {
+                tree.push(key.to_owned());
+            }
+        }
+    }
+    tree
 }
 
 /// The accounts the active `scope` searches, each paired with the filter its hits must pass.

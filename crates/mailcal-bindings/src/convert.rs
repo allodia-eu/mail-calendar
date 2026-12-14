@@ -12,13 +12,13 @@ use mailcal_app::{
     ContactWriteStatus as AppContactWriteStatus, ContactsIntent as AppContactsIntent, FolderRef,
     Intent as AppIntent, InvitationResponse as AppInvitationResponse, MessageRef,
     OutboxIntent as AppOutboxIntent, QueuedRef, ReaderId as AppReaderId, RowRef,
-    SearchScope as AppSearchScope, SendStatus as AppSendStatus, Surface as AppSurface, ThreadRef,
+    SendStatus as AppSendStatus, Surface as AppSurface, ThreadRef,
 };
 use mailcal_viewmodel::{CalendarSnapshot as AppCalendarSnapshot, EventRow as AppEventRow};
 
 use crate::{
     BulkAction, CalendarSnapshot, CalendarWriteStatus, ContactWriteStatus, EventRow, Intent,
-    InvitationResponse, OutboxIntent, SearchScope, SelectedRow, SendStatus, Surface,
+    InvitationResponse, OutboxIntent, SelectedRow, SendStatus, Surface,
     convert_events::event_intent, convert_folders::folder_intent,
 };
 
@@ -72,15 +72,6 @@ impl From<AppSurface> for Surface {
             AppSurface::DraftStatus => Self::DraftStatus,
             AppSurface::Contacts => Self::Contacts,
             AppSurface::ContactsStatus => Self::ContactsStatus,
-        }
-    }
-}
-
-impl From<SearchScope> for AppSearchScope {
-    fn from(scope: SearchScope) -> Self {
-        match scope {
-            SearchScope::AllFolders => Self::AllFolders,
-            SearchScope::CurrentFolder => Self::CurrentFolder,
         }
     }
 }
@@ -173,6 +164,8 @@ impl TryFrom<Intent> for AppIntent {
             Intent::SetListSort { sort } => Self::SetListSort(sort.into()),
             Intent::SetListFilter { filter } => Self::SetListFilter(filter.map(Into::into)),
             Intent::Search { query } => Self::Search(query),
+            Intent::SubmitSearch { query } => Self::SubmitSearch(query),
+            Intent::ForgetSearch { query } => Self::ForgetSearch(query),
             Intent::SetSearchScope { scope } => Self::SetSearchScope(scope.into()),
             Intent::SelectAccount { account } => Self::SelectAccount(account),
             Intent::SetAccountExpanded { account, expanded } => {

@@ -2,7 +2,7 @@
 # The Linux UI suite's mail legs: reading, replying, forwarding, printing, search and the actions a
 # message and a conversation offer. Sourced by test-linux-ui.sh.
 
-# Open <subject> from a search across all mail: a message row opens through the row itself, whose
+# Open <subject> from a search of the mailbox: a message row opens through the row itself, whose
 # activatable widget is the button that opens it.
 open_mail_message() { # <subject>
   ui_press text=Mail role=toggle-button
@@ -36,8 +36,9 @@ typing_reaches_to() { # <text>
   die "typing in a new forward did not reach To"
 }
 
-# Opened by searching the Inboxes alone: each run's reply to this fixture is filed in Sent and
-# shares its thread, so across all mail the match is one conversation named after the newest reply.
+# Opened by searching the Inboxes alone (the current folder of the unified view): each run's reply
+# to this fixture is filed in Sent and shares its thread, so across the mailbox the match is one
+# conversation named after the newest reply.
 # Within the Inboxes the fixture is the newest match, so the row is named after it. Until a run has
 # replied, the row is a message of its own, whose button carries the subject. After, it is a
 # conversation, whose "Open" expands it onto its newest message, a previous run's reply
@@ -46,7 +47,7 @@ typing_reaches_to() { # <text>
 leg_reply() {
   ui_press text=Mail role=toggle-button
   search_for "$REMOTE_SUBJECT"
-  ui_press text=Inboxes role=toggle-button
+  search_scope current-folder
   # The row, whichever it is: a conversation's header row says the subject, and so does the
   # message row of a single message; the header is told apart by its id.
   ui_one role=list-item text="$REMOTE_SUBJECT" enabled=true timeoutMs=45000
@@ -105,7 +106,7 @@ leg_reply() {
   ui_press text=Send role=button
   ui_wait text="Message sent" timeoutMs=45000
   capture sent
-  # Clearing the query puts the scope back to all mail, which is where the forward leg searches.
+  # Clearing the query puts the scope back to the mailbox, which is where the forward leg searches.
   search_for ""
 }
 
@@ -207,8 +208,9 @@ leg_print() {
   ui_press role=list-item text=Inbox index=0
 }
 
-# Search: that the core's narrowing reaches the screen, that the two controls docs/search.md
-# requires of a client are there, and that clearing the field puts the unsearched list back.
+# Search: that the core's narrowing reaches the screen, that the controls docs/search.md requires of
+# a client are there, that Enter makes a search a recent one, and that clearing the field puts the
+# unsearched list back.
 #
 # The query is a thread, which is what shows that the results carry the list's grouping
 # (`docs/search.md`, rule 9): the two messages that matched arrive as one conversation row carrying
@@ -226,16 +228,27 @@ leg_search() {
   # route to the setting that decides it. A statement the user cannot act on is half the value.
   ui_wait text="Searching the last 3 months"
   ui_wait text=Change role=button enabled=true
-  # Rule 4: the two-way filter, its narrowing side naming the view the search was opened from, the
-  # unified inbox here, which is every account's Inbox rather than any one folder.
-  ui_wait text="All mail" role=toggle-button enabled=true
-  ui_press text=Inboxes role=toggle-button
+  # Rule 4: the scope menu, on the current mailbox, which in the unified view is every mailbox;
+  # then the current folder, which there is every account's Inbox rather than any one folder.
+  ui_wait id=search-scope text="All mailboxes" enabled=true
+  search_scope current-folder
+  ui_wait id=search-scope text="Current folder"
   ui_wait role=list-item textLike="Project kickoff" enabled=true timeoutMs=30000
   capture search-results
+  # Rule 11: Enter makes it a recent search, which the field offers again once it is emptied.
+  ui_one type=GtkSearchEntry
+  ui focus h="$UI_H"
+  linux_session_type -k Return
+  ui settle
 
   # Rules 5 and 6: clearing the field leaves search; the folder view returns, threaded again, and
-  # takes the filter with it, so no narrowing is left claiming to be in force.
+  # the scope goes back to the default, so no narrowing is left claiming to be in force.
   search_for ""
+  ui_wait id=search-scope text="All mailboxes"
+  ui_wait text=kickoff role=label timeoutMs=10000
+  capture search-recent
+  linux_session_type -k Escape
+  ui_gone text=kickoff role=label
   # The folder view comes back as it was left, scrolled to the row that was selected, and the list
   # draws only the rows in view: the newest mail may sit above them. Home takes the list to its top.
   ui_wait role=list-item enabled=true timeoutMs=30000
@@ -243,7 +256,6 @@ leg_search() {
   ui focus h="${BASH_REMATCH[1]}"
   linux_session_type -k Home
   ui_wait role=list-item text="$NOTIFICATION_AFTER" enabled=true timeoutMs=30000
-  ui_gone text="All mail" role=toggle-button
   capture search-cleared
 }
 

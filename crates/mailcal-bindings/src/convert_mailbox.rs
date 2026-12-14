@@ -169,6 +169,7 @@ impl From<AppSnapshot> for MailboxListSnapshot {
             empty_reason: snapshot.empty_reason.map(EmptyReason::from),
             more_on_server: snapshot.more_on_server.map(MoreOnServer::from),
             list_view: snapshot.list_view.into(),
+            search_scopes: snapshot.search_scopes.into(),
             list_menu: snapshot.list_menu.map(Into::into),
         }
     }

@@ -318,6 +318,9 @@ pub struct Preferences {
     /// [`Preferences::set_folder_depth`].
     #[serde(default)]
     pub deeper_folders: BTreeMap<String, BTreeMap<String, SyncDepth>>,
+    /// The searches the person ran recently, newest first (`docs/search.md`, rule 11).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_searches: Vec<String>,
 }
 
 /// The `serde` default for a flag that is on unless the user turns it off.
@@ -369,6 +372,7 @@ impl Default for Preferences {
             collapsed_calendar_groups: BTreeSet::new(),
             collapsed_contact_groups: BTreeSet::new(),
             deeper_folders: BTreeMap::new(),
+            recent_searches: Vec::new(),
             ai: Box::default(),
         }
     }

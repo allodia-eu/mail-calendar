@@ -10,11 +10,15 @@
 //! every half, so the splits are invisible to a host.
 
 pub(crate) mod list_view;
+pub(crate) mod search;
 pub(crate) mod settings;
 
 use crate::{
     composer_importance::MessageImportance,
-    records::list_view::{ListFilter, ListView, ListViewMenu},
+    records::{
+        list_view::{ListFilter, ListView, ListViewMenu},
+        search::SearchScopeMenu,
+    },
     records_avatar::Avatar,
     records_folders::{AccountFolderRow, FolderRow},
     records_outbox::QueuedRow,
@@ -268,6 +272,8 @@ pub struct MailboxListSnapshot {
     /// How the list is sorted and narrowed. While `filter` is set, show it beside the menu's
     /// button with a way to clear it (`docs/list-view.md`).
     pub list_view: ListView,
+    /// The search scopes beside the search field, and the one in force (`docs/search.md`).
+    pub search_scopes: SearchScopeMenu,
     /// The filter and sort menu, or `None` where the list offers none (a search, the Outbox).
     pub list_menu: Option<ListViewMenu>,
 }

@@ -116,22 +116,24 @@ impl<P: Provider> App<P> {
                     self.rebuild_snapshot().await;
                 }
             }
-            Intent::Search(query) => {
-                // An empty query clears search; otherwise a non-blank query is active.
-                let query = query.filter(|q| !q.trim().is_empty());
-                if query.is_some() {
-                    self.forget_list_filter();
+            Intent::Search(query) => self.search(query).await,
+            Intent::SubmitSearch(query) => {
+                self.remember_search(&query);
+                // Typed and debounced already, it is on screen: running it again would only
+                // move the list back to its top.
+                if self.search_state().query.as_deref() != Some(query.as_str()) {
+                    self.search(Some(query)).await;
                 }
-                // One write of query, scope and generation together: every rebuild in flight
-                // for an older search is discarded rather than published
-                // (`rebuild_snapshot`), and the rebuild below answers this keystroke.
-                self.set_search(query);
-                self.reset_window();
-                self.rebuild_snapshot().await;
             }
+            Intent::ForgetSearch(query) => self.forget_search(&query),
+            // The scope in force, picked again, changes nothing; a rebuild would move the list.
+            Intent::SetSearchScope(scope) if scope == self.search_state().scope => {}
             Intent::SetSearchScope(scope) => {
                 self.set_search_scope(scope);
-                self.reset_window();
+                // Chosen before anything is typed, it changes no rows: the list keeps its place.
+                if self.search_state().query.is_some() {
+                    self.reset_window();
+                }
                 self.rebuild_snapshot().await;
             }
             Intent::ShowMore => {

@@ -39,10 +39,16 @@ pub enum Intent {
     SetListFilter(Option<ListFilter>),
     /// Show full-text search results for a query (newest first), or clear search (`None`)
     /// to return to the folder view. Clearing also resets the scope to its default, so the
-    /// next search opens across everything rather than inheriting the last one's narrowing.
+    /// next search does not inherit the last one's narrowing. What a client sends as the person
+    /// types, after its debounce.
     Search(Option<String>),
-    /// Narrow (or re-widen) the active search to a [`SearchScope`]. Independent of the
-    /// query, so toggling the filter re-projects without retyping.
+    /// Search for a query the person meant, now, and remember it among the recent searches: one
+    /// they pressed Enter on, picked from the recent searches, or sent from the search form.
+    SubmitSearch(String),
+    /// Take a query off the recent searches.
+    ForgetSearch(String),
+    /// Narrow or widen search to a [`SearchScope`], kept until search is left. Independent of
+    /// the query, so moving the filter re-projects without retyping.
     SetSearchScope(SearchScope),
     /// Show one account's folders (by account id), or the unified "all inboxes" view
     /// (`None`). Resets the selected folder.

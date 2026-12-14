@@ -8,7 +8,7 @@ use engine_core::{
     time::UtcDateTime,
 };
 
-use super::{HitFilter, SearchScope, search_order, searched};
+use super::{HitFilter, SearchScope, SearchScopeMenu, search_order, search_scope_menu, searched};
 
 fn roled(key: &str, role: MailboxRole) -> Mailbox {
     let mut mailbox = Mailbox::new(MailboxId::try_from(key).unwrap(), key);
@@ -42,10 +42,10 @@ fn at(text: &str) -> UtcDateTime {
 }
 
 #[test]
-fn all_folders_searches_every_account_without_its_trash() {
+fn all_mailboxes_searches_every_account_without_its_trash() {
     let accounts = accounts();
     let out = searched(
-        SearchScope::AllFolders,
+        SearchScope::AllMailboxes,
         Some(&"a"),
         Some("a-inbox"),
         &accounts,
@@ -69,7 +69,7 @@ fn the_current_folder_is_the_open_accounts_folder_alone() {
         Some("b-trash"),
         &accounts,
     );
-    assert_eq!(out, [(&"b", HitFilter::Only("b-trash".into()))]);
+    assert_eq!(out, [(&"b", HitFilter::Within(vec!["b-trash".into()]))]);
     let whole = searched(SearchScope::CurrentFolder, Some(&"b"), None, &accounts);
     assert_eq!(whole, [(&"b", HitFilter::Everything)]);
 }
@@ -81,8 +81,8 @@ fn in_the_unified_view_the_current_folder_is_every_inbox() {
     assert_eq!(
         out,
         [
-            (&"a", HitFilter::Only("a-inbox".into())),
-            (&"b", HitFilter::Only("b-inbox".into())),
+            (&"a", HitFilter::Within(vec!["a-inbox".into()])),
+            (&"b", HitFilter::Within(vec!["b-inbox".into()])),
         ]
     );
 }
@@ -93,8 +93,8 @@ fn a_filter_keeps_what_its_scope_holds() {
     assert!(except.keeps(["i"]));
     assert!(!except.keeps(["i", "t"]), "a copy in Trash is left out");
     assert!(HitFilter::ExceptTrash(None).keeps(["t"]));
-    assert!(HitFilter::Only("i".into()).keeps(["x", "i"]));
-    assert!(!HitFilter::Only("i".into()).keeps(["x"]));
+    assert!(HitFilter::Within(vec!["i".into()]).keeps(["x", "i"]));
+    assert!(!HitFilter::Within(vec!["i".into()]).keeps(["x"]));
     assert!(HitFilter::Everything.keeps([]));
 }
 
@@ -114,5 +114,112 @@ fn results_come_newest_first_then_by_key_and_undated_last() {
         search_order((None, 1), (None, 2)),
         Ordering::Less,
         "two undated results still have an order"
+    );
+}
+
+fn child(key: &str, parent: &str) -> Mailbox {
+    let mut mailbox = Mailbox::new(MailboxId::try_from(key).unwrap(), key);
+    mailbox.parent = Some(MailboxId::try_from(parent).unwrap());
+    mailbox
+}
+
+#[test]
+fn the_default_is_the_current_mailbox() {
+    assert_eq!(SearchScope::default(), SearchScope::CurrentMailbox);
+}
+
+#[test]
+fn the_current_mailbox_is_the_open_account_without_its_trash() {
+    let accounts = accounts();
+    let out = searched(
+        SearchScope::CurrentMailbox,
+        Some(&"b"),
+        Some("b-inbox"),
+        &accounts,
+    );
+    assert_eq!(
+        out,
+        [(&"b", HitFilter::ExceptTrash(Some("b-trash".into())))]
+    );
+}
+
+#[test]
+fn in_the_unified_view_the_current_mailbox_is_every_account() {
+    let accounts = accounts();
+    assert_eq!(
+        searched(SearchScope::CurrentMailbox, None, None, &accounts),
+        searched(SearchScope::AllMailboxes, None, None, &accounts),
+    );
+}
+
+#[test]
+fn subfolders_take_in_every_folder_inside_at_any_depth() {
+    let mut accounts = accounts();
+    accounts[0].1.extend([
+        child("a-projects", "a-inbox"),
+        child("a-2026", "a-projects"),
+        child("a-other", "a-trash"),
+    ]);
+    let open = searched(
+        SearchScope::Subfolders,
+        Some(&"a"),
+        Some("a-projects"),
+        &accounts,
+    );
+    assert_eq!(
+        open,
+        [(
+            &"a",
+            HitFilter::Within(vec!["a-projects".into(), "a-2026".into()])
+        )]
+    );
+    let unified = searched(SearchScope::Subfolders, None, None, &accounts);
+    assert_eq!(
+        unified[0],
+        (
+            &"a",
+            HitFilter::Within(vec!["a-inbox".into(), "a-projects".into(), "a-2026".into()])
+        )
+    );
+    assert_eq!(
+        unified[1],
+        (&"b", HitFilter::Within(vec!["b-inbox".into()]))
+    );
+}
+
+#[test]
+fn a_folder_cycle_does_not_loop() {
+    let accounts = vec![("a", vec![child("x", "y"), child("y", "x")])];
+    let out = searched(SearchScope::Subfolders, Some(&"a"), Some("x"), &accounts);
+    assert_eq!(
+        out,
+        [(&"a", HitFilter::Within(vec!["x".into(), "y".into()]))]
+    );
+}
+
+#[test]
+fn the_menu_offers_every_scope_while_an_account_is_open() {
+    assert_eq!(
+        search_scope_menu(SearchScope::Subfolders, true),
+        SearchScopeMenu {
+            offered: vec![
+                SearchScope::CurrentFolder,
+                SearchScope::Subfolders,
+                SearchScope::CurrentMailbox,
+                SearchScope::AllMailboxes,
+            ],
+            chosen: SearchScope::Subfolders,
+        }
+    );
+}
+
+#[test]
+fn the_unified_menu_reads_the_current_mailbox_as_all_of_them() {
+    let menu = search_scope_menu(SearchScope::CurrentMailbox, false);
+    assert!(!menu.offered.contains(&SearchScope::CurrentMailbox));
+    assert_eq!(menu.chosen, SearchScope::AllMailboxes);
+    assert_eq!(
+        search_scope_menu(SearchScope::CurrentFolder, false).chosen,
+        SearchScope::CurrentFolder
     );
 }

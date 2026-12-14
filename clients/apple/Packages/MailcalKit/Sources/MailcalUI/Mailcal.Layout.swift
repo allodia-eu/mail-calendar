@@ -152,13 +152,20 @@ extension ContentView {
             ) { settingsCategory = .accounts } }
             // Sync, on a platform with no room for a button that says so.
             .refreshable { await pullToSync() }
-            .searchable(text: $searchText, prompt: Text(L10n.search_placeholder()))
+            .searchable(
+                text: $searchText, isPresented: $searchPresented,
+                prompt: Text(L10n.search_placeholder()))
+            .searchSuggestions { recentSearchSuggestions }
+            .onSubmit(of: .search) { runSearch(searchText) }
             .onChange(of: searchText) { _, query in model.search(query) }
+            .onChange(of: searchPresented) { _, up in if up { model.refreshRecentSearches() } }
+            .sheet(item: $searchFormSeed) { seed in searchFormView(seed) }
             // Under the search field, over the rows: how far back a search looked, then the count
             // and the batched actions for the rows they describe. Neither is up most of the time,
             // and an inset of nothing is no inset, so the list keeps its full height.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
+                    searchScopeStrip
                     SearchHorizonStrip(horizon: model.searchHorizon) { settingsCategory = .accounts }
                     filterChipStrip
                     selectionBar

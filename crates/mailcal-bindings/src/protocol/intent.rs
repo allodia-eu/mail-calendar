@@ -42,13 +42,25 @@ pub enum Intent {
         filter: Option<ListFilter>,
     },
     /// Show full-text search results (newest first), or clear search (`None`) for the folder
-    /// view. Clearing also resets the scope to `AllFolders`.
+    /// view. Clearing also resets the scope to its default. Sent as the person types, after the
+    /// client's debounce.
     Search {
         /// The query, or `None` to clear search.
         query: Option<String>,
     },
-    /// Narrow (or re-widen) the active search. Independent of the query, so toggling the
-    /// host's scope filter re-projects the results without retyping.
+    /// Search for `query` now and remember it among the recent searches: Enter in the field, a
+    /// recent search picked, or the search form sent.
+    SubmitSearch {
+        /// The query.
+        query: String,
+    },
+    /// Take `query` off the recent searches.
+    ForgetSearch {
+        /// The query.
+        query: String,
+    },
+    /// Narrow or widen search, kept until search is left. Independent of the query, so moving
+    /// the host's scope menu re-projects the results without retyping.
     SetSearchScope {
         /// The folders to cover.
         scope: SearchScope,

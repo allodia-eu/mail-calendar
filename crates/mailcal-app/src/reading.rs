@@ -90,6 +90,10 @@ impl<P: Provider> App<P> {
         let mut trace = OpenTrace::new();
         // Read under a filter, it stays listed until the filter goes (`docs/list-view.md`).
         self.keep_listed(&message);
+        // A result opened is a search the person meant (`docs/search.md`, rule 11).
+        if let Some(query) = self.search_state().query {
+            self.remember_search(&query);
+        }
         // Claim the slot before the first `await`: a publish only lands in an open one, so this is
         // what lets a close taken mid-open drop the body that arrives after it.
         self.reading.open(reader.clone());

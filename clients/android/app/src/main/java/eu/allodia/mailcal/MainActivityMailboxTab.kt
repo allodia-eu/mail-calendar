@@ -386,12 +386,6 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             // its query just as long.
                             search = mailbox.search,
                             searchHorizon = searchHorizon,
-                            currentScopeLabel = currentScopeLabel(
-                                ctx = this@MailboxTabContent,
-                                accountFolders = accountFolders,
-                                selectedAccount = selectedAccount,
-                                selectedFolder = selectedFolder,
-                            ),
                             onRefresh = {
                                 logUiInfo("pull-to-refresh requested")
                                 instance.requestRefresh(RefreshSurface.MAIL)

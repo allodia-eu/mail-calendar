@@ -70,6 +70,12 @@ final class MailboxModel {
     /// How far back the active search looked, or `nil` when the list is not a search, the sync
     /// depth of the accounts its scope covered (`docs/search.md`).
     var searchHorizon: SearchHorizon?
+    /// The scopes beside the search field and the one in force, offered whether or not a search
+    /// runs (`docs/search.md`, rule 4).
+    var searchScopes: SearchScopeMenu?
+    /// The recent searches under the empty field, newest first (rule 11), re-read on every
+    /// mailbox snapshot: neither remembering nor forgetting one signals.
+    var recentSearches: [String] = []
     /// Why the mail list has no rows, or `nil` whenever it has some. A search says how far it
     /// looked through `searchHorizon` instead, so the two are never both up.
     var emptyReason: EmptyReason?
@@ -328,6 +334,8 @@ final class MailboxModel {
     /// The pending search dispatch, cancelled by the next keystroke; see
     /// `MailboxModel.search(_:)` for why typing does not mean searching.
     @ObservationIgnored var searchDebounce: Task<Void, Never>?
+    /// The text the core was last asked to search for (MailcalModel.Search.swift).
+    @ObservationIgnored var searchField = SearchField()
     // Not `private`: MailcalModel.Connect.swift's `connect()` reads it.
     @ObservationIgnored var observer: SurfaceObserver?
     #if os(macOS)

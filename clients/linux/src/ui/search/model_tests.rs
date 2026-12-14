@@ -1,57 +1,11 @@
-//! What the search chrome must say, and what it must never let drift from the core.
+//! What the search chrome must say, and what it must never ask the core for twice.
 
-use mailcal_bindings::{
-    AccountFolderRow, AccountRow, FolderRole, FolderRow, MailboxListSnapshot, SearchHorizon,
-    SearchScope,
-};
+use mailcal_bindings::{SearchDate, SearchForm, SearchHorizon, SearchScope};
 
-use super::{QueryChange, SearchState, horizon_label, scope_label};
-use crate::ui::model::empty_mailbox;
-
-fn folder(key: &str, name: &str, role: Option<FolderRole>) -> FolderRow {
-    FolderRow {
-        key: key.to_owned(),
-        name: name.to_owned(),
-        role,
-        unread: 0,
-        parent: None,
-        depth: 0,
-        has_children: false,
-        expanded: false,
-        visible: true,
-        pending: false,
-        in_trash: false,
-        editable: false,
-        accepts_folders: false,
-        accepts_messages: false,
-    }
-}
-
-/// One account standing in a folder, the shape the "this scope" side of the filter names.
-fn snapshot(selected_account: Option<&str>, selected: Option<&str>) -> MailboxListSnapshot {
-    MailboxListSnapshot {
-        accounts: vec![AccountRow {
-            id: "acct-1".to_owned(),
-            email: "eva.jansen@example.test".to_owned(),
-            name: String::new(),
-            expanded: true,
-        }],
-        selected_account: selected_account.map(str::to_owned),
-        selected: selected.map(str::to_owned),
-        account_folders: vec![AccountFolderRow {
-            account_id: "acct-1".to_owned(),
-            manages_folders: false,
-            folders: vec![
-                folder("inbox", "INBOX", Some(FolderRole::Inbox)),
-                folder("custom", "Sales & Marketing", None),
-            ],
-        }],
-        ..empty_mailbox()
-    }
-}
+use super::{QueryChange, SearchState, date_label, horizon_label, scope_label};
 
 /// A whitespace-only query is not a search; the core reads it as none, and a client that
-/// disagreed would draw a scope filter and a horizon line over an ordinary folder.
+/// disagreed would draw a horizon line over an ordinary folder.
 #[test]
 fn only_a_query_with_something_in_it_is_a_search() {
     let mut state = SearchState::default();
@@ -82,42 +36,60 @@ fn leaving_a_search_nobody_started_asks_the_core_for_nothing() {
     assert_eq!(state.set_query(String::new()), None);
 }
 
-/// Rule 6: clearing the query resets the scope in the client's own control, as one action. The
-/// core does the same on its side, and a filter still claiming "this folder" over a search the
-/// core has widened is a narrowing the user cannot see.
+/// A search written into the field (a recent one picked, a form sent) reaches the core once: the
+/// field's own debounce then reports the same text, which asks for nothing.
 #[test]
-fn clearing_the_query_resets_the_scope_the_filter_is_showing() {
+fn the_same_text_again_asks_for_nothing() {
     let mut state = SearchState::default();
-    state.set_query("quarterly".to_owned());
-    state.set_scope(SearchScope::CurrentFolder);
-    assert_eq!(state.scope(), SearchScope::CurrentFolder);
-
-    assert_eq!(state.set_query(String::new()), Some(QueryChange::Leave));
-    assert_eq!(state.scope(), SearchScope::AllFolders);
+    assert!(state.set_query("from:dennis".to_owned()).is_some());
+    assert_eq!(state.set_query("from:dennis".to_owned()), None);
 }
 
-/// The narrowing side names what is on screen: every account's Inbox in the unified view, the
-/// account when no folder is picked, and otherwise the folder; by the **app's** name for it, the
-/// one the pane and the list header already use, never the server's `INBOX`.
+/// The form and the field are filled once per opening and per submission, by a counter a render
+/// compares, so a later render does not undo what is typed after.
 #[test]
-fn the_filter_names_the_view_the_search_was_opened_from() {
-    assert_eq!(scope_label(&snapshot(None, None)), "Inboxes");
-    assert_eq!(scope_label(&snapshot(Some("acct-1"), None)), "This account");
+fn each_opening_and_each_fill_is_counted() {
+    let mut state = SearchState::default();
+    let form = SearchForm {
+        from: "dennis".to_owned(),
+        ..SearchForm::default()
+    };
+    state.open_form(form.clone());
+    state.open_form(form.clone());
+    assert_eq!(state.form(), &(2, form));
+    state.fill_field("from:dennis".to_owned());
+    assert_eq!(state.fill(), &(1, "from:dennis".to_owned()));
+}
+
+#[test]
+fn a_forgotten_search_leaves_the_list_on_screen() {
+    let mut state = SearchState::default();
+    state.set_recent(vec!["invoice".to_owned(), "steffen".to_owned()]);
+    state.forget("invoice");
+    assert_eq!(state.recent(), ["steffen"]);
+}
+
+#[test]
+fn every_scope_and_date_has_a_name() {
+    assert_eq!(scope_label(SearchScope::CurrentFolder), "Current folder");
+    assert_eq!(scope_label(SearchScope::Subfolders), "Subfolders");
+    assert_eq!(scope_label(SearchScope::CurrentMailbox), "Current mailbox");
+    assert_eq!(scope_label(SearchScope::AllMailboxes), "All mailboxes");
+    let dates: Vec<&str> = mailcal_bindings::search_dates()
+        .into_iter()
+        .map(date_label)
+        .collect();
     assert_eq!(
-        scope_label(&snapshot(Some("acct-1"), Some("inbox"))),
-        "Inbox"
+        dates,
+        [
+            "Any time",
+            "Today",
+            "Last 7 days",
+            "Last 30 days",
+            "Last 12 months"
+        ]
     );
-    // A folder with no special role keeps the server's name, ampersand and all.
-    assert_eq!(
-        scope_label(&snapshot(Some("acct-1"), Some("custom"))),
-        "Sales & Marketing"
-    );
-    // A key the folder list has moved on from; a rename, a sync; must not leave the filter
-    // offering a folder that is no longer there.
-    assert_eq!(
-        scope_label(&snapshot(Some("acct-1"), Some("gone"))),
-        "This folder"
-    );
+    assert_eq!(date_label(SearchDate::default()), "Any time");
 }
 
 /// Rule 8: the horizon is stated for a search and for nothing else, so the client keys the whole
