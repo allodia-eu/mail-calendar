@@ -266,6 +266,18 @@ public class AccountDetectFormTests
     }
 
     [Fact]
+    public void AServerLineBreaksOnlyBeforeTheSecurityNameWhichStaysWhole()
+    {
+        var server = AccountDetectForm.Route(Imap(trusted: true)).Servers![0];
+        var drawn = AccountDetectForm.WrappingServerLine(server);
+
+        // The same words as the line read aloud, held together where a break must not fall.
+        Assert.Equal(AccountDetectForm.ServerLine(server), drawn.Replace("\u2060", "", StringComparison.Ordinal).Replace('\u00A0', ' '));
+        // One ordinary space, so one place to break: "host:port ·" and the security name.
+        Assert.Equal(["imap.example.com:993\u00A0·", "S\u2060S\u2060L\u2060/\u2060T\u2060L\u2060S"], drawn.Split(' '));
+    }
+
+    [Fact]
     public void TheFoundCardNamesTheServersDetectionFoundRatherThanOfferingThemToEdit()
     {
         var both = AccountDetectForm.Route(Imap(trusted: true));

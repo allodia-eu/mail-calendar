@@ -148,6 +148,20 @@ internal static class AccountDetectForm
     internal static string ServerLine(DetectedServerRow row) => $"{row.Hostname}:{row.Port} · {row.Security}";
 
     /// <summary>
+    /// <see cref="ServerLine"/> as the card draws it in a line that wraps: two pieces, "host:port ·"
+    /// and the security name, with the space between them the only place to break. A narrow card
+    /// moves the security name to the next line whole rather than breaking "SSL/TLS" at the slash
+    /// or cutting it off at the card's edge.
+    /// </summary>
+    internal static string WrappingServerLine(DetectedServerRow row) =>
+        $"{row.Hostname}:{row.Port}{NoBreakSpace}· {Unbroken(row.Security)}";
+
+    private const char NoBreakSpace = '\u00A0';
+
+    // A word joiner between every two characters: no line break falls inside the text.
+    private static string Unbroken(string text) => string.Join('\u2060', text.EnumerateRunes());
+
+    /// <summary>
     /// Whether Connect is allowed for a detected result: the field requirements for the tab, plus
     /// the untrusted-approval gate (when the settings need approval, the user must have approved)
     /// and, when a connect was refused for a certificate, that certificate's acceptance

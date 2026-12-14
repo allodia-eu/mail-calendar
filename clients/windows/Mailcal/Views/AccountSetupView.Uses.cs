@@ -126,29 +126,35 @@ public sealed partial class AccountSetupView
 
     /// <summary>One detected mail server, named rather than offered to edit
     /// (docs/account-autodetect.md: confirmed, not retyped). "Set up manually" edits it.</summary>
-    private static StackPanel ServerLine(DetectedServerRow server)
+    private static Grid ServerLine(DetectedServerRow server)
     {
         var caption = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var detail = new TextBlock { Text = AccountDetectForm.ServerLine(server), Style = caption, Foreground = secondary };
-        AutomationProperties.SetAutomationId(detail, server.Protocol == "SMTP" ? "SetupMailServerSMTP" : "SetupMailServerIMAP");
-        return new StackPanel
+        // Wraps within the card: a narrow one moves the security name to the next line whole.
+        var detail = new TextBlock
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Text = AccountDetectForm.WrappingServerLine(server),
+            Style = caption,
+            Foreground = secondary,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        Grid.SetColumn(detail, 1);
+        AutomationProperties.SetAutomationId(detail, server.Protocol == "SMTP" ? "SetupMailServerSMTP" : "SetupMailServerIMAP");
+        // Read aloud without the characters that hold the line together.
+        AutomationProperties.SetName(detail, AccountDetectForm.ServerLine(server));
+        var protocol = new TextBlock
+        {
+            Text = server.Protocol,
+            Style = caption,
+            Foreground = secondary,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        return new Grid
+        {
+            ColumnSpacing = 8,
             Margin = new Thickness(28, 0, 0, 0),
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = server.Protocol,
-                    Style = caption,
-                    Foreground = secondary,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Width = 40,
-                },
-                detail,
-            },
+            ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(40) }, new ColumnDefinition() },
+            Children = { protocol, detail },
         };
     }
 
