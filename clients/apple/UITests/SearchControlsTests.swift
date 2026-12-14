@@ -85,6 +85,28 @@ final class SearchControlsTests: XCTestCase {
         XCTAssertTrue(query.contains("budget"), "the field did not gain the subject: \(query)")
     }
 
+    /// A touch form draws a field's prompt but not its title, and the form opens filled in, which
+    /// hides a prompt too: each field has to carry its name where it can be seen. The name is part
+    /// of the field for VoiceOver, so what shows it is the room before the field: a field without
+    /// it starts where the footer's text does.
+    func testTheFormNamesEachField() throws {
+        let app = try ShowcaseApp.launch()
+        try ShowcaseApp.showMailbox(app)
+        try app.tap(try app.wait(field, "the mailbox bar has no search field"))
+
+        try app.press(.id("search.options"), "search showed no button for the search form")
+        let hint = try app.wait(
+            .text("Names or addresses, separated by commas"),
+            "the form no longer says From and To take several people")
+        let inset = try XCTUnwrap(hint.frame).minX
+        for (name, id) in [("From", "from"), ("To", "to"), ("Subject", "subject"), ("Keywords", "keywords")] {
+            let input = try app.wait(.id("search.form.\(id)"), "the search form has no \(name) field")
+            XCTAssertEqual(input.label, name, "the \(name) field is not named \(name) for VoiceOver")
+            XCTAssertGreaterThan(
+                try XCTUnwrap(input.frame).minX, inset + 20, "the \(name) field leaves no room for its name")
+        }
+    }
+
     /// The form's Search in chooses the scope before anything is typed: on an iPad it is the
     /// only way to, since the menu beside the field waits for the first letter there.
     func testTheFormChoosesAScopeBeforeAnythingIsTyped() throws {
