@@ -360,9 +360,15 @@ pub(super) fn manual_fields(
     (snapshot, pane)
 }
 
+/// Server and security name are labels of their own, so a narrow card moves the security name to
+/// the next line whole rather than breaking "SSL/TLS" at the slash. A no-break space keeps the
+/// separator beside the port.
 fn server_row(row: &DetectedServer) -> gtk::Box {
-    detected_row(
-        &row.protocol,
-        &format!("{}:{} · {}", row.hostname, row.port, row.security),
-    )
+    let detail = adw::WrapBox::new();
+    detail.set_child_spacing(4);
+    detail.append(&body(&format!("{}:{}\u{a0}·", row.hostname, row.port)));
+    let security = body(&row.security);
+    security.set_wrap(false);
+    detail.append(&security);
+    detected_row(&row.protocol, &detail)
 }

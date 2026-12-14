@@ -86,11 +86,11 @@ class SetupCardsTest {
     fun an_account_used_for_its_calendar_alone_keeps_no_mail_servers() {
         flow(standardsSetup(imap("https://dav.example.org/")))
 
-        compose.onNodeWithText("IMAP · imap.example.org:993 · SSL/TLS").assertExists()
+        compose.onNodeWithText("imap.example.org:993\u00A0·").assertExists()
         tap("setup-use-CONTACTS")
         tap("setup-use-MAIL")
         // The mail servers follow the mail toggle.
-        compose.onNodeWithText("IMAP · imap.example.org:993 · SSL/TLS").assertDoesNotExist()
+        compose.onNodeWithText("imap.example.org:993\u00A0·").assertDoesNotExist()
         password()
         compose.onNodeWithText("Connect").performScrollTo().performClick()
 
