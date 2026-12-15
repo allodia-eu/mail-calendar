@@ -3,8 +3,8 @@
 //! the change is kept here and nothing about it is sent.
 
 use engine_api::{
-    AccountId, ApiError, FailureClass, LabelChange, LabelColour, LabelColours, LabelId,
-    LabelRename, Provider, SyncError,
+    AccountId, ApiError, FailureClass, LabelAxis, LabelChange, LabelColour, LabelColours, LabelId,
+    LabelRename, Provider, SyncError, keyword_for_label,
 };
 use mailcal_viewmodel::labels_page::{LabelChangeKind, LabelsFailure, LabelsResult};
 
@@ -14,22 +14,28 @@ use crate::{App, helpers::generated_idempotency};
 impl<P: Provider> App<P> {
     /// Writes `change` and reads the account's labels again.
     pub(super) async fn write_labels(&self, account: &AccountId, change: Change) {
-        // A change taken up after its account went is for nobody: the page has said so.
+        let kind = change.kind();
+        // The account went before the change was taken up.
         if !self.labels_uses_mail(account) {
+            self.labels_state().record(kind, LabelsResult::AccountGone);
             return;
         }
-        let kind = change.kind();
         // The labels as they are now, not as the page last drew them: a change made elsewhere
         // since is found here, by the same check the page asked.
         let result = match self.labels_listing_of(account).await {
             Listing::Listed(listed) => self.apply_label_change(account, &listed, &change).await,
             _ => LabelsResult::Failed(LabelsFailure::Unreachable),
         };
+        // The account went while the change was written: what it came to is for nobody.
         if !self.labels_uses_mail(account) {
+            self.labels_state().record(kind, LabelsResult::AccountGone);
             return;
         }
         self.labels_state().record(kind, result);
         self.read_labels(account).await;
+        // Rows, the picker and a renamed label's new id follow the account's list at once.
+        self.drop_label_books();
+        self.redraw_list().await;
     }
 
     async fn apply_label_change(
@@ -102,7 +108,10 @@ impl<P: Provider> App<P> {
                 self.keep_on_device(account, listed, change, done.label.as_ref());
                 LabelsResult::Done
             }
-            Err(err) => self.settle_failure(account, &err, change.kind()),
+            Err(err) => {
+                self.settle_failure(account, listed, change, &engine_change, &err)
+                    .await
+            }
         }
     }
 
@@ -138,31 +147,107 @@ impl<P: Provider> App<P> {
         }
     }
 
-    fn settle_failure(
+    /// What a failed `edit_label` came to for the person. A change is reported as waiting only
+    /// when the outbox now holds it: a failure that ended before it was queued is one the
+    /// person can try again.
+    async fn settle_failure(
         &self,
         account: &AccountId,
+        listed: &Listed,
+        change: &Change,
+        sent: &LabelChange,
         err: &ApiError,
-        kind: LabelChangeKind,
     ) -> LabelsResult {
-        match err {
-            // Queued: the page draws it as waiting, and a drain pass sends it.
-            ApiError::Sync(SyncError::Provider(provider)) if provider.is_retryable() => {
+        match failure_class(err, change.kind()) {
+            // Parked by the engine: the page draws it as waiting, and a drain pass sends it.
+            Failure::Parked => {
                 log::info!("labels: a change is queued until the account answers");
+                self.remember_queued_create(account, listed, change);
                 LabelsResult::Queued
             }
-            // Enqueued behind another change to the account's labels.
-            ApiError::Sync(SyncError::Outbox(_)) | ApiError::Busy => LabelsResult::Queued,
-            err if err.is_conflict() => match kind {
-                LabelChangeKind::Create | LabelChangeKind::Rename => LabelsResult::NameTaken,
-                _ => LabelsResult::ChangedElsewhere,
-            },
-            err => {
+            // The account has the change; only the record of it is missing.
+            Failure::Unrecorded => {
+                log::info!("labels: the account made a change that was not recorded");
+                let made = match (change, listed.support.axis) {
+                    (Change::Create { name, .. }, LabelAxis::Keyword) => {
+                        keyword_for_label(name).ok().map(LabelId::Keyword)
+                    }
+                    _ => None,
+                };
+                self.keep_on_device(account, listed, change, made.as_ref());
+                LabelsResult::Done
+            }
+            // Enqueued behind another change, or the store was busy: the op may not exist.
+            Failure::MaybeQueued => {
+                let after = self.queued_label_ops(account).await;
+                if waits_more(&listed.queued, after.iter().map(|(_, c)| c), sent) {
+                    self.remember_queued_create(account, listed, change);
+                    LabelsResult::Queued
+                } else {
+                    LabelsResult::Failed(LabelsFailure::Failed)
+                }
+            }
+            Failure::Conflict(result) => result,
+            Failure::Refused => {
                 log::info!("labels: the account refused a change ({err})");
                 self.note_mail_write_error(account, err);
                 LabelsResult::Failed(failure_of(err))
             }
         }
     }
+
+    /// Keeps the colour chosen for a label queued to be made, for the pass that makes it: the
+    /// queued change carries none where this device keeps the colour.
+    fn remember_queued_create(&self, account: &AccountId, listed: &Listed, change: &Change) {
+        if let Change::Create {
+            name,
+            colour: Some(colour),
+        } = change
+            && listed.support.colours == LabelColours::OnDevice
+        {
+            self.labels_state()
+                .queued_colours
+                .insert((account.clone(), name.clone()), colour.clone());
+        }
+    }
+}
+
+/// How a failed `edit_label` is told apart.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Failure {
+    /// The engine parked the change in the outbox.
+    Parked,
+    /// The account made the change and the engine could not record it.
+    Unrecorded,
+    /// Held back by another change or a busy store: whether it is queued is read from the outbox.
+    MaybeQueued,
+    /// The account says the label or its name is not as the page had it.
+    Conflict(LabelsResult),
+    /// Refused, or failed for good.
+    Refused,
+}
+
+pub(super) fn failure_class(err: &ApiError, kind: LabelChangeKind) -> Failure {
+    match err {
+        ApiError::Sync(SyncError::Provider(provider)) if provider.is_retryable() => Failure::Parked,
+        ApiError::Sync(SyncError::Unrecorded(_)) => Failure::Unrecorded,
+        ApiError::Sync(SyncError::Outbox(_)) | ApiError::Busy => Failure::MaybeQueued,
+        err if err.is_conflict() => Failure::Conflict(match kind {
+            LabelChangeKind::Create | LabelChangeKind::Rename => LabelsResult::NameTaken,
+            _ => LabelsResult::ChangedElsewhere,
+        }),
+        _ => Failure::Refused,
+    }
+}
+
+/// Whether `after` holds `sent` more often than `before` did: the change was queued by this call.
+pub(super) fn waits_more<'a>(
+    before: &[LabelChange],
+    after: impl Iterator<Item = &'a LabelChange>,
+    sent: &LabelChange,
+) -> bool {
+    after.filter(|change| *change == sent).count()
+        > before.iter().filter(|change| *change == sent).count()
 }
 
 /// How a failed change is put to the person.

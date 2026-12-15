@@ -252,7 +252,8 @@ impl<P: Provider> App<P> {
                 self.record_drained_drafts(&report);
                 self.settle_drained_folder_changes(provider, account, &report, &folder_changes)
                     .await;
-                self.settle_drained_label_changes(account, &report, &label_changes);
+                self.settle_drained_label_changes(account, &report, &label_changes)
+                    .await;
                 // A send that went out leaves the Outbox, and one that failed again carries a
                 // new attempt count. Both are in the store now, so they are published before
                 // the sync below, which a silent server can hold indefinitely. After the folder

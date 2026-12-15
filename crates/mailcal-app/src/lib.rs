@@ -365,6 +365,9 @@ pub struct App<P> {
     /// Each account's labels as its rows draw them, with the generation that dates them
     /// ([`label_books`](crate::label_books)).
     label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
+    /// Whether each account offers labels, as last found. Kept when the books are dropped, so a
+    /// menu asked for meanwhile still offers Labels.
+    label_offers: Mutex<HashMap<AccountId, bool>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the

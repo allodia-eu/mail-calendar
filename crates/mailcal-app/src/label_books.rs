@@ -40,8 +40,13 @@ impl<P: Provider> App<P> {
     }
 
     async fn build_label_book(&self, account: &AccountId) -> Book {
-        let support = self.label_support(account).await?;
-        let labels = self.engine.labels(account).await.unwrap_or_default();
+        let support = self.label_support(account).await;
+        self.label_offers
+            .lock()
+            .expect("label-offers mutex poisoned")
+            .insert(account.clone(), support.is_some());
+        let support = support?;
+        let labels = self.merged_labels(account, &support).await.unwrap_or_default();
         let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
         Some(Arc::new(AccountLabels::new(
             &labels,
@@ -74,17 +79,16 @@ impl<P: Provider> App<P> {
         kept.1.clear();
     }
 
-    /// Whether `account` offers labels, as of the last snapshot: what puts Labels on a row menu,
-    /// the command bar and the reading overflow (`docs/labels.md`). `false` for an account not
-    /// asked about yet, which the next snapshot settles.
+    /// Whether `account` offers labels, as last found: what puts Labels on a row menu, the
+    /// command bar and the reading overflow (`docs/labels.md`). Read from memory, so a menu asks on
+    /// its UI thread; `false` for an account not asked about yet, which the next snapshot settles.
     #[must_use]
     pub fn labels_offered(&self, account: &str) -> bool {
-        self.label_books
+        self.label_offers
             .lock()
-            .expect("label-books mutex poisoned")
-            .1
+            .expect("label-offers mutex poisoned")
             .iter()
-            .any(|(id, book)| id.as_str() == account && book.is_some())
+            .any(|(id, offered)| id.as_str() == account && *offered)
     }
 
     /// The books of the accounts in `rows`, by account id; an account with none is left out.

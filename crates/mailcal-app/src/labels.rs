@@ -34,12 +34,27 @@ impl<P: Provider> App<P> {
         let Some(support) = self.label_support(account).await else {
             return Ok(Vec::new());
         };
-        let mut labels = self.engine.labels(account).await?;
+        let labels = self.merged_labels(account, &support).await?;
         let local = self.local_labels(account);
+        Ok(label_looks(&labels, &support, &local))
+    }
+
+    /// `account`'s labels as the engine lists them, with the keyword labels this device made that
+    /// no message carries yet: the one list the page, the picker and a row draw from.
+    pub(crate) async fn merged_labels(
+        &self,
+        account: &AccountId,
+        support: &LabelSupport,
+    ) -> Result<Vec<Label>, ApiError> {
+        let mut labels = self.engine.labels(account).await?;
         if support.axis == LabelAxis::Keyword {
             // A label made here is a keyword no message carries yet, which the engine's list
             // cannot name: this device's own entry keeps it on the page and in a picker.
-            for id in local.keys().filter_map(|id| id.parse::<LabelId>().ok()) {
+            for id in self
+                .local_labels(account)
+                .keys()
+                .filter_map(|id| id.parse::<LabelId>().ok())
+            {
                 if let LabelId::Keyword(keyword) = &id
                     && !labels.iter().any(|label| label.id == id)
                 {
@@ -47,7 +62,7 @@ impl<P: Provider> App<P> {
                 }
             }
         }
-        Ok(label_looks(&labels, &support, &local))
+        Ok(labels)
     }
 
     /// The colours a picker offers on `account`: the ones its list takes, or the palette where

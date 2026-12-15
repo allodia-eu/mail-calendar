@@ -115,3 +115,85 @@ async fn a_queued_delete_that_lands_makes_this_device_forget_the_label() {
 
     assert!(fx.app.prefs.load().label_attrs_of("device").is_empty());
 }
+
+#[tokio::test]
+async fn a_queued_create_that_lands_keeps_its_name_and_colour_on_this_device() {
+    let fx = fixture();
+    fx.open().await;
+    fx.show("device").await;
+    fx.device
+        .held()
+        .failures
+        .push_back(ProviderError::retryable("offline"));
+    let view = fx
+        .send(LabelsIntent::Create {
+            name: "Receipts".into(),
+            colour: Some("#7a4fa6".into()),
+        })
+        .await;
+    assert_eq!(view.outcome.unwrap().result, LabelsResult::Queued);
+    assert!(fx.app.prefs.load().label_attrs_of("device").is_empty());
+
+    fx.app.flush_outboxes().await;
+
+    let kept = fx.app.prefs.load().label_attrs_of("device");
+    let attrs = kept.get("keyword:receipts").expect("kept");
+    assert_eq!(attrs.name.as_deref(), Some("Receipts"));
+    assert_eq!(attrs.colour.as_deref(), Some("#7a4fa6"));
+}
+
+#[tokio::test]
+async fn an_account_removed_while_a_change_waits_to_be_written_says_so() {
+    let fx = fixture();
+    fx.open().await;
+    fx.app.remove_account(&id("outlook")).await;
+    fx.app
+        .write_labels(
+            &id("outlook"),
+            crate::labels_page::Change::Delete {
+                label: "category:work".into(),
+            },
+        )
+        .await;
+
+    let outcome = fx.app.labels_state().outcome.clone().expect("an outcome");
+    assert_eq!(outcome.result, LabelsResult::AccountGone);
+}
+
+mod classes {
+    use engine_api::{ApiError, SyncError};
+
+    use crate::labels_page::write::{Failure, failure_class, waits_more};
+    use super::{LabelChange, LabelChangeKind};
+
+    #[test]
+    fn only_a_parked_change_is_known_to_wait() {
+        let class = |err: ApiError| failure_class(&err, LabelChangeKind::Delete);
+        assert_eq!(
+            class(ApiError::Sync(SyncError::Provider(
+                engine_api::ProviderError::retryable("offline")
+            ))),
+            Failure::Parked
+        );
+        assert_eq!(class(ApiError::Busy), Failure::MaybeQueued);
+        assert_eq!(
+            class(ApiError::Sync(SyncError::Outbox("x".into()))),
+            Failure::MaybeQueued
+        );
+    }
+
+    #[test]
+    fn a_change_waits_only_when_the_outbox_holds_one_more_of_it() {
+        let change = LabelChange::Create {
+            name: "a".into(),
+            colour: None,
+        };
+        assert!(!waits_more(&[], [].iter(), &change));
+        assert!(waits_more(&[], [change.clone()].iter(), &change));
+        assert!(!waits_more(
+            std::slice::from_ref(&change),
+            [change.clone()].iter(),
+            &change
+        ));
+    }
+}

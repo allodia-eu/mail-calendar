@@ -444,7 +444,7 @@ impl<P: Provider> App<P> {
 
     /// Rebuilds the list from the store, past the row cache: what a write the store applied
     /// itself needs, since no sync reported it.
-    pub(super) async fn redraw_list(&self) {
+    pub(crate) async fn redraw_list(&self) {
         self.invalidate_list_cache();
         self.rebuild_snapshot().await;
     }

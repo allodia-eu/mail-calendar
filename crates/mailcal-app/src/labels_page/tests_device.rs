@@ -91,3 +91,21 @@ async fn a_name_minting_the_keyword_of_another_label_is_taken() {
     );
     let _ = id("device");
 }
+
+#[tokio::test]
+async fn a_name_this_device_would_tidy_is_refused_rather_than_stored_changed() {
+    let fx = shown().await;
+    for name in ["Two  spaces", "Tab\there", &"x".repeat(200)] {
+        assert_eq!(
+            fx.app
+                .label_name_check("device", name, Some("keyword:receipts")),
+            Err(LabelNameProblem::Unusable),
+            "{name:?}"
+        );
+    }
+    assert_eq!(
+        fx.app
+            .label_name_check("device", "Receipts 2026", Some("keyword:receipts")),
+        Ok(())
+    );
+}
