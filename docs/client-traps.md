@@ -218,6 +218,14 @@ that same file.
 
 ## Windows
 
+- **A keyboard accelerator names its key in a tooltip over its owner.** With
+  `KeyboardAcceleratorPlacementMode` left at Auto, resting the pointer on the element that owns a
+  `KeyboardAccelerator` raises the framework's word for the key ("Delete", "Ctrl+,") wherever no
+  tooltip of the element's own takes its place. An accelerator scoped to a list or to the window's
+  root therefore trails that word across every row, or the calendar grid. Set the owner's placement
+  to `Hidden` and name the shortcut where a control offers it
+  ([`MainWindow.SettingsShortcut.cs`](../clients/windows/Mailcal/MainWindow.SettingsShortcut.cs),
+  [`CalendarHoverTests.cs`](../clients/windows/Mailcal.UiTests/Suites/CalendarHoverTests.cs)).
 - **A WinUI button with no label stands at its glyph's height, not its row's**, because the default
   style *centres* content: 54px against 64px at 200%. Set `VerticalAlignment="Stretch"` on it, which
   follows the tallest button through text scaling (the same shape as the SwiftUI `Menu` under
