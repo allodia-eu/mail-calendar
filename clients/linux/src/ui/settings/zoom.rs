@@ -44,15 +44,16 @@ pub(super) fn zoom_group(
         row.add_suffix(&disconnect);
         group.add(&row);
     }
-    if let Some(row) = waiting_row(section, send) {
-        group.add(&row);
-    } else if let Some(connect) = section.connect {
+    if let Some(connect) = section.connect {
         let sender = sender.clone();
         group.add(&controls::work_row(
             l10n::settings_zoom_connect(),
             connect,
             move || sender.emit(AppInput::Accounts(AccountsInput::ConnectZoom)),
         ));
+    }
+    if let Some(row) = waiting_row(section, send) {
+        group.add(&row);
     }
     if let Some(said) = failure_said(section.failure.as_ref()) {
         let label = gtk::Label::new(Some(&said));
@@ -65,8 +66,8 @@ pub(super) fn zoom_group(
     group
 }
 
-/// The sign-in waiting on the browser, with the Cancel that drops it; nothing while none waits
-/// there, when Connect Zoom's own spinner says the sign-in starts or completes.
+/// The sign-in waiting on the browser, with the Cancel that drops it, beneath Connect Zoom, which
+/// runs for the whole sign-in; nothing while none waits there.
 fn waiting_row(
     section: &ZoomSection,
     send: impl Fn(MeetingServiceIntent) + 'static,

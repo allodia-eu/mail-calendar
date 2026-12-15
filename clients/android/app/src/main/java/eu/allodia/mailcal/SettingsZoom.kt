@@ -57,8 +57,12 @@ internal fun ZoomCard(section: ZoomSection?, onIntent: (MeetingServiceIntent) ->
                     ) { onIntent(MeetingServiceIntent.Disconnect(account.account)) }
                 }
             }
+            // Connect Zoom runs for the whole sign-in; beneath it, while the browser holds it, a
+            // line says so with its Cancel.
+            section.connect?.let {
+                ControlButton(L10n.settings_zoom_connect(ctx), it, "zoom-connect", onClick = onConnect)
+            }
             val browser = section.browser
-            val connect = section.connect
             if (browser != null && browser.stage is BrowserSignInStage.InBrowser) {
                 Text(
                     L10n.settings_zoom_waiting(ctx),
@@ -68,8 +72,6 @@ internal fun ZoomCard(section: ZoomSection?, onIntent: (MeetingServiceIntent) ->
                 ControlTextButton(L10n.action_cancel(ctx), browser.cancel, "zoom-sign-in-cancel") {
                     onIntent(MeetingServiceIntent.CancelSignIn(browser.attempt))
                 }
-            } else if (connect != null) {
-                ControlButton(L10n.settings_zoom_connect(ctx), connect, "zoom-connect", onClick = onConnect)
             }
             zoomFailureSaid(ctx, section.failure)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

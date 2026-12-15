@@ -4,6 +4,7 @@
 package eu.allodia.mailcal
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,7 +65,7 @@ class ZoomCardTest {
     }
 
     @Test
-    fun a_sign_in_in_the_browser_says_so_with_its_cancel_in_place_of_connect() {
+    fun a_sign_in_in_the_browser_says_so_with_its_cancel_beneath_a_running_connect() {
         val sent = mutableListOf<MeetingServiceIntent>()
         val waiting = section.copy(
             connect = ControlState(enabled = false, running = true),
@@ -77,7 +78,7 @@ class ZoomCardTest {
         )
         compose.setContent { ZoomCard(waiting, { sent += it }, {}) }
         compose.onNodeWithText(L10n.settings_zoom_waiting(ctx)).assertExists()
-        compose.onAllNodesWithTag("zoom-connect").assertCountEquals(0)
+        compose.onNodeWithTag("zoom-connect").assertIsNotEnabled()
         compose.onNodeWithTag("zoom-sign-in-cancel").performClick()
         assertEquals(listOf<MeetingServiceIntent>(MeetingServiceIntent.CancelSignIn(7uL)), sent)
     }

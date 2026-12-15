@@ -259,7 +259,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         an_accounts_default_meeting_opens_on_the_stored_choice_and_stores_a_new_one();
     crate::ui::settings::zoom::tests::each_account_has_its_disconnect_and_connect_asks_the_window();
     crate::ui::settings::zoom::tests::
-        a_sign_in_in_the_browser_says_so_with_its_cancel_in_place_of_connect();
+        a_sign_in_in_the_browser_says_so_with_its_cancel_beneath_connect();
     crate::ui::settings::zoom::tests::a_build_without_zoom_draws_no_connect_and_a_failure_is_said();
     crate::ui::settings::sender_name::tests::clearing_the_field_asks_to_send_as_the_address_alone();
     crate::ui::settings::sender_name::tests::a_provider_held_name_is_shown_without_a_field();

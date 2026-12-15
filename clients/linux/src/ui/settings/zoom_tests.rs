@@ -106,7 +106,7 @@ pub(crate) fn each_account_has_its_disconnect_and_connect_asks_the_window() {
 }
 
 /// Called from the crate's single `gtk::init` test.
-pub(crate) fn a_sign_in_in_the_browser_says_so_with_its_cancel_in_place_of_connect() {
+pub(crate) fn a_sign_in_in_the_browser_says_so_with_its_cancel_beneath_connect() {
     let mut waiting = section();
     waiting.connect = Some(ControlState {
         enabled: false,
@@ -125,7 +125,13 @@ pub(crate) fn a_sign_in_in_the_browser_says_so_with_its_cancel_in_place_of_conne
     let all = widgets(&group);
     assert!(
         !all.iter().any(ObjectExt::is::<adw::ButtonRow>),
-        "no Connect Zoom while the browser is out"
+        "Connect Zoom runs, so it is no button to press again"
+    );
+    assert!(
+        all.iter()
+            .filter_map(|widget| widget.clone().downcast::<adw::ActionRow>().ok())
+            .any(|row| row.title() == l10n::settings_zoom_connect()),
+        "Connect Zoom stays, with its spinner"
     );
     let row = all
         .iter()
