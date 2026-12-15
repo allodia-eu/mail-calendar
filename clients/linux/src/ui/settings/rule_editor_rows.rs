@@ -65,6 +65,7 @@ struct ConditionFields {
 
 struct ActionFields {
     needs_folder: gtk::Label,
+    needs_label: gtk::Label,
     addresses: Vec<Value>,
     problems: gtk::Label,
 }
@@ -244,6 +245,7 @@ impl Fields {
         }
         for (index, (fields, row)) in self.actions.iter().zip(&record.actions).enumerate() {
             fields.needs_folder.set_visible(row.needs_folder);
+            fields.needs_label.set_visible(row.needs_label);
             for (field, value) in fields.addresses.iter().zip(&row.addresses) {
                 field.update(&value.text, value.refusal, quiet);
             }

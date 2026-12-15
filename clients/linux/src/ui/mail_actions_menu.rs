@@ -12,7 +12,7 @@ use gtk::accessible::Property as AccessibleProperty;
 use mailcal_bindings::{RowAction, RowMenuItem, SelectedRow};
 
 use super::{
-    AppInput, folder_dialogs, folder_menu,
+    AppInput, folder_dialogs, folder_menu, label_picker,
     message_move::{self, SharedMoveContext},
     row_menu::{self, RowMenuSource, RowPick},
 };
@@ -104,6 +104,7 @@ fn item_button(
                     folder_dialogs::message_move_dialog(button, row.clone(), plan, &input);
                 }
             }
+            Some(RowPick::Labels(rows)) => label_picker::request(button, rows, &input),
             Some(pick) => input.emit(AppInput::RowMenuPick(Box::new(pick))),
             None => {}
         }

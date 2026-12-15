@@ -1,7 +1,7 @@
 //! What a pane row offers, where a drag may land, and what the dialogs say
 //! (`docs/folder-pane.md`, rules 22 to 28).
 
-use mailcal_bindings::{FolderNameCheck, FolderRole, FolderRow, SelectedRow};
+use mailcal_bindings::{FolderDelete, FolderNameCheck, FolderRole, FolderRow, SelectedRow};
 
 use super::{
     Dragged, DropSpot, FolderMenuItem, accepts_drop, account_menu, ancestors, delete_copy,
@@ -274,14 +274,19 @@ fn the_name_dialog_says_why_a_name_cannot_be_used_but_not_before_one_is_typed() 
 }
 
 #[test]
-fn delete_is_a_move_to_trash_outside_it_and_permanent_inside_it() {
-    let outside = delete_copy("Work", false);
+fn delete_is_worded_by_what_the_core_says_it_does() {
+    let outside = delete_copy("Work", FolderDelete::Trash);
     assert_eq!(outside.title, l10n::folder_delete_title("Work"));
     assert_eq!(outside.confirm, l10n::action_move_to_trash());
     assert!(!outside.destructive);
-    let inside = delete_copy("Work", true);
+    let inside = delete_copy("Work", FolderDelete::Permanent);
     assert_eq!(inside.title, l10n::folder_delete_permanent_title("Work"));
     assert_eq!(inside.message, l10n::folder_delete_permanent_message());
     assert_eq!(inside.confirm, l10n::action_delete_permanently());
     assert!(inside.destructive);
+    let label = delete_copy("Work", FolderDelete::Label);
+    assert_eq!(label.title, l10n::label_delete_title("Work"));
+    assert_eq!(label.message, l10n::label_delete_message());
+    assert_eq!(label.confirm, l10n::label_delete_confirm());
+    assert!(label.destructive);
 }

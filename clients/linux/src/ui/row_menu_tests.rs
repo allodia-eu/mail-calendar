@@ -5,10 +5,7 @@ use mailcal_bindings::{
     RowAction, RowMenu, RowMenuItem, RowMenuSection, SelectedRow,
 };
 
-use super::{
-    BarAnswer, RowMenuSource, RowPick, as_menu_item, bar_label, label, offered_bar, offered_menu,
-    pick,
-};
+use super::{BarAnswer, RowMenuSource, RowPick, as_menu_item, bar_label, label, pick};
 use crate::{
     l10n,
     ui::{
@@ -250,32 +247,14 @@ fn create_rule_opens_the_editor_on_the_one_message_and_has_no_batch() {
 }
 
 #[test]
-fn the_label_picker_is_not_offered_until_it_is_drawn() {
-    let section = |actions: &[RowAction]| RowMenuSection {
-        items: actions.iter().map(|a| item(*a, true, None)).collect(),
-    };
-    let menu = RowMenu {
-        sections: vec![
-            section(&[RowAction::Flag, RowAction::Labels]),
-            section(&[RowAction::Labels]),
-        ],
-    };
-    let menu = offered_menu(menu);
-    assert_eq!(menu.sections.len(), 1);
-    assert_eq!(menu.sections[0].items.len(), 1);
-
-    let act = |action| CommandItem {
-        command: Command::Act { action },
-        enabled: true,
-        target: None,
-        confirm: false,
-    };
-    let bar = offered_bar(CommandBar {
-        sections: vec![CommandSection {
-            items: vec![act(RowAction::Flag), act(RowAction::Labels)],
-        }],
-        menu: vec![act(RowAction::Labels)],
-    });
-    assert_eq!(bar.sections[0].items.len(), 1);
-    assert_eq!(bar.menu.len(), 0);
+fn labels_asks_for_the_picker_over_the_rows_whatever_message_it_names() {
+    let rows = conversation();
+    let named = Some(message(MessageKind::Received));
+    for target in [None, named] {
+        assert_eq!(
+            pick(&item(RowAction::Labels, true, target), &rows),
+            Some(RowPick::Labels(rows.clone()))
+        );
+    }
+    assert_eq!(label(RowAction::Labels), l10n::action_labels());
 }

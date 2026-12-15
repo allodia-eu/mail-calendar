@@ -61,39 +61,8 @@ pub(crate) enum RowPick {
     Move,
     /// Open the rule editor on a rule made from the one message.
     CreateRule(MenuMessage),
-}
-
-/// Whether this client draws the item. The label picker is not drawn here yet, so its item is
-/// left out rather than shown dead.
-fn offered(action: RowAction) -> bool {
-    action != RowAction::Labels
-}
-
-/// The core's menu without the items this client does not draw.
-pub(crate) fn offered_menu(menu: RowMenu) -> RowMenu {
-    let sections = menu
-        .sections
-        .into_iter()
-        .map(|mut section| {
-            section.items.retain(|item| offered(item.action));
-            section
-        })
-        .filter(|section| !section.items.is_empty())
-        .collect();
-    RowMenu { sections }
-}
-
-/// The core's bar without the items this client does not draw.
-pub(crate) fn offered_bar(mut bar: CommandBar) -> CommandBar {
-    let keep = |item: &CommandItem| match item.command {
-        Command::Act { action } => offered(action),
-        Command::Sync => true,
-    };
-    for section in &mut bar.sections {
-        section.items.retain(keep);
-    }
-    bar.menu.retain(keep);
-    bar
+    /// Ask which labels the rows the menu was asked about carry, then apply the ones picked.
+    Labels(Vec<SelectedRow>),
 }
 
 /// What picking `item` does, on the one message it names or else on `rows`. `None` for an item
@@ -101,6 +70,9 @@ pub(crate) fn offered_bar(mut bar: CommandBar) -> CommandBar {
 pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> {
     if item.action == RowAction::MoveToFolder {
         return Some(RowPick::Move);
+    }
+    if item.action == RowAction::Labels {
+        return Some(RowPick::Labels(rows.to_vec()));
     }
     let Some(message) = item.target.clone() else {
         return batch(item.action).map(|action| RowPick::Rows {
@@ -135,7 +107,7 @@ pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> 
         RowAction::PermanentlyDelete => Some(RowPick::DeleteMessage(target)),
         RowAction::MoveToFolder => Some(RowPick::Move),
         RowAction::CreateRule => Some(RowPick::CreateRule(message)),
-        // Never offered (`offered_menu`): the picker is not drawn here yet.
+        // Answered before the message is looked at.
         RowAction::Labels => None,
     }
 }
@@ -215,8 +187,8 @@ pub(crate) fn bar_icon(command: Command) -> &'static str {
         // say this one cannot be undone.
         RowAction::PermanentlyDelete => icons::DELETE_PERMANENTLY,
         RowAction::MoveToFolder => icons::FOLDER,
-        // Labels has no glyph of its own here until the picker is drawn.
-        RowAction::CreateRule | RowAction::Labels => icons::SETTINGS_RULES,
+        RowAction::CreateRule => icons::SETTINGS_RULES,
+        RowAction::Labels => icons::LABELS,
         RowAction::MarkAsSpam | RowAction::MarkAsNotSpam => icons::JUNK,
         RowAction::Open | RowAction::OpenInWindow => icons::MAIL,
         RowAction::Reply => icons::REPLY,

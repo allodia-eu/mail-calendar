@@ -4,7 +4,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use adw::prelude::*;
-use mailcal_bindings::{RuleActionKind, RuleActionRow, RuleEditor, RuleEditorChange, RulePart};
+use mailcal_bindings::{RuleActionRow, RuleEditor, RuleEditorChange, RuleLabel, RulePart};
 
 use super::{
     ActionFields, Change, Value,
@@ -15,16 +15,6 @@ use super::{
     words::{self, Removes},
 };
 use crate::l10n;
-
-/// The kinds the core offers `row`, without Apply label unless the row is one: its label picker
-/// is not drawn here yet, so no row is offered a change to it.
-pub(super) fn drawable_kinds(kinds: &[RuleActionKind], own: RuleActionKind) -> Vec<RuleActionKind> {
-    kinds
-        .iter()
-        .copied()
-        .filter(|kind| *kind != RuleActionKind::ApplyLabel || own == *kind)
-        .collect()
-}
 
 pub(super) fn action_row(
     index: usize,
@@ -37,8 +27,7 @@ pub(super) fn action_row(
     let at = u32::try_from(index).unwrap_or(u32::MAX);
     let column = row_column();
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let kinds = drawable_kinds(&row.kinds, row.kind);
-    let (offered, split) = offered(&kinds, &record.expert_action_kinds, row.kind);
+    let (offered, split) = offered(&row.kinds, &record.expert_action_kinds, row.kind);
     let labels = offered
         .iter()
         .map(|kind| words::action_kind(*kind))
@@ -81,6 +70,12 @@ pub(super) fn action_row(
         warning.add_css_class("warning");
         warning.set_widget_name(&key("warning"));
         column.append(&warning);
+    }
+    let needs_label = error_line();
+    needs_label.set_text(l10n::rules_needs_label());
+    if row.takes_labels {
+        label_pickers(&column, &key("label"), at, row, record, change);
+        column.append(&needs_label);
     }
     let addresses = row
         .addresses
@@ -130,6 +125,7 @@ pub(super) fn action_row(
         list_row(&column),
         ActionFields {
             needs_folder,
+            needs_label,
             addresses,
             problems,
         },
@@ -195,19 +191,157 @@ fn folder_picker(
     )
 }
 
+/// One picker for each label the row applies, then Add label where the core says one more may
+/// go on. A picker offers the account's labels no other picker of the row holds; while it holds
+/// none, or one the account no longer lists, its first entry says what it holds instead, and
+/// picking that changes nothing.
+fn label_pickers(
+    column: &gtk::Box,
+    key: &str,
+    at: u32,
+    row: &RuleActionRow,
+    record: &RuleEditor,
+    change: &Change,
+) {
+    for (index, label) in row.labels.iter().enumerate() {
+        let position = u32::try_from(index).unwrap_or(u32::MAX);
+        let offered = label_choices(&record.labels, &row.labels, label);
+        let ids = offered
+            .iter()
+            .map(|offered| offered.id.clone())
+            .collect::<Vec<_>>();
+        let names = offered
+            .iter()
+            .map(|offered| offered.name.as_str())
+            .collect::<Vec<_>>();
+        let held = (!label.chosen || !label.known).then(|| unchosen_label(label));
+        let first = usize::from(held.is_some());
+        let names = held
+            .iter()
+            .map(String::as_str)
+            .chain(names)
+            .collect::<Vec<_>>();
+        let selected = if first == 1 {
+            0
+        } else {
+            ids.iter().position(|id| *id == label.id).unwrap_or(0)
+        };
+        let send = change.clone();
+        let field = picker(
+            &names,
+            selected,
+            &format!("{key}-{index}"),
+            Some(l10n::rules_choose_label()),
+            move |picked| {
+                if picked != selected
+                    && let Some(id) = picked.checked_sub(first).and_then(|at| ids.get(at))
+                {
+                    send(RuleEditorChange::SetLabel {
+                        row: at,
+                        label: position,
+                        id: id.clone(),
+                    });
+                }
+            },
+        );
+        field.set_hexpand(true);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        line.append(&field);
+        if row.can_remove_label {
+            line.append(&remove_button(
+                &format!("{key}-remove-{index}"),
+                &words::remove(Removes::Label, index),
+                change,
+                RuleEditorChange::RemoveLabel {
+                    row: at,
+                    label: position,
+                },
+            ));
+        }
+        column.append(&line);
+    }
+    if row.can_add_label {
+        column.append(&add_button(
+            l10n::rules_add_label(),
+            &format!("{key}-add"),
+            change,
+            RuleEditorChange::AddLabel { row: at },
+        ));
+    }
+}
+
+/// The labels a picker offers: the account's, except those another picker of the row holds.
+fn label_choices<'a>(
+    all: &'a [RuleLabel],
+    held: &[RuleLabel],
+    own: &RuleLabel,
+) -> Vec<&'a RuleLabel> {
+    all.iter()
+        .filter(|label| {
+            label.id == own.id
+                || !held
+                    .iter()
+                    .any(|other| other.chosen && other.id == label.id)
+        })
+        .collect()
+}
+
+/// What a picker says while it holds no label the account lists: the name of the one a rule read
+/// from the server names that the account no longer has, or "Choose a label".
+fn unchosen_label(label: &RuleLabel) -> String {
+    if label.chosen {
+        label.name.clone()
+    } else {
+        l10n::rules_choose_label().to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use mailcal_bindings::RuleActionKind;
+    use mailcal_bindings::{RuleLabel, Swatch};
 
-    use super::drawable_kinds;
+    use super::{label_choices, unchosen_label};
+    use crate::l10n;
+
+    fn label(id: &str, chosen: bool) -> RuleLabel {
+        let swatch = || Swatch {
+            background: "#eeeeee".to_owned(),
+            text: "#111111".to_owned(),
+            border: "#cccccc".to_owned(),
+        };
+        RuleLabel {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            known: true,
+            chosen,
+            coloured: false,
+            colour: None,
+            light: swatch(),
+            dark: swatch(),
+        }
+    }
 
     #[test]
-    fn apply_label_is_offered_to_no_row_while_its_picker_is_not_drawn() {
-        let kinds = [RuleActionKind::Flag, RuleActionKind::ApplyLabel];
+    fn a_picker_leaves_out_what_another_picker_of_the_row_holds() {
+        let all = [label("a", true), label("b", true), label("c", true)];
+        let held = [label("a", true), label("c", true)];
+        let ids = |own: &RuleLabel| {
+            label_choices(&all, &held, own)
+                .iter()
+                .map(|label| label.id.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&held[0]), ["a", "b"]);
+        assert_eq!(ids(&held[1]), ["b", "c"]);
+        assert_eq!(ids(&label("", false)), ["b"]);
+    }
+
+    #[test]
+    fn a_picker_without_a_listed_label_says_what_it_holds() {
         assert_eq!(
-            drawable_kinds(&kinds, RuleActionKind::Flag),
-            [RuleActionKind::Flag]
+            unchosen_label(&label("", false)),
+            l10n::rules_choose_label()
         );
-        assert_eq!(drawable_kinds(&kinds, RuleActionKind::ApplyLabel), kinds);
+        assert_eq!(unchosen_label(&label("gone", true)), "gone");
     }
 }

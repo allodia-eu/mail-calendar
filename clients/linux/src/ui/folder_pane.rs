@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use mailcal_bindings::{FolderRow, Intent, MailboxListSnapshot};
+use mailcal_bindings::{FolderDelete, FolderRow, Intent, MailboxListSnapshot};
 
 use super::{
     AppInput, AppModel, PrimaryView,
@@ -309,7 +309,7 @@ struct RenderedFolder {
     /// drag and drop, or its style without changing its text.
     parent: Option<String>,
     pending: bool,
-    in_trash: bool,
+    delete: FolderDelete,
     editable: bool,
     accepts_folders: bool,
     accepts_messages: bool,
@@ -357,7 +357,7 @@ impl FolderPaneRendering {
                             visible: folder.visible,
                             parent: folder.parent.clone(),
                             pending: folder.pending,
-                            in_trash: folder.in_trash,
+                            delete: folder.delete,
                             editable: folder.editable,
                             accepts_folders: folder.accepts_folders,
                             accepts_messages: folder.accepts_messages,

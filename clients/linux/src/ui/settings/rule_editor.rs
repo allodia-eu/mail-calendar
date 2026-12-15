@@ -327,6 +327,7 @@ fn shape(record: &RuleEditor) -> RuleEditor {
     for row in &mut shape.actions {
         row.addresses.iter_mut().for_each(blank);
         row.needs_folder = false;
+        row.needs_label = false;
     }
     shape.problems.clear();
     shape.no_action = false;

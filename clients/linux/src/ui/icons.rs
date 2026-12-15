@@ -37,6 +37,10 @@ macro_rules! icons {
 }
 
 icons! {
+    /// A label: the icon-development-kit's tag, in the Labels category, the row menu, the command
+    /// bar and the reading overflow alike (docs/labels.md).
+    LABELS = "mailcal-tag-symbolic";
+
     // Folders, by role (docs/folder-pane.md, rule 9).
     /// On All Inboxes and on every account's Inbox alike, because the unified row *is* those
     /// inboxes summed.
@@ -196,6 +200,10 @@ icons! {
     SETTINGS_SIGNATURES = "mailcal-signature-symbolic";
     /// How the person writes: Adwaita's formatted-text glyph, not Composing's pencil.
     SETTINGS_WRITING_STYLE = "format-text-rich-symbolic";
+    SETTINGS_LABELS = LABELS;
+    // Settings → Labels: the row's own controls.
+    LABEL_RENAME = "document-edit-symbolic";
+    LABEL_COLOUR = "color-select-symbolic";
     /// Mail sorted as it arrives: the icon-development-kit's filter, a funnel of three lines.
     SETTINGS_RULES = "mailcal-filter-symbolic";
     // The rule editor's sections: the mail a rule looks for, the mail it leaves alone, and what it

@@ -19,7 +19,7 @@ use super::{
     AppInput,
     command_overflow::{OverflowEntry, OverflowExtra, OverflowRow},
     controls::refresh::RefreshLook,
-    folder_dialogs,
+    folder_dialogs, label_picker,
     message_move::{self, MoveContext},
     row_menu,
 };
@@ -369,6 +369,9 @@ fn run_item(
                 folder_dialogs::message_move_dialog(anchor, row, plan, input);
             }
         }
+        Command::Act {
+            action: RowAction::Labels,
+        } => label_picker::request(anchor, moves.selected().to_vec(), input),
         Command::Act { .. } => input.emit(AppInput::BarPick(Box::new(item.clone()))),
     }
 }

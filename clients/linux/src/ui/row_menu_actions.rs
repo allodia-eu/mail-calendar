@@ -14,7 +14,7 @@ use super::{
     model,
     notification_open::find_in_list,
     press_memory,
-    row_menu::{self, RowPick, offered_bar},
+    row_menu::{self, RowPick},
     selection::SelectMode,
     settings::Category,
 };
@@ -81,8 +81,9 @@ impl AppModel {
             // The rows the menu was opened on, the selection or its own row alone, as they were
             // when it opened (`docs/list-selection.md`, rule 12).
             RowPick::Rows { rows, action } => self.act_on_rows(rows, action),
-            // Asked for in the menu itself, which owns the folder picker.
-            RowPick::Move => {}
+            // Asked for in the menu itself, which owns the folder picker; the label picker opens
+            // from the control that was pressed (`label_picker::request`).
+            RowPick::Move | RowPick::Labels(_) => {}
             RowPick::CreateRule(message) => self.create_rule(&message.account, &message.key),
         }
     }
@@ -133,9 +134,9 @@ impl AppModel {
             self.snapshot.generation(),
             self.selection.selected_rows(),
             |rows| {
-                self.app.as_ref().map_or_else(CommandBar::default, |app| {
-                    offered_bar(app.command_bar(rows))
-                })
+                self.app
+                    .as_ref()
+                    .map_or_else(CommandBar::default, |app| app.command_bar(rows))
             },
         )
     }

@@ -35,6 +35,7 @@ mod diagnostics;
 mod edit_bar;
 pub(super) mod general;
 mod give_way;
+pub(super) mod labels;
 mod mcp;
 pub(super) mod notice;
 mod pages;
@@ -81,6 +82,7 @@ pub(crate) enum Category {
     Composing,
     Signatures,
     WritingStyle,
+    Labels,
     Rules,
     AutomaticReplies,
     Notifications,
@@ -125,6 +127,7 @@ struct PageContext {
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
     rules: rules::Shown,
+    labels: labels::Shown,
     automatic_replies: automatic_replies::Shown,
     /// The sidebar's rows, so a page can send the person to another category.
     sidebar: category::Sidebar,
@@ -161,6 +164,7 @@ pub(super) struct SettingsWindow {
     ai_endpoint: calendar_follow::Followers,
     writing_style: calendar_follow::Followers,
     rules: rules::Shown,
+    labels: labels::Shown,
     automatic_replies: automatic_replies::Shown,
 }
 
@@ -285,6 +289,7 @@ impl SettingsWindow {
             ai_endpoint: self.ai_endpoint.clone(),
             writing_style: self.writing_style.clone(),
             rules: self.rules.clone(),
+            labels: self.labels.clone(),
             automatic_replies: self.automatic_replies.clone(),
             sidebar: category::Sidebar::default(),
         };
@@ -314,6 +319,7 @@ impl SettingsWindow {
         self.ai_endpoint.clear();
         self.writing_style.clear();
         self.rules.clear();
+        self.labels.clear();
         self.automatic_replies.clear();
         let (content, pages) = window_content(state.category, &ctx);
         navigation.add_named(&content, Some("settings"));
@@ -453,6 +459,7 @@ fn page(category: Category, ctx: &PageContext) -> gtk::ScrolledWindow {
         Category::Composing => pages::composing(ctx),
         Category::Signatures => signatures::signatures(ctx),
         Category::WritingStyle => writing_style::writing_style(ctx),
+        Category::Labels => labels::labels(ctx),
         Category::Rules => rules::rules(ctx),
         Category::AutomaticReplies => automatic_replies::page(ctx),
         Category::Notifications => pages::notifications(ctx),
