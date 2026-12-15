@@ -30,6 +30,7 @@ impl From<AppReading> for ReadingSnapshot {
                 .into_iter()
                 .map(AttachmentRow::from)
                 .collect(),
+            labels: snapshot.labels.into_iter().map(Into::into).collect(),
             invitation: snapshot.invitation.map(Into::into),
             importance_banner: snapshot.importance_banner.map(Into::into),
             pending: snapshot.pending,

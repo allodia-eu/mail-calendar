@@ -9,7 +9,8 @@
 
 use engine_api::{AccountId, Provider};
 use mailcal_viewmodel::{
-    AccountOffers, AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu, account_places,
+    AccountOffers, AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu,
+    account_places,
 };
 
 use crate::{

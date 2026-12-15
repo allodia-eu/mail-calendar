@@ -134,6 +134,31 @@ impl MailBackend for AppBackend {
             .await
     }
 
+    async fn labels(&self, account: &str) -> Vec<mailcal_viewmodel::labels::LabelLook> {
+        let Some(id) = Self::account_id(account) else {
+            return Vec::new();
+        };
+        self.app.label_looks(&id).await.unwrap_or_default()
+    }
+
+    async fn set_labels(
+        &self,
+        account: &str,
+        key: &str,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<(), MailActionError> {
+        // An id that does not parse names no label of any account.
+        let ids = |ids: &[String]| -> Result<Vec<engine_api::LabelId>, MailActionError> {
+            ids.iter()
+                .map(|id| id.parse().map_err(|_| MailActionError::NoLabels))
+                .collect()
+        };
+        self.app
+            .act_set_labels(&Self::message_ref(account, key)?, &ids(add)?, &ids(remove)?)
+            .await
+    }
+
     async fn archive(&self, account: &str, key: &str) -> Result<(), MailActionError> {
         self.app
             .act_archive(&Self::message_ref(account, key)?)

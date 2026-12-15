@@ -95,7 +95,7 @@ fn shown(app: &App<FakeProvider>, key: &str) -> Vec<String> {
 async fn a_label_put_on_a_message_is_drawn_and_sent() {
     let rig = rig(vec![message("m1", "a", "One")]);
     rig.app.dispatch(Intent::RefreshMail).await;
-    assert!(shown(&rig.app, "m1").is_empty());
+    assert_eq!(shown(&rig.app, "m1").len(), 0);
 
     rig.app
         .dispatch(Intent::SetLabels {
@@ -119,7 +119,10 @@ async fn a_label_put_on_a_message_is_drawn_and_sent() {
 
 #[tokio::test]
 async fn a_label_taken_off_a_message_is_gone_from_its_row() {
-    let rig = rig(vec![tagged(message("m1", "a", "One"), &["Work", "Banking"])]);
+    let rig = rig(vec![tagged(
+        message("m1", "a", "One"),
+        &["Work", "Banking"],
+    )]);
     rig.app.dispatch(Intent::RefreshMail).await;
     assert_eq!(shown(&rig.app, "m1"), ["Banking", "Work"]);
 
@@ -254,11 +257,13 @@ async fn a_refused_new_label_name_changes_nothing() {
             })
             .await;
     }
-    assert!(rig.labels.held().changes.is_empty());
+    assert_eq!(rig.labels.held().changes.len(), 0);
     assert!(rig.edits.lock().unwrap().is_empty());
     let account = engine_api::AccountId::try_from(ACCOUNT).unwrap();
     assert_eq!(
-        rig.app.check_new_label(&account, "far too long a name").await,
+        rig.app
+            .check_new_label(&account, "far too long a name")
+            .await,
         Some(mailcal_viewmodel::NewLabel::Refused(
             NewLabelRefusal::TooLong { max: 10 }
         ))
@@ -275,7 +280,7 @@ async fn an_open_message_shows_the_labels_put_on_it() {
             message: msg("m1"),
         })
         .await;
-    assert!(rig.app.reading_view().labels.is_empty());
+    assert_eq!(rig.app.reading_view().labels.len(), 0);
 
     rig.app
         .dispatch(Intent::SetLabels {
@@ -339,7 +344,11 @@ async fn a_label_shows_while_the_server_is_still_answering() {
         }
     });
     gate.await_entry().await;
-    assert_eq!(shown(&app, "m1"), ["Work"], "drawn before the server answers");
+    assert_eq!(
+        shown(&app, "m1"),
+        ["Work"],
+        "drawn before the server answers"
+    );
 
     gate.release_one();
     labelling.await.unwrap();
@@ -368,7 +377,11 @@ async fn a_label_from_the_agent_path_shows_while_the_server_is_still_answering()
         }
     });
     gate.await_entry().await;
-    assert_eq!(shown(&app, "m1"), ["Work"], "drawn before the server answers");
+    assert_eq!(
+        shown(&app, "m1"),
+        ["Work"],
+        "drawn before the server answers"
+    );
     gate.release_one();
     assert_eq!(labelling.await.unwrap(), Ok(()));
 }

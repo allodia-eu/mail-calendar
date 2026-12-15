@@ -69,7 +69,11 @@ pub fn label_picker(
     };
     let labels = listed
         .iter()
-        .chain(unlisted.iter().filter(|look| !listed.iter().any(|l| l.id == look.id)))
+        .chain(
+            unlisted
+                .iter()
+                .filter(|look| !listed.iter().any(|l| l.id == look.id)),
+        )
         .map(|look| PickerLabel {
             look: look.clone(),
             state: state_of(&look.id),

@@ -127,6 +127,8 @@ mod tests {
     fn flat(account: &str, key: &str) -> SnapshotRow {
         SnapshotRow::Flat {
             row: FlatRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 account: account.to_owned(),
                 key: key.to_owned(),
@@ -146,6 +148,8 @@ mod tests {
     fn thread(account: &str, keys: &[&str]) -> SnapshotRow {
         SnapshotRow::Thread {
             row: ThreadRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 account: account.to_owned(),
                 thread_id: "t1".to_owned(),
@@ -162,6 +166,8 @@ mod tests {
                 messages: keys
                     .iter()
                     .map(|key| ThreadMessage {
+                        labels: Vec::new(),
+                        more_labels: 0,
                         importance: mailcal_bindings::MessageImportance::Normal,
                         account: account.to_owned(),
                         key: (*key).to_owned(),

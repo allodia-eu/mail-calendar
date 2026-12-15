@@ -408,6 +408,11 @@ pub enum Intent {
         /// Which change.
         intent: super::FolderIntent,
     },
+    /// A change to the labels on messages ([`MessageLabelsIntent`](super::MessageLabelsIntent)).
+    MessageLabels {
+        /// Which change.
+        intent: super::MessageLabelsIntent,
+    },
     /// A change to one of the person's preferences ([`PreferenceIntent`](super::PreferenceIntent)).
     Preferences {
         /// Which change.

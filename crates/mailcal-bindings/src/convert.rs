@@ -22,6 +22,8 @@ use crate::{
     convert_events::event_intent, convert_folders::folder_intent,
 };
 
+mod message_labels;
+
 impl From<AppInvitationResponse> for InvitationResponse {
     fn from(response: AppInvitationResponse) -> Self {
         match response {
@@ -206,6 +208,7 @@ impl TryFrom<Intent> for AppIntent {
             Intent::RefreshCalendar => Self::RefreshCalendar,
             Intent::Outbox { intent } => Self::Outbox(outbox_intent(intent)?),
             Intent::Folders { intent } => Self::Folders(folder_intent(intent)?),
+            Intent::MessageLabels { intent } => message_labels::message_labels_intent(intent)?,
             // `dispatch` handles these itself, before converting.
             Intent::AccountPage { .. }
             | Intent::Allodia { .. }

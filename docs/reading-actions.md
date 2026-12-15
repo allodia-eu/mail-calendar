@@ -101,6 +101,10 @@ message is still listed, so every client lands on the same one:
   and is left out where the message's account offers no rules
   (`MailcalApp::rules_offered(account)`). It dispatches
   `RulesIntent::NewFromMessage` and shows Settings → Rules; it writes nothing itself.
+- **Labels…**, which opens the label picker on the message ([`labels.md`](labels.md), rule 19). It is
+  the overflow's first item and is left out where the message's account offers no labels
+  (`MailcalApp::labels_offered(account)`). The header shows the message's labels, all of them, and
+  a press on one searches for it.
 - **Never a duplicate** of a button already on the row. A user who cannot find archive does not
   need a second archive; they need a wider pane, which the icon collapse already gives them.
 - **Never something irreversible.** Delete stays a button someone can see before they press it.
@@ -226,6 +230,7 @@ It is not an `Intent`, for the reason exporting is not one.
 | Result reported | inline error | inline error | inline error | toast | banner |
 | Print | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Create rule, where the account offers rules | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Labels…, where the account offers labels, and the labels in the header | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |

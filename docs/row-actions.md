@@ -42,7 +42,7 @@ user should never have to expand a conversation to do something to it.
    | **The newest received message**, else the newest message | Flag | |
    | **The newest received message** | Report as junk, Report as not junk | Block sender |
    | **Every received message** | Mark read, Mark unread | |
-   | **The whole conversation** | Move to folder…, Archive, Delete (Delete permanently in Trash); Unflag reaches every flagged message | Categorise |
+   | **The whole conversation** | Move to folder…, Archive, Delete (Delete permanently in Trash), Labels…; Unflag reaches every flagged message | |
    | **The row itself, never a message inside it** | | Pin |
 
    Marking read reaches only what was received because the owner's own messages carry no read
@@ -79,7 +79,9 @@ user should never have to expand a conversation to do something to it.
    the newest message is Sent.
 
 7. **The order is fixed, and the same everywhere.** Open and Open in new window; Reply, Reply all,
-   Forward; the read toggle and the flag toggle; the report; Move to folder…, Archive, Delete. Open
+   Forward; the read toggle and the flag toggle, then **Labels…** where the rows' account offers
+   labels ([`labels.md`](labels.md), rule 19: on one row, or on several of one account; left out
+   elsewhere); the report; Move to folder…, Archive, Delete. Open
    in new window is a desktop's only ([`reading-window.md`](reading-window.md)). **Create rule**
    closes a single row's menu as a section of its own: it is left out where the message's account
    offers no rules, disabled where the row holds nothing received, and about the newest received

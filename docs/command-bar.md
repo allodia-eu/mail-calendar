@@ -55,6 +55,11 @@ know.
    overflow menu, so the bar offers every action the row menu does except those the reading pane
    carries (open, reply, forward).
 
+   **Labels…** opens the label picker ([`labels.md`](labels.md), rule 19). On a desktop it is the
+   overflow menu's first item, before Report as junk; on a phone it is the last action of the
+   selection bar. It is left out where the selected rows' account offers no labels or the rows span
+   accounts, and shown disabled while nothing is selected, as every action is.
+
    Select all and Clear selection are not on the bar. Ctrl/⌘+A and Escape do both where the list
    has focus (`list-selection.md`, rule 9), and the Mac's Edit menu carries Select All.
 
@@ -105,6 +110,7 @@ know.
 | New Mail on the full-width bar, actions over the list column (rule 2) | ✅ | ✅ | ✅ | n/a: no standing bar | n/a: no standing bar |
 | Overflow into ⋯ from the end, no wrapping or scrolling (rule 4) | ✅ | ✅ | ✅ | n/a: icons only | n/a: icons only |
 | Delete permanently only in Trash, always confirmed (rule 6) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Labels… from the core's answer (rule 3) | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | Reading pane's Delete follows the bar's (rule 8) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Each desktop measures with its own toolkit: a `ViewThatFits` over the possible splits on macOS,

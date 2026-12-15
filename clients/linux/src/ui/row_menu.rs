@@ -102,6 +102,8 @@ pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> 
         RowAction::PermanentlyDelete => Some(RowPick::DeleteMessage(target)),
         RowAction::MoveToFolder => Some(RowPick::Move),
         RowAction::CreateRule => Some(RowPick::CreateRule(message)),
+        // Drawn greyed until this client has the picker.
+        RowAction::Labels => None,
     }
 }
 
@@ -124,7 +126,8 @@ fn batch(action: RowAction) -> Option<BulkAction> {
         | RowAction::MarkAsSpam
         | RowAction::MarkAsNotSpam
         | RowAction::MoveToFolder
-        | RowAction::CreateRule => None,
+        | RowAction::CreateRule
+        | RowAction::Labels => None,
     }
 }
 
@@ -147,6 +150,7 @@ pub(crate) fn label(action: RowAction) -> &'static str {
         RowAction::Delete => l10n::action_delete(),
         RowAction::PermanentlyDelete => l10n::action_delete_permanently(),
         RowAction::CreateRule => l10n::action_create_rule(),
+        RowAction::Labels => l10n::action_labels(),
     }
 }
 
@@ -178,7 +182,8 @@ pub(crate) fn bar_icon(command: Command) -> &'static str {
         // say this one cannot be undone.
         RowAction::PermanentlyDelete => icons::DELETE_PERMANENTLY,
         RowAction::MoveToFolder => icons::FOLDER,
-        RowAction::CreateRule => icons::SETTINGS_RULES,
+        // Labels has no glyph of its own here until the picker is drawn.
+        RowAction::CreateRule | RowAction::Labels => icons::SETTINGS_RULES,
         RowAction::MarkAsSpam | RowAction::MarkAsNotSpam => icons::JUNK,
         RowAction::Open | RowAction::OpenInWindow => icons::MAIL,
         RowAction::Reply => icons::REPLY,

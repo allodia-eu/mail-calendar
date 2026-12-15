@@ -116,7 +116,10 @@ impl<P: Provider> App<P> {
         remove: &[LabelId],
     ) -> Result<(), MailActionError> {
         self.precheck(message).await?;
-        let (add, remove) = (add.iter().cloned().collect(), remove.iter().cloned().collect());
+        let (add, remove) = (
+            add.iter().cloned().collect(),
+            remove.iter().cloned().collect(),
+        );
         let Some((add, remove)) = self.applicable(&message.account, &add, &remove).await else {
             return Err(MailActionError::NoLabels);
         };

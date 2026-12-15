@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex};
 use engine_api::{Category, Label, LabelAxis, Message};
 use mailcal_viewmodel::{RowLabels, SnapshotRow};
 
-use crate::tests_fakes::{
-    FakeLabels, FakeProvider, account, app, colour, label_id, message, threaded,
+use crate::{
+    App, Intent, MessageRef, RowRef, ViewMode,
+    tests_fakes::{FakeLabels, FakeProvider, account, app, colour, label_id, message, threaded},
 };
-use crate::{App, Intent, MessageRef, RowRef, ViewMode};
 
 fn tagged(mut message: Message, categories: &[&str]) -> Message {
     for name in categories {

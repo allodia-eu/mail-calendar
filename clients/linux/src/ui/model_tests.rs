@@ -9,6 +9,8 @@ use crate::ui::mailbox::ThreadKey;
 
 fn message(key: &str, draft: bool) -> ThreadMessage {
     ThreadMessage {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: super::blank_avatar(),
         account: "acct".to_owned(),
@@ -26,6 +28,8 @@ fn message(key: &str, draft: bool) -> ThreadMessage {
 
 fn conversation(latest_key: &str, messages: Vec<ThreadMessage>) -> ThreadRow {
     ThreadRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: super::blank_avatar(),
         account: "acct".to_owned(),

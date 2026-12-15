@@ -51,9 +51,7 @@ impl<P: Provider> App<P> {
                     .get(key.as_str())
                     .and_then(|filed| move_source(mailboxes, filed, shown.as_deref()));
                 match source {
-                    Some(source) => {
-                        MailEdit::move_from(key.clone(), source, destination.clone())
-                    }
+                    Some(source) => MailEdit::move_from(key.clone(), source, destination.clone()),
                     None => MailEdit::move_to(key.clone(), destination.clone()),
                 }
             })

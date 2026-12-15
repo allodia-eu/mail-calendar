@@ -21,9 +21,9 @@ use crate::{
 };
 
 mod bulk;
+mod folder_tree;
 mod message_labels;
 mod moves;
-mod folder_tree;
 mod report;
 pub(crate) mod result;
 mod row_menu;
@@ -349,8 +349,8 @@ impl<P: Provider> App<P> {
     }
 
     /// Queues `edit` for `account` and sends it, **without** the re-sync. A keyword, label or
-    /// category change is redrawn the moment it is queued, before the server answers, because the store shows it
-    /// from then on.
+    /// category change is redrawn the moment it is queued, before the server answers, because the
+    /// store shows it from then on.
     ///
     /// Returns whether the edit will happen: the server has it, or it is still queued (offline, a
     /// rate limit, a backoff) and the outbox drain sends it. `false` only when it could not be

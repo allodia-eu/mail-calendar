@@ -57,7 +57,16 @@ fn names(row: &RowLabels) -> Vec<&str> {
 #[test]
 fn a_flat_row_carries_its_labels_and_no_system_keyword() {
     let messages = vec![tagged("m1", 1, "t1", &["beta", "alpha", "$seen"])];
-    let mut snapshot = build(&messages, &[], &[], Vec::new(), None, None, ViewMode::Flat, 10);
+    let mut snapshot = build(
+        &messages,
+        &[],
+        &[],
+        Vec::new(),
+        None,
+        None,
+        ViewMode::Flat,
+        10,
+    );
     attach_labels(&mut snapshot, &messages, &books());
     let SnapshotRow::Flat(flat) = &snapshot.rows[0] else {
         panic!("flat")
@@ -72,7 +81,14 @@ fn a_conversation_carries_the_union_of_its_messages_labels() {
         tagged("m2", 2, "t1", &["alpha", "gamma"]),
     ];
     let mut snapshot = build(
-        &messages, &[], &[], Vec::new(), None, None, ViewMode::Threaded, 10,
+        &messages,
+        &[],
+        &[],
+        Vec::new(),
+        None,
+        None,
+        ViewMode::Threaded,
+        10,
     );
     attach_labels(&mut snapshot, &messages, &books());
     let SnapshotRow::Thread(thread) = &snapshot.rows[0] else {
@@ -87,7 +103,16 @@ fn a_conversation_carries_the_union_of_its_messages_labels() {
 #[test]
 fn an_account_without_a_book_shows_none() {
     let messages = vec![tagged("m1", 1, "t1", &["alpha"])];
-    let mut snapshot = build(&messages, &[], &[], Vec::new(), None, None, ViewMode::Flat, 10);
+    let mut snapshot = build(
+        &messages,
+        &[],
+        &[],
+        Vec::new(),
+        None,
+        None,
+        ViewMode::Flat,
+        10,
+    );
     attach_labels(&mut snapshot, &messages, &HashMap::new());
     let SnapshotRow::Flat(flat) = &snapshot.rows[0] else {
         panic!("flat")

@@ -22,10 +22,10 @@ use crate::{
 ///
 /// A message of an account with no book carries none. A conversation carries the labels of any of
 /// its messages, once each.
-pub fn attach_labels(
+pub fn attach_labels<S: std::hash::BuildHasher>(
     snapshot: &mut MailboxListSnapshot,
     messages: &[AccountMessage],
-    books: &HashMap<String, Arc<AccountLabels>>,
+    books: &HashMap<String, Arc<AccountLabels>, S>,
 ) {
     if books.is_empty() {
         return;

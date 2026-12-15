@@ -210,9 +210,8 @@ impl<P: Provider> App<P> {
         self.attach_message_labels(&mut snapshot, &items, account_rows)
             .await;
         crate::list_view::describe(&mut snapshot, list_view);
-        // Set after the build rather than threaded through it: the Outbox belongs to the
-        // pane, not to the list `view::build` shapes, and that call already carries eight
-        // arguments of list.
+        // Set after the build: the Outbox belongs to the pane, not to the list `view::build`
+        // shapes, and that call already carries eight arguments.
         snapshot.outbox = self.all_queued_sends(account_rows).await;
         let explain_start = Instant::now();
         self.explain_list(&mut snapshot, selected, folder, &accounts, &folders)

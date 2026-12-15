@@ -78,6 +78,8 @@ impl From<AppFlatRow> for FlatRow {
             has_attachment: row.has_attachment,
             importance: row.importance.into(),
             preview: row.preview,
+            labels: row.labels.shown.into_iter().map(Into::into).collect(),
+            more_labels: row.labels.more,
         }
     }
 }
@@ -98,6 +100,8 @@ impl From<AppThreadRow> for ThreadRow {
             has_attachment: row.has_attachment,
             importance: row.importance.into(),
             preview: row.preview,
+            labels: row.labels.shown.into_iter().map(Into::into).collect(),
+            more_labels: row.labels.more,
             messages: row.messages.into_iter().map(ThreadMessage::from).collect(),
         }
     }
@@ -118,6 +122,8 @@ impl From<AppThreadMessage> for ThreadMessage {
             draft: message.kind == mailcal_viewmodel::MessageKind::Draft,
             has_attachment: message.has_attachment,
             importance: message.importance.into(),
+            labels: message.labels.shown.into_iter().map(Into::into).collect(),
+            more_labels: message.labels.more,
         }
     }
 }

@@ -23,16 +23,14 @@ fn key(key: &str) -> ProviderKey {
 }
 
 /// A message filed in each of `folders`, on an account that also has the user label `Label_1`.
-async fn synced(
-    folders: &[&str],
-) -> (
-    crate::App<FakeProvider>,
-    Arc<Mutex<Vec<MailEdit>>>,
-) {
+async fn synced(folders: &[&str]) -> (crate::App<FakeProvider>, Arc<Mutex<Vec<MailEdit>>>) {
     let mut one = message("m1", folders[0], "Hello");
     one.mailboxes = Memberships::new(folders.iter().map(|folder| id(folder))).unwrap();
     let provider = FakeProvider::with_trash(vec![one]).with_folder_tree();
-    for (key, kind) in [("Label_1", MailboxKind::Label), ("projects", MailboxKind::Folder)] {
+    for (key, kind) in [
+        ("Label_1", MailboxKind::Label),
+        ("projects", MailboxKind::Folder),
+    ] {
         let mut mailbox = Mailbox::new(id(key), key);
         mailbox.kind = kind;
         provider.folder_tree().lock().unwrap().push(mailbox);
@@ -88,7 +86,11 @@ async fn a_message_leaves_the_folder_the_list_shows() {
     .await;
     assert_eq!(
         *edits.lock().unwrap(),
-        [MailEdit::move_from(key("m1"), id("projects"), id("archive"))]
+        [MailEdit::move_from(
+            key("m1"),
+            id("projects"),
+            id("archive")
+        )]
     );
 }
 

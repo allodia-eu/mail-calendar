@@ -106,7 +106,11 @@ pub fn label_palette(support: &LabelSupport) -> Vec<LabelPaletteEntry> {
     }
 }
 
-pub(crate) fn look_of(label: &Label, support: &LabelSupport, local: Option<&LocalLabel>) -> LabelLook {
+pub(crate) fn look_of(
+    label: &Label,
+    support: &LabelSupport,
+    local: Option<&LocalLabel>,
+) -> LabelLook {
     let id = label.id.to_string();
     let name = match (
         &support.rename,

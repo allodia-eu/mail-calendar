@@ -5,9 +5,7 @@ use super::{
     AccountOffers, MenuRow, RowMenu, RowMenuItem, row_menu_with_rules_of,
     tests::{mail, threaded_in},
 };
-use crate::{
-    Command, MessageKind, RowAction, command_bar_offering_of, view::MailboxListSnapshot,
-};
+use crate::{Command, MessageKind, RowAction, command_bar_offering_of, view::MailboxListSnapshot};
 
 fn thread(id: &str) -> MenuRow {
     MenuRow::Thread {
@@ -65,7 +63,11 @@ fn a_single_row_offers_labels_beside_read_and_flag_where_the_account_offers_them
         .iter()
         .find(|section| section.iter().any(|i| i.action == RowAction::Labels))
         .unwrap();
-    assert!(section.iter().any(|i| i.action == RowAction::Flag || i.action == RowAction::Unflag));
+    assert!(
+        section
+            .iter()
+            .any(|i| i.action == RowAction::Flag || i.action == RowAction::Unflag)
+    );
 }
 
 #[test]
@@ -99,7 +101,10 @@ fn a_selection_over_two_accounts_offers_no_labels() {
     elsewhere.row = std::sync::Arc::new(row);
     let snapshot = threaded_in(
         "inbox",
-        &[mail("x1", "inbox", 4, "x", MessageKind::Received), elsewhere],
+        &[
+            mail("x1", "inbox", 4, "x", MessageKind::Received),
+            elsewhere,
+        ],
     );
     let menu = row_menu_with_rules_of(&snapshot, &[message("x1"), other], false, offering(true));
     assert!(labels_item(&menu).is_none());

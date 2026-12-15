@@ -314,3 +314,42 @@ async fn a_page_limit_is_clamped_rather_than_honoured() {
     assert_eq!(McpConfig::page_size(Some(0)), 1);
     assert_eq!(McpConfig::page_size(None), crate::config::DEFAULT_PAGE);
 }
+
+#[tokio::test]
+async fn labels_are_listed_with_the_id_set_labels_takes() {
+    let (backend, _) = fake();
+    let ctx = ctx_with(backend, exposing_work());
+    let listed = call(&ctx, "list_labels", json!({"account": "work"}))
+        .await
+        .unwrap();
+    assert_eq!(listed["account"], "work");
+    assert_eq!(listed["labels"][0]["id"], "category:Banking");
+    assert_eq!(listed["labels"][0]["colour"], Value::Null);
+    assert_eq!(listed["labels"][1]["name"], "Work");
+    assert_eq!(listed["labels"][1]["colour"], "#e74c3c");
+}
+
+#[tokio::test]
+async fn set_labels_acts_on_one_message_and_only_on_an_exposed_account() {
+    let (backend, recorder) = fake();
+    let ctx = ctx_with(backend, exposing_work());
+    call(
+        &ctx,
+        "set_labels",
+        json!({"account": "work", "key": "m1", "add": ["category:Work"], "remove": ["category:Banking"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        recorder.lock().unwrap().writes,
+        [(
+            "set_labels +category:Work -category:Banking".to_owned(),
+            "work".to_owned(),
+            "m1".to_owned()
+        )]
+    );
+    for tool in ["list_labels", "set_labels"] {
+        let refused = call(&ctx, tool, json!({"account": "private", "key": "p1"})).await;
+        assert!(refused.is_err(), "{tool} on an account not exposed");
+    }
+}

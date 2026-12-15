@@ -261,6 +261,8 @@ pub(super) mod tests {
     pub(in crate::ui) fn listing(rows: usize, total: u64) -> MailboxListSnapshot {
         let row = SnapshotRow::Flat {
             row: FlatRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 account: "acct".to_owned(),
                 key: "m".to_owned(),

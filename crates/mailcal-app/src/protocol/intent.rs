@@ -182,6 +182,15 @@ pub enum Intent {
         /// The labels to take off.
         remove: Vec<LabelId>,
     },
+    /// Search for the mail carrying `label` in `account` (`docs/search.md`, rule 15): what a press
+    /// on a label in a row or a header asks for. The account's whole mailbox without its Trash,
+    /// whichever folder was open; the search then behaves as any other.
+    SearchLabel {
+        /// The account the label belongs to.
+        account: AccountId,
+        /// The label.
+        label: LabelId,
+    },
     /// Make a label called `name` on the rows' account and put it on every message `rows` stand
     /// for: what the picker's New label does. A name an existing label has is that label,
     /// applied. A name the account refuses changes nothing.

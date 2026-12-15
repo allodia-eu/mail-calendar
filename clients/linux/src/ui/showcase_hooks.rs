@@ -223,6 +223,8 @@ mod tests {
     fn row(subject: &str) -> SnapshotRow {
         SnapshotRow::Flat {
             row: FlatRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 avatar: crate::ui::model::blank_avatar(),
                 account: "fixture".to_owned(),
