@@ -7,8 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use engine_api::{AccountId, LabelChange, LabelId, MailEdit, MailListRow, Provider, ProviderKey};
-use mailcal_viewmodel::{LabelPicker, NewLabel, check_new_label, label_picker};
+use engine_api::{
+    AccountId, LabelAxis, LabelId, MailEdit, MailListRow, Provider, ProviderKey, keyword_for_label,
+};
+use mailcal_viewmodel::{LabelPicker, NewLabel, label_picker, labels_page::LabelsResult};
 
 use super::{
     WriteRefresh,
@@ -16,7 +18,6 @@ use super::{
 };
 use crate::{
     App,
-    helpers::generated_idempotency,
     reference::{MessageRef, RowRef},
 };
 
@@ -66,8 +67,13 @@ impl<P: Provider> App<P> {
         applied
     }
 
-    /// `add` and `remove` narrowed to the labels `account` keeps: its own axis. `None` where the
-    /// account offers no labels or nothing is left to do.
+    /// `add` and `remove` narrowed to the labels `account` keeps. `None` where the account offers
+    /// no labels or nothing is left to do.
+    ///
+    /// An id is kept only when it is a label of the account: a keyword a person applies as a tag,
+    /// a mailbox its list of labels holds (never Inbox or Trash, which are places), or a
+    /// category its list holds (one a message carries already may also be taken off). Categories
+    /// that differ only in case are one, and a label in both sets is removed.
     pub(super) async fn applicable(
         &self,
         account: &AccountId,
@@ -76,10 +82,23 @@ impl<P: Provider> App<P> {
     ) -> Option<(BTreeSet<LabelId>, BTreeSet<LabelId>)> {
         let book = self.label_book(account).await?;
         let axis = book.support().axis;
-        let keep = |ids: &BTreeSet<LabelId>| -> BTreeSet<LabelId> {
-            ids.iter().filter(|id| id.axis() == axis).cloned().collect()
+        let listed: BTreeSet<String> = book.listed().into_iter().map(|look| look.id).collect();
+        let keep = |ids: &BTreeSet<LabelId>, removing: bool| -> BTreeSet<LabelId> {
+            let mut seen = BTreeSet::new();
+            ids.iter()
+                .filter(|id| id.axis() == axis)
+                .filter(|id| match id {
+                    LabelId::Keyword(_) => id.is_applicable(),
+                    LabelId::Mailbox(_) => listed.contains(&id.to_string()),
+                    LabelId::Category(_) => removing || listed.contains(&id.to_string()),
+                })
+                .filter(|id| seen.insert(case_folded(id)))
+                .cloned()
+                .collect()
         };
-        let (add, remove) = (keep(add), keep(remove));
+        let (mut add, remove) = (keep(add, false), keep(remove, true));
+        let removed: BTreeSet<String> = remove.iter().map(case_folded).collect();
+        add.retain(|id| !removed.contains(&case_folded(id)));
         (!add.is_empty() || !remove.is_empty()).then_some((add, remove))
     }
 
@@ -133,13 +152,28 @@ impl<P: Provider> App<P> {
         ))
     }
 
-    /// What a name typed into the picker's New label means on `account`.
+    /// What a name typed into the picker's New label means on `account`, from the labels already
+    /// read: no wait, so a UI thread may ask while the person types. `None` where the account's
+    /// labels are not held (it offers none, or the list is being drawn again): ask again after
+    /// the next snapshot.
+    #[must_use]
+    pub fn check_new_label_held(&self, account: &AccountId, name: &str) -> Option<NewLabel> {
+        let book = self.kept_label_book(account)??;
+        Some(crate::labels_page::check::check_new_among(
+            book.support(),
+            &book.listed(),
+            name,
+        ))
+    }
+
+    /// What a name typed into the picker's New label means on `account`, reading the labels from
+    /// the store when they are not held.
     pub async fn check_new_label(&self, account: &AccountId, name: &str) -> Option<NewLabel> {
         let book = self.label_book(account).await?;
-        Some(check_new_label(
-            name,
-            book.support().max_name_len,
+        Some(crate::labels_page::check::check_new_among(
+            book.support(),
             &book.listed(),
+            name,
         ))
     }
 
@@ -157,7 +191,10 @@ impl<P: Provider> App<P> {
         let id = match check {
             NewLabel::Existing(id) => id.parse::<LabelId>().ok(),
             NewLabel::Create(name) => self.create_label(&account, &name).await,
-            NewLabel::Refused(_) => None,
+            NewLabel::Refused(problem) => {
+                self.refuse_label_name(problem);
+                None
+            }
         };
         if let Some(id) = id {
             self.set_labels(rows, BTreeSet::from([id]), BTreeSet::new())
@@ -165,32 +202,28 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Creates the label `name` on `account` and returns its id, or `None` when the account
-    /// refused it. Where the account keeps no names (IMAP, JMAP) this device keeps the one given.
+    /// Creates the label `name` as Settings → Labels does, whose outcome (done, waiting for the
+    /// account, or what refused it) is the page's, and returns the id to put on the rows. A label
+    /// the account made is found in its list by name. One the account has yet to make (it does not
+    /// answer) is put on the rows now only where its id is known up front, a keyword's; elsewhere
+    /// it is not, and the outcome says the change is made when the account answers.
     async fn create_label(&self, account: &AccountId, name: &str) -> Option<LabelId> {
-        let handle = self.account_handle(account).await?;
-        let provider = crate::settings_accounts::connection(Some(&handle)).ok()?;
-        let change = LabelChange::Create {
-            name: name.to_owned(),
-            colour: None,
-        };
-        let outcome = self
-            .engine
-            .edit_label(provider, account, &generated_idempotency(), &change)
-            .await;
-        let id = match outcome {
-            Ok(outcome) => outcome.label?,
-            Err(err) => {
-                log::warn!("labels: a new label was refused: {err}");
-                return None;
+        match self.make_label(account, name).await {
+            LabelsResult::Done => self
+                .label_looks(account)
+                .await
+                .ok()?
+                .into_iter()
+                .find(|look| look.name == name)
+                .and_then(|look| look.id.parse().ok()),
+            LabelsResult::Queued => {
+                let support = self.label_support(account).await?;
+                (support.axis == LabelAxis::Keyword)
+                    .then(|| keyword_for_label(name).ok().map(LabelId::Keyword))
+                    .flatten()
             }
-        };
-        self.drop_label_books();
-        let support = self.label_support(account).await?;
-        if support.rename == engine_api::LabelRename::OnDevice {
-            self.set_local_label_name(account, &id.to_string(), name);
+            _ => None,
         }
-        Some(id)
     }
 
     /// The labels `message` carries, as the header of its open view draws them.
@@ -223,10 +256,18 @@ impl<P: Provider> App<P> {
         for row in stored {
             let looks = book.looks_of(&row.labels(book.label_mailboxes()));
             self.reading.update_where(
-                |held| held.key == row.mail.key.as_str(),
+                |held| held.account == account.as_str() && held.key == row.mail.key.as_str(),
                 |held| held.labels.clone_from(&looks),
             );
         }
+    }
+}
+
+/// The id as text, in lower case where the axis ignores case (a category).
+fn case_folded(id: &LabelId) -> String {
+    match id {
+        LabelId::Category(_) => id.to_string().to_lowercase(),
+        _ => id.to_string(),
     }
 }
 

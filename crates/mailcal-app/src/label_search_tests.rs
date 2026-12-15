@@ -81,3 +81,19 @@ async fn a_label_name_with_a_space_is_found() {
     .await;
     assert_eq!(flat_subjects(&app.mailbox_list()), ["Spaced one"]);
 }
+
+#[tokio::test]
+async fn leaving_a_label_search_returns_to_the_place_it_began_from() {
+    let app = two_accounts().await;
+    assert_eq!(app.mailbox_list().selected_account, None);
+
+    app.dispatch(Intent::SearchLabel {
+        account: account_id("one"),
+        label: label_id(LabelAxis::Category, "Work"),
+    })
+    .await;
+    assert_eq!(app.mailbox_list().selected_account.as_deref(), Some("one"));
+
+    app.dispatch(Intent::Search(None)).await;
+    assert_eq!(app.mailbox_list().selected_account, None);
+}

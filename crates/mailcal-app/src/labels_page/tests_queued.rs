@@ -163,8 +163,8 @@ async fn an_account_removed_while_a_change_waits_to_be_written_says_so() {
 mod classes {
     use engine_api::{ApiError, SyncError};
 
-    use crate::labels_page::write::{Failure, failure_class, waits_more};
     use super::{LabelChange, LabelChangeKind};
+    use crate::labels_page::write::{Failure, failure_class, waits_more};
 
     #[test]
     fn only_a_parked_change_is_known_to_wait() {

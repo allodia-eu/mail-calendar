@@ -19,7 +19,7 @@ use mailcal_viewmodel::{
     labels_page::{LabelChangeKind, LabelsOffer, LabelsOutcome, LabelsResult},
 };
 
-mod check;
+pub(crate) mod check;
 mod drained;
 mod hooks;
 mod intent;

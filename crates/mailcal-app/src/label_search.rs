@@ -17,9 +17,40 @@ impl<P: Provider> App<P> {
             label: vec![label.to_string()],
             ..MailQuery::default()
         };
-        *self.scope.lock().expect("scope mutex poisoned") = Scope::Account(account);
+        let target = Scope::Account(account);
+        let before = std::mem::replace(
+            &mut *self.scope.lock().expect("scope mutex poisoned"),
+            target.clone(),
+        );
+        {
+            let mut state = self.search.lock().expect("search mutex poisoned");
+            // The place before the first of a run of label searches is the one to go back to.
+            let origin = state
+                .label_origin
+                .take()
+                .map_or(before, |(origin, _)| origin);
+            state.label_origin = Some((origin, target));
+        }
         self.set_search_scope(SearchScope::CurrentMailbox);
         self.search(Some(query.to_string())).await;
+    }
+
+    /// Leaving a search that a label press began puts the list back where it was, unless the
+    /// person has chosen another place since (`docs/search.md`, rule 5).
+    pub(crate) fn restore_scope_after_label_search(&self) {
+        let Some((origin, set)) = self
+            .search
+            .lock()
+            .expect("search mutex poisoned")
+            .label_origin
+            .take()
+        else {
+            return;
+        };
+        let mut scope = self.scope.lock().expect("scope mutex poisoned");
+        if *scope == set {
+            *scope = origin;
+        }
     }
 }
 

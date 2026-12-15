@@ -6,19 +6,42 @@ use engine_api::{
     AccountId, ApiError, FailureClass, LabelAxis, LabelChange, LabelColour, LabelColours, LabelId,
     LabelRename, Provider, SyncError, keyword_for_label,
 };
-use mailcal_viewmodel::labels_page::{LabelChangeKind, LabelsFailure, LabelsResult};
+use mailcal_viewmodel::labels_page::{
+    LabelChangeKind, LabelNameProblem, LabelsFailure, LabelsResult,
+};
 
 use super::{Change, Listed, Listing, check::check};
-use crate::{App, helpers::generated_idempotency};
+use crate::{App, Surface, helpers::generated_idempotency};
 
 impl<P: Provider> App<P> {
-    /// Writes `change` and reads the account's labels again.
-    pub(super) async fn write_labels(&self, account: &AccountId, change: Change) {
+    /// Makes a label called `name` as Settings → Labels does, for the picker's New label…: the
+    /// same name check, the same write and the same outcome, which is recorded for the page's
+    /// words and signalled as [`Surface::Labels`].
+    pub(crate) async fn make_label(&self, account: &AccountId, name: &str) -> LabelsResult {
+        let change = Change::Create {
+            name: name.to_owned(),
+            colour: None,
+        };
+        let result = self.write_labels(account, change).await;
+        self.observer.surface_changed(Surface::Labels);
+        result
+    }
+
+    /// Records that the name typed into the picker was refused, for the page's words.
+    pub(crate) fn refuse_label_name(&self, problem: LabelNameProblem) {
+        self.labels_state()
+            .record(LabelChangeKind::Create, LabelsResult::Refused(problem));
+        self.observer.surface_changed(Surface::Labels);
+    }
+
+    /// Writes `change` and reads the account's labels again. What it came to is recorded as the
+    /// page's outcome and returned.
+    pub(super) async fn write_labels(&self, account: &AccountId, change: Change) -> LabelsResult {
         let kind = change.kind();
         // The account went before the change was taken up.
         if !self.labels_uses_mail(account) {
             self.labels_state().record(kind, LabelsResult::AccountGone);
-            return;
+            return LabelsResult::AccountGone;
         }
         // The labels as they are now, not as the page last drew them: a change made elsewhere
         // since is found here, by the same check the page asked.
@@ -29,13 +52,14 @@ impl<P: Provider> App<P> {
         // The account went while the change was written: what it came to is for nobody.
         if !self.labels_uses_mail(account) {
             self.labels_state().record(kind, LabelsResult::AccountGone);
-            return;
+            return LabelsResult::AccountGone;
         }
         self.labels_state().record(kind, result);
         self.read_labels(account).await;
         // Rows, the picker and a renamed label's new id follow the account's list at once.
         self.drop_label_books();
         self.redraw_list().await;
+        result
     }
 
     async fn apply_label_change(

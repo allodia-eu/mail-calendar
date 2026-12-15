@@ -97,6 +97,8 @@ impl<P: Provider> App<P> {
         let query = query.filter(|q| !q.trim().is_empty());
         if query.is_some() {
             self.forget_list_filter();
+        } else {
+            self.restore_scope_after_label_search();
         }
         // One write of query, scope and generation together: every rebuild in flight for an
         // older search is discarded rather than published (`rebuild_snapshot`), and the rebuild
@@ -313,6 +315,9 @@ pub(crate) struct SearchState {
     pub(crate) scope: SearchScope,
     pub(crate) generation: u64,
     pub(crate) recent: Vec<String>,
+    /// Where the list was before a label was pressed, and the scope that press set: leaving the
+    /// search puts the first back, unless the person moved on to another place meanwhile.
+    pub(crate) label_origin: Option<(crate::scope::Scope, crate::scope::Scope)>,
 }
 
 impl SearchState {

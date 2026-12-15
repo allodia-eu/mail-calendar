@@ -31,8 +31,8 @@ use super::{
     mailbox_empty::footer_data,
     mailbox_entries::{Edit, Entry, Kind, diff, flatten},
     mailbox_row::Row,
-    row_menu::offered_menu,
     message_move::MoveContext,
+    row_menu::offered_menu,
     selection::SelectMode,
     timestamps::MailClock,
 };

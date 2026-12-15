@@ -140,7 +140,8 @@ pub fn account_places(account: &AccountId, mailboxes: &[Mailbox]) -> AccountPlac
 /// in and leaves everything else it carries alone, its labels above all (`docs/labels.md`,
 /// "Moves keep labels").
 ///
-/// `filed` is where the store has the message. The source is always a place, never a label:
+/// `filed` is where the store has the message. The source is always a place, never a label or a
+/// view over mail filed elsewhere (Important, Flagged, All):
 ///
 /// 1. `shown`, the folder the list is showing (a key), when the message is filed there;
 /// 2. else the account's Inbox, when it is filed there;
@@ -157,6 +158,13 @@ pub fn move_source(
     let places: Vec<&Mailbox> = mailboxes
         .iter()
         .filter(|mailbox| mailbox.kind == MailboxKind::Folder)
+        // A view over mail filed elsewhere is no place: leaving it takes the message from nowhere.
+        .filter(|mailbox| {
+            !matches!(
+                mailbox.role,
+                Some(MailboxRole::Important | MailboxRole::Flagged | MailboxRole::All)
+            )
+        })
         .filter(|mailbox| filed.iter().any(|id| id.key() == mailbox.id.key()))
         .collect();
     let in_view = shown.and_then(|key| places.iter().find(|m| m.id.key().as_str() == key));

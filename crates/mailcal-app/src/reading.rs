@@ -214,7 +214,7 @@ impl<P: Provider> App<P> {
         trace: &mut OpenTrace,
     ) -> ReadingSnapshot {
         let key = message.key.as_str().to_owned();
-        let load_error = |key: String| ReadingSnapshot {
+        let load_error = |key| ReadingSnapshot {
             key,
             load_error: true,
             ..Default::default()
@@ -288,8 +288,8 @@ impl<P: Provider> App<P> {
         let labels = self.message_labels(&message.account, &original).await;
         ReadingSnapshot {
             key,
-            // This snapshot IS the answer, so it never announces a wait; `pending` is only ever
-            // set by the separate one `open_message_in` publishes while still working.
+            account: message.account.as_str().to_owned(),
+            // The answer itself never announces a wait: `open_message_in` publishes `pending`.
             pending: false,
             subject: original.envelope.subject.clone().unwrap_or_default(),
             // The sender line, shown in the reading header as the full `Name <email>` (the list

@@ -9,7 +9,7 @@ use std::{
 use engine_api::{
     Category, Label, LabelAxis, LabelChange, LabelId, LabelRename, LabelSupport, MailEdit, Message,
 };
-use mailcal_viewmodel::{LabelState, NewLabelRefusal, SnapshotRow};
+use mailcal_viewmodel::{LabelState, SnapshotRow, labels_page::LabelNameProblem};
 
 use crate::{
     App, Intent, ReaderId, ViewMode,
@@ -217,7 +217,7 @@ async fn a_new_label_is_made_and_put_on_the_rows() {
     rig.app
         .dispatch(Intent::NewLabelOn {
             rows: vec![row("m1")],
-            name: "  Travel ".to_owned(),
+            name: "Travel".to_owned(),
         })
         .await;
 
@@ -265,7 +265,7 @@ async fn a_refused_new_label_name_changes_nothing() {
             .check_new_label(&account, "far too long a name")
             .await,
         Some(mailcal_viewmodel::NewLabel::Refused(
-            NewLabelRefusal::TooLong { max: 10 }
+            LabelNameProblem::TooLong { max: 10 }
         ))
     );
 }
@@ -385,3 +385,54 @@ async fn a_label_from_the_agent_path_shows_while_the_server_is_still_answering()
     gate.release_one();
     assert_eq!(labelling.await.unwrap(), Ok(()));
 }
+
+#[tokio::test]
+async fn an_id_that_is_a_place_and_no_label_is_not_applied() {
+    let labels = FakeLabels::mailboxes(
+        vec![colour("#e74c3c", None)],
+        vec![Label::new(label_id(LabelAxis::Mailbox, "L1"), "Clients")],
+    );
+    let provider = FakeProvider::with_trash(vec![message("m1", "a", "One")]).with_labels(labels);
+    let edits = provider.edits();
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(vec![account(ACCOUNT, provider)], &surfaces);
+    app.dispatch(Intent::RefreshMail).await;
+
+    app.dispatch(Intent::SetLabels {
+        rows: vec![row("m1")],
+        add: set(&[label_id(LabelAxis::Mailbox, "TRASH")]),
+        remove: set(&[label_id(LabelAxis::Mailbox, "INBOX")]),
+    })
+    .await;
+    assert!(edits.lock().unwrap().is_empty());
+    assert_eq!(
+        app.act_set_labels(&msg("m1"), &[label_id(LabelAxis::Mailbox, "TRASH")], &[])
+            .await,
+        Err(crate::MailActionError::NoLabels)
+    );
+
+    app.dispatch(Intent::SetLabels {
+        rows: vec![row("m1")],
+        add: set(&[label_id(LabelAxis::Mailbox, "L1")]),
+        remove: Vec::new(),
+    })
+    .await;
+    assert!(!edits.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_category_in_both_sets_under_another_case_is_removed_only() {
+    let rig = rig(vec![tagged(message("m1", "a", "One"), &["Work"])]);
+    rig.app.dispatch(Intent::RefreshMail).await;
+    rig.app
+        .dispatch(Intent::SetLabels {
+            rows: vec![row("m1")],
+            add: set(&[category("work")]),
+            remove: set(&[category("Work")]),
+        })
+        .await;
+    assert_eq!(shown(&rig.app, "m1"), Vec::<String>::new());
+}
+
+#[path = "message_labels_new_tests.rs"]
+mod new_label;

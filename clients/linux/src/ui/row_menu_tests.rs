@@ -6,7 +6,8 @@ use mailcal_bindings::{
 };
 
 use super::{
-    BarAnswer, RowMenuSource, RowPick, as_menu_item, bar_label, label, offered_bar, offered_menu, pick,
+    BarAnswer, RowMenuSource, RowPick, as_menu_item, bar_label, label, offered_bar, offered_menu,
+    pick,
 };
 use crate::{
     l10n,
@@ -276,5 +277,5 @@ fn the_label_picker_is_not_offered_until_it_is_drawn() {
         menu: vec![act(RowAction::Labels)],
     });
     assert_eq!(bar.sections[0].items.len(), 1);
-    assert!(bar.menu.is_empty());
+    assert_eq!(bar.menu.len(), 0);
 }

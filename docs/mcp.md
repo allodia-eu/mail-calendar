@@ -459,8 +459,9 @@ MCP boundary too. Every message-carrying result echoes both back.
 | `send_message` | as `create_draft`, minus `reply_to` | `destructive`, `openWorld`; **gated** |
 
 `list_labels` returns each label's `id`, `name` and `colour` (`#rrggbb`, or `null`), sorted by name;
-`set_labels` takes those ids ([`labels.md`](labels.md), rule 30). An id that is not a label id, or an
-account that keeps no labels, is refused as an action the account does not offer.
+`set_labels` takes those ids ([`labels.md`](labels.md), rule 30). An id that is not a label id of the account (a place such as `mailbox:TRASH`, a system keyword, a
+category its list lacks), or an account that keeps no labels, is refused as an action the account
+does not offer.
 
 A message summary and `get_message` both carry the `importance` its sender stated (`high`,
 `normal` or `low`). Nothing an assistant writes sets one: a draft and a send go out normal

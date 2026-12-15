@@ -111,6 +111,14 @@ async fn labels_are_offered_where_the_account_lists_them_and_nowhere_else() {
 }
 
 #[tokio::test]
+async fn labels_stay_offered_while_the_books_are_dropped() {
+    let app = outlook(vec![message("m1", "a", "One")]);
+    app.dispatch(Intent::RefreshMail).await;
+    app.drop_label_books();
+    assert!(app.labels_offered("outlook"));
+}
+
+#[tokio::test]
 async fn the_row_menu_offers_labels_only_on_an_account_that_has_them() {
     let app = outlook(vec![message("m1", "a", "One")]);
     app.dispatch(Intent::RefreshMail).await;

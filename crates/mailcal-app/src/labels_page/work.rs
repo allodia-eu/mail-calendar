@@ -35,7 +35,9 @@ impl<P: Provider> App<P> {
                 Job::Survey => self.survey_labels().await,
                 Job::Recheck(account) => self.recheck_labels(&account).await,
                 Job::Read(account) => self.read_labels(&account).await,
-                Job::Write { account, change } => self.write_labels(&account, change).await,
+                Job::Write { account, change } => {
+                    self.write_labels(&account, change).await;
+                }
             }
         }
         self.observer.surface_changed(Surface::Labels);

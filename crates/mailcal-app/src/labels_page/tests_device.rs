@@ -109,3 +109,23 @@ async fn a_name_this_device_would_tidy_is_refused_rather_than_stored_changed() {
         Ok(())
     );
 }
+
+#[tokio::test]
+async fn a_change_to_a_label_redraws_the_rows_that_carry_it() {
+    let fx = shown().await;
+    fx.surfaces.lock().unwrap().clear();
+
+    fx.send(LabelsIntent::Rename {
+        label: "keyword:receipts".into(),
+        name: "Receipts 2026".into(),
+    })
+    .await;
+
+    assert!(
+        fx.surfaces
+            .lock()
+            .unwrap()
+            .contains(&crate::Surface::MailboxList),
+        "the list was not drawn again"
+    );
+}

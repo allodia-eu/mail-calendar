@@ -46,7 +46,10 @@ impl<P: Provider> App<P> {
             .expect("label-offers mutex poisoned")
             .insert(account.clone(), support.is_some());
         let support = support?;
-        let labels = self.merged_labels(account, &support).await.unwrap_or_default();
+        let labels = self
+            .merged_labels(account, &support)
+            .await
+            .unwrap_or_default();
         let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
         Some(Arc::new(AccountLabels::new(
             &labels,
@@ -56,7 +59,7 @@ impl<P: Provider> App<P> {
         )))
     }
 
-    fn kept_label_book(&self, account: &AccountId) -> Option<Book> {
+    pub(crate) fn kept_label_book(&self, account: &AccountId) -> Option<Book> {
         self.label_books
             .lock()
             .expect("label-books mutex poisoned")

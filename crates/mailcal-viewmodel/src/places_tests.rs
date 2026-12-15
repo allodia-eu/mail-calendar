@@ -207,3 +207,16 @@ fn a_message_filed_in_no_place_has_no_source() {
     assert_eq!(source(&mailboxes, &["Label_1"], None), None);
     assert_eq!(source(&mailboxes, &[], None), None);
 }
+
+#[test]
+fn a_view_over_mail_filed_elsewhere_is_no_place_to_leave() {
+    let mailboxes = [
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        roled("important", "Important", MailboxRole::Important),
+    ];
+    assert_eq!(
+        source(&mailboxes, &["inbox", "important"], Some("important")).as_deref(),
+        Some("inbox")
+    );
+    assert_eq!(source(&mailboxes, &["important"], Some("important")), None);
+}

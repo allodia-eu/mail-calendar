@@ -132,7 +132,10 @@ works out a name, a colour or a contrast.
 
 24. **A label is applied to a message, a selection or a conversation by one intent**
     (`Intent::SetLabels`: rows, ids to add, ids to remove). A conversation row applies to each of its
-    messages. Every row is of one account: a label belongs to its account, so a selection across
+    messages. Only an account's own labels apply: a keyword a person sets as a tag, a mailbox of its
+    label list (never Inbox or Trash, which are places) or a category its list holds; any other id
+    is left out, and categories that differ only in case are one, a label in both sets being
+    removed. Every row is of one account: a label belongs to its account, so a selection across
     accounts has no picker. The write is the engine's own `MailEdit::set_labels`, one edit per
     axis, so a keyword, a membership and a category each go where the account keeps them. The rows
     show the change at once, before the server answers, and a refused one is shown as any refused
@@ -143,12 +146,18 @@ works out a name, a colour or a contrast.
     that lack it, unless every message has it, when it removes it from every one (`adds_on_press`).
     A client draws the three states and never works them out. There is no picker where the rows span
     accounts or the account offers none.
-26. **New label…** is the picker's last item. The name is checked by `check_new_label` and nothing
-    else: trimmed, not blank, within the account's longest name (`max_name_len`), and not the name of
-    a label already there (ignoring case), in which case that label is applied instead. The
-    account's own check still runs when the label is made, so a name another surface refuses is
-    refused again, and the answer is said. A new label is made by the account (`Intent::NewLabelOn`)
-    and put on the rows in the same step; where this device keeps the name (rule 3) it is kept here.
+26. **New label…** is the picker's last item. The name is checked by the check Settings → Labels
+    makes (rule 16, `check_new_label` over `check_label_name`), with one difference: a name an
+    existing label has, ignoring case, applies that label instead of being refused. Every other
+    refusal is the page's, worded by `labels_name_*`. A new label is made by the page's own write
+    (`Intent::NewLabelOn`), so its outcome is the page's `LabelsOutcome` (rule 20), signalled as
+    `Surface::Labels` whether or not the page is open: made, waiting for the account, or what
+    refused it. It is put on the rows when the account has made it. Where the account does not
+    answer, a keyword account, which knows its label's id up front, puts it on the rows at once;
+    elsewhere the outcome says the change is made when the account answers, and the rows are not
+    labelled. Where this device keeps the name (rule 3) it is kept here. `MailcalApp::check_new_label`
+    answers from the labels already held, without waiting; `label_picker` reads the store and
+    blocks, so a client asks it off its UI thread.
 27. **Labels is offered where the account offers labels, and nowhere else**: the row menu's state
     section (after the flag toggle; one row, or several of one account), the command bar's overflow
     on a desktop (disabled while nothing is selected) and its actions on a phone, and the reading
@@ -158,19 +167,22 @@ works out a name, a colour or a contrast.
 ## Moves keep labels
 
 28. **A move names the place it takes a message out of**, so a label beside it stays. On Gmail the
-    labels are memberships: moving a message with no source leaves it in no other place, and it would
-    lose every label it carries. The source is the folder the list shows if the message is filed
-    there, else its Inbox, else the first folder it is filed in; a label is never the source
-    (`move_source`). A message filed under labels only is moved out of everything, as the engine's
-    move without a source does. Archive, Delete, Move to folder…, a drop on a folder and the batch
-    all do this.
+    labels are memberships: a move with no source takes the message out of every folder it is
+    filed in, and keeps only the labels the engine names (`NamedLabels`, the account's own
+    keyword labels), so any other label it carries would be lost. The source is the folder the
+    list shows if the message is filed there, else its Inbox, else the first folder it is filed
+    in. A label is never the source, nor is a view over mail filed elsewhere (Important,
+    Flagged, All): with one open, the Inbox is (`move_source`). A message filed under labels only
+    is moved out of everything, as the engine's move without a source does. Archive, Delete,
+    Move to folder…, a drop on a folder and the batch all do this.
 
 ## Finding
 
 29. **Pressing a label searches for it** within the label's own account (`Intent::SearchLabel`):
     the account's whole mailbox without Trash, whichever folder or account was open, as
     [`search.md`](search.md) rule 15 says. A label has an id in its account only, so another
-    account's mail is not searched.
+    account's mail is not searched. Leaving the search returns to the place it began from
+    ([`search.md`](search.md) rule 5), unless the person chose another place meanwhile.
 
 ## For assistants
 

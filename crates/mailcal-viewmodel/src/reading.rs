@@ -56,6 +56,9 @@ pub struct ReadingSnapshot {
     /// row it opened and ignore a stale snapshot (the default is the empty key, before
     /// any message has been opened).
     pub key: String,
+    /// The account the message is in: a key is only the account's own, so a change to a message
+    /// finds the readers showing it by both. Not part of what a client draws.
+    pub account: String,
     /// The subject, empty when the message has none. Shown as the reading header's title, so a
     /// message opened without a list row behind it (a notification tap the list does not hold
     /// yet) still gets its title once the body lands, as it gets its sender.
