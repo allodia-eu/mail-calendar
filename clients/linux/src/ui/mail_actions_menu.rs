@@ -130,7 +130,19 @@ fn menu_button(
 ) -> gtk::Box {
     let fill = Rc::new(fill);
     let popover = gtk::Popover::new();
-    popover.set_child(Some(menu));
+    // A menu longer than the window scrolls rather than failing to open.
+    let scroll = gtk::ScrolledWindow::new();
+    scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    scroll.set_propagate_natural_height(true);
+    scroll.set_propagate_natural_width(true);
+    scroll.set_focusable(false);
+    scroll.set_child(Some(menu));
+    popover.set_child(Some(&scroll));
+    let fit = scroll.clone();
+    popover.connect_show(move |popover| {
+        let window = popover.root().and_downcast::<gtk::Window>();
+        fit.set_max_content_height(max_menu_height(window.map_or(0, |window| window.height())));
+    });
     let button = gtk::Button::from_icon_name(icons::MORE);
     button.set_tooltip_text(Some(l10n::a11y_more_actions()));
     button.update_property(&[AccessibleProperty::Label(l10n::a11y_more_actions())]);
@@ -180,11 +192,29 @@ fn menu_button(
     container
 }
 
+/// The tallest a menu may be in a window `window_height` high: what the window leaves once a
+/// margin is kept for the popover's arrow and the window's edges, and never less than a few items.
+fn max_menu_height(window_height: i32) -> i32 {
+    (window_height - 96).max(160)
+}
+
 fn close_menu(button: &gtk::Button) {
     if let Some(popover) = button
         .ancestor(gtk::Popover::static_type())
         .and_downcast::<gtk::Popover>()
     {
         popover.popdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::max_menu_height;
+
+    #[test]
+    fn a_menu_may_fill_the_window_less_a_margin_and_never_shrinks_to_nothing() {
+        assert_eq!(max_menu_height(900), 804);
+        assert_eq!(max_menu_height(0), 160);
+        assert_eq!(max_menu_height(200), 160);
     }
 }
