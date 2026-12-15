@@ -257,6 +257,10 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         a_meeting_account_row_names_the_service_and_account_and_opens_its_page();
     crate::ui::settings::videoconferencing::tests::
         an_accounts_default_meeting_opens_on_the_stored_choice_and_stores_a_new_one();
+    crate::ui::settings::zoom::tests::each_account_has_its_disconnect_and_connect_asks_the_window();
+    crate::ui::settings::zoom::tests::
+        a_sign_in_in_the_browser_says_so_with_its_cancel_in_place_of_connect();
+    crate::ui::settings::zoom::tests::a_build_without_zoom_draws_no_connect_and_a_failure_is_said();
     crate::ui::settings::sender_name::tests::clearing_the_field_asks_to_send_as_the_address_alone();
     crate::ui::settings::sender_name::tests::a_provider_held_name_is_shown_without_a_field();
     crate::ui::settings::sender_name::tests::the_field_is_held_while_a_change_runs();

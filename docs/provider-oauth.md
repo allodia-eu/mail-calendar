@@ -752,9 +752,9 @@ A Zoom account makes video meetings and nothing else ([`conferencing.md`](confer
 
 | Gate | Shared core | Apple (macOS/iOS/iPadOS) | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|
-| PKCE, no secret, no scope | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
-| Redirect capture on `127.0.0.1/zoom` | — | ⬜ | ⬜ | ⬜ | ⬜ |
-| Refresh token only, in OS keystore, rotation written at once | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
+| PKCE, no secret, no scope | ✅ | ⬜ | ⬜ | ✅ | ✅ |
+| Redirect capture on `127.0.0.1/zoom` | — | ⬜ | ⬜ | ✅ | ✅ |
+| Refresh token only, in OS keystore, rotation written at once | ✅ | ⬜ | ⬜ | ✅ | ✅ |
 
 ## Per-platform matrix
 

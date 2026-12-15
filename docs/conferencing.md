@@ -164,7 +164,7 @@ nobody has to dig a link out of the notes.
 | Teams, Meet and Talk through an account, in the editor (rules 14 and 15) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Video meetings offered on at a Microsoft work account's setup and a Google account's ([`accounts.md`](accounts.md) rule 19) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The accounts that make meetings, in Settings → Videoconferencing ([`settings.md`](settings.md)) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
 
 On Apple the section is `EventConferenceView.swift`, and `EventConferenceTests` pins that Join and
 a dial-in row open the core's links as sent. On Windows the section is `EventConferenceSection.cs`
@@ -176,7 +176,10 @@ tests, and the Jitsi server is `SettingsView.Videoconferencing.cs`. On Android t
 `CalendarBlockDraw.kt` and the all-day bars in `CalendarTitleDraw.kt`. On Linux the rows are
 `conference.rs` over `meeting.rs`, and the grid paints its camera in `grid/glyphs.rs`. The editor's Video meeting row is `meeting_row.rs` over the
 GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server is
-`settings/videoconferencing.rs`.
+`settings/videoconferencing.rs`. The Zoom section is `ZoomCard` in `SettingsZoom.kt` on Android,
+where `ZoomLoopback.kt` listens on 127.0.0.1 for Zoom's return and then sends the Custom Tab back to
+the app, and `settings/zoom.rs` on Linux, whose sign-in loopback takes Zoom's `/zoom` path at its
+root.
 
 ## Enforcement
 

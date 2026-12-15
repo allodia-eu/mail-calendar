@@ -161,6 +161,16 @@
                 <data android:scheme="${applicationId}"
                       android:host="account-oauth" />
             </intent-filter>
+            <!-- A Zoom sign-in's browser, sent back here once the loopback this app listens on
+                 took Zoom's answer (ZoomLoopback.kt): it carries nothing, and only brings the
+                 app to the front. Must equal ZoomLoopback.RETURN_HOST. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}"
+                      android:host="zoom-signed-in" />
+            </intent-filter>
         </activity>
 
         <!-- Grants a one-shot, read-only content URI to the OS default handler when the user

@@ -31,6 +31,9 @@ pub(crate) enum AccountsInput {
         account: String,
         adding: Vec<AccountCapability>,
     },
+    /// Connect a Zoom account for meetings alone, through a sign-in in the browser
+    /// (`super::browser_sign_in`).
+    ConnectZoom,
     /// A change finished, with what the page should say about it, if anything.
     Changed(Option<Notice>),
     /// A sign-in of its own for a mailbox's calendar and contacts, from its page or from setup
@@ -102,6 +105,7 @@ impl AppModel {
                 self.link_from_setup(account, links, sender);
             }
             AccountsInput::SignIn { account, adding } => self.sign_in_in_browser(account, adding),
+            AccountsInput::ConnectZoom => self.connect_zoom(),
             AccountsInput::Changed(Some(notice)) => self.settings.notify(notice),
             AccountsInput::Changed(None) => self.settings.refresh_in_place(),
             AccountsInput::Separate(input) => self.separate_input(input),

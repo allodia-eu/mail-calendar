@@ -10,7 +10,7 @@ use std::sync::{
 
 use mailcal_bindings::{
     AccountCapability, AccountPageIntent, BrowserSignIn, BrowserSignInStage, Intent,
-    SignInBrowserEnd,
+    MeetingServiceIntent, SignInBrowserEnd,
 };
 
 use super::{
@@ -73,6 +73,15 @@ impl AppModel {
         });
     }
 
+    /// Starts connecting a Zoom account, whose sign-in returns to the same loopback at Zoom's own
+    /// path. It replaces a sign-in still out.
+    pub(super) fn connect_zoom(&mut self) {
+        let redirect_uri = self.loopback_redirect();
+        self.dispatch(Intent::MeetingServices {
+            intent: MeetingServiceIntent::ConnectZoom { redirect_uri },
+        });
+    }
+
     /// Where the browser returns to this process; empty, which the core refuses as a browser
     /// that did not open, when no loopback could be bound.
     pub(super) fn loopback_redirect(&mut self) -> String {
@@ -127,11 +136,9 @@ impl AppModel {
             return;
         };
         // A grant signed in again returns to the port it was registered with, which may not be
-        // the one listened on now.
-        let listening = self
-            .host_tasks
-            .oauth_loopback_for_redirect(redirect_uri)
-            .ok()
+        // the one listened on now. Zoom returns to a path of its own on it.
+        let listening = loopback_root(redirect_uri)
+            .and_then(|root| self.host_tasks.oauth_loopback_for_redirect(&root).ok())
             .zip(jmap::authorization_state(url));
         let Some((loopback, state)) = listening else {
             log::warn!("sign-in: the browser's return could not be listened for");
@@ -157,6 +164,17 @@ impl AppModel {
             sender.emit(ended(&account, attempt, end));
         });
     }
+}
+
+/// The loopback `redirect_uri` returns to, at its root, which is what this process listens on:
+/// the path a provider returns to is its own (Zoom's is `/zoom`). `None` for an address that is
+/// not a URL.
+pub(super) fn loopback_root(redirect_uri: &str) -> Option<String> {
+    let mut url = url::Url::parse(redirect_uri).ok()?;
+    url.set_path("/");
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.into())
 }
 
 /// The question a switch to the provider raises before the browser opens, while the core asks

@@ -50,6 +50,7 @@ import uniffi.mailcal_bindings.AllodiaDevices
 import uniffi.mailcal_bindings.AllodiaIntent
 import uniffi.mailcal_bindings.Appearance
 import uniffi.mailcal_bindings.DisplaySettings
+import uniffi.mailcal_bindings.MeetingServiceIntent
 import uniffi.mailcal_bindings.NewEventCalendars
 import uniffi.mailcal_bindings.NotificationsPage
 import uniffi.mailcal_bindings.QuoteSettings
@@ -84,6 +85,9 @@ internal fun SettingsScreen(
     videoconferencing: VideoconferencingPage,
     onSetJitsiServer: (String) -> VideoconferencingPage,
     onSetDefaultMeeting: (account: String, choice: String?) -> Unit,
+    // Videoconferencing's Zoom section: a Disconnect or a Cancel, and Connect Zoom.
+    onZoom: (MeetingServiceIntent) -> Unit = {},
+    onConnectZoom: () -> Unit = {},
     // Reading
     mode: ViewMode,
     onSetMode: (ViewMode) -> Unit,
@@ -228,6 +232,8 @@ internal fun SettingsScreen(
                     videoconferencing = videoconferencing,
                     onSetJitsiServer = onSetJitsiServer,
                     onSetDefaultMeeting = onSetDefaultMeeting,
+                    onZoom = onZoom,
+                    onConnectZoom = onConnectZoom,
                     mode = mode,
                     onSetMode = onSetMode,
                     onSetDarkMessages = onSetDarkMessages,
