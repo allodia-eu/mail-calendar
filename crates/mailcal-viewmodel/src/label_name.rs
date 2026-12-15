@@ -48,6 +48,24 @@ pub struct LabelNameQuery<'a> {
     /// The keyword the app marks a drafted reply with, to be refused on an account that keeps
     /// labels as keywords.
     pub reserved_keyword: &'a str,
+    /// How a name this device keeps is tidied before it is stored. A name it would change is
+    /// refused, so the check and the stored name are one. `None` where the account keeps the name.
+    pub tidy: Option<fn(&str) -> String>,
+}
+
+/// The label whose name `name` is, or whose keyword it would mint: the one a refusal of
+/// [`LabelNameProblem::Taken`] names.
+#[must_use]
+pub(crate) fn label_taking<'a>(query: &LabelNameQuery<'a>, name: &str) -> Option<&'a LabelLook> {
+    let lower = name.to_lowercase();
+    let minted = (query.support.axis == LabelAxis::Keyword)
+        .then(|| keyword_for_label(name).ok())
+        .flatten()
+        .map(|keyword| LabelId::Keyword(keyword).to_string());
+    query
+        .labels
+        .iter()
+        .find(|label| label.name.to_lowercase() == lower || Some(&label.id) == minted.as_ref())
 }
 
 /// Checks `name` for a new label, or for the label `renaming` (its id) when given. A name equal to
@@ -90,6 +108,12 @@ pub fn check_label_name(
     } else {
         None
     };
+    if let Some(tidy) = query.tidy
+        && support.rename == LabelRename::OnDevice
+        && tidy(name) != name
+    {
+        return Err(LabelNameProblem::Unusable);
+    }
     let lower = name.to_lowercase();
     if query
         .reserved

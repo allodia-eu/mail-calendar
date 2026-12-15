@@ -1,7 +1,10 @@
 //! The label picker over rows of one account (`docs/labels.md`, "Applying"): every label with
 //! whether the selection carries it, and the one place a new label's name is checked.
 
-use crate::labels::LabelLook;
+use crate::{
+    label_name::{LabelNameProblem, LabelNameQuery, check_label_name, label_taking},
+    labels::LabelLook,
+};
 
 /// Whether the selected messages carry a label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,48 +89,28 @@ pub fn label_picker(
     }
 }
 
-/// Why a new label's name is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NewLabelRefusal {
-    /// Nothing but white space.
-    Blank,
-    /// Longer than the account takes.
-    TooLong {
-        /// The most characters it takes.
-        max: usize,
-    },
-}
-
 /// What a name typed into the picker's New label means.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewLabel {
-    /// A label to create, under this (trimmed) name.
+    /// A label to create, under this name.
     Create(String),
     /// A label of that name exists already (ignoring case): this id is applied instead.
     Existing(String),
-    /// Refused.
-    Refused(NewLabelRefusal),
+    /// Refused, for the reason the Settings page gives the same name.
+    Refused(LabelNameProblem),
 }
 
-/// Checks the name typed into the picker's New label: trimmed, not blank, within
-/// `max_name_len`, and not the name of a label in `looks` (ignoring case).
-///
-/// Deliberately the least the picker needs: a name another surface may refuse for its own
-/// reasons is refused again by the account's own check, which `Engine::edit_label` runs before
-/// anything is queued.
+/// Checks the name typed into the picker's New label by [`check_label_name`], the check Settings →
+/// Labels makes, with one difference: a name an existing label has applies that label.
 #[must_use]
-pub fn check_new_label(name: &str, max_name_len: Option<usize>, looks: &[LabelLook]) -> NewLabel {
-    let name = name.trim();
-    if name.is_empty() {
-        return NewLabel::Refused(NewLabelRefusal::Blank);
-    }
-    if let Some(max) = max_name_len.filter(|max| name.chars().count() > *max) {
-        return NewLabel::Refused(NewLabelRefusal::TooLong { max });
-    }
-    let lower = name.to_lowercase();
-    match looks.iter().find(|look| look.name.to_lowercase() == lower) {
-        Some(existing) => NewLabel::Existing(existing.id.clone()),
-        None => NewLabel::Create(name.to_owned()),
+pub fn check_new_label(query: &LabelNameQuery<'_>, name: &str) -> NewLabel {
+    match check_label_name(query, name, None) {
+        Ok(()) => NewLabel::Create(name.to_owned()),
+        Err(LabelNameProblem::Taken) => match label_taking(query, name) {
+            Some(existing) => NewLabel::Existing(existing.id.clone()),
+            None => NewLabel::Refused(LabelNameProblem::Taken),
+        },
+        Err(problem) => NewLabel::Refused(problem),
     }
 }
 

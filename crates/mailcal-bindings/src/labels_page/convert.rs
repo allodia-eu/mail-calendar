@@ -43,12 +43,7 @@ pub(super) fn page(view: vm::LabelsView) -> LabelsPage {
             .map(|row| {
                 let free = !held && !row.waiting;
                 LabelRow {
-                    id: row.look.id,
-                    name: row.look.name,
-                    coloured: row.look.coloured,
-                    colour: row.look.colour,
-                    light: row.look.light.into(),
-                    dark: row.look.dark.into(),
+                    look: row.look.into(),
                     waiting: row.waiting,
                     rename: offered(row.can_rename, free),
                     recolour: offered(row.can_recolour, free),

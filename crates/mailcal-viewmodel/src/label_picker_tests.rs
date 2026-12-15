@@ -1,5 +1,10 @@
+use engine_core::mail::{LabelAxis, LabelRename, LabelSupport};
+
 use super::*;
-use crate::labels::LabelLook;
+use crate::{
+    label_name::{LabelNameProblem, LabelNameQuery},
+    labels::LabelLook,
+};
 
 fn look(id: &str, name: &str) -> LabelLook {
     let (light, dark) = crate::color::neutral_swatches();
@@ -51,23 +56,43 @@ fn a_label_in_use_that_the_list_lacks_is_offered_too() {
     assert_eq!(picker.labels[2].state, LabelState::On);
 }
 
-#[test]
-fn a_new_label_name_is_trimmed_and_checked() {
+fn check(name: &str, max: Option<usize>) -> NewLabel {
+    let mut support = LabelSupport::listed(LabelAxis::Keyword, LabelRename::OnDevice, Vec::new());
+    support.max_name_len = max;
     let looks = listed();
+    let reserved = vec!["Writing assistant".to_owned()];
+    check_new_label(
+        &LabelNameQuery {
+            support: &support,
+            labels: &looks,
+            reserved: &reserved,
+            reserved_keyword: "writing-assistant",
+            tidy: None,
+        },
+        name,
+    )
+}
+
+#[test]
+fn a_new_label_name_gets_the_pages_refusals() {
+    assert_eq!(check("Gamma", None), NewLabel::Create("Gamma".to_owned()));
+    for (name, problem) in [
+        ("   ", LabelNameProblem::Blank),
+        (" Gamma", LabelNameProblem::Padded),
+        ("Writing assistant", LabelNameProblem::Reserved),
+    ] {
+        assert_eq!(check(name, None), NewLabel::Refused(problem), "{name:?}");
+    }
     assert_eq!(
-        check_new_label("  Gamma ", None, &looks),
-        NewLabel::Create("Gamma".to_owned())
+        check("abcdef", Some(5)),
+        NewLabel::Refused(LabelNameProblem::TooLong { max: 5 })
     );
+}
+
+#[test]
+fn a_name_an_existing_label_has_applies_that_label() {
     assert_eq!(
-        check_new_label("   ", None, &looks),
-        NewLabel::Refused(NewLabelRefusal::Blank)
-    );
-    assert_eq!(
-        check_new_label("abcdef", Some(5), &looks),
-        NewLabel::Refused(NewLabelRefusal::TooLong { max: 5 })
-    );
-    assert_eq!(
-        check_new_label("BETA", None, &looks),
+        check("BETA", None),
         NewLabel::Existing("keyword:b".to_owned())
     );
 }

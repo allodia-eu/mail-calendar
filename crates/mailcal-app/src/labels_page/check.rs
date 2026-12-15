@@ -1,9 +1,10 @@
 //! Whether a name may be given to a label: the one question the page asks while the person types
 //! and the write asks before it sends (`docs/labels.md`).
 
-use engine_api::{LabelRename, Provider};
+use engine_api::Provider;
 use mailcal_account::sanitize_sender_name;
 use mailcal_viewmodel::{
+    NewLabel, check_new_label,
     labels::LabelLook,
     labels_page::{LabelNameProblem, LabelNameQuery, check_label_name},
 };
@@ -35,23 +36,34 @@ pub(super) fn check_among(
     name: &str,
     renaming: Option<&str>,
 ) -> Result<(), LabelNameProblem> {
-    check_label_name(
-        &LabelNameQuery {
-            support,
-            labels: looks,
-            reserved: &reserved_names(),
-            reserved_keyword: mailcal_account::DRAFTED_REPLY_KEYWORD,
-        },
-        name,
-        renaming,
-    )?;
-    // A name this device keeps is stored tidied (runs of space folded, control characters
-    // dropped, cut to a length). Refusing what the store would change keeps the check and the
-    // stored name the same, so a rename can neither collide unseen nor be cut silently.
-    if support.rename == LabelRename::OnDevice && sanitize_sender_name(name) != name {
-        return Err(LabelNameProblem::Unusable);
-    }
-    Ok(())
+    with_query(support, looks, |query| {
+        check_label_name(query, name, renaming)
+    })
+}
+
+/// Checks the name typed into the picker's New label by the same check, which applies an
+/// existing label of that name instead of refusing it.
+pub(crate) fn check_new_among(
+    support: &engine_api::LabelSupport,
+    looks: &[LabelLook],
+    name: &str,
+) -> NewLabel {
+    with_query(support, looks, |query| check_new_label(query, name))
+}
+
+/// Runs `f` over what a name is checked against: the one query both checks above build.
+fn with_query<T>(
+    support: &engine_api::LabelSupport,
+    looks: &[LabelLook],
+    f: impl FnOnce(&LabelNameQuery<'_>) -> T,
+) -> T {
+    f(&LabelNameQuery {
+        support,
+        labels: looks,
+        reserved: &reserved_names(),
+        reserved_keyword: mailcal_account::DRAFTED_REPLY_KEYWORD,
+        tidy: Some(sanitize_sender_name),
+    })
 }
 
 impl<P: Provider> App<P> {

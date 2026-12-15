@@ -38,6 +38,7 @@ fn check(
             labels,
             reserved: &reserved,
             reserved_keyword: "writing-assistant",
+            tidy: None,
         },
         name,
         renaming,

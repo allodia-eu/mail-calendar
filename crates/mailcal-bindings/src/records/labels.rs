@@ -4,11 +4,11 @@
 
 use mailcal_app::RowRef;
 use mailcal_viewmodel::{
-    LabelPicker as AppPicker, LabelState as AppState, NewLabel as AppNewLabel, NewLabelRefusal,
+    LabelPicker as AppPicker, LabelState as AppState, NewLabel as AppNewLabel,
     PickerLabel as AppPickerLabel, labels::LabelLook as AppLook,
 };
 
-use crate::{MailcalApp, SelectedRow, Swatch, row_menu::row_ref};
+use crate::{LabelNameProblem, MailcalApp, SelectedRow, Swatch, row_menu::row_ref};
 
 /// One label as a client draws it, in both themes.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -75,19 +75,20 @@ pub enum NewLabel {
         /// The existing label's id.
         id: String,
     },
-    /// Nothing but white space.
-    Blank,
-    /// Longer than the account takes.
-    TooLong {
-        /// The most characters it takes.
-        max: u32,
+    /// Refused, for the reason Settings → Labels gives the same name: word it by
+    /// `labels_name_*`.
+    Refused {
+        /// Why.
+        problem: LabelNameProblem,
     },
 }
 
 #[uniffi::export]
 impl MailcalApp {
     /// The label picker over `rows` (`docs/labels.md`, "The picker"). `None` when the rows span
-    /// several accounts or their account keeps no labels: offer no Labels item then.
+    /// several accounts or their account keeps no labels: offer no Labels item then. Reads which
+    /// labels the messages carry from the store, so it **blocks**: ask it off the UI thread
+    /// (`docs/waiting.md`, rule 4) and draw the picker when it answers.
     pub fn label_picker(&self, rows: Vec<SelectedRow>) -> Option<LabelPicker> {
         let rows: Vec<RowRef> = rows.into_iter().filter_map(row_ref).collect();
         self.runtime
@@ -95,12 +96,14 @@ impl MailcalApp {
             .map(Into::into)
     }
 
-    /// What the name typed into "New label…" means on `account`. `None` for an account that
-    /// keeps no labels.
+    /// What the name typed into "New label…" means on `account`: the same check Settings → Labels
+    /// makes, with an existing label's name applying that label. Read from the labels already
+    /// held, without waiting, so a UI thread may ask on each keystroke. `None` for an account
+    /// that keeps no labels, or whose labels are being drawn again: ask after the next snapshot.
     pub fn check_new_label(&self, account: String, name: String) -> Option<NewLabel> {
         let account = engine_api::AccountId::try_from(account.as_str()).ok()?;
-        self.runtime
-            .block_on(|| self.app.check_new_label(&account, &name))
+        self.app
+            .check_new_label_held(&account, &name)
             .map(Into::into)
     }
 
@@ -161,9 +164,8 @@ impl From<AppNewLabel> for NewLabel {
         match new {
             AppNewLabel::Create(name) => Self::Create { name },
             AppNewLabel::Existing(id) => Self::Existing { id },
-            AppNewLabel::Refused(NewLabelRefusal::Blank) => Self::Blank,
-            AppNewLabel::Refused(NewLabelRefusal::TooLong { max }) => Self::TooLong {
-                max: u32::try_from(max).unwrap_or(u32::MAX),
+            AppNewLabel::Refused(problem) => Self::Refused {
+                problem: problem.into(),
             },
         }
     }

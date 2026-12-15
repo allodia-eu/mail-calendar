@@ -3,7 +3,7 @@
 //! this and words every state and refusal from the catalog; it keeps no rule of its own about any
 //! of it.
 
-use crate::{ControlState, Swatch};
+use crate::{ControlState, LabelLook, Swatch};
 
 /// Whether an account offers labels, as far as the core knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -71,17 +71,9 @@ pub enum LabelDeleteNote {
 /// One label on the page.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LabelRow {
-    /// What an intent names the label by.
-    pub id: String,
-    /// The whole name: on Gmail it holds the names above it (`Parent/Child`).
-    pub name: String,
-    /// Whether the label has a colour of its own; when false the swatches are neutral and a client
-    /// may draw it as plain text.
-    pub coloured: bool,
-    /// The colour as the picker selects it, `#rrggbb`; `None` when not `coloured`.
-    pub colour: Option<String>,
-    pub light: Swatch,
-    pub dark: Swatch,
+    /// The label as it looks, whole name included (on Gmail it holds the names above it,
+    /// `Parent/Child`); its `id` is what an intent names the label by.
+    pub look: LabelLook,
     /// A change to it has not reached the account yet: drawn as the platform's spinner on the row.
     pub waiting: bool,
     /// Present where the account offers Rename.
