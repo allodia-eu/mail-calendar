@@ -36,6 +36,27 @@ internal static class RowMenuPresentation
         _ => string.Empty,
     };
 
+    /// <summary>
+    /// Whether this client draws the action. The label picker is not drawn here yet, so its item
+    /// is left out rather than shown dead.
+    /// </summary>
+    public static bool Offered(RowAction action) => action != RowAction.Labels;
+
+    /// <summary>The menu without the items this client does not draw.</summary>
+    public static RowMenu Offered(RowMenu menu) => new([
+        .. menu.Sections
+            .Select(section => new RowMenuSection([.. section.Items.Where(item => Offered(item.Action))]))
+            .Where(section => section.Items.Any()),
+    ]);
+
+    /// <summary>The bar without the items this client does not draw.</summary>
+    public static CommandBar Offered(CommandBar bar) => new(
+        [.. bar.Sections.Select(section => new CommandSection([.. section.Items.Where(item => Offered(item))]))],
+        [.. bar.Menu.Where(item => Offered(item))]);
+
+    private static bool Offered(CommandItem item) =>
+        item.Command is not Command.Act act || Offered(act.Action);
+
     /// <summary>Whether the item is drawn in the critical colour: the one irreversible action.</summary>
     public static bool Critical(RowAction action) => action == RowAction.PermanentlyDelete;
 

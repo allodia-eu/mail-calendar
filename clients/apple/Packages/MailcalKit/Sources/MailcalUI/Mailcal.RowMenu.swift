@@ -86,7 +86,7 @@ extension ContentView {
         case .delete: model.delete(account, key)
         case .permanentlyDelete: model.permanentlyDelete(account, key)
         case .createRule: model.createRule(account, key)
-        case .moveToFolder: break
+        case .moveToFolder, .labels: break
         }
     }
 

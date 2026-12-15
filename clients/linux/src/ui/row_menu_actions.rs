@@ -13,6 +13,7 @@ use super::{
     mail_actions::DeleteTarget,
     model,
     notification_open::find_in_list,
+    row_menu::offered_bar,
     press_memory,
     row_menu::{self, RowPick},
     selection::SelectMode,
@@ -135,7 +136,7 @@ impl AppModel {
             |rows| {
                 self.app
                     .as_ref()
-                    .map_or_else(CommandBar::default, |app| app.command_bar(rows))
+                    .map_or_else(CommandBar::default, |app| offered_bar(app.command_bar(rows)))
             },
         )
     }

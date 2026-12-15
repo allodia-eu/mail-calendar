@@ -74,7 +74,8 @@ internal fun RowMenuButton(row: SelectedRow, account: String, menus: RowMenus) {
             val targets = remember(rows) { menus.filing?.targets?.invoke(account).orEmpty() }
             menu.sections.forEachIndexed { index, section ->
                 if (index > 0) HorizontalDivider()
-                section.items.forEach { item ->
+                // The label picker is not drawn here yet, so its item is not offered.
+                section.items.filter { it.action != RowAction.LABELS }.forEach { item ->
                     val pick = rowPick(item, rows)
                     val movable = item.action != RowAction.MOVE_TO_FOLDER ||
                         targets.any { it.enabled }

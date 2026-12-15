@@ -28,6 +28,7 @@ import Testing
             visible: true,
             pending: false,
             inTrash: false,
+            delete: .trash,
             editable: false,
             acceptsFolders: false,
             acceptsMessages: false
