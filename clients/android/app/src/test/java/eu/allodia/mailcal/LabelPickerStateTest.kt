@@ -1,10 +1,9 @@
-// What the label picker holds and sends (docs/labels.md rules 24 to 26): a press adds or removes as
-// the core's `addsOnPress` says, the label shows its new state at once, and a name typed into
+// What the label picker sends (docs/labels.md rules 24 to 26): a press adds or removes as the
+// core's `addsOnPress` says, and a name typed into
 // New label… means what the core answered. Plain records; nothing loads the cdylib.
 package eu.allodia.mailcal
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.LabelLook
@@ -32,33 +31,9 @@ class LabelPickerStateTest {
 
     @Test
     fun a_press_adds_where_the_core_says_it_adds_and_removes_where_it_does_not() {
-        val state = LabelPickerState(
-            "acc",
-            listOf(
-                picked("Work", LabelState.OFF, adds = true),
-                picked("Home", LabelState.ON, adds = false),
-                picked("Mixed", LabelState.MIXED, adds = true),
-            ),
-            rows,
-        )
-        assertEquals(set(add = listOf("kw:Work")), state.press(0))
-        assertEquals(set(remove = listOf("kw:Home")), state.press(1))
-        assertEquals(set(add = listOf("kw:Mixed")), state.press(2))
-    }
-
-    @Test
-    fun a_label_shows_its_new_state_at_once_and_the_next_press_reverses_it() {
-        val state = LabelPickerState("acc", listOf(picked("Mixed", LabelState.MIXED, adds = true)), rows)
-        state.press(0)
-        assertEquals(LabelState.ON, state.labels[0].state)
-        assertEquals(set(remove = listOf("kw:Mixed")), state.press(0))
-        assertEquals(LabelState.OFF, state.labels[0].state)
-        assertEquals(set(add = listOf("kw:Mixed")), state.press(0))
-    }
-
-    @Test
-    fun a_press_beyond_the_list_sends_nothing() {
-        assertNull(LabelPickerState("acc", emptyList(), rows).press(0))
+        assertEquals(set(add = listOf("kw:Work")), pressIntent(rows, picked("Work", LabelState.OFF, adds = true)))
+        assertEquals(set(remove = listOf("kw:Home")), pressIntent(rows, picked("Home", LabelState.ON, adds = false)))
+        assertEquals(set(add = listOf("kw:Mixed")), pressIntent(rows, picked("Mixed", LabelState.MIXED, adds = true)))
     }
 
     @Test

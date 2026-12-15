@@ -1,8 +1,9 @@
 // The settings hub-and-spoke contract: the Android Settings screen shows the same categories, in
 // the same order, under the same names as the macOS sidebar and the Windows source-list
-// (docs/settings.md), so a support answer can name one path ("Settings → Reading") that is true on
-// every platform. Driven through the real composable with Compose's test rule; nothing loads the
-// cdylib (the generated binding's records and enums are plain Kotlin).
+// (docs/settings.md). That sameness is what lets a support answer name one path, "Settings →
+// Reading", and have it be true on every platform, so it is pinned here rather than left to a
+// review to notice. Driven through the real composable with Compose's test rule; nothing loads
+// the cdylib (the generated binding's records/enums are plain Kotlin).
 package eu.allodia.mailcal
 
 import androidx.compose.runtime.getValue
@@ -152,11 +153,7 @@ class SettingsHubTest {
 
     private fun ctx() = RuntimeEnvironment.getApplication()
 
-    /**
-     * The order is the contract, not a style choice: it must match the macOS sidebar and the
-     * Windows source-list (with NOTIFICATIONS slotted in, mobile-only) so one support answer fits
-     * every platform.
-     */
+    /** The order is the contract: macOS's sidebar and Windows' list, NOTIFICATIONS slotted in (mobile-only). */
     @Test
     fun the_taxonomy_keeps_the_shared_desktop_order() {
         assertEquals(

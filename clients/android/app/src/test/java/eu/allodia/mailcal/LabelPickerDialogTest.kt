@@ -3,7 +3,13 @@
 // by the core while it is typed. Fakes stand in for the core; nothing loads the cdylib.
 package eu.allodia.mailcal
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,21 +40,30 @@ class LabelPickerDialogTest {
     private val rows = listOf(SelectedRow.Message("acc", "m1"))
     private val sent = mutableListOf<Intent>()
     private var closed = 0
-    private var offered: LabelPicker? = LabelPicker(
-        account = "acc",
-        labels = listOf(
-            PickerLabel(labelLook("Work"), LabelState.OFF, addsOnPress = true),
-            PickerLabel(labelLook("Home"), LabelState.ON, addsOnPress = false),
-            PickerLabel(labelLook("Taxes"), LabelState.MIXED, addsOnPress = true),
-        ),
-        maxNameLen = null,
-    )
+    private var version by mutableIntStateOf(0)
+    private var offered: LabelPicker? = picker(LabelState.OFF, LabelState.ON, LabelState.MIXED)
     private var answer: (String) -> NewLabel? = { if (it.isEmpty()) NewLabel.Refused(LabelNameProblem.Blank) else NewLabel.Create(it) }
 
-    private fun show() {
-        val access = LabelsAccess(picker = { offered }, check = { _, name -> answer(name) }, send = { sent += it })
+    private fun picker(vararg states: LabelState) = LabelPicker(
+        account = "acc",
+        labels = listOf("Work", "Home", "Taxes").zip(states.toList()).map { (name, state) ->
+            PickerLabel(labelLook(name), state, addsOnPress = state != LabelState.ON)
+        },
+        maxNameLen = null,
+    )
+
+    /** Draws the picker and waits for the read off the UI thread to put its list, or its close, on screen. */
+    private fun show(send: (Intent) -> Unit = { sent += it }) {
+        val access = LabelsAccess(
+            picker = { offered },
+            check = { _, name -> answer(name) },
+            send = send,
+            signals = { version },
+        )
         compose.setContent { LabelPickerDialog(rows, access) { closed++ } }
-        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            closed > 0 || compose.onAllNodesWithTag("$LABEL_PICKER_TAG-0").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun set(add: String? = null, remove: String? = null) = Intent.MessageLabels(
@@ -68,13 +83,30 @@ class LabelPickerDialogTest {
     }
 
     @Test
-    fun pressing_the_same_label_again_reverses_it() {
+    fun a_press_draws_nothing_new_until_the_core_answers_again() {
         show()
         compose.onNodeWithTag("$LABEL_PICKER_TAG-0").performClick()
-        compose.waitForIdle()
-        compose.waitUntil { compose.onAllNodesWithTag("$LABEL_PICKER_TAG-0").fetchSemanticsNodes().isNotEmpty() }
+        // The label keeps the state the core gave: no guess is drawn.
+        compose.onNodeWithTag("$LABEL_PICKER_TAG-0").assertIsOff()
+        // The core publishes, and the picker asks again and draws its answer.
+        offered = picker(LabelState.ON, LabelState.ON, LabelState.MIXED)
+        version++
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("$LABEL_PICKER_TAG-0").assertIsOn() }.isSuccess }
         compose.onNodeWithTag("$LABEL_PICKER_TAG-0").performClick()
         assertEquals(listOf(set(add = "kw:Work"), set(remove = "kw:Work")), sent)
+    }
+
+    @Test
+    fun a_name_the_core_could_not_answer_is_asked_again_when_it_publishes() {
+        var ready = false
+        answer = { if (!ready) null else NewLabel.Create(it) }
+        show()
+        compose.onNodeWithTag("$LABEL_PICKER_TAG-new").performClick()
+        compose.onNodeWithTag("$LABEL_PICKER_TAG-name").performTextInput("Taxes")
+        compose.onNodeWithTag("$LABEL_PICKER_TAG-create").assertIsNotEnabled()
+        ready = true
+        version++
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("$LABEL_PICKER_TAG-create").assertIsEnabled() }.isSuccess }
     }
 
     @Test
@@ -106,6 +138,7 @@ class LabelPickerDialogTest {
     fun a_picker_the_core_does_not_offer_closes_at_once() {
         offered = null
         show()
+        compose.waitUntil(5_000) { closed == 1 }
         assertEquals(1, closed)
     }
 }

@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,27 @@ internal fun moreLabels(ctx: Context, more: UInt): MoreLabels? {
     if (more == 0u) return null
     val count = more.toInt()
     return MoreLabels(L10n.labels_more(ctx, count), L10n.labels_more_description(ctx, count))
+}
+
+/**
+ * A row's accessibility actions, one per label: "Search for the label X". The chips on a list row
+ * are drawn only, being too small to press, so this is how a label is searched from there.
+ */
+internal fun Modifier.labelSearchActions(
+    ctx: Context,
+    labels: List<LabelLook>,
+    onSearch: (LabelLook) -> Unit,
+): Modifier = if (labels.isEmpty()) {
+    this
+} else {
+    semantics {
+        customActions = labels.map { look ->
+            CustomAccessibilityAction(L10n.labels_search_action(ctx, look.name)) {
+                onSearch(look)
+                true
+            }
+        }
+    }
 }
 
 /** One label as a chip. A press (where [onPress] is given) searches for it. */
@@ -57,7 +81,14 @@ internal fun LabelChip(look: LabelLook, tag: String, onPress: (() -> Unit)? = nu
     val fill = parseHexColor(swatch.background)
     val edge = BorderStroke(1.dp, parseHexColor(swatch.border))
     if (onPress != null) {
-        Surface(onClick = onPress, shape = shape, color = fill, border = edge, modifier = modifier) { body() }
+        // A press is a target of its own: 48dp, whatever the chip's height.
+        Surface(
+            onClick = onPress,
+            shape = shape,
+            color = fill,
+            border = edge,
+            modifier = modifier.minimumInteractiveComponentSize(),
+        ) { body() }
     } else {
         Surface(shape = shape, color = fill, border = edge, contentColor = colours.onSurface, modifier = modifier) { body() }
     }

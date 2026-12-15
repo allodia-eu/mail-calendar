@@ -98,6 +98,7 @@ private fun ConversationStripCard(
                     message.draft,
                 )
             }
+            .labelSearchActions(ctx, message.labels) { onPressLabel(message.account, it.id) }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -157,7 +158,6 @@ private fun ConversationStripCard(
                 more = message.moreLabels,
                 tag = "thread-message-labels",
                 modifier = Modifier.padding(top = 4.dp),
-                onPress = { onPressLabel(message.account, it.id) },
             )
         }
         Spacer(modifier = Modifier.width(8.dp))

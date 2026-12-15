@@ -1,7 +1,6 @@
-<!-- Material Symbols "label" (outlined). The Labels settings category, the Labels item of a row
-     menu and a label picker's New label.
-     Vendored from google/material-design-icons; the Compose `Icon` supplies the real
-     colour, so the fillColor here is only a placeholder. -->
+<!-- Drawn after the Material Symbols "label" outline, for the Labels settings category and the
+     Labels item of the selection bar and the reading overflow. The Compose `Icon` supplies the
+     real colour, so the fillColor here is only a placeholder. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

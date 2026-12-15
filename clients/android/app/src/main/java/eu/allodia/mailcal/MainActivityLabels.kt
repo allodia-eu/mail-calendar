@@ -10,6 +10,7 @@ import uniffi.mailcal_bindings.heldLookAfterMs
 /** Reads the page again. */
 internal fun MainActivity.pullLabels(app: MailcalApp) {
     labels.page = app.labelsPage()
+    labels.signals += 1
 }
 
 internal fun MainActivity.labelsUi(app: MailcalApp) = LabelsUi(

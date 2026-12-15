@@ -87,6 +87,7 @@ internal fun FlatMessageRow(
                     }
                 },
             )
+            .labelSearchActions(ctx, message.labels) { menus.labels.search(message.account, it.id) }
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -147,7 +148,6 @@ internal fun FlatMessageRow(
                 more = message.moreLabels,
                 tag = "mail-labels",
                 modifier = Modifier.padding(top = 4.dp),
-                onPress = { menus.labels.search(message.account, it.id) },
             )
         }
         // The menu holds the rest, so the row's width goes to the title and preview; the flagged

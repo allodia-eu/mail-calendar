@@ -39,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -61,29 +62,45 @@ internal class LabelsAccess(
     // From the labels already held, so a UI thread may ask on each keystroke.
     val check: (account: String, name: String) -> NewLabel?,
     val send: (Intent) -> Unit,
+    // The label search asked for: the search field follows it once the core has it in force.
+    val searching: () -> Unit = {},
+    // Grows when the core published something that moves what the picker shows (a label applied,
+    // a list drawn again): read in composition, so the picker asks again.
+    val signals: () -> Int = { 0 },
 ) {
     /** A press on a label searches for it, within its own account (rule 29). */
-    fun search(account: String, label: String) = send(Intent.MessageLabels(MessageLabelsIntent.Search(account, label)))
+    fun search(account: String, label: String) {
+        searching()
+        send(Intent.MessageLabels(MessageLabelsIntent.Search(account, label)))
+    }
 
     companion object {
         /** No labels: a list drawn without a core, a test or a screenshot. */
         val NONE = LabelsAccess(picker = { null }, check = { _, _ -> null }, send = {})
 
         /** The core's picker, name check and intents. */
-        fun of(app: MailcalApp) = LabelsAccess(
+        fun of(app: MailcalApp, search: SearchBarState, state: LabelsState) = LabelsAccess(
             picker = { rows -> app.labelPicker(rows) },
             check = { account, name -> app.checkNewLabel(account, name) },
             send = { app.dispatch(it) },
+            searching = search::expectLabelSearch,
+            signals = { state.signals },
         )
     }
 }
 
-/** The picker over [rows], closed by [onClose]; closes at once where the core offers none. */
+/**
+ * The picker over [rows], closed by [onClose]; closes at once where the core offers none. What it
+ * draws is the core's answer: a press sends its intent and the picker is asked again when the core
+ * publishes, never guessed.
+ */
 @Composable
 internal fun LabelPickerDialog(rows: List<SelectedRow>, access: LabelsAccess, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    // Null while it is read; a result of `None` is a picker that is not offered.
-    val read by produceState<Pair<Boolean, LabelPicker?>>(false to null, rows) {
+    val version = access.signals()
+    // Null while it is read; a result of `None` is a picker that is not offered. The last answer
+    // stays drawn while the next is read.
+    val read by produceState<Pair<Boolean, LabelPicker?>>(false to null, rows, version) {
         value = true to withContext(Dispatchers.IO) { access.picker(rows) }
     }
     val (done, picker) = read
@@ -95,7 +112,7 @@ internal fun LabelPickerDialog(rows: List<SelectedRow>, access: LabelsAccess, on
             if (picker == null) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp).testTag("$LABEL_PICKER_TAG-loading"))
             } else {
-                LabelPickerBody(remember(picker) { LabelPickerState.of(picker, rows) }, access, onClose)
+                LabelPickerBody(picker, rows, version, access, onClose)
             }
         },
         confirmButton = {},
@@ -104,22 +121,20 @@ internal fun LabelPickerDialog(rows: List<SelectedRow>, access: LabelsAccess, on
 }
 
 @Composable
-private fun LabelPickerBody(state: LabelPickerState, access: LabelsAccess, onClose: () -> Unit) {
+private fun LabelPickerBody(picker: LabelPicker, rows: List<SelectedRow>, version: Int, access: LabelsAccess, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var naming by rememberSaveable { mutableStateOf(false) }
-    val labels = state.labels
     LazyColumn(modifier = Modifier.heightIn(max = 360.dp).testTag(LABEL_PICKER_TAG)) {
-        itemsIndexed(labels, key = { _, label -> label.look.id }) { index, label ->
+        itemsIndexed(picker.labels, key = { _, label -> label.look.id }) { index, label ->
             val said = if (label.state == LabelState.MIXED) L10n.labels_mixed(ctx) else null
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clickable(role = Role.Checkbox) {
-                        state.press(index)?.let(access.send)
-                    }
+                    .clickable(role = Role.Checkbox) { access.send(pressIntent(rows, label)) }
                     .semantics(mergeDescendants = true) {
+                        toggleableState = label.state.toggleable()
                         said?.let { stateDescription = it }
                     }
                     .testTag("$LABEL_PICKER_TAG-$index"),
@@ -148,7 +163,7 @@ private fun LabelPickerBody(state: LabelPickerState, access: LabelsAccess, onClo
             }
         }
     }
-    if (naming) NewLabelDialog(state, access, onDone = { naming = false; onClose() }, onCancel = { naming = false })
+    if (naming) NewLabelDialog(picker.account, rows, access, version, onDone = { naming = false; onClose() }, onCancel = { naming = false })
 }
 
 private fun LabelState.toggleable() = when (this) {
@@ -159,10 +174,19 @@ private fun LabelState.toggleable() = when (this) {
 
 /** The name of a new label, checked on each keystroke by the core (rule 26). */
 @Composable
-private fun NewLabelDialog(state: LabelPickerState, access: LabelsAccess, onDone: () -> Unit, onCancel: () -> Unit) {
+private fun NewLabelDialog(
+    account: String,
+    rows: List<SelectedRow>,
+    access: LabelsAccess,
+    version: Int,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val ctx = LocalContext.current
     var name by rememberSaveable { mutableStateOf("") }
-    val answer = remember(name) { newLabelAnswer(state.rows, access.check(state.account, name)) }
+    // Asked again on each keystroke and whenever the core publishes: it answers nothing while its
+    // labels are being drawn again, and Save waits for the answer after the next snapshot.
+    val answer = remember(name, version) { newLabelAnswer(rows, access.check(account, name)) }
     val problem = (answer as? NewLabelAnswer.Refused)?.problem
         // An empty field says nothing until something was typed: the held button is enough.
         ?.takeIf { name.isNotEmpty() }

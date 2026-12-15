@@ -142,7 +142,7 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                             } else {
                                 null
                             },
-                            labels = LabelsAccess.of(instance),
+                            labels = LabelsAccess.of(instance, mailbox.search, labels),
                             // Labels… is left out where the account offers no labels.
                             labelsOffered = readingSignals >= 0 && instance.labelsOffered(opened.account),
                             // Screenshot only: MAILCAL_SHOWCASE_SCREEN=reply opened this message, so

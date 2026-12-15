@@ -4,6 +4,7 @@
 package eu.allodia.mailcal
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.LabelNameCheck
@@ -13,6 +14,10 @@ import uniffi.mailcal_bindings.LabelsPage
 /** The page as last read, held by the activity. */
 internal class LabelsState {
     var page by mutableStateOf<LabelsPage?>(null)
+
+    // Counts what the core published that moves what a label picker shows: the page, the labels
+    // on rows (the mailbox list). A picker open on screen asks again when it moves.
+    var signals by mutableIntStateOf(0)
 }
 
 /** Settings → Labels' record and the calls its screens make. */
