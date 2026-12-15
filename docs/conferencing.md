@@ -112,7 +112,10 @@ nobody has to dig a link out of the notes.
     removed.
 15. **A meeting made through an account is made before the event is written**, from the event's
     title and times and nothing else: no invitees, no notes, no location. Meet is told
-    neither: it names its space itself. The event is then
+    neither: it names its space itself. A series is one meeting for every occurrence, from the
+    series' start to the end of its last occurrence (`App::meeting_span`), since a service that
+    expires a meeting does so after its end; a series that never ends, or one the engine cannot
+    expand, gets a meeting a year long. The event is then
     written with it attached, as one made elsewhere (rule 12). If the meeting cannot be made,
     nothing is saved and the editor says so; if the event cannot be written, the meeting just
     made is deleted at its service, so no meeting is left that no event names. Meet has no
@@ -186,7 +189,8 @@ GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server i
 - [`tests_calendar_meeting_default.rs`](../crates/mailcal-app/src/tests_calendar_meeting_default.rs)
   pins rule 10's default: it is one account's alone, and one no calendar offers is not applied.
 - [`tests_calendar_meeting_only.rs`](../crates/mailcal-app/src/tests_calendar_meeting_only.rs)
-  pins rule 17's choices, one per Zoom account until it is disconnected, and
+  pins rule 17's choices, one per Zoom account until it is disconnected, and rule 15's series
+  meeting, lasting until the last occurrence ends or a year for a series that never ends; and
   [`zoom_tests.rs`](../crates/mailcal-bindings/src/zoom_tests.rs) that a stored grant is connected
   at launch and is no mail account, that the section draws the sign-in out with its Cancel and
   says why one did not complete, and that Disconnect runs off the caller's thread and leaves an

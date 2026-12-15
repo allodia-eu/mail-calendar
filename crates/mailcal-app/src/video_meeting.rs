@@ -7,7 +7,7 @@ use std::sync::Arc;
 use engine_api::{
     AccountId, Calendar, CalendarDateTime, Conference, ConferenceEdit, ConferenceOrigin,
     ConferenceService, Event, EventDraft, JitsiMeetings, MeetingKey, MeetingRequest,
-    MeetingService, NewConference, Provider, UtcDateTime, resolve_instant_in,
+    MeetingService, NewConference, Provider, Recurrence, UtcDateTime, resolve_instant_in,
 };
 use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting};
 use mailcal_viewmodel::calendar::MeetingOption;
@@ -257,13 +257,8 @@ impl<P: Provider> App<P> {
         change: &MeetingChange,
     ) -> Result<(ConferenceEdit, Option<MadeMeeting>), String> {
         let current = current_meeting(stored).map(|conference| conference.key.clone());
-        let start = self.instant(&stored.start)?;
-        let span = core::time::Duration::from_secs(
-            stored.duration.days() * 86_400 + stored.duration.seconds(),
-        );
-        let end = start
-            .checked_add(span)
-            .ok_or_else(|| "the event ends past representable time".to_owned())?;
+        let (start, end) =
+            self.meeting_span(&stored.start, stored.duration, stored.recurrence.as_ref())?;
         match self
             .new_conference(calendar, change, &stored.title, start, end)
             .await?
@@ -294,8 +289,15 @@ impl<P: Provider> App<P> {
     ) -> Option<(EventDraft, Option<MadeMeeting>)> {
         let made = async {
             self.writes_meetings_in(account, calendar).await?;
-            let start = self.instant(&draft.start)?;
-            let end = self.instant(&draft.end)?;
+            let first = draft
+                .start
+                .duration_until(&draft.end)
+                .map_err(|err| err.to_string())?;
+            let recurrence = draft
+                .recurrence
+                .as_ref()
+                .map(|series| Recurrence::from_rule(series.rule.clone()));
+            let (start, end) = self.meeting_span(&draft.start, first, recurrence.as_ref())?;
             self.new_conference(
                 &calendar.native_conferences,
                 change,
