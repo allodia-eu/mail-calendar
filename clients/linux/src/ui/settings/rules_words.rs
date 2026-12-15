@@ -373,6 +373,7 @@ pub(super) fn remove(part: Removes, index: usize) -> String {
         Removes::Condition => l10n::rules_remove_condition(&number),
         Removes::Exception => l10n::rules_remove_exception(&number),
         Removes::Action => l10n::rules_remove_action(&number),
+        Removes::Label => l10n::rules_remove_label(&number),
     }
 }
 
@@ -384,6 +385,7 @@ pub(super) enum Removes {
     Condition,
     Exception,
     Action,
+    Label,
 }
 
 /// Whether an outcome reports something that did not go as asked, which is drawn as an error.

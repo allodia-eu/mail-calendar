@@ -374,7 +374,15 @@ pub(crate) fn permanent_delete_is_confirmed_before_it_dispatches() {
 /// widgets outside one, so asking it to `popup()` crashes inside GDK. Its child is reachable
 /// either way, which is where everything worth asserting on lives.
 pub(crate) fn popover_content(root: &gtk::Widget) -> Option<gtk::Widget> {
-    popover(root)?.child()
+    // The menu scrolls: its items sit in the scrolled window's viewport.
+    let child = popover(root)?.child()?;
+    match child.downcast_ref::<gtk::ScrolledWindow>() {
+        Some(scroll) => scroll
+            .child()
+            .and_then(|view| view.downcast::<gtk::Viewport>().ok())?
+            .child(),
+        None => Some(child),
+    }
 }
 
 fn popover(root: &gtk::Widget) -> Option<gtk::Popover> {

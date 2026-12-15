@@ -56,7 +56,7 @@ impl Sidebar {
 }
 
 /// Every category, in order. What a given build **shows** is [`visible_categories`].
-pub(super) const CATEGORIES: [Category; 16] = [
+pub(super) const CATEGORIES: [Category; 17] = [
     Category::Allodia,
     Category::General,
     Category::Calendar,
@@ -65,6 +65,7 @@ pub(super) const CATEGORIES: [Category; 16] = [
     Category::Composing,
     Category::Signatures,
     Category::WritingStyle,
+    Category::Labels,
     Category::Rules,
     Category::AutomaticReplies,
     Category::Notifications,
@@ -106,6 +107,7 @@ impl Category {
             Self::Composing => "composing",
             Self::Signatures => "signatures",
             Self::WritingStyle => "writing-style",
+            Self::Labels => "labels",
             Self::Rules => "rules",
             Self::AutomaticReplies => "automatic-replies",
             Self::Notifications => "notifications",
@@ -129,6 +131,7 @@ impl Category {
             Self::Composing => l10n::settings_category_composing(),
             Self::Signatures => l10n::settings_category_signatures(),
             Self::WritingStyle => l10n::settings_category_writing_style(),
+            Self::Labels => l10n::settings_category_labels(),
             Self::Rules => l10n::settings_category_rules(),
             Self::AutomaticReplies => l10n::settings_category_automatic_replies(),
             Self::Notifications => l10n::settings_category_notifications(),
@@ -150,6 +153,7 @@ impl Category {
             Self::Composing => icons::SETTINGS_COMPOSING,
             Self::Signatures => icons::SETTINGS_SIGNATURES,
             Self::WritingStyle => icons::SETTINGS_WRITING_STYLE,
+            Self::Labels => icons::SETTINGS_LABELS,
             Self::Rules => icons::SETTINGS_RULES,
             Self::AutomaticReplies => icons::SETTINGS_AUTOMATIC_REPLIES,
             Self::Notifications => icons::SETTINGS_NOTIFICATIONS,

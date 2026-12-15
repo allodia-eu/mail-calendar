@@ -62,6 +62,7 @@ impl fmt::Debug for AppInput {
             Self::OpenListedMessage { .. } => "OpenListedMessage",
             Self::OpenConversation(_) => "OpenConversation",
             Self::RowMenuPick(_) => "RowMenuPick",
+            Self::Label(_) => "Label",
             Self::OpenMessageInWindow(_) => "OpenMessageInWindow",
             Self::CloseReadingWindow(_) => "CloseReadingWindow",
             Self::CloseComposerWindow(_) => "CloseComposerWindow",

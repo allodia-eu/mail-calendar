@@ -89,6 +89,9 @@ mod invitation;
 mod invitation_actions;
 mod jmap;
 mod jmap_actions;
+mod label_chip;
+mod label_picker;
+mod label_words;
 mod launch;
 mod launcher_badge;
 mod linked_text;
@@ -289,6 +292,8 @@ pub(crate) struct AppModel {
     /// Counts the reads Settings → Rules and its editor follow (`Surface::Rules`,
     /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
     rules_read: u64,
+    /// Counts the reads Settings → Labels follows (`Surface::Labels`, `Surface::Settings`).
+    labels_read: u64,
     /// Counts the reads Settings → Automatic replies follows (`Surface::AutomaticReplies`,
     /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
     automatic_replies_read: u64,

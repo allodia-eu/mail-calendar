@@ -106,3 +106,31 @@ fn the_horizon_is_stated_only_where_there_was_a_search() {
         Some("Searching the last 3 months".to_owned())
     );
 }
+
+/// A pressed label's query comes from the core and is shown as already run: the field's own report
+/// of that text asks for nothing, and the search goes when the core leaves it.
+#[test]
+fn a_search_the_core_started_is_shown_and_followed_out() {
+    let mut state = SearchState::default();
+    let fill = state.fill().0;
+    state.follow_core(Some("label:keyword:x".to_owned()));
+    assert_eq!(state.query(), "label:keyword:x");
+    assert!(state.is_active());
+    assert_eq!(state.fill(), &(fill + 1, "label:keyword:x".to_owned()));
+    assert!(state.set_query("label:keyword:x".to_owned()).is_none());
+
+    state.follow_core(None);
+    assert!(!state.is_active());
+    assert_eq!(state.fill().1, "");
+}
+
+/// The core may not have run a typed query yet: its silence never clears what was typed.
+#[test]
+fn a_typed_query_is_not_cleared_by_a_core_that_has_not_run_it() {
+    let mut state = SearchState::default();
+    state.set_query("invoice".to_owned());
+    let fill = state.fill().0;
+    state.follow_core(None);
+    assert_eq!(state.query(), "invoice");
+    assert_eq!(state.fill().0, fill);
+}
