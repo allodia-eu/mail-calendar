@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use engine_api::{
     AccountId, Action, Label, LabelAxis, LabelId, MailRule, MailboxRole, Match, PlanMode, RuleBody,
-    RuleLimit, RuleMailbox, plan_rules,
+    RuleMailbox, plan_rules,
 };
 use mailcal_viewmodel::rules::{RuleActionKind, RuleLossReason, RulePartView};
 
@@ -19,12 +19,11 @@ use super::{
 use crate::{
     App,
     tests_fakes::{
-        FakeLabels, FakeProvider, FakeRules, account, app, gmail_vocabulary, label_id,
-        sieve_vocabulary,
+        FakeLabels, FakeProvider, FakeRules, account, app, engine, label_id, sieve_vocabulary,
     },
 };
 
-fn labels_of(axis: LabelAxis, names: &[&str]) -> Vec<Label> {
+pub(super) fn labels_of(axis: LabelAxis, names: &[&str]) -> Vec<Label> {
     names
         .iter()
         .map(|name| Label::new(label_id(axis, name), *name))
@@ -32,7 +31,7 @@ fn labels_of(axis: LabelAxis, names: &[&str]) -> Vec<Label> {
 }
 
 /// One account `mail` holding `rules` and `labels`, its labels synced and the page opened.
-async fn opened(rules: &Arc<FakeRules>, labels: Arc<FakeLabels>) -> App<FakeProvider> {
+pub(super) async fn opened(rules: &Arc<FakeRules>, labels: Arc<FakeLabels>) -> App<FakeProvider> {
     let surfaces = Arc::default();
     let app = app(
         vec![account(
@@ -49,25 +48,25 @@ async fn opened(rules: &Arc<FakeRules>, labels: Arc<FakeLabels>) -> App<FakeProv
     app
 }
 
-fn categories() -> Arc<FakeLabels> {
+pub(super) fn categories() -> Arc<FakeLabels> {
     FakeLabels::categories(
         Vec::new(),
         labels_of(LabelAxis::Category, &["work", "Banking"]),
     )
 }
 
-fn category_vocabulary() -> engine_api::RuleVocabulary {
+pub(super) fn category_vocabulary() -> engine_api::RuleVocabulary {
     sieve_vocabulary().with_label_axis(LabelAxis::Category)
 }
 
-fn applying(ids: &[LabelId]) -> MailRule {
+pub(super) fn applying(ids: &[LabelId]) -> MailRule {
     MailRule::typed(
         Match::all(Vec::new()),
         vec![Action::AddLabels(ids.iter().cloned().collect())],
     )
 }
 
-fn category(text: &str) -> LabelId {
+pub(super) fn category(text: &str) -> LabelId {
     label_id(LabelAxis::Category, text)
 }
 
@@ -186,8 +185,8 @@ async fn a_rule_with_several_labels_has_a_picker_for_each_and_names_one_not_list
     let row = &editor.actions[0];
     assert_eq!(row.labels.len(), 2);
     assert!(
-        row.can_remove_label && !row.can_add_label,
-        "both listed labels are not both held"
+        row.can_remove_label && row.can_add_label,
+        "an unlisted label on the row does not use up a label still to add"
     );
     assert!(
         !row.needs_label,
@@ -238,12 +237,6 @@ async fn a_rule_with_several_labels_has_a_picker_for_each_and_names_one_not_list
     );
 }
 
-fn gmail_vocabulary_with_labels() -> engine_api::RuleVocabulary {
-    gmail_vocabulary()
-        .with_limit(RuleLimit::NoArchiveWithLabel)
-        .with_label_axis(LabelAxis::Mailbox)
-}
-
 #[tokio::test]
 async fn a_gmail_filter_that_adds_a_label_is_an_editable_rule_and_round_trips() {
     let label = label_id(LabelAxis::Mailbox, "Label_1");
@@ -256,7 +249,7 @@ async fn a_gmail_filter_that_adds_a_label_is_an_editable_rule_and_round_trips() 
         }]),
         vec![Action::AddLabels(BTreeSet::from([label.clone()]))],
     );
-    let rules = FakeRules::new(vec![filter.clone()], gmail_vocabulary_with_labels());
+    let rules = FakeRules::new(vec![filter.clone()], engine::gmail().await);
     let gmail = FakeLabels::mailboxes(Vec::new(), vec![Label::new(label.clone(), "Receipts")]);
     let app = opened(&rules, gmail).await;
 
@@ -281,8 +274,8 @@ async fn a_gmail_filter_that_adds_a_label_is_an_editable_rule_and_round_trips() 
     );
 }
 
-#[test]
-fn a_label_beside_an_archive_is_worded_as_the_limit_that_refuses_it() {
+#[tokio::test]
+async fn a_label_beside_an_archive_is_worded_as_the_limit_that_refuses_it() {
     let label = label_id(LabelAxis::Mailbox, "Label_1");
     let pair = MailRule::typed(
         Match::default(),
@@ -294,7 +287,7 @@ fn a_label_beside_an_archive_is_worded_as_the_limit_that_refuses_it() {
             Action::AddLabels(BTreeSet::from([label])),
         ],
     );
-    let vocabulary = gmail_vocabulary_with_labels();
+    let vocabulary = engine::gmail().await;
     let (losses, whole) = problems(&pair, &vocabulary);
     assert!(!whole);
     let reasons: Vec<_> = losses

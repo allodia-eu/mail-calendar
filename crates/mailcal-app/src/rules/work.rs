@@ -178,7 +178,14 @@ impl<P: Provider> App<P> {
                     .first()
                     .and_then(|folder| folders::named_by(&folder.key, &folders, &vocabulary));
                 // The store alone: a list that cannot be read leaves no label to apply.
-                let labels = self.label_looks(account).await.unwrap_or_default();
+                let labels = match self.label_looks(account).await {
+                    Ok(labels) => labels,
+                    Err(_) if vocabulary.label_axis().is_none() => Vec::new(),
+                    Err(_) => {
+                        log::info!("mail rules: the account's labels could not be read");
+                        return Listing::Failed(RulesFailure::Failed);
+                    }
+                };
                 let offers = offer::Offers::of(&vocabulary, folder.as_ref(), &labels);
                 Listing::Listed(Box::new(Listed {
                     serial: 0,

@@ -3,9 +3,9 @@
 
 use engine_api::{Kept, MailRule, PlanMode, Provider, RuleBody, RulesActivation, plan_rules};
 use mailcal_viewmodel::rules::{
-    RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView, RuleRowView,
-    RuleSaveQuestion, RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState, RulesOffer,
-    RulesView, RulesWork,
+    RuleActionKind, RuleActionRowView, RuleConditionKind, RuleConditionRowView, RuleEditorView,
+    RuleRowView, RuleSaveQuestion, RuleValueView, RulesAccountRow, RulesChangeKind, RulesListState,
+    RulesOffer, RulesView, RulesWork,
 };
 
 use super::{
@@ -150,6 +150,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             .collect::<Vec<_>>()
     };
     // A row that needs a folder holds Save; a row just added and not touched yet does not say so.
+    let offered_labels: Vec<String> = offers.labels.iter().map(|look| look.id.clone()).collect();
     let mut needs_folder = false;
     let mut needs_label = false;
     let actions: Vec<RuleActionRowView> = draft
@@ -187,8 +188,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                     .collect(),
                 needs_label,
                 can_add_label: row.kind.names_label()
-                    && !offers.one_label
-                    && row.labels.len() < offers.labels.len(),
+                    && super::labels::can_add(&row.labels, &offered_labels, offers.one_label),
                 can_remove_label: row.labels.len() > 1,
                 takes_folder: row.kind.names_folder(),
                 needs_folder,
@@ -254,7 +254,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         actions,
         condition_kinds: first_kind(&offers.conditions),
         exception_kinds: first_kind(&offers.exceptions),
-        action_kinds: offers.actions.clone(),
+        action_kinds: with_rows_kinds(&offers.actions, draft),
         expert_condition_kinds: offers
             .conditions
             .iter()
@@ -293,6 +293,16 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         read_failure,
         outcome: editor.outcome.clone(),
     })
+}
+
+/// The action kinds the editor offers: the account's, and the kind of any row the rule holds that
+/// the account does not offer now (a label action once its last label is deleted), so a row's
+/// own kind is always among them.
+fn with_rows_kinds(offered: &[RuleActionKind], draft: &draft::Draft) -> Vec<RuleActionKind> {
+    RuleActionKind::ALL
+        .into_iter()
+        .filter(|kind| offered.contains(kind) || draft.actions.iter().any(|row| row.kind == *kind))
+        .collect()
 }
 
 /// What a save of `editor`'s rule asks first: whether to write a delete for good the editor

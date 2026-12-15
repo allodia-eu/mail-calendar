@@ -212,7 +212,7 @@ pub(super) fn problems(rule: &MailRule, vocabulary: &RuleVocabulary) -> (Vec<Rul
                     .iter()
                     .map(|loss| {
                         let view = loss_view(loss.part, loss.reason);
-                        if beside_archive(rule, vocabulary, loss.part, loss.reason) {
+                        if beside_archive(rule, vocabulary, loss, &outcome.losses) {
                             RuleLoss {
                                 reason: RuleLossReason::LabelBesideArchive,
                                 ..view
@@ -227,15 +227,16 @@ pub(super) fn problems(rule: &MailRule, vocabulary: &RuleVocabulary) -> (Vec<Rul
         })
 }
 
-/// Whether the plan lost action `part` of `rule` because the account reads a label beside an
-/// archive as a move: the action is one of the pair, and the other is in the rule.
+/// Whether the plan lost action `loss` of `rule` because the account reads a label beside an
+/// archive as a move, as the engine's plan replays it: the action is one of the pair and the
+/// other is one of the actions kept before it (`losses` says which were not).
 fn beside_archive(
     rule: &MailRule,
     vocabulary: &RuleVocabulary,
-    part: RulePart,
-    reason: LossReason,
+    loss: &engine_api::Loss,
+    losses: &[engine_api::Loss],
 ) -> bool {
-    let (RulePart::Action(at), LossReason::NotExpressible) = (part, reason) else {
+    let (RulePart::Action(at), LossReason::NotExpressible) = (loss.part, loss.reason) else {
         return false;
     };
     let engine_api::RuleBody::Typed(typed) = &rule.body else {
@@ -250,11 +251,31 @@ fn beside_archive(
             }
         )
     };
-    let labels = |action: &Action| matches!(action, Action::AddLabels(_));
+    // A label, or a copy filed into a folder by id, which Gmail keeps as one.
+    let labels = |action: &Action| {
+        matches!(
+            action,
+            Action::AddLabels(_)
+                | Action::FileInto {
+                    mailbox: RuleMailbox::Id(_),
+                    copy: true
+                }
+        )
+    };
+    let kept = || {
+        typed.actions[..at.min(typed.actions.len())]
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| {
+                !losses
+                    .iter()
+                    .any(|lost| lost.part == RulePart::Action(*index))
+            })
+            .map(|(_, action)| action)
+    };
     vocabulary.has_limit(RuleLimit::NoArchiveWithLabel)
         && typed.actions.get(at).is_some_and(|action| {
-            (archives(action) && typed.actions.iter().any(labels))
-                || (labels(action) && typed.actions.iter().any(archives))
+            (archives(action) && kept().any(labels)) || (labels(action) && kept().any(archives))
         })
 }
 

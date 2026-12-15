@@ -290,28 +290,39 @@ opens.
     (`RuleActionKind::ApplyLabel`; `docs/labels.md`). It is offered where the account's rules
     apply labels, which the engine's vocabulary says and names the axis the labels live on (an
     Outlook category, a Gmail label, a keyword on a Sieve account), and where the account lists a
-    label a rule can apply: on that axis, and never a keyword the protocol uses itself. The
-    editor's `labels` are those labels in the labels page's order, from the store and offline
-    (`App::label_looks`), read with the rules. An action row of the kind holds one picker for each
-    of its `labels`: `SetLabel` takes an id from the editor's list and changes nothing for any
-    other, `AddLabel` adds a picker with none chosen, `RemoveLabel` removes one while more than
-    one is left. A picker with none chosen is `needs_label`, said as `needs_folder` is (rule 17),
-    and holds Save. A new row starts with one picker, none chosen. Where a rule applies one label
-    at most (Gmail keeps a label as one of the filter's folders), `can_add_label` is false.
-26. **A rule applying several labels is one row.** Outlook and Sieve rules hold several labels in
-    one action: the row shows a picker for each, in the order of their ids, and a save writes them
-    as one action, so a rule read and not changed is written back as it was (rule 19). A rule with
-    several actions that apply labels keeps each as its own row. A label the account does not list
-    (deleted since, or made elsewhere) stays on the row, named by the text of its id after the axis
-    (`known` false), and the row stays savable; choosing another label replaces it. Deleting a
-    label edits no rule. A summary names each label (`RuleActionSummary.labels`, drawn as a label
-    is elsewhere), and the key of rule 5 tells rules applying different labels apart.
+    label a rule can apply: on that axis, never a keyword the protocol uses itself, and never one
+    standing for what the app marks a drafted reply with (the names the labels page refuses as
+    reserved), which a Gmail writer would refuse. The editor's `labels` are those labels in the
+    labels page's order, from the store and offline (`App::label_looks`), read with the rules; a
+    label store that cannot be read fails the read of the rules (`RulesListState::Failed`) where
+    the account's rules apply labels. An action row of the kind holds one picker for each of its
+    `labels`: `SetLabel` takes an id from the editor's list that no other picker of the row
+    holds, and changes nothing for any other; `AddLabel` adds a picker with none chosen and
+    `can_add_label` says when: the account's rules apply more than one label to a message
+    (Gmail's keep one) and an offered label is not on the row yet, one function for both;
+    `RemoveLabel` removes one while more than one is left. A picker with none chosen is
+    `needs_label`, said as `needs_folder` is (rule 17), and holds Save. A new row starts with one
+    picker, none chosen. A row of the kind a rule holds stays among the editor's `action_kinds`
+    when the account lists no label now (the last was deleted), so the row can be drawn.
+26. **A rule applies its labels in one row.** Outlook and Sieve write the labels of a rule as one
+    action, and read them back as one, so the editor holds one Apply label row per rule: a second
+    is refused (`SetActionKind` and `AddAction` change nothing while a row of the kind exists),
+    and more labels go on the row. A rule read with several rows of the kind is shown as read and
+    written back unchanged. A row shows a picker for each label, in the order of their ids, and a
+    save writes them as one action, so a rule read and not changed is written back as it was
+    (rule 19). Outlook compares a category by its name ignoring case, so the editor does too. A
+    label the account does not list (deleted since, or made elsewhere) stays on the row, named
+    by the text of its id after the axis (`known` false), and the row stays savable; choosing
+    another label replaces it. Deleting a label edits no rule. A summary names each label
+    (`RuleActionSummary.labels`, drawn as a label is elsewhere), and the key of rule 5 tells
+    rules applying different labels apart.
 27. **A label beside an archive is said as the limit it is.** Gmail reads a filter that adds a
     label and archives as a move into that label, so the pair cannot be kept as written
     (`RuleLimit::NoArchiveWithLabel`). The editor lists it beside the action of the pair
     (`problems`, `LabelBesideArchive`, `rules_loss_label_beside_archive`) and holds Save, as for
     every part the account would not keep (rule 18); the engine's plan decides, so the editor
-    refuses nothing the plan would keep. A Gmail filter that adds a label without archiving reads
+    refuses nothing the plan would keep, and words only the action the plan lost with the other
+    of the pair kept before it, never one lost to another limit. A Gmail filter that adds a label without archiving reads
     as Apply label, opens in the editor and is written back as the same filter. A Move to folder
     on one of the user's folders beside a label is Gmail's one-folder limit and is said as a part
     the account cannot keep.

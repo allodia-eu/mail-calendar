@@ -12,7 +12,7 @@ use crate::App;
 
 /// The names the app keeps for its own use on a message, which an account would read back as that
 /// marking and not as a label.
-fn reserved_names() -> Vec<String> {
+pub(crate) fn reserved_names() -> Vec<String> {
     mailcal_account::drafted_reply_keyword_names()
         .iter()
         .flat_map(|named| named.names().map(str::to_owned))

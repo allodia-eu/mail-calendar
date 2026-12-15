@@ -56,6 +56,11 @@ ring = { workspace = true }
 base64 = { workspace = true }
 
 [dev-dependencies]
+# The engine's own Gmail and Graph providers, built without a connection, give the rule
+# vocabularies those accounts really have (the fakes' hand-built ones are too generous).
+engine-tls = { workspace = true }
+provider-google = { workspace = true }
+provider-graph = { workspace = true }
 # (`engine-core` (a fake `Provider` and domain objects drive the engine offline in tests) is a
 # regular dependency above, so tests reach it without re-declaring it here.)
 async-stream = { workspace = true }

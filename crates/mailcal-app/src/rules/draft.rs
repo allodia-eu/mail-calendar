@@ -7,7 +7,7 @@ use mailcal_viewmodel::rules::{
     RuleActionKind, RuleConditionKind, RuleSizeUnit, RuleTextOperator, RuleValueRefusal,
 };
 
-use super::{RuleConditionList, RuleEditorChange};
+use super::{RuleConditionList, RuleEditorChange, labels};
 
 /// One condition or exception row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,6 +146,8 @@ pub(super) struct Defaults {
     pub(super) action: Option<RuleActionKind>,
     /// The ids (text) of the labels a rule may apply on the account.
     pub(super) labels: Vec<String>,
+    /// Whether a rule applies at most one label.
+    pub(super) one_label: bool,
     /// The first operator the account offers for a kind, `Contains` where it offers none.
     pub(super) operator: Box<dyn Fn(RuleConditionKind) -> RuleTextOperator>,
 }
@@ -227,7 +229,9 @@ impl Draft {
                 });
             }
             RuleEditorChange::AddAction => {
-                if let Some(kind) = defaults.action {
+                if let Some(kind) = defaults.action
+                    && !self.refuses_kind(kind, None)
+                {
                     self.actions.push(ActionRow::new(kind));
                 }
             }
@@ -237,6 +241,9 @@ impl Draft {
                 }
             }
             RuleEditorChange::SetActionKind { row, kind } => {
+                if self.refuses_kind(kind, Some(row)) {
+                    return;
+                }
                 if let Some(row) = self.actions.get_mut(row) {
                     let (folder, addresses) =
                         (row.folder.take(), std::mem::take(&mut row.addresses));
@@ -259,14 +266,21 @@ impl Draft {
             RuleEditorChange::SetLabel { row, label, id } => {
                 if defaults.labels.contains(&id) {
                     edit_action(&mut self.actions, row, |row| {
-                        if row.kind.names_label() {
+                        let held_elsewhere = row
+                            .labels
+                            .iter()
+                            .enumerate()
+                            .any(|(at, held)| at != label && labels::same(held, &id));
+                        if row.kind.names_label() && !held_elsewhere {
                             set(&mut row.labels, label, id);
                         }
                     });
                 }
             }
             RuleEditorChange::AddLabel { row } => edit_action(&mut self.actions, row, |row| {
-                if row.kind.names_label() {
+                if row.kind.names_label()
+                    && labels::can_add(&row.labels, &defaults.labels, defaults.one_label)
+                {
                     row.labels.push(String::new());
                 }
             }),
@@ -295,6 +309,17 @@ impl Draft {
                 });
             }
         }
+    }
+
+    /// Whether a row `except` (none: a new one) may not be of `kind`: a rule applies its labels
+    /// in one row, so a second row of the kind is refused where one holds them already.
+    fn refuses_kind(&self, kind: RuleActionKind, except: Option<usize>) -> bool {
+        kind.names_label()
+            && self
+                .actions
+                .iter()
+                .enumerate()
+                .any(|(at, row)| Some(at) != except && row.kind.names_label())
     }
 
     fn list(&mut self, list: RuleConditionList) -> &mut Vec<ConditionRow> {

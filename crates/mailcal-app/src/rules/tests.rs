@@ -34,6 +34,8 @@ mod filing;
 mod holds;
 #[path = "tests_labels.rs"]
 mod labels;
+#[path = "tests_labels_edit.rs"]
+mod labels_edit;
 #[path = "tests_message.rs"]
 mod message;
 #[path = "tests_plain.rs"]
