@@ -10,7 +10,9 @@ use engine_api::{
     ConferenceUri, EntryPoint, MeetingRequest, MeetingService, NewConference,
 };
 use engine_provider::ProviderResult;
-use mailcal_account::{MeetingChange, MeetingChoice};
+use mailcal_account::{
+    MeetingChange, MeetingChoice, RecurrenceEnd, RecurrenceFrequency, SimpleRecurrence,
+};
 use mailcal_viewmodel::calendar::ServiceAccount;
 
 use super::fakes::{CalendarFake, calendar_account, calendar_app};
@@ -218,4 +220,67 @@ async fn the_meeting_is_made_through_the_zoom_account_and_put_on_the_event() {
         panic!("the meeting is put on as one made elsewhere: {attached:?}");
     };
     assert_eq!(meeting.conference.join().unwrap().as_str(), JOIN);
+}
+
+/// Asks the Zoom account `a@zoom.us` for a meeting for a weekly series from 2026-09-01 that ends
+/// as `end` says, and answers the start and end it was asked for.
+async fn series_meeting(end: RecurrenceEnd) -> (String, String) {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let work = calendar_account("work", CalendarFake::writing_meetings(vec![], &[]));
+    let app = calendar_app(vec![work], &surfaces);
+    app.dispatch(Intent::RefreshCalendar).await;
+    let zoom = Arc::new(Zoom::default());
+    app.connect_meeting_account(
+        id("a@zoom.us"),
+        "a@example.com".to_owned(),
+        Arc::clone(&zoom) as Arc<dyn MeetingService>,
+    )
+    .await;
+    app.dispatch(Intent::Events(EventIntent::Create {
+        title: "Stand-up".to_owned(),
+        start: "2026-09-01T09:00:00Z".to_owned(),
+        end: "2026-09-01T09:15:00Z".to_owned(),
+        account: Some("work".to_owned()),
+        calendar: None,
+        all_day: false,
+        timezone: None,
+        notes: None,
+        location: None,
+        recurrence: Some(SimpleRecurrence {
+            frequency: RecurrenceFrequency::Weekly,
+            interval: 1,
+            days: Vec::new(),
+            month_days: Vec::new(),
+            months: Vec::new(),
+            end,
+        }),
+        invitees: None,
+        meeting: Some(through_zoom("a@zoom.us")),
+    }))
+    .await;
+    let made = zoom.made.lock().unwrap();
+    assert_eq!(made.len(), 1, "one meeting serves the whole series");
+    (made[0].start.to_string(), made[0].end.to_string())
+}
+
+#[tokio::test]
+async fn a_series_meeting_lasts_until_its_last_occurrence_ends() {
+    assert_eq!(
+        series_meeting(RecurrenceEnd::AfterCount { count: 4 }).await,
+        (
+            "2026-09-01T09:00:00Z".to_owned(),
+            "2026-09-22T09:15:00Z".to_owned()
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_series_that_never_ends_has_its_meeting_kept_open_for_a_year() {
+    assert_eq!(
+        series_meeting(RecurrenceEnd::Never).await,
+        (
+            "2026-09-01T09:00:00Z".to_owned(),
+            "2027-09-01T09:00:00Z".to_owned()
+        )
+    );
 }

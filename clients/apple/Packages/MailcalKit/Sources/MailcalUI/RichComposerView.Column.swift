@@ -40,14 +40,7 @@ extension RichComposeView {
         // `hidden`, which macOS overrides when the user has scroll bars always shown.
         .scrollIndicators(.never)
         .scrollPosition($scrollPosition)
-        .onScrollGeometryChange(for: ScrollWindow.self) { geometry in
-            ScrollWindow(
-                offset: geometry.contentOffset.y + geometry.contentInsets.top,
-                height: geometry.containerSize.height - geometry.contentInsets.top
-                    - geometry.contentInsets.bottom,
-                content: geometry.contentSize.height
-            )
-        } action: { _, window in
+        .onScrollGeometryChange(for: ScrollWindow.self, of: ScrollWindow.init) { _, window in
             visible = window
             editor.columnOffset = window.offset
             editor.columnEnd = max(0, window.content - window.height)
@@ -77,4 +70,19 @@ struct ScrollWindow: Equatable {
     let offset: CGFloat
     let height: CGFloat
     let content: CGFloat
+
+    init(offset: CGFloat, height: CGFloat, content: CGFloat) {
+        self.offset = offset
+        self.height = height
+        self.content = content
+    }
+
+    /// ⚠️ On macOS `containerSize` already leaves out `contentInsets`, which a window of its own
+    /// sets to its title bar. Taking the inset off again puts the column's end past where it can
+    /// scroll, and every step down then goes to a column that cannot move.
+    init(_ geometry: ScrollGeometry) {
+        offset = geometry.contentOffset.y + geometry.contentInsets.top
+        height = geometry.containerSize.height
+        content = geometry.contentSize.height
+    }
 }
