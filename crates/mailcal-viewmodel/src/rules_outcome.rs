@@ -40,6 +40,9 @@ pub enum RuleLossReason {
     ForwardNotAllowed,
     /// Over one of the account's limits.
     LimitExceeded,
+    /// The account reads a label beside an archive as a move into that label: an action here
+    /// is that pair, which it cannot keep as written (Gmail).
+    LabelBesideArchive,
     /// The server marks the rule in error.
     InError,
     /// A rule kept only as another kind of server's text.

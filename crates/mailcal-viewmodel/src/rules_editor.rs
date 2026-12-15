@@ -5,6 +5,7 @@ use super::{
     RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary,
     RuleTextOperator, RulesOutcome,
 };
+use crate::labels::LabelLook;
 
 /// What Save asks the person before it writes the rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,64 @@ pub struct RuleConditionRowView {
     pub can_remove_value: bool,
 }
 
+/// A label a rule applies, as a summary or an editor row draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleLabel {
+    /// Its look; empty and neutral on an editor row with no label chosen yet.
+    pub look: LabelLook,
+    /// Whether the account's list holds it. A label it does not hold (deleted since, or made
+    /// elsewhere) is named by its id's text after the axis, and stays savable as it was read.
+    pub known: bool,
+    /// Whether a label is chosen: `false` on an editor row waiting for one, which holds Save.
+    pub chosen: bool,
+}
+
+impl RuleLabel {
+    /// A label the account lists.
+    #[must_use]
+    pub fn listed(look: LabelLook) -> Self {
+        Self {
+            look,
+            known: true,
+            chosen: true,
+        }
+    }
+
+    /// A label the account does not list, by its id's text: the name it would have had is not
+    /// known, and the text after the axis (`keyword:`, `mailbox:`, `category:`) is what remains.
+    #[must_use]
+    pub fn unlisted(id: &str) -> Self {
+        let name = id.split_once(':').map_or(id, |(_, text)| text);
+        Self {
+            look: neutral(id, name),
+            known: false,
+            chosen: true,
+        }
+    }
+
+    /// A picker with no label chosen yet.
+    #[must_use]
+    pub fn none() -> Self {
+        Self {
+            look: neutral("", ""),
+            known: true,
+            chosen: false,
+        }
+    }
+}
+
+fn neutral(id: &str, name: &str) -> LabelLook {
+    let (light, dark) = crate::color::neutral_swatches();
+    LabelLook {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        coloured: false,
+        colour: None,
+        light,
+        dark,
+    }
+}
+
 /// One action row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
@@ -93,6 +152,20 @@ pub struct RuleActionRowView {
     /// Whether the row was read from the server and names a folder nothing else here names: one
     /// the account no longer has, or one that resolves to no folder. Such a row stays savable.
     pub folder_gone: bool,
+    /// Whether the kind applies labels, so the row draws a picker for each of `labels`.
+    pub takes_labels: bool,
+    /// The labels, for a kind that applies them: each one of the editor's `labels` or, for a row
+    /// read from the server and not changed, one the account does not list (`known` false).
+    pub labels: Vec<RuleLabel>,
+    /// Whether the row has a picker with no label chosen, said once the row was touched (a kind
+    /// chosen, a label set or added) or a held Save asked for every refusal; Save is held either
+    /// way.
+    pub needs_label: bool,
+    /// Whether another label may be added: a kind that applies labels, and the account lists
+    /// more than the row holds.
+    pub can_add_label: bool,
+    /// Whether a label may be removed: there is more than one.
+    pub can_remove_label: bool,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValueView>,
     /// Whether an address may be added: a kind that sends mail on.
@@ -153,6 +226,9 @@ pub struct RuleEditorView {
     /// What Save asks first, where it asks anything: the client asks, and sends a confirmed save.
     /// An unconfirmed save is refused while this is set.
     pub save_asks: Option<RuleSaveQuestion>,
+    /// The labels a rule may apply on this account, in a picker's order; none where the account
+    /// lists no label a rule can apply (then no action kind of `ApplyLabel` is offered).
+    pub labels: Vec<LabelLook>,
     /// The folders a rule may file into, in the folder pane's order.
     pub folders: Vec<RuleFolder>,
     /// What the account would not keep of the rule as it stands, by part.

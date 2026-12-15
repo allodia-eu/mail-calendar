@@ -177,12 +177,15 @@ impl<P: Provider> App<P> {
                 let folder = offered
                     .first()
                     .and_then(|folder| folders::named_by(&folder.key, &folders, &vocabulary));
-                let offers = offer::Offers::of(&vocabulary, folder.as_ref());
+                // The store alone: a list that cannot be read leaves no label to apply.
+                let labels = self.label_looks(account).await.unwrap_or_default();
+                let offers = offer::Offers::of(&vocabulary, folder.as_ref(), &labels);
                 Listing::Listed(Box::new(Listed {
                     serial: 0,
                     set,
                     vocabulary,
                     folders,
+                    labels,
                     offers,
                 }))
             }

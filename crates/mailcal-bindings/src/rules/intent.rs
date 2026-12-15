@@ -93,6 +93,22 @@ pub enum RuleEditorChange {
         row: u32,
         folder: String,
     },
+    /// Chooses the label at `label` of an action row that applies labels, by an id from the
+    /// editor's `labels`; any other id changes nothing.
+    SetLabel {
+        row: u32,
+        label: u32,
+        id: String,
+    },
+    /// Adds a label picker, with none chosen, to an action row that applies labels.
+    AddLabel {
+        row: u32,
+    },
+    /// Removes a label; the last one stays.
+    RemoveLabel {
+        row: u32,
+        label: u32,
+    },
     AddAddress {
         row: u32,
     },
@@ -242,6 +258,16 @@ impl From<RuleEditorChange> for AppChange {
             C::SetFolder { row, folder } => Self::SetFolder {
                 row: index(row),
                 folder,
+            },
+            C::SetLabel { row, label, id } => Self::SetLabel {
+                row: index(row),
+                label: index(label),
+                id,
+            },
+            C::AddLabel { row } => Self::AddLabel { row: index(row) },
+            C::RemoveLabel { row, label } => Self::RemoveLabel {
+                row: index(row),
+                label: index(label),
             },
             C::AddAddress { row } => Self::AddAddress { row: index(row) },
             C::SetAddress { row, address, text } => Self::SetAddress {

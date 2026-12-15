@@ -32,6 +32,7 @@ fn act(kind: Option<RuleActionKind>) -> RuleActionSummary {
         folder_path: None,
         folder_role: None,
         addresses: Vec::new(),
+        labels: Vec::new(),
     }
 }
 

@@ -50,6 +50,8 @@ pub(super) struct ActionRow {
     pub(super) kind: RuleActionKind,
     /// The folder's key, for a kind that names one.
     pub(super) folder: Option<String>,
+    /// The ids (text) of the labels, for a kind that applies them; an empty one is not chosen yet.
+    pub(super) labels: Vec<String>,
     pub(super) addresses: Vec<String>,
     /// Which addresses are not typed in yet.
     pub(super) fresh: Fresh,
@@ -61,11 +63,13 @@ pub(super) struct ActionRow {
 }
 
 impl ActionRow {
-    /// A fresh row of `kind`: one empty address for a kind that sends mail on.
+    /// A fresh row of `kind`: one empty address for a kind that sends mail on, one label not
+    /// chosen for a kind that applies them.
     pub(super) fn new(kind: RuleActionKind) -> Self {
         Self {
             kind,
             folder: None,
+            labels: kind.names_label().then(String::new).into_iter().collect(),
             addresses: kind.sends_on().then(String::new).into_iter().collect(),
             fresh: Fresh::new(usize::from(kind.sends_on())),
             pristine: true,
@@ -140,6 +144,8 @@ pub(super) struct Defaults {
     pub(super) condition: Option<(RuleConditionKind, RuleTextOperator)>,
     pub(super) exception: Option<(RuleConditionKind, RuleTextOperator)>,
     pub(super) action: Option<RuleActionKind>,
+    /// The ids (text) of the labels a rule may apply on the account.
+    pub(super) labels: Vec<String>,
     /// The first operator the account offers for a kind, `Contains` where it offers none.
     pub(super) operator: Box<dyn Fn(RuleConditionKind) -> RuleTextOperator>,
 }
@@ -249,6 +255,27 @@ impl Draft {
             }
             RuleEditorChange::SetFolder { row, folder } => {
                 edit_action(&mut self.actions, row, |row| row.folder = Some(folder));
+            }
+            RuleEditorChange::SetLabel { row, label, id } => {
+                if defaults.labels.contains(&id) {
+                    edit_action(&mut self.actions, row, |row| {
+                        if row.kind.names_label() {
+                            set(&mut row.labels, label, id);
+                        }
+                    });
+                }
+            }
+            RuleEditorChange::AddLabel { row } => edit_action(&mut self.actions, row, |row| {
+                if row.kind.names_label() {
+                    row.labels.push(String::new());
+                }
+            }),
+            RuleEditorChange::RemoveLabel { row, label } => {
+                edit_action(&mut self.actions, row, |row| {
+                    if row.labels.len() > 1 && label < row.labels.len() {
+                        row.labels.remove(label);
+                    }
+                });
             }
             RuleEditorChange::AddAddress { row } => edit_action(&mut self.actions, row, |row| {
                 if row.kind.sends_on() {

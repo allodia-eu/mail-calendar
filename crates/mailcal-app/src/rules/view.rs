@@ -151,6 +151,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     };
     // A row that needs a folder holds Save; a row just added and not touched yet does not say so.
     let mut needs_folder = false;
+    let mut needs_label = false;
     let actions: Vec<RuleActionRowView> = draft
         .actions
         .iter()
@@ -165,35 +166,58 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             needs_folder |= needs;
             (row, shown, needs && (editor.reveal || !row.pristine))
         })
-        .map(|(row, shown, needs_folder)| RuleActionRowView {
-            kind: row.kind,
-            takes_folder: row.kind.names_folder(),
-            needs_folder,
-            folder: shown.key,
-            folder_name: shown.name,
-            folder_path: shown.path,
-            folder_role: shown.role,
-            folder_gone: shown.gone,
-            addresses: row
-                .addresses
-                .iter()
-                .enumerate()
-                .map(|(at, text)| {
-                    let shown =
-                        row.original.is_none() && (editor.reveal || !row.fresh.is_fresh(at));
-                    value(text, shown, draft::address_refusal)
-                })
-                .collect(),
-            can_add_address: row.kind.sends_on(),
-            can_remove_address: row.addresses.len() > 1,
-            destructive: row.kind.is_destructive(),
+        .map(|(row, shown, needs_folder)| {
+            let needs = row.original.is_none() && row.labels.iter().any(String::is_empty);
+            needs_label |= needs;
+            (
+                row,
+                shown,
+                needs_folder,
+                needs && (editor.reveal || !row.pristine),
+            )
         })
+        .map(
+            |(row, shown, needs_folder, needs_label)| RuleActionRowView {
+                kind: row.kind,
+                takes_labels: row.kind.names_label(),
+                labels: row
+                    .labels
+                    .iter()
+                    .map(|id| super::labels::shown(id, &listed.labels))
+                    .collect(),
+                needs_label,
+                can_add_label: row.kind.names_label()
+                    && !offers.one_label
+                    && row.labels.len() < offers.labels.len(),
+                can_remove_label: row.labels.len() > 1,
+                takes_folder: row.kind.names_folder(),
+                needs_folder,
+                folder: shown.key,
+                folder_name: shown.name,
+                folder_path: shown.path,
+                folder_role: shown.role,
+                folder_gone: shown.gone,
+                addresses: row
+                    .addresses
+                    .iter()
+                    .enumerate()
+                    .map(|(at, text)| {
+                        let shown =
+                            row.original.is_none() && (editor.reveal || !row.fresh.is_fresh(at));
+                        value(text, shown, draft::address_refusal)
+                    })
+                    .collect(),
+                can_add_address: row.kind.sends_on(),
+                can_remove_address: row.addresses.len() > 1,
+                destructive: row.kind.is_destructive(),
+            },
+        )
         .collect();
     let conditions_view = conditions(&draft.conditions, &offers.conditions);
     let exceptions_view = conditions(&draft.exceptions, &offers.exceptions);
     let name_refusal = draft::name_refusal(&draft.name);
     // A field not typed in yet holds back its refusal, not the refusal of Save.
-    let refused = name_refusal.is_some() || draft::refused(draft) || needs_folder;
+    let refused = name_refusal.is_some() || draft::refused(draft) || needs_folder || needs_label;
     let rule = model::rule_of(draft, &listed.folders, &listed.vocabulary);
     let (problems, whole) = rule.as_ref().map_or((Vec::new(), false), |rule| {
         offer::problems(rule, &listed.vocabulary)
@@ -249,7 +273,13 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
             .copied()
             .filter(|kind| kind.is_expert())
             .collect(),
-        preview: super::preview::preview(draft, &listed.folders, &listed.vocabulary),
+        preview: super::preview::preview(
+            draft,
+            &listed.folders,
+            &listed.vocabulary,
+            &listed.labels,
+        ),
+        labels: offers.labels.clone(),
         save_asks: save_question(editor),
         folders: folders::offered(&listed.folders, &listed.vocabulary),
         problems,
@@ -366,7 +396,12 @@ fn rows(listed: &Listed) -> Vec<RuleRowView> {
                 .to_string(),
                 key,
                 name: rule.name.as_ref().map(|name| name.as_str().to_owned()),
-                summary: model::summary_of(rule, &listed.folders, &listed.vocabulary),
+                summary: model::summary_of(
+                    rule,
+                    &listed.folders,
+                    &listed.vocabulary,
+                    &listed.labels,
+                ),
                 enabled: rule.enabled,
                 in_error: rule.in_error,
                 made_elsewhere: !editable && !rule.read_only,

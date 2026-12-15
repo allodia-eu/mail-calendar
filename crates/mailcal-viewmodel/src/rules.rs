@@ -166,6 +166,8 @@ pub enum RuleActionKind {
     MarkRead,
     /// Flags it.
     Flag,
+    /// Applies the row's labels to it, and leaves it where it is.
+    ApplyLabel,
     /// Marks it important.
     MarkImportanceHigh,
     /// Marks it unimportant.
@@ -180,12 +182,13 @@ pub enum RuleActionKind {
 
 impl RuleActionKind {
     /// Every kind, in the order a picker lists them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::MoveToFolder,
         Self::CopyToFolder,
         Self::MoveToTrash,
         Self::MarkRead,
         Self::Flag,
+        Self::ApplyLabel,
         Self::MarkImportanceHigh,
         Self::MarkImportanceLow,
         Self::Forward,
@@ -211,6 +214,12 @@ impl RuleActionKind {
     #[must_use]
     pub fn names_folder(self) -> bool {
         matches!(self, Self::MoveToFolder | Self::CopyToFolder)
+    }
+
+    /// Whether the kind applies labels.
+    #[must_use]
+    pub fn names_label(self) -> bool {
+        self == Self::ApplyLabel
     }
 
     /// Whether the kind sends mail on to addresses.
@@ -272,6 +281,8 @@ pub struct RuleActionSummary {
     pub folder_role: Option<crate::FolderRole>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
+    /// The labels it applies, in the order of their ids.
+    pub labels: Vec<RuleLabel>,
 }
 
 /// What a rule does, by part.
@@ -376,8 +387,8 @@ mod outcome;
 mod size;
 
 pub use editor::{
-    RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleSaveQuestion, RuleValueRefusal,
-    RuleValueView,
+    RuleActionRowView, RuleConditionRowView, RuleEditorView, RuleLabel, RuleSaveQuestion,
+    RuleValueRefusal, RuleValueView,
 };
 pub use outcome::{
     RuleElsewhere, RuleKept, RuleLoss, RuleLossReason, RulePartView, RuleReceiptRow,

@@ -161,6 +161,7 @@ fn the_editor_holds_its_fields_while_it_saves_and_runs_save() {
             stop: false,
         },
         save_asks: None,
+        labels: Vec::new(),
         folders: Vec::new(),
         problems: Vec::new(),
         no_action: true,
