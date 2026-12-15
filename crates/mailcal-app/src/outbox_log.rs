@@ -23,6 +23,7 @@ fn kind_words(kind: PendingOpKind) -> &'static str {
         PendingOpKind::MailDraftPut => "draft save",
         PendingOpKind::MailDraftDelete => "draft removal",
         PendingOpKind::MailboxEdit => "folder change",
+        PendingOpKind::MailLabelEdit => "label change",
         PendingOpKind::CalendarRsvp => "invitation reply",
         PendingOpKind::CalendarCreate
         | PendingOpKind::CalendarPatch
