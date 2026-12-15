@@ -56,6 +56,8 @@ mod preferences;
 mod reconnect;
 mod recurrence_shape;
 mod redialled;
+#[cfg(feature = "test-support")]
+pub mod rule_vocabularies;
 mod repeat_draft;
 mod repeat_summary;
 mod series_warning;
