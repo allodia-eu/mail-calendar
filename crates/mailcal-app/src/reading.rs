@@ -281,11 +281,11 @@ impl<P: Provider> App<P> {
         let attachments = self.message_attachments(&message, &original).await;
         trace.step("read the attachments");
         // The invitation card, when this message carries an iTIP object that warrants one. Reads
-        // the same cached raw source the body fetch just populated, so it costs no extra
-        // round-trip; `None` for ordinary mail and for anything the RSVP gate rejects.
+        // the raw source the body fetch just cached; `None` for ordinary mail.
         let invitation = self.invitation_card(&message, &original).await;
         trace.step("built the invitation card");
         let default_reply = self.default_reply(&message, &original).await;
+        let labels = self.message_labels(&message.account, &original).await;
         ReadingSnapshot {
             key,
             // This snapshot IS the answer, so it never announces a wait; `pending` is only ever
@@ -305,9 +305,8 @@ impl<P: Provider> App<P> {
             // and it replaces the row's when the snapshot lands: the list shows a photograph
             // and opening the message shows a monogram.
             avatar: self.sender_avatar(original.envelope.from.first()),
-            // The recipient headers, for the reading view. `bcc` is only ever populated on the
-            // sender's own Sent/Drafts copy (whose stored message carries a Bcc header), so
-            // the sender sees whom they Bcc'd, while a received message shows none.
+            // `bcc` is only populated on the sender's own Sent/Drafts copy, whose stored message
+            // carries a Bcc header; a received message shows none.
             to: format_addresses(&original.envelope.to),
             cc: format_addresses(&original.envelope.cc),
             bcc: format_addresses(&original.envelope.bcc),
@@ -324,6 +323,7 @@ impl<P: Provider> App<P> {
             attachments,
             invitation,
             importance_banner: importance_banner(original.envelope.importance),
+            labels,
         }
     }
 

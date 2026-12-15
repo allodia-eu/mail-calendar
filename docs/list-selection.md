@@ -47,7 +47,10 @@ selection itself is the client's, and rule 1 says why.
    Nothing survives a relaunch.
 
 5. **The bar's actions are the core's** ([`command-bar.md`](command-bar.md)): Delete, Archive,
-   Move, Flag and the read toggle, then Sync. Read and flag are **single toggles**, not pairs: the
+   Move, Flag and the read toggle, then Sync.  **Labels…** joins them where every selected
+   row is of one account that offers labels ([`labels.md`](labels.md)); it opens the picker, which
+   applies a label to every message the selection reaches with `Intent::SetLabels`, and keeps the
+   selection, as a keyword edit does (rule 7). Read and flag are **single toggles**, not pairs: the
    label comes from the selection, so any unread row makes the button "Mark as read", and any
    unflagged row makes it "Flag". A selection that is already read throughout therefore offers the
    action that changes something. With **nothing** selected both name the affirmative action,

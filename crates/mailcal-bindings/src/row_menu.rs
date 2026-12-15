@@ -64,6 +64,9 @@ pub enum RowAction {
     /// message's account offers rules; the client dispatches `RulesIntent::NewFromMessage` and
     /// shows Settings → Rules.
     CreateRule,
+    /// Label the rows: opens the label picker (`MailcalApp::label_picker`). Offered only where
+    /// the rows' account keeps labels.
+    Labels,
 }
 
 /// The one message an item is about.
@@ -183,6 +186,7 @@ impl From<AppRowAction> for RowAction {
             AppRowAction::Delete => Self::Delete,
             AppRowAction::PermanentlyDelete => Self::PermanentlyDelete,
             AppRowAction::CreateRule => Self::CreateRule,
+            AppRowAction::Labels => Self::Labels,
         }
     }
 }

@@ -10,7 +10,7 @@
 use crate::view::MailboxListSnapshot;
 use crate::{
     list_rows::ListedRows,
-    row_menu::{MenuMessage, MenuRow, RowMenu, row_menu_over},
+    row_menu::{AccountOffers, MenuMessage, MenuRow, RowMenu, row_menu_with_rules},
     row_reach::RowAction,
 };
 
@@ -60,14 +60,41 @@ pub fn command_bar(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bo
     command_bar_over(snapshot.listed(), rows, desktop)
 }
 
+/// [`command_bar_offering`] over `snapshot`'s rows.
+#[cfg(feature = "engine")]
+#[must_use]
+pub fn command_bar_offering_of(
+    snapshot: &MailboxListSnapshot,
+    rows: &[MenuRow],
+    desktop: bool,
+    offers: AccountOffers<'_>,
+) -> CommandBar {
+    command_bar_offering(snapshot.listed(), rows, desktop, offers)
+}
+
 /// The bar over `rows`, the selection, against `list`. With no row selected every action is
 /// disabled and each toggle names its affirmative half, which is what a bar standing over
 /// nothing says. `desktop` is the standing bar; anything else is a phone's or tablet's selection
 /// mode, which syncs by pulling the list and has no room for a menu of extras.
 #[must_use]
 pub fn command_bar_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -> CommandBar {
-    let menu = row_menu_over(list, rows, desktop);
-    let actions = [
+    command_bar_offering(list, rows, desktop, AccountOffers::NONE)
+}
+
+/// [`command_bar_over`] where `offers` says which accounts offer labels: the bar then carries
+/// Labels where its rows' account offers them (`docs/labels.md`, "Applying").
+///
+/// Labels is **left out** where the rows' account offers none, as the row menu leaves it out,
+/// and shown disabled while nothing is selected, as every action is.
+#[must_use]
+pub fn command_bar_offering(
+    list: ListedRows<'_>,
+    rows: &[MenuRow],
+    desktop: bool,
+    offers: AccountOffers<'_>,
+) -> CommandBar {
+    let menu = row_menu_with_rules(list, rows, desktop, offers);
+    let mut actions = [
         pick(&menu, &[RowAction::Delete, RowAction::PermanentlyDelete]),
         pick(&menu, &[RowAction::Archive]),
         pick(&menu, &[RowAction::MoveToFolder]),
@@ -75,12 +102,24 @@ pub fn command_bar_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -
         pick(&menu, &[RowAction::MarkRead, RowAction::MarkUnread]),
     ]
     .to_vec();
+    let labels = rows.is_empty() || has(&menu, RowAction::Labels);
     if !desktop {
+        if labels {
+            actions.push(pick(&menu, &[RowAction::Labels]));
+        }
         return CommandBar {
             sections: vec![actions],
             menu: Vec::new(),
         };
     }
+    let mut overflow = Vec::new();
+    if labels {
+        overflow.push(pick(&menu, &[RowAction::Labels]));
+    }
+    overflow.push(pick(
+        &menu,
+        &[RowAction::MarkAsSpam, RowAction::MarkAsNotSpam],
+    ));
     let sync = CommandItem {
         command: Command::Sync,
         enabled: true,
@@ -88,11 +127,15 @@ pub fn command_bar_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -
     };
     CommandBar {
         sections: vec![actions, vec![sync]],
-        menu: vec![pick(
-            &menu,
-            &[RowAction::MarkAsSpam, RowAction::MarkAsNotSpam],
-        )],
+        menu: overflow,
     }
+}
+
+fn has(menu: &RowMenu, action: RowAction) -> bool {
+    menu.sections
+        .iter()
+        .flatten()
+        .any(|item| item.action == action)
 }
 
 /// The menu's item doing one of `actions` (for a toggle, the half on offer), or the first of

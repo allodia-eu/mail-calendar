@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use mailcal_app::{MailActionError, MessageDetail, MessagePage, SendActionError};
-use mailcal_viewmodel::{AccountRow, FlatRow, FolderDelete, FolderRole, FolderRow, SearchHorizon};
+use mailcal_viewmodel::{
+    AccountRow, FlatRow, FolderDelete, FolderRole, FolderRow, SearchHorizon, labels::LabelLook,
+};
 
 use crate::backend::{AgentDraft, ComposerError, MailBackend};
 
@@ -86,6 +88,7 @@ fn row() -> FlatRow {
         preview: "the numbers are in".to_owned(),
         kind: mailcal_viewmodel::MessageKind::Received,
         folders: Vec::new(),
+        labels: mailcal_viewmodel::RowLabels::default(),
     }
 }
 
@@ -126,6 +129,22 @@ impl MailBackend for FakeBackend {
             accepts_folders: false,
             accepts_messages: false,
         }]
+    }
+
+    async fn labels(&self, _account: &str) -> Vec<LabelLook> {
+        let (light, dark) = mailcal_viewmodel::color::neutral_swatches();
+        let look = |id: &str, name: &str, colour: Option<&str>| LabelLook {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            coloured: colour.is_some(),
+            colour: colour.map(str::to_owned),
+            light: light.clone(),
+            dark: dark.clone(),
+        };
+        vec![
+            look("category:Banking", "Banking", None),
+            look("category:Work", "Work", Some("#e74c3c")),
+        ]
     }
 
     async fn folder_page(
@@ -199,6 +218,20 @@ impl MailBackend for FakeBackend {
         _flagged: bool,
     ) -> Result<(), MailActionError> {
         self.record("set_flagged", account, key)
+    }
+
+    async fn set_labels(
+        &self,
+        account: &str,
+        key: &str,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<(), MailActionError> {
+        self.record(
+            &format!("set_labels +{} -{}", add.join(","), remove.join(",")),
+            account,
+            key,
+        )
     }
 
     async fn archive(&self, account: &str, key: &str) -> Result<(), MailActionError> {

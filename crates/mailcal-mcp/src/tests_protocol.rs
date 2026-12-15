@@ -30,11 +30,13 @@ use crate::{
 pub(crate) const GOLDEN_TOOLS: &[&str] = &[
     "list_accounts",
     "list_folders",
+    "list_labels",
     "list_messages",
     "search_messages",
     "get_message",
     "mark_read",
     "set_flagged",
+    "set_labels",
     "archive_message",
     "move_to_trash",
     "mark_as_spam",

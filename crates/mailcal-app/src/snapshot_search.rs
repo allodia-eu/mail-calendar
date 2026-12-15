@@ -68,6 +68,8 @@ impl<P: Provider> App<P> {
         let account_folders = self.all_account_folders(account_rows).await;
         let mut snapshot =
             view::search_results(&hits, account_rows, account_folders, mode, SEARCH_LIMIT);
+        self.attach_message_labels(&mut snapshot, &hits, account_rows)
+            .await;
         // Keep the host's navigation on the searched scope: a search must not flip the account
         // switcher to "All Inboxes" or unhighlight the folder the user is standing in. The
         // client also renders its scope filter from these fields (they name the "this folder"

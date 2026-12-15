@@ -9,6 +9,7 @@
 //! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports
 //! every half, so the splits are invisible to a host.
 
+pub(crate) mod labels;
 pub(crate) mod list_view;
 pub(crate) mod search;
 pub(crate) mod settings;
@@ -16,6 +17,7 @@ pub(crate) mod settings;
 use crate::{
     composer_importance::MessageImportance,
     records::{
+        labels::LabelLook,
         list_view::{ListFilter, ListView, ListViewMenu},
         search::SearchScopeMenu,
     },
@@ -90,6 +92,10 @@ pub struct ReadingSnapshot {
     /// let the header the list row already gave you carry the pane. The core times the wait, so
     /// every platform draws the same conclusion.
     pub pending: bool,
+    /// The labels the message carries, all of them, for the header (`docs/labels.md`). A press
+    /// searches the label's `id` within the message's account (`MessageLabelsIntent::Search`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
     /// The sender's display name, trimmed; empty when the header carried none, and the header
     /// then names the sender by [`Self::from_address`]. `from` is the two joined.
     #[uniffi(default = "")]
@@ -374,6 +380,12 @@ pub struct FlatRow {
     /// A short body-preview snippet for a two-line list row (empty if none; Microsoft 365 and
     /// JMAP populate it; IMAP does not yet).
     pub preview: String,
+    /// The labels the message carries, at most the few a row has room for (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
 }
 
 /// A conversation row (threaded mode): a thread and its summary.
@@ -413,6 +425,13 @@ pub struct ThreadRow {
     /// A short preview snippet of the representative message's body (empty if none), for a
     /// two-line list row.
     pub preview: String,
+    /// The labels the conversation's messages carry, at most the few a row has room for
+    /// (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
     /// Every message on the thread, newest first: the whole conversation (received and the
     /// owner's own Sent replies), so a host can expand the row into a stacked reading view and
     /// open any message. Note the first entry is the newest message overall, which may be an
@@ -452,4 +471,10 @@ pub struct ThreadMessage {
     pub has_attachment: bool,
     /// The importance its sender stated.
     pub importance: MessageImportance,
+    /// The labels the message carries, at most the few a row has room for (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
 }

@@ -21,6 +21,7 @@ use engine_api::{Importance, MailRow, UtcDateTime};
 
 use crate::{
     avatar::{self, Avatar},
+    label_rows::RowLabels,
     list_view::ListSort,
     row_reach::MessageKind,
     search::search_order,
@@ -115,6 +116,7 @@ pub(crate) fn flat_row(item: &AccountMessage) -> FlatRow {
         preview: preview_line(row.preview.as_deref()),
         kind: kind(item),
         folders: folders(item),
+        labels: RowLabels::default(),
     }
 }
 
@@ -345,6 +347,7 @@ fn thread_row(account: String, thread_id: String, deduped: &[&AccountMessage]) -
         flagged: deduped.iter().any(|m| m.row.mail.flags.flagged()),
         has_attachment: deduped.iter().any(|m| m.row.mail.has_attachment),
         importance: conversation_importance(deduped.iter().map(|m| m.row.mail.importance)),
+        labels: RowLabels::default(),
         preview: preview_line(row.preview.as_deref()),
         messages: deduped.iter().map(|item| thread_message(item)).collect(),
     }
@@ -367,6 +370,7 @@ fn thread_message(item: &AccountMessage) -> ThreadMessage {
         has_attachment: row.has_attachment,
         importance: row.importance,
         folders: folders(item),
+        labels: RowLabels::default(),
     }
 }
 

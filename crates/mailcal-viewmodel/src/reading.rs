@@ -117,6 +117,9 @@ pub struct ReadingSnapshot {
     /// A host draws it **above** the body. Its text fields are attacker-controlled plain text;
     /// see [`crate::invitation::InvitationCard`].
     pub invitation: Option<InvitationCard>,
+    /// The labels the message carries, every one, in the account's order (`docs/labels.md`). A
+    /// header draws them all; the row's three and "+N" are the list's.
+    pub labels: Vec<crate::labels::LabelLook>,
     /// The importance banner above the body: the importance the sender stated, when it is not
     /// normal (`docs/importance.md`). `None` draws no banner. Set by [`importance_banner`].
     pub importance_banner: Option<Importance>,

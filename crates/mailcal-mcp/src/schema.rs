@@ -167,6 +167,22 @@ pub struct SetFlaggedArgs {
     pub flagged: bool,
 }
 
+/// `set_labels`.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetLabelsArgs {
+    /// The account the message belongs to.
+    pub account: String,
+    /// The message's key.
+    pub key: String,
+    /// The `id`s, from `list_labels`, of the labels to put on the message.
+    #[serde(default)]
+    pub add: Vec<String>,
+    /// The `id`s, from `list_labels`, of the labels to take off the message.
+    #[serde(default)]
+    pub remove: Vec<String>,
+}
+
 /// Which message a draft replies to.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -243,6 +259,26 @@ pub struct FoldersOut {
     pub account: String,
     /// The folders, special ones first in canonical order.
     pub folders: Vec<FolderOut>,
+}
+
+/// One label in a `list_labels` result.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct LabelOut {
+    /// The label's id; what `set_labels` takes.
+    pub id: String,
+    /// The name the person sees.
+    pub name: String,
+    /// Its colour as `#rrggbb`, or `null` for a label with none.
+    pub colour: Option<String>,
+}
+
+/// The `list_labels` result.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct LabelsOut {
+    /// The account these labels belong to.
+    pub account: String,
+    /// The account's labels, sorted by name. Empty where the account keeps none.
+    pub labels: Vec<LabelOut>,
 }
 
 /// One message summary. Deliberately **no body**; see `tools::read`.

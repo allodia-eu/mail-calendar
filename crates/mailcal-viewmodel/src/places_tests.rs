@@ -5,7 +5,7 @@ use engine_core::{
     mail::{Mailbox, MailboxRole},
 };
 
-use super::{account_places, move_target, sent_ids};
+use super::{account_places, move_source, move_target, sent_ids};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
@@ -145,4 +145,65 @@ fn an_account_s_places_are_what_each_move_resolves() {
     assert_eq!(places.trash, Some(id("bin")));
     assert_eq!(places.junk, None);
     assert_eq!(places.kept, [id("sent")]);
+}
+
+fn label(key: &str) -> Mailbox {
+    let mut mailbox = plain(key, key);
+    mailbox.kind = engine_core::mail::MailboxKind::Label;
+    mailbox
+}
+
+fn source(mailboxes: &[Mailbox], filed: &[&str], shown: Option<&str>) -> Option<String> {
+    let filed: Vec<MailboxId> = filed.iter().map(|key| id(key)).collect();
+    move_source(mailboxes, &filed, shown).map(|id| id.key().as_str().to_owned())
+}
+
+#[test]
+fn a_move_leaves_the_folder_in_view_and_never_a_label() {
+    let mailboxes = [
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        plain("projects", "Projects"),
+        label("Label_1"),
+    ];
+    let filed = ["inbox", "projects", "Label_1"];
+    assert_eq!(
+        source(&mailboxes, &filed, Some("projects")).as_deref(),
+        Some("projects")
+    );
+    // A label in view is not a place to leave: the Inbox is.
+    assert_eq!(
+        source(&mailboxes, &filed, Some("Label_1")).as_deref(),
+        Some("inbox")
+    );
+}
+
+#[test]
+fn without_a_folder_in_view_the_inbox_comes_first_then_the_first_place() {
+    let mailboxes = [
+        plain("projects", "Projects"),
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        plain("other", "Other"),
+    ];
+    assert_eq!(
+        source(&mailboxes, &["projects", "inbox"], None).as_deref(),
+        Some("inbox")
+    );
+    assert_eq!(
+        source(&mailboxes, &["other", "projects"], None).as_deref(),
+        Some("projects")
+    );
+    assert_eq!(
+        source(&mailboxes, &["inbox"], Some("projects")).as_deref(),
+        Some("inbox")
+    );
+}
+
+#[test]
+fn a_message_filed_in_no_place_has_no_source() {
+    let mailboxes = [
+        roled("inbox", "Inbox", MailboxRole::Inbox),
+        label("Label_1"),
+    ];
+    assert_eq!(source(&mailboxes, &["Label_1"], None), None);
+    assert_eq!(source(&mailboxes, &[], None), None);
 }

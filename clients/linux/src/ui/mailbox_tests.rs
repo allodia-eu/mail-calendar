@@ -24,6 +24,8 @@ fn fixture_from(subject: &str, from: &str) -> FlatRow {
     let mut avatar = crate::ui::model::blank_avatar();
     avatar.initials = "S".to_owned();
     FlatRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar,
         account: "fixture".to_owned(),
