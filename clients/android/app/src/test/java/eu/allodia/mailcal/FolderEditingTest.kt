@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.FolderDelete
 import uniffi.mailcal_bindings.FolderIntent
 import uniffi.mailcal_bindings.FolderNameCheck
 import uniffi.mailcal_bindings.FolderRole
@@ -261,6 +262,17 @@ class FolderEditingTest {
         assertEquals(L10n.folder_delete_title(ctx(), "Work"), deleteCopy(rows[3], ctx()).title)
         assertEquals(L10n.action_delete_permanently(ctx()), deleteCopy(rows[2], ctx()).confirm)
         assertEquals(L10n.folder_delete_permanent_message(ctx()), deleteCopy(rows[2], ctx()).message)
+    }
+
+    @Test
+    fun `a label is worded as a label by what the core says, never by Trash`() {
+        // A Gmail label outside Trash and one inside it read the same: the label goes, the mail stays.
+        val label = tree()[3].copy(delete = FolderDelete.LABEL)
+        val copy = deleteCopy(label, ctx())
+        assertEquals(L10n.label_delete_title(ctx(), "Work"), copy.title)
+        assertEquals(L10n.label_delete_message(ctx()), copy.message)
+        assertEquals(L10n.label_delete_confirm(ctx()), copy.confirm)
+        assertEquals(copy, deleteCopy(label.copy(inTrash = true), ctx()))
     }
 
     @Test

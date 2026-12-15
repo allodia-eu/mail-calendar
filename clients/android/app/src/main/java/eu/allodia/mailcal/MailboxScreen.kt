@@ -103,6 +103,7 @@ internal fun MailboxScreen(
     onRowPick: (RowPick) -> Unit = {},
     // Where a row's Move to folder… may file it, or null to leave the item disabled.
     messageFiling: MessageFiling? = null,
+    labelsAccess: LabelsAccess = LabelsAccess.NONE,
     // The persisted per-direction swipe actions, which live in the Rust core.
     swipe: SwipeSettings,
     onArchive: (account: String, key: String) -> Unit,
@@ -175,6 +176,7 @@ internal fun MailboxScreen(
             }
         },
         onPick = ::route,
+        labels = labelsAccess,
     )
     asking?.let { ask ->
         ConfirmDialog(
@@ -225,6 +227,7 @@ internal fun MailboxScreen(
                     bar = commandBar(selection.selectedRows()),
                     filing = menus.filing,
                     onPick = ::route,
+                    labels = labelsAccess,
                 )
             } else {
                 MailboxTopBar(

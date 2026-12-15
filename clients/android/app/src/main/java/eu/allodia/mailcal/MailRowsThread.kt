@@ -62,6 +62,7 @@ internal fun ThreadConversationRow(
                     onClick = { if (selecting) onToggleSelect() else onOpenThread() },
                     onLongClick = onToggleSelect,
                 )
+                .labelSearchActions(ctx, thread.labels) { menus.labels.search(thread.account, it.id) }
                 .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -125,6 +126,12 @@ internal fun ThreadConversationRow(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+                LabelChips(
+                    labels = thread.labels,
+                    more = thread.moreLabels,
+                    tag = "thread-labels",
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
             RowMenuButton(

@@ -141,6 +141,8 @@ internal fun SettingsScreen(
     aiEndpoint: AiEndpointUi? = null,
     // Rules: the core's page and editor.
     rules: RulesUi = RulesUi(page = null, editor = null, onIntent = {}),
+    // Labels: the core's page.
+    labels: LabelsUi = LabelsUi(page = null, onIntent = {}),
     // Automatic replies: the core's page.
     automaticReplies: AutomaticRepliesUi = AutomaticRepliesUi(page = null, onIntent = {}),
 ) {
@@ -262,6 +264,7 @@ internal fun SettingsScreen(
                     writingStyle = writingStyle,
                     aiEndpoint = aiEndpoint,
                     rules = rules,
+                    labels = labels,
                     automaticReplies = automaticReplies,
                     onOpenCategory = { open = it },
                 )

@@ -42,12 +42,14 @@ internal fun ConversationStrip(
     subject: String,
     activeZoneId: String?,
     onOpen: (opened: OpenedMessage, draft: Boolean) -> Unit,
+    // A press on a message's label: searches for it (docs/labels.md rule 29).
+    onPressLabel: (account: String, label: String) -> Unit = { _, _ -> },
 ) {
     // `conversation` is newest-first; reverse to oldest-first for the strip.
     val others = conversation.filter { it.key != focusedKey }.reversed()
     Column(modifier = Modifier.fillMaxWidth()) {
         others.forEach { message ->
-            ConversationStripCard(message, subject, activeZoneId, onOpen)
+            ConversationStripCard(message, subject, activeZoneId, onOpen, onPressLabel)
             HorizontalDivider()
         }
     }
@@ -77,6 +79,7 @@ private fun ConversationStripCard(
     subject: String,
     activeZoneId: String?,
     onOpen: (opened: OpenedMessage, draft: Boolean) -> Unit,
+    onPressLabel: (account: String, label: String) -> Unit,
 ) {
     val ctx = LocalContext.current
     Row(
@@ -95,6 +98,7 @@ private fun ConversationStripCard(
                     message.draft,
                 )
             }
+            .labelSearchActions(ctx, message.labels) { onPressLabel(message.account, it.id) }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -149,6 +153,12 @@ private fun ConversationStripCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            LabelChips(
+                labels = message.labels,
+                more = message.moreLabels,
+                tag = "thread-message-labels",
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
