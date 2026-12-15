@@ -192,6 +192,11 @@ works out a name, a colour or a contrast.
     (`search_in_force()`), never one the client writes. Leaving the search returns to the place
     it began from ([`search.md`](search.md) rule 5), unless the person chose another place
     meanwhile.
+    **On a touch screen (Android, iOS, iPadOS) a list row's labels are drawn, not pressed**: a chip
+    sized to keep the row compact is far below the 48 dp or 44 pt target, beside the row's own
+    press, so a tap meant for the row would search instead. The row offers each label's search as
+    an accessibility action (`labels_search_action`), and the reading header's labels are
+    pressable at full target size.
 
 ## For assistants
 

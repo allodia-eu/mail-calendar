@@ -202,6 +202,7 @@
 	"labels_more": "+{count}",
 	"labels_more_description": "{count} etichette in più",
 	"labels_more_description_one": "{count} etichetta in più",
+	"labels_search_action": "Cerca l’etichetta «{name}»",
 	"action_undo": "Annulla",
 
 	"a11y_event_row": "{title}, {time}",

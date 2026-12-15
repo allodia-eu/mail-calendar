@@ -202,6 +202,7 @@
 	"labels_more": "+{count}",
 	"labels_more_description": "{count} labels meer",
 	"labels_more_description_one": "{count} label meer",
+	"labels_search_action": "Zoeken op het label “{name}”",
 	"action_undo": "Ongedaan maken",
 
 	"a11y_event_row": "{title}, {time}",
