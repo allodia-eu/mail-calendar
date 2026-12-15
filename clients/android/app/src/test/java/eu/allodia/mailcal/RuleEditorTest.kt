@@ -87,7 +87,10 @@ internal fun moveRow(
     canAddAddress = false,
     canRemoveAddress = false,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
+
+internal val ACTION_KINDS = listOf(RuleActionKind.MOVE_TO_FOLDER, RuleActionKind.FORWARD, RuleActionKind.MARK_READ)
 
 internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
@@ -107,6 +110,7 @@ internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
 
 internal fun ruleEditor(
