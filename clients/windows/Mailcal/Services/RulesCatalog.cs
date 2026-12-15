@@ -43,6 +43,7 @@ internal sealed partial class RulesCatalog
     internal required string ActionMoveToTrash { get; init; }
     internal required string ActionMarkRead { get; init; }
     internal required string ActionFlag { get; init; }
+    internal required string ActionApplyLabel { get; init; }
     internal required string ActionMarkImportanceHigh { get; init; }
     internal required string ActionMarkImportanceLow { get; init; }
     internal required string ActionForward { get; init; }
@@ -60,6 +61,7 @@ internal sealed partial class RulesCatalog
     internal required string LossMissingFolder { get; init; }
     internal required string LossForwardNotAllowed { get; init; }
     internal required string LossLimitExceeded { get; init; }
+    internal required string LossLabelBesideArchive { get; init; }
     internal required string LossInError { get; init; }
     internal required string LossOtherServer { get; init; }
     internal required string LossNotWritten { get; init; }

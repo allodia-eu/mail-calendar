@@ -21,6 +21,24 @@ fn text(kind: RuleConditionKind, values: &[&str]) -> RuleConditionSummary {
     }
 }
 
+fn label(name: &str) -> mailcal_bindings::RuleLabel {
+    let swatch = || mailcal_bindings::Swatch {
+        background: "#eeeeee".to_owned(),
+        text: "#111111".to_owned(),
+        border: "#cccccc".to_owned(),
+    };
+    mailcal_bindings::RuleLabel {
+        id: format!("category:{name}"),
+        name: name.to_owned(),
+        known: true,
+        chosen: true,
+        coloured: false,
+        colour: None,
+        light: swatch(),
+        dark: swatch(),
+    }
+}
+
 fn act(kind: Option<RuleActionKind>) -> RuleActionSummary {
     RuleActionSummary {
         kind,
@@ -182,6 +200,14 @@ fn a_folder_action_names_its_folder_its_path_or_says_it_is_gone() {
             "{} a@test.local, b@test.local",
             l10n::rules_action_forward()
         )
+    );
+    let applies = RuleActionSummary {
+        labels: vec![label("Work"), label("Receipts")],
+        ..act(Some(RuleActionKind::ApplyLabel))
+    };
+    assert_eq!(
+        action(&applies),
+        format!("{} Work, Receipts", l10n::rules_action_apply_label())
     );
     assert_eq!(
         action(&act(Some(RuleActionKind::MarkRead))),

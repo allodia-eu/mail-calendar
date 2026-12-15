@@ -88,6 +88,7 @@ internal object RulesWords {
         RuleActionKind.MOVE_TO_TRASH -> L10n.rules_action_move_to_trash(ctx)
         RuleActionKind.MARK_READ -> L10n.rules_action_mark_read(ctx)
         RuleActionKind.FLAG -> L10n.rules_action_flag(ctx)
+        RuleActionKind.APPLY_LABEL -> L10n.rules_action_apply_label(ctx)
         RuleActionKind.MARK_IMPORTANCE_HIGH -> L10n.rules_action_mark_importance_high(ctx)
         RuleActionKind.MARK_IMPORTANCE_LOW -> L10n.rules_action_mark_importance_low(ctx)
         RuleActionKind.FORWARD -> L10n.rules_action_forward(ctx)
@@ -109,6 +110,7 @@ internal object RulesWords {
         RuleLossReason.MISSING_FOLDER -> L10n.rules_loss_missing_folder(ctx)
         RuleLossReason.FORWARD_NOT_ALLOWED -> L10n.rules_loss_forward_not_allowed(ctx)
         RuleLossReason.LIMIT_EXCEEDED -> L10n.rules_loss_limit_exceeded(ctx)
+        RuleLossReason.LABEL_BESIDE_ARCHIVE -> L10n.rules_loss_label_beside_archive(ctx)
         RuleLossReason.IN_ERROR -> L10n.rules_loss_in_error(ctx)
         RuleLossReason.OTHER_SERVER -> L10n.rules_loss_other_server(ctx)
         RuleLossReason.NOT_WRITTEN -> L10n.rules_loss_not_written(ctx)
@@ -190,6 +192,8 @@ internal object RulesWords {
             action.folder?.let { folderPath(ctx, it) }
                 ?: unlisted(ctx, action.folderPath, action.folderRole)
                 ?: L10n.rules_summary_unknown_folder(ctx)
+        } else if (action.labels.isNotEmpty()) {
+            action.labels.joinToString(", ") { it.name }
         } else {
             action.addresses.joinToString(", ").ifEmpty { null }
         }

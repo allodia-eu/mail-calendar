@@ -181,7 +181,8 @@ private func rule(_ key: String, editable: Bool = true) -> RuleRow {
         func row(name: String? = nil, role: FolderRole? = nil, path: String? = nil, gone: Bool = false) -> RuleActionRow {
             RuleActionRow(
                 kind: .moveToFolder, takesFolder: true, folder: nil, folderName: name, needsFolder: false,
-                folderPath: path, folderRole: role, folderGone: gone, addresses: [], canAddAddress: false,
+                folderPath: path, folderRole: role, folderGone: gone, takesLabels: false, labels: [], needsLabel: false,
+                canAddLabel: false, canRemoveLabel: false, addresses: [], canAddAddress: false,
                 canRemoveAddress: false, destructive: false)
         }
         #expect(row(name: "All Mail", role: .archive).folderPlaceholder == "All Mail")

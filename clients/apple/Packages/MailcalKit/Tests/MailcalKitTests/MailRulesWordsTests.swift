@@ -17,12 +17,19 @@ private func condition(
 
 private func action(
     _ kind: RuleActionKind?, folder: RuleFolder? = nil, path: String? = nil, role: FolderRole? = nil,
-    addresses: [String] = []
+    addresses: [String] = [], labels: [RuleLabel] = []
 ) -> RuleActionSummary {
     let files = kind == .moveToFolder || kind == .copyToFolder
     return RuleActionSummary(
         kind: kind, takesFolder: files, folder: folder, folderPath: path, folderRole: role,
-        addresses: addresses)
+        addresses: addresses, labels: labels)
+}
+
+private func ruleLabel(_ name: String) -> RuleLabel {
+    let swatch = Swatch(background: "#eeeeee", text: "#111111", border: "#cccccc")
+    return RuleLabel(
+        id: "category:\(name)", name: name, known: true, chosen: true, coloured: false, colour: nil,
+        light: swatch, dark: swatch)
 }
 
 private func summary(
@@ -70,6 +77,8 @@ private let archive2025 = RuleFolder(key: "k", name: "2025", path: "Archive / 20
             == "\(L10n.rules_action_move_to_folder()) \(L10n.rules_summary_unknown_folder())")
         #expect(MailRulesWords.action(action(.forward, addresses: ["a@test.local", "b@test.local"]))
             == "\(L10n.rules_action_forward()) a@test.local, b@test.local")
+        #expect(MailRulesWords.action(action(.applyLabel, labels: [ruleLabel("Work"), ruleLabel("Receipts")]))
+            == "\(L10n.rules_action_apply_label()) Work, Receipts")
         #expect(MailRulesWords.action(action(.markRead)) == L10n.rules_action_mark_read())
         #expect(MailRulesWords.action(action(nil)) == L10n.rules_summary_unknown_action())
     }

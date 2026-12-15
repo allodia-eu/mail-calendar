@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import uniffi.mailcal_bindings.RuleActionKind
 import uniffi.mailcal_bindings.RuleConditionList
 import uniffi.mailcal_bindings.RuleConditionRow
 import uniffi.mailcal_bindings.RuleEditor
@@ -123,9 +124,14 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
     }
 
     RuleSectionHeading(R.drawable.ic_arrow_forward, L10n.rules_actions_heading(ctx), "$RULE_EDITOR_TAG-then")
-    val actions = kindMenu(editor.actionKinds, editor.expertActionKinds)
     editor.actions.forEachIndexed { index, row ->
         key(index) {
+            // The label picker is not drawn here yet: Apply label is offered to no row, and a row
+            // that already is one keeps its kind in its menu.
+            val actions = kindMenu(
+                editor.actionKinds.filter { it != RuleActionKind.APPLY_LABEL || row.kind == RuleActionKind.APPLY_LABEL },
+                editor.expertActionKinds,
+            )
             RuleActionRowView(
                 index = index,
                 row = row,

@@ -239,6 +239,15 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
             action.folder_path.as_deref(),
             action.folder_role,
         ))
+    } else if !action.labels.is_empty() {
+        Some(
+            action
+                .labels
+                .iter()
+                .map(|label| label.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
     } else {
         (!action.addresses.is_empty()).then(|| action.addresses.join(", "))
     };
