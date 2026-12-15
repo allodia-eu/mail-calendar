@@ -1863,6 +1863,7 @@
 	"labels_rename": "Rename",
 	"labels_colour": "Colour",
 	"labels_colour_none": "No colour",
+	"labels_colour_number": "Colour {number} of {count}",
 	"labels_delete": "Delete",
 	"labels_waiting": "Waiting for the account",
 	"labels_kept_on_device": "The names and colours of these labels are kept on this device only. Other devices and mail apps show their own.",

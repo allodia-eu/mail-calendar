@@ -56,6 +56,9 @@ works out a name, a colour or a contrast.
     `LabelSupport::nesting`.
 11. **The picker offers** the colours the account takes (`label_colours`): its palette, or the ten
     palette colours where this device keeps the colour. No other colour is offered or accepted.
+    A swatch is spoken by its place in the palette (`labels_colour_number`, "Colour 3 of 10"),
+    never by its hex value: a palette of up to a hundred server colours has no names a person
+    would recognise, and the selected swatch says it is selected.
 12. **The look is read from the store and the preferences on each call** and needs no connection. It
     suits a page or a picker; a surface drawing labels on every row builds the looks of its accounts
     once per snapshot.
@@ -185,7 +188,7 @@ works out a name, a colour or a contrast.
 
 ## Finding
 
-29. **Pressing a label searches for it** within the label's own account (`Intent::SearchLabel`):
+29. **Pressing a label searches for it** within the label's own account (`MessageLabelsIntent::Search`):
     the account's whole mailbox without Trash, whichever folder or account was open, as
     [`search.md`](search.md) rule 15 says. A label has an id in its account only, so another
     account's mail is not searched. The search field opens showing the query the core runs
@@ -196,7 +199,9 @@ works out a name, a colour or a contrast.
     sized to keep the row compact is far below the 48 dp or 44 pt target, beside the row's own
     press, so a tap meant for the row would search instead. The row offers each label's search as
     an accessibility action (`labels_search_action`), and the reading header's labels are
-    pressable at full target size.
+    pressable at full target size. On a desktop a row's labels are pressed with the pointer and
+    are not a tab stop each (a stop per label on every row would bury the list's own keyboard
+    path); the keyboard reaches a label's search from the reading header.
 
 ## For assistants
 

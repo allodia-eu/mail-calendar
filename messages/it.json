@@ -1863,6 +1863,7 @@
 	"labels_rename": "Rinomina",
 	"labels_colour": "Colore",
 	"labels_colour_none": "Nessun colore",
+	"labels_colour_number": "Colore {number} di {count}",
 	"labels_delete": "Elimina",
 	"labels_waiting": "In attesa dell’account",
 	"labels_kept_on_device": "I nomi e i colori di queste etichette sono conservati solo su questo dispositivo. Gli altri dispositivi e le altre app di posta mostrano i propri.",

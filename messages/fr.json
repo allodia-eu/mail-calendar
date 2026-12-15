@@ -1863,6 +1863,7 @@
 	"labels_rename": "Renommer",
 	"labels_colour": "Couleur",
 	"labels_colour_none": "Aucune couleur",
+	"labels_colour_number": "Couleur {number} sur {count}",
 	"labels_delete": "Supprimer",
 	"labels_waiting": "En attente du compte",
 	"labels_kept_on_device": "Les noms et les couleurs de ces étiquettes ne sont conservés que sur cet appareil. Les autres appareils et applications de messagerie affichent les leurs.",

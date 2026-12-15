@@ -1863,6 +1863,7 @@
 	"labels_rename": "Cambiar nombre",
 	"labels_colour": "Color",
 	"labels_colour_none": "Sin color",
+	"labels_colour_number": "Color {number} de {count}",
 	"labels_delete": "Eliminar",
 	"labels_waiting": "Esperando a la cuenta",
 	"labels_kept_on_device": "Los nombres y colores de estas etiquetas solo se guardan en este dispositivo. Otros dispositivos y aplicaciones de correo muestran los suyos.",

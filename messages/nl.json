@@ -1863,6 +1863,7 @@
 	"labels_rename": "Hernoemen",
 	"labels_colour": "Kleur",
 	"labels_colour_none": "Geen kleur",
+	"labels_colour_number": "Kleur {number} van {count}",
 	"labels_delete": "Verwijderen",
 	"labels_waiting": "Wachten op het account",
 	"labels_kept_on_device": "De namen en kleuren van deze labels worden alleen op dit apparaat bewaard. Andere apparaten en e-mailapps tonen hun eigen.",

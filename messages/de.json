@@ -1863,6 +1863,7 @@
 	"labels_rename": "Umbenennen",
 	"labels_colour": "Farbe",
 	"labels_colour_none": "Keine Farbe",
+	"labels_colour_number": "Farbe {number} von {count}",
 	"labels_delete": "Löschen",
 	"labels_waiting": "Warten auf das Konto",
 	"labels_kept_on_device": "Namen und Farben dieser Labels werden nur auf diesem Gerät gespeichert. Andere Geräte und Mail-Apps zeigen ihre eigenen.",
