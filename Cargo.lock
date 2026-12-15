@@ -2610,8 +2610,10 @@ dependencies = [
 name = "mailcal-viewmodel"
 version = "0.23.0"
 dependencies = [
+ "base64 0.23.1",
  "engine-api",
  "engine-core",
+ "engine-html",
  "serde",
  "serde_json",
 ]

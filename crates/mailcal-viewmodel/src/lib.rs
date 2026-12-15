@@ -12,9 +12,13 @@
 //! ([`move_target`], [`conversation_move_to_role`]), the row menu ([`row_menu_over`]) with the
 //! buttons a row shows under a pointer ([`row_hover`]), the command bar ([`command_bar_over`]), the
 //! reading pane's next stop ([`stop_after_removing_from`]), what a search covers and its order
-//! ([`searched`], [`search_order`]) and the modules beside them, over `engine-core` types alone,
-//! which builds for `wasm32-unknown-unknown`. `serde` derives `Serialize` and `Deserialize` on
-//! their types.
+//! ([`searched`], [`search_order`]) and the modules beside them, over `engine-core` types and
+//! the pure `engine-html`, which builds for `wasm32-unknown-unknown`. The settings rules every host
+//! applies the same way build there too: what a signature may hold ([`signature_name`],
+//! [`signature_image`], [`body_images`]), what counts as a picture ([`raster_media_type`]), the
+//! signature library and its slots ([`Signatures`]) and the display values ([`WeekStart`],
+//! [`Appearance`]). A host stores them its own way. `serde` derives `Serialize` and `Deserialize`
+//! on their types.
 
 #[cfg(feature = "engine")]
 pub mod attendee;
@@ -30,6 +34,7 @@ pub mod contacts;
 #[cfg(feature = "engine")]
 pub mod contacts_pane;
 mod conversation_move;
+mod display_values;
 #[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
@@ -40,6 +45,7 @@ pub mod list_view;
 mod more_on_server;
 #[cfg(feature = "engine")]
 mod outbox;
+mod pictures;
 mod places;
 #[cfg(feature = "engine")]
 pub mod reading;
@@ -54,6 +60,8 @@ pub mod search;
 mod search_form;
 pub mod sender;
 pub mod settings;
+mod signature_library;
+mod signature_rules;
 pub mod signatures;
 pub mod sync_progress;
 pub mod text;
@@ -82,6 +90,10 @@ pub use conversation_move::{
     ConversationMessage, ConversationMove, MoveRole, NoMove, conversation_move_to_role,
     conversation_moves, stays_put,
 };
+pub use display_values::{
+    Appearance, CalendarLayout, DEFAULT_VISIBLE_HOURS, MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS,
+    TimeFormat, WeekStart, clamp_visible_hours, visible_hours_choices,
+};
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
 pub use engine_api::Importance;
@@ -104,6 +116,7 @@ pub use list_view::{
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
+pub use pictures::{decode_data_image, raster_media_type};
 pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{
@@ -135,6 +148,12 @@ pub use settings::{
     PushScope, QuoteSettings, QuoteStyleKind, ResetOutcome, ResetStatus, SendAccountOption,
     SendAccountSetting, SwipeActionKind, SwipeDirection, SwipeSettings, SyncFolderRow,
     SyncSettingsSnapshot, SyncStrategyKind, TimeZoneSnapshot,
+};
+pub use signature_library::{
+    AccountSignatureAssignment, SignatureId, SignatureSlot, Signatures, StoredSignature,
+};
+pub use signature_rules::{
+    SIGNATURE_IMAGE_LIMIT_BYTES, body_images, signature_image, signature_name,
 };
 pub use signatures::{
     AccountSignatureRow, SignatureChangeKind, SignatureImageRefusal, SignatureOutcome,

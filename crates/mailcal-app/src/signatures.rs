@@ -19,12 +19,10 @@ use mailcal_account::{
 };
 use mailcal_viewmodel::{AccountSignatureRow, SignatureRow, SignatureSlotKind, SignaturesView};
 
-#[path = "signature_rules.rs"]
-mod rules;
 #[path = "signature_work.rs"]
 mod work;
 
-pub use rules::{SIGNATURE_IMAGE_LIMIT_BYTES, signature_image, signature_name};
+pub use mailcal_viewmodel::{SIGNATURE_IMAGE_LIMIT_BYTES, signature_image, signature_name};
 pub use work::SignatureChange;
 use work::Work;
 
@@ -115,22 +113,16 @@ impl SignatureState {
         });
     }
 
-    /// The signature assigned to `account`'s `slot`, if the account has one **and** it still
-    /// names a signature in the library. A stale pointer reads as "no signature" rather than an
-    /// error: the file is hand-editable, and the composer must open either way.
+    /// The signature assigned to `account`'s `slot` ([`Signatures::assigned`]).
     fn assigned(&self, account: &str, slot: SignatureSlot) -> Option<SignatureId> {
-        let id = self
-            .assignments
-            .account_signature(account)
-            .slot(slot)
-            .cloned()?;
-        self.library.entries.contains_key(&id).then_some(id)
+        self.library
+            .assigned(&self.assignments.account_signature(account), slot)
+            .map(|(id, _)| id.clone())
     }
 
-    /// Assigns (or clears) one of an account's slots. An id naming nothing in the library clears
-    /// it instead of storing a pointer that resolves to nothing.
+    /// Assigns (or clears) one of an account's slots ([`Signatures::assignable`]).
     fn assign(&mut self, account: &str, slot: SignatureSlot, signature: Option<SignatureId>) {
-        let signature = signature.filter(|id| self.library.entries.contains_key(id));
+        let signature = self.library.assignable(signature);
         self.assignments
             .set_account_signature(account, slot, signature.clone());
         let account = account.to_owned();

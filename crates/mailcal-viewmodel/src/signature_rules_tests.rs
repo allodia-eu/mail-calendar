@@ -1,6 +1,5 @@
-use mailcal_viewmodel::{SignatureImageRefusal, SignatureRefusal};
-
 use super::{SIGNATURE_IMAGE_LIMIT_BYTES, body_images, signature_image, signature_name};
+use crate::{SignatureImageRefusal, SignatureRefusal};
 
 /// A 1×1 transparent PNG, base64.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

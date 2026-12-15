@@ -3,9 +3,10 @@
 //! before the person presses (the editor's Save, its image picker, a paste) and the save itself
 //! acts on, so the two cannot disagree.
 
-use mailcal_viewmodel::{SignatureImageRefusal, SignatureRefusal};
-
-use crate::{composer_image::raster_media_type, mail_compose_signature::decode_data_image};
+use crate::{
+    pictures::{decode_data_image, raster_media_type},
+    signatures::{SignatureImageRefusal, SignatureRefusal},
+};
 
 /// The largest picture a signature may hold, in bytes.
 ///
@@ -58,7 +59,15 @@ pub fn signature_name(name: &str) -> Result<String, SignatureRefusal> {
 
 /// Whether every picture in a sanitised signature body passes [`signature_image`], judged by its
 /// bytes as well as the type it claims: a file can say it is a PNG and be something else.
-pub(crate) fn body_images(html: &str) -> Result<(), SignatureImageRefusal> {
+///
+/// Asked of the body as `engine_html::sanitize` leaves it, which writes every attribute
+/// double-quoted: a save sanitises first and asks this of what it would store.
+///
+/// # Errors
+///
+/// The first picture's [`SignatureImageRefusal`]: [`SignatureImageRefusal::Format`] as well for a
+/// `data:` URI that does not decode, or whose bytes are no accepted picture.
+pub fn body_images(html: &str) -> Result<(), SignatureImageRefusal> {
     // The sanitiser writes every attribute double-quoted, and a `data:` URI holds no quote.
     const SRC: &str = "src=\"data:";
     let mut rest = html;
