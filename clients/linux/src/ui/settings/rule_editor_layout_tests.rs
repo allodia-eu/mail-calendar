@@ -38,6 +38,7 @@ fn the_preview_says_the_rule_as_its_row_does() {
             folder_path: None,
             folder_role: None,
             addresses: Vec::new(),
+            labels: Vec::new(),
         }],
         stop: false,
     };

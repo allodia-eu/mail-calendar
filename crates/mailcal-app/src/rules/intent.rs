@@ -133,6 +133,28 @@ pub enum RuleEditorChange {
         /// The folder's key.
         folder: String,
     },
+    /// Chooses the label at `label` of an action that applies labels, by the id the editor's
+    /// label list gives it; an id the list does not hold changes nothing.
+    SetLabel {
+        /// Which row.
+        row: usize,
+        /// Which label of the row.
+        label: usize,
+        /// The label's id.
+        id: String,
+    },
+    /// Adds a picker with no label chosen to an action that applies labels.
+    AddLabel {
+        /// Which row.
+        row: usize,
+    },
+    /// Removes a label; the last one stays.
+    RemoveLabel {
+        /// Which row.
+        row: usize,
+        /// Which label of the row.
+        label: usize,
+    },
     /// Adds an empty address to an action that sends mail on.
     AddAddress {
         /// Which row.

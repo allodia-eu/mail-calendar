@@ -3,7 +3,7 @@
 //! again on `Surface::Rules`; it keeps no copy of the rule and decides nothing about it.
 
 use super::records::{
-    RuleActionKind, RuleConditionKind, RuleFolder, RuleLoss, RuleSizeUnit, RuleSummary,
+    RuleActionKind, RuleConditionKind, RuleFolder, RuleLabel, RuleLoss, RuleSizeUnit, RuleSummary,
     RuleTextOperator, RulesOutcome,
 };
 use crate::ControlState;
@@ -99,6 +99,20 @@ pub struct RuleActionRow {
     /// this account no longer has"; otherwise "Choose a folder", drawn as an error only where
     /// `needs_folder`.
     pub folder_gone: bool,
+    /// The kind applies labels: the row draws a label picker for each of `labels`.
+    pub takes_labels: bool,
+    /// The labels, for a kind that applies them, each chosen from the editor's `labels` or, on a
+    /// row read from the server and not changed, a label the account does not list (`known`
+    /// false, drawn by its name). One with `chosen` false is a picker waiting for a label.
+    pub labels: Vec<RuleLabel>,
+    /// The row has a picker with no label chosen: the picker says so. `false` on a row just added
+    /// and not touched yet until a held Save is pressed; Save is held either way.
+    pub needs_label: bool,
+    /// Whether "add a label" is offered: the account lists more than the row holds, and its rules
+    /// apply more than one label to a message (not Gmail's).
+    pub can_add_label: bool,
+    /// Whether a label may be removed: there is more than one.
+    pub can_remove_label: bool,
     /// The addresses, for a kind that sends mail on.
     pub addresses: Vec<RuleValue>,
     /// Whether "add an address" is offered: a kind that sends mail on.
@@ -159,6 +173,10 @@ pub struct RuleEditor {
     /// What Save asks first, where it asks anything. While it is set, a client asks the person
     /// before it sends `Save { confirmed: true }`.
     pub save_asks: Option<RuleSaveQuestion>,
+    /// What an action row's label picker offers, in name order, each with its look: the labels of
+    /// the account a rule may apply. None where the account's rules apply no label, and then
+    /// `action_kinds` has no `ApplyLabel`.
+    pub labels: Vec<RuleLabel>,
     /// What a folder picker offers, in the folder pane's order.
     pub folders: Vec<RuleFolder>,
     /// What the account would not keep of the rule as it stands, each by the part it names: a

@@ -273,3 +273,53 @@ impl MailRules for FakeRules {
         Ok(RulesReceipt::new(Some(version(&held)), outcomes).with_activation(held.activation))
     }
 }
+
+/// The rule vocabularies the engine's own Gmail and Graph providers answer, which no connection
+/// is needed for.
+pub(crate) mod engine {
+    use engine_api::{AccountId, MailRules, MailboxId, RetryConfig, RuleVocabulary, UserAgent};
+    use provider_google::{GmailProvider, GoogleClient};
+    use provider_graph::{GraphClient, GraphProvider};
+
+    fn tls() -> engine_tls::TlsClientConfig {
+        engine_tls::client_config_with_exceptions(&mailcal_account::setup_trust_policy(), &[])
+            .expect("a trust policy")
+    }
+
+    fn account() -> AccountId {
+        AccountId::try_from("mail").expect("an account id")
+    }
+
+    /// Gmail's.
+    pub(crate) async fn gmail() -> RuleVocabulary {
+        let client = GoogleClient::with_base(
+            "token",
+            "http://127.0.0.1:9",
+            &tls(),
+            &RetryConfig::default(),
+            &UserAgent::new("test", "0").expect("a user agent"),
+        )
+        .expect("a client");
+        GmailProvider::new(client)
+            .rule_vocabulary(&account())
+            .await
+            .expect("a vocabulary")
+    }
+
+    /// Microsoft's.
+    pub(crate) async fn graph() -> RuleVocabulary {
+        let client = GraphClient::with_base(
+            "token",
+            "http://127.0.0.1:9",
+            &tls(),
+            &RetryConfig::default(),
+            &UserAgent::new("test", "0").expect("a user agent"),
+        )
+        .expect("a client");
+        let inbox = MailboxId::try_from("inbox").expect("a mailbox id");
+        GraphProvider::new(client, inbox)
+            .rule_vocabulary(&account())
+            .await
+            .expect("a vocabulary")
+    }
+}

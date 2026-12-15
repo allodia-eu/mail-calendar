@@ -3,7 +3,10 @@
 //! an action without its folder or its addresses) is left out rather than shown as an error.
 
 use engine_api::{MailRule, Mailbox, Match, RuleVocabulary};
-use mailcal_viewmodel::rules::{RuleConditionKind, RuleSummary};
+use mailcal_viewmodel::{
+    labels::LabelLook,
+    rules::{RuleConditionKind, RuleSummary},
+};
 
 use super::{
     draft::{self, ActionRow, ConditionRow, Draft},
@@ -15,6 +18,7 @@ pub(super) fn preview(
     draft: &Draft,
     folders: &[Mailbox],
     vocabulary: &RuleVocabulary,
+    looks: &[LabelLook],
 ) -> RuleSummary {
     let filled = |rows: &[ConditionRow]| rows.iter().filter_map(condition).collect::<Vec<_>>();
     let conditions = filled(&draft.conditions);
@@ -33,7 +37,7 @@ pub(super) fn preview(
     if draft.stop {
         rule = rule.stopping();
     }
-    model::summary_of(&rule, folders, vocabulary).expect("a typed rule has a summary")
+    model::summary_of(&rule, folders, vocabulary, looks).expect("a typed rule has a summary")
 }
 
 /// A condition row's condition with only the values that are filled in and accepted; `None`
@@ -64,7 +68,10 @@ fn action(
     if row.original.is_none() {
         row.addresses
             .retain(|address| draft::address_refusal(address).is_none());
-        if row.kind.sends_on() && row.addresses.is_empty() {
+        row.labels.retain(|label| !label.is_empty());
+        if (row.kind.sends_on() && row.addresses.is_empty())
+            || (row.kind.names_label() && row.labels.is_empty())
+        {
             return None;
         }
     }

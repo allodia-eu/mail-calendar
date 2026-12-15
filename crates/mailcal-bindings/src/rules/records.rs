@@ -124,6 +124,8 @@ pub enum RuleActionKind {
     MoveToTrash,
     MarkRead,
     Flag,
+    /// Applies the row's labels to it and leaves it where it is.
+    ApplyLabel,
     MarkImportanceHigh,
     MarkImportanceLow,
     /// Sends it on to the row's addresses and keeps it.
@@ -188,6 +190,33 @@ pub struct RuleActionSummary {
     pub folder_role: Option<FolderRole>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
+    /// The labels it applies, in the order of their ids: each drawn as a label is elsewhere
+    /// (a chip, or plain text where `coloured` is false), by `name`.
+    pub labels: Vec<RuleLabel>,
+}
+
+/// A label a rule applies, drawn in a summary or an editor row.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleLabel {
+    /// The label's id, which `RuleEditorChange::SetLabel` names it by; empty on an editor row with
+    /// no label chosen yet.
+    pub id: String,
+    /// The whole name. For a label the account does not list (`known` false: deleted since, or
+    /// made elsewhere) it is the id's text after its prefix, which stays savable as it was read.
+    pub name: String,
+    /// Whether the account's list holds it.
+    pub known: bool,
+    /// Whether a label is chosen: `false` on an editor row waiting for one.
+    pub chosen: bool,
+    /// Whether the label has a colour of its own; when false the swatches are neutral and a
+    /// client may draw it as plain text.
+    pub coloured: bool,
+    /// The colour as a picker selects it, `#rrggbb`; `None` when not `coloured`.
+    pub colour: Option<String>,
+    /// How to draw it in a light theme.
+    pub light: crate::Swatch,
+    /// How to draw it in a dark theme.
+    pub dark: crate::Swatch,
 }
 
 /// What a rule does, part by part.
@@ -278,6 +307,9 @@ pub enum RuleLossReason {
     ForwardNotAllowed,
     /// Over one of the account's limits.
     LimitExceeded,
+    /// The account reads a label beside an archive as a move into that label, so an action of
+    /// the pair cannot be kept as written (Gmail). Worded `rules_loss_label_beside_archive`.
+    LabelBesideArchive,
     /// The server marks the rule in error.
     InError,
     /// A rule kept only as another kind of server's text.

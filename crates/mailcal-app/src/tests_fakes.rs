@@ -82,7 +82,7 @@ pub(super) use invitation::{
 };
 pub(super) use labels::{FakeLabels, colour, label_id};
 pub(super) use provider::{EditGate, FakeProvider, SourceFailure};
-pub(super) use rules::{FakeRules, gmail_vocabulary, sieve_vocabulary};
+pub(super) use rules::{FakeRules, engine, gmail_vocabulary, sieve_vocabulary};
 pub(super) use vacation::{FakeVacation, jmap_vacation};
 
 /// Records the surfaces the app signals, so the test can assert the loop fired.

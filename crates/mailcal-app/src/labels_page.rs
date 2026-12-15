@@ -20,6 +20,7 @@ use mailcal_viewmodel::{
 };
 
 pub(crate) mod check;
+pub(crate) use check::reserved_names;
 mod drained;
 mod hooks;
 mod intent;

@@ -196,6 +196,13 @@ works out a name, a colour or a contrast.
     `set_labels`, [`mcp.md`](mcp.md)), through the same write a person's press makes, so the message
     shows the label in the person's list as it lands.
 
+## In rules
+
+31. **A rule can apply a label** ([`mail-rules.md`](mail-rules.md) rules 25 to 27): the action is
+    offered where the account's rules apply labels, from this account's list (rule 12), and a
+    label a rule names that the account no longer lists is shown by its id's text. Deleting a
+    label (rule 17) edits no rule.
+
 ## Per-platform matrix
 
 Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue.
@@ -204,6 +211,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | An account's labels with their look, and the colours a picker offers (rules 6 to 12) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | Settings → Labels: the accounts, each account's labels, New label, Rename, Colour, Delete, the name check and what waits (rules 13 to 20) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| The rule action that applies a label (rule 31; [`mail-rules.md`](mail-rules.md) rules 25 to 27) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | Labels on rows and in the reading header, "+N" decided by the core (rules 21 to 23) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | The picker, New label…, and Labels in the row menu, the command bar and the reading overflow (rules 24 to 27) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |

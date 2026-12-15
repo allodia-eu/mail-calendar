@@ -4,7 +4,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use adw::prelude::*;
-use mailcal_bindings::{RuleActionRow, RuleEditor, RuleEditorChange, RulePart};
+use mailcal_bindings::{RuleActionKind, RuleActionRow, RuleEditor, RuleEditorChange, RulePart};
 
 use super::{
     ActionFields, Change, Value,
@@ -15,6 +15,16 @@ use super::{
     words::{self, Removes},
 };
 use crate::l10n;
+
+/// `kinds` without Apply label: its label picker is not drawn here yet, so no row is offered a
+/// change to it (a row that already is one keeps its kind).
+pub(super) fn drawable_kinds(kinds: &[RuleActionKind]) -> Vec<RuleActionKind> {
+    kinds
+        .iter()
+        .copied()
+        .filter(|kind| *kind != RuleActionKind::ApplyLabel)
+        .collect()
+}
 
 pub(super) fn action_row(
     index: usize,
@@ -27,7 +37,8 @@ pub(super) fn action_row(
     let at = u32::try_from(index).unwrap_or(u32::MAX);
     let column = row_column();
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let (offered, split) = offered(&record.action_kinds, &record.expert_action_kinds, row.kind);
+    let kinds = drawable_kinds(&record.action_kinds);
+    let (offered, split) = offered(&kinds, &record.expert_action_kinds, row.kind);
     let labels = offered
         .iter()
         .map(|kind| words::action_kind(*kind))
@@ -182,4 +193,19 @@ fn folder_picker(
             }
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use mailcal_bindings::RuleActionKind;
+
+    use super::drawable_kinds;
+
+    #[test]
+    fn apply_label_is_offered_to_no_row_while_its_picker_is_not_drawn() {
+        assert_eq!(
+            drawable_kinds(&[RuleActionKind::Flag, RuleActionKind::ApplyLabel]),
+            [RuleActionKind::Flag]
+        );
+    }
 }

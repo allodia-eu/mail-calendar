@@ -11,8 +11,9 @@ use std::{
 };
 
 use engine_api::{AccountId, MailRule, Mailbox, Provider, ProviderKey, RuleSet, RuleVocabulary};
-use mailcal_viewmodel::rules::{
-    RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult,
+use mailcal_viewmodel::{
+    labels::LabelLook,
+    rules::{RulesChangeKind, RulesFailure, RulesOffer, RulesOutcome, RulesResult},
 };
 
 mod apply;
@@ -23,6 +24,7 @@ mod from_message;
 mod hooks;
 mod intent;
 mod keys;
+mod labels;
 mod model;
 mod offer;
 mod preview;
@@ -69,6 +71,8 @@ struct Listed {
     vocabulary: RuleVocabulary,
     /// The account's folders, as the store holds them.
     folders: Vec<Mailbox>,
+    /// The account's labels, as the store holds them: how a rule's label is named and drawn.
+    labels: Vec<LabelLook>,
     offers: offer::Offers,
 }
 
