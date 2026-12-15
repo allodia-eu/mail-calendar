@@ -115,7 +115,8 @@ works out a name, a colour or a contrast.
     toast), waiting for the account, refused for a name (rule 16), another label has the name,
     changed elsewhere (the label is gone: the page has read the account again), the account's
     own refusal (not answering, sign-in refused, not permitted, other) or the account gone. A
-    client words it from the catalog (`labels_outcome_*`).
+    client words it from the catalog (`labels_outcome_*`). Opening the page clears an outcome made
+    while it was closed (rule 26's), so the page shows only what it did itself.
 
 ## On a message
 

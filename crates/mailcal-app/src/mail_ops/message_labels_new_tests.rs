@@ -4,6 +4,8 @@
 use engine_api::ProviderError;
 use mailcal_viewmodel::{NewLabel, labels_page::LabelsResult};
 
+use crate::labels_page::LabelsIntent;
+
 use super::*;
 
 fn outcome(rig: &Rig) -> LabelsResult {
@@ -27,6 +29,22 @@ async fn a_new_label_says_it_was_made_and_a_refused_name_says_why() {
         outcome(&rig),
         LabelsResult::Refused(LabelNameProblem::Padded)
     );
+}
+
+#[tokio::test]
+async fn opening_the_labels_page_does_not_show_an_outcome_made_in_the_picker() {
+    let rig = rig(vec![message("m1", "a", "One")]);
+    rig.app.dispatch(Intent::RefreshMail).await;
+    rig.app
+        .dispatch(Intent::NewLabelOn {
+            rows: vec![row("m1")],
+            name: " Padded".to_owned(),
+        })
+        .await;
+    assert!(rig.app.labels_page().outcome.is_some());
+
+    rig.app.labels_intent(LabelsIntent::Opened);
+    assert_eq!(rig.app.labels_page().outcome, None);
 }
 
 #[tokio::test]

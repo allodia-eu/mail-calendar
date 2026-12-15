@@ -25,6 +25,9 @@ impl<P: Provider> App<P> {
         match intent {
             LabelsIntent::Opened => {
                 state.opened = true;
+                // An outcome made while the page was closed (a name refused in a picker) is
+                // that surface's, and was acted on there.
+                state.outcome = None;
                 state.queue(Job::Survey)
             }
             LabelsIntent::SelectAccount { account } => {
