@@ -129,7 +129,7 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
             // The label picker is not drawn here yet: Apply label is offered to no row, and a row
             // that already is one keeps its kind in its menu.
             val actions = kindMenu(
-                editor.actionKinds.filter { it != RuleActionKind.APPLY_LABEL || row.kind == RuleActionKind.APPLY_LABEL },
+                row.kinds.filter { it != RuleActionKind.APPLY_LABEL || row.kind == RuleActionKind.APPLY_LABEL },
                 editor.expertActionKinds,
             )
             RuleActionRowView(

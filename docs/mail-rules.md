@@ -307,7 +307,9 @@ opens.
 26. **A rule applies its labels in one row.** Outlook and Sieve write the labels of a rule as one
     action, and read them back as one, so the editor holds one Apply label row per rule: a second
     is refused (`SetActionKind` and `AddAction` change nothing while a row of the kind exists),
-    and more labels go on the row. A rule read with several rows of the kind is shown as read and
+    and more labels go on the row. Each action row says the kinds it may take (`kinds`, of
+    `action_kinds`: its own always, Apply label only while no other row holds it), and a client
+    offers those without filtering by row. A rule read with several rows of the kind is shown as read and
     written back unchanged. A row shows a picker for each label, in the order of their ids, and a
     save writes them as one action, so a rule read and not changed is written back as it was
     (rule 19). Outlook compares a category by its name ignoring case, so the editor does too. A

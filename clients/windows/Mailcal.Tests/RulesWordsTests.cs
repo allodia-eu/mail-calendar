@@ -107,7 +107,7 @@ public class RulesWordsTests
             Kind: RuleActionKind.MoveToFolder, TakesFolder: true, Folder: null, FolderName: null, NeedsFolder: false,
             FolderPath: null, FolderRole: null, FolderGone: false, TakesLabels: false, Labels: [], NeedsLabel: false,
             CanAddLabel: false, CanRemoveLabel: false, Addresses: [], CanAddAddress: false,
-            CanRemoveAddress: false, Destructive: false);
+            CanRemoveAddress: false, Destructive: false, Kinds: []);
         Assert.Equal("[ChooseFolder]", Words.UnchosenFolder(row));
         Assert.Equal("[SummaryUnknownFolder]", Words.UnchosenFolder(row with { FolderGone = true }));
         Assert.Equal("Old", Words.UnchosenFolder(row with { FolderGone = true, FolderPath = "Old" }));

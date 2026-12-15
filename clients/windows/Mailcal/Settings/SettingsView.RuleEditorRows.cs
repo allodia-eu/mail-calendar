@@ -83,7 +83,7 @@ public sealed partial class SettingsView
                 // row that already is one keeps its kind in its menu.
                 var own = record.Actions[at].Kind;
                 var actions = RulesPageRules.Menu(
-                    record.ActionKinds.Where(kind => kind != RuleActionKind.ApplyLabel || own == RuleActionKind.ApplyLabel).ToArray(),
+                    record.Actions[at].Kinds.Where(kind => kind != RuleActionKind.ApplyLabel || own == RuleActionKind.ApplyLabel).ToArray(),
                     record.ExpertActionKinds);
                 _form.Children.Add(ActionRow(at, record.Actions[at], actions, record, fields, words));
             }

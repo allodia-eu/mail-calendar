@@ -174,6 +174,10 @@ pub struct RuleActionRowView {
     pub can_remove_address: bool,
     /// Whether the kind deletes the mail it matches for good: the row carries a warning.
     pub destructive: bool,
+    /// The kinds this row may take, of the editor's `action_kinds`: its own kind always, and
+    /// Apply label only where no other row holds it (a rule applies its labels in one row). A
+    /// client offers these and filters no further, other than leaving out a kind it cannot draw.
+    pub kinds: Vec<RuleActionKind>,
 }
 
 /// The editor, open on one rule of one account.

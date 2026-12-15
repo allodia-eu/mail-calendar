@@ -129,6 +129,7 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,
                 destructive: row.destructive,
+                kinds: row.kinds.into_iter().map(Into::into).collect(),
             })
             .collect(),
         condition_kinds: view.condition_kinds.into_iter().map(Into::into).collect(),

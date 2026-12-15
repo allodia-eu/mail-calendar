@@ -209,7 +209,7 @@ struct MailRuleEditorContent: View {
                 // The label picker is not drawn here yet: Apply label is offered to no row, and a
                 // row that already is one keeps its kind in its menu.
                 let menu = MailRuleKindMenu(
-                    editor.actionKinds.filter { $0 != .applyLabel || row.kind == .applyLabel },
+                    row.kinds.filter { $0 != .applyLabel || row.kind == .applyLabel },
                     expert: editor.expertActionKinds)
                 MailRuleActionRowView(
                     index: UInt32(index), row: row, menu: menu, folders: editor.folders,

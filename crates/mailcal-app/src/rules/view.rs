@@ -153,7 +153,8 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
     let offered_labels: Vec<String> = offers.labels.iter().map(|look| look.id.clone()).collect();
     let mut needs_folder = false;
     let mut needs_label = false;
-    let actions: Vec<RuleActionRowView> = draft
+    let action_kinds = with_rows_kinds(&offers.actions, draft);
+    let mut actions: Vec<RuleActionRowView> = draft
         .actions
         .iter()
         .map(|row| {
@@ -210,9 +211,17 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
                 can_add_address: row.kind.sends_on(),
                 can_remove_address: row.addresses.len() > 1,
                 destructive: row.kind.is_destructive(),
+                kinds: Vec::new(),
             },
         )
         .collect();
+    for (at, row) in actions.iter_mut().enumerate() {
+        row.kinds = action_kinds
+            .iter()
+            .copied()
+            .filter(|kind| !draft.refuses_kind(*kind, Some(at)))
+            .collect();
+    }
     let conditions_view = conditions(&draft.conditions, &offers.conditions);
     let exceptions_view = conditions(&draft.exceptions, &offers.exceptions);
     let name_refusal = draft::name_refusal(&draft.name);
@@ -254,7 +263,7 @@ pub(super) fn editor_view(state: &RulesState) -> Option<RuleEditorView> {
         actions,
         condition_kinds: first_kind(&offers.conditions),
         exception_kinds: first_kind(&offers.exceptions),
-        action_kinds: with_rows_kinds(&offers.actions, draft),
+        action_kinds,
         expert_condition_kinds: offers
             .conditions
             .iter()

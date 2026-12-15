@@ -4,9 +4,8 @@
 use engine_api::ProviderError;
 use mailcal_viewmodel::{NewLabel, labels_page::LabelsResult};
 
-use crate::labels_page::LabelsIntent;
-
 use super::*;
+use crate::labels_page::LabelsIntent;
 
 fn outcome(rig: &Rig) -> LabelsResult {
     rig.app.labels_page().outcome.expect("an outcome").result

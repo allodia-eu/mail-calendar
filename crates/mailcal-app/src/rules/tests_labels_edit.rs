@@ -72,9 +72,15 @@ async fn outlook_compares_a_category_name_ignoring_case() {
     let app = opened(&rules, only_work).await;
     edit_first(&app).await;
     let row = &app.rule_editor().unwrap().actions[0];
-    assert!(row.labels[0].known, "the account's `work` is the rule's `Work`");
+    assert!(
+        row.labels[0].known,
+        "the account's `work` is the rule's `Work`"
+    );
     assert_eq!(row.labels[0].look.name, "work");
-    assert!(!row.can_add_label, "the one label offered is already on the row");
+    assert!(
+        !row.can_add_label,
+        "the one label offered is already on the row"
+    );
 }
 
 #[tokio::test]
@@ -146,6 +152,42 @@ async fn a_second_apply_label_row_is_refused() {
     let editor = app.rule_editor().unwrap();
     assert_ne!(editor.actions[1].kind, RuleActionKind::ApplyLabel);
     assert_eq!(editor.actions[0].kind, RuleActionKind::ApplyLabel);
+}
+
+#[tokio::test]
+async fn each_row_is_offered_the_kinds_it_may_take_and_one_row_holds_the_labels() {
+    let rules = FakeRules::new(Vec::new(), category_vocabulary());
+    let app = opened(&rules, categories()).await;
+    act(&app, RulesIntent::New).await;
+    act(&app, set_value(0, "invoice")).await;
+    let apply = RuleActionKind::ApplyLabel;
+    act(&app, change(RuleEditorChange::AddAction)).await;
+    let editor = app.rule_editor().unwrap();
+    assert!(editor.actions.iter().all(|row| row.kinds.contains(&apply)));
+
+    act(
+        &app,
+        change(RuleEditorChange::SetActionKind {
+            row: 0,
+            kind: apply,
+        }),
+    )
+    .await;
+    let editor = app.rule_editor().unwrap();
+    assert!(
+        editor.actions[0].kinds.contains(&apply),
+        "a row keeps its own kind"
+    );
+    assert!(!editor.actions[1].kinds.contains(&apply));
+    let rest = |row: usize| -> Vec<_> {
+        editor.actions[row]
+            .kinds
+            .iter()
+            .filter(|kind| **kind != apply)
+            .collect()
+    };
+    assert_eq!(rest(0), rest(1));
+    assert!(editor.action_kinds.contains(&apply));
 }
 
 #[tokio::test]

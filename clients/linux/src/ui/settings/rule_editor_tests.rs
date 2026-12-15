@@ -349,6 +349,11 @@ pub(super) fn editor() -> RuleEditor {
                 needs_label: false,
                 can_add_label: false,
                 can_remove_label: false,
+                kinds: vec![
+                    RuleActionKind::MoveToFolder,
+                    RuleActionKind::Forward,
+                    RuleActionKind::MarkRead,
+                ],
             },
             RuleActionRow {
                 kind: RuleActionKind::Forward,
@@ -368,6 +373,11 @@ pub(super) fn editor() -> RuleEditor {
                 needs_label: false,
                 can_add_label: false,
                 can_remove_label: false,
+                kinds: vec![
+                    RuleActionKind::MoveToFolder,
+                    RuleActionKind::Forward,
+                    RuleActionKind::MarkRead,
+                ],
             },
         ],
         condition_kinds: vec![

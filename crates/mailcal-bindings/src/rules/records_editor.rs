@@ -122,6 +122,11 @@ pub struct RuleActionRow {
     /// The kind deletes the mail it matches for good: the row carries
     /// `rules_action_delete_warning` beside it.
     pub destructive: bool,
+    /// The kinds this row may take, of the editor's `action_kinds`: its own kind always, and
+    /// Apply label only where no other row holds it (a rule applies its labels in one row). A
+    /// client offers these and filters no further, other than leaving out a kind it cannot draw.
+    #[uniffi(default = [])]
+    pub kinds: Vec<RuleActionKind>,
 }
 
 /// The editor, open on one rule of the selected account (pulled after `Surface::Rules`; `None`

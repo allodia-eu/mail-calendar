@@ -313,7 +313,7 @@ impl Draft {
 
     /// Whether a row `except` (none: a new one) may not be of `kind`: a rule applies its labels
     /// in one row, so a second row of the kind is refused where one holds them already.
-    fn refuses_kind(&self, kind: RuleActionKind, except: Option<usize>) -> bool {
+    pub(super) fn refuses_kind(&self, kind: RuleActionKind, except: Option<usize>) -> bool {
         kind.names_label()
             && self
                 .actions
