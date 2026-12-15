@@ -4,12 +4,9 @@
 //! halves, so a host sees one API.
 //!
 //! An enum cannot be split the way a module can, so a family that grows gets a nested enum of its
-//! own behind one variant: [`EventIntent`](super::EventIntent),
-//! [`FolderIntent`](super::FolderIntent), [`OutboxIntent`](super::OutboxIntent).
+//! own behind one variant, such as [`EventIntent`](super::EventIntent).
 
 use super::{BulkAction, InvitationResponse, SearchScope, SelectedRow};
-// Named only by an intra-doc link on a variant below, which rustdoc resolves against this
-// module's scope rather than the parent's.
 #[allow(unused_imports, reason = "named by an intra-doc link on a variant")]
 use crate::Surface;
 use crate::{AddressBookRef, ContactEdit, ListFilter, ListSort, ViewMode};
