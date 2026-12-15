@@ -35,6 +35,16 @@ impl<P: Provider> App<P> {
         self.search(Some(query.to_string())).await;
     }
 
+    /// Sets the scope a person chose (an account, a folder, the Outbox). A place chosen ends the
+    /// label search's claim to put the list back where it began.
+    pub(crate) fn choose_scope(&self, scope: Scope) {
+        self.search
+            .lock()
+            .expect("search mutex poisoned")
+            .label_origin = None;
+        *self.scope.lock().expect("scope mutex poisoned") = scope;
+    }
+
     /// Leaving a search that a label press began puts the list back where it was, unless the
     /// person has chosen another place since (`docs/search.md`, rule 5).
     pub(crate) fn restore_scope_after_label_search(&self) {

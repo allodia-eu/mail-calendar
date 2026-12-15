@@ -220,13 +220,13 @@ impl<P: Provider> App<P> {
     }
 
     fn open_folder_instead(&self, account: &AccountId, key: Option<String>) {
-        *self.scope.lock().expect("scope mutex poisoned") = match key {
+        self.choose_scope(match key {
             Some(key) => Scope::Folder(FolderRef {
                 account: account.clone(),
                 key,
             }),
             None => Scope::for_account(Some(account.clone())),
-        };
+        });
         self.reset_window();
     }
 

@@ -41,7 +41,7 @@ impl<P: Provider> App<P> {
 
     /// Shows the Outbox: the queued sends across every account, in one list.
     pub(crate) async fn show_outbox(&self) {
-        *self.scope.lock().expect("scope mutex poisoned") = Scope::Outbox;
+        self.choose_scope(Scope::Outbox);
         self.rebuild_snapshot().await;
     }
 

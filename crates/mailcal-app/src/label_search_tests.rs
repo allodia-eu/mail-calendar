@@ -97,3 +97,18 @@ async fn leaving_a_label_search_returns_to_the_place_it_began_from() {
     app.dispatch(Intent::Search(None)).await;
     assert_eq!(app.mailbox_list().selected_account, None);
 }
+
+#[tokio::test]
+async fn choosing_the_labels_account_after_a_label_search_keeps_it_when_the_search_is_cleared() {
+    let app = two_accounts().await;
+    app.dispatch(Intent::SearchLabel {
+        account: account_id("one"),
+        label: label_id(LabelAxis::Category, "Work"),
+    })
+    .await;
+    app.dispatch(Intent::SelectAccount(Some("one".to_owned())))
+        .await;
+
+    app.dispatch(Intent::Search(None)).await;
+    assert_eq!(app.mailbox_list().selected_account.as_deref(), Some("one"));
+}
