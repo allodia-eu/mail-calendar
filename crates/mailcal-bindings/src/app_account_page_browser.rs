@@ -29,6 +29,8 @@ enum Way {
     SeparateNextcloud,
     /// The Allodia account, at its sign-up page when `create`.
     Allodia { create: bool },
+    /// A Zoom account, connected for video meetings alone.
+    Zoom,
 }
 
 impl Way {
@@ -86,6 +88,8 @@ impl MailcalApp {
                     let returned = browser.returned(attempt, callback_url);
                     if returned && browser.is_allodia(attempt) {
                         std::thread::spawn(move || app.complete_allodia(attempt));
+                    } else if returned && browser.is_zoom(attempt) {
+                        std::thread::spawn(move || app.complete_zoom(attempt));
                     } else if returned {
                         self.queue_change(Change::SignIn { account, attempt });
                     }
@@ -246,6 +250,7 @@ impl MailcalApp {
                 self.begin_separate(account, way, target, redirect_uri)
             }
             Way::Allodia { create } => self.begin_allodia_way(redirect_uri, create),
+            Way::Zoom => crate::zoom::begin(&redirect_uri),
         }
     }
 
@@ -386,7 +391,9 @@ impl MailcalApp {
                 let spent = matches!(answer, Ok(()) | Err(MailcalError::DifferentAccount));
                 (answer, (!spent).then_some(grant))
             }
-            Completion::Separate { .. } | Completion::Allodia { .. } => return None,
+            Completion::Separate { .. } | Completion::Allodia { .. } | Completion::Zoom { .. } => {
+                return None;
+            }
         };
         browser.completed(attempt, kept);
         self.app.signal_notices();
@@ -426,6 +433,7 @@ impl MailcalApp {
         match ended.target {
             Target::Separate { .. } => return self.separate_ended(&ended.account, refusal),
             Target::Allodia { .. } => return self.allodia_ended(refusal),
+            Target::Zoom => return self.zoom_ended(refusal),
             Target::Account => {}
         }
         self.account_work.say(
@@ -444,24 +452,6 @@ impl MailcalApp {
         self.remedy_failed(NoticeAction::SignInAgain, Some(account));
     }
 
-    /// Marks the remedy of every notice whose `action` is the sign-in that did not complete, for
-    /// `account` or the Allodia account's (`None`), as failed.
-    fn remedy_failed(&self, action: NoticeAction, account: Option<&str>) {
-        let shown = self.notices();
-        let mut book = self.notice_book.lock().expect("notice-book mutex poisoned");
-        let mut marked = false;
-        for notice in shown.notices.iter().filter(|notice| {
-            notice.action == Some(action)
-                && (account.is_none() || notice.account.as_deref() == account)
-        }) {
-            marked |= book.note_remedy_failed(&notice.id);
-        }
-        drop(book);
-        if marked {
-            self.app.signal_notices();
-        }
-    }
-
     /// The sign-in moved: the pages and the notices that draw it are read again. What it stores
     /// signals `Surface::Settings` as it stores it.
     fn signal_sign_in(&self) {
@@ -473,6 +463,9 @@ impl MailcalApp {
             .moved(self.account_work.browser.allodia_key())
         {
             self.app.allodia_changed();
+        }
+        if self.zoom_moved() {
+            self.app.settings_changed();
         }
     }
 }
@@ -492,6 +485,8 @@ mod allodia;
 mod draw;
 #[path = "app_account_page_browser_separate.rs"]
 mod separate;
+#[path = "app_zoom_sign_in.rs"]
+mod zoom;
 use separate::Launch;
 
 #[cfg(test)]

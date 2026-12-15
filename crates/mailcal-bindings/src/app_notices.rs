@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::{
-    FolderNotice, Intent, MailcalApp, NoticeIntent, NoticeScreens, NoticesSnapshot,
+    FolderNotice, Intent, MailcalApp, NoticeAction, NoticeIntent, NoticeScreens, NoticesSnapshot,
     notices::{Dismissal, NoticeFacts, SETTINGS_NOT_SAVED, raise},
 };
 
@@ -155,6 +155,24 @@ impl MailcalApp {
             .settle_retries();
         if !marked.is_empty() {
             log::info!("notices: {} retry(ies) did not get through", marked.len());
+            self.app.signal_notices();
+        }
+    }
+
+    /// Marks the remedy of every notice whose `action` is the sign-in that did not complete, for
+    /// `account` or the Allodia account's (`None`), as failed.
+    pub(crate) fn remedy_failed(&self, action: NoticeAction, account: Option<&str>) {
+        let shown = self.notices();
+        let mut book = self.notice_book.lock().expect("notice-book mutex poisoned");
+        let mut marked = false;
+        for notice in shown.notices.iter().filter(|notice| {
+            notice.action == Some(action)
+                && (account.is_none() || notice.account.as_deref() == account)
+        }) {
+            marked |= book.note_remedy_failed(&notice.id);
+        }
+        drop(book);
+        if marked {
             self.app.signal_notices();
         }
     }

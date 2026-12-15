@@ -12,6 +12,8 @@ pub(crate) enum Target {
     Separate { uses: Vec<AccountCapability> },
     /// The Allodia account, at the service's sign-up page when `create`.
     Allodia { create: bool },
+    /// A Zoom account, connected for video meetings alone.
+    Zoom,
 }
 
 /// The handle a started sign-in is completed with.
@@ -27,6 +29,8 @@ pub(crate) enum Pending {
     Nextcloud(String),
     /// An Allodia account's sign-in.
     Allodia(String),
+    /// A Zoom account's sign-in.
+    Zoom(String),
 }
 
 /// What a sign-in's server answered when it was started.
@@ -60,6 +64,10 @@ pub(crate) enum Completion {
         grant: String,
     },
     Allodia {
+        pending: String,
+        callback_url: String,
+    },
+    Zoom {
         pending: String,
         callback_url: String,
     },

@@ -13,12 +13,10 @@ use engine_api::Provider;
 use mailcal_account::{SignatureId, StoredSignature};
 use mailcal_viewmodel::{
     SignatureChangeKind, SignatureOutcome, SignatureRefusal, SignatureResult, SignatureWork,
+    body_images, signature_name,
 };
 
-use super::{
-    mint_signature_id,
-    rules::{body_images, signature_name},
-};
+use super::mint_signature_id;
 use crate::{App, Surface};
 
 /// A change to the signature library.

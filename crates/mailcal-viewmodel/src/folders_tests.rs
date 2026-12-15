@@ -9,7 +9,7 @@ use engine_core::{
     mail::{Mailbox, MailboxRole},
 };
 
-use super::{FolderRole, FolderRow, folder_paths, sorted_folder_rows};
+use super::{FolderDelete, FolderRole, FolderRow, folder_paths, sorted_folder_rows};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {

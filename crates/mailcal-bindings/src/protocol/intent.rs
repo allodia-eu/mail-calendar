@@ -403,6 +403,12 @@ pub enum Intent {
         /// Which change.
         intent: super::AllodiaIntent,
     },
+    /// A change to the accounts connected at a meeting service for video meetings alone
+    /// ([`MeetingServiceIntent`](super::MeetingServiceIntent)).
+    MeetingServices {
+        /// Which change.
+        intent: super::MeetingServiceIntent,
+    },
     /// A change to an account's folder tree ([`FolderIntent`](super::FolderIntent)).
     Folders {
         /// Which change.

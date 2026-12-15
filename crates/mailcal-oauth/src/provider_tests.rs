@@ -297,3 +297,25 @@ fn requests_the_mail_write_and_send_scopes_so_graph_actions_and_sending_work() {
     assert!(MICROSOFT_GRAPH_SCOPES.contains(&"https://graph.microsoft.com/Mail.Send"));
     assert!(!MICROSOFT_GRAPH_SCOPES.contains(&"https://graph.microsoft.com/Mail.Read"));
 }
+
+#[test]
+fn zoom_asks_for_no_scope_and_holds_no_secret() {
+    let cfg = OAuthProviderConfig::zoom("zoom-client", "http://127.0.0.1:4567/zoom");
+    assert_eq!(cfg.token_endpoint, "https://zoom.us/oauth/token");
+    assert_eq!(cfg.client_secret, None);
+    let url = url::Url::parse(&cfg.authorization_url("st", "ch", None)).unwrap();
+    assert_eq!(url.host_str(), Some("zoom.us"));
+    assert_eq!(url.path(), "/oauth/authorize");
+    let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+    let has = |key: &str, value: &str| pairs.iter().any(|(k, v)| k == key && v == value);
+    assert!(has("client_id", "zoom-client"));
+    assert!(has("redirect_uri", "http://127.0.0.1:4567/zoom"));
+    assert!(has("code_challenge", "ch"));
+    assert!(has("code_challenge_method", "S256"));
+    assert!(has("state", "st"));
+    assert!(
+        pairs
+            .iter()
+            .all(|(key, _)| key != "scope" && key != "prompt")
+    );
+}

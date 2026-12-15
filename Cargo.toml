@@ -327,6 +327,8 @@ provider-google = { git = "https://github.com/allodia-eu/email-calendar-sync-eng
 # discovers everything else from the session. The account layer injects the shared TLS policy
 # before connecting it directly.
 provider-jmap = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "f7e37ba1771c9d92db58ff05bd75f818c6314bf5" }
+# Zoom meetings made for an event through the Zoom REST API, under a token the core refreshes.
+provider-zoom = { git = "https://github.com/allodia-eu/email-calendar-sync-engine", rev = "f7e37ba1771c9d92db58ff05bd75f818c6314bf5" }
 # JSON Schema derivation for the MCP tool surface (crates/mailcal-mcp). MCP requires a
 # draft-2020-12 `inputSchema` per tool; deriving it from the same struct the handler deserializes
 # is what stops a client sending exactly what a tool documented and getting a parse error. The

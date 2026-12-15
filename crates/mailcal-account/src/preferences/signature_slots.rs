@@ -1,8 +1,9 @@
 //! Which library signature each account uses for new messages and for replies or forwards, and
 //! the accessors that read and record it. The library itself is `crate::signatures`.
 
+use mailcal_viewmodel::{AccountSignatureAssignment, SignatureId, SignatureSlot};
+
 use super::Preferences;
-use crate::signatures::{AccountSignatureAssignment, SignatureId, SignatureSlot};
 
 impl Preferences {
     /// Which signature `account` uses in each slot: the empty assignment (no signature either

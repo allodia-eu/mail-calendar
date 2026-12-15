@@ -3,8 +3,9 @@
 
 use std::fs;
 
+use mailcal_viewmodel::SignatureId;
+
 use super::*;
-use crate::signatures::SignatureId;
 
 #[test]
 fn missing_file_loads_defaults() {

@@ -31,6 +31,8 @@ provider-caldav = { workspace = true }
 provider-graph = { workspace = true }
 # The Google (Gmail + Google Calendar) native-API adapter, wrapped here as provider-graph is.
 provider-google = { workspace = true }
+# Zoom meetings for an account a person connected for video meetings alone (`zoom.rs`).
+provider-zoom = { workspace = true }
 # The JMAP adapter (RFC 8620/8621): connected directly with a base URL + credentials
 # (Basic username/password, or an OAuth bearer token).
 provider-jmap = { workspace = true }
@@ -42,9 +44,10 @@ mailcal-autodetect = { workspace = true }
 # The pure view-models. `EventDetail` is one: this crate builds it because the projection
 # reaches into `engine-core` domain types, and its attendee list is the *same* projection the
 # invitation card's tally reads, so both take it from `mailcal-viewmodel` rather than each
-# deciding for itself what an unanswered organiser means. A leaf crate (engine-api only), so
-# depending on it here adds no cycle and no weight.
-mailcal-viewmodel = { workspace = true }
+# deciding for itself what an unanswered organiser means. With `serde`, because the signature
+# library and the display preferences' values it defines are stored here. It depends on no
+# `mailcal-*` crate, so depending on it here adds no cycle.
+mailcal-viewmodel = { workspace = true, features = ["serde"] }
 # The link policy a clicked link in a message passes (`is_openable_link`), applied to a meeting's
 # Join and dial-in links when the detail is built, so no client decides it again.
 engine-html = { workspace = true }

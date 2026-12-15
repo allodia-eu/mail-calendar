@@ -71,6 +71,7 @@ mod stream_redial;
 mod throttle;
 mod tls;
 mod writing_styles;
+mod zoom;
 
 pub use account_meetings::{TalkAtConnect, meet_meetings, talk_at_connect, teams_meetings};
 pub use account_shape::{AccountLinks, AccountShape, Capabilities, Capability};
@@ -134,6 +135,9 @@ pub use jmap::{
     connect_jmap_watcher, jmap_base_url, load_jmap_str,
 };
 pub use log_handle::account_log_handle;
+pub use mailcal_viewmodel::{
+    AccountSignatureAssignment, SignatureId, SignatureSlot, Signatures, StoredSignature,
+};
 pub use managesieve::managesieve_addr;
 pub use microsoft::{MicrosoftConfig, fetch_primary_address, load_microsoft_str};
 pub use nextcloud_login::NextcloudLogin;
@@ -166,15 +170,13 @@ pub use setup::{
 };
 pub use setup_choices::{SetupChoice, google_choices, microsoft_choices, standards_choices};
 pub use shared_store::{SharedStoreChoice, SharedUse, SharedUses, opened_by};
-pub use signatures::{
-    AccountSignatureAssignment, SignatureId, SignatureSlot, Signatures, StoredSignature,
-    load_signatures, save_signatures, signatures_path,
-};
+pub use signatures::{load_signatures, save_signatures, signatures_path};
 pub use tls::setup_trust_policy;
 pub use writing_styles::{
     StoredWritingStyle, WritingStyleId, WritingStyles, load_writing_styles, save_writing_styles,
     writing_styles_path,
 };
+pub use zoom::{ZoomConfig, fetch_zoom_address, load_zoom_str, zoom_meetings, zoom_token_source};
 
 pub use crate::setup::normalize_caldav_base_url;
 use crate::tls::account_tls;

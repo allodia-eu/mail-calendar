@@ -213,6 +213,7 @@ impl TryFrom<Intent> for AppIntent {
             // `dispatch` handles these itself, before converting.
             Intent::AccountPage { .. }
             | Intent::Allodia { .. }
+            | Intent::MeetingServices { .. }
             | Intent::Preferences { .. }
             | Intent::Signature { .. }
             | Intent::Rules { .. }
@@ -222,9 +223,9 @@ impl TryFrom<Intent> for AppIntent {
             | Intent::Ai { .. }
             | Intent::Mcp { .. } => {
                 return Err(
-                    "an account page, Allodia, preference, signature, mail rule, label, \
-                     automatic reply, scheduling, writing assistant or assistant access change is the \
-                     binding's own"
+                    "an account page, Allodia, meeting service, preference, signature, mail rule, \
+                     label, automatic reply, scheduling, writing assistant or assistant access \
+                     change is the binding's own"
                         .to_owned(),
                 );
             }

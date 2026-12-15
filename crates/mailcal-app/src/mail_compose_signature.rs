@@ -23,10 +23,9 @@
 
 use std::collections::HashMap;
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine_api::{ContentIdHeader, DraftAttachment};
-use engine_html::image_media_type;
 use mailcal_composer::{Block, ComposerDocument};
+use mailcal_viewmodel::decode_data_image;
 
 use crate::helpers::content_id_for;
 
@@ -134,25 +133,6 @@ fn cid_for(
     ));
     minted.insert(uri.to_owned(), id.clone());
     Some(id)
-}
-
-/// Decodes a `data:image/<subtype>;base64,<payload>` URI into its media type and bytes.
-///
-/// Deliberately narrow: only base64 payloads (never percent-encoded ones) and only `image/*`
-/// media types that pass [`image_media_type`]'s restricted-name check, so the rewrite can never
-/// attach an executable document under a `cid:` an `<img>` points at. Anything else returns
-/// `None` and the image is left as it was.
-///
-/// Shared with [`crate::mail_compose`], which decodes the same shape for a pasted or dropped
-/// picture the editor carried in the document rather than behind a host blob handle.
-pub(super) fn decode_data_image(uri: &str) -> Option<(String, Vec<u8>)> {
-    let body = uri.strip_prefix("data:")?;
-    let (media, payload) = body.split_once(";base64,")?;
-    let media = image_media_type(media)?;
-    // Strict decoding: a payload the encoder would never have produced (bad padding, stray
-    // characters) is a signal we do not understand this URI, not something to guess at.
-    let bytes = STANDARD.decode(payload).ok()?;
-    (!bytes.is_empty()).then_some((media, bytes))
 }
 
 /// A display file name for a minted inline part, from its media type. Cosmetic only: the part is

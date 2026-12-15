@@ -454,7 +454,7 @@ impl<P: Provider> App<P> {
 
 #[path = "account_list.rs"]
 mod list;
-pub(crate) use list::AccountList;
+pub(crate) use list::{AccountList, MeetingAccount};
 
 #[path = "account_domains.rs"]
 mod domains;

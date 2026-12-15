@@ -4,7 +4,7 @@
 the grid, the month and the agenda mark an event that has one, and how the editor puts one on an
 event or takes it off, at the calendar's own server, at the person's Jitsi server, or through an
 account the person connected (Teams through a Microsoft work account, Meet through a Google
-account, Talk through a Nextcloud one).
+account, Talk through a Nextcloud one, Zoom through a Zoom account connected for meetings alone).
 
 **Principle.** A meeting is something to join, not a link to read. The detail puts **Join** first
 and the codes and numbers a person needs beside it, the way Outlook and Google Calendar do, so
@@ -124,6 +124,24 @@ nobody has to dig a link out of the notes.
     `App::delete_meeting`), which is where the jurisdiction check will sit
     ([`provider-oauth.md`](provider-oauth.md) "Sovereignty scope"). A Jitsi meeting passes
     through it too, though making one sends nothing.
+17. **A Zoom account is connected for video meetings alone.** It holds no mail, calendar or
+    contacts, so it is no account in the account list: Settings → Videoconferencing draws a Zoom
+    section from `VideoconferencingPage::zoom`, each account with its address and **Disconnect**,
+    then **Connect Zoom**, offered only where the build carries a Zoom client id (`connect`), and
+    no section at all where it carries none and nothing is connected. A person may connect
+    several; each is a choice of its own on every writable calendar, as rule 14 has it, and
+    signing in to one already connected replaces its sign-in. Connect Zoom is
+    `MeetingServiceIntent::ConnectZoom`, a browser sign-in the core holds as it holds an
+    account's ([`waiting.md`](waiting.md)): the client's driver opens it and hands back the
+    loopback redirect, the section draws it from `browser` with its Cancel, and what a sign-in
+    that did not complete came to is its `failure`. The redirect is a loopback address on every
+    platform ([`provider-oauth.md`](provider-oauth.md) "Zoom"), and the core keeps the grant in
+    the host's secure store. Disconnect (`MeetingServiceIntent::Disconnect`) erases the grant off
+    the UI thread, its button running meanwhile; a store that keeps it leaves the account
+    connected, and the section says so. A meeting is made and deleted as rule 15 says: a
+    scheduled meeting for an event of a day or less, and one with no fixed time for anything
+    longer. Disconnecting leaves the meetings already made at Zoom, and a default that named the
+    account is no longer applied (rule 10).
 
 ## Per-platform
 
@@ -139,6 +157,7 @@ nobody has to dig a link out of the notes.
 | Teams, Meet and Talk through an account, in the editor (rules 14 and 15) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Video meetings offered on at a Microsoft work account's setup and a Google account's ([`accounts.md`](accounts.md) rule 19) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The accounts that make meetings, in Settings → Videoconferencing ([`settings.md`](settings.md)) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 
 On Apple the section is `EventConferenceView.swift`, and `EventConferenceTests` pins that Join and
 a dial-in row open the core's links as sent. On Windows the section is `EventConferenceSection.cs`
@@ -166,5 +185,11 @@ GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server i
   block's notes stay out of `display_notes`.
 - [`tests_calendar_meeting_default.rs`](../crates/mailcal-app/src/tests_calendar_meeting_default.rs)
   pins rule 10's default: it is one account's alone, and one no calendar offers is not applied.
+- [`tests_calendar_meeting_only.rs`](../crates/mailcal-app/src/tests_calendar_meeting_only.rs)
+  pins rule 17's choices, one per Zoom account until it is disconnected, and
+  [`zoom_tests.rs`](../crates/mailcal-bindings/src/zoom_tests.rs) that a stored grant is connected
+  at launch and is no mail account, that the section draws the sign-in out with its Cancel and
+  says why one did not complete, and that Disconnect runs off the caller's thread and leaves an
+  account connected while the store keeps its grant.
 - A field added to `EventConference` is drawn on every client that ships rule 2, or it is not
   added.

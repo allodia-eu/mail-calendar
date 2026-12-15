@@ -124,6 +124,10 @@ pub const GOOGLE_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/meetings.space.created",
 ];
 
+/// Zoom's OAuth endpoints, global whatever region serves the account.
+const ZOOM_AUTHORIZE_ENDPOINT: &str = "https://zoom.us/oauth/authorize";
+const ZOOM_TOKEN_ENDPOINT: &str = "https://zoom.us/oauth/token";
+
 /// How a provider wants its authorization request shaped, beyond the shared
 /// PKCE/state/scope/redirect params: the two integrated providers differ in how a refresh
 /// token is issued and how a known account is targeted.
@@ -279,6 +283,26 @@ impl OAuthProviderConfig {
         }
     }
 
+    /// Builds the config for Zoom's public client: PKCE alone, no secret on the exchange or the
+    /// refresh. Zoom grants the scopes the app is registered for and reads none from the request,
+    /// so none is sent ([`authorization_url`](Self::authorization_url)), and it issues a refresh
+    /// token on every authorisation without being asked.
+    #[must_use]
+    pub fn zoom(client_id: impl Into<String>, redirect_uri: impl Into<String>) -> Self {
+        Self {
+            authorize_endpoint: ZOOM_AUTHORIZE_ENDPOINT.to_owned(),
+            token_endpoint: ZOOM_TOKEN_ENDPOINT.to_owned(),
+            client_id: client_id.into(),
+            client_secret: None,
+            redirect_uri: redirect_uri.into(),
+            scopes: Vec::new(),
+            resource: None,
+            authorization_resources: Vec::new(),
+            expected_issuer: None,
+            style: AuthStyle::Discovered,
+        }
+    }
+
     /// Builds the front-channel authorization URL to open in the system browser:
     /// an Authorization-Code request carrying the PKCE `challenge` (S256) and the CSRF
     /// `state`. When a `login_hint` (the address the user is connecting) is given, it is
@@ -303,8 +327,12 @@ impl OAuthProviderConfig {
             pairs
                 .append_pair("client_id", &self.client_id)
                 .append_pair("response_type", "code")
-                .append_pair("redirect_uri", &self.redirect_uri)
-                .append_pair("scope", &self.scopes.join(" "))
+                .append_pair("redirect_uri", &self.redirect_uri);
+            // A provider that grants what its app is registered for is asked for no scope.
+            if !self.scopes.is_empty() {
+                pairs.append_pair("scope", &self.scopes.join(" "));
+            }
+            pairs
                 .append_pair("state", state)
                 .append_pair("code_challenge", code_challenge)
                 .append_pair("code_challenge_method", "S256");
