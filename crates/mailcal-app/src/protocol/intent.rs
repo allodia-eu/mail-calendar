@@ -3,7 +3,7 @@
 //! Split from [`super`] (the surfaces, the observer and the small records an intent carries)
 //! to keep each file under the 500-line limit, nothing about the enum changed in the move.
 
-use engine_api::AccountId;
+use engine_api::{AccountId, LabelId};
 use mailcal_composer::ComposerDocument;
 use mailcal_viewmodel::{
     ListFilter, ListSort, QuoteStyleKind, SwipeActionKind, SwipeDirection, ViewMode,
@@ -169,6 +169,27 @@ pub enum Intent {
         message: MessageRef,
         /// Whether to flag it.
         flagged: bool,
+    },
+    /// Put labels on every message `rows` stand for and take labels off them
+    /// (`docs/labels.md`, "Applying"): a message row is itself, a conversation row every message
+    /// on it. A label in both sets is taken off. Rows of one account, as the picker offers
+    /// them; a label of another axis than the account keeps its labels on is left out.
+    SetLabels {
+        /// The rows, in list order.
+        rows: Vec<RowRef>,
+        /// The labels to put on.
+        add: Vec<LabelId>,
+        /// The labels to take off.
+        remove: Vec<LabelId>,
+    },
+    /// Make a label called `name` on the rows' account and put it on every message `rows` stand
+    /// for: what the picker's New label does. A name an existing label has is that label,
+    /// applied. A name the account refuses changes nothing.
+    NewLabelOn {
+        /// The rows, in list order; of one account.
+        rows: Vec<RowRef>,
+        /// The name the person typed.
+        name: String,
     },
     /// Delete a message (move it to Trash; recoverable).
     Delete {

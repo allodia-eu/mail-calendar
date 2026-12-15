@@ -286,6 +286,7 @@ impl<P: Provider> App<P> {
         let invitation = self.invitation_card(&message, &original).await;
         trace.step("built the invitation card");
         let default_reply = self.default_reply(&message, &original).await;
+        let labels = self.message_labels(&message.account, &original).await;
         ReadingSnapshot {
             key,
             // This snapshot IS the answer, so it never announces a wait; `pending` is only ever
@@ -324,6 +325,7 @@ impl<P: Provider> App<P> {
             attachments,
             invitation,
             importance_banner: importance_banner(original.envelope.importance),
+            labels,
         }
     }
 

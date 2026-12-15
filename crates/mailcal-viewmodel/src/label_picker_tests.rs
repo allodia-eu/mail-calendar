@@ -1,0 +1,73 @@
+use super::*;
+use crate::labels::LabelLook;
+
+fn look(id: &str, name: &str) -> LabelLook {
+    let (light, dark) = crate::color::neutral_swatches();
+    LabelLook {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        coloured: false,
+        colour: None,
+        light,
+        dark,
+    }
+}
+
+fn ids(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| (*id).to_owned()).collect()
+}
+
+fn listed() -> Vec<LabelLook> {
+    vec![look("keyword:a", "Alpha"), look("keyword:b", "Beta")]
+}
+
+#[test]
+fn a_label_is_on_when_every_message_has_it_mixed_when_some_do_and_off_otherwise() {
+    let carried = [ids(&["keyword:a", "keyword:b"]), ids(&["keyword:a"])];
+    let picker = label_picker("acct", &listed(), &[], &carried, None);
+    let states: Vec<LabelState> = picker.labels.iter().map(|l| l.state).collect();
+    assert_eq!(states, [LabelState::On, LabelState::Mixed]);
+    let none = label_picker("acct", &listed(), &[], &[ids(&[])], None);
+    assert!(none.labels.iter().all(|l| l.state == LabelState::Off));
+}
+
+#[test]
+fn pressing_adds_unless_every_message_has_the_label() {
+    let carried = [ids(&["keyword:a", "keyword:b"]), ids(&["keyword:a"])];
+    let picker = label_picker("acct", &listed(), &[], &carried, None);
+    assert!(!picker.labels[0].adds_on_press(), "on: removes");
+    assert!(picker.labels[1].adds_on_press(), "mixed: adds to the rest");
+    let off = label_picker("acct", &listed(), &[], &[ids(&[])], None);
+    assert!(off.labels[0].adds_on_press());
+}
+
+#[test]
+fn a_label_in_use_that_the_list_lacks_is_offered_too() {
+    let carried = [ids(&["keyword:ghost"])];
+    let extra = [look("keyword:ghost", "ghost")];
+    let picker = label_picker("acct", &listed(), &extra, &carried, None);
+    let names: Vec<&str> = picker.labels.iter().map(|l| l.look.name.as_str()).collect();
+    assert_eq!(names, ["Alpha", "Beta", "ghost"]);
+    assert_eq!(picker.labels[2].state, LabelState::On);
+}
+
+#[test]
+fn a_new_label_name_is_trimmed_and_checked() {
+    let looks = listed();
+    assert_eq!(
+        check_new_label("  Gamma ", None, &looks),
+        NewLabel::Create("Gamma".to_owned())
+    );
+    assert_eq!(
+        check_new_label("   ", None, &looks),
+        NewLabel::Refused(NewLabelRefusal::Blank)
+    );
+    assert_eq!(
+        check_new_label("abcdef", Some(5), &looks),
+        NewLabel::Refused(NewLabelRefusal::TooLong { max: 5 })
+    );
+    assert_eq!(
+        check_new_label("BETA", None, &looks),
+        NewLabel::Existing("keyword:b".to_owned())
+    );
+}

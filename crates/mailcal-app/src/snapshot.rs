@@ -207,6 +207,8 @@ impl<P: Provider> App<P> {
                     .await
             }
         };
+        self.attach_message_labels(&mut snapshot, &items, account_rows)
+            .await;
         crate::list_view::describe(&mut snapshot, list_view);
         // Set after the build rather than threaded through it: the Outbox belongs to the
         // pane, not to the list `view::build` shapes, and that call already carries eight

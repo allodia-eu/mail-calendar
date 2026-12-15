@@ -21,6 +21,8 @@ use crate::{
 };
 
 mod bulk;
+mod message_labels;
+mod moves;
 mod folder_tree;
 mod report;
 pub(crate) mod result;
@@ -201,10 +203,15 @@ impl<P: Provider> App<P> {
             );
             return Err(MailActionError::NoTargetFolder);
         };
-        let write = MailWrite::Edit(MailEdit::move_to(
-            message.key.clone(),
-            destination.id.clone(),
-        ));
+        let edits = self
+            .move_edits(
+                &message.account,
+                &mailboxes,
+                std::slice::from_ref(&message.key),
+                &destination.id,
+            )
+            .await;
+        let write = MailWrite::Edit(edits.into_iter().next().expect("one edit for one key"));
         if self.remove_optimistically(message, write, refresh).await {
             Ok(())
         } else {
@@ -341,8 +348,8 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Queues `edit` for `account` and sends it, **without** the re-sync. A keyword change is
-    /// redrawn the moment it is queued, before the server answers, because the store shows it
+    /// Queues `edit` for `account` and sends it, **without** the re-sync. A keyword, label or
+    /// category change is redrawn the moment it is queued, before the server answers, because the store shows it
     /// from then on.
     ///
     /// Returns whether the edit will happen: the server has it, or it is still queued (offline, a
@@ -353,7 +360,14 @@ impl<P: Provider> App<P> {
         let Some(op) = self.queue_edit(account, edit).await else {
             return false;
         };
-        let shown = matches!(edit, MailEdit::SetKeywords { .. });
+        // Keywords, label mailboxes and categories are what the store shows from the moment they
+        // are queued: a label put on a message is drawn before the server answers.
+        let shown = matches!(
+            edit,
+            MailEdit::SetKeywords { .. }
+                | MailEdit::SetMailboxes { .. }
+                | MailEdit::SetCategories { .. }
+        );
         if shown {
             self.redraw_list().await;
         }
@@ -447,3 +461,7 @@ fn plain_draft(
     let message_id = MessageIdHeader::new(generated_message_id()).ok()?;
     Some(Draft::new(message_id, identity.clone(), to, subject, body))
 }
+
+#[cfg(test)]
+#[path = "mail_ops/moves_tests.rs"]
+mod moves_tests;

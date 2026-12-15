@@ -85,6 +85,14 @@ impl AccountLabels {
         &self.label_mailboxes
     }
 
+    /// Every label the account lists, in its order.
+    #[must_use]
+    pub fn listed(&self) -> Vec<LabelLook> {
+        let mut looks: Vec<LabelLook> = self.looks.values().cloned().collect();
+        looks.sort_by_cached_key(|look| (look.name.to_lowercase(), look.id.clone()));
+        looks
+    }
+
     /// The looks of `ids`, in the account's order (by name, ignoring case, then id). A label the
     /// account's list does not hold is shown by its text, as the keyword or category it is.
     #[must_use]

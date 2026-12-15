@@ -173,13 +173,17 @@ impl<P: Provider> App<P> {
                 }
             }
         }
-        let keys = deduplicated(keys);
-        if keys.is_empty() {
+        let edits: Vec<MailEdit> = deduplicated(keys).into_iter().map(build).collect();
+        self.queue_show_send(account, edits).await;
+    }
+
+    /// Queues every edit, redraws the list once, sends them, then re-syncs `account` once.
+    pub(super) async fn queue_show_send(&self, account: &AccountId, edits: Vec<MailEdit>) {
+        if edits.is_empty() {
             return;
         }
         let mut queued = Vec::new();
-        for key in keys {
-            let edit = build(key);
+        for edit in edits {
             if let Some(op) = self.queue_edit(account, &edit).await {
                 queued.push((op, edit));
             }
@@ -266,12 +270,15 @@ impl<P: Provider> App<P> {
         }
         self.hide_rows(account, &keys).await;
         self.rebuild_snapshot().await;
-        for key in &keys {
-            let edit = match &destination {
-                Some(destination) => MailEdit::move_to(key.clone(), destination.clone()),
-                None => MailEdit::delete(key.clone()),
-            };
-            if !self.edit_only(account, &edit).await {
+        let edits: Vec<MailEdit> = match &destination {
+            Some(destination) => {
+                self.move_edits(account, &mailboxes, &keys, destination)
+                    .await
+            }
+            None => keys.iter().cloned().map(MailEdit::delete).collect(),
+        };
+        for (key, edit) in keys.iter().zip(&edits) {
+            if !self.edit_only(account, edit).await {
                 log::warn!(
                     "selection: write rejected for key {} on account {}; restoring the row",
                     key.as_str(),
@@ -315,7 +322,7 @@ enum Destination {
 
 /// Groups `rows` by owning account, keeping the order the accounts first appear in, so a batch
 /// applies in the order the list showed it.
-fn by_account(rows: Vec<RowRef>) -> Vec<(AccountId, Vec<RowRef>)> {
+pub(super) fn by_account(rows: Vec<RowRef>) -> Vec<(AccountId, Vec<RowRef>)> {
     let mut grouped: Vec<(AccountId, Vec<RowRef>)> = Vec::new();
     for row in rows {
         match grouped
@@ -332,7 +339,7 @@ fn by_account(rows: Vec<RowRef>) -> Vec<(AccountId, Vec<RowRef>)> {
 /// The keys in first-seen order, without repeats: two selected rows can name the same message
 /// (a conversation and one of its own messages), and writing to it twice would move it and then
 /// fail to find it.
-fn deduplicated(keys: Vec<ProviderKey>) -> Vec<ProviderKey> {
+pub(super) fn deduplicated(keys: Vec<ProviderKey>) -> Vec<ProviderKey> {
     let mut seen = HashSet::new();
     keys.into_iter()
         .filter(|key| seen.insert(key.as_str().to_owned()))

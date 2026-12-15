@@ -5,7 +5,10 @@
 //! with the messages the snapshot was projected from; every row, conversation message and
 //! conversation summary then carries its labels as looks.
 
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use engine_core::mail::LabelId;
 
@@ -22,7 +25,7 @@ use crate::{
 pub fn attach_labels(
     snapshot: &mut MailboxListSnapshot,
     messages: &[AccountMessage],
-    books: &HashMap<String, AccountLabels>,
+    books: &HashMap<String, Arc<AccountLabels>>,
 ) {
     if books.is_empty() {
         return;

@@ -156,6 +156,7 @@ impl<P: Provider> App<P> {
             pending_removals: Mutex::new(HashMap::new()),
             row_cache_generation: AtomicU64::new(0),
             inbox_keys: Mutex::new(HashMap::new()),
+            label_books: Mutex::new((0, HashMap::new())),
             send_status_generation: AtomicU64::new(0),
             write_refresh_at: Mutex::new(None),
             online: watch::channel(true).0,

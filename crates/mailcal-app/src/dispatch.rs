@@ -171,6 +171,11 @@ impl<P: Provider> App<P> {
             Intent::SetFlagged { message, flagged } => {
                 let _ = self.set_flagged(message, flagged).await;
             }
+            Intent::SetLabels { rows, add, remove } => {
+                self.set_labels(rows, add.into_iter().collect(), remove.into_iter().collect())
+                    .await;
+            }
+            Intent::NewLabelOn { rows, name } => self.new_label_on(rows, name).await,
             Intent::Delete { message } => {
                 let _ = self.delete(message).await;
             }

@@ -18,7 +18,7 @@ use std::{
     },
 };
 
-use engine_api::Engine;
+use engine_api::{AccountId, Engine};
 use mailcal_viewmodel::{
     CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ReadingSnapshot, ViewMode,
 };
@@ -78,6 +78,7 @@ mod invitations_test_support;
 mod invitations_tests;
 // Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
+mod label_books;
 mod labels;
 mod lifecycle;
 mod list_view;
@@ -362,6 +363,9 @@ pub struct App<P> {
     /// Per-account INBOX provider key, cached after folder discovery for live unified-inbox
     /// splices.
     inbox_keys: Mutex<HashMap<String, String>>,
+    /// Each account's labels as its rows draw them, with the generation that dates them
+    /// ([`label_books`](crate::label_books)).
+    label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the

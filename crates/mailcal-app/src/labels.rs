@@ -47,7 +47,7 @@ impl<P: Provider> App<P> {
     }
 
     /// What this device keeps for `account`'s labels, by label id text.
-    fn local_labels(&self, account: &AccountId) -> BTreeMap<String, LocalLabel> {
+    pub(crate) fn local_labels(&self, account: &AccountId) -> BTreeMap<String, LocalLabel> {
         self.prefs
             .load()
             .label_attrs_of(account.as_str())
@@ -72,6 +72,7 @@ impl<P: Provider> App<P> {
         self.prefs.edit(move |prefs| {
             prefs.set_label_name(&account, &label, &name);
         });
+        self.drop_label_books();
         self.observer.surface_changed(Surface::Settings);
     }
 
@@ -86,6 +87,7 @@ impl<P: Provider> App<P> {
         self.prefs.edit(move |prefs| {
             prefs.set_label_colour(&account, &label, colour.as_deref());
         });
+        self.drop_label_books();
         self.observer.surface_changed(Surface::Settings);
     }
 
@@ -95,6 +97,7 @@ impl<P: Provider> App<P> {
         self.prefs.edit(move |prefs| {
             prefs.remove_label_attrs(&account, &label);
         });
+        self.drop_label_books();
     }
 
     /// Forgets everything kept for `account`'s labels (account removal).

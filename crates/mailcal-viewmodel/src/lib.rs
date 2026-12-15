@@ -35,6 +35,7 @@ mod folder_changes;
 mod folders;
 #[cfg(feature = "engine")]
 pub mod invitation;
+mod label_picker;
 mod label_rows;
 pub mod labels;
 mod list_rows;
@@ -102,6 +103,9 @@ pub use folders::{
 };
 #[cfg(feature = "engine")]
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
+pub use label_picker::{
+    LabelPicker, LabelState, NewLabel, NewLabelRefusal, PickerLabel, check_new_label, label_picker,
+};
 pub use label_rows::{AccountLabels, ROW_LABELS_SHOWN, RowLabels};
 pub use list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow};
 pub use list_view::{

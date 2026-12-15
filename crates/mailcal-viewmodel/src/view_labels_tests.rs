@@ -34,19 +34,19 @@ fn tagged(id: &str, minute: u8, thread: &str, keywords: &[&str]) -> AccountMessa
     }
 }
 
-fn books() -> HashMap<String, AccountLabels> {
+fn books() -> HashMap<String, Arc<AccountLabels>> {
     let listed: Vec<Label> = ["alpha", "beta", "gamma"]
         .iter()
         .map(|name| Label::new(format!("keyword:{name}").parse().unwrap(), *name))
         .collect();
     HashMap::from([(
         "acct".to_owned(),
-        AccountLabels::new(
+        Arc::new(AccountLabels::new(
             &listed,
             LabelSupport::keywords(),
             BTreeMap::new(),
             LabelMailboxes::default(),
-        ),
+        )),
     )])
 }
 

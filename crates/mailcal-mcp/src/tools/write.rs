@@ -240,6 +240,7 @@ fn action_failure(error: MailActionError) -> ToolFailure {
                  its provider does not support mail actions"
             }
             MailActionError::NoTargetFolder => "that account has no folder to move the message to",
+            MailActionError::NoLabels => "that account keeps no such labels",
             MailActionError::Rejected => "the mail server refused the change",
         }
         .to_owned(),

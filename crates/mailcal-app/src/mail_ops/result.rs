@@ -21,7 +21,9 @@
 
 use std::time::{Duration, Instant};
 
-use engine_api::{AccountId, EmailAddress, MailEdit, MailboxRole, Provider, ReportVerdict};
+use engine_api::{
+    AccountId, EmailAddress, LabelId, MailEdit, MailboxRole, Provider, ReportVerdict,
+};
 
 use super::WriteRefresh;
 use crate::{App, reference::MessageRef};
@@ -50,6 +52,8 @@ pub enum MailActionError {
     /// The action needed a destination folder (Archive, Trash, Junk, Inbox) and the account
     /// advertises none, under either its RFC 6154 role or a conventional name.
     NoTargetFolder,
+    /// The account keeps no labels, or none of the labels named belongs to it.
+    NoLabels,
     /// The provider was asked and refused: a revoked scope, a stale key, a server error.
     Rejected,
 }
@@ -96,6 +100,35 @@ impl<P: Provider> App<P> {
     ) -> Result<(), MailActionError> {
         self.act_keyworded(message, |target| MailEdit::set_flagged(target, flagged))
             .await
+    }
+
+    /// Puts the labels in `add` on `message` and takes those in `remove` off it, and reports the
+    /// outcome. Applying a label it has, or removing one it lacks, changes nothing and succeeds.
+    ///
+    /// # Errors
+    ///
+    /// See [`MailActionError`]; [`MailActionError::NoLabels`] when the account keeps no labels or
+    /// every label named lives on another axis than the account's.
+    pub async fn act_set_labels(
+        &self,
+        message: &MessageRef,
+        add: &[LabelId],
+        remove: &[LabelId],
+    ) -> Result<(), MailActionError> {
+        self.precheck(message).await?;
+        let (add, remove) = (add.iter().cloned().collect(), remove.iter().cloned().collect());
+        let Some((add, remove)) = self.applicable(&message.account, &add, &remove).await else {
+            return Err(MailActionError::NoLabels);
+        };
+        let applied = self
+            .set_message_labels(message.clone(), &add, &remove, WriteRefresh::Deferred)
+            .await;
+        self.settle_after_write(&message.account).await;
+        if applied {
+            Ok(())
+        } else {
+            Err(MailActionError::Rejected)
+        }
     }
 
     /// Archives `message` into its account's Archive folder and reports the outcome.
