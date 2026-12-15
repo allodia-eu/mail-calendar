@@ -1,6 +1,6 @@
 # Privacybeleid: Allodia Mail & Calendar
 
-**Versie 2.13 · Van kracht: 2026-12-13**
+**Versie 2.14 · Van kracht: 2026-12-15**
 
 Allodia Mail & Calendar is een e-mail- en agenda-app die op je eigen apparaat draait en verbinding
 maakt met de e-mailprovider die **jij** kiest. Dit beleid legt in gewone taal uit wat dat betekent
@@ -276,9 +276,11 @@ naar partijen die **jij** kiest, op het moment dat jij kiest, nooit via Allodia:
   binnen de app zelf weergegeven.
 - **E-mail of uitnodigingen versturen** levert ze via je provider af bij je ontvangers.
 - **Een videovergadering aan een afspraak toevoegen** laat die maken waar jij kiest: door de eigen
-  server van je agenda, een account dat je hebt gekoppeld of een vergaderserver die je hebt
-  ingesteld. Een andere dienst dan de eigen server van de agenda krijgt niet meer dan de titel en
-  tijden van de afspraak.
+  server van je agenda, een account dat je hebt gekoppeld, een Zoom-account dat je alleen voor
+  vergaderingen hebt gekoppeld of een vergaderserver die je hebt ingesteld. Een andere dienst dan
+  de eigen server van de agenda krijgt niet meer dan de titel en tijden van de afspraak. Aanmelden
+  bij Zoom gebeurt in je systeembrowser, rechtstreeks tussen jou en Zoom, en het token wordt
+  alleen bewaard in de beveiligde sleutelopslag van je apparaat.
 - **Een afspraak organiseren** vraagt je eigen provider wanneer de mensen en ruimtes die je
   uitnodigt bezet zijn. Hun adressen en de dagen van de afspraak gaan alleen naar die provider; het
   antwoord blijft in het geheugen zolang de editor open is.
