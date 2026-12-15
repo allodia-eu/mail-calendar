@@ -50,8 +50,8 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
     found
 }
 
-/// Whether a stored entry is one of the core's own rather than a mail account: the Allodia grant
-/// or the own endpoint's key.
+/// Whether a stored entry is one of the core's own rather than a mail account: the Allodia grant,
+/// the own endpoint's key, or a Zoom account's grant.
 ///
 /// A client asks it where it counts mail accounts (a first run is one with none) and where a
 /// debug launch that connects a canned account carries the stored entries that are not mail
@@ -59,7 +59,9 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
 #[must_use]
 #[uniffi::export]
 pub fn is_reserved_config(config: String) -> bool {
-    from_toml(&config).is_some() || crate::allodia::is_allodia_account_config(config)
+    from_toml(&config).is_some()
+        || crate::zoom::is_zoom_config(&config)
+        || crate::allodia::is_allodia_account_config(config)
 }
 
 /// The host the assistant runs on.

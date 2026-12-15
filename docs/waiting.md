@@ -124,6 +124,12 @@ Cancel. Sign-out is `AllodiaIntent::SignOut`, run off the UI thread, its button 
 and the service's own sign-out page named once in `end_session`. Whether someone is signed in or
 their sign-in has ended is the card's `state`, what a sign-in or sign-out came to its `failure`,
 and the first-run card's progress, its way back included, its `onboarding`.
+A Zoom account's sign-in and Disconnect are the core's in the same way
+(`VideoconferencingPage::zoom`, read again on `Surface::Settings`): Connect Zoom is
+`MeetingServiceIntent::ConnectZoom`, the one browser sign-in the core holds, opened and handed
+back by the same driver and drawn on the section from `browser` with its Cancel; Disconnect runs
+off the UI thread, its button running meanwhile, and what either came to is the section's
+`failure` ([`conferencing.md`](conferencing.md) rule 17).
 The Allodia account's subscription is the core's too (`MailcalApp::allodia_subscription_card`,
 read again on `Surface::Allodia`), kept for the account signed in and forgotten with it. The page
 that draws it sends `AllodiaIntent::RefreshSubscription` when it opens, and a desktop again when
@@ -185,6 +191,7 @@ record, not a state the client keeps.
 | An account's browser sign-in, from its page, a use or a notice: run by the core (`browser_sign_in`), the browser opened once per attempt and its return handed back | ✅ | ✅ | ✅ | ✅ | ✅ |
 | An account's sharing and the other devices' card: drawn from `account_page` and `allodia_devices`, a change sent as a page change, the pass run by the core | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The Allodia account's sign-in and sign-out: drawn from `allodia_card`, run by the core as `AllodiaIntent`s, the sign-in as its one browser sign-in | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A Zoom account's sign-in and Disconnect: drawn from `videoconferencing_page().zoom`, run by the core as `MeetingServiceIntent`s, the sign-in as its one browser sign-in | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
 | The Allodia account's subscription: drawn from `allodia_subscription_card`, read and written by the core as `AllodiaIntent`s | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A preference: changed as a `PreferenceIntent`, drawn from the core's value with no copy kept, a failed save the `SettingsNotSaved` notice, written before the app closes | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Settings → Signatures: drawn from `signatures_page`, Save and Delete as `SignatureIntent`s running until written, a double press on Save saving once, a failed write the `SettingsNotSaved` notice | ✅ | ✅ | ✅ | ✅ | ✅ |

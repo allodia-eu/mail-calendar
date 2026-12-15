@@ -19,6 +19,8 @@ mod conference;
 mod listed;
 #[path = "tests_calendar_meeting_default.rs"]
 mod meeting_default;
+#[path = "tests_calendar_meeting_only.rs"]
+mod meeting_only;
 #[path = "tests_calendar_reach.rs"]
 mod reach;
 #[path = "tests_calendar_video_meeting.rs"]

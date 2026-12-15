@@ -1,5 +1,5 @@
 //! The OAuth client registrations a build carries, read from the environment at **compile time**.
-//! The single place any Google, Microsoft or Allodia client id or secret enters the product;
+//! The single place any Google, Microsoft, Zoom or Allodia client id or secret enters the product;
 //! nothing else in the tree may hold one.
 //!
 //! A registration is optional, and its absence is a supported build. A build without Google's
@@ -21,7 +21,8 @@
 //! | Android | `MAILCAL_GOOGLE_ANDROID_CLIENT_ID` | reversed client id | none |
 //!
 //! Microsoft registers one app for every platform, so `MAILCAL_MS_CLIENT_ID` is read on all of
-//! them, and so is `MAILCAL_ALLODIA_CLIENT_ID` for signing in to an Allodia account.
+//! them, and so is `MAILCAL_ALLODIA_CLIENT_ID` for signing in to an Allodia account, and
+//! `MAILCAL_ZOOM_CLIENT_ID` for a Zoom account that makes video meetings.
 //! `MAILCAL_ALLODIA_HOST` points that sign-in at a service other than the production one, which is
 //! how a development build reaches a local instance; it defaults to [`DEFAULT_ALLODIA_HOST`].
 //!
@@ -84,6 +85,14 @@ pub fn google() -> Option<GoogleClient> {
 #[must_use]
 pub fn microsoft_client_id() -> Option<String> {
     present(option_env!("MAILCAL_MS_CLIENT_ID")).map(str::to_owned)
+}
+
+/// Zoom's client id for this build, or `None` when it carries none: a build without one offers
+/// no Zoom meetings. One public client for every platform; its redirect is a loopback address the
+/// host binds per flow, registered as `http://127.0.0.1/zoom` (Zoom ignores the port).
+#[must_use]
+pub fn zoom_client_id() -> Option<String> {
+    present(option_env!("MAILCAL_ZOOM_CLIENT_ID")).map(str::to_owned)
 }
 
 /// Allodia's own OAuth client registration for signing in to an Allodia account, or `None` when

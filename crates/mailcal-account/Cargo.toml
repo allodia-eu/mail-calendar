@@ -28,6 +28,8 @@ provider-caldav = { workspace = true }
 provider-graph = { workspace = true }
 # The Google (Gmail + Google Calendar) native-API adapter, wrapped here as provider-graph is.
 provider-google = { workspace = true }
+# Zoom meetings for an account a person connected for video meetings alone (`zoom.rs`).
+provider-zoom = { workspace = true }
 # The JMAP adapter (RFC 8620/8621): connected directly with a base URL + credentials
 # (Basic username/password, or an OAuth bearer token).
 provider-jmap = { workspace = true }

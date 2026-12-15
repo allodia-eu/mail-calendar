@@ -13,7 +13,7 @@ use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting
 use mailcal_viewmodel::calendar::MeetingOption;
 use ring::rand::{SecureRandom, SystemRandom};
 
-use crate::{Account, App, calendar_cache::CachedCalendar};
+use crate::{Account, App, accounts::MeetingAccount, calendar_cache::CachedCalendar};
 
 /// An account used for video meetings, as a calendar row offers it (rule 14).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,19 +74,26 @@ pub(crate) fn meeting_choices(calendar: &CachedCalendar, jitsi: bool) -> Vec<Mee
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JitsiServerRefused;
 
-/// The accounts in `accounts` used for video meetings, as every calendar row offers them.
-pub(crate) fn account_meetings<P: Provider>(accounts: &[Arc<Account<P>>]) -> Vec<AccountMeetings> {
-    accounts
-        .iter()
-        .filter_map(|account| {
-            let maker = account.meetings.as_ref()?;
-            Some(AccountMeetings {
-                account: account.id.clone(),
-                address: account.identity.email.clone(),
-                service: maker.service(),
-            })
+/// The accounts in `accounts` used for video meetings, then those used for nothing else
+/// (`meeting_only`), as every calendar row offers them.
+pub(crate) fn account_meetings<P: Provider>(
+    accounts: &[Arc<Account<P>>],
+    meeting_only: &[MeetingAccount],
+) -> Vec<AccountMeetings> {
+    let mail = accounts.iter().filter_map(|account| {
+        let maker = account.meetings.as_ref()?;
+        Some(AccountMeetings {
+            account: account.id.clone(),
+            address: account.identity.email.clone(),
+            service: maker.service(),
         })
-        .collect()
+    });
+    let alone = meeting_only.iter().map(|account| AccountMeetings {
+        account: account.id.clone(),
+        address: account.address.clone(),
+        service: account.meetings.service(),
+    });
+    mail.chain(alone).collect()
 }
 
 impl<P: Provider> App<P> {
@@ -119,7 +126,7 @@ impl<P: Provider> App<P> {
         calendars: &mut Vec<CachedCalendar>,
         accounts: &[Arc<Account<P>>],
     ) {
-        let meetings = account_meetings(accounts);
+        let meetings = account_meetings(accounts, &self.accounts.meeting_only());
         calendars.retain_mut(|calendar| {
             let Some(account) = accounts.iter().find(|a| a.id.as_str() == calendar.account) else {
                 return false;
@@ -196,9 +203,8 @@ impl<P: Provider> App<P> {
                     return Err("this calendar's server makes that meeting itself".to_owned());
                 }
                 let maker = self
-                    .account_handle(account)
+                    .meeting_maker(account)
                     .await
-                    .and_then(|account| account.meetings.clone())
                     .filter(|maker| maker.service() == *service)
                     .ok_or_else(|| "that account makes no such meeting".to_owned())?;
                 let conference = Self::make_meeting(maker.as_ref(), &request()?).await?;
@@ -388,18 +394,12 @@ impl<P: Provider> App<P> {
         else {
             return;
         };
-        let makers: Vec<AccountId> = self
-            .account_handles()
-            .await
-            .iter()
-            .filter(|account| {
-                account
-                    .meetings
-                    .as_ref()
-                    .is_some_and(|maker| maker.service() == service)
-            })
-            .map(|account| account.id.clone())
-            .collect();
+        let makers: Vec<AccountId> =
+            account_meetings(&self.account_handles().await, &self.accounts.meeting_only())
+                .into_iter()
+                .filter(|through| through.service == service)
+                .map(|through| through.account)
+                .collect();
         if let [account] = makers.as_slice() {
             meeting.choice = Some(MeetingChoice::Account {
                 service,

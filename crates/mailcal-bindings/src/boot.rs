@@ -145,6 +145,8 @@ pub(crate) fn build_accounts(
     let allodia = crate::allodia::take_stored(&mut configs).filter(|_| start_live_sync);
     // The own AI endpoint's key is another such entry, taken out on the same terms.
     let ai_key = crate::ai_host::take_stored(&mut configs);
+    // And each Zoom account's grant (`docs/conferencing.md` rule 17).
+    let zoom = crate::zoom::take_stored(&mut configs);
 
     let registry = AccountRegistry::new();
     // Before any Gmail account is dialed, so a launch on an install the writing assistant has
@@ -389,6 +391,7 @@ pub(crate) fn build_accounts(
     if start_live_sync {
         mailcal.install_automatic_replies();
         mailcal.install_scheduling();
+        mailcal.install_zoom(zoom);
     }
     #[cfg(feature = "allodia-license")]
     mailcal.install_allodia_relay();

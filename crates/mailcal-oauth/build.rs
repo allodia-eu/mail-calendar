@@ -23,6 +23,7 @@ const CREDENTIAL_VARS: &[&str] = &[
     "MAILCAL_GOOGLE_IOS_CLIENT_ID",
     "MAILCAL_GOOGLE_ANDROID_CLIENT_ID",
     "MAILCAL_MS_CLIENT_ID",
+    "MAILCAL_ZOOM_CLIENT_ID",
     "MAILCAL_ALLODIA_CLIENT_ID",
     "MAILCAL_ALLODIA_HOST",
 ];
@@ -37,8 +38,8 @@ fn main() {
     // reads as unchanged, so the file has to be touched as well.
     if let Some(theirs) = mailcal_buildenv::main_checkout_env(&mailcal_buildenv::repo_root()) {
         println!(
-            "cargo::warning=this git worktree has no .env, so it builds without Google, Microsoft \
-             and Allodia sign-in, while the checkout it was made from has one: {}. Copy it here \
+            "cargo::warning=this git worktree has no .env, so it builds without Google, Microsoft, \
+             Zoom and Allodia sign-in, while the checkout it was made from has one: {}. Copy it here \
              and touch the copy, or make worktrees with Claude Code, which copies it before the \
              first build (.worktreeinclude).",
             theirs.display()
@@ -65,8 +66,9 @@ fn require_the_registrations_this_target_uses(injected: &Injected) {
             "MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET",
         ],
     };
-    // Neither of these varies by target: `credentials.rs` reads both with a bare `option_env!`.
+    // None of these varies by target: `credentials.rs` reads each with a bare `option_env!`.
     required.push("MAILCAL_MS_CLIENT_ID");
+    required.push("MAILCAL_ZOOM_CLIENT_ID");
     required.push("MAILCAL_ALLODIA_CLIENT_ID");
 
     let missing = injected.missing(&required);

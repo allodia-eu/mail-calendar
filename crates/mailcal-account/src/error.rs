@@ -61,6 +61,10 @@ pub enum AccountError {
     /// The Google parallel of [`AccountError::Graph`].
     #[error("google: {0}")]
     Google(String),
+    /// A Zoom call failed while connecting a Zoom account: the token exchange's address lookup,
+    /// or building its client.
+    #[error("zoom: {0}")]
+    Zoom(String),
     /// The Graph **calendar** probe (`GET /me/calendars`) was refused with a `403`; the
     /// account's OAuth grant lacks the `Calendars.ReadWrite` scope (it was connected before
     /// calendar support, or consent was revoked). Distinct from a transient

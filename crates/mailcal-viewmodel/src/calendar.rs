@@ -116,4 +116,18 @@ pub struct VideoconferencingPage {
     pub jitsi_refused: Option<String>,
     /// Every account whose calendars offer a video meeting, with the one its new events take.
     pub defaults: Vec<MeetingDefault>,
+    /// The accounts connected at a meeting service for video meetings alone, in the order they
+    /// were connected.
+    pub service_accounts: Vec<ServiceAccount>,
+}
+
+/// An account at a meeting service, connected for video meetings alone (a Zoom account).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceAccount {
+    /// The account, as a disconnect names it.
+    pub account: String,
+    /// The address the service names its user by.
+    pub address: String,
+    /// The service's name, a brand name the same in every language.
+    pub service: String,
 }

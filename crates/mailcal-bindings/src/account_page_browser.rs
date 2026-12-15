@@ -233,6 +233,10 @@ impl BrowserSignIns {
                     pending: pending.clone(),
                     callback_url,
                 },
+                Pending::Zoom(pending) => Completion::Zoom {
+                    pending: pending.clone(),
+                    callback_url,
+                },
                 Pending::Nextcloud(_) => return false,
             },
             _ => return false,

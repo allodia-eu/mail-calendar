@@ -89,11 +89,20 @@ impl super::BrowserSignIns {
 
     /// Which Allodia sign-in is out and at which stage, to tell whether its card moved.
     pub(crate) fn allodia_key(&self) -> Option<(u64, u8)> {
+        self.key(|target| matches!(target, Target::Allodia { .. }))
+    }
+
+    /// Which Zoom sign-in is out and at which stage, to tell whether its section moved.
+    pub(crate) fn zoom_key(&self) -> Option<(u64, u8)> {
+        self.key(|target| *target == Target::Zoom)
+    }
+
+    fn key(&self, of: impl Fn(&Target) -> bool) -> Option<(u64, u8)> {
         let slot = self.slot();
         let current = slot
             .current
             .as_ref()
-            .filter(|current| matches!(current.target, Target::Allodia { .. }))?;
+            .filter(|current| of(&current.target))?;
         let stage = match current.stage {
             Stage::Starting => 0,
             Stage::Asking { .. } => 1,
@@ -108,6 +117,30 @@ impl super::BrowserSignIns {
         self.slot().current.as_ref().is_some_and(|current| {
             current.id == attempt && matches!(current.target, Target::Allodia { .. })
         })
+    }
+
+    /// A Zoom account's sign-in, when it is the one out.
+    pub(crate) fn zoom(&self) -> Option<Out> {
+        let slot = self.slot();
+        let opening = slot.opening.unwrap_or(super::OPENING);
+        let current = slot
+            .current
+            .as_ref()
+            .filter(|current| current.target == Target::Zoom)?;
+        Some(Out {
+            record: record(current),
+            target: Target::Zoom,
+            adding: Vec::new(),
+            working: working(current, opening),
+        })
+    }
+
+    /// Whether `attempt` is a Zoom account's sign-in out.
+    pub(crate) fn is_zoom(&self, attempt: u64) -> bool {
+        self.slot()
+            .current
+            .as_ref()
+            .is_some_and(|current| current.id == attempt && current.target == Target::Zoom)
     }
 
     /// How long an Allodia sign-in runs before the first-run card draws its way back.
