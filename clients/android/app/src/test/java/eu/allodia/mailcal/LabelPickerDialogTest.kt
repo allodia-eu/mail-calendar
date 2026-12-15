@@ -6,6 +6,7 @@ package eu.allodia.mailcal
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -70,6 +71,8 @@ class LabelPickerDialogTest {
     fun pressing_the_same_label_again_reverses_it() {
         show()
         compose.onNodeWithTag("$LABEL_PICKER_TAG-0").performClick()
+        compose.waitForIdle()
+        compose.waitUntil { compose.onAllNodesWithTag("$LABEL_PICKER_TAG-0").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("$LABEL_PICKER_TAG-0").performClick()
         assertEquals(listOf(set(add = "kw:Work"), set(remove = "kw:Work")), sent)
     }
