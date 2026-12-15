@@ -132,7 +132,11 @@ async fn a_queued_create_that_lands_keeps_its_name_and_colour_on_this_device() {
         })
         .await;
     assert_eq!(view.outcome.unwrap().result, LabelsResult::Queued);
-    assert!(fx.app.prefs.load().label_attrs_of("device").is_empty());
+    let kept = fx.app.prefs.load().label_attrs_of("device");
+    assert_eq!(
+        kept.get("keyword:receipts").unwrap().colour.as_deref(),
+        Some("#7a4fa6")
+    );
 
     fx.app.flush_outboxes().await;
 
@@ -140,6 +144,31 @@ async fn a_queued_create_that_lands_keeps_its_name_and_colour_on_this_device() {
     let attrs = kept.get("keyword:receipts").expect("kept");
     assert_eq!(attrs.name.as_deref(), Some("Receipts"));
     assert_eq!(attrs.colour.as_deref(), Some("#7a4fa6"));
+}
+
+#[tokio::test]
+async fn a_queued_create_refused_for_good_makes_this_device_forget_it() {
+    let fx = fixture();
+    fx.open().await;
+    fx.show("device").await;
+    fx.device
+        .held()
+        .failures
+        .push_back(ProviderError::retryable("offline"));
+    fx.send(LabelsIntent::Create {
+        name: "Receipts".into(),
+        colour: Some("#7a4fa6".into()),
+    })
+    .await;
+    assert_eq!(fx.app.prefs.load().label_attrs_of("device").len(), 1);
+    fx.device
+        .held()
+        .failures
+        .push_back(ProviderError::authentication("expired"));
+
+    fx.app.flush_outboxes().await;
+
+    assert!(fx.app.prefs.load().label_attrs_of("device").is_empty());
 }
 
 #[tokio::test]

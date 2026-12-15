@@ -90,3 +90,13 @@ fn a_header_shows_every_label() {
         .collect();
     assert_eq!(account.looks_of(&ids).len(), 4);
 }
+
+#[test]
+fn a_hidden_label_is_neither_listed_nor_drawn_on_a_row() {
+    let account = keyword_account(&[("a", "alpha"), ("mark", "mark")])
+        .hiding(|id| id.to_string() == "keyword:mark");
+    assert_eq!(account.listed().len(), 1);
+    let looks = account.looks_of(&[id("keyword:mark"), id("keyword:a")]);
+    assert_eq!(looks.len(), 1);
+    assert_eq!(looks[0].id, "keyword:a");
+}

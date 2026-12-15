@@ -104,7 +104,9 @@ works out a name, a colour or a contrast.
     `creating`. The account reports no progress, so waiting is the whole of "in progress" (a
     Microsoft rename tags every item again and can take a while). When the change lands the page
     reads the account again. A change the account refuses for good ends the wait and leaves the
-    label as the account has it. A rename on Microsoft gives the label a new id.
+    label as the account has it. A rename on Microsoft gives the label a new id. Where this device
+    keeps names and colours, a queued New label keeps its name and colour at once, under the
+    keyword it will have; a create refused for good forgets them.
 19. **Work holds the page** ([`waiting.md`](waiting.md)): while a change is written or the
     selected account is read, every control on the page is held, and while a change is written
     the account picker is too; the core refuses what they would send. The page reads from memory
@@ -125,6 +127,10 @@ works out a name, a colour or a contrast.
 22. **A label the account's list does not know is still shown**, by the text of its id: a keyword in
     use that no list holds, or a label deleted elsewhere while a message still carries it. It is
     coloured by rule 7 where this device keeps the colour, and neutral elsewhere.
+    **The app's own markers are never labels** (`mailcal_account::is_own_keyword`: the keyword a
+    drafted reply carries, which Gmail and Outlook keep as a hidden label or category and the
+    engine reads back as that keyword). No row, header, label list, picker or assistant listing
+    shows it, and the core refuses to set or clear it.
 23. **The looks are built once per snapshot, per account**, and kept until a sync pass ends or a
     label changes; a list of a thousand rows asks the engine and the preferences once.
 

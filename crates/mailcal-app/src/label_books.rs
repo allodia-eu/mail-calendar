@@ -51,12 +51,15 @@ impl<P: Provider> App<P> {
             .await
             .unwrap_or_default();
         let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
-        Some(Arc::new(AccountLabels::new(
-            &labels,
-            support,
-            self.local_labels(account),
-            LabelMailboxes::of(&mailboxes),
-        )))
+        Some(Arc::new(
+            AccountLabels::new(
+                &labels,
+                support,
+                self.local_labels(account),
+                LabelMailboxes::of(&mailboxes),
+            )
+            .hiding(mailcal_account::is_own_keyword),
+        ))
     }
 
     pub(crate) fn kept_label_book(&self, account: &AccountId) -> Option<Book> {

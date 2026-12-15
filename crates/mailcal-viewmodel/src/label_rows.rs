@@ -49,6 +49,7 @@ pub struct AccountLabels {
     support: LabelSupport,
     local: BTreeMap<String, LocalLabel>,
     label_mailboxes: LabelMailboxes,
+    hidden: fn(&LabelId) -> bool,
 }
 
 impl AccountLabels {
@@ -70,7 +71,20 @@ impl AccountLabels {
             support,
             local,
             label_mailboxes,
+            hidden: |_| false,
         }
+    }
+
+    /// Leaves out of [`Self::looks_of`] and [`Self::listed`] every label `hidden` is true of: the
+    /// markers the app puts on mail itself, which are never labels.
+    #[must_use]
+    pub fn hiding(mut self, hidden: fn(&LabelId) -> bool) -> Self {
+        self.hidden = hidden;
+        self.looks.retain(|text, _| {
+            text.parse::<LabelId>()
+                .map_or(true, |id| !(self.hidden)(&id))
+        });
+        self
     }
 
     /// What the account lets a person do with its labels.
@@ -97,7 +111,11 @@ impl AccountLabels {
     /// account's list does not hold is shown by its text, as the keyword or category it is.
     #[must_use]
     pub fn looks_of(&self, ids: &[LabelId]) -> Vec<LabelLook> {
-        let mut looks: Vec<LabelLook> = ids.iter().map(|id| self.look(id)).collect();
+        let mut looks: Vec<LabelLook> = ids
+            .iter()
+            .filter(|id| !(self.hidden)(id))
+            .map(|id| self.look(id))
+            .collect();
         looks.sort_by_cached_key(|look| (look.name.to_lowercase(), look.id.clone()));
         looks.dedup_by(|a, b| a.id == b.id);
         looks

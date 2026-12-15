@@ -157,9 +157,6 @@ pub(crate) struct LabelsState {
     runner: Option<Runner>,
     outcome: Option<LabelsOutcome>,
     outcome_serial: u64,
-    /// The colour chosen for a label queued to be made where this device keeps colours, by
-    /// account and name, until the pass that makes it keeps it.
-    queued_colours: HashMap<(AccountId, String), String>,
 }
 
 impl LabelsState {

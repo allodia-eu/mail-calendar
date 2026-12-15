@@ -436,3 +436,6 @@ async fn a_category_in_both_sets_under_another_case_is_removed_only() {
 
 #[path = "message_labels_new_tests.rs"]
 mod new_label;
+
+#[path = "message_labels_own_tests.rs"]
+mod own_keyword;

@@ -88,7 +88,9 @@ impl<P: Provider> App<P> {
             ids.iter()
                 .filter(|id| id.axis() == axis)
                 .filter(|id| match id {
-                    LabelId::Keyword(_) => id.is_applicable(),
+                    LabelId::Keyword(_) => {
+                        id.is_applicable() && !mailcal_account::is_own_keyword(id)
+                    }
                     LabelId::Mailbox(_) => listed.contains(&id.to_string()),
                     LabelId::Category(_) => removing || listed.contains(&id.to_string()),
                 })

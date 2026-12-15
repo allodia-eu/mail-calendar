@@ -47,6 +47,7 @@ impl<P: Provider> App<P> {
         support: &LabelSupport,
     ) -> Result<Vec<Label>, ApiError> {
         let mut labels = self.engine.labels(account).await?;
+        labels.retain(|label| !mailcal_account::is_own_keyword(&label.id));
         if support.axis == LabelAxis::Keyword {
             // A label made here is a keyword no message carries yet, which the engine's list
             // cannot name: this device's own entry keeps it on the page and in a picker.
@@ -56,6 +57,7 @@ impl<P: Provider> App<P> {
                 .filter_map(|id| id.parse::<LabelId>().ok())
             {
                 if let LabelId::Keyword(keyword) = &id
+                    && !mailcal_account::is_own_keyword(&id)
                     && !labels.iter().any(|label| label.id == id)
                 {
                     labels.push(Label::new(id.clone(), keyword.as_str()));

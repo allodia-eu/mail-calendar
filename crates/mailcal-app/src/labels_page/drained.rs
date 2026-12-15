@@ -1,8 +1,8 @@
 //! What a drain pass that sent label changes means for the page and for what this device keeps.
 
 use engine_api::{
-    AccountId, DrainOutcome, DrainReport, LabelAxis, LabelChange, LabelColours, LabelId,
-    LabelRename, LabelSupport, PendingOpKind, Provider, keyword_for_label,
+    AccountId, DrainOutcome, DrainReport, LabelAxis, LabelChange, LabelId, LabelSupport,
+    PendingOpKind, Provider, keyword_for_label,
 };
 
 use crate::App;
@@ -33,8 +33,10 @@ impl<P: Provider> App<P> {
                 (true, Some((_, LabelChange::Delete { target }))) => {
                     self.forget_local_label(account, &target.to_string());
                 }
-                (true, Some((_, LabelChange::Create { name, .. }))) => {
-                    self.keep_drained_create(account, support.as_ref(), name);
+                (false, Some((_, LabelChange::Create { name, .. })))
+                    if matches!(op.outcome, DrainOutcome::Failed { .. }) =>
+                {
+                    self.forget_refused_create(support.as_ref(), account, name);
                 }
                 _ => {}
             }
@@ -43,26 +45,21 @@ impl<P: Provider> App<P> {
         self.drop_label_books();
         self.redraw_list().await;
     }
+}
 
-    /// A label made by a pass keeps, where this device keeps them, its name and the colour that
-    /// was chosen when it was queued; the change that waited carried neither.
-    fn keep_drained_create(&self, account: &AccountId, support: Option<&LabelSupport>, name: &str) {
-        let Some(support) = support.filter(|support| support.axis == LabelAxis::Keyword) else {
-            return;
-        };
-        let Ok(keyword) = keyword_for_label(name) else {
-            return;
-        };
-        let id = LabelId::Keyword(keyword).to_string();
-        if support.rename == LabelRename::OnDevice {
-            self.set_local_label_name(account, &id, name);
-        }
-        let colour = self
-            .labels_state()
-            .queued_colours
-            .remove(&(account.clone(), name.to_owned()));
-        if support.colours == LabelColours::OnDevice && colour.is_some() {
-            self.set_local_label_colour(account, &id, colour.as_deref());
+impl<P: Provider> App<P> {
+    /// A create the account refused for good leaves no label: what this device kept for it when
+    /// it was queued goes.
+    fn forget_refused_create(
+        &self,
+        support: Option<&LabelSupport>,
+        account: &AccountId,
+        name: &str,
+    ) {
+        if support.is_some_and(|support| support.axis == LabelAxis::Keyword)
+            && let Ok(keyword) = keyword_for_label(name)
+        {
+            self.forget_local_label(account, &LabelId::Keyword(keyword).to_string());
         }
     }
 }

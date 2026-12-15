@@ -220,18 +220,15 @@ impl<P: Provider> App<P> {
         }
     }
 
-    /// Keeps the colour chosen for a label queued to be made, for the pass that makes it: the
-    /// queued change carries none where this device keeps the colour.
+    /// Keeps, where this device keeps them, the name and colour of a label queued to be made: its
+    /// keyword is known now, and the queued change carries neither. A pass that settles the change
+    /// for good without making the label forgets them.
     fn remember_queued_create(&self, account: &AccountId, listed: &Listed, change: &Change) {
-        if let Change::Create {
-            name,
-            colour: Some(colour),
-        } = change
-            && listed.support.colours == LabelColours::OnDevice
+        if let Change::Create { name, .. } = change
+            && listed.support.axis == LabelAxis::Keyword
+            && let Ok(keyword) = keyword_for_label(name)
         {
-            self.labels_state()
-                .queued_colours
-                .insert((account.clone(), name.clone()), colour.clone());
+            self.keep_on_device(account, listed, change, Some(&LabelId::Keyword(keyword)));
         }
     }
 }
