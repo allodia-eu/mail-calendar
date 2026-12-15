@@ -164,10 +164,13 @@ nobody has to dig a link out of the notes.
 | Teams, Meet and Talk through an account, in the editor (rules 14 and 15) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Video meetings offered on at a Microsoft work account's setup and a Google account's ([`accounts.md`](accounts.md) rule 19) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The accounts that make meetings, in Settings → Videoconferencing ([`settings.md`](settings.md)) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ⬜ | ⬜ | ⬜ | ✅ | ✅ |
+| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ✅ | ✅ | ⬜ | ✅ | ✅ |
 
 On Apple the section is `EventConferenceView.swift`, and `EventConferenceTests` pins that Join and
-a dial-in row open the core's links as sent. On Windows the section is `EventConferenceSection.cs`
+a dial-in row open the core's links as sent. Its Zoom section is `ZoomAccountsSection.swift`, whose
+Connect Zoom binds `LoopbackFlow.swift`'s port before the core is asked and is opened by the
+driver in `MailcalModel.BrowserSignIn.swift`: the default browser on the Mac, the auth session on
+iOS and iPadOS; `ZoomAccountsSectionTests` pins its words and the redirect the port takes. On Windows the section is `EventConferenceSection.cs`
 over the WinUI-free `EventMeeting.cs`, which `EventMeetingTests` pins the same way; the grid draws
 its camera in `CalendarBlockDraw.cs`. The editor's Video meeting row is drawn by
 `EventDraftFields.cs` from the core draft's `EventDraftView::meeting`, which `mailcal-bindings`

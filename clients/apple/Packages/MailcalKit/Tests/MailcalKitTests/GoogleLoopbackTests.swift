@@ -19,7 +19,7 @@ import Testing
 @MainActor
 struct GoogleLoopbackTests {
     @Test func theRedirectAddressIsThePortThatWasBound() async throws {
-        let flow = GoogleLoopbackFlow()
+        let flow = LoopbackFlow(route: "google")
         let redirect = try await flow.redirectURI()
 
         let port = try #require(URL(string: redirect)?.port)
@@ -28,7 +28,7 @@ struct GoogleLoopbackTests {
     }
 
     @Test func theBoundPortReachesTheDiagnosticLog() async throws {
-        let flow = GoogleLoopbackFlow()
+        let flow = LoopbackFlow(route: "google")
         let redirect = try await flow.redirectURI()
         let port = try #require(URL(string: redirect)?.port)
 
@@ -43,7 +43,7 @@ struct GoogleLoopbackTests {
     /// write a request in pieces. Neither may end the wait: the listener answers the stray request
     /// and takes the redirect whole.
     @Test(.timeLimit(.minutes(1))) func onlyTheRedirectEndsTheWait() async throws {
-        let flow = GoogleLoopbackFlow()
+        let flow = LoopbackFlow(route: "google")
         let redirect = try await flow.redirectURI()
         let port = try #require(URL(string: redirect)?.port)
 
@@ -61,7 +61,7 @@ struct GoogleLoopbackTests {
     /// A redirect that comes back after the sign-in stopped waiting reads a page saying so, not a
     /// refused connection.
     @Test(.timeLimit(.minutes(1))) func aRedirectAfterTheWaitEndedReadsThatItEnded() async throws {
-        let flow = GoogleLoopbackFlow()
+        let flow = LoopbackFlow(route: "google")
         let redirect = try await flow.redirectURI()
         let port = try #require(URL(string: redirect)?.port)
         let wait = Task { try await flow.awaitRedirect {} }
@@ -71,7 +71,7 @@ struct GoogleLoopbackTests {
         let (body, response) = try await URLSession.shared.data(
             from: try #require(URL(string: "http://127.0.0.1:\(port)/?state=s&code=c")))
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
-        #expect(String(decoding: body, as: UTF8.self) == GoogleLoopbackFlow.page(L10n.sign_in_page_ended()))
+        #expect(String(decoding: body, as: UTF8.self) == LoopbackFlow.page(L10n.sign_in_page_ended()))
     }
 
     /// Writes `parts` to the port one at a time over one connection, as a browser that sends a

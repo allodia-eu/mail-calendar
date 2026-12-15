@@ -4,8 +4,8 @@
 //! ad-hoc dev build and every test run outside it. So a capability the sandbox withholds behaves
 //! perfectly everywhere a change is written and tested, compiles clean, signs clean, uploads
 //! clean, and then returns an errno to the one user who installed it from the Store. That is not
-//! hypothetical either: `GoogleLoopbackFlow` bound its redirect listener for months against an
-//! entitlements file whose comment said the app never listens, and Google sign-in on the Store
+//! hypothetical either: the Google sign-in bound its loopback redirect listener for months against
+//! an entitlements file whose comment said the app never listens, and Google sign-in on the Store
 //! build failed with "Operation not permitted" while the `.dmg` from the same commit signed in.
 //!
 //! Each rule below pairs something the client *does*, as it is written in Swift, with the
@@ -39,7 +39,7 @@ const RULES: &[Rule] = &[
     Rule {
         marker: "NWListener(",
         key: "com.apple.security.network.server",
-        feature: "the Google sign-in redirect listener (GoogleOAuth.swift)",
+        feature: "the Google and Zoom sign-in redirect listener (LoopbackFlow.swift)",
         symptom: "the bind returns EPERM and the setup sheet reads \
                   \"POSIXErrorCode(rawValue: 1): Operation not permitted\"",
     },

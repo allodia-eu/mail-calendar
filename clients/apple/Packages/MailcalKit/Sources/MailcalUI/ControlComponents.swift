@@ -69,6 +69,8 @@ struct ControlButton: View {
     var shortcut: KeyboardShortcut?
     /// Whether its label fills the width it is given, as a step's large sign-in does.
     var wide = false
+    /// What a screen reader says for it, where its title alone does not say which it is.
+    var spoken: String?
     let action: () -> Void
 
     var body: some View {
@@ -81,6 +83,7 @@ struct ControlButton: View {
                 }
             }
             .keyboardShortcut(shortcut)
+            .accessibilityLabel(spoken ?? title)
             .heldLook(control)
             .disabled(!ready)
             Running(control: control)

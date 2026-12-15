@@ -72,11 +72,11 @@ enum AccountSignInRules {
     }
 
     /// How to wait for a browser returning to `redirect`, given the loopback bound for the
-    /// sign-in, if any. `nil` when nothing here can: a web address no loopback answers, or no
-    /// address at all.
+    /// sign-in, if any (`http://127.0.0.1:<port>/`, which a redirect to any path there reaches).
+    /// `nil` when nothing here can: a web address no loopback answers, or no address at all.
     static func listener(redirect: String?, loopback: String?) -> SignInListener? {
         guard let redirect else { return .server }
-        if let loopback, redirect == loopback { return .loopback }
+        if let loopback, loopback.hasSuffix("/"), redirect.hasPrefix(loopback) { return .loopback }
         guard let colon = redirect.firstIndex(of: ":") else { return nil }
         let scheme = String(redirect[..<colon])
         guard !scheme.isEmpty, !["http", "https"].contains(scheme.lowercased()) else { return nil }

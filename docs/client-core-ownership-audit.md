@@ -484,7 +484,7 @@ calendar rows. Native list diffing and reconciliation remain native as the archi
 
 ### 19. Share desktop OAuth loopback protocol handling
 
-macOS [`GoogleOAuth.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/GoogleOAuth.swift)
+macOS [`LoopbackFlow.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/LoopbackFlow.swift)
 and Windows [`GoogleOAuth.cs`](../clients/windows/Mailcal/Services/GoogleOAuth.cs) independently bind
 loopback, choose a port, parse one HTTP callback, return a closing page, match state, time out and
 cancel. The portable one-shot HTTP/state protocol can live in `mailcal-oauth`; the client opens the
