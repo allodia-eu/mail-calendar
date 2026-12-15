@@ -93,7 +93,7 @@ flowchart TD
 
     subgraph CORE["Product core crates (crates/)"]
         APP["<b>mailcal-app</b><br/>the command surface:<br/>dispatch(Intent) →<br/>Surface snapshots"]
-        VM["<b>mailcal-viewmodel</b><br/>pure, immutable snapshots:<br/>mail list · reading<br/>calendar grids · settings<br/>connectivity · progress"]
+        VM["<b>mailcal-viewmodel</b><br/>pure, immutable snapshots:<br/>mail list · reading<br/>calendar grids · settings<br/>connectivity · progress<br/>and the rules a host applies"]
         ACC["<b>mailcal-account</b><br/>account config →<br/>connected providers,<br/>reconnect + token refresh"]
         OAUTH["<b>mailcal-oauth</b><br/>OAuth 2.0 PKCE client<br/>Microsoft first"]
         COMP["<b>mailcal-composer</b><br/>ComposerDocument →<br/>deterministic HTML + text<br/>+ attachment/CID manifest"]
@@ -141,9 +141,13 @@ Reading the map:
   because the folder projection, the move rules (where a move lands, what a conversation's move
   takes), the row menu and the reading pane's next stop must build without the facade's runtime,
   for `wasm32-unknown-unknown`
-  (`engine-api` stays behind its default `engine` feature). `mailcal-account` deliberately reaches the
-  concrete `provider-*` crates: the engine's facade design has the *host* construct providers and
-  hand them in.
+  (`engine-api` stays behind its default `engine` feature). The settings rules every host applies
+  the same way build there too: what a signature may hold, what counts as a picture, the signature
+  library and its slots, and the display preferences' values and bounds. A host stores them its
+  own way (`mailcal-account` in files, a web host in its own store), and for a `data:` picture's
+  media type the crate reads `engine-html`, which is pure over `engine-core`. `mailcal-account`
+  deliberately reaches the concrete `provider-*` crates: the engine's facade design has the *host*
+  construct providers and hand them in.
 - **`mailcal-runtime`** is what a core written as plain state runs on: declared reads, declared
   writes with overlays, keyed tasks and timers, driven by events and answered by a host. It has no
   async runtime, no clock and no I/O, and builds for `wasm32-unknown-unknown` as natively; its

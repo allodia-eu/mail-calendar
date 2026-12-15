@@ -11,21 +11,26 @@ license.workspace = true
 default = ["engine"]
 # Everything that projects from `engine-api` items (messages, events, queued writes, the
 # calendar and the mailbox list). Without it the crate is the folder projection, the move rules,
-# the row menu, the reading pane's next stop and what a search covers, over `engine-core` types,
-# which builds for `wasm32-unknown-unknown`.
+# the row menu, the reading pane's next stop, what a search covers and the settings rules, over
+# `engine-core` types and the pure `engine-html`, which builds for `wasm32-unknown-unknown`.
 engine = ["dep:engine-api"]
-# `Serialize` and `Deserialize` on the folder rows, the move rules' types, the row menu and the
-# search scope, so a host can send them as JSON.
+# `Serialize` and `Deserialize` on the folder rows, the move rules' types, the row menu, the
+# search scope, the signature library and the display values, so a host can send or store them.
 serde = ["dep:serde"]
 
 [dependencies]
 # Deliberate exception to "engine-api only": the I/O-free model, without the facade's runtime, so
-# the folder projection, the move rules, the row menu, the reading pane's next stop and the search
-# scope build for wasm32-unknown-unknown (Mailbox, MailboxRole, MailboxId, ProviderKey, AccountId,
-# Importance, UtcDateTime).
+# the folder projection, the move rules, the row menu, the reading pane's next stop, the search
+# scope and the settings rules build for wasm32-unknown-unknown (Mailbox, MailboxRole, MailboxId,
+# ProviderKey, AccountId, Importance, UtcDateTime).
 engine-core = { workspace = true }
 # The engine facade the snapshots project from (Message/Event/queued writes).
 engine-api = { workspace = true, optional = true }
+# `image_media_type`, the restricted-name check the media type of a signature's `data:` picture
+# passes. Pure, over `engine-core`, so it builds for wasm32 too.
+engine-html = { workspace = true }
+# Decodes a `data:` picture, to judge it by its bytes.
+base64 = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
