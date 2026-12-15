@@ -126,6 +126,13 @@ internal fun ThreadConversationRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                LabelChips(
+                    labels = thread.labels,
+                    more = thread.moreLabels,
+                    tag = "thread-labels",
+                    modifier = Modifier.padding(top = 4.dp),
+                    onPress = { menus.labels.search(thread.account, it.id) },
+                )
             }
             RowMenuButton(
                 row = SelectedRow.Thread(thread.account, thread.threadId),

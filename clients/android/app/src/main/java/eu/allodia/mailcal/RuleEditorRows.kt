@@ -38,6 +38,7 @@ import uniffi.mailcal_bindings.RuleConditionList
 import uniffi.mailcal_bindings.RuleConditionRow
 import uniffi.mailcal_bindings.RuleEditorChange
 import uniffi.mailcal_bindings.RuleFolder
+import uniffi.mailcal_bindings.RuleLabel
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RulePart
 import uniffi.mailcal_bindings.RuleSizeUnit
@@ -157,6 +158,7 @@ internal fun RuleActionRowView(
     row: RuleActionRow,
     menu: KindMenu<RuleActionKind>,
     folders: List<RuleFolder>,
+    labels: List<RuleLabel>,
     problems: List<RuleLoss>,
     fields: ControlState,
     send: (RuleEditorChange) -> Unit,
@@ -195,6 +197,7 @@ internal fun RuleActionRowView(
             ) { send(RuleEditorChange.SetFolder(at, folders[it].key)) }
             if (row.needsFolder) RuleRowError(L10n.rules_needs_folder(ctx), "$tag-needs-folder")
         }
+        if (row.takesLabels) RuleActionLabels(row, at, labels, tag, fields, send)
         HeldFields(fields) { enabled ->
             val label = L10n.rules_address(ctx)
             FocusNewField(newAddress, lastAddress, row.addresses.size)

@@ -1,0 +1,13 @@
+<!-- Material Symbols "label" (outlined). The Labels settings category, the Labels item of a row
+     menu and a label picker's New label.
+     Vendored from google/material-design-icons; the Compose `Icon` supplies the real
+     colour, so the fillColor here is only a placeholder. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <path
+      android:fillColor="#000000"
+      android:pathData="M840,480L666,726q-11,16 -28,25t-38,9H200q-33,0 -56.5,-23.5T120,680v-400q0,-33 23.5,-56.5T200,200h400q21,0 38,9t28,25l174,246ZM742,480L600,280H200v400h400l142,-200ZM200,480v200,-400,200Z"/>
+</vector>

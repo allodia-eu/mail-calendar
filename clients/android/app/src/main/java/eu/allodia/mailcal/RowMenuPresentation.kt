@@ -57,6 +57,9 @@ internal sealed interface RowPick {
     /** Ask for a folder, then move the rows the menu was asked about. */
     data class Move(val rows: List<SelectedRow>) : RowPick
 
+    /** Ask for the labels of the rows' account, then label the rows the menu was asked about. */
+    data class Labels(val rows: List<SelectedRow>) : RowPick
+
     /** Open the rule editor on a rule made from the one message, in Settings. */
     data class CreateRule(val account: String, val key: String) : RowPick
 
@@ -78,6 +81,7 @@ internal fun rowPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
 
 private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
     if (item.action == RowAction.MOVE_TO_FOLDER) return RowPick.Move(rows)
+    if (item.action == RowAction.LABELS) return RowPick.Labels(rows)
     val message = item.target ?: return item.action.batch()?.let { RowPick.Rows(rows, it) }
     val (account, key) = message.account to message.key
     return when (item.action) {
@@ -97,7 +101,7 @@ private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
         RowAction.PERMANENTLY_DELETE -> RowPick.Write(Intent.PermanentlyDelete(account, key))
         RowAction.MOVE_TO_FOLDER -> RowPick.Move(rows)
         RowAction.CREATE_RULE -> RowPick.CreateRule(account, key)
-        RowAction.LABELS -> null
+        RowAction.LABELS -> RowPick.Labels(rows)
     }
 }
 

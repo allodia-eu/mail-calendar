@@ -142,6 +142,13 @@ internal fun FlatMessageRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            LabelChips(
+                labels = message.labels,
+                more = message.moreLabels,
+                tag = "mail-labels",
+                modifier = Modifier.padding(top = 4.dp),
+                onPress = { menus.labels.search(message.account, it.id) },
+            )
         }
         // The menu holds the rest, so the row's width goes to the title and preview; the flagged
         // state still shows as the inline amber star above.

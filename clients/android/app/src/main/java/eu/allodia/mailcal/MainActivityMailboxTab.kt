@@ -413,6 +413,7 @@ internal fun MainActivity.MailboxTabContent(instance: MailcalApp) {
                             commandBar = { rows -> instance.commandBar(rows) },
                             onRowPick = { pick -> performRowPick(instance, pick) },
                             messageFiling = MessageFiling.of(instance, this@MailboxTabContent),
+                            labelsAccess = LabelsAccess.of(instance),
                             // Swipe actions (per direction) + the archive intent a swipe may run;
                             // both come from the core, which persists the choice.
                             swipe = swipe,

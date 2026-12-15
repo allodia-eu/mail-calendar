@@ -15,9 +15,9 @@ internal fun MainActivity.performRowPick(instance: MailcalApp, pick: RowPick) {
         is RowPick.Write -> instance.dispatch(pick.intent)
         is RowPick.Rows -> instance.dispatch(Intent.ActOnSelection(pick.rows, pick.action))
         is RowPick.CreateRule -> createRule(instance, pick.account, pick.key)
-        // The row asks for the folder itself, and moves through its own filing; the screen asks
+        // The row asks for the folder or the labels itself, and moves through its own filing; the screen asks
         // its question and hands back what it guarded.
-        is RowPick.Move, is RowPick.Ask -> Unit
+        is RowPick.Move, is RowPick.Labels, is RowPick.Ask -> Unit
     }
 }
 
