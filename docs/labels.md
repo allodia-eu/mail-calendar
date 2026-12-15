@@ -188,8 +188,10 @@ works out a name, a colour or a contrast.
 29. **Pressing a label searches for it** within the label's own account (`Intent::SearchLabel`):
     the account's whole mailbox without Trash, whichever folder or account was open, as
     [`search.md`](search.md) rule 15 says. A label has an id in its account only, so another
-    account's mail is not searched. Leaving the search returns to the place it began from
-    ([`search.md`](search.md) rule 5), unless the person chose another place meanwhile.
+    account's mail is not searched. The search field opens showing the query the core runs
+    (`search_in_force()`), never one the client writes. Leaving the search returns to the place
+    it began from ([`search.md`](search.md) rule 5), unless the person chose another place
+    meanwhile.
 
 ## For assistants
 

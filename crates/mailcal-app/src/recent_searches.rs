@@ -7,6 +7,19 @@ use mailcal_viewmodel::{forget_search, remember_search};
 use crate::App;
 
 impl<P: Provider> App<P> {
+    /// The query of the search in force, or `None` when the list is not a search. A search the
+    /// core starts itself (a pressed label, `docs/search.md` rule 15) reaches a client only
+    /// through this: the client opens its field showing it. Held in memory, so this reads no
+    /// file.
+    #[must_use]
+    pub fn search_in_force(&self) -> Option<String> {
+        self.search
+            .lock()
+            .expect("search mutex poisoned")
+            .query
+            .clone()
+    }
+
     /// The recent searches, newest first: what a client lists under the search field before
     /// anything is typed. Held in memory, so this reads no file.
     #[must_use]

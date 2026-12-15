@@ -112,3 +112,22 @@ async fn choosing_the_labels_account_after_a_label_search_keeps_it_when_the_sear
     app.dispatch(Intent::Search(None)).await;
     assert_eq!(app.mailbox_list().selected_account.as_deref(), Some("one"));
 }
+
+#[tokio::test]
+async fn a_label_search_says_the_query_it_runs_so_a_client_can_show_it_in_its_field() {
+    let app = two_accounts().await;
+    assert_eq!(app.search_in_force(), None);
+
+    app.dispatch(Intent::SearchLabel {
+        account: account_id("one"),
+        label: label_id(LabelAxis::Category, "Red Alert"),
+    })
+    .await;
+    assert_eq!(
+        app.search_in_force().as_deref(),
+        Some(r#"label:"category:Red Alert""#)
+    );
+
+    app.dispatch(Intent::Search(None)).await;
+    assert_eq!(app.search_in_force(), None);
+}
