@@ -9,6 +9,8 @@
 mod meeting_accounts;
 #[path = "meeting_defaults.rs"]
 mod meeting_defaults;
+#[path = "meeting_span.rs"]
+mod meeting_span;
 #[path = "video_meeting.rs"]
 pub(crate) mod video_meeting;
 
