@@ -5,7 +5,7 @@
 //! mirroring [`crate::graph`]'s identical split.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
+use engine_api::{CalendarWrites, DraftReceipt, MailLabels, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -243,6 +243,11 @@ impl Provider for ReconnectingGmailProvider {
     /// This wrapper: Gmail keeps filters on every account (`mail_settings`). Whether the grant
     /// may read them is known only by asking.
     fn mail_rules(&self) -> Option<&dyn MailRules> {
+        Some(self)
+    }
+
+    /// This wrapper: Gmail keeps labels on every account (`mail_settings`).
+    fn mail_labels(&self) -> Option<&dyn MailLabels> {
         Some(self)
     }
 }

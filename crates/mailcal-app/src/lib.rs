@@ -78,6 +78,7 @@ mod invitations_test_support;
 mod invitations_tests;
 // Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
+mod labels;
 mod lifecycle;
 mod list_view;
 mod live_mailbox;

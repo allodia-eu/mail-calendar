@@ -330,3 +330,47 @@ async fn the_filters_are_offered_and_read_again_after_a_dead_connection() {
     assert_eq!(received.lock().unwrap().len(), 2);
     assert_eq!(built_on(&provider.cached), Some(1), "a new client");
 }
+
+/// Labels are offered on every account, with the support of Gmail's label list known before any
+/// delegate is built.
+#[tokio::test]
+async fn labels_are_offered_with_gmails_support_before_a_delegate_is_built() {
+    let (tokens, _) = tokens(vec![]);
+    let provider = provider_at(
+        "http://127.0.0.1:1".to_owned(),
+        &tokens,
+        "labels@example.com",
+    );
+    assert_eq!(built_on(&provider.cached), None);
+
+    let support = provider
+        .mail_labels()
+        .expect("Gmail keeps labels on every account")
+        .label_support(&account());
+
+    assert!(support.listed);
+    assert_eq!(support.axis, engine_api::LabelAxis::Mailbox);
+    assert_eq!(support.nesting, Some('/'));
+}
+
+/// A list read that met a dead connection is made again on a new client.
+#[tokio::test]
+async fn the_labels_are_read_again_after_a_dead_connection() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) = http_fake::serve(vec![
+        Reply::HangUp,
+        Reply::Json(r#"{"labels":[{"id":"Label_1","name":"Work","type":"user"}]}"#.to_owned()),
+    ]);
+    let provider = provider_at(base, &tokens, "labels@example.com");
+
+    let listed = provider
+        .mail_labels()
+        .unwrap()
+        .list_labels(&account())
+        .await
+        .unwrap();
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(received.lock().unwrap().len(), 2);
+    assert_eq!(built_on(&provider.cached), Some(1), "a new client");
+}

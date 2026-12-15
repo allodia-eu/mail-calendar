@@ -138,12 +138,13 @@ pub use oauth_grant::{OAuthGrant, oauth_token_source};
 pub use pass_folders::pass_syncs;
 pub use preferences::{
     AccountSyncSettings, AiEndpoint, AiPreferences, Appearance, CalendarLayout, CalendarPrefs,
-    DEFAULT_POLL_INTERVAL, DEFAULT_VISIBLE_HOURS, DefaultCalendar, EffectiveSync, MAX_PUSH_FOLDERS,
-    MAX_SENDER_NAME_CHARS, MAX_VISIBLE_HOURS, MESSAGE_SIZE_LIMITS_MB, MIN_VISIBLE_HOURS,
-    MessageGrouping, MessageSizeLimit, POLL_INTERVALS, Preferences, QuoteStyle, ReplyFallback,
-    SYNC_DEPTHS, SwipeAction, SyncDepth, SyncStrategy, TimeFormat, WeekStart, cap_push_folders,
-    clamp_visible_hours, effective, load_preferences, preferences_path, respell_stored_dav_ids,
-    sanitize_sender_name, save_preferences, snap_poll_interval, visible_hours_choices,
+    DEFAULT_POLL_INTERVAL, DEFAULT_VISIBLE_HOURS, DefaultCalendar, EffectiveSync, LabelAttrs,
+    MAX_PUSH_FOLDERS, MAX_SENDER_NAME_CHARS, MAX_VISIBLE_HOURS, MESSAGE_SIZE_LIMITS_MB,
+    MIN_VISIBLE_HOURS, MessageGrouping, MessageSizeLimit, POLL_INTERVALS, Preferences, QuoteStyle,
+    ReplyFallback, SYNC_DEPTHS, SwipeAction, SyncDepth, SyncStrategy, TimeFormat, WeekStart,
+    cap_push_folders, clamp_visible_hours, effective, load_preferences, preferences_path,
+    respell_stored_dav_ids, sanitize_sender_name, save_preferences, snap_poll_interval,
+    visible_hours_choices,
 };
 use provider_caldav::{CalDavConfig, CalDavProvider};
 pub use recurrence_shape::{

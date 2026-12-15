@@ -22,7 +22,7 @@ use engine_core::{
     sync::{MailboxWindows, SyncScope, SyncState, Widening},
 };
 use engine_provider::{
-    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailRules,
+    ConnectionInfo, Draft, EmailStream, HandOver, MailEdit, MailEditReceipt, MailLabels, MailRules,
     MailboxEdit, MailboxEditReceipt, MailboxWrites, MessageReport, Provider, ProviderResult,
     ReportReceipt, ScopeSync, SenderIdentity, SenderIdentityId, SharedAccount, SourceStream,
     SubmissionReceipt, Vacation,
@@ -253,6 +253,11 @@ impl Provider for ReconnectingJmapProvider {
     /// This wrapper, where the provider connected last offers rules (`reconnecting_settings`).
     fn mail_rules(&self) -> Option<&dyn MailRules> {
         self.provider.last().mail_rules().is_some().then_some(self)
+    }
+
+    /// This wrapper, where the provider connected last offers labels (`reconnecting_settings`).
+    fn mail_labels(&self) -> Option<&dyn MailLabels> {
+        self.provider.last().mail_labels().is_some().then_some(self)
     }
 }
 

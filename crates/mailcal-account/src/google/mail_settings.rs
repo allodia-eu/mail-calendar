@@ -4,9 +4,9 @@
 
 use async_trait::async_trait;
 use engine_api::{
-    AccountId, MailRule, MailRules, ProviderResult, RuleSet, RuleVocabulary, RulesReceipt,
-    Vacation, VacationPrecondition, VacationReceipt, VacationResponse, VacationVocabulary,
-    WriteGuard,
+    AccountId, Label, LabelChange, LabelReceipt, LabelSupport, MailLabels, MailRule, MailRules,
+    ProviderResult, RuleSet, RuleVocabulary, RulesReceipt, Vacation, VacationPrecondition,
+    VacationReceipt, VacationResponse, VacationVocabulary, WriteGuard,
 };
 
 use super::ReconnectingGmailProvider;
@@ -23,6 +23,43 @@ impl ReconnectingGmailProvider {
             .expect("gmail delegate mutex poisoned")
             .as_ref()
             .map_or(WriteGuard::Enforced, |built| guard(&built.provider))
+    }
+}
+
+#[async_trait]
+impl MailLabels for ReconnectingGmailProvider {
+    /// Gmail's support does not depend on the account or a connection, so a delegate that is
+    /// not built yet is stood in for by one made on the shared client, which costs no request.
+    /// A client that cannot be made reads as keywords, which offers the account nothing to change.
+    fn label_support(&self, account: &AccountId) -> LabelSupport {
+        let built = self
+            .cached
+            .lock()
+            .expect("gmail delegate mutex poisoned")
+            .as_ref()
+            .map(|built| built.provider.label_support(account));
+        built
+            .or_else(|| {
+                let (_, client) = self.client.current().ok()?;
+                Some(provider_google::GmailProvider::new(client).label_support(account))
+            })
+            .unwrap_or_else(LabelSupport::keywords)
+    }
+
+    async fn list_labels(&self, account: &AccountId) -> ProviderResult<Vec<Label>> {
+        self.retrying(false, |provider| async move {
+            provider.list_labels(account).await
+        })
+        .await
+    }
+
+    async fn change_label(
+        &self,
+        account: &AccountId,
+        change: &LabelChange,
+    ) -> ProviderResult<LabelReceipt> {
+        self.once(|provider| async move { provider.change_label(account, change).await })
+            .await
     }
 }
 

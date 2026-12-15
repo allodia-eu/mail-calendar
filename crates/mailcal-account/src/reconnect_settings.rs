@@ -20,6 +20,7 @@ use crate::shared_client::lost_its_connection;
 pub(super) struct Offers {
     pub(super) rules: bool,
     pub(super) vacation: bool,
+    pub(super) labels: bool,
 }
 
 impl Offers {
@@ -27,6 +28,7 @@ impl Offers {
         Self {
             rules: provider.mail_rules().is_some(),
             vacation: provider.vacation().is_some(),
+            labels: provider.mail_labels().is_some(),
         }
     }
 }
@@ -49,7 +51,7 @@ impl ReconnectingImapProvider {
 
     /// Runs `call` once on the live delegate: a write that may have been applied before the
     /// connection died. A lost connection still drops the session for the next call.
-    async fn once<T, F, Fut>(&self, call: F) -> ProviderResult<T>
+    pub(super) async fn once<T, F, Fut>(&self, call: F) -> ProviderResult<T>
     where
         F: FnOnce(Arc<dyn Provider>) -> Fut + Send,
         Fut: Future<Output = ProviderResult<T>> + Send,

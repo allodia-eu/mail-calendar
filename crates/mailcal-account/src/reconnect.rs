@@ -23,7 +23,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
+use engine_api::{CalendarWrites, DraftReceipt, MailLabels, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::{AccountId, MailboxId},
     mail::{Mailbox, Message, MessageMetadata},
@@ -389,6 +389,11 @@ impl Provider for ReconnectingImapProvider {
     fn mail_rules(&self) -> Option<&dyn MailRules> {
         self.offers().rules.then_some(self)
     }
+
+    /// This wrapper, where the delegate last offered labels (`reconnect_labels`).
+    fn mail_labels(&self) -> Option<&dyn MailLabels> {
+        self.offers().labels.then_some(self)
+    }
 }
 
 impl engine_api::CalendarSync for ReconnectingImapProvider {}
@@ -418,6 +423,8 @@ impl MailboxWrites for ReconnectingImapProvider {
     }
 }
 
+#[path = "reconnect_labels.rs"]
+mod labels;
 #[path = "reconnect_settings.rs"]
 mod settings;
 use settings::Offers;

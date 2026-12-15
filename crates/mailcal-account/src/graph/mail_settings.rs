@@ -7,12 +7,35 @@
 
 use async_trait::async_trait;
 use engine_api::{
-    AccountId, MailRule, MailRules, ProviderResult, RuleSet, RuleVocabulary, RulesReceipt,
-    Vacation, VacationPrecondition, VacationReceipt, VacationResponse, VacationVocabulary,
-    WriteGuard,
+    AccountId, Label, LabelChange, LabelReceipt, LabelSupport, MailLabels, MailRule, MailRules,
+    ProviderResult, RuleSet, RuleVocabulary, RulesReceipt, Vacation, VacationPrecondition,
+    VacationReceipt, VacationResponse, VacationVocabulary, WriteGuard,
 };
 
 use super::ReconnectingGraphProvider;
+
+#[async_trait]
+impl MailLabels for ReconnectingGraphProvider {
+    fn label_support(&self, account: &AccountId) -> LabelSupport {
+        self.delegate.last().label_support(account)
+    }
+
+    async fn list_labels(&self, account: &AccountId) -> ProviderResult<Vec<Label>> {
+        self.delegate
+            .retrying(|provider| async move { provider.list_labels(account).await })
+            .await
+    }
+
+    async fn change_label(
+        &self,
+        account: &AccountId,
+        change: &LabelChange,
+    ) -> ProviderResult<LabelReceipt> {
+        self.delegate
+            .once(|provider| async move { provider.change_label(account, change).await })
+            .await
+    }
+}
 
 #[async_trait]
 impl MailRules for ReconnectingGraphProvider {

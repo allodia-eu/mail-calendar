@@ -84,6 +84,7 @@ fn save_then_load_round_trips_the_preferences() {
             ReplyFallback::Always,
         )]),
         account_sender_names: BTreeMap::new(),
+        account_label_attrs: BTreeMap::new(),
         account_aliases: BTreeMap::from([(
             "me@imap.example.com".to_owned(),
             vec!["info@example.com".to_owned()],

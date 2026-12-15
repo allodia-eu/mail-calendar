@@ -252,6 +252,8 @@ impl<P: Provider> App<P> {
         // …and the name it sent under: a re-added id must not inherit a name the user chose
         // for a different mailbox, and the name is what recipients see.
         self.remove_account_sender_name(acct);
+        // …and the names and colours kept on this device for its labels (docs/labels.md).
+        self.forget_account_labels(acct);
         // …and its alias list: that set decides which iTIP `ATTENDEE` line is "me"
         // (docs/invitations.md), so an inherited one would not merely linger; it could make
         // somebody else's invitation on a re-added id read as an RSVP owed by this account.

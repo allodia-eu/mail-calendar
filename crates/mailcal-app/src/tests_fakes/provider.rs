@@ -117,6 +117,8 @@ pub(crate) struct FakeProvider {
     pub(super) rules: Option<Arc<super::rules::FakeRules>>,
     /// The account's automatic reply, when it offers one ([`with_vacation`](Self::with_vacation)).
     pub(super) vacation: Option<Arc<super::vacation::FakeVacation>>,
+    /// The account's labels, when it offers them ([`with_labels`](Self::with_labels)).
+    pub(super) labels: Option<Arc<super::labels::FakeLabels>>,
 }
 
 /// Holds each [`Provider::edit_mail`] until a test releases it, announcing its arrival first.
@@ -420,6 +422,12 @@ impl Provider for FakeProvider {
         self.rules
             .as_deref()
             .map(|rules| rules as &dyn engine_provider::MailRules)
+    }
+
+    fn mail_labels(&self) -> Option<&dyn engine_provider::MailLabels> {
+        self.labels
+            .as_deref()
+            .map(|labels| labels as &dyn engine_provider::MailLabels)
     }
 
     fn vacation(&self) -> Option<&dyn engine_provider::Vacation> {
