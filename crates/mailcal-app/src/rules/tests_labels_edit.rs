@@ -108,12 +108,12 @@ async fn a_rule_applying_a_label_the_account_no_longer_lists_keeps_its_kind_in_t
     let app = opened(&rules, FakeLabels::categories(Vec::new(), Vec::new())).await;
     edit_first(&app).await;
     let editor = app.rule_editor().unwrap();
-    assert!(editor.actions[0].kind == RuleActionKind::ApplyLabel);
+    assert_eq!(editor.actions[0].kind, RuleActionKind::ApplyLabel);
     assert!(
         editor.action_kinds.contains(&RuleActionKind::ApplyLabel),
         "the row's own kind is one of the kinds offered"
     );
-    assert!(editor.labels.is_empty());
+    assert_eq!(editor.labels, []);
     // A new row is not offered it: there is nothing to choose.
     act(&app, RulesIntent::Cancel).await;
     act(&app, RulesIntent::New).await;
