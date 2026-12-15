@@ -135,6 +135,7 @@ noted beside it, and the two without one are this app's own drawings.
 | Report as junk | `xmark.bin` | — | `E733` Blocked | — |
 | Report as not junk | `tray.and.arrow.down` | — | `E715` Mail | — |
 | Move to folder… | `folder` | — | `E8DE` MoveToFolder | `folder-symbolic` |
+| Labels… ([`labels.md`](labels.md), rule 27) | — | — | `E8EC` Tag | — |
 | Delete permanently | `trash.slash` | — | `E74D` Delete, in the critical colour | `edit-delete-symbolic` |
 | Select all | `checklist` | — | — | — |
 | Clear the selection | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |
