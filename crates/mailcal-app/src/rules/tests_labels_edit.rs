@@ -13,7 +13,7 @@ use super::{
     RulesIntent, act,
     editor::{change, set_value},
     id,
-    labels::{applying, categories, category, category_vocabulary, opened},
+    labels::{applying, categories, category, category_vocabulary, labels_of, opened},
 };
 use crate::tests_fakes::{FakeLabels, FakeRules, engine, label_id, sieve_vocabulary};
 
@@ -56,11 +56,6 @@ async fn a_label_another_picker_of_the_row_holds_or_one_not_offered_is_not_set()
 
     act(&app, set_label(0, 1, "category:work")).await;
     assert!(!app.rule_editor().unwrap().actions[0].labels[1].chosen);
-    act(&app, set_label(0, 1, "category:WORK")).await;
-    assert!(
-        !app.rule_editor().unwrap().actions[0].labels[1].chosen,
-        "Outlook compares a category's name ignoring case"
-    );
     act(&app, set_label(0, 1, "keyword:work")).await;
     assert!(!app.rule_editor().unwrap().actions[0].labels[1].chosen);
     act(&app, set_label(0, 1, "category:nope")).await;
@@ -68,6 +63,18 @@ async fn a_label_another_picker_of_the_row_holds_or_one_not_offered_is_not_set()
     // The picker already holding an id may set it again.
     act(&app, set_label(0, 0, "category:work")).await;
     assert!(app.rule_editor().unwrap().actions[0].labels[0].chosen);
+}
+
+#[tokio::test]
+async fn outlook_compares_a_category_name_ignoring_case() {
+    let rules = FakeRules::new(vec![applying(&[category("Work")])], category_vocabulary());
+    let only_work = FakeLabels::categories(Vec::new(), labels_of(LabelAxis::Category, &["work"]));
+    let app = opened(&rules, only_work).await;
+    edit_first(&app).await;
+    let row = &app.rule_editor().unwrap().actions[0];
+    assert!(row.labels[0].known, "the account's `work` is the rule's `Work`");
+    assert_eq!(row.labels[0].look.name, "work");
+    assert!(!row.can_add_label, "the one label offered is already on the row");
 }
 
 #[tokio::test]
