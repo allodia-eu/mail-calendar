@@ -43,6 +43,8 @@ impl Logger for NullLogger {
 pub(crate) struct RecordingCredentialStore {
     pub(crate) persisted: std::sync::Mutex<Vec<(String, String)>>,
     pub(crate) deleted: std::sync::Mutex<Vec<String>>,
+    /// Refuses every delete, as a locked platform store does.
+    pub(crate) refuse_delete: std::sync::atomic::AtomicBool,
 }
 
 impl AccountCredentialStore for RecordingCredentialStore {
@@ -59,6 +61,9 @@ impl AccountCredentialStore for RecordingCredentialStore {
     }
 
     fn delete(&self, account_id: String) -> Result<(), crate::CredentialStoreError> {
+        if self.refuse_delete.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(crate::CredentialStoreError::Store("locked".to_owned()));
+        }
         self.deleted
             .lock()
             .expect("recorder mutex poisoned")

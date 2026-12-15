@@ -74,6 +74,10 @@ pub struct VideoconferencingPage {
     /// Every account whose calendars offer a video meeting, each with what they offer and the
     /// one its new events take once they have an invitee; drawn only while there is one.
     pub defaults: Vec<MeetingDefault>,
+    /// The Zoom accounts connected for video meetings alone and Connect Zoom, or `None` where
+    /// the build cannot connect one and none is connected, which draws no Zoom section.
+    #[uniffi(default = None)]
+    pub zoom: Option<crate::ZoomSection>,
 }
 
 impl From<AppVideoconferencingPage> for VideoconferencingPage {
@@ -82,6 +86,7 @@ impl From<AppVideoconferencingPage> for VideoconferencingPage {
             jitsi_server: page.jitsi_server,
             jitsi_refused: page.jitsi_refused,
             defaults: page.defaults.into_iter().map(Into::into).collect(),
+            zoom: None,
         }
     }
 }
@@ -184,9 +189,15 @@ pub(crate) fn meeting_change(
 impl MailcalApp {
     /// Settings → Videoconferencing's page, read from memory. A client reads it again on
     /// `Surface::Calendar`, which every change to what the calendars offer raises, and on
-    /// `Surface::Settings`, which a refused Jitsi server raises.
+    /// `Surface::Settings`, which a refused Jitsi server and every move of the Zoom section
+    /// raise.
     pub fn videoconferencing_page(&self) -> VideoconferencingPage {
-        self.app.videoconferencing_page().into()
+        let page = self.app.videoconferencing_page();
+        let zoom = self.zoom_section(page.service_accounts.clone());
+        VideoconferencingPage {
+            zoom,
+            ..page.into()
+        }
     }
 }
 

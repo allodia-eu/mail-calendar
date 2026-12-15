@@ -23,6 +23,7 @@ fn moved_to(edits: &[MailEdit], destination: &str) -> Vec<String> {
             MailEdit::MoveTo {
                 target,
                 destination: actual,
+                ..
             } => {
                 assert_eq!(actual.key().as_str(), destination);
                 target.as_str().to_owned()

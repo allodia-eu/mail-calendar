@@ -185,6 +185,7 @@ mod timezone;
 mod token_sink;
 mod use_outages;
 mod writing_style;
+mod zoom;
 
 pub use about::{AboutInfo, AboutPlatform, Attribution, about_info};
 pub use account_capability::AccountCapability;
@@ -238,9 +239,8 @@ pub use composer_page::*;
 pub(crate) use connected_account::ConnectedAccount;
 pub(crate) use connectivity_facts::{ConnectivitySnapshot, UseOutage};
 pub use credential_store::{AccountCredentialStore, CredentialStoreError};
-// Re-exported, not merely `#[uniffi::export]`ed: the generated languages see one flat
-// namespace, so a host reaching these through the FFI never names the module, while the Linux
-// client links this crate as Rust and does (`AGENTS.md`, why that client breaks differently).
+// Re-exported, not merely `#[uniffi::export]`ed: the Linux client links this crate as Rust and
+// names the module, which no generated language does (`AGENTS.md`).
 pub use drafts::{DraftStatus, draft_autosave_idle_seconds};
 pub use error::MailcalError;
 pub use event_draft::*;
@@ -261,8 +261,9 @@ pub use nextcloud::{
 pub use oauth_routes::{OAuthRoutes, is_oauth_callback, oauth_routes};
 pub use protocol::{
     AccountPageIntent, AiEndpointIntent, AiIntent, AllodiaIntent, BulkAction, EventIntent,
-    FolderIntent, Intent, InvitationResponse, McpIntent, NoticeIntent, OutboxIntent,
-    PreferenceIntent, SelectedRow, SignatureIntent, StyleLearningIntent, WritingStyleIntent,
+    FolderIntent, Intent, InvitationResponse, McpIntent, MeetingServiceIntent, NoticeIntent,
+    OutboxIntent, PreferenceIntent, SelectedRow, SignatureIntent, StyleLearningIntent,
+    WritingStyleIntent,
 };
 pub use protocol_surface::{Observer, Surface};
 pub use records::{
@@ -317,9 +318,7 @@ pub use records_recurrence::{
 pub use records_repeat_summary::{RepeatRhythm, RepeatStop, RepeatSummary};
 pub use records_signatures::*;
 pub use records_sync_progress::*;
-pub use records_video_meeting::{
-    EditorMeeting, MeetingAccount, MeetingChange, MeetingDefault, MeetingOption, MeetingWords,
-};
+pub use records_video_meeting::*;
 pub use rendering::{
     LinkedText, MessageCanvas, MessageScheme, PrintHeaderLine, linked_text, message_canvas,
     render_message_html, render_message_print_html, should_open_external_link,
@@ -350,6 +349,7 @@ pub use sync_state::{SyncStateError, SyncStateStore};
 pub(crate) use timezone::device_zone;
 pub use timezone::{available_time_zones, device_time_zone};
 pub use writing_style::*;
+pub use zoom::{ZoomAccount, ZoomFailure, ZoomSection};
 /// A shared registry of each connected account's re-connection state ([`account_registry`]).
 type SharedRegistry = Arc<account_registry::AccountRegistry>;
 

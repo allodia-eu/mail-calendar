@@ -28,6 +28,7 @@ back to.
 | `MAILCAL_GOOGLE_IOS_CLIENT_ID` | iOS, iPadOS | A Google **iOS** OAuth client id |
 | `MAILCAL_GOOGLE_ANDROID_CLIENT_ID` | Android | A Google **Android** OAuth client id |
 | `MAILCAL_MS_CLIENT_ID` | every target | The Application (client) ID of an Azure app registration |
+| `MAILCAL_ZOOM_CLIENT_ID` | every target | The **public client** id of a Zoom General app with "Use Public Client OAuth" on, for making Zoom meetings. A build without it offers no Zoom ([`docs/conferencing.md`](docs/conferencing.md)). |
 | `MAILCAL_ALLODIA_CLIENT_ID` | every target | The client id for signing in to an **Allodia account**, which only Allodia's own builds carry. A build without it has no Allodia sign-in at all, which is the whole of what an unbranded build is missing here. It also needs the `allodia-license` feature: see below. |
 | `MAILCAL_ALLODIA_HOST` | every target | Which account service that sign-in talks to. Defaults to Allodia's own; set it only to point a development build at a local instance. |
 | `ALLODIA_TELEMETRY_URL` | every target | Where consented product analytics are reported ([`docs/analytics.md`](docs/analytics.md)). A build without it sends nothing and asks nothing: no consent question and no Settings → Privacy. |
@@ -36,7 +37,7 @@ back to.
 Google's three are three genuinely different registrations: Google issues a **separate client per
 client type**, and the type decides the redirect and whether a secret is involved at all. Set all of
 them and each build picks the one for its target; nothing needs to know which platform it is
-building for. Microsoft registers one app for every platform.
+building for. Microsoft and Zoom each register one app for every platform.
 
 Set a variable to nothing and it counts as unset, so a CI run with no access to the secrets behaves
 exactly like a from-source build.
@@ -92,6 +93,7 @@ MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET=…
 MAILCAL_GOOGLE_IOS_CLIENT_ID=…apps.googleusercontent.com
 MAILCAL_GOOGLE_ANDROID_CLIENT_ID=…apps.googleusercontent.com
 MAILCAL_MS_CLIENT_ID=…
+MAILCAL_ZOOM_CLIENT_ID=…
 MAILCAL_ALLODIA_CLIENT_ID=…
 ```
 

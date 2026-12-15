@@ -585,17 +585,17 @@ capturing the redirect), because that is inherently platform-specific.
     neither `add_account` nor its own secure-store write on this path.
 
 15. **The client registrations are injected at build time, and a build without one does not offer
-    that route.** Google's and Microsoft's client ids (and Google's non-confidential Desktop
-    secret) enter the product in exactly one place, `mailcal_oauth::credentials`, which reads them
-    from the environment with `option_env!`. No client holds one; `begin_google_login` and
-    `begin_microsoft_login` take no client id at all.
+    that route.** Google's, Microsoft's and Zoom's client ids (and Google's non-confidential
+    Desktop secret) enter the product in exactly one place, `mailcal_oauth::credentials`, which
+    reads them from the environment with `option_env!`. No client holds one; `begin_google_login`,
+    `begin_microsoft_login` and `MeetingServiceIntent::ConnectZoom` take no client id at all.
 
     | Target | Variables |
     |---|---|
     | macOS, Windows, Linux | `MAILCAL_GOOGLE_DESKTOP_CLIENT_ID`, `MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET` |
     | iOS, iPadOS | `MAILCAL_GOOGLE_IOS_CLIENT_ID` |
     | Android | `MAILCAL_GOOGLE_ANDROID_CLIENT_ID` |
-    | every target | `MAILCAL_MS_CLIENT_ID` |
+    | every target | `MAILCAL_MS_CLIENT_ID`, `MAILCAL_ZOOM_CLIENT_ID` |
 
     Google's three exist because Google issues a **separate client per client type**, and the type
     decides the redirect and whether a secret is involved at all (see "## Google" below). Values
@@ -721,6 +721,40 @@ on the Google sign-in surface: what it is, a link to the sign-up form
 that keeps the "Sign in with Google" button disabled until the user ticks it**. This is a UX
 guard, not a security boundary (Google enforces the allow-list); the core is unaware of it. Remove
 the gate once the app is verified in production.
+
+## Zoom (video meetings)
+
+A Zoom account makes video meetings and nothing else ([`conferencing.md`](conferencing.md) rule
+17). It reuses the state machine above; the deltas are:
+
+- **A public client, PKCE alone.** The Zoom app is a General app with "Use Public Client OAuth" on:
+  neither the code exchange nor the refresh carries a secret. The authorization endpoint is
+  `https://zoom.us/oauth/authorize` and the token endpoint `https://zoom.us/oauth/token`,
+  whatever region serves the account.
+- **No `scope` parameter.** Zoom grants what the app is registered for: `user:read:user` (the
+  account's address from `GET /v2/users/me`, which names it), `meeting:write:meeting` and
+  `meeting:delete:meeting`. Without `user:read:user` the address lookup answers 400 with code
+  4711 and the sign-in fails before anything is stored.
+- **A loopback redirect on every platform.** The client sends the address it listens on,
+  `http://127.0.0.1:<port>/`, and the core asks Zoom to return to its `/zoom` path there. The app
+  registers `http://127.0.0.1/zoom`; Zoom ignores the port but not the path, and a redirect without
+  `/zoom` is refused with error 4700. The sign-in is a browser sign-in the core holds
+  ([`waiting.md`](waiting.md)), so the client's driver opens and hands back nothing of Zoom's own.
+- **The refresh token rotates on every refresh**, and lasts 90 days unused. Each rotation is
+  written over the stored grant at once (rule 5), by a sink of the Zoom account's own, since the
+  account is not in the registry.
+- **One API host.** Every request goes to `https://api.zoom.us`, which Zoom serves for every
+  region; the token answer's regional `api_url` is not read.
+- **A new sign-in may end the grant on another device.** A Zoom app signs a user in once unless
+  Zoom has turned on "Support Multi Auth" for it; the app's registration asks for that.
+- **Disconnect erases the grant from the host's store** and revokes nothing at Zoom: the person
+  removes the app under their Zoom account's installed apps.
+
+| Gate | Shared core | Apple (macOS/iOS/iPadOS) | Windows | Android | Linux |
+|---|:---:|:---:|:---:|:---:|:---:|
+| PKCE, no secret, no scope | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Redirect capture on `127.0.0.1/zoom` | — | ⬜ | ⬜ | ⬜ | ⬜ |
+| Refresh token only, in OS keystore, rotation written at once | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
 
 ## Per-platform matrix
 
@@ -874,10 +908,12 @@ the doctrine's "provider sync" language for *account connection* specifically.)
 either: a Teams meeting asked of the Microsoft account's own Graph, under its own grant, a Meet
 meeting asked of Google under the Google account's own grant, and a Talk meeting asked of the
 Nextcloud account's own server, with its own app password
-([`conferencing.md`](conferencing.md) rules 14 to 16). What leaves is the event's title and times,
-to a provider the person signed in to; Meet is sent neither. The carve-out ends where a meeting would
-be made anywhere else: through a relay, at a service the person has no account with, or under a
-credential that is not the account's. Such a service goes through the jurisdiction check, which
+([`conferencing.md`](conferencing.md) rules 14 to 16). **So is one made at a meeting service the
+person signed in to themselves for meetings alone**, a Zoom account, under that account's own
+grant (rule 17). What leaves is the event's title and times, to a provider the person signed in
+to; Meet is sent neither. The carve-out ends where a meeting would be made anywhere else: through
+a relay, at a service the person has no account with, or under a credential that is not the
+person's own. Such a service goes through the jurisdiction check, which
 sits in `App::make_meeting`, the one place every meeting service is called from.
 
 **The busy times of the people and rooms on a meeting are asked of the account's own server**,

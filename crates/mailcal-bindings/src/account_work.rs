@@ -214,6 +214,8 @@ pub(crate) struct AccountWork {
     pub(crate) allodia: crate::allodia::AllodiaWork,
     /// What the Allodia account's subscription section keeps between signals.
     pub(crate) subscription: crate::allodia_subscription_card::SubscriptionWork,
+    /// What Settings → Videoconferencing's Zoom section keeps between signals.
+    pub(crate) zoom: crate::zoom::ZoomWork,
     /// The row each account's mail half is drawn from.
     pub(crate) mail_rows: crate::account_page_mail::MailRows,
     raised: AtomicU64,

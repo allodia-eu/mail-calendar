@@ -26,6 +26,7 @@ impl<P: Provider> App<P> {
             jitsi_server,
             jitsi_refused,
             defaults: self.meeting_defaults(),
+            service_accounts: self.service_accounts(),
         }
     }
 

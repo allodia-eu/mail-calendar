@@ -80,8 +80,9 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
   `mailcal-ai`'s `GatedBackend`. ⚠️ **Only the writing assistant calls them** ([`docs/ai.md`](docs/ai.md)),
   and no client draws it yet; for every other dispatch the rule binds design: nothing new may ship a
   dispatch that would have to route around it. Five carve-outs, each under "Sovereignty scope" in
-  the doc that owns it with the condition that ends it: connecting a mail account and its
-  provider's video meetings ([`docs/provider-oauth.md`](docs/provider-oauth.md)), consented
+  the doc that owns it with the condition that ends it: connecting a mail account, its
+  provider's video meetings and a meeting service signed in to for meetings alone
+  ([`docs/provider-oauth.md`](docs/provider-oauth.md)), consented
   analytics ([`docs/analytics.md`](docs/analytics.md)), Allodia sign-in
   ([`allodia_license/entitlement.md`](allodia_license/entitlement.md)), the local MCP server
   ([`docs/mcp.md`](docs/mcp.md)) and buying from the distributing store

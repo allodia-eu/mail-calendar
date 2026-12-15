@@ -11,7 +11,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use engine_api::AccountId;
+use engine_api::{AccountId, MeetingService};
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::Account;
@@ -36,10 +36,23 @@ struct Connected {
     contacts: bool,
 }
 
+/// An account used for video meetings alone, a Zoom account (`docs/conferencing.md` rule 17): no
+/// mailbox, calendar or address book, so none of the list's readers sees it.
+#[derive(Clone)]
+pub(crate) struct MeetingAccount {
+    pub(crate) id: AccountId,
+    /// What a person reads it by.
+    pub(crate) address: String,
+    pub(crate) meetings: Arc<dyn MeetingService>,
+}
+
 /// The accounts the app drives, in the order the host stored them.
 pub(crate) struct AccountList<P> {
     live: RwLock<Vec<Arc<Account<P>>>>,
     listed: Mutex<Vec<Listed>>,
+    /// The accounts used for video meetings alone, in the order they were connected. Held apart,
+    /// behind a lock nothing holds across an `.await`.
+    meeting_only: Mutex<Vec<MeetingAccount>>,
 }
 
 impl<P> AccountList<P> {
@@ -48,7 +61,34 @@ impl<P> AccountList<P> {
         Self {
             live: RwLock::new(accounts),
             listed,
+            meeting_only: Mutex::default(),
         }
+    }
+
+    /// The accounts used for video meetings alone.
+    pub(crate) fn meeting_only(&self) -> Vec<MeetingAccount> {
+        self.meetings_held().clone()
+    }
+
+    /// Adds `account`, in the place of one with its id.
+    pub(crate) fn connect_meeting_only(&self, account: MeetingAccount) {
+        let mut held = self.meetings_held();
+        match held.iter_mut().find(|held| held.id == account.id) {
+            Some(slot) => *slot = account,
+            None => held.push(account),
+        }
+    }
+
+    /// Takes the account `id` out; whether it was there.
+    pub(crate) fn disconnect_meeting_only(&self, id: &AccountId) -> bool {
+        let mut held = self.meetings_held();
+        let before = held.len();
+        held.retain(|account| account.id != *id);
+        held.len() != before
+    }
+
+    fn meetings_held(&self) -> std::sync::MutexGuard<'_, Vec<MeetingAccount>> {
+        self.meeting_only.lock().expect("meeting accounts poisoned")
     }
 
     pub(crate) async fn read(&self) -> RwLockReadGuard<'_, Vec<Arc<Account<P>>>> {

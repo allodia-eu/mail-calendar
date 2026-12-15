@@ -41,6 +41,7 @@ async fn archive_moves_the_message_to_the_archive_folder() {
         MailEdit::MoveTo {
             target,
             destination,
+            ..
         } => {
             assert_eq!(target.as_str(), "m1");
             assert_eq!(destination.key().as_str(), "archive");
@@ -78,6 +79,7 @@ async fn archive_thread_moves_the_received_side_but_never_the_sent_copies() {
             MailEdit::MoveTo {
                 target,
                 destination,
+                ..
             } => {
                 assert_eq!(destination.key().as_str(), "archive", "moves go to Archive");
                 target.as_str()
@@ -114,6 +116,7 @@ async fn archive_falls_back_to_a_conventional_folder_name_when_the_role_is_untag
         MailEdit::MoveTo {
             target,
             destination,
+            ..
         } => {
             assert_eq!(target.as_str(), "m1");
             assert_eq!(destination.key().as_str(), "archief");
@@ -147,6 +150,7 @@ async fn archive_falls_back_to_all_mail_when_the_account_has_no_archive_folder()
         MailEdit::MoveTo {
             target,
             destination,
+            ..
         } => {
             assert_eq!(target.as_str(), "m1");
             assert_eq!(destination.key().as_str(), "ALL_MAIL");

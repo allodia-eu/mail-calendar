@@ -120,7 +120,8 @@ impl MailcalApp {
             }
             Completion::Consent { .. }
             | Completion::Account { .. }
-            | Completion::Allodia { .. } => {
+            | Completion::Allodia { .. }
+            | Completion::Zoom { .. } => {
                 return None;
             }
         };
