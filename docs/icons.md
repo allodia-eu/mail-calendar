@@ -135,7 +135,7 @@ noted beside it, and the two without one are this app's own drawings.
 | Report as junk | `xmark.bin` | — | `E733` Blocked | — |
 | Report as not junk | `tray.and.arrow.down` | — | `E715` Mail | — |
 | Move to folder… | `folder` | — | `E8DE` MoveToFolder | `folder-symbolic` |
-| Labels…, on a row's menu, the command bar and the reading overflow, and the Settings category | — | — | — | `mailcal-tag-symbolic` (icon-development-kit `tag`) |
+| Labels…, on the command bar and the Settings category (the row menu and the reading overflow draw text only) | — | — | — | `mailcal-tag-symbolic` (icon-development-kit `tag`) |
 | Delete permanently | `trash.slash` | — | `E74D` Delete, in the critical colour | `edit-delete-symbolic` |
 | Select all | `checklist` | — | — | — |
 | Clear the selection | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |

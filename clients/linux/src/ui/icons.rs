@@ -37,8 +37,8 @@ macro_rules! icons {
 }
 
 icons! {
-    /// A label: the icon-development-kit's tag, in the Labels category, the row menu, the command
-    /// bar and the reading overflow alike (docs/labels.md).
+    /// A label: the icon-development-kit's tag, on the command bar and the Labels category
+    /// (docs/labels.md). The row menu and the reading overflow draw text only.
     LABELS = "mailcal-tag-symbolic";
 
     // Folders, by role (docs/folder-pane.md, rule 9).

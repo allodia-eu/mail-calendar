@@ -4,7 +4,7 @@
 //! The colours are the core's. Each distinct look gets one style class, whose rules are loaded the
 //! first time it is drawn, so a recycled list row changes a class and builds no style of its own.
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
@@ -41,7 +41,13 @@ button.mailcal-label-chip:hover { filter: brightness(0.95); }
 pub(crate) fn class_for(light: &Swatch, dark: &Swatch) -> String {
     let part = |swatch: &Swatch| {
         [&swatch.background, &swatch.text, &swatch.border]
-            .map(|colour| colour.trim_start_matches('#').to_ascii_lowercase())
+            .map(|colour| {
+                colour
+                    .chars()
+                    .filter(char::is_ascii_alphanumeric)
+                    .collect::<String>()
+                    .to_ascii_lowercase()
+            })
             .join("-")
     };
     format!("mailcal-lc-{}-{}", part(light), part(dark))
@@ -53,37 +59,81 @@ fn class_of(look: &LabelLook) -> String {
     class_for(&look.light, &look.dark)
 }
 
-/// The rules of `class` for the two swatches, the dark one under the theme's dark preference.
-pub(crate) fn rules_for(class: &str, light: &Swatch, dark: &Swatch) -> String {
-    let rule = |swatch: &Swatch| {
-        format!(
-            "background-color: {}; color: {}; border-color: {};",
-            swatch.background, swatch.text, swatch.border
-        )
-    };
+/// Whether `colour` is `#` and six hex digits, the only form written into CSS.
+fn is_hex_colour(colour: &str) -> bool {
+    colour.len() == 7
+        && colour.starts_with('#')
+        && colour[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// The rule of `class` for `swatch`; empty (a neutral chip) unless every colour is a plain hex.
+pub(crate) fn rule_for(class: &str, swatch: &Swatch) -> String {
+    let colours = [&swatch.background, &swatch.text, &swatch.border];
+    if !colours.iter().all(|colour| is_hex_colour(colour)) {
+        return String::new();
+    }
     format!(
-        ".{class} {{ {} }}\n@media (prefers-color-scheme: dark) {{ .{class} {{ {} }} }}\n",
-        rule(light),
-        rule(dark)
+        ".{class} {{ background-color: {}; color: {}; border-color: {}; }}\n",
+        swatch.background, swatch.text, swatch.border
     )
 }
 
 thread_local! {
-    static LOADED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    /// Every pair of swatches drawn so far, by class, and the provider holding the rules of the
+    /// variant the app is showing.
+    static KNOWN: RefCell<Vec<(String, Swatch, Swatch)>> = const { RefCell::new(Vec::new()) };
+    static COLOURS: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+}
+
+/// Writes the rules of every known pair in the variant the app is showing now.
+fn reload_colours() {
+    let dark = adw::StyleManager::default().is_dark();
+    let css: String = KNOWN.with(|known| {
+        known
+            .borrow()
+            .iter()
+            .map(|(class, light_swatch, dark_swatch)| {
+                rule_for(class, if dark { dark_swatch } else { light_swatch })
+            })
+            .collect()
+    });
+    COLOURS.with(|provider| {
+        if let Some(provider) = provider.borrow().as_ref() {
+            provider.load_from_string(&css);
+        }
+    });
 }
 
 /// Loads the shape of every chip once, and the colours of a pair of swatches the first time they
-/// are drawn. Answers the class that draws them.
+/// are drawn. Answers the class that draws them. The colours follow the app's own light or dark
+/// variant, which a forced scheme changes without the system's preference moving.
 pub(crate) fn install_swatches(light: &Swatch, dark: &Swatch) -> String {
     static SHAPE: std::sync::Once = std::sync::Once::new();
     let class = class_for(light, dark);
     let Some(display) = gtk::gdk::Display::default() else {
         return class;
     };
-    SHAPE.call_once(|| load(&display, SHAPE_CSS));
-    let fresh = LOADED.with(|loaded| loaded.borrow_mut().insert(class.clone()));
+    SHAPE.call_once(|| {
+        load(&display, SHAPE_CSS);
+        let provider = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        COLOURS.with(|colours| colours.replace(Some(provider)));
+        adw::StyleManager::default().connect_dark_notify(|_| reload_colours());
+    });
+    let fresh = KNOWN.with(|known| {
+        let mut known = known.borrow_mut();
+        let new = !known.iter().any(|(known, ..)| known == &class);
+        if new {
+            known.push((class.clone(), light.clone(), dark.clone()));
+        }
+        new
+    });
     if fresh {
-        load(&display, &rules_for(&class, light, dark));
+        reload_colours();
     }
     class
 }
@@ -264,7 +314,7 @@ pub(crate) mod tests {
     use adw::prelude::*;
     use mailcal_bindings::{LabelLook, Swatch};
 
-    use super::{Chips, class_of, rules_for};
+    use super::{Chips, class_of, rule_for};
 
     fn look(id: &str, name: &str, background: &str) -> LabelLook {
         let swatch = |background: &str, text: &str| Swatch {
@@ -290,12 +340,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_rules_carry_the_light_swatch_and_the_dark_one_under_the_dark_preference() {
+    fn a_rule_carries_the_swatch_and_only_plain_hex_colours_are_written() {
         let one = look("a", "A", "#AABBCC");
-        let rules = rules_for("x", &one.light, &one.dark);
-        assert!(rules.contains(".x { background-color: #AABBCC; color: #000000;"));
-        assert!(rules.contains("prefers-color-scheme: dark"));
-        assert!(rules.contains("background-color: #202020; color: #FFFFFF;"));
+        let rule = rule_for("x", &one.light);
+        assert!(rule.contains(".x { background-color: #AABBCC; color: #000000;"));
+        let mut odd = one.light.clone();
+        odd.background = "red; } * { color: blue".to_owned();
+        assert_eq!(rule_for("x", &odd), "", "the chip stays neutral");
     }
 
     /// A row's chips are reused: showing fewer labels hides the rest, and "+N" follows `more`.

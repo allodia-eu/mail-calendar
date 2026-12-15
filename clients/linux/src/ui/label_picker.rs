@@ -15,30 +15,26 @@ use std::{
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, gio, glib};
 use mailcal_bindings::{
-    Intent, LabelPicker, LabelState, MailcalApp, MessageLabelsIntent, NewLabel, PickerLabel,
-    SelectedRow,
+    Intent, LabelLook, LabelPicker, LabelState, MailcalApp, MessageLabelsIntent, NewLabel,
+    PickerLabel, SelectedRow,
 };
 
 use super::{AppInput, AppModel, label_chip, label_words, modal, reader::ReadingSource};
-use crate::{l10n, ui::icons};
+use crate::l10n;
 
 /// What a label on a row, or Labels… on a menu, asks of the model.
 pub(crate) enum LabelInput {
     /// A press on a label chip: search for it, within its account.
-    Search {
-        account: String,
-        label: String,
-        name: String,
-    },
+    Search { account: String, label: String },
     /// Labels… was chosen in a reading pane or window's overflow: over the message it has open.
     OpenForReader {
         source: ReadingSource,
-        anchor: glib::SendWeakRef<gtk::Widget>,
+        parent: glib::SendWeakRef<gtk::Window>,
     },
-    /// Labels… was chosen on `rows`, from the control `anchor` names.
+    /// Labels… was chosen on `rows`, from a control in the window `parent`.
     Open {
         rows: Vec<SelectedRow>,
-        anchor: glib::SendWeakRef<gtk::Widget>,
+        parent: glib::SendWeakRef<gtk::Window>,
     },
 }
 
@@ -48,10 +44,16 @@ pub(crate) fn request(
     rows: Vec<SelectedRow>,
     sender: &relm4::Sender<AppInput>,
 ) {
-    sender.emit(AppInput::Label(LabelInput::Open {
-        rows,
-        anchor: anchor.upcast_ref::<gtk::Widget>().downgrade().into(),
-    }));
+    // The window, read now: the control may sit in a menu that is gone by the next turn.
+    let Some(parent) = window_of(anchor) else {
+        return;
+    };
+    sender.emit(AppInput::Label(LabelInput::Open { rows, parent }));
+}
+
+fn window_of(anchor: &impl IsA<gtk::Widget>) -> Option<glib::SendWeakRef<gtk::Window>> {
+    let window = anchor.root().and_downcast::<gtk::Window>()?;
+    Some(window.downgrade().into())
 }
 
 /// Asks the model to open the picker over the message `source` has open.
@@ -60,16 +62,19 @@ pub(crate) fn request_for_reader(
     source: &ReadingSource,
     sender: &relm4::Sender<AppInput>,
 ) {
+    let Some(parent) = window_of(anchor) else {
+        return;
+    };
     sender.emit(AppInput::Label(LabelInput::OpenForReader {
         source: source.clone(),
-        anchor: anchor.upcast_ref::<gtk::Widget>().downgrade().into(),
+        parent,
     }));
 }
 
 impl AppModel {
     pub(super) fn label_input(&mut self, input: LabelInput) {
         match input {
-            LabelInput::OpenForReader { source, anchor } => {
+            LabelInput::OpenForReader { source, parent } => {
                 let rows = self.reader_message(&source).map(|opened| {
                     vec![SelectedRow::Message {
                         account: opened.account.clone(),
@@ -77,31 +82,19 @@ impl AppModel {
                     }]
                 });
                 if let Some(rows) = rows {
-                    self.label_input(LabelInput::Open { rows, anchor });
+                    self.label_input(LabelInput::Open { rows, parent });
                 }
             }
-            LabelInput::Search {
-                account,
-                label,
-                name,
-            } => {
-                // The core keeps the query; the field shows the label's name, so that clearing it
-                // leaves the search.
-                self.search.set_query(name.clone());
-                self.search.fill_field(name);
+            LabelInput::Search { account, label } => {
                 self.dispatch(Intent::MessageLabels {
                     intent: MessageLabelsIntent::Search { account, label },
                 });
             }
-            LabelInput::Open { rows, anchor } => {
+            LabelInput::Open { rows, parent } => {
                 let Some(app) = self.app.clone() else {
                     return;
                 };
-                if let Some(parent) = anchor
-                    .upgrade()
-                    .and_then(|anchor| anchor.root())
-                    .and_downcast::<gtk::Window>()
-                {
+                if let Some(parent) = parent.upgrade() {
                     Picker::open(&parent, app, rows);
                 }
             }
@@ -137,6 +130,14 @@ struct Picker {
     /// What the last change came to, from the newest outcome the page holds.
     status: gtk::Label,
     said: Cell<u64>,
+    /// The check button of each row drawn, in order.
+    checks: RefCell<Vec<gtk::CheckButton>>,
+    /// The labels the rows were drawn for, to tell a change of state from a change of labels.
+    drawn: RefCell<Vec<LabelLook>>,
+    /// Set while a state is written into a check button, which is not a press.
+    applying: Cell<bool>,
+    /// Counts the asks of the core, so an older answer never draws over a newer one.
+    asked: Cell<u64>,
 }
 
 impl Picker {
@@ -196,6 +197,10 @@ impl Picker {
             problem,
             status,
             said: Cell::new(said),
+            checks: RefCell::new(Vec::new()),
+            asked: Cell::new(0),
+            drawn: RefCell::new(Vec::new()),
+            applying: Cell::new(false),
         });
         // The window holds the picker until it closes; nothing else owns it while the core answers.
         OPEN.with(|open| open.replace(Rc::downgrade(&picker)));
@@ -229,11 +234,16 @@ impl Picker {
     fn refresh(self: &Rc<Self>) {
         let (app, rows) = (Arc::clone(&self.app), self.rows.clone());
         let picker = Rc::downgrade(self);
+        let ask = self.asked.get() + 1;
+        self.asked.set(ask);
         glib::MainContext::default().spawn_local(async move {
             let answer = gio::spawn_blocking(move || app.label_picker(rows)).await;
             let Some(picker) = picker.upgrade() else {
                 return;
             };
+            if picker.asked.get() != ask {
+                return;
+            }
             match answer {
                 Ok(Some(answer)) => picker.draw(&answer),
                 // The rows span accounts, or their account keeps no labels: nothing to pick.
@@ -244,47 +254,57 @@ impl Picker {
 
     fn draw(self: &Rc<Self>, picker: &LabelPicker) {
         self.account.replace(Some(picker.account.clone()));
+        let looks: Vec<LabelLook> = picker.labels.iter().map(|l| l.look.clone()).collect();
+        if *self.drawn.borrow() == looks && !looks.is_empty() {
+            // The same labels: the states change in place, so the focused row stays where it is.
+            self.applying.set(true);
+            for (check, label) in self.checks.borrow().iter().zip(&picker.labels) {
+                set_state(check, label.state);
+            }
+            self.applying.set(false);
+            self.show_outcome();
+            self.check_entry(&self.entry);
+            return;
+        }
+        self.drawn.replace(looks);
+        // The labels differ; the rows are drawn again and the person keeps their place.
+        let focused = self.checks.borrow().iter().position(WidgetExt::has_focus);
         self.clear();
+        self.checks.borrow_mut().clear();
         for label in &picker.labels {
             self.list.append(&self.label_row(label));
         }
+        if let Some(check) = focused.and_then(|at| self.checks.borrow().get(at).cloned()) {
+            check.grab_focus();
+        }
         self.show_outcome();
+        // Labels asked about before they were held are known now.
+        self.check_entry(&self.entry);
     }
 
     fn label_row(self: &Rc<Self>, label: &PickerLabel) -> gtk::ListBoxRow {
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        line.set_margin_top(8);
-        line.set_margin_bottom(8);
-        line.set_margin_start(12);
-        line.set_margin_end(12);
-        let mark = gtk::Image::new();
-        mark.set_pixel_size(16);
-        match label.state {
-            LabelState::On => mark.set_icon_name(Some(icons::ANSWER_CHOSEN)),
-            LabelState::Mixed => mark.set_icon_name(Some(icons::REMOVE_PART)),
-            LabelState::Off => {}
-        }
-        line.append(&mark);
         let chip = label_chip::plain(&label.look);
-        chip.set_halign(gtk::Align::Start);
-        line.append(&chip);
-        let row = gtk::ListBoxRow::new();
-        row.set_child(Some(&line));
-        row.set_activatable(true);
-        row.update_property(&[AccessibleProperty::Label(&label.look.name)]);
-        match label.state {
-            LabelState::On => row.update_state(&[gtk::accessible::State::Selected(Some(true))]),
-            LabelState::Mixed => {
-                row.update_property(&[AccessibleProperty::Description(l10n::labels_mixed())]);
-            }
-            LabelState::Off => {}
-        }
+        let check = gtk::CheckButton::new();
+        check.set_child(Some(&chip));
+        check.set_margin_top(8);
+        check.set_margin_bottom(8);
+        check.set_margin_start(12);
+        check.set_margin_end(12);
+        check.update_property(&[AccessibleProperty::Label(&label.look.name)]);
+        set_state(&check, label.state);
         let (picker, label) = (Rc::downgrade(self), label.clone());
-        row.connect_activate(move |_| {
-            if let Some(picker) = picker.upgrade() {
+        check.connect_toggled(move |_| {
+            if let Some(picker) = picker.upgrade()
+                && !picker.applying.get()
+            {
                 picker.press(&label);
             }
         });
+        self.checks.borrow_mut().push(check.clone());
+        let row = gtk::ListBoxRow::new();
+        row.set_child(Some(&check));
+        row.set_activatable(false);
+        row.set_focusable(false);
         row
     }
 
@@ -299,11 +319,7 @@ impl Picker {
         let picker = Rc::downgrade(self);
         self.entry.connect_changed(move |entry| {
             if let Some(picker) = picker.upgrade() {
-                let ok = picker.check(&entry.text()).is_some_and(|checked| {
-                    picker.show_problem(&checked);
-                    !matches!(checked, NewLabel::Refused { .. })
-                });
-                entry.set_show_apply_button(ok);
+                picker.check_entry(entry);
             }
         });
         let picker = Rc::downgrade(self);
@@ -313,6 +329,16 @@ impl Picker {
                 entry.set_text("");
             }
         });
+    }
+
+    /// Reads what the typed name means and shows it; the answer is missing while the labels are
+    /// not held, and asked again when the picker is drawn.
+    fn check_entry(&self, entry: &adw::EntryRow) {
+        let ok = self.check(&entry.text()).is_some_and(|checked| {
+            self.show_problem(&checked);
+            !matches!(checked, NewLabel::Refused { .. })
+        });
+        entry.set_show_apply_button(ok);
     }
 
     fn check(&self, name: &str) -> Option<NewLabel> {
@@ -369,6 +395,18 @@ impl Picker {
         }
         self.status.set_visible(true);
     }
+}
+
+/// Shows a label's state on its check button: on, off, or mixed as inconsistent.
+fn set_state(check: &gtk::CheckButton, state: LabelState) {
+    check.set_inconsistent(state == LabelState::Mixed);
+    check.set_active(state == LabelState::On);
+    let described = if state == LabelState::Mixed {
+        AccessibleProperty::Description(l10n::labels_mixed())
+    } else {
+        AccessibleProperty::Description("")
+    };
+    check.update_property(&[described]);
 }
 
 thread_local! {

@@ -273,41 +273,47 @@ fn swatches(
     flow.set_row_spacing(6);
     let picked = Rc::new(picked);
     let first: Rc<RefCell<Option<gtk::ToggleButton>>> = Rc::default();
-    let add = |content: &gtk::Widget, name: &str, colour: Option<String>, on: bool| {
-        let button = gtk::ToggleButton::new();
-        button.set_child(Some(content));
-        button.add_css_class("circular");
-        button.update_property(&[AccessibleProperty::Label(name)]);
-        button.set_tooltip_text(Some(name));
-        let anchor = first.borrow().clone();
-        match anchor {
-            Some(anchor) => button.set_group(Some(&anchor)),
-            None => *first.borrow_mut() = Some(button.clone()),
-        }
-        button.set_active(on);
-        let picked = Rc::clone(&picked);
-        button.connect_toggled(move |button| {
-            if button.is_active() {
-                picked(colour.clone());
+    let add =
+        |content: &gtk::Widget, name: &str, colour: Option<String>, on: bool, tooltip: bool| {
+            let button = gtk::ToggleButton::new();
+            button.set_child(Some(content));
+            button.add_css_class("circular");
+            button.update_property(&[AccessibleProperty::Label(name)]);
+            if tooltip {
+                button.set_tooltip_text(Some(name));
             }
-        });
-        flow.append(&button);
-    };
+            let anchor = first.borrow().clone();
+            match anchor {
+                Some(anchor) => button.set_group(Some(&anchor)),
+                None => *first.borrow_mut() = Some(button.clone()),
+            }
+            button.set_active(on);
+            let picked = Rc::clone(&picked);
+            button.connect_toggled(move |button| {
+                if button.is_active() {
+                    picked(colour.clone());
+                }
+            });
+            flow.append(&button);
+        };
     let none = gtk::Image::from_icon_name(crate::ui::icons::CLOSE);
     add(
         none.upcast_ref(),
         l10n::labels_colour_none(),
         None,
         current.is_none(),
+        true,
     );
-    for colour in colours {
+    let count = i64::try_from(colours.len()).unwrap_or(i64::MAX);
+    for (at, colour) in colours.iter().enumerate() {
         let chosen = current.is_some_and(|current| current.eq_ignore_ascii_case(&colour.colour));
         let dot = label_chip::dot(&colour.light, &colour.dark);
         add(
             dot.upcast_ref(),
-            &colour.colour,
+            &l10n::labels_colour_number(&(at + 1).to_string(), count),
             Some(colour.colour.clone()),
             chosen,
+            false,
         );
     }
     flow

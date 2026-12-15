@@ -329,7 +329,6 @@ impl Row {
                 input.emit(AppInput::Label(LabelInput::Search {
                     account: account.clone(),
                     label: label.id.clone(),
-                    name: label.name.clone(),
                 }));
             }),
         );
