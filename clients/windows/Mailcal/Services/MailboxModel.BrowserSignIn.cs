@@ -7,8 +7,9 @@
 // what it asks, how long it waits and what it came to are the core's.
 //
 // A custom-scheme redirect arrives as a protocol activation, which Program hands to
-// TakeSignInRedirect before any setup flow sees it. A Google redirect arrives on a loopback port
-// bound before the sign-in starts, since the core needs its address to start it.
+// TakeSignInRedirect before any setup flow sees it. A Google redirect, and a Zoom one at the port's
+// /zoom path (MailboxModel.Zoom.cs), arrive on a loopback port bound before the sign-in starts,
+// since the core needs its address to start it.
 
 using System.Net;
 using uniffi.mailcal_bindings;
@@ -127,7 +128,7 @@ public sealed partial class MailboxModel
         }
         var (account, attempt) = (record!.Account, record.Attempt);
         _browserOpenedFor = attempt;
-        if (_signInLoopback is { } listener && listener.RedirectUri == browser.RedirectUri)
+        if (_signInLoopback is { } listener && BrowserSignInRules.Serves(listener.RedirectUri, browser.RedirectUri))
         {
             _signInListenedFor = attempt;
             _signInListening = new CancellationTokenSource();

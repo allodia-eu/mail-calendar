@@ -299,18 +299,26 @@ internal sealed partial class App : IDisposable
 
     /// <summary>
     /// Whether this checkout builds with the Allodia sign-in, which is derived from the registration
-    /// (clients/windows/core-features.ps1): the environment first, then the repository's .env, the
-    /// last assignment winning.
+    /// (clients/windows/core-features.ps1).
     /// </summary>
-    internal static bool AllodiaRegistered()
+    internal static bool AllodiaRegistered() => Registered("MAILCAL_ALLODIA_CLIENT_ID");
+
+    /// <summary>Whether this checkout builds with a Zoom client id, which offers Connect Zoom
+    /// (docs/conferencing.md rule 17).</summary>
+    internal static bool ZoomRegistered() => Registered("MAILCAL_ZOOM_CLIENT_ID");
+
+    /// <summary>Whether the build is given the registration <paramref name="name"/>: the
+    /// environment first, then the repository's .env, the last assignment winning.</summary>
+    private static bool Registered(string name)
     {
-        var value = Environment.GetEnvironmentVariable("MAILCAL_ALLODIA_CLIENT_ID");
+        var value = Environment.GetEnvironmentVariable(name);
         var file = Path.Combine(Repo, ".env");
         if (string.IsNullOrWhiteSpace(value) && File.Exists(file))
         {
+            var pattern = $@"^(?:export\s+)?{System.Text.RegularExpressions.Regex.Escape(name)}\s*=\s*(.*)$";
             foreach (var line in File.ReadLines(file))
             {
-                var assignment = System.Text.RegularExpressions.Regex.Match(line.Trim(), @"^(?:export\s+)?MAILCAL_ALLODIA_CLIENT_ID\s*=\s*(.*)$");
+                var assignment = System.Text.RegularExpressions.Regex.Match(line.Trim(), pattern);
                 if (assignment.Success)
                 {
                     value = assignment.Groups[1].Value.Trim().Trim('"', '\'');

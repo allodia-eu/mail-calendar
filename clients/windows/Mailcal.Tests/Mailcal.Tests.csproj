@@ -271,6 +271,9 @@
          rather than to a setup flow, and the line its section waits with. A redirect routed to the
          wrong side completes nothing, and a browser opened on every redraw opens a tab a second. -->
     <Compile Include="..\Mailcal\Services\BrowserSignInRules.cs" Link="Services\BrowserSignInRules.cs" />
+    <!-- Settings → Videoconferencing's Zoom section (docs/conferencing.md rule 17): the browser's
+         line drawn only while the sign-in waits there, and the words a failure is said in. -->
+    <Compile Include="..\Mailcal\Services\ZoomSectionRules.cs" Link="Services\ZoomSectionRules.cs" />
     <!-- The Allodia account's card, which the core keeps: which state each card draws from it, the
          first-run card's way back only once the core says so, the service's sign-out page opened
          once, and the words a failure is said in. -->
