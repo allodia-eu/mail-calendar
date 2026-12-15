@@ -429,7 +429,11 @@ fn an_unread_copy_of_the_owners_own_leaves_the_conversation_read() {
 }
 
 fn with_rules(messages: &[AccountMessage], rows: &[MenuRow], offered: bool) -> RowMenu {
-    row_menu_with_rules_of(&threaded(messages), rows, false, &|_| offered)
+    let offers = AccountOffers {
+        rules: &|_| offered,
+        labels: &|_| false,
+    };
+    row_menu_with_rules_of(&threaded(messages), rows, false, offers)
 }
 
 #[test]

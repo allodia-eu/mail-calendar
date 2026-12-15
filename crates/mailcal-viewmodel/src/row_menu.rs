@@ -81,10 +81,35 @@ pub fn row_menu(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool)
     row_menu_over(snapshot.listed(), rows, desktop)
 }
 
-/// [`row_menu_with_rules`] on accounts that offer no rules, so a menu without Create rule.
+/// Which accounts (by id) offer what a row menu puts there only for them: Create rule
+/// (`docs/mail-rules.md`) and Labels (`docs/labels.md`).
+#[derive(Clone, Copy)]
+pub struct AccountOffers<'a> {
+    /// Whether an account offers mail rules.
+    pub rules: &'a dyn Fn(&str) -> bool,
+    /// Whether an account offers labels.
+    pub labels: &'a dyn Fn(&str) -> bool,
+}
+
+impl std::fmt::Debug for AccountOffers<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountOffers").finish_non_exhaustive()
+    }
+}
+
+impl AccountOffers<'_> {
+    /// Accounts that offer nothing: a menu without Create rule and Labels.
+    pub const NONE: AccountOffers<'static> = AccountOffers {
+        rules: &|_| false,
+        labels: &|_| false,
+    };
+}
+
+/// [`row_menu_with_rules`] on accounts that offer nothing, so a menu without Create rule and
+/// Labels.
 #[must_use]
 pub fn row_menu_over(list: ListedRows<'_>, rows: &[MenuRow], desktop: bool) -> RowMenu {
-    row_menu_with_rules(list, rows, desktop, &|_| false)
+    row_menu_with_rules(list, rows, desktop, AccountOffers::NONE)
 }
 
 /// The menu for `rows` against `snapshot`, [`row_menu_with_rules`] over its rows.
@@ -94,15 +119,15 @@ pub fn row_menu_with_rules_of(
     snapshot: &MailboxListSnapshot,
     rows: &[MenuRow],
     desktop: bool,
-    offers_rules: &dyn Fn(&str) -> bool,
+    offers: AccountOffers<'_>,
 ) -> RowMenu {
-    row_menu_with_rules(snapshot.listed(), rows, desktop, offers_rules)
+    row_menu_with_rules(snapshot.listed(), rows, desktop, offers)
 }
 
 /// The menu for `rows` against `list`: one row's own menu, or, for several, the menu that acts
 /// on all of them at once (`docs/list-selection.md`, rule 12). `desktop` adds the items only a
-/// desktop offers; `offers_rules` says whether an account (by id) offers mail rules, which is
-/// what puts Create rule on a single row's menu.
+/// desktop offers; `offers` says which accounts (by id) offer mail rules, which puts Create rule
+/// on a single row's menu, and labels, which puts Labels on any menu over one account.
 ///
 /// A row the list no longer holds is left out; with none left the menu is empty.
 #[must_use]
@@ -110,13 +135,13 @@ pub fn row_menu_with_rules(
     list: ListedRows<'_>,
     rows: &[MenuRow],
     desktop: bool,
-    offers_rules: &dyn Fn(&str) -> bool,
+    offers: AccountOffers<'_>,
 ) -> RowMenu {
     let found: Vec<Found> = rows.iter().filter_map(|row| find(list, row)).collect();
     let sections = match found.as_slice() {
         [] => Vec::new(),
-        [row] => one_row(row, desktop, offers_rules),
-        rows => many_rows(rows),
+        [row] => one_row(row, desktop, offers),
+        rows => many_rows(rows, offers),
     };
     RowMenu {
         sections: sections.into_iter().filter(|s| !s.is_empty()).collect(),
@@ -321,11 +346,7 @@ fn item(action: RowAction, enabled: bool, target: Option<&Fact<'_>>) -> RowMenuI
 }
 
 /// One row's own menu.
-fn one_row(
-    row: &Found<'_>,
-    desktop: bool,
-    offers_rules: &dyn Fn(&str) -> bool,
-) -> Vec<Vec<RowMenuItem>> {
+fn one_row(row: &Found<'_>, desktop: bool, offers: AccountOffers<'_>) -> Vec<Vec<RowMenuItem>> {
     let latest = row.latest();
     // An item that writes acts on the row's message when the row *is* one message, and on the
     // rows otherwise, where the core works out the members at write time.
@@ -347,10 +368,13 @@ fn one_row(
         RowAction::Flag if row.conversation => row.reach(flag).first().copied(),
         _ => own,
     };
-    let state = vec![
+    let mut state = vec![
         item(read, !row.reach(read).is_empty(), own),
         item(flag, !row.reach(flag).is_empty(), flag_target),
     ];
+    if (offers.labels)(latest.account) {
+        state.push(item(RowAction::Labels, true, own));
+    }
 
     let report = report_item(row);
 
@@ -367,7 +391,7 @@ fn one_row(
         },
     ];
     let mut menu = vec![open, respond, state, vec![report], filing];
-    if let Some(rule) = rule_item(row, offers_rules) {
+    if let Some(rule) = rule_item(row, offers.rules) {
         menu.push(vec![rule]);
     }
     menu
@@ -400,7 +424,7 @@ fn report_item(row: &Found<'_>) -> RowMenuItem {
 
 /// The menu over several rows: the batch actions, labelled as the selection bar labels them
 /// (`docs/list-selection.md`, rule 5), acting on every row.
-fn many_rows(rows: &[Found<'_>]) -> Vec<Vec<RowMenuItem>> {
+fn many_rows(rows: &[Found<'_>], offers: AccountOffers<'_>) -> Vec<Vec<RowMenuItem>> {
     let any = |test: &dyn Fn(&Found<'_>) -> bool| rows.iter().any(test);
     let read = if any(&|row| row.read_action() == RowAction::MarkRead) {
         RowAction::MarkRead
@@ -412,15 +436,20 @@ fn many_rows(rows: &[Found<'_>]) -> Vec<Vec<RowMenuItem>> {
     } else {
         RowAction::Unflag
     };
-    let state = vec![
+    let mut state = vec![
         item(read, any(&|row| !row.reach(read).is_empty()), None),
         item(flag, any(&|row| !row.reach(flag).is_empty()), None),
     ];
+    // Labels, like moving to a named folder, stay within one account: each account has its own.
+    let account = rows[0].latest().account;
+    let one_account = rows.iter().all(|row| row.latest().account == account);
+    if one_account && (offers.labels)(account) {
+        state.push(item(RowAction::Labels, true, None));
+    }
 
     let mut filing = Vec::new();
     // Moving to a named folder stays within one account (`docs/folder-pane.md`, rule 24).
-    let account = rows[0].latest().account;
-    if rows.iter().all(|row| row.latest().account == account) {
+    if one_account {
         filing.push(item(
             RowAction::MoveToFolder,
             any(&|row| !row.moving(None).is_empty()),
@@ -461,3 +490,7 @@ mod move_tests;
 #[cfg(test)]
 #[path = "row_menu_listed_tests.rs"]
 mod listed_tests;
+
+#[cfg(all(test, feature = "engine"))]
+#[path = "row_menu_labels_tests.rs"]
+mod label_tests;
