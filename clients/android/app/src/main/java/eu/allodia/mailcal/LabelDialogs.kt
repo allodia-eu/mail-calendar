@@ -142,7 +142,7 @@ private fun LabelColourChoices(colours: List<LabelPaletteColour>, chosen: String
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.testTag("$LABELS_TAG-colours"),
     ) {
-        colours.forEach { colour ->
+        colours.forEachIndexed { index, colour ->
             val swatch = if (dark) colour.dark else colour.light
             val on = colour.colour == chosen
             Box(
@@ -155,7 +155,8 @@ private fun LabelColourChoices(colours: List<LabelPaletteColour>, chosen: String
                     .clickable(role = Role.RadioButton) { onChoose(colour.colour) }
                     .semantics {
                         selected = on
-                        contentDescription = colour.colour
+                        // By its place in the palette, never its hex value (docs/labels.md rule 11).
+                        contentDescription = L10n.labels_colour_number(ctx, (index + 1).toString(), colours.size)
                     }
                     .testTag("$LABELS_TAG-colour-${colour.colour}"),
             ) {

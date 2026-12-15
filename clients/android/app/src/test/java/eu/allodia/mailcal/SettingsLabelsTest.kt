@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -232,6 +234,15 @@ class SettingsLabelsTest {
             listOf<LabelsIntent>(LabelsIntent.Recolour("kw:Work", "#2563eb"), LabelsIntent.Recolour("kw:Work", null)),
             sent,
         )
+    }
+
+    @Test
+    fun a_colour_is_spoken_by_its_place_in_the_palette_and_the_chosen_one_says_so() {
+        show(labelsPage(labels = listOf(labelRowOf("Work"))))
+        compose.onNodeWithTag("${row("Work")}-colour").performClick()
+        val swatch = compose.onNodeWithTag("$LABELS_TAG-colour-#2563eb")
+        swatch.assertContentDescriptionEquals(L10n.labels_colour_number(ctx, "1", 1))
+        swatch.assertIsSelected()
     }
 
     @Test
