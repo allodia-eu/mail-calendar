@@ -33,6 +33,7 @@ internal static class RowMenuPresentation
         RowAction.Archive => "",
         RowAction.Delete or RowAction.PermanentlyDelete => "",
         RowAction.CreateRule => "\uE71C",
+        RowAction.Labels => "\uE8EC",
         _ => string.Empty,
     };
 
