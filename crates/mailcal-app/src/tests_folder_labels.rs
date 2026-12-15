@@ -27,10 +27,9 @@ fn gmail(labels: bool) -> (crate::App<FakeProvider>, Arc<Mutex<Vec<Mailbox>>>) {
     let tree = provider.folder_tree();
     {
         let mut tree = tree.lock().unwrap();
-        tree.push(Mailbox::new(
-            MailboxId::try_from("projects").unwrap(),
-            "projects",
-        ));
+        let mut projects = Mailbox::new(MailboxId::try_from("projects").unwrap(), "projects");
+        projects.kind = engine_api::MailboxKind::Label;
+        tree.push(projects);
     }
     if labels {
         provider = provider.with_labels(FakeLabels::mailboxes(

@@ -76,7 +76,7 @@ impl<P: Provider> App<P> {
         let mut folders = mailcal_viewmodel::sorted_folder_rows(&mailboxes);
         stamp_folder_actions(&mut folders, manages_folders, &pending);
         if self.folders_are_labels(account).await {
-            mark_label_folders(&mut folders);
+            mark_label_folders(&mut folders, &mailboxes);
         }
         AccountFolderRow {
             account_id: account.as_str().to_owned(),

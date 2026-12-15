@@ -9,7 +9,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine_api::{Mailbox, MailboxChange, MailboxId, MailboxNameError, validate_mailbox_name};
+use engine_api::{
+    Mailbox, MailboxChange, MailboxId, MailboxKind, MailboxNameError, validate_mailbox_name,
+};
 
 use crate::{FolderDelete, FolderRole, FolderRow};
 
@@ -104,10 +106,19 @@ fn subtree(folders: &[Mailbox], root: &MailboxId) -> BTreeSet<String> {
 
 /// Marks the folders of an account whose folders are labels (Gmail's): deleting one removes the
 /// label and its sublabels from every message and keeps the mail, so a client words it so
-/// (`FolderDelete::Label`). A folder with a role is the app's own to place and is left as it is.
-/// Call after [`stamp_folder_actions`].
-pub fn mark_label_folders(rows: &mut [FolderRow]) {
-    for row in rows.iter_mut().filter(|row| row.role.is_none()) {
+/// (`FolderDelete::Label`). Only a label the person made counts (`MailboxKind::Label`): the
+/// account refuses to delete any other, so it keeps its wording. A folder with a role is the
+/// app's own to place and is left as it is. Call after [`stamp_folder_actions`].
+pub fn mark_label_folders(rows: &mut [FolderRow], mailboxes: &[Mailbox]) {
+    let labels: BTreeSet<&str> = mailboxes
+        .iter()
+        .filter(|mailbox| mailbox.kind == MailboxKind::Label)
+        .map(|mailbox| mailbox.id.as_str())
+        .collect();
+    for row in rows
+        .iter_mut()
+        .filter(|row| row.role.is_none() && labels.contains(row.key.as_str()))
+    {
         row.delete = FolderDelete::Label;
     }
 }

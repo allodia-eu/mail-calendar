@@ -1,6 +1,6 @@
 //! Queued folder changes drawn over the stored tree, and what each row then allows.
 
-use engine_api::{Mailbox, MailboxChange, MailboxId, MailboxPlace, MailboxRole};
+use engine_api::{Mailbox, MailboxChange, MailboxId, MailboxKind, MailboxPlace, MailboxRole};
 
 use super::*;
 use crate::sorted_folder_rows;
@@ -25,7 +25,19 @@ fn stored() -> Vec<Mailbox> {
         folder("junk", "Junk", None, Some(MailboxRole::Junk)),
         folder("work", "Work", None, None),
         folder("w2024", "2024", Some("work"), None),
+        folder("system", "A system label", None, None),
     ]
+}
+
+/// `stored`, where the labels the person made are of the label kind (Gmail's).
+fn stored_labels() -> Vec<Mailbox> {
+    let mut mailboxes = stored();
+    for mailbox in &mut mailboxes {
+        if matches!(mailbox.id.as_str(), "work" | "w2024") {
+            mailbox.kind = MailboxKind::Label;
+        }
+    }
+    mailboxes
 }
 
 fn row<'a>(rows: &'a [FolderRow], key: &str) -> &'a FolderRow {
@@ -40,11 +52,12 @@ fn stamped(folders: &[Mailbox], pending: &BTreeSet<String>, manages: bool) -> Ve
 
 #[test]
 fn deleting_is_worded_by_where_the_folder_is_and_by_whether_it_is_a_label() {
-    let mut rows = stamped(&stored(), &BTreeSet::new(), true);
+    let mailboxes = stored_labels();
+    let mut rows = stamped(&mailboxes, &BTreeSet::new(), true);
     assert_eq!(row(&rows, "work").delete, FolderDelete::Trash);
     assert_eq!(row(&rows, "w2024").delete, FolderDelete::Trash);
 
-    mark_label_folders(&mut rows);
+    mark_label_folders(&mut rows, &mailboxes);
 
     assert_eq!(row(&rows, "work").delete, FolderDelete::Label);
     assert_eq!(row(&rows, "w2024").delete, FolderDelete::Label);
@@ -52,6 +65,11 @@ fn deleting_is_worded_by_where_the_folder_is_and_by_whether_it_is_a_label() {
         row(&rows, "inbox").delete,
         FolderDelete::Trash,
         "a role folder is not a label"
+    );
+    assert_eq!(
+        row(&rows, "system").delete,
+        FolderDelete::Trash,
+        "a label the account made itself cannot be deleted, so it is not worded as one"
     );
 }
 
