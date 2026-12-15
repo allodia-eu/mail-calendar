@@ -15,6 +15,13 @@ enum ZoomLabels {
         case let .disconnect(address): L10n.settings_zoom_disconnect_failed(address: address)
         }
     }
+
+    /// The sign-in the section says waits in the browser, with its Cancel: only while it does.
+    /// While it starts and completes, Connect Zoom's own spinner says it runs.
+    static func waiting(_ section: ZoomSection) -> BrowserSignIn? {
+        guard let browser = section.browser, case .inBrowser = browser.stage else { return nil }
+        return browser
+    }
 }
 
 struct ZoomAccountsSection: View {
@@ -43,7 +50,7 @@ struct ZoomAccountsSection: View {
                 }
                 .accessibilityIdentifier("settings-zoom-connect")
             }
-            if let browser = section.browser {
+            if let browser = ZoomLabels.waiting(section) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(L10n.settings_zoom_waiting())

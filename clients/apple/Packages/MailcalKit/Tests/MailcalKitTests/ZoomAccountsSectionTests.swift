@@ -17,6 +17,25 @@ import Testing
                 == AccountSettingsLabels.refused(.signInRefused))
     }
 
+    /// "Continue in your browser" and its Cancel are drawn only while the sign-in is there.
+    @Test func theWaitingLineIsDrawnOnlyWhileTheBrowserHoldsTheSignIn() {
+        let free = ControlState(enabled: true, running: false)
+        func section(_ stage: BrowserSignInStage) -> ZoomSection {
+            ZoomSection(
+                accounts: [], connect: ControlState(enabled: false, running: true),
+                browser: BrowserSignIn(attempt: 7, account: "zoom-sign-in", stage: stage, cancel: free),
+                failure: nil)
+        }
+        let inBrowser = BrowserSignInStage.inBrowser(
+            url: "https://zoom.us/oauth/authorize", redirectUri: "http://127.0.0.1:50123/zoom")
+        #expect(ZoomLabels.waiting(section(inBrowser))?.attempt == 7)
+        #expect(ZoomLabels.waiting(section(.starting)) == nil)
+        #expect(ZoomLabels.waiting(section(.completing)) == nil)
+        #expect(
+            ZoomLabels.waiting(ZoomSection(accounts: [], connect: free, browser: nil, failure: nil))
+                == nil)
+    }
+
     @Test func aDisconnectTheStoreKeptNamesTheAccount() {
         #expect(
             ZoomLabels.failure(.disconnect(address: "a@example.com"))
