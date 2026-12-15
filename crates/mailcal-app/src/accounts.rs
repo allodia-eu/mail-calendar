@@ -161,6 +161,7 @@ impl<P: Provider> App<P> {
         drop(accounts);
         // Settings → Rules, once open, asks an account that connected; its reply is read.
         self.rules_account_changed(&id);
+        self.labels_account_changed(&id);
         self.automatic_replies_account_changed(&id);
         replaced
     }
@@ -196,6 +197,7 @@ impl<P: Provider> App<P> {
         });
         drop(accounts);
         self.rules_account_changed(&account_id);
+        self.labels_account_changed(&account_id);
         self.automatic_replies_account_changed(&account_id);
         self.refresh_calendar_accounts().await;
         self.observer.surface_changed(Surface::Settings);
@@ -268,6 +270,7 @@ impl<P: Provider> App<P> {
         self.remove_account_contact_group(acct);
         // …and what its server said of its mail rules and its automatic reply.
         self.forget_rules_account(id);
+        self.forget_labels_account(id);
         self.forget_automatic_replies_account(id);
         self.pending_removals
             .lock()

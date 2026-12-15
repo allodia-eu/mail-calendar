@@ -424,6 +424,11 @@ pub enum Intent {
         /// What it asks.
         intent: crate::RulesIntent,
     },
+    /// Something Settings → Labels asks ([`LabelsIntent`](crate::LabelsIntent)).
+    Labels {
+        /// What it asks.
+        intent: crate::LabelsIntent,
+    },
     /// Something Settings → Automatic replies, or the notice that a reply is being sent, asks
     /// ([`AutomaticRepliesIntent`](crate::AutomaticRepliesIntent)).
     AutomaticReplies {

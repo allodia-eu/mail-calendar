@@ -79,6 +79,7 @@ mod invitations_tests;
 // Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
 mod labels;
+pub mod labels_page;
 mod lifecycle;
 mod list_view;
 mod live_mailbox;
@@ -285,6 +286,8 @@ pub struct App<P> {
     /// Settings → Rules and Settings → Automatic replies: what each account's server answered,
     /// what is being edited, and the work queued on them.
     rules: Box<Mutex<rules::RulesState>>,
+    /// Settings → Labels: what each account lists and what waits in its outbox.
+    labels_settings: Box<Mutex<labels_page::LabelsState>>,
     automatic_replies: Box<Mutex<automatic_replies::RepliesState>>,
     /// The scheduling assistant's session, while an event editor holds one.
     scheduling: Box<Mutex<scheduling::SchedulingState>>,
@@ -451,8 +454,6 @@ mod tests_depth;
 #[cfg(test)]
 mod tests_fakes;
 #[cfg(test)]
-mod tests_folder_coverage;
-#[cfg(test)]
 mod tests_folder_tree;
 #[cfg(test)]
 mod tests_invitation_delivery;
@@ -470,8 +471,6 @@ mod tests_live_mailbox;
 mod tests_log_capture;
 #[cfg(test)]
 mod tests_mail_actions;
-#[cfg(test)]
-mod tests_message_size;
 #[cfg(test)]
 mod tests_query;
 #[cfg(test)]

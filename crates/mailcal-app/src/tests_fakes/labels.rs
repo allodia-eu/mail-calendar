@@ -1,11 +1,14 @@
 //! A fake account's labels: a list kept in memory under the `LabelSupport` a test picks, and
 //! every change it was sent.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 use engine_api::{
     AccountId, Label, LabelAxis, LabelChange, LabelColour, LabelId, LabelReceipt, LabelRename,
-    LabelSupport, MailLabels, ProviderResult, Rgb,
+    LabelSupport, MailLabels, ProviderError, ProviderResult, Rgb,
 };
 
 use super::FakeProvider;
@@ -19,6 +22,8 @@ pub(crate) struct Held {
     pub(crate) changes: Vec<LabelChange>,
     /// How many times the list was read.
     pub(crate) reads: usize,
+    /// What the next changes answer, one each, before any is made.
+    pub(crate) failures: VecDeque<ProviderError>,
 }
 
 /// A fake account's labels.
@@ -56,6 +61,7 @@ impl FakeLabels {
                 labels,
                 changes: Vec::new(),
                 reads: 0,
+                failures: VecDeque::new(),
             }),
         })
     }
@@ -119,6 +125,9 @@ impl MailLabels for FakeLabels {
     ) -> ProviderResult<LabelReceipt> {
         let axis = self.support.axis;
         let mut held = self.held();
+        if let Some(failure) = held.failures.pop_front() {
+            return Err(failure);
+        }
         held.changes.push(change.clone());
         let listed = self.support.listed;
         let receipt = match change {

@@ -9,6 +9,20 @@
 #[allow(unused_imports)]
 use crate::records::AccountRow;
 
+/// What deleting a folder does. A client words its confirmation by it (`docs/folder-pane.md`, rule
+/// 26): `folder_delete_*` for `Trash`, `folder_delete_permanent_*` for `Permanent`,
+/// `label_delete_*` for `Label`.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderDelete {
+    /// The folder, its subfolders and their mail go to Trash.
+    Trash,
+    /// It is in Trash: it, its subfolders and their mail are removed for good.
+    Permanent,
+    /// It is a label of the account: it and the labels inside it come off every message, and the
+    /// mail stays.
+    Label,
+}
+
 /// The special role a folder plays (RFC 6154 SPECIAL-USE / JMAP equivalent), exposed on
 /// [`FolderRow`] so a client can badge or group well-known folders without name heuristics.
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +98,8 @@ pub struct FolderRow {
     /// Whether the folder sits inside Trash. Deleting it there is **permanent**, so the
     /// confirmation says so; outside Trash, delete moves it into Trash.
     pub in_trash: bool,
+    /// What deleting it does: word the confirmation by this, not by `in_trash` alone.
+    pub delete: FolderDelete,
     /// Whether to offer Rename, Delete and dragging the row. Never on a role folder.
     pub editable: bool,
     /// Whether to offer "New folder" on the row and accept a folder dropped onto it.

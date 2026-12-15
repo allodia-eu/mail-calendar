@@ -38,6 +38,36 @@ fn stamped(folders: &[Mailbox], pending: &BTreeSet<String>, manages: bool) -> Ve
     rows
 }
 
+#[test]
+fn deleting_is_worded_by_where_the_folder_is_and_by_whether_it_is_a_label() {
+    let mut rows = stamped(&stored(), &BTreeSet::new(), true);
+    assert_eq!(row(&rows, "work").delete, FolderDelete::Trash);
+    assert_eq!(row(&rows, "w2024").delete, FolderDelete::Trash);
+
+    mark_label_folders(&mut rows);
+
+    assert_eq!(row(&rows, "work").delete, FolderDelete::Label);
+    assert_eq!(row(&rows, "w2024").delete, FolderDelete::Label);
+    assert_eq!(
+        row(&rows, "inbox").delete,
+        FolderDelete::Trash,
+        "a role folder is not a label"
+    );
+}
+
+#[test]
+fn a_folder_in_trash_is_deleted_for_good() {
+    let rows = stamped(
+        &[
+            folder("trash", "Trash", None, Some(MailboxRole::Trash)),
+            folder("old", "Old", Some("trash"), None),
+        ],
+        &BTreeSet::new(),
+        true,
+    );
+    assert_eq!(row(&rows, "old").delete, FolderDelete::Permanent);
+}
+
 fn queued(op: u64, change: MailboxChange) -> QueuedFolderChange {
     QueuedFolderChange { op, change }
 }

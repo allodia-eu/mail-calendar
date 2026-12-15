@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use engine_api::{AccountId, ApiError, LabelSupport, Provider};
+use engine_api::{AccountId, ApiError, Label, LabelAxis, LabelId, LabelSupport, Provider};
 use mailcal_viewmodel::labels::{
     LabelLook, LabelPaletteEntry, LocalLabel, label_looks, label_palette,
 };
@@ -34,8 +34,20 @@ impl<P: Provider> App<P> {
         let Some(support) = self.label_support(account).await else {
             return Ok(Vec::new());
         };
-        let labels = self.engine.labels(account).await?;
-        Ok(label_looks(&labels, &support, &self.local_labels(account)))
+        let mut labels = self.engine.labels(account).await?;
+        let local = self.local_labels(account);
+        if support.axis == LabelAxis::Keyword {
+            // A label made here is a keyword no message carries yet, which the engine's list
+            // cannot name: this device's own entry keeps it on the page and in a picker.
+            for id in local.keys().filter_map(|id| id.parse::<LabelId>().ok()) {
+                if let LabelId::Keyword(keyword) = &id
+                    && !labels.iter().any(|label| label.id == id)
+                {
+                    labels.push(Label::new(id.clone(), keyword.as_str()));
+                }
+            }
+        }
+        Ok(label_looks(&labels, &support, &local))
     }
 
     /// The colours a picker offers on `account`: the ones its list takes, or the palette where

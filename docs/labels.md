@@ -61,6 +61,61 @@ works out a name, a colour or a contrast.
     suits a page or a picker; a surface drawing labels on every row builds the looks of its accounts
     once per snapshot.
 
+## Settings → Labels
+
+13. **The page is the core's record** (`labels_page()`, pulled after `Surface::Labels` and
+    `Surface::Settings`): every account used for mail with whether it offers labels, and for the
+    selected account its labels in rule 10's order with what may be done to each. An account that
+    offers none says so; a Gmail account whose connection cannot be made now offers none rather than
+    the labels of a keyword account. A client draws the record and words each state from the
+    catalog (`labels_*`); it works out nothing about a label.
+14. **A row offers what the account does.** Rename and Delete on every account that offers labels;
+    Colour only where the account has colours to choose from (`LabelsView::colours`, rule 11) or
+    this device keeps them; **New label** wherever labels are offered. The longest name the account
+    takes (`max_name_len`) is on the page.
+15. **Where this device keeps names and colours (IMAP, JMAP), Rename and Colour change what this
+    device keeps and send nothing.** New label asks the engine for the keyword, which sends
+    nothing either, and keeps the name and colour here; a label made so is listed from this
+    device's entry until a message carries it. Delete is made on the account, which takes the
+    keyword off every message, and then this device forgets the entry. The page says the names
+    and colours are kept on this device only (`LabelsKept::Device`, `labels_kept_on_device`).
+16. **A name is decided once.** `label_name_check` and the write that sends it are the same
+    function, so the page predicts what the write does. A name is refused as `Blank`, `Padded`
+    (space at either end), `TooLong` (past `max_name_len` characters), `Taken` (another label has
+    it ignoring case; on a keyword account also another label's keyword), `CaseOnly` (a rename
+    that changes only capitals, which Microsoft treats as the same category), `Reserved` (a name
+    the app marks mail with, in every catalog language, or on a keyword account the keyword it
+    marks a drafted reply with: an account reads such a name back as the marking and the label
+    would vanish after a sync) or `Unusable` (a keyword the protocol uses itself, or too long).
+    A rename to the label's own name is no change. Each is a reason a client words
+    (`labels_name_*`); the engine's own refusals are the same checks, so nothing it would refuse
+    reaches it. A name the account itself finds taken (Gmail's system labels, another client's
+    change) comes back as `NameTaken`. Gmail nests by `/` in the name: the name is whole
+    (`Parent/Child`), a label may be made under a parent that does not exist, and renaming a label
+    renames the labels inside it.
+17. **Delete removes the one label.** Its confirmation says the label comes off every message and
+    the mail stays (`labels_delete_*`), and by `LabelsView::delete_note` also that the labels
+    inside it stay (Gmail), that it comes off events and contacts that carry it (Microsoft), or
+    that the name and colour this device keeps are forgotten (IMAP, JMAP). The folder pane's
+    Delete on a Gmail label removes the label and the labels inside it instead
+    ([`folder-pane.md`](folder-pane.md) rule 26); neither sends mail to Trash.
+18. **A change is queued before it is sent**, so one the account cannot take now waits in the
+    outbox and the page says so: the label's row is `waiting` and, with it, its controls are held
+    and the core refuses a second change to it; a queued New label is listed by name in
+    `creating`. The account reports no progress, so waiting is the whole of "in progress" (a
+    Microsoft rename tags every item again and can take a while). When the change lands the page
+    reads the account again. A change the account refuses for good ends the wait and leaves the
+    label as the account has it. A rename on Microsoft gives the label a new id.
+19. **Work holds the page** ([`waiting.md`](waiting.md)): while a change is written or the
+    selected account is read, every control on the page is held, and while a change is written
+    the account picker is too; the core refuses what they would send. The page reads from memory
+    and the store, needs no connection, and is read again when it opens.
+20. **Each change leaves one outcome** (`LabelsOutcome`, a serial a client acts on once): done (a
+    toast), waiting for the account, refused for a name (rule 16), another label has the name,
+    changed elsewhere (the label is gone: the page has read the account again), the account's
+    own refusal (not answering, sign-in refused, not permitted, other) or the account gone. A
+    client words it from the catalog (`labels_outcome_*`).
+
 ## Per-platform matrix
 
 Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue.
@@ -68,6 +123,8 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | An account's labels with their look, and the colours a picker offers (rules 6 to 12) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| Settings → Labels: the accounts, each account's labels, New label, Rename, Colour, Delete, the name check and what waits (rules 13 to 20) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 
 ## Enforcement
 

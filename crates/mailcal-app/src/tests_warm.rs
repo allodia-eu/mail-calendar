@@ -466,3 +466,6 @@ async fn a_permanent_refusal_that_is_not_about_the_message_is_asked_again_on_the
         "the refused body is asked for again"
     );
 }
+
+#[path = "tests_message_size.rs"]
+mod message_size;

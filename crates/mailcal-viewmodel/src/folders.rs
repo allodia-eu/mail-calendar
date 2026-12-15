@@ -39,6 +39,22 @@ pub enum FolderRole {
     Other,
 }
 
+/// What deleting a folder does, which a client words its confirmation by
+/// (`docs/folder-pane.md`, rule 26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum FolderDelete {
+    /// The folder, its subfolders and their mail go to Trash (`folder_delete_*`).
+    Trash,
+    /// The folder is in Trash: it, its subfolders and their mail are removed for good
+    /// (`folder_delete_permanent_*`).
+    Permanent,
+    /// The folder is a label of the account (Gmail's): it and the labels inside it are removed from
+    /// every message, and the mail stays (`label_delete_*`).
+    Label,
+}
+
 /// One sidebar folder: its key, display name, optional special role, unread count, and where
 /// it sits in the account's folder tree.
 ///
@@ -108,6 +124,8 @@ pub struct FolderRow {
     pub pending: bool,
     /// Whether the folder sits inside the account's Trash, where deleting it is permanent.
     pub in_trash: bool,
+    /// What deleting this folder does: the one thing a client words its confirmation by.
+    pub delete: FolderDelete,
     /// Whether the user may rename, move or delete this folder. Never a folder with a role,
     /// which the app names and places itself (`docs/folder-pane.md`, rules 12 and 19).
     pub editable: bool,
@@ -163,6 +181,7 @@ fn folder_row(
         // Stamped by `stamp_folder_actions`, which knows the account and what is queued.
         pending: false,
         in_trash: false,
+        delete: FolderDelete::Trash,
         editable: false,
         // What the server allows; the stamp narrows both and never widens them.
         accepts_folders: mailbox.accepts_children,

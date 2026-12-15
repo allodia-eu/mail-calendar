@@ -5,15 +5,16 @@
 
 use mailcal_viewmodel::{
     AccountFolderRow as AppAccountFolderRow, AccountRow as AppAccountRow,
-    EmptyReason as AppEmptyReason, FlatRow as AppFlatRow, FolderRole as AppFolderRole,
-    FolderRow as AppFolderRow, MailboxListSnapshot as AppSnapshot, MoreOnServer as AppMoreOnServer,
-    SearchHorizon as AppSearchHorizon, SnapshotRow as AppSnapshotRow,
-    ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
+    EmptyReason as AppEmptyReason, FlatRow as AppFlatRow, FolderDelete as AppFolderDelete,
+    FolderRole as AppFolderRole, FolderRow as AppFolderRow, MailboxListSnapshot as AppSnapshot,
+    MoreOnServer as AppMoreOnServer, SearchHorizon as AppSearchHorizon,
+    SnapshotRow as AppSnapshotRow, ThreadMessage as AppThreadMessage, ThreadRow as AppThreadRow,
 };
 
 use crate::{
-    AccountFolderRow, AccountRow, EmptyReason, FlatRow, FolderRole, FolderRow, MailboxListSnapshot,
-    MoreOnServer, SearchHorizon, SnapshotRow, ThreadMessage, ThreadRow, records_outbox::QueuedRow,
+    AccountFolderRow, AccountRow, EmptyReason, FlatRow, FolderDelete, FolderRole, FolderRow,
+    MailboxListSnapshot, MoreOnServer, SearchHorizon, SnapshotRow, ThreadMessage, ThreadRow,
+    records_outbox::QueuedRow,
 };
 
 impl From<AppFolderRole> for FolderRole {
@@ -27,6 +28,16 @@ impl From<AppFolderRole> for FolderRole {
             AppFolderRole::Trash => Self::Trash,
             AppFolderRole::Important => Self::Important,
             AppFolderRole::Other => Self::Other,
+        }
+    }
+}
+
+impl From<AppFolderDelete> for FolderDelete {
+    fn from(delete: AppFolderDelete) -> Self {
+        match delete {
+            AppFolderDelete::Trash => Self::Trash,
+            AppFolderDelete::Permanent => Self::Permanent,
+            AppFolderDelete::Label => Self::Label,
         }
     }
 }
@@ -45,6 +56,7 @@ impl From<AppFolderRow> for FolderRow {
             visible: row.visible,
             pending: row.pending,
             in_trash: row.in_trash,
+            delete: row.delete.into(),
             editable: row.editable,
             accepts_folders: row.accepts_folders,
             accepts_messages: row.accepts_messages,

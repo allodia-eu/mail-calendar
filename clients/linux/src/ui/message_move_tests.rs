@@ -19,6 +19,7 @@ fn folder(key: &str, role: Option<FolderRole>, parent: Option<&str>) -> FolderRo
         visible: true,
         pending: false,
         in_trash: false,
+        delete: mailcal_bindings::FolderDelete::Trash,
         editable: false,
         accepts_folders: false,
         accepts_messages: true,

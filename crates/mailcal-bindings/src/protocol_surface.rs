@@ -37,6 +37,10 @@ pub enum Surface {
     /// rules, its rules read, the editor opening, changing or closing, and a change starting or
     /// ending. A host redraws Settings → Rules and the open editor, and nothing else.
     Rules,
+    /// Settings → Labels (pulled via `MailcalApp::labels_page`; `docs/labels.md`): an account
+    /// asked whether it offers labels, its labels read, and a change starting, waiting or
+    /// ending. A host redraws Settings → Labels, and nothing else.
+    Labels,
     /// Settings → Automatic replies (pulled via `MailcalApp::automatic_replies_page`;
     /// `docs/automatic-replies.md`): an account's reply read, the form changing, a change
     /// starting or ending, and a reply starting or stopping being sent. A host redraws Settings →

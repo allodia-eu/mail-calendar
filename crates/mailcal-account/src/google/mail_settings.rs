@@ -26,23 +26,43 @@ impl ReconnectingGmailProvider {
     }
 }
 
-#[async_trait]
-impl MailLabels for ReconnectingGmailProvider {
-    /// Gmail's support does not depend on the account or a connection, so a delegate that is
-    /// not built yet is stood in for by one made on the shared client, which costs no request.
-    /// A client that cannot be made reads as keywords, which offers the account nothing to change.
-    fn label_support(&self, account: &AccountId) -> LabelSupport {
+impl ReconnectingGmailProvider {
+    /// What Gmail's label list allows, or `None` where it cannot be known: no delegate is built
+    /// and no client can be made. Gmail's support does not depend on the account or a connection,
+    /// so a delegate that is not built yet is stood in for by one made on the shared client,
+    /// which costs no request.
+    fn known_label_support(&self, account: &AccountId) -> Option<LabelSupport> {
         let built = self
             .cached
             .lock()
             .expect("gmail delegate mutex poisoned")
             .as_ref()
             .map(|built| built.provider.label_support(account));
-        built
-            .or_else(|| {
-                let (_, client) = self.client.current().ok()?;
-                Some(provider_google::GmailProvider::new(client).label_support(account))
-            })
+        built.or_else(|| {
+            let (_, client) = self.client.current().ok()?;
+            Some(provider_google::GmailProvider::new(client).label_support(account))
+        })
+    }
+}
+
+impl ReconnectingGmailProvider {
+    /// Whether what Gmail's labels allow can be known.
+    pub(super) fn labels_known(&self) -> bool {
+        self.cached
+            .lock()
+            .expect("gmail delegate mutex poisoned")
+            .is_some()
+            || self.client.current().is_ok()
+    }
+}
+
+#[async_trait]
+impl MailLabels for ReconnectingGmailProvider {
+    /// Gmail's own support. Only called where [`Provider::mail_labels`] offered the labels, which
+    /// it does when the support is known; the answer for an account whose client cannot be made
+    /// is the one of a keyword account, which no account that offers labels reaches.
+    fn label_support(&self, account: &AccountId) -> LabelSupport {
+        self.known_label_support(account)
             .unwrap_or_else(LabelSupport::keywords)
     }
 

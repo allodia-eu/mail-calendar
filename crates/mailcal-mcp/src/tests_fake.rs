@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use mailcal_app::{MailActionError, MessageDetail, MessagePage, SendActionError};
-use mailcal_viewmodel::{AccountRow, FlatRow, FolderRole, FolderRow, SearchHorizon};
+use mailcal_viewmodel::{AccountRow, FlatRow, FolderDelete, FolderRole, FolderRow, SearchHorizon};
 
 use crate::backend::{AgentDraft, ComposerError, MailBackend};
 
@@ -121,6 +121,7 @@ impl MailBackend for FakeBackend {
             visible: true,
             pending: false,
             in_trash: false,
+            delete: FolderDelete::Trash,
             editable: false,
             accepts_folders: false,
             accepts_messages: false,

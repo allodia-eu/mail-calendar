@@ -384,6 +384,7 @@ pub(crate) fn build_accounts(
     mailcal.read_mail_rows_ahead();
     mailcal.install_ai(ai_key);
     mailcal.install_rules_runner();
+    mailcal.install_labels_runner();
     // Only an interactive app reads each account's automatic reply: a background worker's brief
     // pass has no notice to draw.
     if start_live_sync {

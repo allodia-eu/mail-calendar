@@ -124,6 +124,7 @@ impl<P: Provider> App<P> {
                 },
             )),
             rules: Box::default(),
+            labels_settings: Box::default(),
             automatic_replies: Box::new(Mutex::new(crate::automatic_replies::RepliesState::new(
                 prefs.clone(),
             ))),

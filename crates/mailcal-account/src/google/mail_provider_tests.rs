@@ -353,6 +353,25 @@ async fn labels_are_offered_with_gmails_support_before_a_delegate_is_built() {
     assert_eq!(support.nesting, Some('/'));
 }
 
+/// A client that cannot be made leaves no way to know what Gmail's labels allow, and the account
+/// offers none: standing in with the support of a keyword account would have this device name and
+/// colour labels the account keeps itself.
+#[tokio::test]
+async fn labels_are_not_offered_while_no_client_can_be_made() {
+    let (tokens, _) = tokens(vec![]);
+    let mut provider = provider_at(
+        "http://127.0.0.1:1".to_owned(),
+        &tokens,
+        "labels@example.com",
+    );
+    provider.client =
+        client_connecting(Arc::clone(&tokens), tls_with(&[]).unwrap(), |_, _, _, _| {
+            Err(provider_google::GoogleError::protocol("no client"))
+        });
+
+    assert!(provider.mail_labels().is_none());
+}
+
 /// A list read that met a dead connection is made again on a new client.
 #[tokio::test]
 async fn the_labels_are_read_again_after_a_dead_connection() {

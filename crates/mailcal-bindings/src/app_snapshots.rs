@@ -102,6 +102,10 @@ impl MailcalApp {
             self.dispatch_rules(intent);
             return;
         }
+        if let Intent::Labels { intent } = intent {
+            self.dispatch_labels(intent);
+            return;
+        }
         if let Intent::AutomaticReplies { intent } = intent {
             self.dispatch_automatic_replies(intent);
             return;

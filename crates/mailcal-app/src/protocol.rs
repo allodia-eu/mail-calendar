@@ -57,6 +57,9 @@ pub enum Surface {
     /// `docs/mail-rules.md`): an account asked whether it offers rules, its rules read, the
     /// editor opening, changing or closing, and a change starting or ending.
     Rules,
+    /// Settings → Labels (pulled via `App::labels_page`; `docs/labels.md`): an account asked
+    /// whether it offers labels, its labels read, and a change starting, waiting or ending.
+    Labels,
     /// Settings → Automatic replies (pulled via `App::automatic_replies_page`;
     /// `docs/automatic-replies.md`): an account's reply read, the form changing, and a change
     /// starting or ending.

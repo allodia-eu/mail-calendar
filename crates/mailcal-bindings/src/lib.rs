@@ -112,6 +112,7 @@ mod help;
 mod imap_oauth;
 mod jmap_oauth;
 mod jmap_session;
+mod labels_page;
 mod launch;
 mod logging;
 mod mailto;
@@ -247,6 +248,7 @@ pub use event_draft::*;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
+pub use labels_page::*;
 pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_readable};
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
@@ -299,9 +301,7 @@ pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, Tls
 pub use records_contacts::*;
 pub use records_event_detail::{EventAttendee, EventDetail};
 pub(crate) use records_folders::FolderNotice;
-pub use records_folders::{
-    AccountFolderRow, FolderAction, FolderNameCheck, FolderProblem, FolderRole, FolderRow,
-};
+pub use records_folders::*;
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };

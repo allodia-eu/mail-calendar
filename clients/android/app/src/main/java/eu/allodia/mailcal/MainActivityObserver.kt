@@ -80,6 +80,8 @@ internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
         CoreSurface.WRITING_STYLE -> pullWritingStyle(app)
         // Settings → Rules moved: its page or its editor (MainActivityRules.kt).
         CoreSurface.RULES -> pullRules(app)
+        // Settings → Labels moved. No page draws it yet.
+        CoreSurface.LABELS -> {}
         // Settings → Automatic replies moved: its page (MainActivityAutomaticReplies.kt).
         CoreSurface.AUTOMATIC_REPLIES -> pullAutomaticReplies(app)
         // The scheduling assistant moved: the open editor's strip is read again, off this thread.

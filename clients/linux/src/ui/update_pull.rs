@@ -108,6 +108,8 @@ impl AppModel {
             }
             // Settings → Rules or its editor moved, or a change to them started or ended.
             Surface::Rules => self.rules_read = self.rules_read.wrapping_add(1),
+            // Settings → Labels moved. No page draws it yet.
+            Surface::Labels => {}
             // Settings → Automatic replies moved, or a change to it started or ended; its notice
             // follows `Surface::Notices`.
             Surface::AutomaticReplies => {
