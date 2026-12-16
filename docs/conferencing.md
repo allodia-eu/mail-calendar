@@ -144,7 +144,11 @@ nobody has to dig a link out of the notes.
     connected, and the section says so. A meeting is made and deleted as rule 15 says: a
     scheduled meeting for an event of a day or less, and one with no fixed time for anything
     longer. Disconnecting leaves the meetings already made at Zoom, and a default that named the
-    account is no longer applied (rule 10).
+    account is no longer applied (rule 10). When Zoom refuses an account's stored sign-in (it
+    lapses unused, or the person removed the app at Zoom), the core stores it as ended and raises
+    a notice of its own ([`notices.md`](notices.md), `ZoomSignInEnded`) whose button runs Connect
+    Zoom; the account stays listed with its Disconnect, and connecting the same Zoom user again,
+    or disconnecting it, takes the notice away.
 
 ## Per-platform
 
@@ -193,7 +197,8 @@ GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server i
   meeting, lasting until the last occurrence ends or a year for a series that never ends; and
   [`zoom_tests.rs`](../crates/mailcal-bindings/src/zoom_tests.rs) that a stored grant is connected
   at launch and is no mail account, that the section draws the sign-in out with its Cancel and
-  says why one did not complete, and that Disconnect runs off the caller's thread and leaves an
-  account connected while the store keeps its grant.
+  says why one did not complete, that Disconnect runs off the caller's thread and leaves an
+  account connected while the store keeps its grant, and that a grant Zoom refused is stored as
+  ended and stands as a notice until that user is connected again or disconnected.
 - A field added to `EventConference` is drawn on every client that ships rule 2, or it is not
   added.

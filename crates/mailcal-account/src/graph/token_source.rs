@@ -54,6 +54,10 @@ pub trait TokenSink: Send + Sync {
     /// else.
     async fn scopes_granted(&self, account: &AccountId, granted: &GrantedScopes);
 
+    /// Reports that the provider refused `account`'s stored refresh token: it will not mint a
+    /// token again, and only a fresh sign-in helps.
+    async fn sign_in_refused(&self, _account: &AccountId) {}
+
     /// Reports who `account` belongs to, once Graph was asked
     /// ([`GraphTokenSource::detect_affiliation`]). The host stores it with the account.
     async fn affiliation_found(
@@ -384,6 +388,9 @@ impl GraphTokenSource {
                 // Remembered like any other failure. Nothing about a dead grant changes by
                 // asking again, and every provider on the account is queued behind this one.
                 self.note_failure(now, FailureKind::DeadGrant, err.to_string());
+                if let Some(sink) = self.sink.as_ref() {
+                    sink.sign_in_refused(&self.account).await;
+                }
                 return Err(AccountError::SigninRejected(err.to_string()));
             }
             Err(err) => {

@@ -2,7 +2,10 @@
 //! the Zoom accounts connected, Connect Zoom, the sign-in out in the browser and what the last
 //! sign-in or disconnect came to.
 
-use std::{collections::HashSet, sync::Mutex};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Mutex,
+};
 
 use mailcal_viewmodel::calendar::ServiceAccount;
 
@@ -58,6 +61,8 @@ struct Inner {
     disconnecting: HashSet<String>,
     /// The sign-in out when the page was last signalled, and its stage.
     signalled: Option<(u64, u8)>,
+    /// The accounts whose stored sign-in Zoom refused, with their addresses.
+    ended: BTreeMap<String, String>,
 }
 
 impl ZoomWork {
@@ -90,6 +95,28 @@ impl ZoomWork {
 
     fn disconnecting(&self, account: &str) -> bool {
         self.inner().disconnecting.contains(account)
+    }
+
+    /// Notes whether Zoom refused `account`'s stored sign-in; whether that changed.
+    pub(crate) fn note_ended(&self, account: &str, address: &str, ended: bool) -> bool {
+        let mut inner = self.inner();
+        if ended {
+            inner
+                .ended
+                .insert(account.to_owned(), address.to_owned())
+                .is_none()
+        } else {
+            inner.ended.remove(account).is_some()
+        }
+    }
+
+    /// The accounts whose stored sign-in Zoom refused, and their addresses, by account.
+    pub(crate) fn ended(&self) -> Vec<(String, String)> {
+        self.inner()
+            .ended
+            .iter()
+            .map(|(account, address)| (account.clone(), address.clone()))
+            .collect()
     }
 
     /// Whether the sign-in out moved since the page was last signalled, noting `now`.

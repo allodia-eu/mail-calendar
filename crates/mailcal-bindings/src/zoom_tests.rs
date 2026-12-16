@@ -9,12 +9,13 @@ use std::{
 };
 
 use engine_api::AccountId;
-use mailcal_account::{Secret, TokenSink, ZoomConfig};
+use mailcal_account::{CredentialOrigin, Secret, TokenSink, ZoomConfig};
 
 use super::{SIGN_IN, ZoomSink, take_stored, zoom_redirect};
 use crate::{
     AccountChangeRefusal, AccountPageIntent, BrowserSignInStage, Intent, LogLevel, MailcalApp,
-    MeetingServiceIntent, SignInBrowserEnd, ZoomAccount, ZoomFailure, ZoomSection,
+    MeetingServiceIntent, Notice, NoticeAction, NoticeKind, NoticeScreens, NoticeSeverity,
+    SignInBrowserEnd, ZoomAccount, ZoomFailure, ZoomSection,
     account_page::browser::{Began, Pending, Start, Target},
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
@@ -29,6 +30,7 @@ fn grant(who: &str) -> ZoomConfig {
         client_id: "zoom-client".to_owned(),
         redirect_uri: "http://127.0.0.1/zoom".to_owned(),
         refresh_token: Secret::new(format!("{who}-refresh")),
+        sign_in_ended: false,
     }
 }
 
@@ -274,6 +276,7 @@ async fn a_rotated_refresh_token_is_stored_over_the_old_one() {
     let sink = ZoomSink {
         config: Mutex::new(grant("alice")),
         store: Arc::new(RecordingStoreHandle(Arc::clone(&store))),
+        ended: Box::new(|_, _| {}),
     };
     let id = AccountId::try_from("alice@example.com@zoom.us").unwrap();
     sink.refresh_token_rotated(&id, "rotated-1").await;
@@ -285,4 +288,127 @@ async fn a_rotated_refresh_token_is_stored_over_the_old_one() {
     let stored = mailcal_account::load_zoom_str(&persisted[1].1).unwrap();
     assert_eq!(stored.refresh_token.expose(), "rotated-2");
     assert_eq!(stored.email, "alice@example.com");
+}
+
+/// A grant Zoom refused is stored as ended, and the app is told whose it is.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+)]
+#[tokio::test]
+async fn a_refused_grant_is_stored_as_ended() {
+    let store = Arc::new(RecordingCredentialStore::default());
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&told);
+    let sink = ZoomSink {
+        config: Mutex::new(grant("alice")),
+        store: Arc::new(RecordingStoreHandle(Arc::clone(&store))),
+        ended: Box::new(move |account: &AccountId, address: &str| {
+            heard
+                .lock()
+                .unwrap()
+                .push((account.as_str().to_owned(), address.to_owned()));
+        }),
+    };
+    let id = AccountId::try_from("alice@example.com@zoom.us").unwrap();
+    sink.sign_in_refused(&id).await;
+
+    let persisted = store.persisted.lock().unwrap();
+    let stored = mailcal_account::load_zoom_str(&persisted[0].1).unwrap();
+    assert!(stored.sign_in_ended);
+    assert_eq!(stored.refresh_token.expose(), "alice-refresh");
+    assert_eq!(
+        *told.lock().unwrap(),
+        [(
+            "alice@example.com@zoom.us".to_owned(),
+            "alice@example.com".to_owned()
+        )]
+    );
+}
+
+fn ended(who: &str) -> ZoomConfig {
+    ZoomConfig {
+        sign_in_ended: true,
+        ..grant(who)
+    }
+}
+
+fn zoom_notices(app: &MailcalApp) -> Vec<Notice> {
+    app.notices()
+        .notices
+        .into_iter()
+        .filter(|notice| matches!(notice.kind, NoticeKind::ZoomSignInEnded { .. }))
+        .collect()
+}
+
+#[test]
+fn a_grant_zoom_refused_is_a_notice_until_the_account_is_connected_again() {
+    let configs = vec![
+        ended("alice").to_toml().unwrap(),
+        grant("bob").to_toml().unwrap(),
+    ];
+    let (app, _store) = booted("zoom-ended", configs);
+    let [notice] = zoom_notices(&app).try_into().expect("alice's notice alone");
+    assert_eq!(
+        notice.kind,
+        NoticeKind::ZoomSignInEnded {
+            address: "alice@example.com".to_owned()
+        }
+    );
+    assert_eq!(notice.action, Some(NoticeAction::ConnectZoom));
+    assert_eq!(notice.severity, NoticeSeverity::Degraded);
+    assert_eq!(notice.screens, NoticeScreens::Everywhere);
+    assert_eq!(
+        notice.account, None,
+        "no mail account row or page carries it"
+    );
+    assert!(!notice.dismissible && !notice.running && !notice.remedy_failed);
+    assert_eq!(
+        section(&app).accounts.len(),
+        2,
+        "it stays listed, with its Disconnect"
+    );
+
+    app.connect_zoom(grant("alice"), CredentialOrigin::FreshSignIn, None)
+        .unwrap();
+    assert!(zoom_notices(&app).is_empty());
+    assert_eq!(section(&app).accounts.len(), 2);
+}
+
+#[test]
+fn disconnecting_an_account_zoom_refused_takes_its_notice_away() {
+    let configs = vec![
+        ended("alice").to_toml().unwrap(),
+        grant("bob").to_toml().unwrap(),
+    ];
+    let (app, _store) = booted("zoom-ended-gone", configs);
+    send(
+        &app,
+        MeetingServiceIntent::Disconnect {
+            account: "alice@example.com@zoom.us".to_owned(),
+        },
+    );
+    until(&app, |section| section.accounts.len() == 1);
+    assert!(zoom_notices(&app).is_empty());
+}
+
+#[test]
+fn the_notice_runs_while_zoom_is_connected_again_and_says_when_that_failed() {
+    let (app, _store) = booted("zoom-ended-retry", vec![ended("alice").to_toml().unwrap()]);
+    let attempt = in_browser(&app, "not a handle");
+    assert!(zoom_notices(&app)[0].running);
+
+    app.dispatch(Intent::AccountPage {
+        intent: AccountPageIntent::SignInBrowserEnded {
+            account: SIGN_IN.to_owned(),
+            attempt,
+            end: SignInBrowserEnd::Redirected {
+                callback_url: format!("{REDIRECT}?code=c&state=s"),
+            },
+        },
+    });
+    until(&app, |section| section.failure.is_some());
+    let [notice] = zoom_notices(&app).try_into().expect("it still stands");
+    assert!(!notice.running);
+    assert!(notice.remedy_failed);
 }

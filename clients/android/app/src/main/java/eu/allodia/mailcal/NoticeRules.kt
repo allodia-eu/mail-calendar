@@ -137,7 +137,7 @@ internal object NoticeRules {
                 Intent.AutomaticReplies(AutomaticRepliesIntent.TurnOff(it))
             }
             NoticeAction.SIGN_IN_AGAIN, NoticeAction.OPEN_ACCOUNT_SETTINGS, NoticeAction.SIGN_IN_TO_ALLODIA,
-            NoticeAction.RETRY, NoticeAction.REVIEW,
+            NoticeAction.CONNECT_ZOOM, NoticeAction.RETRY, NoticeAction.REVIEW,
             -> null
         }
 }

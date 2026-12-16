@@ -2,7 +2,10 @@
 //! memo, and the reach classification that decides whether re-presenting a refresh token is
 //! safe or is a replay. Its own file so the production type stays under the 500-line cap.
 
-use std::sync::{Mutex, atomic::Ordering};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use super::{
     test_support::{
@@ -191,11 +194,13 @@ async fn access_token_refreshes_once_then_serves_from_cache() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// What a sink was told: each rotated refresh token, and each scope set a refresh named.
+/// What a sink was told: each rotated refresh token, each scope set a refresh named, and how
+/// often the grant was refused.
 #[derive(Default)]
 struct Recorder {
     rotated: Mutex<Vec<String>>,
     granted: Mutex<Vec<Vec<String>>>,
+    refused: AtomicUsize,
 }
 
 #[async_trait]
@@ -212,6 +217,10 @@ impl TokenSink for Recorder {
             .lock()
             .unwrap()
             .push(granted.as_slice().to_vec());
+    }
+
+    async fn sign_in_refused(&self, _account: &AccountId) {
+        self.refused.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -301,7 +310,8 @@ async fn an_invalid_scope_refresh_is_a_reauth_signal_too_not_something_to_retry(
 #[tokio::test]
 async fn a_dead_grant_is_not_asked_about_again_and_still_reads_as_an_expired_signin() {
     let (endpoint, hits) = dead_grant_token_endpoint();
-    let source = source_at(endpoint, None);
+    let recorder = Arc::new(Recorder::default());
+    let source = source_at(endpoint, Some(Arc::clone(&recorder) as Arc<dyn TokenSink>));
 
     let first = source.access_token().await.unwrap_err();
     assert!(
@@ -323,6 +333,11 @@ async fn a_dead_grant_is_not_asked_about_again_and_still_reads_as_an_expired_sig
         hits.load(Ordering::SeqCst),
         1,
         "the account re-presented a refresh token the server had already refused",
+    );
+    assert_eq!(
+        recorder.refused.load(Ordering::SeqCst),
+        1,
+        "the host is told once, when the server refused it",
     );
     assert_eq!(
         source.last_failure(),
