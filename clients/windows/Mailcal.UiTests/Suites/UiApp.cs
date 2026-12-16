@@ -20,7 +20,33 @@ public abstract class UiApp : IDisposable
 {
     private App? _app;
 
-    internal App App => _app ??= Launch();
+    /// <summary>Why the launch failed, once it has: each later case reports it rather than
+    /// launching again, which on a runner too slow to launch costs a minute and a half a case.</summary>
+    private Exception? _launchFailed;
+
+    internal App App
+    {
+        get
+        {
+            if (_app is not null)
+            {
+                return _app;
+            }
+            if (_launchFailed is not null)
+            {
+                throw new InvalidOperationException($"the app these cases share did not launch for an earlier case: {_launchFailed.Message}", _launchFailed);
+            }
+            try
+            {
+                return _app = Launch();
+            }
+            catch (Exception e)
+            {
+                _launchFailed = e;
+                throw;
+            }
+        }
+    }
 
     /// <summary>The launch, made once, on first use.</summary>
     private protected abstract App Launch();
@@ -30,6 +56,7 @@ public abstract class UiApp : IDisposable
     {
         _app?.Dispose();
         _app = null;
+        _launchFailed = null;
         _app = launch();
     }
 

@@ -759,22 +759,25 @@ jobs:
     # identity and the OAuth registrations, neither of which this repository holds, so it is built
     # where they are.
     #
-    # The UI suite is a STEP of this job rather than a job of its own, because everything it needs
-    # is what this job just built. A second runner would repeat the checkout, the restore and the
-    # cdylib to look at the same binary, and would not finish any sooner: it could only start once
-    # the build it depends on had.
-    #
-    # It is not free, and both figures are worth knowing. The suite and the two prerequisites below
-    # add about 170s. On a warm cache that leaves this job at 373s against the Apple job's 506s, so
-    # it stays off the critical path; on a cache cold enough to spend 420s in the build alone it
-    # becomes the longest job in the run, at 716s. And a Windows-ONLY change skips every other job,
-    # so there this job IS the run, whichever way the cache went. The 20-minute bound has room, but
-    # a minute added here is a minute on every push that touches this client.
-    name: Windows client (x64)
+    # The UI suites are a STEP of this job rather than a job of their own, because everything they
+    # need is what this job just built: a job that waited on it would repeat the checkout and the
+    # setup, then download the build, and could only start once it had finished. They are split
+    # instead over three copies of the whole job (`shard`), each building for itself and running a
+    # third of the suites (run-ui-tests.ps1 -Shard). One runner ran the 234 cases in 8 to 10.5
+    # minutes, behind a build of about 5.5, and a cold start on a slow runner took it past the
+    # 20-minute bound; a third of them takes about 3. A Windows-ONLY change skips every other job,
+    # so there this job IS the run. Hosted runners cost this public repository nothing, so the
+    # repeated build costs only the runners it occupies.
+    name: Windows client (x64, UI shard ${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      # One shard's failure says nothing about the others' suites, so each runs to its end.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         shell: pwsh
@@ -821,7 +824,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Every shard builds the same thing, so one of them saves it.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # No NuGet cache on purpose. The entry was ~1 GB (WindowsAppSDK + the Windows SDK build
       # tools dominate) and restoring it cost ~2 min at the runner's ~60 MB/s from the cache
@@ -868,19 +872,21 @@ jobs:
           New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
 
-      - name: UI suites (showcase + first-run)
-        run: ./clients/windows/uitests/run-ui-tests.ps1 -Dataset showcase,first-run
+      - name: UI suites (showcase + first-run, shard ${{ matrix.shard }}/3)
+        run: ./clients/windows/uitests/run-ui-tests.ps1 -Dataset showcase,first-run -Shard ${{ matrix.shard }}/3
 
       # The suite shoots the desktop at the moment a case throws, which is the only time the app is
       # both up and in the state that failed: it stops the app on the way out, so a screenshot
       # taken by a later step photographs an empty desktop. Nobody can attach a debugger to a
       # runner, so this picture, the app's log beside it and the dump of a crash are the whole of
       # the diagnosis that the failure text does not carry.
+      # Cancelled as well: a job past its time limit is cancelled, and the cases that failed on the
+      # way there are the account of why.
       - name: Upload what the screen looked like when a case failed
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-ui-suite-failures
+          name: windows-ui-suite-failures-${{ matrix.shard }}
           path: |
             clients/windows/Mailcal.UiTests/failures/
             ${{ runner.temp }}/mailcal-crash-dumps/
