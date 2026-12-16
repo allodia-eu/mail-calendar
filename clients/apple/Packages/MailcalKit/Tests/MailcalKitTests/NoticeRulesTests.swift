@@ -56,6 +56,28 @@ import Testing
         #expect(NoticeRules.action(signs, onAccountPage: true) == .signInAgain)
     }
 
+    /// A Zoom sign-in Zoom refused names no mail account: it is drawn on every screen, in words the
+    /// generated lookup has, with Connect Zoom on an account's page too.
+    @Test func aZoomSignInThatEndedReadsAndOffersConnectZoomEverywhere() {
+        let ended = notice(
+            "zoom", .everywhere, kind: .zoomSignInEnded(address: "a@example.com"),
+            action: .connectZoom)
+        for screen in [AppDestination.mail, .calendar, .contacts] {
+            #expect(NoticeRules.shown([ended], on: screen).map(\.id) == ["zoom"])
+        }
+        #expect(NoticeRules.action(ended, onAccountPage: false) == .connectZoom)
+        #expect(NoticeRules.action(ended, onAccountPage: true) == .connectZoom)
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_zoom_sign_in_ended", args: ["address": "a@example.com"]))
+                == L10n.notice_zoom_sign_in_ended(address: "a@example.com"))
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_detail_zoom_sign_in_ended", args: [:]))
+                == L10n.notice_detail_zoom_sign_in_ended())
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_action_connect_zoom", args: [:]))
+                == L10n.notice_action_connect_zoom())
+    }
+
     @Test func anAccountCarriesEveryNoticeAboutItWhateverItsScreen() {
         let ranked = [
             notice("a-calendar", .calendar, account: "a"),
