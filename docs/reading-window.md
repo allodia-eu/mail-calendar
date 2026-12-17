@@ -81,6 +81,24 @@ a kept window is closed to anything outside the app.
 different kind of thing in the core, not a reserved string, so no host bug can empty the pane by
 closing a window.
 
+## A message from a file
+
+**A saved message the OS hands over opens in a reading window of its own**
+([`os-integration.md`](os-integration.md), "Opening a message file"). It is the reading window
+above, with three differences:
+
+- **The core reads it, not the store.** `open_message_file(window, path)` publishes the same
+  `ReadingSnapshot` into the window's slot, marked `from_file`, with the message's own date in
+  `date`. It needs no account, marks nothing and fetches nothing. A slot that held a file keeps the
+  file's bytes for its attachments and frees them with the body when the window closes.
+- **One window per file**, keyed by the file's path rather than a message key: opening the same
+  file again brings its window forward.
+- **What it offers** is [`reading-actions.md`](reading-actions.md)'s, "A message from a file": no
+  reply, forward, archive or delete, so the two rules above that are the window's own never arise.
+
+The rest binds as it stands: it is freed when it closes, closes with the main window and is not
+restored across launches.
+
 ## The composer window
 
 **A reply, reply-all or forward raised inside a reading window opens the draft in a window of its
@@ -224,6 +242,7 @@ capability matrix claims.
 | A window stays in front of the mailbox | ✅ | ✅ | ✅ | — | — |
 | The mailbox can be raised back over it | ✅ | ✅ | ✅ | — | — |
 | The windows are all one application's | ✅ | ✅ | ✅ | — | — |
+| A message file opens in a reading window, one per file | ✅ | 🚧 | 🚧 | — | — |
 
 **How each desktop satisfies the first row**, the question this contract opened and each client
 has now answered of its own toolkit. macOS had a real second core behind SwiftUI's ⌘N and that

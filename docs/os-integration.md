@@ -1,8 +1,9 @@
 # OS integration: cross-platform contract
 
-**Scope.** The two doors the operating system knocks on: a **mail link** (`mailto:`), and a
-**share** ("send this file by email"). Plus the question that decides whether the first door is
-ever used, becoming the OS's **default mail app**.
+**Scope.** The three doors the operating system knocks on: a **mail link** (`mailto:`), a
+**share** ("send this file by email") and a **message file** (a saved `.eml` opened from the file
+manager). Plus the question that decides whether the first door is ever used, becoming the OS's
+**default mail app**.
 
 **Principle.** What arrives is opaque and hostile, so the shared core decides what it means and a
 client only carries it: `mailcal_composer::mailto` decodes a link and
@@ -11,8 +12,8 @@ to convert what its OS handed it and open a composer with the answer. The header
 filename and media-type normalisation, the cap, and the decision to offer to become the default
 are all one implementation, not five.
 
-**Nothing on either path ever sends.** A link and a share both pre-fill an **editable** composer
-that the user must still send themselves.
+**Nothing on any path ever sends.** A link and a share both pre-fill an **editable** composer
+that the user must still send themselves; a message file only opens for reading.
 
 ## A share may not address a message
 
@@ -99,6 +100,35 @@ Five consequences are worth knowing before they surprise someone:
   CI nor a checkout without an Apple account can get one. The grant is deliberately not the engine
   store's directory: an extension should not be able to open the user's mail.
 
+## Opening a message file
+
+A saved message opened from the file manager (a double-click, Open With, a drop on the app's icon)
+opens **read-only in a reading window of its own** ([`reading-window.md`](reading-window.md)).
+
+- **An open is a file, a share is an attachment.** Opening a `.eml` reads it; sharing one attaches
+  it to a new message. A platform that registers both keeps them apart: a file the OS hands over
+  as *opened* goes to `open_message_file`, never to the share path.
+- **The core decides whether it is a message**, never the extension or the declared type.
+  `mailcal_app::message_file` reads at most **50 MiB** and hands the bytes to the engine's
+  `read_message`, which takes them as a message only when they carry a `From` or `Date` header.
+  Anything else is refused with its reason (too large, unreadable, not a message), which the client
+  words and shows; **no window opens** for a refused file.
+- **Opening writes nothing and fetches nothing.** It needs no account and never touches the store,
+  a mailbox or a provider: nothing is imported, nothing is marked. The body takes every layer of
+  [`rendering-security.md`](rendering-security.md), so remote images stay behind their opt-in.
+- **One window per file**, keyed by its path: opening the same file again brings its window forward.
+  Closing the window frees the file's bytes with its body.
+- **What the window offers** is [`reading-actions.md`](reading-actions.md)'s, "A message from a file".
+- **A file that arrives before the core is open waits for it** ([`boot-sequence.md`](boot-sequence.md)),
+  then opens. A cold launch from a double-click is the common case, not an edge.
+- **No default-app offer for the type.** The app registers as a viewer at the lowest rank the
+  platform has (`LSHandlerRank: Alternate` on Apple), so it is offered under Open With and never
+  takes the type from the system's mail app by itself. Making it the default is the user's own
+  step, in their file manager.
+
+A message file is not a fifth way for a file to reach the composer: nothing in it is attached, and
+the window has no reply or forward.
+
 ## A link or share reaching a running app
 
 The app runs once (`docs/reading-window.md`), so a link or share that arrives while it is running
@@ -183,13 +213,13 @@ present on the same condition: only where the build can act.
 Registration, and what each platform can do about the default. The security gates these surfaces
 must meet are Gate 12 and Gate 15 in [`composer-security.md`](composer-security.md).
 
-| Platform | `mailto:` registration | Share ingress | Can it ask to be the default? |
-|---|---|---|---|
-| **macOS** | ✅ `CFBundleURLTypes` + `LSHandlerRank: Alternate` | ✅ Share Extension (`com.apple.share-services`), any file plus text and a web link | **Developer ID only.** `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`, which shows a system consent alert. The **App Store build cannot**: the sandbox refuses it, and there is no replacement for `LSSetDefaultHandlerForURLScheme`. |
-| **iOS / iPadOS** | 🚧 `CFBundleURLTypes` declared, and inert until the entitlement lands | ✅ Share Extension, the same one | **Only with Apple's grant.** The `com.apple.developer.mail-client` entitlement is requested by email and excludes the browser entitlement. There is no prompt API; the app deep-links to Settings → Apps → Default Apps. |
-| **Windows** | ✅ MSIX `windows.protocol` `mailto` | ✅ `windows.shareTarget` (any file type, plus Text and WebLink) | **Deep link only**, by design since Windows 10: open `ms-settings:defaultapps?registeredAUMID=…`, the parameter for a packaged app. (`registeredApp` / `registeredAppUser` name an installer's own `RegisteredApplications` key, which this app does not write.) An AUMID is absent in an unpackaged build, and the plain page opens instead. |
-| **Android** | ✅ `ACTION_VIEW` + `ACTION_SENDTO` on scheme `mailto` | ✅ `ACTION_SEND` / `ACTION_SEND_MULTIPLE` on `*/*` | **No, and nothing to add.** There is no `ROLE_EMAIL` in `RoleManager`; the chooser is the mechanism, and it already works. |
-| **Linux** | ✅ desktop `MimeType=x-scheme-handler/mailto` | ✅ curated `MimeType=` ("Open With") + a local `--attach`, both through `Exec=mailcal %U` | **No, and it cannot even tell.** No default-apps portal was ever shipped, and inside a Flatpak `GAppInfo` has no host application database to ask, which is why [`cargo xtask check-desktop-handoff`](../xtask/src/desktop_handoff.rs) already bans those calls. The desktop entry declares the handler; the user chooses it in their desktop's settings. |
+| Platform | `mailto:` registration | Share ingress | Message file (`.eml`) | Can it ask to be the default? |
+|---|---|---|---|---|
+| **macOS** | ✅ `CFBundleURLTypes` + `LSHandlerRank: Alternate` | ✅ Share Extension (`com.apple.share-services`), any file plus text and a web link | ✅ `CFBundleDocumentTypes` (`com.apple.mail.email`, `Viewer`, `LSHandlerRank: Alternate`), a reading window per file | **Developer ID only.** `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`, which shows a system consent alert. The **App Store build cannot**: the sandbox refuses it, and there is no replacement for `LSSetDefaultHandlerForURLScheme`. |
+| **iOS / iPadOS** | 🚧 `CFBundleURLTypes` declared, and inert until the entitlement lands | ✅ Share Extension, the same one | 🚧 not declared: the shared target's build removes the macOS declaration from the iOS product | **Only with Apple's grant.** The `com.apple.developer.mail-client` entitlement is requested by email and excludes the browser entitlement. There is no prompt API; the app deep-links to Settings → Apps → Default Apps. |
+| **Windows** | ✅ MSIX `windows.protocol` `mailto` | ✅ `windows.shareTarget` (any file type, plus Text and WebLink) | 🚧 no `windows.fileTypeAssociation` | **Deep link only**, by design since Windows 10: open `ms-settings:defaultapps?registeredAUMID=…`, the parameter for a packaged app. (`registeredApp` / `registeredAppUser` name an installer's own `RegisteredApplications` key, which this app does not write.) An AUMID is absent in an unpackaged build, and the plain page opens instead. |
+| **Android** | ✅ `ACTION_VIEW` + `ACTION_SENDTO` on scheme `mailto` | ✅ `ACTION_SEND` / `ACTION_SEND_MULTIPLE` on `*/*` | 🚧 no `ACTION_VIEW` on `message/rfc822` | **No, and nothing to add.** There is no `ROLE_EMAIL` in `RoleManager`; the chooser is the mechanism, and it already works. |
+| **Linux** | ✅ desktop `MimeType=x-scheme-handler/mailto` | ✅ curated `MimeType=` ("Open With") + a local `--attach`, both through `Exec=mailcal %U` | 🚧 `message/rfc822` is in `MimeType=`, so an opened `.eml` takes the share path and is attached | **No, and it cannot even tell.** No default-apps portal was ever shipped, and inside a Flatpak `GAppInfo` has no host application database to ask, which is why [`cargo xtask check-desktop-handoff`](../xtask/src/desktop_handoff.rs) already bans those calls. The desktop entry declares the handler; the user chooses it in their desktop's settings. |
 
 ## Known gaps
 
@@ -250,5 +280,7 @@ When you add or change an OS entry point:
    normalisation, or five that disagree about the same file.
 4. **Ask the core whether to offer**, and record what came of it. A client that keeps its own
    "have we asked?" flag has just made a second answer that can disagree with Settings.
-5. Update this doc's rule **and** its matrix, [`capabilities.md`](capabilities.md) if a
+5. **A message file the OS hands over as opened goes to `open_message_file`**, never to the share
+   path, and the client draws the core's refusal rather than testing the bytes itself.
+6. Update this doc's rule **and** its matrix, [`capabilities.md`](capabilities.md) if a
    capability's reach shifted, and write a changelog fragment if a user could notice.

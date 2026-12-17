@@ -129,7 +129,7 @@ extension ReadingView {
                 // Spin only once a destination is chosen, the write, not the panel, is the wait.
                 savingIDs.insert(attachment.id)
                 defer { savingIDs.remove(attachment.id) }
-                if !(await model.saveAttachment(message.account, message.key, attachment, to: url)) {
+                if !(await saveAttachment(attachment, to: url)) {
                     attachmentError = L10n.attachment_save_failed()
                 }
             }
@@ -147,7 +147,7 @@ extension ReadingView {
         Task { @MainActor in
             savingIDs.insert(attachment.id)
             defer { savingIDs.remove(attachment.id) }
-            if await model.saveAttachment(message.account, message.key, attachment, to: url) {
+            if await saveAttachment(attachment, to: url) {
                 PlatformShare.present(url)
             } else {
                 attachmentError = L10n.attachment_save_failed()
@@ -173,7 +173,7 @@ extension ReadingView {
             Task { @MainActor in
                 savingAll = true
                 defer { savingAll = false }
-                if await model.saveAllAttachments(message.account, message.key, to: directory) == nil {
+                if await saveAllAttachments(to: directory) == nil {
                     attachmentError = L10n.attachments_save_failed()
                 }
             }
@@ -186,7 +186,7 @@ extension ReadingView {
         Task { @MainActor in
             savingAll = true
             defer { savingAll = false }
-            if let urls = await model.saveAllAttachments(message.account, message.key, to: directory) {
+            if let urls = await saveAllAttachments(to: directory) {
                 PlatformShare.present(urls)
             } else {
                 attachmentError = L10n.attachments_save_failed()
@@ -220,7 +220,7 @@ extension ReadingView {
         // never render or execute attachment content ourselves.
         Task { @MainActor in
             defer { openingIDs.remove(attachment.id) }
-            let saved = await model.saveAttachment(message.account, message.key, attachment, to: url)
+            let saved = await saveAttachment(attachment, to: url)
             guard saved else {
                 attachmentError = L10n.attachment_open_failed()
                 return

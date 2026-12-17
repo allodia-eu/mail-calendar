@@ -54,10 +54,10 @@ struct AllodiaApp: App {
             #if os(macOS)
             // The mailbox is what the other windows were opened out of, so they go when it does.
             //
-            // Every URL the app is handed, a `mailto:` link and the Share Extension's doorbell
-            // alike, goes to the mailbox already open. Left to itself SwiftUI answers each one
-            // with a new main window, which is the second mailbox the ⌘N removal below exists
-            // to prevent.
+            // Every URL the app is handed, a `mailto:` link, the Share Extension's doorbell and a
+            // message file alike, goes to the mailbox already open. Left to itself SwiftUI answers
+            // each one with a new main window, which is the second mailbox the ⌘N removal below
+            // exists to prevent.
             ContentView(session: session).closesItsWindows(session: session)
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .environment(session.events)
@@ -96,6 +96,16 @@ struct AllodiaApp: App {
         }
         // A window restored at the next launch has no message behind it: the header and the body
         // both live in this session. It would open blank and close itself, so it is not offered.
+        .restorationBehavior(.disabled)
+
+        // A message file the system handed over (a `.eml` opened from Finder), read-only in a
+        // window of its own, keyed by the file, so opening it again brings its window forward
+        // (docs/os-integration.md).
+        WindowGroup(id: DesktopWindow.messageFile, for: MessageFileWindowID.self) { $window in
+            if let window {
+                MessageFileWindow(session: session, window: window)
+            }
+        }
         .restorationBehavior(.disabled)
 
         // One draft, in a window of its own: opened by replying or forwarding from a reading
