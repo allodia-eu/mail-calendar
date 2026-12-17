@@ -120,8 +120,8 @@ pub use pictures::{decode_data_image, raster_media_type};
 pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{
-    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingSnapshot, importance_banner,
-    people_fold,
+    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingOrigin, ReadingSnapshot,
+    importance_banner, people_fold, reading_date,
 };
 #[cfg(feature = "engine")]
 pub use reading_stop::stop_after_removing;
