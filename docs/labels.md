@@ -222,13 +222,13 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 
 | Capability | Shared core | macOS | iOS/iPadOS | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| An account's labels with their look, and the colours a picker offers (rules 6 to 12) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| Settings → Labels: the accounts, each account's labels, New label, Rename, Colour, Delete, the name check and what waits (rules 13 to 20) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| The rule action that applies a label (rule 31; [`mail-rules.md`](mail-rules.md) rules 25 to 27) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| Labels on rows and in the reading header, "+N" decided by the core (rules 21 to 23) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| The picker, New label…, and Labels in the row menu, the command bar and the reading overflow (rules 24 to 27) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
-| A press on a label searches for it (rule 29) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| An account's labels with their look, and the colours a picker offers (rules 6 to 12) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| Settings → Labels: the accounts, each account's labels, New label, Rename, Colour, Delete, the name check and what waits (rules 13 to 20) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| The rule action that applies a label (rule 31; [`mail-rules.md`](mail-rules.md) rules 25 to 27) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| Labels on rows and in the reading header, "+N" decided by the core (rules 21 to 23) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| The picker, New label…, and Labels in the row menu, the command bar and the reading overflow (rules 24 to 27) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
+| A press on a label searches for it (rule 29) | ✅ | 🚧 | 🚧 | ✅ | 🚧 | 🚧 |
 | Moves keep labels (rule 28) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `list_labels` and `set_labels` for an assistant (rule 30) | ✅ | n/a | n/a | n/a | n/a | n/a |
 

@@ -210,7 +210,7 @@ Rule 26's label confirmation (`FolderRow::delete` is `Label`), per platform:
 
 | Platform | Label delete confirm (26) |
 |---|---|
-| Windows | 🚧 |
+| Windows | ✅ `FolderActions.Delete` by `FolderDelete` |
 | macOS | 🚧 |
 | iPadOS | 🚧 |
 | iOS (iPhone) | 🚧 |
