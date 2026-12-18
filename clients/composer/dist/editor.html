@@ -2587,10 +2587,20 @@
     flush(true);
   }
   function listValue(element) {
-    const list = {
-      kind: element.tagName === "OL" ? "Ordered" : "Bullet",
-      items: Array.from(element.children).filter((child) => child.tagName === "LI").map(listItem)
-    };
+    const items = [];
+    for (const child of Array.from(element.children)) {
+      if (child.tagName === "LI") {
+        items.push(listItem(child));
+      } else if (isList(child)) {
+        let owner = items[items.length - 1];
+        if (!owner) {
+          owner = { content: [], child: null };
+          items.push(owner);
+        }
+        owner.child = joinedLists(owner.child, listValue(child));
+      }
+    }
+    const list = { kind: element.tagName === "OL" ? "Ordered" : "Bullet", items };
     const start = listStart(element);
     if (start !== null)
       list.start = start;
@@ -2605,14 +2615,25 @@
   function listItem(li) {
     const content = [];
     let child = null;
-    for (const node of Array.from(li.childNodes)) {
-      if (node.nodeType === 1 && (node.tagName === "UL" || node.tagName === "OL")) {
-        child = listValue(node);
-      } else {
-        content.push(...inlinesFrom(node, emptyMarks()));
+    const walk = (nodes, marks) => {
+      for (const node of nodes) {
+        const element = node.nodeType === 1 ? node : null;
+        if (element && isList(element))
+          child = joinedLists(child, listValue(element));
+        else if (element?.querySelector("ul, ol"))
+          walk(Array.from(element.childNodes), elementMarks(element, marks));
+        else
+          content.push(...inlinesFrom(node, marks));
       }
-    }
+    };
+    walk(Array.from(li.childNodes), emptyMarks());
     return { content: canonicalLine(content), child };
+  }
+  function isList(element) {
+    return element.tagName === "UL" || element.tagName === "OL";
+  }
+  function joinedLists(first, second) {
+    return first ? { ...first, items: [...first.items, ...second.items] } : second;
   }
   function tableRows(table) {
     const rows = [];
