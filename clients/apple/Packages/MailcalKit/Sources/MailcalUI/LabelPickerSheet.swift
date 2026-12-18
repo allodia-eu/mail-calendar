@@ -47,7 +47,11 @@ struct LabelPickerSheet: View {
         // Asked again on every signal a label may have moved on, and the typed name checked again
         // against what the core now holds.
         .task(id: model.labels.signals) {
-            picker = await model.labelPicker(rows)
+            let answer = await model.labelPicker(rows)
+            // A newer signal cancelled this ask; the detached read does not stop with it, and its
+            // answer is older than the one now on its way.
+            guard !Task.isCancelled else { return }
+            picker = answer
             asked = true
             recheck()
         }
