@@ -63,6 +63,7 @@ impl From<AppAttachmentRow> for AttachmentRow {
             file_name: row.file_name,
             media_type: row.media_type,
             size: row.size,
+            opens_as_message: row.opens_as_message,
         }
     }
 }

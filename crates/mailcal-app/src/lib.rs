@@ -84,6 +84,7 @@ mod mail_compose_quote;
 mod mail_compose_signature;
 mod mail_ops;
 mod mcp_settings;
+mod message_attachment;
 pub mod message_file;
 mod message_size;
 mod preferences_file;

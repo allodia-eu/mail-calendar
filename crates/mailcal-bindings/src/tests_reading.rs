@@ -96,3 +96,47 @@ fn a_message_file_opens_in_its_window_across_the_ffi() {
         Err(crate::save::MessageFileError::NotAMessage)
     ));
 }
+
+#[test]
+fn a_message_attached_to_a_message_file_opens_across_the_ffi() {
+    let (tx, _rx) = mpsc::channel();
+    let app = MailcalApp::new_demo(
+        Box::new(ChannelObserver { tx }),
+        Box::new(NullLogger),
+        LogLevel::Info,
+        "Etc/UTC".to_owned(),
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("forward.eml");
+    std::fs::write(
+        &file,
+        "From: Kim <kim@example.com>\r\nSubject: Fwd: Plans\r\n\
+         Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+         --m\r\nContent-Type: text/plain\r\n\r\nSee below.\r\n\
+         --m\r\nContent-Type: message/rfc822\r\n\r\n\
+         From: Sam <sam@example.com>\r\nSubject: Plans\r\n\r\nThe plans.\r\n\
+         --m--\r\n",
+    )
+    .unwrap();
+    app.open_message_file("file-1".to_owned(), file.to_string_lossy().into_owned())
+        .expect("opens");
+    let attachment = &app.reading_window_view("file-1".to_owned()).attachments[0];
+    assert!(attachment.opens_as_message);
+
+    app.open_message_file_attachment("file-2".to_owned(), "file-1".to_owned(), attachment.id)
+        .expect("opens");
+    let inner = app.reading_window_view("file-2".to_owned());
+    assert_eq!(inner.subject, "Plans");
+    assert!(inner.from_file);
+
+    // A mailbox message that is not there is refused with a reason, not a panic.
+    assert!(matches!(
+        app.open_message_attachment(
+            "attachment-1".to_owned(),
+            "demo".to_owned(),
+            "gone".to_owned(),
+            1
+        ),
+        Err(crate::save::MessageFileError::Unreadable)
+    ));
+}

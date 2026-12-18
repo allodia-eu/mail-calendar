@@ -26,13 +26,6 @@ public struct ReadingWindowID: Codable, Hashable {
     public let key: String
 }
 
-/// Which message file a reading window is for (docs/os-integration.md): the core reader id the
-/// model derived from the file's path, so opening the same file again brings its window forward.
-public struct MessageFileWindowID: Codable, Hashable {
-    /// The core reader id (`MailboxModel.messageFileWindowID`).
-    public let id: String
-}
-
 /// Which draft a composer window is for.
 ///
 /// A minted id rather than the message being replied to: two replies to one message are two
