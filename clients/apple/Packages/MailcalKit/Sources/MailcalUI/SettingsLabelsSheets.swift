@@ -166,6 +166,8 @@ struct LabelColourGrid: View {
     let selected: String?
     let choose: (String?) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     #if os(iOS)
     private let side: CGFloat = 44
     #else
@@ -194,10 +196,12 @@ struct LabelColourGrid: View {
                     Image(systemName: "slash.circle").foregroundStyle(.secondary)
                 }
                 if chosen {
+                    // A colour's own text colour, which the core keeps legible on it.
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(colour == nil ? Color.primary : Color.white)
-                        .shadow(radius: 1)
+                        .foregroundStyle(colour.map {
+                            parseHexColor((colorScheme == .dark ? $0.dark : $0.light).text)
+                        } ?? Color.primary)
                 }
             }
             .frame(width: side, height: side)

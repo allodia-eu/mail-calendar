@@ -6,9 +6,11 @@ import MailcalBindings
 import SwiftUI
 
 extension ReadingView {
-    /// Whether the overflow offers Labels… for this message.
+    /// Whether the overflow offers Labels… for this message. Asked again on every signal a label
+    /// may have moved on, so Labels… appears once the account's labels load.
     var offersLabels: Bool {
-        !isFromFile && model.labelsOffered(message.account)
+        _ = model.labels.signals
+        return !isFromFile && model.labelsOffered(message.account)
     }
 
     /// The message's labels, all of them, under the header.
