@@ -71,9 +71,21 @@ internal static class BrowserSignInRules
         null => false,
         _ when listened is { } attempt && record.Attempt != attempt => false,
         { Stage: BrowserSignInStage.Starting or BrowserSignInStage.Asking } => listened is null,
-        { Stage: BrowserSignInStage.InBrowser browser } => browser.RedirectUri == redirect,
+        { Stage: BrowserSignInStage.InBrowser browser } => Serves(redirect, browser.RedirectUri),
         _ => false,
     };
+
+    /// <summary>Whether the loopback bound at <paramref name="loopback"/> is where
+    /// <paramref name="redirect"/> returns: the same scheme, host and port, at its own path or one
+    /// beneath it, as a Zoom sign-in returns to the loopback's <c>/zoom</c>
+    /// (docs/provider-oauth.md, Zoom).</summary>
+    internal static bool Serves(string loopback, string? redirect) =>
+        Uri.TryCreate(loopback, UriKind.Absolute, out var bound)
+        && Uri.TryCreate(redirect, UriKind.Absolute, out var target)
+        && string.Equals(bound.Scheme, target.Scheme, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(bound.Host, target.Host, StringComparison.OrdinalIgnoreCase)
+        && bound.Port == target.Port
+        && target.AbsolutePath.StartsWith(bound.AbsolutePath, StringComparison.Ordinal);
 
     /// <summary>The line the Sign-in section draws with its Cancel while the browser holds the
     /// sign-in; null at every other step.</summary>

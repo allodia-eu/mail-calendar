@@ -105,6 +105,11 @@ public sealed partial class MailboxModel
             case NoticeAction.Review when notice.Account is { } account:
                 ServerChangeRequested?.Invoke(account);
                 break;
+            case NoticeAction.ConnectZoom:
+                // Settings' Connect Zoom: the core draws the notice running while the sign-in is
+                // out and marks the remedy failed when it does not complete.
+                ConnectZoom();
+                break;
             default:
                 break;
         }

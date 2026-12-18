@@ -86,6 +86,22 @@ public class BrowserSignInRulesTests
     }
 
     [Fact]
+    public void ALoopbackServesARedirectAtItsOwnPathOrBeneathIt()
+    {
+        Assert.True(BrowserSignInRules.Serves(Loopback, Loopback));
+        // Zoom returns to the loopback's /zoom path (docs/provider-oauth.md, Zoom).
+        Assert.True(BrowserSignInRules.Serves(Loopback, "http://127.0.0.1:50123/zoom"));
+        Assert.True(BrowserSignInRules.KeepsLoopback(Waiting("http://127.0.0.1:50123/zoom"), Loopback, 7));
+        // Another port, host or scheme is somewhere else.
+        Assert.False(BrowserSignInRules.Serves(Loopback, "http://127.0.0.1:50124/zoom"));
+        Assert.False(BrowserSignInRules.Serves(Loopback, "http://localhost:50123/zoom"));
+        Assert.False(BrowserSignInRules.Serves(Loopback, "https://127.0.0.1:50123/zoom"));
+        Assert.False(BrowserSignInRules.Serves(Loopback, "eu.allodia.mailcal://auth"));
+        Assert.False(BrowserSignInRules.Serves(Loopback, null));
+        Assert.False(BrowserSignInRules.KeepsLoopback(Waiting("http://127.0.0.1:50124/zoom"), Loopback, 7));
+    }
+
+    [Fact]
     public void TheSectionSaysItWaitsOnlyWhileTheBrowserHoldsTheSignIn()
     {
         Assert.Equal(SignInWaitLine.Redirect, BrowserSignInRules.WaitingLine(Waiting("eu.allodia.mailcal://auth")));

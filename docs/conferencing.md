@@ -164,7 +164,7 @@ nobody has to dig a link out of the notes.
 | Teams, Meet and Talk through an account, in the editor (rules 14 and 15) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Video meetings offered on at a Microsoft work account's setup and a Google account's ([`accounts.md`](accounts.md) rule 19) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The accounts that make meetings, in Settings → Videoconferencing ([`settings.md`](settings.md)) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 On Apple the section is `EventConferenceView.swift`, and `EventConferenceTests` pins that Join and
 a dial-in row open the core's links as sent. Its Zoom section is `ZoomAccountsSection.swift`, whose
@@ -174,7 +174,10 @@ iOS and iPadOS; `ZoomAccountsSectionTests` pins its words and the redirect the p
 over the WinUI-free `EventMeeting.cs`, which `EventMeetingTests` pins the same way; the grid draws
 its camera in `CalendarBlockDraw.cs`. The editor's Video meeting row is drawn by
 `EventDraftFields.cs` from the core draft's `EventDraftView::meeting`, which `mailcal-bindings`
-tests, and the Jitsi server is `SettingsView.Videoconferencing.cs`. On Android the section is `EventConferenceSection.kt` over
+tests, and the Jitsi server is `SettingsView.Videoconferencing.cs`. The Zoom section is
+`SettingsView.Zoom.cs` over the WinUI-free `ZoomSectionRules.cs`, which `ZoomSectionRulesTests`
+pins; `MailboxModel.Zoom.cs` binds the loopback the sign-in returns to, and the browser driver
+that opens an account's sign-in opens it (`MailboxModel.BrowserSignIn.cs`). On Android the section is `EventConferenceSection.kt` over
 `EventMeeting.kt`, and `EventMeetingTest` drives the section; the grid draws its camera in
 `CalendarBlockDraw.kt` and the all-day bars in `CalendarTitleDraw.kt`. On Linux the rows are
 `conference.rs` over `meeting.rs`, and the grid paints its camera in `grid/glyphs.rs`. The editor's Video meeting row is `meeting_row.rs` over the

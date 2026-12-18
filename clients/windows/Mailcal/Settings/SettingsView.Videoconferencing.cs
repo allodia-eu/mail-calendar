@@ -1,5 +1,6 @@
 // Settings → Videoconferencing (docs/settings.md, Videoconferencing): the accounts that make video meetings,
-// while there are any, then the person's Jitsi server (docs/conferencing.md, rule 13). The server
+// while there are any, then the Zoom accounts connected for meetings alone (SettingsView.Zoom.cs,
+// rule 17), then the person's Jitsi server (docs/conferencing.md, rule 13). The server
 // is empty until they fill it; the field sends its text and the core's page says what came of it,
 // stored in its tidied form or refused as typed. Once one is stored, every calendar whose provider
 // writes a meeting offers Jitsi in the editor. Last, while any account offers a meeting, the one
@@ -51,11 +52,14 @@ public sealed partial class SettingsView
         _meetingAccountsDrawn = null;
         _meetingDefaults = new StackPanel();
         _meetingDefaultsDrawn = null;
+        _zoom = new StackPanel();
+        _zoomDrawn = null;
         _videoconferencing = _model.Videoconferencing();
         var jitsi = JitsiServerGroup();
         RefreshMeetingAccounts();
         var page = PagePanel();
         page.Children.Add(_meetingAccounts);
+        page.Children.Add(_zoom);
         page.Children.Add(jitsi);
         page.Children.Add(_meetingDefaults);
         return page;
@@ -127,8 +131,8 @@ public sealed partial class SettingsView
     }
 
     /// <summary>Reads the page again: the Jitsi field's refusal line follows it, never the text in
-    /// the field, and the default per account is drawn again when what the core lists has
-    /// changed.</summary>
+    /// the field, and the Zoom section and the default per account are drawn again when what the
+    /// core lists has changed.</summary>
     private void RefreshVideoconferencingPage()
     {
         if (_meetingDefaults is not { } host)
@@ -137,6 +141,7 @@ public sealed partial class SettingsView
         }
         _videoconferencing = _model.Videoconferencing();
         FollowJitsiRefusal();
+        RefreshZoom(_videoconferencing?.Zoom);
         var rows = _videoconferencing?.Defaults ?? [];
         var drawn = SettingsCalendarPages.MeetingDefaultsFingerprint(rows);
         if (drawn == _meetingDefaultsDrawn)
