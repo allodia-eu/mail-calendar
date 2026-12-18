@@ -77,6 +77,7 @@ internal fun labelsPage(
     accounts = accounts,
     selected = accounts.firstOrNull()?.accountId,
     picker = FREE,
+    refresh = FREE,
     state = state,
     labels = labels,
     creating = creating,

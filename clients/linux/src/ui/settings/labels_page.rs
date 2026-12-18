@@ -6,8 +6,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use mailcal_bindings::{
-    ControlState, LabelRow, LabelsIntent, LabelsKept, LabelsListState, LabelsOutcome, LabelsPage,
-    LabelsWork,
+    LabelRow, LabelsIntent, LabelsKept, LabelsListState, LabelsOutcome, LabelsPage,
 };
 
 use crate::{
@@ -40,20 +39,11 @@ pub(super) fn runs(page: &LabelsPage) -> bool {
         .iter()
         .flat_map(|label| [label.rename, label.recolour, label.delete])
         .flatten();
-    [Some(page.picker), page.add]
+    [Some(page.picker), Some(page.refresh), page.add]
         .into_iter()
         .flatten()
         .chain(rows)
         .any(|control| control.running)
-}
-
-/// The refresh the picker's row carries: held while a change is written, and running while the
-/// account is read.
-fn refresh_control(page: &LabelsPage) -> ControlState {
-    ControlState {
-        enabled: page.picker.enabled,
-        running: page.work == Some(LabelsWork::Reading),
-    }
 }
 
 /// The picker, when any account is used for mail: every account with what it offers, and
@@ -79,7 +69,7 @@ pub(super) fn picker(part: &gtk::Box, page: &LabelsPage, actions: &Actions) {
             selected: page.selected.as_deref(),
             control: page.picker,
             refresh_label: l10n::labels_refresh(),
-            refresh: refresh_control(page),
+            refresh: page.refresh,
         },
         move |account| select(LabelsIntent::SelectAccount { account }),
         move || refresh(LabelsIntent::Refresh),
@@ -108,15 +98,10 @@ pub(super) fn list(part: &gtk::Box, page: &LabelsPage, actions: &Actions) {
         LabelsListState::Failed => {
             let failed = group(l10n::labels_read_failed(), "");
             let send = actions.send.clone();
-            let again = controls::button(
-                l10n::labels_try_again(),
-                ControlState {
-                    enabled: page.picker.enabled,
-                    running: false,
-                },
-                false,
-                move || send(LabelsIntent::Refresh),
-            );
+            let again =
+                controls::button(l10n::labels_try_again(), page.refresh, false, move || {
+                    send(LabelsIntent::Refresh);
+                });
             again.set_widget_name("labels-try-again");
             again.set_halign(gtk::Align::Start);
             failed.add(&again);

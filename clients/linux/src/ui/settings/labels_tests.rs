@@ -98,6 +98,7 @@ fn page(state: LabelsListState) -> LabelsPage {
         ],
         selected: Some("ada".to_owned()),
         picker: FREE,
+        refresh: FREE,
         state,
         labels: Vec::new(),
         creating: Vec::new(),

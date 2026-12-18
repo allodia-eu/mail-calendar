@@ -104,10 +104,9 @@ private fun LabelsPageContent(ui: LabelsUi) {
         LabelsListState.NOT_CONNECTED -> SettingsNote(L10n.labels_not_connected(ctx), "$LABELS_TAG-not-connected")
         LabelsListState.NOT_OFFERED -> SettingsNote(L10n.labels_not_offered(ctx), "$LABELS_TAG-not-offered")
         LabelsListState.FAILED -> SettingsGroupCard(L10n.labels_read_failed(ctx), null) {
-            // Reads the store again; held with the page while a read or a change runs.
             ControlButton(
                 label = L10n.labels_try_again(ctx),
-                control = page.picker,
+                control = page.refresh,
                 tag = "$LABELS_TAG-try-again",
             ) { ui.onIntent(LabelsIntent.Refresh) }
         }
@@ -168,7 +167,7 @@ private fun LabelsList(page: LabelsPage, ui: LabelsUi, open: (LabelsDialog) -> U
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         ControlTextButton(
             label = L10n.labels_refresh(ctx),
-            control = page.picker,
+            control = page.refresh,
             tag = "$LABELS_TAG-refresh",
         ) { ui.onIntent(LabelsIntent.Refresh) }
     }
