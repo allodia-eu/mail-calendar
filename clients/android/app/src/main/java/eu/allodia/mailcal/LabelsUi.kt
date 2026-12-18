@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.mailcal_bindings.LabelNameCheck
 import uniffi.mailcal_bindings.LabelsIntent
+import uniffi.mailcal_bindings.LabelsOutcome
 import uniffi.mailcal_bindings.LabelsPage
 
 /** The page as last read, held by the activity. */
@@ -18,6 +19,26 @@ internal class LabelsState {
     // Counts what the core published that moves what a label picker shows: the page, the labels
     // on rows (the mailbox list). A picker open on screen asks again when it moves.
     var signals by mutableIntStateOf(0)
+
+    // The serial of the last outcome New label… in a picker led to that was said; null until the
+    // page is first read.
+    private var pickerSaid: ULong? = null
+
+    /**
+     * What New label… in a picker came to, to say once (docs/labels.md rule 26): the newest outcome
+     * the picker asked for, past the last one said. The first read only notes where it stands.
+     */
+    fun pickerOutcome(page: LabelsPage?): LabelsOutcome? {
+        val outcome = page?.outcome
+        val said = pickerSaid
+        if (said == null) {
+            pickerSaid = outcome?.serial ?: 0uL
+            return null
+        }
+        if (outcome == null || !outcome.fromPicker || outcome.serial <= said) return null
+        pickerSaid = outcome.serial
+        return outcome
+    }
 }
 
 /** Settings → Labels' record and the calls its screens make. */

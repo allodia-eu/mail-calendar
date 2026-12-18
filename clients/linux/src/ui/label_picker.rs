@@ -382,7 +382,7 @@ impl Picker {
             .app
             .labels_page()
             .outcome
-            .filter(|outcome| outcome.serial > self.said.get())
+            .filter(|outcome| outcome.from_picker && outcome.serial > self.said.get())
         else {
             return;
         };

@@ -3,14 +3,21 @@
 // may make it; every intent returns at once.
 package eu.allodia.mailcal
 
+import android.widget.Toast
 import uniffi.mailcal_bindings.Intent
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.heldLookAfterMs
 
-/** Reads the page again. */
+/**
+ * Reads the page again, and says what New label… in a picker came to: the picker closes once the
+ * name is sent, so it is said here.
+ */
 internal fun MainActivity.pullLabels(app: MailcalApp) {
     labels.page = app.labelsPage()
     labels.signals += 1
+    labels.pickerOutcome(labels.page)?.let {
+        Toast.makeText(this, LabelsWords.outcome(this, it), Toast.LENGTH_LONG).show()
+    }
 }
 
 internal fun MainActivity.labelsUi(app: MailcalApp) = LabelsUi(
