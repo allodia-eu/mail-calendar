@@ -112,8 +112,10 @@ works out a name, a colour or a contrast.
     keyword it will have; a create refused for good forgets them.
 19. **Work holds the page** ([`waiting.md`](waiting.md)): while a change is written or the
     selected account is read, every control on the page is held, and while a change is written
-    the account picker is too; the core refuses what they would send. The page reads from memory
-    and the store, needs no connection, and is read again when it opens.
+    the account picker is too; the core refuses what they would send. Refresh, which is also Try
+    again after a failed read, is `refresh`: held while work runs, and running while a read runs.
+    The page reads from memory and the store, needs no connection, and is read again when it
+    opens.
 20. **Each change leaves one outcome** (`LabelsOutcome`, a serial a client acts on once): done (a
     toast), waiting for the account, refused for a name (rule 16), another label has the name,
     changed elsewhere (the label is gone: the page has read the account again), the account's
