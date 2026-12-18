@@ -57,20 +57,16 @@ pub(crate) enum RowPick {
         rows: Vec<SelectedRow>,
         action: BulkAction,
     },
-    /// Ask for a folder, then move the rows the menu was asked about.
-    Move,
     /// Open the rule editor on a rule made from the one message.
     CreateRule(MenuMessage),
     /// Ask which labels the rows the menu was asked about carry, then apply the ones picked.
     Labels(Vec<SelectedRow>),
 }
 
-/// What picking `item` does, on the one message it names or else on `rows`. `None` for an item
-/// that names no message and has no batch form, which the core never enables.
+/// What picking `item` does, on the one message it names or else on `rows`. `None` for Move, whose
+/// submenu holds its picks, and for an item that names no message and has no batch form, which the
+/// core never enables.
 pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> {
-    if item.action == RowAction::MoveToFolder {
-        return Some(RowPick::Move);
-    }
     if item.action == RowAction::Labels {
         return Some(RowPick::Labels(rows.to_vec()));
     }
@@ -105,10 +101,9 @@ pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> 
         RowAction::Archive => write(ActionKind::Archive),
         RowAction::Delete => write(ActionKind::MoveToTrash),
         RowAction::PermanentlyDelete => Some(RowPick::DeleteMessage(target)),
-        RowAction::MoveToFolder => Some(RowPick::Move),
         RowAction::CreateRule => Some(RowPick::CreateRule(message)),
-        // Answered before the message is looked at.
-        RowAction::Labels => None,
+        // Labels is answered before the message is looked at; Move's submenu holds its picks.
+        RowAction::Labels | RowAction::MoveToFolder => None,
     }
 }
 
@@ -150,7 +145,8 @@ pub(crate) fn label(action: RowAction) -> &'static str {
         RowAction::Unflag => l10n::action_unflag(),
         RowAction::MarkAsSpam => l10n::action_mark_as_spam(),
         RowAction::MarkAsNotSpam => l10n::action_mark_as_not_spam(),
-        RowAction::MoveToFolder => l10n::action_move_to_folder(),
+        // A submenu, so no ellipsis (`row_submenu::title`).
+        RowAction::MoveToFolder => l10n::action_move(),
         RowAction::Archive => l10n::action_archive(),
         RowAction::Delete => l10n::action_delete(),
         RowAction::PermanentlyDelete => l10n::action_delete_permanently(),
@@ -159,13 +155,9 @@ pub(crate) fn label(action: RowAction) -> &'static str {
     }
 }
 
-/// The item's label on the command bar: the menu's, except that Move opens its picker from a
-/// button too narrow for the menu's "Move to folder…".
+/// The item's label on the command bar: the menu's.
 pub(crate) fn bar_label(command: Command) -> &'static str {
     match command {
-        Command::Act {
-            action: RowAction::MoveToFolder,
-        } => l10n::action_move(),
         Command::Act { action } => label(action),
         Command::Sync => l10n::action_refresh(),
     }

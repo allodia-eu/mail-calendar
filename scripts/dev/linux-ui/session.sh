@@ -10,7 +10,7 @@
 LEGS=(
   welcome zone-question mailbox settings mcp notifications reply forward print search
   calendar jitsi events meeting answer invitations contacts autosuggest mail-actions
-  conversation-menu draft-resume signatures mailto-warm contacts-merge mailto-cold message-file
+  conversation-menu move-submenu draft-resume signatures mailto-warm contacts-merge mailto-cold message-file
   message-attachment notification-click server-change reauth-notices question-notices writing-style-absent
   writing-style scheduling
 )
@@ -36,6 +36,7 @@ declare -A LEG_ABOUT=(
   [autosuggest]="recipient autosuggest from the people index, over a composer Settings opened on"
   [mail-actions]="read, flag and archive on a message the leg delivers for itself"
   [conversation-menu]="a conversation row's menu: Flag and Unflag across the thread"
+  [move-submenu]="Move's submenu: a seeded message filed through the folder tree and the recent folders, and back"
   [draft-resume]="a draft listed in the Inbox opens a composer and is kept on leaving"
   [signatures]="the signature library: the empty state, a create, twelve edit and save cycles"
   [mailto-warm]="a mail link handed to the running app over an open Settings window"

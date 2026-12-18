@@ -98,7 +98,7 @@ pub(crate) fn a_submenu_draws_the_cores_and_a_pick_sends_its_intent() {
         &menu,
         &submenu(),
         &rows,
-        Rc::new(move || counting.set(counting.get() + 1)),
+        Some(Rc::new(move || counting.set(counting.get() + 1))),
         &sender,
     );
 

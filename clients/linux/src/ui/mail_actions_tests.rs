@@ -210,7 +210,7 @@ pub(crate) fn a_row_menu_draws_the_cores_answer_and_runs_what_is_picked() {
             "—",
             l10n::action_mark_as_spam(),
             "—",
-            l10n::action_move_to_folder(),
+            l10n::action_move(),
             l10n::action_archive(),
             l10n::action_delete_permanently(),
         ]
@@ -233,9 +233,9 @@ pub(crate) fn a_row_menu_draws_the_cores_answer_and_runs_what_is_picked() {
             "{label}"
         );
     }
-    // Nothing to move to: the menu was opened outside any folder tree.
+    // Move's folders are its submenu's, and the core gave it none here: nothing to pick.
     assert!(
-        !button(root, l10n::action_move_to_folder())
+        !button(root, l10n::action_move())
             .expect("drawn")
             .is_sensitive()
     );

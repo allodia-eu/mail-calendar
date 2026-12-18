@@ -1,10 +1,8 @@
-//! The Labels submenu of a row menu and of the command bar's overflow (`docs/labels.md`, rule 27;
-//! `docs/row-actions.md`, rule 11). Both menus are popovers of buttons, so the submenu slides in
-//! where the menu's items stood, as a GTK popover menu's submenu does: a row back to the menu,
-//! titled Labels, then the core's sections. Which labels, and their states, are the core's
+//! The Labels submenu of a row menu and of the command bar's overflow (`docs/labels.md`, rule 27),
+//! drawn as `row_submenu` draws every submenu. Which labels, and their states, are the core's
 //! (`RowSubmenu`); a pick does what the picker's row does.
 
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, sync::Arc};
 
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, glib};
@@ -17,12 +15,10 @@ use super::{
     AppInput, AppModel, folder_menu, label_chip,
     label_picker::{self, LabelInput},
     label_words,
+    row_submenu::{self, Back, account_of, close_menu},
     settings::{Category, labels::dialogs},
 };
-use crate::{l10n, ui::icons};
-
-/// Draws the menu's own items again, in place of the submenu.
-pub(crate) type Back = Rc<dyn Fn()>;
+use crate::l10n;
 
 /// What a pick in the submenu asks of the model.
 pub(crate) enum SubmenuInput {
@@ -37,56 +33,35 @@ pub(crate) enum SubmenuInput {
     Manage { account: String },
 }
 
-/// The item that opens a submenu: its `word` (Labels, with no ellipsis) and an arrow saying it
-/// leads on.
-pub(crate) fn opener(word: &str) -> gtk::Button {
-    let button = folder_menu::menu_item(word);
-    if let Some(content) = button.child().and_downcast::<gtk::Box>() {
-        content.append(&gtk::Image::from_icon_name(icons::NEXT));
-    }
-    button.update_property(&[
-        AccessibleProperty::Label(word),
-        AccessibleProperty::HasPopup(true),
-    ]);
-    button
-}
-
-/// Draws `submenu` over `rows` into `menu`, in place of what it held; the first row goes `back`.
+/// Draws `submenu` over `rows` into `menu`, in place of what it held (`row_submenu::begin`).
 pub(crate) fn draw(
     menu: &gtk::Box,
     submenu: &RowSubmenu,
     rows: &[SelectedRow],
-    back: Back,
+    back: Option<Back>,
     sender: &relm4::Sender<AppInput>,
 ) {
-    while let Some(child) = menu.first_child() {
-        menu.remove(&child);
-    }
-    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    heading.append(&gtk::Image::from_icon_name(icons::PREVIOUS));
-    heading.append(&gtk::Label::new(Some(l10n::action_labels_menu())));
-    let up = gtk::Button::new();
-    up.set_child(Some(&heading));
-    up.add_css_class("flat");
-    up.update_property(&[AccessibleProperty::Label(l10n::action_labels_menu())]);
-    up.connect_clicked(move |_| back());
-    menu.append(&up);
-    for section in &submenu.sections {
-        menu.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    let up = row_submenu::begin(menu, l10n::action_labels_menu(), back);
+    for (index, section) in submenu.sections.iter().enumerate() {
+        if index > 0 || up.is_some() {
+            menu.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        }
         for item in &section.items {
-            menu.append(&item_widget(item, rows, sender));
+            if let Some(widget) = item_widget(item, rows, sender) {
+                menu.append(&widget);
+            }
         }
     }
-    up.grab_focus();
+    row_submenu::focus(menu, up);
 }
 
 fn item_widget(
     item: &SubmenuItem,
     rows: &[SelectedRow],
     sender: &relm4::Sender<AppInput>,
-) -> gtk::Widget {
+) -> Option<gtk::Widget> {
     let (rows, input) = (rows.to_vec(), sender.clone());
-    match item {
+    Some(match item {
         SubmenuItem::Label { label } => label_check(label, &rows, input).upcast(),
         SubmenuItem::NewLabel => text_button(l10n::labels_picker_new(), move |button| {
             if let Some(parent) = window_of(button) {
@@ -106,7 +81,9 @@ fn item_widget(
             }
         })
         .upcast(),
-    }
+        // Move's, drawn by `move_submenu`.
+        SubmenuItem::RecentFolder { .. } | SubmenuItem::Folder { .. } => return None,
+    })
 }
 
 /// A label as a check button, on, off or mixed as the core marks it; a press sends what the
@@ -147,26 +124,9 @@ fn emit(input: &relm4::Sender<AppInput>, submenu: SubmenuInput) {
     input.emit(AppInput::Label(LabelInput::Submenu(submenu)));
 }
 
-fn account_of(row: &SelectedRow) -> String {
-    match row {
-        SelectedRow::Message { account, .. } | SelectedRow::Thread { account, .. } => {
-            account.clone()
-        }
-    }
-}
-
 fn window_of(widget: &impl IsA<gtk::Widget>) -> Option<glib::SendWeakRef<gtk::Window>> {
     let window = widget.root().and_downcast::<gtk::Window>()?;
     Some(window.downgrade().into())
-}
-
-fn close_menu(widget: &impl IsA<gtk::Widget>) {
-    if let Some(popover) = widget
-        .ancestor(gtk::Popover::static_type())
-        .and_downcast::<gtk::Popover>()
-    {
-        popover.popdown();
-    }
 }
 
 impl AppModel {

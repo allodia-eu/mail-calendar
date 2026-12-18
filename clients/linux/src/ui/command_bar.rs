@@ -13,16 +13,16 @@ use std::{
 
 use adw::prelude::*;
 use gtk::{accessible::Property as AccessibleProperty, gio};
-use mailcal_bindings::{Command, CommandBar, CommandItem, ControlState, RowAction, SelectedRow};
+use mailcal_bindings::{Command, CommandBar, CommandItem, ControlState, RowAction};
 
 use super::{
     AppInput,
-    command_overflow::{OverflowEntry, OverflowExtra, OverflowRow, Submenu},
+    command_overflow::{OverflowEntry, OverflowExtra, OverflowRow, Submenu, SubmenuSource},
     controls::refresh::RefreshLook,
-    folder_dialogs, label_picker,
-    labels_submenu::{self, Back},
-    message_move::{self, MoveContext},
+    label_picker,
+    message_move::MoveContext,
     row_menu,
+    row_submenu::{self, Back},
 };
 use crate::{l10n, ui::icons};
 
@@ -158,8 +158,9 @@ impl CommandBarRow {
         }
     }
 
-    /// Draws `bar`, the core's answer over the selection, with `moves` saying where Move can send
-    /// it. A bar of the same shape is updated in place, so a focused item keeps its focus.
+    /// Draws `bar`, the core's answer over the selection, with `moves` holding the selection its
+    /// items act on. A bar of the same shape is updated in place, so a focused item keeps its
+    /// focus.
     pub(crate) fn render(&self, bar: &CommandBar, moves: MoveContext) {
         self.moves.replace(moves);
         let shape = (
@@ -218,6 +219,7 @@ impl CommandBarRow {
                     section,
                     label: row_menu::bar_label(item.command).to_owned(),
                     action: format!("{GROUP}.{name}"),
+                    submenu: Some(self.submenu_of(&slot)),
                 });
                 slots.push(slot);
             }
@@ -241,7 +243,7 @@ impl CommandBarRow {
 
     /// What opens in the ⋯ menu for the item `slot` holds: read as the menu opens, since the
     /// item and the selection change while the bar keeps its shape. Nothing while it is held.
-    fn submenu_of(&self, slot: &Slot) -> Rc<dyn Fn() -> Option<Submenu>> {
+    fn submenu_of(&self, slot: &Slot) -> SubmenuSource {
         let (item, moves, input) = (
             Rc::clone(&slot.item),
             Rc::clone(&self.moves),
@@ -249,12 +251,16 @@ impl CommandBarRow {
         );
         Rc::new(move || {
             let item = item.borrow();
+            let Command::Act { action } = item.command else {
+                return None;
+            };
             let submenu = item.submenu.clone().filter(|_| item.enabled)?;
             let (moves, input) = (Rc::clone(&moves), input.clone());
-            Some(Rc::new(move |menu: &gtk::Box, back: Back| {
+            let draw: Submenu = Rc::new(move |menu: &gtk::Box, back: Back| {
                 let rows = moves.borrow().selected().to_vec();
-                labels_submenu::draw(menu, &submenu, &rows, back, &input);
-            }))
+                row_submenu::draw(action, menu, &submenu, &rows, Some(back), &input);
+            });
+            Some((row_submenu::title(action), draw))
         })
     }
 
@@ -295,8 +301,7 @@ impl CommandBarRow {
         let label = row_menu::bar_label(item.command);
         slot.content.set_label(label);
         slot.content.set_icon_name(row_menu::bar_icon(item.command));
-        let mut enabled =
-            item.enabled && (!is_move(item) || move_plan(&self.moves.borrow()).is_some());
+        let mut enabled = item.enabled;
         let mut running = false;
         if item.command == Command::Sync {
             let look = RefreshLook::of(self.refresh.get());
@@ -358,21 +363,6 @@ impl CommandBarRow {
     }
 }
 
-fn is_move(item: &CommandItem) -> bool {
-    item.command
-        == (Command::Act {
-            action: RowAction::MoveToFolder,
-        })
-}
-
-/// Where Move can send the selection: the row menu's own picker over it, or `None` while there
-/// is nothing selected or nowhere to go.
-fn move_plan(moves: &MoveContext) -> Option<(SelectedRow, message_move::MessageMove)> {
-    let row = moves.selected().first()?.clone();
-    let plan = message_move::plan(moves, &row)?;
-    Some((row, plan))
-}
-
 fn run_item(
     item: &CommandItem,
     moves: &MoveContext,
@@ -384,10 +374,10 @@ fn run_item(
     }
     match item.command {
         Command::Sync => input.emit(AppInput::SyncPressed),
-        // The picker the row menu's Move to folder… opens, over the selection.
-        _ if is_move(item) => {
-            if let Some((row, plan)) = move_plan(moves) {
-                folder_dialogs::message_move_dialog(anchor, row, plan, input);
+        // Its submenu, over the selection, as a menu of the button's own.
+        Command::Act { action } if item.submenu.is_some() => {
+            if let Some(submenu) = &item.submenu {
+                row_submenu::pop_up(anchor, action, submenu, moves.selected(), input);
             }
         }
         Command::Act {

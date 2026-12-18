@@ -111,6 +111,7 @@ fn rebuild(
                 section,
                 label: label(item.action).to_owned(),
                 action: format!("{GROUP}.{name}"),
+                submenu: None,
             });
             built.push(Slot { button, action });
         }

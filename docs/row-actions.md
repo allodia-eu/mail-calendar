@@ -174,7 +174,9 @@ submenu from the bar's More over a selection (`LabelsSubmenu.cs`). On Linux
 the bar does the same (`row_menu.rs`), and `test-linux-ui.sh` flags and unflags the harness's
 conversation from its menu and resumes its draft from the Inbox; it also opens a message's Labels
 submenu, makes a label there with New label… and takes it off again from the submenu
-(`labels_submenu.rs`). On Android the bar does the same
+(`labels_submenu.rs`), and files the harness's nested message in a sibling folder through Move's
+tree, back through it, then out and back through the recent folders, asking AT-SPI for a folder by
+its path (`move_submenu.rs`). On Android the bar does the same
 (`RowMenuPresentation.kt`), and a message's flag is drawn on the conversation's own screen, in the
 strip of its other messages.
 

@@ -344,7 +344,7 @@ leg_conversation_menu() {
   ui_wait "${row[@]}" enabled=true timeoutMs=60000
   # The conversation's own menu is the first in its row; each message's follows it.
   ui_within press "${row[@]}" -- text="More actions" role=button index=0
-  for item in "Reply" "Forward" "Mark as Spam" "Move to folder…"; do
+  for item in "Reply" "Forward" "Mark as Spam" "Move"; do
     ui_within wait "${row[@]}" -- text="$item" role=button enabled=true
   done
   capture conversation-menu
@@ -353,6 +353,45 @@ leg_conversation_menu() {
   ui_within press "${row[@]}" -- text="More actions" role=button index=0
   ui_within press "${row[@]}" -- text=Unflag role=button
   ui_gone "${row[@]}" has='{"text":"Flagged"}' timeoutMs=30000
+}
+
+# The row menu's Move submenu (docs/row-actions.md, rule 11; docs/folder-pane.md, rule 24). The
+# seeded "Kickoff notes" sits in Projects/Clients/Acme beside a sibling Projects/Internal. A folder
+# holding others opens them in the menu's place, each read out by its path; a folder mail was moved
+# to then heads the submenu, except in the folder on screen. The message goes to Internal through
+# the tree, back to Acme through it, then to Internal and back again through the recent folders, so
+# the seed is as the run found it; a run that fails between two moves leaves it in Internal, which
+# `scripts/dev/harness.sh reseed` puts right.
+leg_move_submenu() {
+  local row=(role=list-item text="Kickoff notes")
+  ui_press text=Mail role=toggle-button
+  search_for ""
+  open_move_in Acme Projects
+  atspi wait --name "Projects / Internal" --role "push button" --showing --timeout 10
+  capture move-submenu
+  ui_within press "${row[@]}" -- text=Internal role=button
+  ui_gone "${row[@]}" timeoutMs=30000
+  open_move_in Internal Projects Clients Acme
+  ui_gone "${row[@]}" timeoutMs=30000
+  open_move_in Acme Internal
+  ui_gone "${row[@]}" timeoutMs=30000
+  open_move_in Internal Acme
+  ui_gone "${row[@]}" timeoutMs=30000
+  ui_press role=list-item text=Acme index=0
+  ui_wait "${row[@]}" enabled=true timeoutMs=30000
+}
+
+# Shows the folder <from>, opens Kickoff notes' menu there, then Move, and presses each <item> in turn.
+open_move_in() { # <from> <item…>
+  local from=$1 row=(role=list-item text="Kickoff notes") item
+  shift
+  ui_press role=list-item text="$from" index=0
+  ui_wait "${row[@]}" enabled=true timeoutMs=30000
+  ui settle
+  ui_within press "${row[@]}" -- text="More actions" role=button
+  for item in Move "$@"; do
+    ui_within press "${row[@]}" -- text="$item" role=button
+  done
 }
 
 # A draft resumes wherever it is listed (docs/drafts.md): opening a conversation in the Inbox whose
