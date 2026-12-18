@@ -104,7 +104,7 @@ Five consequences are worth knowing before they surprise someone:
 
 A saved message opened from the file manager (a double-click, Open With, a drop on the app's icon,
 or Open in the app from Files on iPhone and iPad) opens **read-only in a reading window of its
-own**, a sheet on iPhone and iPad ([`reading-window.md`](reading-window.md)).
+own**, a sheet on iPhone and iPad and a screen over the app on Android ([`reading-window.md`](reading-window.md)).
 
 - **An open is a file, a share is an attachment.** Opening a `.eml` reads it; sharing one attaches
   it to a new message. A platform that registers both keeps them apart: a file the OS hands over
@@ -117,11 +117,12 @@ own**, a sheet on iPhone and iPad ([`reading-window.md`](reading-window.md)).
 - **Opening writes nothing and fetches nothing.** It needs no account and never touches the store,
   a mailbox or a provider: nothing is imported, nothing is marked. The body takes every layer of
   [`rendering-security.md`](rendering-security.md), so remote images stay behind their opt-in.
-- **One window per file**, keyed by its path: opening the same file again brings its window forward.
-  On Linux the compositor decides whether it comes forward (`xdg-activation`), so the app spends the
-  launch's activation token on the message window, never the mailbox. GNOME raises a window already
-  open only while the surface that launched it still exists: a double-click in Files brings it
-  forward, and Open With, whose dialog closes first, brings only a new window.
+- **One window per file**, keyed by its path (its `content:` URI on Android): opening the same file
+  again brings its window forward. On Linux the compositor decides whether it comes forward
+  (`xdg-activation`), so the app spends the launch's activation token on the message window, never
+  the mailbox. GNOME raises a window already open only while the surface that launched it still
+  exists: a double-click in Files brings it forward, and Open With, whose dialog closes first,
+  brings only a new window.
   Closing the window frees the file's bytes with its body.
 - **What the window offers** is [`reading-actions.md`](reading-actions.md)'s, "A message from a file".
 - **A file that arrives before the core is open waits for it** ([`boot-sequence.md`](boot-sequence.md)),
@@ -224,7 +225,7 @@ must meet are Gate 12 and Gate 15 in [`composer-security.md`](composer-security.
 | **macOS** | ✅ `CFBundleURLTypes` + `LSHandlerRank: Alternate` | ✅ Share Extension (`com.apple.share-services`), any file plus text and a web link | ✅ `CFBundleDocumentTypes` (`com.apple.mail.email`, `Viewer`, `LSHandlerRank: Alternate`), a reading window per file | **Developer ID only.** `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`, which shows a system consent alert. The **App Store build cannot**: the sandbox refuses it, and there is no replacement for `LSSetDefaultHandlerForURLScheme`. |
 | **iOS / iPadOS** | 🚧 `CFBundleURLTypes` declared, and inert until the entitlement lands | ✅ Share Extension, the same one | ✅ the same `CFBundleDocumentTypes`, opened in place (`LSSupportsOpeningDocumentsInPlace`), a sheet per file | **Only with Apple's grant.** The `com.apple.developer.mail-client` entitlement is requested by email and excludes the browser entitlement. There is no prompt API; the app deep-links to Settings → Apps → Default Apps. |
 | **Windows** | ✅ MSIX `windows.protocol` `mailto` | ✅ `windows.shareTarget` (any file type, plus Text and WebLink) | ✅ `windows.fileTypeAssociation` (`.eml`, `message/rfc822`) in the one manifest both channels share, arriving as a file activation, never the share target; a reading window per file. The first open after install shows Windows' own chooser with the app under Suggested apps and the current default still selected; nothing changes unless the user picks Always | **Deep link only**, by design since Windows 10: open `ms-settings:defaultapps?registeredAUMID=…`, the parameter for a packaged app. (`registeredApp` / `registeredAppUser` name an installer's own `RegisteredApplications` key, which this app does not write.) An AUMID is absent in an unpackaged build, and the plain page opens instead. |
-| **Android** | ✅ `ACTION_VIEW` + `ACTION_SENDTO` on scheme `mailto` | ✅ `ACTION_SEND` / `ACTION_SEND_MULTIPLE` on `*/*` | 🚧 no `ACTION_VIEW` on `message/rfc822` | **No, and nothing to add.** There is no `ROLE_EMAIL` in `RoleManager`; the chooser is the mechanism, and it already works. |
+| **Android** | ✅ `ACTION_VIEW` + `ACTION_SENDTO` on scheme `mailto` | ✅ `ACTION_SEND` / `ACTION_SEND_MULTIPLE` on `*/*` | ✅ `ACTION_VIEW` on `content:` `message/rfc822`, copied into the app's cache and deleted once read; a screen per file. Only that type matches: a `content:` URI carries no file name, so a file manager that types a `.eml` otherwise does not offer the app | **No, and nothing to add.** There is no `ROLE_EMAIL` in `RoleManager`; the chooser is the mechanism, and it already works. |
 | **Linux** | ✅ desktop `MimeType=x-scheme-handler/mailto` | ✅ curated `MimeType=` ("Open With") + a local `--attach`, both through `Exec=mailcal %U` | ✅ `message/rfc822` in `MimeType=`: an argument the desktop types as a message goes to `open_message_file`, any other file is shared, and `--attach` always attaches; a reading window per file | **No, and it cannot even tell.** No default-apps portal was ever shipped, and inside a Flatpak `GAppInfo` has no host application database to ask, which is why [`cargo xtask check-desktop-handoff`](../xtask/src/desktop_handoff.rs) already bans those calls. The desktop entry declares the handler; the user chooses it in their desktop's settings. |
 
 ## Known gaps

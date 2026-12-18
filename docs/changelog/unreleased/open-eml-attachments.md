@@ -1,11 +1,11 @@
 # Open a message sent as an attachment
 
-Platforms: macos, ios, windows, linux
+Platforms: macos, ios, windows, linux, android
 Bump: minor
 
 > An attachment that is a message (a forwarded message, or a `.eml` someone sent) opens read-only
-> as a message of its own, a window on the desktop and a sheet on iPhone and iPad, instead of going to
-> the system's handler for the type.
+> as a message of its own (a window on the desktop, a sheet on iPhone and iPad, a screen over the
+> app on Android) instead of going to the system's handler for the type.
 
 **English**
 
