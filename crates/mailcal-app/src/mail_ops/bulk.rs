@@ -12,7 +12,9 @@
 
 use std::collections::HashSet;
 
-use engine_api::{AccountId, MailEdit, MailListRow, MailboxId, MailboxRole, Provider, ProviderKey};
+use engine_api::{
+    AccountId, MailEdit, MailListRow, MailboxId, MailboxRole, PendingOpId, Provider, ProviderKey,
+};
 use mailcal_viewmodel::{
     ConversationMessage, Member, MessageKind, RowAction, conversation_moves, conversation_reach,
     move_target, sent_ids,
@@ -179,8 +181,20 @@ impl<P: Provider> App<P> {
 
     /// Queues every edit, redraws the list once, sends them, then re-syncs `account` once.
     pub(super) async fn queue_show_send(&self, account: &AccountId, edits: Vec<MailEdit>) {
+        if let Some(queued) = self.queue_show(account, edits).await {
+            self.send_queued(account, &queued).await;
+        }
+    }
+
+    /// The first half of [`queue_show_send`](Self::queue_show_send): queues every edit, which
+    /// shows it in the store, and redraws the list once. `None` when there is nothing to queue.
+    pub(super) async fn queue_show(
+        &self,
+        account: &AccountId,
+        edits: Vec<MailEdit>,
+    ) -> Option<Vec<(PendingOpId, MailEdit)>> {
         if edits.is_empty() {
-            return;
+            return None;
         }
         let mut queued = Vec::new();
         for edit in edits {
@@ -189,7 +203,17 @@ impl<P: Provider> App<P> {
             }
         }
         self.redraw_list().await;
-        for (op, edit) in &queued {
+        Some(queued)
+    }
+
+    /// The second half: sends what [`queue_show`](Self::queue_show) queued, then re-syncs
+    /// `account` once.
+    pub(super) async fn send_queued(
+        &self,
+        account: &AccountId,
+        queued: &[(PendingOpId, MailEdit)],
+    ) {
+        for (op, edit) in queued {
             self.send_edit(account, *op, edit).await;
         }
         self.refresh_after_write(account).await;

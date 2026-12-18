@@ -20,7 +20,9 @@ use std::{
 };
 
 use engine_api::{AccountId, MailListRow, Message, Provider, ProviderKey, SyncCommit, ThreadId};
-use mailcal_viewmodel::{AccountMessage, AccountRow, ListView, view};
+use mailcal_viewmodel::{
+    AccountMessage, AccountRow, ListView, attach_labels, search_scope_menu, view,
+};
 
 use crate::{
     App, CachedRows,
@@ -219,6 +221,9 @@ impl<P: Provider> App<P> {
         let Some(items) = self.live_items(&in_view, &account_rows) else {
             return false;
         };
+        let Some(books) = self.kept_label_books_of(&account_rows) else {
+            return false;
+        };
         let mut snapshot = view::build(
             &items,
             &[],
@@ -253,6 +258,15 @@ impl<P: Provider> App<P> {
         snapshot.unified_unread = current.unified_unread;
         // Folder-derived too: where each account's moves land, which the row menu reads.
         snapshot.places.clone_from(&current.places);
+        // Nor does a commit change the Outbox or the folder's notes, which the rebuild reads.
+        snapshot.outbox.clone_from(&current.outbox);
+        snapshot.more_on_server.clone_from(&current.more_on_server);
+        snapshot.folder_notice.clone_from(&current.folder_notice);
+        // Stamped as the rebuild stamps them: a defaulted scope menu takes the menu out of the
+        // search field, and a row without its labels drops them, until the rebuild lands.
+        snapshot.search_scopes =
+            search_scope_menu(self.search_state().scope, scope.account().is_some());
+        attach_labels(&mut snapshot, &items, &books);
         // Read rather than carried over: it is a lock away, and the authoritative rebuild
         // stamps it the same way (`restamp_expansion`).
         snapshot.unified_expanded = self.unified_expanded();

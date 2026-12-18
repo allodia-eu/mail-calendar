@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use engine_api::AccountId;
 use fakes::{FakeProvider, account, app, flat_previews, flat_subjects, message, msg};
-use mailcal_viewmodel::ViewMode;
+use mailcal_viewmodel::{SearchScope, ViewMode};
 
 use super::{Intent, Surface, sync::STREAM_CHUNK_SIZE};
 use crate::tests_fakes as fakes;
@@ -429,4 +429,33 @@ async fn a_live_commit_keeps_the_senders_photos() {
         "the live commit is the one on screen"
     );
     assert_eq!(row.avatar.image_path.as_deref(), Some("/ada.png"));
+}
+
+/// A live commit of a message the list already shows as it is changes nothing on screen. Every
+/// field the live path does not rebuild (the search field's scope menu, the Outbox, the folder's
+/// notes) is the one already shown, never its empty default: a blank scope menu takes the menu
+/// out of the search field until the full rebuild puts it back.
+#[tokio::test]
+async fn a_live_commit_that_changes_nothing_leaves_the_list_as_it_was() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "acct-1",
+            FakeProvider::with(vec![message("m1", "a", "From one")]),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+    let before = app.mailbox_list();
+    assert!(
+        before
+            .search_scopes
+            .offered
+            .contains(&SearchScope::AllMailboxes)
+    );
+
+    let one = AccountId::try_from("acct-1").unwrap();
+    app.apply_live_mail_delta(&one, &[message("m1", "a", "From one")], &[], 0);
+
+    assert_eq!(app.mailbox_list(), before);
 }

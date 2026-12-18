@@ -165,3 +165,21 @@ async fn a_conversations_labels_submenu_lists_the_account_and_marks_every_messag
         [("Banking", LabelState::On), ("Work", LabelState::Mixed)]
     );
 }
+
+/// A live commit (the sync that follows a label change streams its messages in) republishes the
+/// list from memory. Its rows keep the labels they carry: without them each label would vanish
+/// until the full rebuild after the sync put it back.
+#[tokio::test]
+async fn a_live_commit_keeps_the_labels_on_its_rows() {
+    let tagged_one = || tagged(message("m1", "a", "One"), &["Work"]);
+    let app = outlook(vec![tagged_one(), message("m2", "a", "Two")]);
+    app.dispatch(Intent::RefreshMail).await;
+    let before = app.mailbox_list();
+    assert_eq!(names(&flat_labels(&app, "m1")), ["Work"]);
+
+    let outlook = engine_api::AccountId::try_from("outlook").unwrap();
+    app.apply_live_mail_delta(&outlook, &[tagged_one()], &[], 0);
+
+    assert_eq!(names(&flat_labels(&app, "m1")), ["Work"]);
+    assert_eq!(app.mailbox_list(), before, "nothing on the list changed");
+}

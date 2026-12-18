@@ -2,8 +2,9 @@
 //! a selection and an agent, and the picker that chooses them.
 //!
 //! One write path: [`MailEdit::set_labels`] builds an edit per axis a label lives on, every edit is
-//! queued (which shows it in the store), the list is redrawn once and the edits are sent. A
-//! conversation row applies to each of its messages, as a move does. There is no undo.
+//! queued (which shows it in the store), the list and the open messages are redrawn once and the
+//! edits are sent. A conversation row applies to each of its messages, as a move does. There is no
+//! undo.
 
 use std::collections::BTreeSet;
 
@@ -41,7 +42,13 @@ impl<P: Provider> App<P> {
                 .iter()
                 .flat_map(|key| MailEdit::set_labels(key, &add, &remove))
                 .collect();
-            self.queue_show_send(&account, edits).await;
+            let Some(queued) = self.queue_show(&account, edits).await else {
+                continue;
+            };
+            // An open message's header shows the change as its row does, before the server
+            // answers, and again after: a refusal the store took back is gone from both.
+            self.refresh_open_labels(&account, &keys).await;
+            self.send_queued(&account, &queued).await;
             self.refresh_open_labels(&account, &keys).await;
         }
     }
