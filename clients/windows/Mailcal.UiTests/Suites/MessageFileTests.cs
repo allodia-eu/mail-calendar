@@ -70,6 +70,29 @@ public sealed class MessageFileTests(ShowcaseApp showcase)
     });
 
     [OfflineFact]
+    public void AnAttachmentIsSavedFromTheFileItself() => Case(nameof(AnAttachmentIsSavedFromTheFileItself), app =>
+    {
+        // The window's key is no mailbox message's, so a save routed the mailbox's way finds nothing
+        // to decode and writes nothing.
+        var window = Open(app, Seed);
+        var save = app.Agent.Wait(new Filter { Window = window.Hwnd, Type = "Button", Name = Catalog.English("action_save") }, App.Patience)
+            ?? throw new InvalidOperationException("the attachment bar offers no Save");
+        var directory = Directory.CreateTempSubdirectory("mailcal-message-file-save-");
+        try
+        {
+            var destination = Path.Combine(directory.FullName, "report.csv");
+            app.Agent.Invoke(save);
+            SaveDialogs.Save(app.ProcessId, destination);
+            Assert.Equal("quarter,revenue\n1,100\n2,150\n", File.ReadAllText(destination));
+        }
+        finally
+        {
+            SaveDialogs.CloseAll(app.ProcessId);
+            directory.Delete(recursive: true);
+        }
+    });
+
+    [OfflineFact]
     public void TheSameFileTwiceBringsItsWindowForward() => Case(nameof(TheSameFileTwiceBringsItsWindowForward), app =>
     {
         Open(app, Seed);
