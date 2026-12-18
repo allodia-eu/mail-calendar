@@ -20,6 +20,7 @@ mod l10n {
 }
 mod logger;
 mod mail_link;
+mod message_file;
 mod observer;
 mod outside_request;
 mod preferences;

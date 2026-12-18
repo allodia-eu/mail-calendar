@@ -1,0 +1,153 @@
+//! The model's half of a message file opened from the desktop, such as a saved `.eml`
+//! (`docs/os-integration.md`, "Opening a message file"): asking the core to read it into a reading
+//! window's slot, and where that window's attachments are decoded from.
+//!
+//! The window is a reading window ([`super::reading_windows`]) in the same map, so the reload, the
+//! close and the sweep with the mailbox cover it unchanged. What it offers is decided from the
+//! core's `from_file` alone (`docs/reading-actions.md`, "A message from a file").
+
+use std::{path::Path, sync::Arc};
+
+use mailcal_bindings::{MailcalApp, MailcalError, ReadingSnapshot, save::MessageFileError};
+
+use super::{
+    AppInput, AppModel,
+    avatar::AvatarData,
+    model::{self, OpenedMessage, ReadingState},
+    reader::ReadingSource,
+};
+use crate::l10n;
+
+impl AppModel {
+    /// Opens the message file at `path` in a reading window of its own, or brings forward the
+    /// window it is already in. The core reads the file off the main loop; a file that arrives
+    /// before the core is open was held with every other input until it was.
+    pub(super) fn open_message_file(&mut self, path: &Path, sender: &relm4::Sender<AppInput>) {
+        let window = crate::message_file::window_id(path);
+        if self.reading_windows.contains_key(&window) {
+            self.bring_reading_window_forward(window);
+            return;
+        }
+        let Some(app) = &self.app else {
+            self.notice = Some(refusal_text(MessageFileError::Unreadable).to_owned());
+            return;
+        };
+        if !self.message_files_opening.insert(window.clone()) {
+            return;
+        }
+        let app = Arc::clone(app);
+        let path = path.to_string_lossy().into_owned();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let result = app
+                .open_message_file(window.clone(), path)
+                .map(|()| Box::new(app.reading_window_view(window.clone())));
+            sender.emit(AppInput::MessageFileOpened { window, result });
+        });
+    }
+
+    /// The core has read the file into `window`'s slot, or refused it. A refused file opens no
+    /// window; the mailbox says why.
+    pub(super) fn message_file_opened(
+        &mut self,
+        window: String,
+        result: Result<Box<ReadingSnapshot>, MessageFileError>,
+    ) {
+        self.message_files_opening.remove(&window);
+        match result {
+            Ok(body) => {
+                let mut state = ReadingState::new(model::empty_reading());
+                state.open(OpenedMessage {
+                    account: String::new(),
+                    key: window.clone(),
+                    subject: body.subject.clone(),
+                    from: body.from.clone(),
+                    date: body.date.clone(),
+                    avatar: AvatarData::from(&body.avatar),
+                });
+                state.snapshot = *body;
+                self.reading_windows.insert(window.clone(), state);
+                self.bring_reading_window_forward(window);
+            }
+            Err(refusal) => {
+                log::info!("message file refused: {refusal:?}");
+                self.notice = Some(refusal_text(refusal).to_owned());
+            }
+        }
+    }
+
+    /// Where the attachments of what `source` shows are decoded from: the file the core holds
+    /// for a message file's window, or the mailbox message otherwise.
+    pub(super) fn attachment_origin(&self, source: &ReadingSource) -> Option<AttachmentOrigin> {
+        AttachmentOrigin::of(source, self.reader(source)?)
+    }
+}
+
+/// What a reader's attachments are decoded from.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum AttachmentOrigin {
+    Mailbox { account: String, key: String },
+    File { window: String },
+}
+
+impl AttachmentOrigin {
+    /// Decided from the core's `from_file` on the body `state` shows, never from the host.
+    fn of(source: &ReadingSource, state: &ReadingState) -> Option<Self> {
+        let opened = state.opened.as_ref()?;
+        if state.matches_opened() && state.snapshot.from_file {
+            return Some(Self::File {
+                window: source.window()?.to_owned(),
+            });
+        }
+        Some(Self::Mailbox {
+            account: opened.account.clone(),
+            key: opened.key.clone(),
+        })
+    }
+
+    /// Writes attachment `id` to `destination`. Blocking: call it off the main loop.
+    pub(super) fn save(
+        &self,
+        app: &MailcalApp,
+        id: u32,
+        destination: String,
+    ) -> Result<(), MailcalError> {
+        match self {
+            Self::Mailbox { account, key } => {
+                app.save_attachment(account.clone(), key.clone(), id, destination)
+            }
+            Self::File { window } => {
+                app.save_message_file_attachment(window.clone(), id, destination)
+            }
+        }
+    }
+
+    /// Writes every attachment into `directory`. Blocking: call it off the main loop.
+    pub(super) fn save_all(
+        &self,
+        app: &MailcalApp,
+        directory: String,
+    ) -> Result<Vec<String>, MailcalError> {
+        match self {
+            Self::Mailbox { account, key } => {
+                app.save_all_attachments(account.clone(), key.clone(), directory)
+            }
+            Self::File { window } => {
+                app.save_all_message_file_attachments(window.clone(), directory)
+            }
+        }
+    }
+}
+
+/// The words for a message file that did not open.
+pub(super) fn refusal_text(refusal: MessageFileError) -> &'static str {
+    match refusal {
+        MessageFileError::TooLarge => l10n::message_file_too_large(),
+        MessageFileError::Unreadable => l10n::message_file_unreadable(),
+        MessageFileError::NotAMessage => l10n::message_file_not_a_message(),
+    }
+}
+
+#[cfg(test)]
+#[path = "message_file_tests.rs"]
+mod tests;

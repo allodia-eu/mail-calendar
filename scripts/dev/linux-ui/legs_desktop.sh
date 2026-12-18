@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Linux UI suite's desktop legs: what the desktop hands the app (a mail link, a notification
-# click) and the showcase's notices and questions, each on a launch of its own. Sourced by
+# The Linux UI suite's desktop legs: what the desktop hands the app (a mail link, a message file, a
+# notification click) and the showcase's notices and questions, each on a launch of its own. Sourced by
 # test-linux-ui.sh.
 
 # The three recipients of MAILTO_URI, each a pill a person can see and take off.
@@ -35,6 +35,52 @@ leg_mailto_cold() {
   capture mailto-cold
   ui_press text=Discard role=button
   ui_gone id=composer-editor
+}
+
+# A saved message opened from the file manager (docs/os-integration.md, "Opening a message file").
+MESSAGE_FILE_SUBJECT="Message with a text attachment"
+
+# The message file's window is up, once, offering Print and its attachment and nothing that needs a
+# mailbox (docs/reading-actions.md, "A message from a file").
+message_file_window_shown() { # <timeout-ms>
+  ui_wait type=AdwWindow text="$MESSAGE_FILE_SUBJECT" timeoutMs="$1"
+  ui_one type=AdwWindow text="$MESSAGE_FILE_SUBJECT"
+  ui_wait text=report.csv window="$MESSAGE_FILE_SUBJECT"
+  ui_wait text="More actions" role=button window="$MESSAGE_FILE_SUBJECT"
+  local action
+  for action in Reply "Reply all" Forward Archive Delete; do
+    ui_gone text="$action" role=button window="$MESSAGE_FILE_SUBJECT"
+  done
+}
+
+message_file_window_closed() {
+  ui_press icon=window-close-symbolic window="$MESSAGE_FILE_SUBJECT"
+  ui_gone type=AdwWindow text="$MESSAGE_FILE_SUBJECT"
+}
+
+# Opened with the app running, the way a double-click hands it over: a second launch. The same file
+# again reaches the window already up; a picture renamed `.eml` opens nothing and the mailbox says
+# why. Then the same file starting the app, which waits for the core before it opens.
+leg_message_file() {
+  local saved="$ARTIFACT_DIR/message-file/saved.eml" picture="$ARTIFACT_DIR/message-file/picture.eml"
+  mkdir -p "$(dirname "$saved")"
+  cp "$REPO_ROOT/docker/stalwart/seed/mail/04-attachment.eml" "$saved"
+  printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR' >"$picture"
+  forward_launch "$saved" 'message file(s) received'
+  message_file_window_shown 30000
+  capture message-file
+  forward_launch "file://$saved" 'message file(s) received'
+  message_file_window_shown 5000
+  forward_launch "$picture" 'message file(s) received'
+  ui_wait textLike="isn’t an email message" timeoutMs=30000
+  ui_one type=AdwWindow text="$MESSAGE_FILE_SUBJECT"
+  message_file_window_closed
+
+  stop_app
+  launch_app "" "$ARTIFACT_DIR/message-file-cold" "$saved"
+  app_ready
+  message_file_window_shown 60000
+  message_file_window_closed
 }
 
 # Click the notification posted for <subject>, as the desktop does: through the app's bus name.

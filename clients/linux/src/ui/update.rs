@@ -209,11 +209,7 @@ impl AppModel {
                     expanded,
                 });
             }
-            AppInput::LoadRemoteImages(source) => {
-                if let Some(reading) = self.reader_mut(&source) {
-                    reading.load_remote_images = true;
-                }
-            }
+            AppInput::LoadRemoteImages(source) => self.load_remote_images(&source),
             AppInput::ToggleDarkMessages => {
                 if let Some(app) = &self.app {
                     let dark = !app.display_settings().dark_message_background;
@@ -229,6 +225,10 @@ impl AppModel {
                 self.open_mailto_from(&source, *prefill, sender.input_sender());
             }
             AppInput::OpenShare(prefill) => self.open_share(*prefill, sender.input_sender()),
+            AppInput::OpenMessageFile(path) => self.open_message_file(&path, sender.input_sender()),
+            AppInput::MessageFileOpened { window, result } => {
+                self.message_file_opened(window, result);
+            }
             AppInput::OpenAgentDraft(draft) => {
                 self.open_agent_draft(*draft, sender.input_sender());
                 if let Some(window) = relm4::main_adw_application().active_window() {

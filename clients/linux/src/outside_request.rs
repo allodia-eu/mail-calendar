@@ -1,5 +1,5 @@
-//! Answering a request another app made: a launch's command line (a mail link, a share, a second
-//! launch from the dock) and a click on a new-mail notification.
+//! Answering a request another app made: a launch's command line (a mail link, a share, a message
+//! file, a second launch from the dock) and a click on a new-mail notification.
 //!
 //! Each brings the mailbox window to the front while the request is being answered. On Wayland a
 //! window comes forward only with an activation token from the app the person acted in, and on X11
@@ -14,7 +14,7 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-use crate::{mail_link, share, ui::AppInput};
+use crate::{mail_link, message_file, share, ui::AppInput};
 
 /// Answers a launch's command line: this process's own, or one a later launch forwarded to it.
 pub(crate) fn answer_command_line(
@@ -28,13 +28,24 @@ pub(crate) fn answer_command_line(
     if let Some(prefill) = mail_link::prefill_arguments(&arguments) {
         log::info!("mail link received");
         deliver(AppInput::OpenMailto(Box::new(prefill)));
-    } else if let Some(prefill) = share::prefill_arguments(&arguments) {
-        log::info!(
-            "share received: {} file(s), {} refused",
-            prefill.attachments.len(),
-            prefill.rejected.len()
-        );
-        deliver(AppInput::OpenShare(Box::new(prefill)));
+    } else {
+        // A message file opens rather than being attached; what is left is the share it came
+        // with, if any (`docs/os-integration.md`, "Opening a message file").
+        let (files, rest) = message_file::take_arguments(&arguments);
+        if !files.is_empty() {
+            log::info!("message file(s) received: {}", files.len());
+        }
+        for file in files {
+            deliver(AppInput::OpenMessageFile(file));
+        }
+        if let Some(prefill) = share::prefill_arguments(&rest) {
+            log::info!(
+                "share received: {} file(s), {} refused",
+                prefill.attachments.len(),
+                prefill.rejected.len()
+            );
+            deliver(AppInput::OpenShare(Box::new(prefill)));
+        }
     }
     if !carries_activation_token(command_line.platform_data().as_ref()) {
         log::info!(
