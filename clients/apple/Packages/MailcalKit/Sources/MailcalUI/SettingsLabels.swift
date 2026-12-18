@@ -68,7 +68,7 @@ struct SettingsLabels: View {
                 }
                 .accessibilityIdentifier("labels-account")
                 if page.state == .listed {
-                    ControlButton(title: L10n.labels_refresh(), control: page.refreshControl) {
+                    ControlButton(title: L10n.labels_refresh(), control: page.refresh) {
                         model.labelsPage(.refresh)
                     }
                     .accessibilityIdentifier("labels-refresh")
@@ -105,7 +105,7 @@ struct SettingsLabels: View {
         case .failed:
             Section {
                 Text(L10n.labels_read_failed()).font(.callout).foregroundStyle(.red)
-                ControlButton(title: L10n.labels_try_again(), control: page.refreshControl) {
+                ControlButton(title: L10n.labels_try_again(), control: page.refresh) {
                     model.labelsPage(.refresh)
                 }
                 .accessibilityIdentifier("labels-try-again")
@@ -242,14 +242,8 @@ extension LabelsPage {
     /// Work runs on the page: a control on it running. Only then may a control that becomes held
     /// keep its look (docs/waiting.md rule 8).
     var runs: Bool {
-        let controls = [picker, add].compactMap { $0 }
+        let controls = [picker, refresh, add].compactMap { $0 }
             + labels.flatMap { [$0.rename, $0.recolour, $0.delete].compactMap { $0 } }
         return work != nil || controls.contains { $0.running }
-    }
-
-    /// Refresh and Try again: held while anything runs on the page, spinning while it reads.
-    var refreshControl: ControlState {
-        let reading = if case .reading = work { true } else { false }
-        return ControlState(enabled: work == nil, running: reading)
     }
 }
