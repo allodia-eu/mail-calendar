@@ -13,7 +13,7 @@ private func look(_ id: String, _ name: String) -> LabelLook {
 }
 
 private func outcome(_ change: LabelChangeKind, _ result: LabelsResult) -> LabelsOutcome {
-    LabelsOutcome(serial: 1, change: change, result: result, transient: false)
+    LabelsOutcome(serial: 1, change: change, result: result, transient: false, fromPicker: false)
 }
 
 @Suite struct LabelsWordsTests {
