@@ -63,6 +63,7 @@ fn view(held: bool) -> vm::LabelsView {
 fn a_free_page_offers_every_control_the_account_offers() {
     let page = convert::page(view(false));
     assert_eq!(page.picker, FREE);
+    assert_eq!(page.refresh, FREE);
     assert_eq!(page.add, Some(FREE));
     let a = &page.labels[0];
     assert_eq!(
@@ -77,6 +78,14 @@ fn a_free_page_offers_every_control_the_account_offers() {
 fn work_that_runs_holds_every_control() {
     let page = convert::page(view(true));
     assert_eq!(page.picker, HELD);
+    assert_eq!(
+        page.refresh,
+        ControlState {
+            enabled: false,
+            running: true,
+        },
+        "the read the held page waits on spins on Refresh"
+    );
     assert_eq!(page.add, Some(HELD));
     assert_eq!(page.labels[0].rename, Some(HELD));
 }

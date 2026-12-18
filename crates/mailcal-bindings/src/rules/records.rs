@@ -190,8 +190,8 @@ pub struct RuleActionSummary {
     pub folder_role: Option<FolderRole>,
     /// The addresses it sends mail on to.
     pub addresses: Vec<String>,
-    /// The labels it applies, in the order of their ids: each drawn as a label is elsewhere
-    /// (a chip, or plain text where `coloured` is false), by `name`.
+    /// The labels it applies, in the order of their ids, each named in the summary's sentence by
+    /// `name` (`docs/mail-rules.md` rule 26).
     pub labels: Vec<RuleLabel>,
 }
 
