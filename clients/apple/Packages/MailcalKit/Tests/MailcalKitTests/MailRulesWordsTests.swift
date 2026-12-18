@@ -172,6 +172,31 @@ private let archive2025 = RuleFolder(key: "k", name: "2025", path: "Archive / 20
         #expect(words(.accountGone) == [L10n.rules_outcome_account_gone()])
     }
 
+    /// A summary names a label action by its kind; its labels are drawn as chips beside the lines
+    /// (mail-rules.md rule 26), in the order the core gives them. A title is text, so it names them.
+    @Test func aSummaryLeavesItsLabelsToTheChipsAndATitleNamesThem() {
+        let apply = action(.applyLabel, labels: [ruleLabel("Work"), ruleLabel("Receipts")])
+        let rule = summary([], [apply, action(.markRead)])
+        let lines = MailRulesWords.summary(rule)
+        #expect(lines.last == L10n.rules_summary_then(
+            list: [L10n.rules_action_apply_label(), L10n.rules_action_mark_read()]
+                .joined(separator: " · ")))
+        #expect(!lines.joined().contains("Work"))
+        #expect(MailRulesWords.labels(rule).map(\.name) == ["Work", "Receipts"])
+        #expect(MailRulesWords.title(name: nil, summary: rule).contains("Work, Receipts"))
+    }
+
+    /// A rule's label is drawn from the look the core gives it, field for field.
+    @Test func aRuleLabelIsDrawnFromTheCoresLook() {
+        let light = Swatch(background: "#dbeafe", text: "#1e3a8a", border: "#93c5fd")
+        let dark = Swatch(background: "#1e3a8a", text: "#dbeafe", border: "#3b82f6")
+        let label = RuleLabel(
+            id: "category:Work", name: "Work", known: true, chosen: true,
+            coloured: true, colour: "#3b82f6", light: light, dark: dark)
+        #expect(label.look == LabelLook(
+            id: "category:Work", name: "Work", coloured: true, colour: "#3b82f6", light: light, dark: dark))
+    }
+
     @Test func aLabelPickerShowsItsLabelByNameOrAsksForOne() {
         #expect(MailRulesWords.labelChoice(ruleLabel("Work")) == "Work")
         #expect(MailRulesWords.labelChoice(ruleLabel("Gone", known: false)) == "Gone")

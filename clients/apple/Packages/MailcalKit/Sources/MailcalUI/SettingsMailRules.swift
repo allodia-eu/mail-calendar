@@ -222,6 +222,7 @@ struct SettingsMailRules: View {
                 ForEach(Array(MailRulesWords.summary(summary).enumerated()), id: \.offset) {
                     Text($0.element).font(.subheadline).foregroundStyle(.secondary)
                 }
+                LabelChips(labels: MailRulesWords.labels(summary).map(\.look))
             }
             if rule.madeElsewhere { MailRulesNote(L10n.rules_made_elsewhere(), id: nil) }
             if rule.inError {

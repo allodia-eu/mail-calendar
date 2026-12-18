@@ -203,6 +203,18 @@ enum MailRulesWords {
         return named.map { "\(actionKind(kind)) \($0)" } ?? actionKind(kind)
     }
 
+    /// One action in a summary line. A label action is its kind alone: its labels are drawn as
+    /// chips beside the lines (`labels`), as a label is drawn elsewhere (mail-rules.md rule 26).
+    private static func summaryAction(_ summary: RuleActionSummary) -> String {
+        guard !summary.labels.isEmpty, let kind = summary.kind else { return action(summary) }
+        return actionKind(kind)
+    }
+
+    /// The labels a rule applies, in the order the core gives them, for the chips beside its summary.
+    static func labels(_ summary: RuleSummary) -> [RuleLabel] {
+        summary.actions.flatMap(\.labels)
+    }
+
     /// What a rule does, a line per list: its conditions, its exceptions, its actions, and whether it
     /// stops later rules.
     static func summary(_ summary: RuleSummary) -> [String] {
@@ -222,7 +234,7 @@ enum MailRulesWords {
         }
         // An editor's preview leaves out what is not filled in yet, actions included.
         if !summary.actions.isEmpty {
-            let list = summary.actions.map(action).joined(separator: between)
+            let list = summary.actions.map(summaryAction).joined(separator: between)
             lines.append(summary.stop
                 ? L10n.rules_summary_then_stop(list: list) : L10n.rules_summary_then(list: list))
         }
