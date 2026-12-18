@@ -206,13 +206,10 @@ struct MailRuleEditorContent: View {
     private var actions: some View {
         Section {
             ForEach(Array(editor.actions.enumerated()), id: \.offset) { index, row in
-                // The label picker is not drawn here yet: Apply label is offered to no row, and a
-                // row that already is one keeps its kind in its menu.
-                let menu = MailRuleKindMenu(
-                    row.kinds.filter { $0 != .applyLabel || row.kind == .applyLabel },
-                    expert: editor.expertActionKinds)
+                let menu = MailRuleKindMenu(row.kinds, expert: editor.expertActionKinds)
                 MailRuleActionRowView(
                     index: UInt32(index), row: row, menu: menu, folders: editor.folders,
+                    labels: editor.labels,
                     problems: editor.problems.filter { $0.part == .action(index: UInt32(index)) },
                     fields: fields, send: send)
             }

@@ -12,7 +12,7 @@ import SwiftUI
 /// gains per-account identity, etc. Declaration order is the display order everywhere.
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case allodia, general, calendar, videoconferencing, reading, composing, signatures,
-         writingStyle, rules, automaticReplies, notifications, privacy, accounts, advanced, diagnostics, about
+         writingStyle, labels, rules, automaticReplies, notifications, privacy, accounts, advanced, diagnostics, about
 
     var id: String { rawValue }
 
@@ -57,6 +57,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return L10n.settings_category_composing()
         case .signatures: return L10n.settings_category_signatures()
         case .writingStyle: return L10n.settings_category_writing_style()
+        case .labels: return L10n.settings_category_labels()
         case .rules: return L10n.settings_category_rules()
         case .automaticReplies: return L10n.settings_category_automatic_replies()
         case .notifications: return L10n.settings_category_notifications()
@@ -81,6 +82,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return L10n.settings_category_composing_summary()
         case .signatures: return L10n.settings_category_signatures_summary()
         case .writingStyle: return L10n.settings_category_writing_style_summary()
+        case .labels: return L10n.settings_category_labels_summary()
         case .rules: return L10n.settings_category_rules_summary()
         case .automaticReplies: return L10n.settings_category_automatic_replies_summary()
         case .notifications: return L10n.settings_category_notifications_summary()
@@ -107,6 +109,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .composing: return "square.and.pencil"
         case .signatures: return "signature"
         case .writingStyle: return "text.quote"
+        case .labels: return "tag"
         case .rules: return "line.3.horizontal.decrease.circle"
         case .automaticReplies: return "arrowshape.turn.up.left"
         case .notifications: return "bell"

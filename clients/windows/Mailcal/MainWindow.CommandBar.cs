@@ -175,7 +175,7 @@ public sealed partial class MainWindow
             Model.Refresh();
             return;
         }
-        await MailView.RunCommandAsync(item);
+        await MailView.RunCommandAsync(item, MailCommands);
     }
 
 

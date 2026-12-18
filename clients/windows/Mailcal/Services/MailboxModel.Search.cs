@@ -17,6 +17,7 @@ public sealed partial class MailboxModel
     private void ApplySearch(MailboxListSnapshot snapshot)
     {
         SearchHorizon = snapshot.SearchHorizon;
+        FollowRowLabels();
         if (!SearchField.SameMenu(_searchScopes, snapshot.SearchScopes))
         {
             _searchScopes = snapshot.SearchScopes;

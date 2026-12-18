@@ -1,6 +1,6 @@
-# Labels on Android and Linux
+# Labels
 
-Platforms: android, linux
+Platforms: all
 Bump: minor
 
 > Outlook categories, Gmail labels and keywords on IMAP and JMAP accounts, under one word: managed

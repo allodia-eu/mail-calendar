@@ -169,6 +169,9 @@ public sealed class ReadingBody
     /// (docs/reading-actions.md, "A message from a file").
     /// </summary>
     public bool FromFile { get; init; }
+
+    /// <summary>Every label the message carries, for the header (docs/labels.md rule 21).</summary>
+    internal uniffi.mailcal_bindings.LabelLook[] Labels { get; init; } = [];
 }
 
 /// <summary>One downloadable attachment in the reading view.</summary>

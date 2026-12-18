@@ -144,6 +144,14 @@ public sealed class MailRow : INotifyPropertyChanged, Allodia.Mailcal.Services.I
     /// <summary>How many messages a thread holds (threaded rows).</summary>
     public uint MessageCount { get => _messageCount; init => _messageCount = value; }
 
+    private Allodia.Mailcal.Services.RowLabels _labels = Allodia.Mailcal.Services.RowLabels.None;
+
+    /// <summary>
+    /// The labels the row carries, as many as the core gave it room for and how many more
+    /// (docs/labels.md rule 21): a conversation's are the union of its messages'.
+    /// </summary>
+    internal Allodia.Mailcal.Services.RowLabels Labels { get => _labels; init => _labels = value; }
+
     /// <summary>Bold the subject of an unread message, like the macOS and Android lists.</summary>
     public Windows.UI.Text.FontWeight TitleWeight =>
         Unread ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
@@ -226,7 +234,8 @@ public sealed class MailRow : INotifyPropertyChanged, Allodia.Mailcal.Services.I
         && a.Outgoing == b.Outgoing
         && a.Draft == b.Draft
         && a.HasAttachment == b.HasAttachment
-        && a.Importance == b.Importance;
+        && a.Importance == b.Importance
+        && a.Labels.Equals(b.Labels);
 
     /// <summary>
     /// Takes every projected field from <paramref name="next"/>, announcing the ones that moved.
@@ -288,6 +297,11 @@ public sealed class MailRow : INotifyPropertyChanged, Allodia.Mailcal.Services.I
             Changed(
                 nameof(Importance), nameof(ImportanceHighVisibility),
                 nameof(ImportanceLowVisibility), nameof(AccessibleName));
+        }
+        if (!_labels.Equals(next.Labels))
+        {
+            _labels = next.Labels;
+            Changed(nameof(Labels), nameof(AccessibleName));
         }
         if (_messageCount != next.MessageCount)
         {
@@ -371,6 +385,11 @@ public sealed class MailRow : INotifyPropertyChanged, Allodia.Mailcal.Services.I
             if (HasAttachment)
             {
                 text += ", " + L10n.A11yHasAttachment();
+            }
+            if (!_labels.IsEmpty)
+            {
+                text += new Allodia.Mailcal.Services.LabelsWords(Allodia.Mailcal.Services.LabelsCatalog.App())
+                    .Spoken(_labels.Shown, _labels.More);
             }
             return text;
         }

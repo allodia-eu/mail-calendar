@@ -12,6 +12,7 @@ using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
+using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal;
 
@@ -65,7 +66,7 @@ public sealed partial class MainWindow
                 await MoveFolderAsync(account, key, item.Content);
                 break;
             case FolderMenuAction.Delete when key is not null:
-                await DeleteFolderAsync(account, key, item.Content, item.InTrash);
+                await DeleteFolderAsync(account, key, item.Content, item.Delete);
                 break;
             case FolderMenuAction.RemoveAccount:
                 await ConfirmRemoveAccountAsync(account, item.Content);
@@ -112,15 +113,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task DeleteFolderAsync(string account, string key, string name, bool inTrash)
+    private async Task DeleteFolderAsync(string account, string key, string name, FolderDelete delete)
     {
-        var question = FolderActions.Delete(inTrash, name, new DeleteWords(
+        var question = FolderActions.Delete(delete, name, new DeleteWords(
             L10n.FolderDeleteTitle,
             L10n.FolderDeleteMessage(),
             L10n.ActionMoveToTrash(),
             L10n.FolderDeletePermanentTitle,
             L10n.FolderDeletePermanentMessage(),
-            L10n.ActionDeletePermanently()));
+            L10n.ActionDeletePermanently(),
+            L10n.LabelDeleteTitle,
+            L10n.LabelDeleteMessage(),
+            L10n.LabelDeleteConfirm()));
         var result = await DialogHelper.ConfirmAsync(Content.XamlRoot, question.Title, question.Message, question.Confirm);
         if (result == ContentDialogResult.Primary)
         {

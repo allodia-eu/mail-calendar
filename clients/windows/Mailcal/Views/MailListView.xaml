@@ -65,10 +65,21 @@
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="{x:Bind TitleWeight, Mode=OneWay}"
                                TextTrimming="CharacterEllipsis" MaxLines="1" />
-                    <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" FontWeight="{x:Bind SubtitleWeight, Mode=OneWay}"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <!-- The sender, then the message's labels at the line's end (docs/labels.md
+                         rule 21), so a row keeps its height whether it carries any. In a narrow
+                         list the sender keeps room to be read and the chips are cut at the end;
+                         the row's name says every label. -->
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="88" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" FontWeight="{x:Bind SubtitleWeight, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        <controls:LabelChips Grid.Column="1" Labels="{x:Bind Labels, Mode=OneWay}" />
+                    </Grid>
                 </StackPanel>
 
                 <!-- Importance, flag then paperclip, matching the macOS row order; each collapses
@@ -140,10 +151,18 @@
                                 <TextBlock Text="{x:Bind CountText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" FontWeight="{x:Bind SubtitleWeight, Mode=OneWay}"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        <!-- A conversation's labels are the union of its messages'. -->
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="88" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" FontWeight="{x:Bind SubtitleWeight, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                            <controls:LabelChips Grid.Column="1" Labels="{x:Bind Labels, Mode=OneWay}" />
+                        </Grid>
                     </StackPanel>
                     <!-- The flag while any message on it is flagged, which is when its menu offers
                          Clear flag; then the paperclip when any message has an attachment. -->
@@ -211,6 +230,7 @@
                                                 <TextBlock Text="{x:Bind DraftText, Mode=OneTime}" Style="{StaticResource CaptionTextBlockStyle}"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </Border>
+                                            <controls:LabelChips Labels="{x:Bind Labels, Mode=OneTime}" />
                                         </StackPanel>
                                         <TextBlock Text="{x:Bind PreviewText, Mode=OneTime}" Visibility="{x:Bind PreviewVisibility, Mode=OneTime}"
                                                    Style="{StaticResource CaptionTextBlockStyle}"

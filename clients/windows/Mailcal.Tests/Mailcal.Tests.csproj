@@ -408,6 +408,12 @@
     <Compile Include="..\Mailcal\Services\RulesCatalog.cs" Link="Services\RulesCatalog.cs" />
     <Compile Include="..\Mailcal\Services\RulesWords.cs" Link="Services\RulesWords.cs" />
     <Compile Include="..\Mailcal\Services\RulesPageRules.cs" Link="Services\RulesPageRules.cs" />
+    <!-- Labels in words, and what drawing the core's label records takes: which swatch a theme
+         draws, what a picker press sends, a mixed selection's check box. WinUI-free and
+         L10n-free; the words arrive as a LabelsCatalog. -->
+    <Compile Include="..\Mailcal\Services\LabelsCatalog.cs" Link="Services\LabelsCatalog.cs" />
+    <Compile Include="..\Mailcal\Services\LabelsWords.cs" Link="Services\LabelsWords.cs" />
+    <Compile Include="..\Mailcal\Services\LabelsPageRules.cs" Link="Services\LabelsPageRules.cs" />
     <!-- Settings → Automatic replies in words, and what the page decides about drawing the
          core's record: whether work runs, which part moved, a day and a time as the core's text,
          the editor's load script and the order its reads send in. WinUI-free and L10n-free; the

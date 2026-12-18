@@ -56,6 +56,8 @@ extension ContentView {
     private func run(_ item: RowMenuItem, over keys: Set<SelectionKey>) {
         if item.action == .moveToFolder {
             askMessageMove(Array(keys))
+        } else if item.action == .labels {
+            askLabels(item.target.map { [.message(account: $0.account, key: $0.key)] } ?? rows(of: keys))
         } else if let target = item.target {
             perform(item.action, on: target)
         } else if let action = item.action.bulkAction {

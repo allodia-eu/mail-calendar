@@ -52,6 +52,7 @@ extension ReadingView {
     @ViewBuilder
     private var overflowItems: some View {
         VStack(alignment: .leading, spacing: 0) {
+            labelsOverflowItem
             // A message from a file already is a `.eml`, and has no account to make a rule in
             // (docs/reading-actions.md): it offers Print alone.
             if !isFromFile {

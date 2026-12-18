@@ -84,6 +84,7 @@ extension ReadingView {
                 }
                 Divider()
             }
+            labelsMenuItem
             if !isFromFile {
                 Button(action: export) {
                     Label(L10n.action_save_as_eml(), systemImage: "square.and.arrow.down.on.square")

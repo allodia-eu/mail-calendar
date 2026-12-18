@@ -3,6 +3,8 @@
 // FontWeight, and this one has to compile into Mailcal.Tests, a plain net10.0 assembly, so
 // SidebarTree's shaping rules can be pinned without a window.
 
+using uniffi.mailcal_bindings;
+
 namespace Allodia.Mailcal.ViewModels;
 
 /// <summary>
@@ -90,8 +92,8 @@ public sealed class FolderItem
     /// server yet (docs/folder-pane.md, rule 27). A pending row offers nothing.</summary>
     public bool Pending { get; init; }
 
-    /// <summary>Whether the folder sits inside Trash, where deleting it is permanent.</summary>
-    public bool InTrash { get; init; }
+    /// <summary>What deleting the folder does: into Trash, for good, or a label off its mail.</summary>
+    internal FolderDelete Delete { get; init; }
 
     /// <summary>Whether the core offers Rename, Move to… and Delete on this folder, and lets it be
     /// dragged (rule 22).</summary>
@@ -114,7 +116,7 @@ public sealed class FolderItem
         HasChildren = HasChildren,
         Expanded = expanded,
         Pending = Pending,
-        InTrash = InTrash,
+        Delete = Delete,
         Editable = Editable,
         AcceptsFolders = AcceptsFolders,
         AcceptsMessages = AcceptsMessages,

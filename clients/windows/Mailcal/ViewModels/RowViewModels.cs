@@ -70,6 +70,10 @@ public sealed class ThreadMessageItem
     /// <summary>The importance its sender stated (docs/importance.md).</summary>
     internal MessageImportance Importance { get; init; } = MessageImportance.Normal;
 
+    /// <summary>The labels the message carries, as many as the core gave it room for
+    /// (docs/labels.md rule 21).</summary>
+    internal Allodia.Mailcal.Services.RowLabels Labels { get; init; } = Allodia.Mailcal.Services.RowLabels.None;
+
     /// <summary>Show the red exclamation mark only on a high-importance message.</summary>
     public Visibility ImportanceHighVisibility =>
         Importance == MessageImportance.High ? Visibility.Visible : Visibility.Collapsed;

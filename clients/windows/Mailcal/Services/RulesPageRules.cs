@@ -206,6 +206,9 @@ internal sealed class RulesOutcomeSerials(ulong? standing)
     /// <summary>The same for Settings → Automatic replies' outcome.</summary>
     internal bool FreshReply(AutomaticRepliesOutcome? outcome) => Fresh(outcome?.Serial);
 
+    /// <summary>The same for Settings → Labels' outcome.</summary>
+    internal bool FreshLabels(LabelsOutcome? outcome) => Fresh(outcome?.Serial);
+
     private bool Fresh(ulong? serial)
     {
         if (serial is not { } said || said <= _said)

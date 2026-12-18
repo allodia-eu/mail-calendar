@@ -20,6 +20,7 @@ import Testing
         role: FolderRole? = nil,
         pending: Bool = false,
         inTrash: Bool = false,
+        delete: FolderDelete? = nil,
         editable: Bool = true,
         acceptsFolders: Bool = true,
         acceptsMessages: Bool = true
@@ -27,8 +28,8 @@ import Testing
         FolderRow(
             key: key, name: name, role: role, unread: 0, parent: parent, depth: depth,
             hasChildren: false, expanded: false, visible: true, pending: pending,
-            inTrash: inTrash, delete: inTrash ? .permanent : .trash, editable: editable, acceptsFolders: acceptsFolders,
-            acceptsMessages: acceptsMessages
+            inTrash: inTrash, delete: delete ?? (inTrash ? .permanent : .trash), editable: editable,
+            acceptsFolders: acceptsFolders, acceptsMessages: acceptsMessages
         )
     }
 
@@ -250,6 +251,21 @@ import Testing
         let inside = folderDeleteCopy(row("old", "Old", inTrash: true))
         #expect(inside.title == L10n.folder_delete_permanent_title(name: "Old"))
         #expect(inside.confirm == L10n.action_delete_permanently())
+    }
+
+    @Test func aLabelIsWordedAsALabelWhoseMailStays() {
+        let label = folderDeleteCopy(row("receipts", "Receipts", delete: .label))
+        #expect(label == FolderDeleteCopy(
+            title: L10n.label_delete_title(name: "Receipts"),
+            message: L10n.label_delete_message(),
+            confirm: L10n.label_delete_confirm()))
+    }
+
+    @Test func theWordsFollowTheCoresDeleteNotTheTrashFlag() {
+        let permanent = folderDeleteCopy(row("old", "Old", inTrash: false, delete: .permanent))
+        #expect(permanent.title == L10n.folder_delete_permanent_title(name: "Old"))
+        let trash = folderDeleteCopy(row("work", "Work", inTrash: true, delete: .trash))
+        #expect(trash.title == L10n.folder_delete_title(name: "Work"))
     }
 
     @Test func aRenameIsCheckedBesideItselfAndACreateInsideItsParent() {

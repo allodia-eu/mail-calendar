@@ -132,6 +132,10 @@ public sealed partial class SettingsView
                 _needsFolder[index] = needs;
                 card.Children.Add(needs);
             }
+            if (row.TakesLabels)
+            {
+                LabelPickers(card, prefix, at, title, row, record.Labels, fields);
+            }
             for (var address = 0; address < row.Addresses.Length; address++)
             {
                 var number = (uint)address;
@@ -154,6 +158,47 @@ public sealed partial class SettingsView
             var framed = Framed(card, prefix);
             DrawProblems(prefix, RulesPageRules.Of(record.Problems, part), words);
             return framed;
+        }
+
+        /// <summary>Apply label's labels (docs/mail-rules.md): a picker each, offering the labels the
+        /// account's rules may apply, with Remove where the row has more than one, then Add label.
+        /// A row still to choose one says so beneath; the account's own refusal beside Archive is
+        /// among the row's problems.</summary>
+        private void LabelPickers(
+            StackPanel card, string prefix, uint at, string title, RuleActionRow row, RuleLabel[] offered, ControlState fields)
+        {
+            var entries = offered.Select(label => new MenuEntry(label.Name)).ToArray();
+            for (var index = 0; index < row.Labels.Length; index++)
+            {
+                var number = (uint)index;
+                var label = row.Labels[index];
+                var picker = ControlComponents.MenuButton(
+                    title, label.Chosen ? label.Name : L10n.RulesChooseLabel(), entries, fields, $"{prefix}_Label_{index}",
+                    pick => Change(new RuleEditorChange.SetLabel(at, number, offered[pick].Id)), _hold);
+                if (!row.CanRemoveLabel)
+                {
+                    card.Children.Add(picker);
+                    continue;
+                }
+                var line = new Grid { ColumnSpacing = 4 };
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.Children.Add(picker);
+                var remove = ControlComponents.IconButton(
+                    "\uE711", L10n.RulesRemoveLabel(RulesWords.Counted(number)), fields, $"{prefix}_Label_{index}_Remove",
+                    () => Change(new RuleEditorChange.RemoveLabel(at, number)), _hold);
+                Grid.SetColumn(remove, 1);
+                line.Children.Add(remove);
+                card.Children.Add(line);
+            }
+            if (row.NeedsLabel)
+            {
+                card.Children.Add(Error(L10n.RulesNeedsLabel(), prefix + "_NeedsLabel"));
+            }
+            if (row.CanAddLabel)
+            {
+                card.Children.Add(Add(L10n.RulesAddLabel(), fields, prefix + "_AddLabel", () => Change(new RuleEditorChange.AddLabel(at))));
+            }
         }
     }
 }

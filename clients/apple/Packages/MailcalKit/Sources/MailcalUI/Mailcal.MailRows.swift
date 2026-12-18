@@ -180,6 +180,9 @@ extension ContentView {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                RowLabelStrip(labels: message.labels, more: message.moreLabels) {
+                    searchLabel(message.account, $0)
+                }
             }
             Spacer()
             ImportanceMark(importance: message.importance)
@@ -263,6 +266,9 @@ extension ContentView {
                     .fontWeight(unread ? .semibold : .regular)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                RowLabelStrip(labels: thread.labels, more: thread.moreLabels) {
+                    searchLabel(thread.account, $0)
+                }
             }
             Spacer()
             ImportanceMark(importance: thread.importance)
@@ -320,6 +326,9 @@ extension ContentView {
                     Text(message.preview)
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.tail)
+                }
+                RowLabelStrip(labels: message.labels, more: message.moreLabels) {
+                    searchLabel(message.account, $0)
                 }
             }
             Spacer()

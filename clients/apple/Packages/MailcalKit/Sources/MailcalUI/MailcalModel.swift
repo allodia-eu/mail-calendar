@@ -178,6 +178,8 @@ final class MailboxModel {
     var mailRules = MailRulesState()
     /// Settings → Automatic replies (MailcalModel.AutomaticReplies.swift); `nil` until opened.
     var automaticReplies: AutomaticRepliesPage?
+    /// Settings → Labels, the picker's signals and a label's search (MailcalModel.Labels.swift).
+    var labels = LabelsState()
     /// The scheduling assistant beside the open event editor (MailcalModel.Scheduling.swift).
     var scheduling = SchedulingState()
     /// The account whose "your name" step is open, or `nil` when none is.
