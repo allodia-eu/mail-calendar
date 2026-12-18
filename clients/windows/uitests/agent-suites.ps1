@@ -6,8 +6,8 @@
 <#
 .SYNOPSIS
 The suites the test program compiled, from its own listing (-list full/json), as one
-@{ Name; Class; Dataset } each: Name is how -Filter matches it, "<Name>.Tests" for a
-<Name>Tests class.
+@{ Name; Class; Dataset; Cases } each: Name is how -Filter matches it, "<Name>.Tests" for a
+<Name>Tests class, and Cases how many it runs.
 .DESCRIPTION
 A suite declares its dataset as a trait on its class, and every case in it carries that one. A
 suite with none would run under no -Dataset and one with two under both, so either is refused.
@@ -22,8 +22,38 @@ function ConvertFrom-AgentTestList {
       $declared = if ($datasets) { "the datasets $($datasets -join ' and ')" } else { 'no [Trait("Dataset", …)]' }
       throw "$class declares $declared, so no one -Dataset runs it"
     }
-    [pscustomobject]@{ Name = ($class -replace 'Tests$', '') + '.Tests'; Class = $class; Dataset = $datasets[0] }
+    [pscustomobject]@{ Name = ($class -replace 'Tests$', '') + '.Tests'; Class = $class; Dataset = $datasets[0]; Cases = $_.Count }
   }
+}
+
+<#
+.SYNOPSIS
+The suites shard <Index> of <Count> runs, so that <Count> machines between them run each suite
+once.
+.DESCRIPTION
+A suite is the unit, since its cases share a launch and may run in the order written. Weighed by
+its cases, the heaviest first, each going to the lightest shard so far (ties to the lower shard,
+suites of equal weight by name): every machine computes the same split from the same listing.
+#>
+function Select-AgentShard {
+  param(
+    [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Suites,
+    [Parameter(Mandatory)] [int] $Index,
+    [Parameter(Mandatory)] [int] $Count
+  )
+  if ($Count -lt 1 -or $Index -lt 1 -or $Index -gt $Count) {
+    throw "shard $Index/$Count names no shard: it is <index>/<count>, with 1 <= index <= count"
+  }
+  $load = [int[]]::new($Count)
+  $ordered = $Suites | Sort-Object @{ Expression = { $_.Cases }; Descending = $true }, @{ Expression = { $_.Name } }
+  @(foreach ($suite in $ordered) {
+      $lightest = 0
+      for ($i = 1; $i -lt $Count; $i++) {
+        if ($load[$i] -lt $load[$lightest]) { $lightest = $i }
+      }
+      $load[$lightest] += $suite.Cases
+      if ($lightest -eq $Index - 1) { $suite }
+    })
 }
 
 <#
