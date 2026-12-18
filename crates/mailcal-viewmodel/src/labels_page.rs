@@ -153,6 +153,9 @@ pub struct LabelsOutcome {
     /// Whether it is a confirmation that needs no reading, which a client shows as a toast that
     /// takes no room; otherwise it stays on the page.
     pub transient: bool,
+    /// Whether it answers New label… in the label picker rather than the page, so a picker
+    /// waiting on its own outcome takes no other.
+    pub from_picker: bool,
 }
 
 /// What runs on the page: one piece of work at a time.

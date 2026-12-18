@@ -208,14 +208,16 @@ impl LabelsState {
         }
     }
 
-    /// Records what a change came to, in one place only, so no client says it twice.
-    fn record(&mut self, change: LabelChangeKind, result: LabelsResult) {
+    /// Records what a change came to, in one place only, so no client says it twice, and whether
+    /// New label… in the picker asked for it.
+    fn record_from(&mut self, change: LabelChangeKind, result: LabelsResult, from_picker: bool) {
         self.outcome_serial += 1;
         self.outcome = Some(LabelsOutcome {
             serial: self.outcome_serial,
             change,
             transient: LabelsOutcome::is_transient(result),
             result,
+            from_picker,
         });
     }
 
