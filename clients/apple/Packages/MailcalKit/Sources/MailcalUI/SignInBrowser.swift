@@ -1,8 +1,9 @@
 // The browser this host opens for a sign-in the core holds (docs/waiting.md,
 // docs/provider-oauth.md rule 13): the platform's auth session, which reuses the person's own
-// browser sign-ins, or on the Mac a Google sign-in's loopback port in the default browser. It
-// reports once how the browser ended, unless the core no longer holds the attempt and this host
-// closed it.
+// browser sign-ins, or for a sign-in that returns to a loopback port (Google on the Mac, Zoom
+// everywhere) the default browser on the Mac and the auth session on iOS and iPadOS, with the
+// port taking the redirect. It reports once how the browser ended, unless the core no longer
+// holds the attempt and this host closed it.
 
 #if os(macOS)
 import AppKit
@@ -23,19 +24,13 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
     private var ended: (@MainActor (SignInBrowserEnd) -> Void)?
     /// It reported how it ended, or was closed: nothing more is said.
     private var done = false
-    #if os(macOS)
-    /// The loopback bound for a Google sign-in before it was asked for, and its address.
-    private let loopback: (redirect: String, flow: GoogleLoopbackFlow)?
+    /// The loopback bound for the sign-in before it was asked for, and its address.
+    private let loopback: (redirect: String, flow: LoopbackFlow)?
 
-    init(attempt: UInt64, loopback: (redirect: String, flow: GoogleLoopbackFlow)? = nil) {
+    init(attempt: UInt64, loopback: (redirect: String, flow: LoopbackFlow)? = nil) {
         self.attempt = attempt
         self.loopback = loopback
     }
-    #else
-    init(attempt: UInt64) {
-        self.attempt = attempt
-    }
-    #endif
 
     /// Opens `url`, waiting for a return to `redirect`; `ended` hears how the browser ended.
     func open(
@@ -43,13 +38,9 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
     ) {
         opened = true
         self.ended = ended
-        #if os(macOS)
-        let bound = loopback?.redirect
-        #else
-        let bound: String? = nil
-        #endif
         guard let parsed = URL(string: url),
-              let listener = AccountSignInRules.listener(redirect: redirect, loopback: bound)
+              let listener = AccountSignInRules.listener(
+                  redirect: redirect, loopback: loopback?.redirect)
         else {
             logBrowserSignIn("account", "nothing here can wait for this sign-in's browser")
             finish(.notOpened)
@@ -59,7 +50,7 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
         case let .session(scheme): present(parsed, scheme: scheme, returns: true)
         // Nothing returns to the app's own scheme: only the person closes the session.
         case .server: present(parsed, scheme: Brand.appID, returns: false)
-        case .loopback: openLoopback(url)
+        case .loopback: openLoopback(parsed)
         }
     }
 
@@ -70,14 +61,19 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
         logBrowserSignIn("account", "the sign-in no longer waits on the browser; closing it")
         session?.cancel()
         session = nil
-        #if os(macOS)
         loopback?.flow.cancel()
-        #endif
     }
 
     private func finish(_ end: SignInBrowserEnd) {
         guard !done else { return }
         done = true
+        // A session showing a loopback sign-in's page closes once the port has the redirect, and
+        // the port stops waiting once the session has closed. Either reports to `done`, so neither
+        // says anything more.
+        if let loopback {
+            session?.cancel()
+            loopback.flow.cancel()
+        }
         session = nil
         ended?(end)
     }
@@ -120,15 +116,24 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
         }
     }
 
-    private func openLoopback(_ url: String) {
-        #if os(macOS)
+    /// Opens `url` for a sign-in whose redirect the loopback port takes: in the default browser
+    /// on the Mac, and on iOS and iPadOS in the auth session, where the app stays in the
+    /// foreground under the sheet so the port can answer. Nothing returns to the session's scheme,
+    /// so only the person or the port's redirect closes it.
+    private func openLoopback(_ url: URL) {
         guard let flow = loopback?.flow else {
             finish(.notOpened)
             return
         }
         Task { [weak self] in
             do {
-                let callback = try await flow.authorize(authorizationURL: url)
+                #if os(macOS)
+                let callback = try await flow.authorize(authorizationURL: url.absoluteString)
+                #else
+                let callback = try await flow.awaitRedirect {
+                    self?.present(url, scheme: Brand.appID, returns: false)
+                }
+                #endif
                 self?.finish(.redirected(callbackUrl: callback))
             } catch GoogleSignInError.cancelled {
                 self?.finish(.closed)
@@ -136,9 +141,6 @@ final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProvi
                 self?.finish(.notOpened)
             }
         }
-        #else
-        finish(.notOpened)
-        #endif
     }
 
     func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {

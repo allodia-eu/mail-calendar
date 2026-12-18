@@ -350,7 +350,7 @@ final class MailboxModel {
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     /// Retains the in-flight Microsoft sign-in session for the duration of its async flow.
     private var microsoftSignIn: MicrosoftSignIn?
-    // The in-flight Google browser flow (iOS `GoogleSignIn` / macOS `GoogleLoopbackFlow`), retained
+    // The in-flight Google browser flow (iOS `GoogleSignIn` / macOS `LoopbackFlow`), retained
     // for the duration of its async flow; internal so MailcalModel.Google.swift can set it.
     var googleBrowserFlow: (any GoogleBrowserFlow)?
     // Not `private`: MailcalModel.Connect.swift's `observeSystemTimeZone()` sets it.

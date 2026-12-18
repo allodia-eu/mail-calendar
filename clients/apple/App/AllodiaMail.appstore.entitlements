@@ -25,9 +25,9 @@
     <key>com.apple.security.network.client</key>
     <true/>
 
-    <!-- Google sign-in, and nothing else. Google's Desktop client type redirects to
-         http://127.0.0.1:<port>/, so GoogleOAuth.swift binds a listener on loopback for the length
-         of one sign-in and drops it when the redirect lands. Under the sandbox that bind needs this
+    <!-- Google and Zoom sign-in, and nothing else. Google's Desktop client type redirects to
+         http://127.0.0.1:<port>/, and Zoom to its /zoom path there, so LoopbackFlow.swift binds a
+         listener on loopback for the length of one sign-in and drops it when the redirect lands. Under the sandbox that bind needs this
          key: network.client covers outbound connections only, and without the server half the bind
          returns EPERM, which the setup sheet showed to the user as
          "POSIXErrorCode(rawValue: 1): Operation not permitted".

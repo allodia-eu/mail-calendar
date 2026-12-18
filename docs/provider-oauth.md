@@ -754,9 +754,9 @@ A Zoom account makes video meetings and nothing else ([`conferencing.md`](confer
 
 | Gate | Shared core | Apple (macOS/iOS/iPadOS) | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|
-| PKCE, no secret, no scope | ✅ | ⬜ | ⬜ | ✅ | ✅ |
-| Redirect capture on `127.0.0.1/zoom` | — | ⬜ | ⬜ | ✅ | ✅ |
-| Refresh token only, in OS keystore, rotation written at once | ✅ | ⬜ | ⬜ | ✅ | ✅ |
+| PKCE, no secret, no scope | ✅ | ✅ | ⬜ | ✅ | ✅ |
+| Redirect capture on `127.0.0.1/zoom` | — | ✅ | ⬜ | ✅ | ✅ |
+| Refresh token only, in OS keystore, rotation written at once | ✅ | ✅ | ⬜ | ✅ | ✅ |
 
 ## Per-platform matrix
 
@@ -886,7 +886,7 @@ declares that scheme in an `AndroidManifest` `intent-filter` and needs **"Enable
 scheme"** switched on in the client's Console *Advanced settings*); **macOS**, **Windows**, and **Linux** a
 *Desktop* client (loopback `http://127.0.0.1:<port>/`, a public client that additionally embeds
 Google's **non-confidential** Desktop `client_secret` (required by Google's token endpoint; see the
-"## Google" deltas), macOS via `GoogleLoopbackFlow` (an `NWListener`), the Swift sibling of the
+"## Google" deltas), macOS via `LoopbackFlow` (an `NWListener`), the Swift sibling of the
 Windows `GoogleLoopback`; Linux uses a bounded one-shot Rust `TcpListener`. All three reuse the same
 Desktop client id **and** secret. The clients ship as
 **🚧**: real client ids are wired in,
