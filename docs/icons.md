@@ -289,6 +289,7 @@ The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent
 | Composing | `square.and.pencil` | `ic_edit` | `E70F` Edit | `document-edit-symbolic` |
 | Signatures | `signature` | `ic_signature` | `EE56` InkingTool | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | `E8D2` Font | `format-text-rich-symbolic` |
+| Labels | — | — | `E8EC` Tag | — |
 | Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
 | Automatic replies | `arrowshape.turn.up.left` | `ic_reply` | `E8CA` MailReply | `mail-reply-sender-symbolic` |
 | Notifications | `bell` | `ic_notifications` | `EA8F` Ringer | `mailcal-bell-symbolic` (`bell`) |
@@ -340,8 +341,9 @@ A Settings page is drawn on Windows as cards, each with an icon at the left. The
 | Edit a mail rule | `pencil` | `ic_edit` | `E70F` Edit | — |
 | Move a mail rule up / down | `arrow.up` / `arrow.down` | `ic_arrow_upward` / `ic_arrow_downward` | `E74A` Up / `E74B` Down | `go-up-symbolic` / `go-down-symbolic` |
 | Delete a mail rule | `trash` | `ic_delete` | `E74D` Delete | `user-trash-symbolic` |
+| Rename a label, choose its colour, delete it | — | — | `E8AC` Rename / `E790` Color / `E74D` Delete | — |
 | A mail rule's menu (Edit, the moves, Delete) | `ellipsis.circle` | — | — | — |
-| Remove a condition, exception, value, address or action in the rule editor | `minus.circle` | `ic_close` | `E711` Cancel | `list-remove-symbolic` |
+| Remove a condition, exception, value, address, label or action in the rule editor | `minus.circle` | `ic_close` | `E711` Cancel | `list-remove-symbolic` |
 | The rule editor's sections: When, Except when, Then | `envelope` / `nosign` / `arrow.forward` | `ic_mail` / `ic_block` / `ic_arrow_forward` | `E715` Mail / `E733` Blocked / `E72A` Forward | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
 | A rule action that deletes mail for good | `exclamationmark.triangle` | `ic_warning` | `E7BA` Warning | — |
 | Open / close the rule editor's More options | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | `E70D` ChevronDown / `E70E` ChevronUp | — |

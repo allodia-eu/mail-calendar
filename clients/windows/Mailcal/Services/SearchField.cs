@@ -58,6 +58,10 @@ internal sealed class SearchField
         return wasActive ? SearchAsk.Leave : SearchAsk.Nothing;
     }
 
+    /// <summary>The core ran <paramref name="text"/> itself (a pressed label, docs/search.md rule
+    /// 15), and the field now shows it: the core is not asked for it again.</summary>
+    internal void Adopted(string text) => _query = text;
+
     /// <summary>Enter in the field, a recent search picked, or the form's Search, with
     /// <paramref name="text"/>. A blank one is the field emptied, not a search to remember.</summary>
     internal SearchAsk Submitted(string text)

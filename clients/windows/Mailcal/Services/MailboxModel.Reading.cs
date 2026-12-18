@@ -411,6 +411,7 @@ public sealed partial class MailboxModel
             Invitation = snapshot.Invitation,
             ImportanceBanner = snapshot.ImportanceBanner,
             FromFile = snapshot.FromFile,
+            Labels = snapshot.Labels,
         };
 
     /// <summary>

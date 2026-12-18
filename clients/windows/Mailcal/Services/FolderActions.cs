@@ -46,7 +46,7 @@ internal sealed record FolderDrag(string Account, string Key);
 /// <summary>Messages being dragged, in the shape the core's batched intent takes.</summary>
 internal sealed record MessageDrag(SelectedRow[] Rows);
 
-/// <summary>What a delete confirmation says, worded by where the folder is (rule 26).</summary>
+/// <summary>What a delete confirmation says, worded by what the core says the delete does (rule 26).</summary>
 internal sealed record DeleteQuestion(string Title, string Message, string Confirm);
 
 /// <summary>The words the delete confirmations are made of.</summary>
@@ -56,7 +56,10 @@ internal sealed record DeleteWords(
     string Confirm,
     Func<string, string> PermanentTitle,
     string PermanentMessage,
-    string PermanentConfirm);
+    string PermanentConfirm,
+    Func<string, string> LabelTitle,
+    string LabelMessage,
+    string LabelConfirm);
 
 /// <summary>The line under a name field for each answer <c>check_folder_name</c> can give.</summary>
 internal sealed record FolderNameWords(
@@ -276,11 +279,14 @@ internal static class FolderActions
         };
 
     /// <summary>The delete confirmation for a folder called <paramref name="name"/>: into Trash
-    /// outside it, for good inside it (rule 26).</summary>
-    public static DeleteQuestion Delete(bool inTrash, string name, DeleteWords words) =>
-        inTrash
-            ? new DeleteQuestion(words.PermanentTitle(name), words.PermanentMessage, words.PermanentConfirm)
-            : new DeleteQuestion(words.Title(name), words.Message, words.Confirm);
+    /// outside it, for good inside it, and for a label of the account the label alone, the mail
+    /// staying (rule 26).</summary>
+    public static DeleteQuestion Delete(FolderDelete delete, string name, DeleteWords words) => delete switch
+    {
+        FolderDelete.Permanent => new DeleteQuestion(words.PermanentTitle(name), words.PermanentMessage, words.PermanentConfirm),
+        FolderDelete.Label => new DeleteQuestion(words.LabelTitle(name), words.LabelMessage, words.LabelConfirm),
+        _ => new DeleteQuestion(words.Title(name), words.Message, words.Confirm),
+    };
 
     private static string? AccountOf(SelectedRow row) => row switch
     {

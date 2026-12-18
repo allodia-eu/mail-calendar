@@ -12,6 +12,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using uniffi.mailcal_bindings;
 
 namespace Allodia.Mailcal.ViewModels;
 
@@ -261,8 +262,8 @@ public sealed class SidebarItem : INotifyPropertyChanged
     /// <summary>Whether messages may be dropped onto this folder.</summary>
     public bool AcceptsMessages { get; set; }
 
-    /// <summary>Whether the folder sits inside Trash, where deleting it is permanent (rule 26).</summary>
-    public bool InTrash { get; set; }
+    /// <summary>What deleting the folder does, which words its confirmation (rule 26).</summary>
+    internal FolderDelete Delete { get; set; }
 
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;

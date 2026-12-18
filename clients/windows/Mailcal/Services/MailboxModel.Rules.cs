@@ -55,7 +55,7 @@ public sealed partial class MailboxModel
     private void RaiseRulesChanged() => RulesChanged?.Invoke();
 
     /// <summary>Follows a signal only one Settings page reads: Writing style's (its page, the
-    /// learning flow, a reveal or a detail), Rules' or Automatic replies'; or one only the
+    /// learning flow, a reveal or a detail), Rules', Automatic replies' or Labels'; or one only the
     /// scheduling assistant reads. True when it was one of those.</summary>
     private bool FollowPageSignal(Surface? changed)
     {
@@ -74,7 +74,7 @@ public sealed partial class MailboxModel
                 RaiseSchedulingChanged();
                 return true;
             case Surface.Labels:
-                // No page draws Settings → Labels yet; the signal must not reload the mailbox.
+                RaiseLabelsChanged();
                 return true;
             default:
                 return false;
