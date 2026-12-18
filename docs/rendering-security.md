@@ -71,6 +71,11 @@ snapshot carries it, and no client sanitises a body itself:
   from its media type; see "Known gaps" for where that is still outstanding. This is a
   cross-platform gate: a client may not ship the attachment surface until it meets every cell
   below.
+- **A message from a file** (a saved `.eml` opened from the file manager,
+  [`os-integration.md`](os-integration.md)) is received mail to every layer here: the same
+  sanitiser, inline-image rewrite, remote-image opt-in, document and host gates. Its attachments
+  are decoded by the same core path (`save_message_file_attachment`) and opened through the OS as
+  above. Choosing to open a file lowers no gate.
 
 ### Layer 2: Strict-CSP document (shared) · `render_message_html` over `engine_html::render_document`
 

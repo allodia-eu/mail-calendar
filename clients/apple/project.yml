@@ -175,6 +175,21 @@ targets:
           # Ad-hoc sign it here so a DEBUG build runs; package.sh re-signs the whole tree with the
           # real identity for a release (and has a gate that would catch it if it did not).
           codesign --force --sign - --timestamp=none "$BUNDLE" >/dev/null 2>&1 || true
+      - name: Keep the message document type to macOS
+        # The app declares `.eml` as a document it opens (info.properties above), which only the
+        # macOS app does (docs/os-integration.md). Removed from the iOS product's Info.plist here,
+        # which runs before the product is signed.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/document-types-scoped
+        script: |
+          : >"$SCRIPT_OUTPUT_FILE_0"
+          [ "$PLATFORM_NAME" = "macosx" ] && exit 0
+          PLIST="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          for KEY in CFBundleDocumentTypes UTImportedTypeDeclarations; do
+            /usr/libexec/PlistBuddy -c "Delete :$KEY" "$PLIST" 2>/dev/null || true
+          done
       - name: Refuse a development core in an archive
         # An archive is what gets exported and shipped, and it links whatever
         # artifacts/Mailcal.xcframework holds, the dev loop's debug core included, which offers the
@@ -255,6 +270,28 @@ targets:
           - CFBundleURLSchemes: ["${MAILCAL_APP_ID}.share"]
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
+        # Open a saved message (`.eml`) read-only in a reading window (docs/os-integration.md).
+        # `Viewer`, since the app never writes the file, and `Alternate` for the reason `mailto`
+        # is: Mail originates the type, and the rank only orders what Open With offers, so the app
+        # never takes the default from Mail by itself. The type is imported as well as named, so
+        # it resolves on a Mac where Mail has been removed.
+        #
+        # ⚠️ macOS only. This target builds iOS too and `info.properties` has no per-SDK form, so
+        # the phase "Keep the message document type to macOS" removes both keys from the iOS
+        # product: iOS opens no message file yet, and a type it declares would be offered with
+        # nothing behind it.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Email Message
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.apple.mail.email]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.apple.mail.email
+            UTTypeDescription: Email Message
+            UTTypeConformsTo: [public.email-message, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [eml]
+              public.mime-type: [message/rfc822]
         NSHumanReadableCopyright: "© 2026 Allodia"
         # The app's only cryptography is standard TLS (IMAP/SMTP/JMAP/CalDAV/HTTPS over the OS
         # stack), which is exempt, so this is `false` ("no NON-exempt encryption"). It answers the
