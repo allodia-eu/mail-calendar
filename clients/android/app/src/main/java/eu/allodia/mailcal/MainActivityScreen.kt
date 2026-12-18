@@ -1,6 +1,6 @@
 // The Compose tree onCreate hands to setContent, split out of MainActivity.kt: which top-level
-// screen is showing (welcome, add-account, diagnostics, settings, or the running app's
-// mail/calendar/contacts tabs, an open message being the Mail tab's), the composer over any of
+// screen is showing (welcome, a message file, add-account, diagnostics, settings, or the running
+// app's mail/calendar/contacts tabs, an open message being the Mail tab's), the composer over any of
 // them, the standing prompts (an unfiled copy, a server found on another site, an invitation reply)
 // that can be raised from any of them, and the "your name" step an account's arrival raises.
 package eu.allodia.mailcal
@@ -63,10 +63,19 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                         maybeRequestNotificationPermission()
                     }
                 }
+                // A message file handed over opens once the core is: at once in a running app, and
+                // after the launch status on a cold start (MessageFileIntake.kt).
+                LaunchedEffect(app, pendingMessageFile) {
+                    val core = app ?: return@LaunchedEffect
+                    val uri = pendingMessageFile ?: return@LaunchedEffect
+                    pendingMessageFile = null
+                    openMessageFile(core, uri)
+                }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val ctx = LocalContext.current
                     val instance = app
                     val opened = openedMessage
+                    val messageFile = openedMessageFile
                     val error = connectError
                     when {
                         // First boot: welcome the user and ask the one question, before setup and
@@ -82,6 +91,12 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                                 instance.setPreference(PreferenceIntent.SetAnalyticsConsent(share))
                             },
                         )
+                        // A message file over whatever the app was showing, which stays as it was
+                        // beneath it; back closes it. It needs no account, so it shows over setup too.
+                        instance != null && messageFile != null ->
+                            Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
+                                MessageFileContent(instance, messageFile)
+                            }
                         // A notification tapped while another account is being added: the message
                         // shows over the form, which keeps what was typed, and Back returns to it.
                         // Outside the tab scaffold, so it clears the system bars itself.

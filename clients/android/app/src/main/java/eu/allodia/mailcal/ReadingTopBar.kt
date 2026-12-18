@@ -11,12 +11,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 
-/** The bar over an open message. [overflow] is the menu drawn last of all. */
+/**
+ * The bar over an open message. [overflow] is the menu drawn last of all. [onArchive] and
+ * [onDelete] are null for a message from a file, which is in no folder.
+ */
 @Composable
 internal fun ReadingTopBar(
     onBack: () -> Unit,
-    onArchive: () -> Unit,
-    onDelete: () -> Unit,
+    onArchive: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     overflow: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -28,15 +31,19 @@ internal fun ReadingTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onArchive) {
-                Icon(painterResource(R.drawable.ic_archive), contentDescription = L10n.action_archive(ctx))
+            if (onArchive != null) {
+                IconButton(onClick = onArchive) {
+                    Icon(painterResource(R.drawable.ic_archive), contentDescription = L10n.action_archive(ctx))
+                }
             }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = L10n.action_delete(ctx),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = L10n.action_delete(ctx),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             overflow()
         },

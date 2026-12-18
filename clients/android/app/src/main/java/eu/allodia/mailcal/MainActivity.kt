@@ -317,6 +317,10 @@ class MainActivity : AppCompatActivity() {
     internal var pendingMailto by mutableStateOf<MailtoPrefill?>(null)
     // The same, for a share (docs/os-integration.md): set once its files have been staged.
     internal var pendingShare by mutableStateOf<SharePrefill?>(null)
+    // A message file the system handed over, waiting for the core to be open; then the one on
+    // screen over the app (MessageFileIntake.kt).
+    internal var pendingMessageFile by mutableStateOf<android.net.Uri?>(null)
+    internal var openedMessageFile by mutableStateOf<OpenMessageFile?>(null)
     // True while a Microsoft sign-in is running (browser + token exchange), so the form shows
     // progress instead of looking idle.
     internal var signingInMicrosoft by mutableStateOf(false)
