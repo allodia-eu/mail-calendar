@@ -83,6 +83,49 @@ leg_message_file() {
   message_file_window_closed
 }
 
+# An attachment that is a message opens in a reading window of its own, as a file does
+# (docs/reading-window.md). Reached through a message file, so the leg needs no seeded message: a
+# forward carrying a forwarded message, a `.eml` sent as plain bytes and a picture named `.eml`.
+# Each opens once; a second Open brings its window back; the picture is refused and opens nothing;
+# an attachment of an opened attachment opens the same way.
+FORWARD_SUBJECT="Fwd: Quarterly plans"
+
+open_attachment_in() { # <window title> <file name>
+  ui_within press role=list-item text="$2" window="$1" -- text=Open role=button
+}
+
+leg_message_attachment() {
+  local forward="$ARTIFACT_DIR/message-attachment/forward.eml"
+  mkdir -p "$(dirname "$forward")"
+  cp "$REPO_ROOT/clients/linux/tests/fixtures/forward-with-messages.eml" "$forward"
+  forward_launch "$forward" 'message file(s) received'
+  ui_wait type=AdwWindow text="$FORWARD_SUBJECT" timeoutMs=30000
+
+  open_attachment_in "$FORWARD_SUBJECT" "Quarterly plans.eml"
+  ui_wait type=AdwWindow text="Quarterly plans" timeoutMs=30000
+  ui_wait text=notes.txt window="Quarterly plans"
+  ui_gone text=Reply role=button window="Quarterly plans"
+  capture message-attachment
+  open_attachment_in "$FORWARD_SUBJECT" "Quarterly plans.eml"
+  ui_one type=AdwWindow text="Quarterly plans"
+
+  open_attachment_in "$FORWARD_SUBJECT" saved.eml
+  ui_wait type=AdwWindow text=Saved timeoutMs=30000
+
+  open_attachment_in "$FORWARD_SUBJECT" picture.eml
+  ui_wait textLike="isn’t an email message" timeoutMs=30000
+
+  open_attachment_in "Quarterly plans" Agenda.eml
+  ui_wait type=AdwWindow text=Agenda timeoutMs=30000
+
+  # The forward first: `window=` matches a title's substring, and its title holds the next one's.
+  local title
+  for title in Agenda "$FORWARD_SUBJECT" "Quarterly plans" Saved; do
+    ui_press icon=window-close-symbolic window="$title"
+    ui_gone type=AdwWindow text="$title"
+  done
+}
+
 # Click the notification posted for <subject>, as the desktop does: through the app's bus name.
 click_notification() { # <subject>
   "$PYTHON" "$REPO_ROOT/scripts/dev/linux_notification_portal.py" click \

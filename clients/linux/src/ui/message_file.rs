@@ -1,12 +1,13 @@
 //! The model's half of a message file opened from the desktop, such as a saved `.eml`
 //! (`docs/os-integration.md`, "Opening a message file"): asking the core to read it into a reading
-//! window's slot, and where that window's attachments are decoded from.
+//! window's slot, and where that window's attachments are decoded from. An attachment the core
+//! marks `opens_as_message` opens into the same kind of window (`docs/reading-window.md`).
 //!
 //! The window is a reading window ([`super::reading_windows`]) in the same map, so the reload, the
 //! close and the sweep with the mailbox cover it unchanged. What it offers is decided from the
 //! core's `from_file` alone (`docs/reading-actions.md`, "A message from a file").
 
-use std::{path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use mailcal_bindings::{MailcalApp, MailcalError, ReadingSnapshot, save::MessageFileError};
 
@@ -46,8 +47,8 @@ impl AppModel {
         });
     }
 
-    /// The core has read the file into `window`'s slot, or refused it. A refused file opens no
-    /// window; the mailbox says why.
+    /// The core has read the file or the attachment into `window`'s slot, or refused it. A
+    /// refusal opens no window; the notice that says a failed attachment open says why.
     pub(super) fn message_file_opened(
         &mut self,
         window: String,
@@ -81,6 +82,93 @@ impl AppModel {
     pub(super) fn attachment_origin(&self, source: &ReadingSource) -> Option<AttachmentOrigin> {
         AttachmentOrigin::of(source, self.reader(source)?)
     }
+
+    /// Open on attachment `id` of what `source` shows: a message opens in a reading window of its
+    /// own (`docs/reading-window.md`), anything else goes to the desktop.
+    pub(super) fn open_attachment_or_message(
+        &mut self,
+        source: &ReadingSource,
+        id: u32,
+        file_name: &str,
+        sender: &relm4::Sender<AppInput>,
+    ) {
+        let Some(state) = self.reader(source) else {
+            return;
+        };
+        match AttachmentOpen::decide(source, state, id, &self.reading_windows) {
+            Some(AttachmentOpen::System) => {
+                self.open_attachment(source, id, file_name, sender.clone());
+            }
+            Some(AttachmentOpen::Forward(window)) => self.bring_reading_window_forward(window),
+            Some(AttachmentOpen::Message { window, origin }) => {
+                self.open_message_attachment(window, origin, id, sender);
+            }
+            None => {}
+        }
+    }
+
+    /// Asks the core, off the main loop, to open attachment `id` of `origin` as a message in
+    /// `window`. A refusal is said where a failed open is, and opens no window.
+    fn open_message_attachment(
+        &mut self,
+        window: String,
+        origin: AttachmentOrigin,
+        id: u32,
+        sender: &relm4::Sender<AppInput>,
+    ) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        if !self.message_files_opening.insert(window.clone()) {
+            return;
+        }
+        let app = Arc::clone(app);
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let result = origin
+                .open_as_message(&app, window.clone(), id)
+                .map(|()| Box::new(app.reading_window_view(window.clone())));
+            sender.emit(AppInput::MessageFileOpened { window, result });
+        });
+    }
+}
+
+/// What Open on an attachment does. The core's `opens_as_message` decides; the client never
+/// guesses from a name or a type.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum AttachmentOpen {
+    /// Decode it and hand it to the desktop.
+    System,
+    /// It is a message already open in this window: bring the window forward.
+    Forward(String),
+    /// Ask the core to open it as a message in the reading window `window`.
+    Message {
+        window: String,
+        origin: AttachmentOrigin,
+    },
+}
+
+impl AttachmentOpen {
+    /// Decided for attachment `id` of the message `state` shows in `source`, with `windows` the
+    /// reading windows open now.
+    pub(super) fn decide(
+        source: &ReadingSource,
+        state: &ReadingState,
+        id: u32,
+        windows: &HashMap<String, ReadingState>,
+    ) -> Option<Self> {
+        let row = state.snapshot.attachments.iter().find(|row| row.id == id)?;
+        if !row.opens_as_message {
+            return Some(Self::System);
+        }
+        let origin = AttachmentOrigin::of(source, state)?;
+        let window = origin.message_window(id);
+        Some(if windows.contains_key(&window) {
+            Self::Forward(window)
+        } else {
+            Self::Message { window, origin }
+        })
+    }
 }
 
 /// What a reader's attachments are decoded from.
@@ -103,6 +191,33 @@ impl AttachmentOrigin {
             account: opened.account.clone(),
             key: opened.key.clone(),
         })
+    }
+
+    /// The reading window attachment `id` opens in as a message, the same id on every client: a
+    /// second Open finds the window the first one made.
+    pub(super) fn message_window(&self, id: u32) -> String {
+        match self {
+            Self::Mailbox { account, key } => format!("attachment:{account}/{key}#{id}"),
+            Self::File { window } => format!("{window}#{id}"),
+        }
+    }
+
+    /// Opens attachment `id` as a message in the reading window `window`. Blocking (a mailbox
+    /// message's attachment may be fetched): call it off the main loop.
+    fn open_as_message(
+        &self,
+        app: &MailcalApp,
+        window: String,
+        id: u32,
+    ) -> Result<(), MessageFileError> {
+        match self {
+            Self::Mailbox { account, key } => {
+                app.open_message_attachment(window, account.clone(), key.clone(), id)
+            }
+            Self::File {
+                window: file_window,
+            } => app.open_message_file_attachment(window, file_window.clone(), id),
+        }
     }
 
     /// Writes attachment `id` to `destination`. Blocking: call it off the main loop.

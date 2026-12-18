@@ -280,7 +280,7 @@ impl AppModel {
                 id,
                 file_name,
             } => {
-                self.open_attachment(&source, id, &file_name, sender.input_sender().clone());
+                self.open_attachment_or_message(&source, id, &file_name, sender.input_sender());
             }
             AppInput::SaveAllAttachments {
                 source,

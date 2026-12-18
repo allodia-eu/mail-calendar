@@ -1,0 +1,56 @@
+From: Kim <kim@example.com>
+To: Alice Tester <alice@test.local>
+Date: Wed, 02 Dec 2026 10:00:00 +0000
+Subject: Fwd: Quarterly plans
+Message-ID: <forward-with-messages@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: text/plain; charset=utf-8
+
+The plans are attached, with the saved note and a picture.
+--outer
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="Quarterly plans.eml"
+
+From: Sam <sam@example.com>
+To: Kim <kim@example.com>
+Date: Tue, 01 Dec 2026 09:30:00 +0000
+Subject: Quarterly plans
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="inner"
+
+--inner
+Content-Type: text/plain; charset=utf-8
+
+The plans for the quarter.
+--inner
+Content-Type: text/plain; name="notes.txt"
+Content-Disposition: attachment; filename="notes.txt"
+
+Notes
+--inner
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="Agenda.eml"
+
+From: Sam <sam@example.com>
+Date: Mon, 30 Nov 2026 08:00:00 +0000
+Subject: Agenda
+Content-Type: text/plain; charset=utf-8
+
+The agenda.
+--inner--
+--outer
+Content-Type: application/octet-stream; name="saved.eml"
+Content-Disposition: attachment; filename="saved.eml"
+Content-Transfer-Encoding: base64
+
+RnJvbTogTG91IDxsb3VAZXhhbXBsZS5jb20+DQpTdWJqZWN0OiBTYXZlZA0KDQpIZWxsbw0K
+--outer
+Content-Type: application/octet-stream; name="picture.eml"
+Content-Disposition: attachment; filename="picture.eml"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--outer--

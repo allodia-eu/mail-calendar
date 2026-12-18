@@ -11,7 +11,7 @@ LEGS=(
   welcome zone-question mailbox settings mcp notifications reply forward print search
   calendar jitsi events meeting answer invitations contacts autosuggest mail-actions
   conversation-menu draft-resume signatures mailto-warm contacts-merge mailto-cold message-file
-  notification-click server-change reauth-notices question-notices writing-style-absent
+  message-attachment notification-click server-change reauth-notices question-notices writing-style-absent
   writing-style scheduling
 )
 
@@ -42,6 +42,7 @@ declare -A LEG_ABOUT=(
   [contacts-merge]="two accounts filing one person: the merged row says so"
   [mailto-cold]="a mail link that starts the app"
   [message-file]="a saved .eml opened read-only, warm, twice and cold; a refused file opens nothing"
+  [message-attachment]="an attached message opens in a window of its own, once; a picture named .eml is refused"
   [notification-click]="a notification clicked with the app running, and with it quit"
   [server-change]="the showcase's paused calendar: Escape and Return refuse, Allow is refused"
   [reauth-notices]="the showcase's sign-in notices on the mail and calendar screens"
