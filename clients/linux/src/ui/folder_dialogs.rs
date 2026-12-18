@@ -7,7 +7,7 @@
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{FolderIntent, FolderNameCheck, SelectedRow};
+use mailcal_bindings::{FolderDelete, FolderIntent, FolderNameCheck, SelectedRow};
 
 use super::{
     AppInput,
@@ -358,19 +358,19 @@ fn walk_destinations_only(list: &gtk::ListBox, rows: &[PickerRow]) {
     });
 }
 
-/// Confirms a delete, worded by whether the folder is already in Trash (rule 26).
+/// Confirms a delete, worded by what the core says it does (rule 26).
 pub(crate) fn delete_dialog(
     anchor: &impl IsA<gtk::Widget>,
     account: &str,
     key: &str,
     name: &str,
-    in_trash: bool,
+    delete: FolderDelete,
     sender: &relm4::Sender<AppInput>,
 ) {
     let Some(parent_window) = window_of(anchor) else {
         return;
     };
-    let copy = delete_copy(name, in_trash);
+    let copy = delete_copy(name, delete);
     let (window, _) = modal::new(&parent_window, &copy.title, 420, None);
     window.set_resizable(false);
     let content = content_box();

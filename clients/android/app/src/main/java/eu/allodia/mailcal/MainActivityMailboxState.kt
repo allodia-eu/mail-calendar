@@ -58,6 +58,10 @@ internal fun MainActivity.reload() {
     selectedFolder = snapshot.selected
     searchHorizon = snapshot.searchHorizon
     mailbox.search.showScopes(snapshot.searchScopes)
+    // After a label press, the field shows the search the core now has in force.
+    mailbox.search.followCore(instance.searchInForce())
+    // An open label picker reads what its rows carry again.
+    labels.signals += 1
     emptyReason = snapshot.emptyReason
     moreOnServer = snapshot.moreOnServer
     listView = snapshot.listView

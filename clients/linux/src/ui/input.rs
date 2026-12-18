@@ -138,6 +138,8 @@ pub(crate) enum AppInput {
     OpenConversation(ThreadKey),
     /// An item picked on a row's menu.
     RowMenuPick(Box<RowPick>),
+    /// A label pressed on a row, or Labels… chosen (`docs/labels.md`).
+    Label(super::label_picker::LabelInput),
     /// Open one message in a window of its own: a double-click on its row, or the named item on
     /// the row's menu (`docs/reading-window.md`). Opening a row whose window is already up brings
     /// that window forward rather than raising a second one on the same mail.

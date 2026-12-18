@@ -166,6 +166,7 @@ impl AppModel {
                 self.open_conversation(&thread, sender.input_sender());
             }
             AppInput::RowMenuPick(pick) => self.perform_row_pick(*pick, sender.input_sender()),
+            AppInput::Label(input) => self.label_input(input),
             AppInput::SetThreadExpanded { thread, expanded } => {
                 self.set_thread_expanded(&thread, expanded, sender.input_sender());
             }

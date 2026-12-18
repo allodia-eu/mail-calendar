@@ -9,6 +9,7 @@ use mailcal_bindings::save::message_export_file_name;
 
 use super::{
     AppInput, ReadingSource,
+    labels::labels_item,
     print::{PrintSource, print_item},
 };
 use crate::{l10n, ui::icons};
@@ -22,9 +23,9 @@ use crate::{l10n, ui::icons};
 pub(super) type ExportName = Rc<RefCell<String>>;
 
 /// The overflow button, with its menu attached; the button itself, for sensitivity; the Print
-/// item, whose sensitivity follows whether the open message's body has arrived; the Create rule
-/// item, shown only where the open message's account offers rules; and Save as .eml, which a
-/// message from a file does not offer.
+/// item, whose sensitivity follows whether the open message's body has arrived; the Labels… and
+/// Create rule items, each shown only where the open message's account offers it; and Save as
+/// .eml, which a message from a file does not offer.
 ///
 /// The container is a `gtk::Box` because the popover is parented to the button and has to be
 /// unparented before the button is disposed of, so the two have to travel together.
@@ -34,12 +35,14 @@ pub(super) fn overflow_menu(
     export_name: &ExportName,
     print_source: &PrintSource,
     sender: &relm4::Sender<AppInput>,
-) -> (gtk::Box, gtk::Button, gtk::Button, gtk::Button, gtk::Button) {
+) -> (gtk::Box, gtk::Button, gtk::Button, [gtk::Button; 3]) {
     let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
     menu.set_margin_top(6);
     menu.set_margin_bottom(6);
     menu.set_margin_start(6);
     menu.set_margin_end(6);
+    let labels = labels_item(source, sender);
+    menu.append(&labels);
     let export = export_item(window, source, export_name, sender);
     menu.append(&export);
     let print = print_item(window, print_source, sender);
@@ -63,7 +66,7 @@ pub(super) fn overflow_menu(
 
     let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     container.append(&button);
-    (container, button, print, rule, export)
+    (container, button, print, [labels, rule, export])
 }
 
 /// The "Create rule…" item: closes the menu and asks for a rule made from the open message.

@@ -28,6 +28,8 @@ pub(super) struct ActionRow {
     pub(super) print_item: gtk::Button,
     /// Create rule, in the overflow; drawn only where the open message's account offers rules.
     pub(super) rule_item: gtk::Button,
+    /// Labels…, in the overflow; drawn only where the open message's account offers labels.
+    pub(super) labels_item: gtk::Button,
     /// Save as .eml, in the overflow; a message from a file has none.
     pub(super) export_item: gtk::Button,
     /// The sun/moon button, drawn only in a dark app; its glyph and name are set per render
@@ -92,7 +94,7 @@ pub(super) fn action_row(
     // (`../../../docs/reading-actions.md`).
     let export_name: ExportName = Rc::new(RefCell::new(String::new()));
     let print_source: PrintSource = Rc::new(RefCell::new(None));
-    let (overflow, overflow_button, print_item, rule_item, export_item) =
+    let (overflow, overflow_button, print_item, [labels_item, rule_item, export_item]) =
         overflow_menu(window, source, &export_name, &print_source, sender);
     header.pack_end(&overflow);
     let input_sender = sender.clone();
@@ -129,6 +131,7 @@ pub(super) fn action_row(
         print_source,
         print_item,
         rule_item,
+        labels_item,
         export_item,
         scheme_toggle,
     }

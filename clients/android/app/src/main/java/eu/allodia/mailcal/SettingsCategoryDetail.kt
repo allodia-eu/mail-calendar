@@ -89,6 +89,7 @@ internal fun CategoryDetail(
     writingStyle: WritingStyleUi? = null,
     aiEndpoint: AiEndpointUi? = null,
     rules: RulesUi = RulesUi(page = null, editor = null, onIntent = {}),
+    labels: LabelsUi = LabelsUi(page = null, onIntent = {}),
     automaticReplies: AutomaticRepliesUi = AutomaticRepliesUi(page = null, onIntent = {}),
     // Another category, for a remedy that opens one: Writing style's way to the own endpoint.
     onOpenCategory: (SettingsCategory) -> Unit = {},
@@ -229,6 +230,9 @@ internal fun CategoryDetail(
         SettingsCategory.WRITING_STYLE -> writingStyle?.let {
             WritingStyleCategory(it) { onOpenCategory(SettingsCategory.ADVANCED) }
         }
+
+        // Labels: the selected account's labels, their colours and the name check (SettingsLabels.kt).
+        SettingsCategory.LABELS -> LabelsCategory(labels)
 
         // Rules: the selected account's server-side rules and the editor over them (SettingsRules.kt).
         SettingsCategory.RULES -> RulesCategory(rules)

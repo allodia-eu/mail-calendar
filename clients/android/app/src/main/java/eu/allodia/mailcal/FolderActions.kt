@@ -5,6 +5,7 @@ package eu.allodia.mailcal
 
 import android.content.Context
 import uniffi.mailcal_bindings.AccountFolderRow
+import uniffi.mailcal_bindings.FolderDelete
 import uniffi.mailcal_bindings.FolderIntent
 import uniffi.mailcal_bindings.FolderNameCheck
 import uniffi.mailcal_bindings.FolderRole
@@ -180,21 +181,26 @@ internal fun nameProblem(check: FolderNameCheck, typed: String, ctx: Context): S
 
 internal data class DeleteCopy(val title: String, val message: String, val confirm: String)
 
-// Rule 26: outside Trash a delete moves the folder there; inside Trash it is for good, and the
-// question says which.
+// Rule 26: outside Trash a delete moves the folder there; inside Trash it is for good; a label of
+// the account is removed and the mail stays. The core says which (`FolderRow.delete`) and the
+// question words it.
 internal fun deleteCopy(folder: FolderRow, ctx: Context): DeleteCopy {
     val name = folderLabel(folder.role, folder.name, ctx)
-    return if (folder.inTrash) {
-        DeleteCopy(
+    return when (folder.delete) {
+        FolderDelete.PERMANENT -> DeleteCopy(
             L10n.folder_delete_permanent_title(ctx, name),
             L10n.folder_delete_permanent_message(ctx),
             L10n.action_delete_permanently(ctx),
         )
-    } else {
-        DeleteCopy(
+        FolderDelete.TRASH -> DeleteCopy(
             L10n.folder_delete_title(ctx, name),
             L10n.folder_delete_message(ctx),
             L10n.action_move_to_trash(ctx),
+        )
+        FolderDelete.LABEL -> DeleteCopy(
+            L10n.label_delete_title(ctx, name),
+            L10n.label_delete_message(ctx),
+            L10n.label_delete_confirm(ctx),
         )
     }
 }

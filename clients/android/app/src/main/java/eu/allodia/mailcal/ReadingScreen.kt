@@ -145,6 +145,11 @@ internal fun ReadingScreen(
     // Makes a rule from the open message; null where its account offers no rules, which leaves
     // Create rule out of the overflow (docs/mail-rules.md, rule 24).
     onCreateRule: ((account: String, key: String) -> Unit)? = null,
+    // The label picker and a press on a label of the header, which searches for it and leaves the
+    // message for the results (docs/labels.md). `labelsOffered` false, where the message's account
+    // offers no labels, leaves Labels… out of the overflow.
+    labels: LabelsAccess = LabelsAccess.NONE,
+    labelsOffered: Boolean = false,
     // Screenshot only: opens a reply as soon as the message's body is shown, so the showcase's
     // reply screenshot needs no tap. False in every normal launch.
     opensReplyOnShow: Boolean = false,
@@ -241,6 +246,7 @@ internal fun ReadingScreen(
                 onCreateRule = onCreateRule?.takeUnless { fromFile }?.let { create ->
                     { create(message.account, message.key) }
                 },
+                labels = labels.takeIf { labelsOffered && !fromFile },
                 // The first item, and only in a dark app (docs/reading-dark-mode.md).
                 scheme = scheme.takeIf { appDark },
                 onSetDarkMessages = onSetDarkMessages,
@@ -253,6 +259,18 @@ internal fun ReadingScreen(
             header = {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                     ReadingSubject(message, reading)
+                    reading?.takeIf { it.key == message.key && it.labels.isNotEmpty() }?.let { header ->
+                        LabelChips(
+                            labels = header.labels,
+                            more = 0u,
+                            tag = "reading-labels",
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            onPress = {
+                                labels.search(message.account, it.id)
+                                onBack()
+                            },
+                        )
+                    }
                     // When the open message is part of a multi-message conversation, list the
                     // other messages under the subject they share, as part of the page; tapping
                     // one opens that message (accordion, one body at a time). A standalone or
@@ -265,6 +283,10 @@ internal fun ReadingScreen(
                             subject = message.subject,
                             activeZoneId = activeZoneId,
                             onOpen = onOpenThreadMessage,
+                            onPressLabel = { account, label ->
+                                labels.search(account, label)
+                                onBack()
+                            },
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }

@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use mailcal_bindings::SnapshotRow;
-use mailcal_bindings::{FlatRow, MessageImportance, ThreadMessage, ThreadRow};
+use mailcal_bindings::{FlatRow, LabelLook, MessageImportance, ThreadMessage, ThreadRow};
 
 use super::{avatar::AvatarData, mailbox::ThreadKey, timestamps::MailClock};
 use crate::l10n;
@@ -21,6 +21,9 @@ pub(super) struct DisplayRow {
     pub(super) flagged: bool,
     pub(super) has_attachment: bool,
     pub(super) importance: MessageImportance,
+    /// The labels the row has room for, and how many more it carries.
+    pub(super) labels: Vec<LabelLook>,
+    pub(super) more_labels: u32,
     pub(super) count: u32,
     pub(super) clock: MailClock,
 }
@@ -42,6 +45,8 @@ pub(super) struct DisplayMessage {
     pub(super) draft: bool,
     pub(super) has_attachment: bool,
     pub(super) importance: MessageImportance,
+    pub(super) labels: Vec<LabelLook>,
+    pub(super) more_labels: u32,
 }
 
 #[cfg(test)]
@@ -64,6 +69,8 @@ pub(super) fn flat_display(row: &FlatRow, clock: &MailClock) -> DisplayRow {
         flagged: row.flagged,
         has_attachment: row.has_attachment,
         importance: row.importance,
+        labels: row.labels.clone(),
+        more_labels: row.more_labels,
         count: 1,
         clock: clock.clone(),
     }
@@ -81,6 +88,8 @@ pub(super) fn thread_display(row: &ThreadRow, clock: &MailClock) -> DisplayRow {
         flagged: row.flagged,
         has_attachment: row.has_attachment,
         importance: row.importance,
+        labels: row.labels.clone(),
+        more_labels: row.more_labels,
         count: row.message_count,
         clock: clock.clone(),
     }
@@ -99,6 +108,8 @@ pub(super) fn message_display(message: &ThreadMessage) -> DisplayMessage {
         draft: message.draft,
         has_attachment: message.has_attachment,
         importance: message.importance,
+        labels: message.labels.clone(),
+        more_labels: message.more_labels,
     }
 }
 

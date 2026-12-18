@@ -343,7 +343,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | A size's unit picker, KB and MB, beside its number (rule 14) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Create rule on a row's menu and in the reading overflow, opening the editor prefilled (rules 23 and 24) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Outcomes worded where the person is (rule 21) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Apply label: a picker for each label, Add label and Remove label, the label named in a summary, a label beside an archive said (rules 25 to 27) | ✅ | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| Apply label: a picker for each label, Add label and Remove label, the label named in a summary, a label beside an archive said (rules 25 to 27) | ✅ | 🚧 | 🚧 | 🚧 | ✅ | ✅ |
 
 ## Enforcement
 

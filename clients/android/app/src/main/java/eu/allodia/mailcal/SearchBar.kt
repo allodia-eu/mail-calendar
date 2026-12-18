@@ -101,6 +101,29 @@ internal class SearchBarState(private val core: SearchCore) {
     // re-run a search the core is already applying.
     private var dispatched: String? = null
 
+    // A press on a label asked the core to search and the answer has not come yet: the next
+    // snapshot that says a search is in force opens the field on it.
+    private var awaitingLabelSearch = false
+
+    /** A label was pressed: the field follows the core's search once it is in force. */
+    fun expectLabelSearch() {
+        awaitingLabelSearch = true
+    }
+
+    /**
+     * A new snapshot's search in force (`MailcalApp.searchInForce`). After a label press it opens the
+     * field showing the core's own query, marked as dispatched so the debounce does not run it again.
+     * Leaving search leaves through [close], as for any search.
+     */
+    fun followCore(inForce: String?) {
+        if (!awaitingLabelSearch || inForce == null) return
+        awaitingLabelSearch = false
+        open = true
+        recent = core.recent()
+        query = inForce
+        dispatched = inForce
+    }
+
     /** The recent searches show while the field is open and empty, and there are some. */
     val showsRecent: Boolean get() = open && query.isEmpty() && recent.isNotEmpty()
 
@@ -114,6 +137,7 @@ internal class SearchBarState(private val core: SearchCore) {
      *  A non-blank one is *not* dispatched here, [SearchField] debounces it (see
      *  [commitQuery]), so a burst of typing costs one search rather than one per letter. */
     fun type(text: String) {
+        awaitingLabelSearch = false
         query = text
         if (text.isBlank()) clearQuery()
     }
@@ -146,6 +170,7 @@ internal class SearchBarState(private val core: SearchCore) {
     /** The field's clear (×) button: empty the query but stay in search, ready for the next one.
      *  The core resets the scope with it, and the recent searches come back. */
     fun clearQuery() {
+        awaitingLabelSearch = false
         query = ""
         dispatched = null
         core.search(null)

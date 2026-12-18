@@ -39,6 +39,7 @@ import uniffi.mailcal_bindings.RuleConditionList
 import uniffi.mailcal_bindings.RuleConditionRow
 import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
+import uniffi.mailcal_bindings.RuleLabel
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
 import uniffi.mailcal_bindings.RuleSizeUnit
@@ -122,6 +123,7 @@ internal fun ruleEditor(
     exceptions: List<RuleConditionRow>? = emptyList(),
     actions: List<RuleActionRow> = listOf(moveRow("archive")),
     problems: List<RuleLoss> = emptyList(),
+    labels: List<RuleLabel> = emptyList(),
 ) = RuleEditor(
     accountId = ADA.accountId,
     isNew = false,
@@ -141,7 +143,7 @@ internal fun ruleEditor(
     expertActionKinds = emptyList(),
     preview = RuleSummary(matchAny = false, conditions = emptyList(), exceptions = emptyList(), actions = emptyList(), stop = false),
     saveAsks = null,
-    labels = emptyList(),
+    labels = labels,
     folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
     problems = problems,
     noAction = actions.isEmpty(),

@@ -164,6 +164,10 @@ class MainActivity : AppCompatActivity() {
     // page opens (MainActivityRules.kt).
     internal val rules = RulesState()
 
+    // Settings → Labels as the core draws it, read on the LABELS and SETTINGS signals and when the
+    // page opens (MainActivityLabels.kt).
+    internal val labels = LabelsState()
+
     // The scheduling assistant as the open event editor draws it, pulled on the SCHEDULING signal
     // (MainActivityScheduling.kt).
     internal val scheduling = SchedulingState()

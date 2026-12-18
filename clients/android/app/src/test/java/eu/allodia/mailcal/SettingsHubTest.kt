@@ -153,11 +153,7 @@ class SettingsHubTest {
 
     private fun ctx() = RuntimeEnvironment.getApplication()
 
-    /**
-     * The order is the contract, not a style choice: it must match the macOS sidebar and the
-     * Windows source-list (with NOTIFICATIONS slotted in, mobile-only) so one support answer fits
-     * every platform.
-     */
+    /** The order is the contract: macOS's sidebar and Windows' list, NOTIFICATIONS slotted in (mobile-only). */
     @Test
     fun the_taxonomy_keeps_the_shared_desktop_order() {
         assertEquals(
@@ -170,6 +166,7 @@ class SettingsHubTest {
                 SettingsCategory.COMPOSING,
                 SettingsCategory.SIGNATURES,
                 SettingsCategory.WRITING_STYLE,
+                SettingsCategory.LABELS,
                 SettingsCategory.RULES,
                 SettingsCategory.AUTOMATIC_REPLIES,
                 SettingsCategory.NOTIFICATIONS,

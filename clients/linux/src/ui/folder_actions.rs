@@ -7,7 +7,9 @@
 
 use std::{collections::HashSet, rc::Rc, sync::Arc};
 
-use mailcal_bindings::{FolderIntent, FolderNameCheck, FolderRow, Intent, MailcalApp, SelectedRow};
+use mailcal_bindings::{
+    FolderDelete, FolderIntent, FolderNameCheck, FolderRow, Intent, MailcalApp, SelectedRow,
+};
 
 use super::{
     AppModel,
@@ -233,21 +235,28 @@ pub(crate) struct DeleteCopy {
     pub(crate) destructive: bool,
 }
 
-pub(crate) fn delete_copy(name: &str, in_trash: bool) -> DeleteCopy {
-    if in_trash {
-        DeleteCopy {
+/// Worded by what the core says the delete does (`FolderRow::delete`), never by where the row
+/// sits: a label of the account is removed from every message and sends no mail to Trash.
+pub(crate) fn delete_copy(name: &str, delete: FolderDelete) -> DeleteCopy {
+    match delete {
+        FolderDelete::Permanent => DeleteCopy {
             title: l10n::folder_delete_permanent_title(name),
             message: l10n::folder_delete_permanent_message(),
             confirm: l10n::action_delete_permanently(),
             destructive: true,
-        }
-    } else {
-        DeleteCopy {
+        },
+        FolderDelete::Trash => DeleteCopy {
             title: l10n::folder_delete_title(name),
             message: l10n::folder_delete_message(),
             confirm: l10n::action_move_to_trash(),
             destructive: false,
-        }
+        },
+        FolderDelete::Label => DeleteCopy {
+            title: l10n::label_delete_title(name),
+            message: l10n::label_delete_message(),
+            confirm: l10n::label_delete_confirm(),
+            destructive: true,
+        },
     }
 }
 

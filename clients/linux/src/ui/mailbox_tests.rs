@@ -297,6 +297,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::settings::sign_in_section::tests::
         a_change_waiting_on_the_browser_can_be_replaced_or_cancelled();
     crate::ui::settings::redraw::tests::a_redraw_keeps_the_persons_place();
+    crate::ui::settings::labels::tests::all();
+    crate::ui::label_chip::tests::chips_follow_the_labels_they_are_shown();
     crate::ui::unreached::tests::the_question_defaults_to_keeping_and_escape_cancels();
     crate::ui::separate_sign_in_view::tests::the_page_form_opens_over_settings_and_updates_in_place(
     );

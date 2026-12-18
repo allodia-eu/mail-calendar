@@ -218,6 +218,7 @@ impl AppModel {
             writing_style_read: 0,
             ai_endpoint_read: 0,
             rules_read: 0,
+            labels_read: 0,
             automatic_replies_read: 0,
             reply_draft_read: 0,
             pending_mail_delete: None,

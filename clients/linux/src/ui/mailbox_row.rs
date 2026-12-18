@@ -14,12 +14,14 @@ use std::{
 };
 
 use adw::prelude::*;
-use mailcal_bindings::SelectedRow;
+use mailcal_bindings::{LabelLook, SelectedRow};
 
 use super::{
     AppInput,
     folder_actions::Dragged,
     folder_drag::{self, PaneDrag},
+    label_chip::Chips,
+    label_picker::LabelInput,
     mail_actions_menu::{self, MenuRow},
     mailbox::{RowMenus, ThreadKey, weight_class},
     mailbox_display::{DisplayMessage, DisplayRow},
@@ -42,6 +44,8 @@ pub(super) struct Row {
     lead: Lead,
     title: gtk::Label,
     subtitle: gtk::Label,
+    /// The labels the message carries, beside the sender.
+    chips: Chips,
     suffixes: Suffixes,
     /// The message or conversation the ⋯ menu is about.
     menu_for: MenuRow,
@@ -69,8 +73,13 @@ impl Row {
         text.set_valign(gtk::Align::Center);
         let title = text_label("mailcal-title");
         let subtitle = text_label("dim-label");
+        let chips = Chips::new(false);
+        subtitle.set_hexpand(true);
+        let under = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        under.append(&subtitle);
+        under.append(chips.widget());
         text.append(&title);
-        text.append(&subtitle);
+        text.append(&under);
         let ends = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         ends.set_valign(gtk::Align::Center);
         let suffixes = Suffixes::new(&ends);
@@ -88,6 +97,7 @@ impl Row {
             lead,
             title,
             subtitle,
+            chips,
             suffixes,
             menu_for,
             entry: RefCell::new(None),
@@ -251,6 +261,7 @@ impl Row {
 
     fn show_message(&self, row: &DisplayRow, target: &MessageTarget) {
         self.show_text(&row.title, &row.subtitle, row.unread);
+        self.show_labels(&target.opened.account, &row.labels, row.more_labels);
         let activate = open_listed(target, &self.sender);
         self.lead.show(None, row.unread, &row.avatar, 36);
         self.open.replace(Some(Rc::clone(&activate)));
@@ -260,6 +271,7 @@ impl Row {
 
     fn show_conversation(&self, row: &DisplayRow, thread: &ThreadKey, expanded: bool) {
         self.show_text(&row.title, &row.subtitle, row.unread);
+        self.show_labels(thread.account(), &row.labels, row.more_labels);
         // The row itself opens and folds the conversation, so the avatar's button is only what
         // assistive technology invokes to open it onto its newest message.
         let (input, key) = (self.sender.clone(), thread.clone());
@@ -279,6 +291,7 @@ impl Row {
 
     fn show_member(&self, message: &DisplayMessage, target: &MessageTarget, clock: &MailClock) {
         self.show_text(&message.from, &message.preview, message.unread);
+        self.show_labels(&target.opened.account, &message.labels, message.more_labels);
         let activate = open_listed(target, &self.sender);
         self.lead.show(None, message.unread, &message.avatar, 32);
         self.open.replace(Some(Rc::clone(&activate)));
@@ -304,6 +317,21 @@ impl Row {
             has_attachment: row.has_attachment,
             date: &row.clock.relative_date(&row.date),
         });
+    }
+
+    /// Draws the labels the row carries; a press on one searches for it in the row's account.
+    fn show_labels(&self, account: &str, labels: &[LabelLook], more: u32) {
+        let (input, account) = (self.sender.clone(), account.to_owned());
+        self.chips.show(
+            labels,
+            more,
+            Rc::new(move |label| {
+                input.emit(AppInput::Label(LabelInput::Search {
+                    account: account.clone(),
+                    label: label.id.clone(),
+                }));
+            }),
+        );
     }
 
     fn show_text(&self, title: &str, subtitle: &str, unread: bool) {
