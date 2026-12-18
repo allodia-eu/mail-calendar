@@ -6,6 +6,11 @@
 //! with its startup id. GLib hands the token over in the request's platform data and GTK keeps it
 //! for the next window presented, so presenting here spends it.
 //!
+//! A launch that hands over message files and nothing else is the exception once the mailbox is on
+//! screen: the window the person asked for is the message's, which opens only once the core has
+//! read the file. So the mailbox is left where it is and the token kept for that window, or for the
+//! mailbox when it has to say why a file was refused.
+//!
 //! ⚠️ Never activate the application on the way. `g_application_activate` called inside the app
 //! hands over this process's own platform data the same way, which carries no token, so the one
 //! the request brought is replaced before anything presents. GNOME then announces the window
@@ -23,6 +28,7 @@ pub(crate) fn answer_command_line(
     deliver: impl Fn(AppInput),
 ) -> glib::ExitCode {
     let arguments = command_line.arguments();
+    let mut only_message_files = false;
     // A mail link first: it is the narrower question, and a `mailto:` argument is not a file,
     // so asking the other way round would let a link fall through to the share parser.
     if let Some(prefill) = mail_link::prefill_arguments(&arguments) {
@@ -35,6 +41,7 @@ pub(crate) fn answer_command_line(
         if !files.is_empty() {
             log::info!("message file(s) received: {}", files.len());
         }
+        let opens_files = !files.is_empty();
         for file in files {
             deliver(AppInput::OpenMessageFile(file));
         }
@@ -45,6 +52,8 @@ pub(crate) fn answer_command_line(
                 prefill.rejected.len()
             );
             deliver(AppInput::OpenShare(Box::new(prefill)));
+        } else {
+            only_message_files = opens_files;
         }
     }
     if !carries_activation_token(command_line.platform_data().as_ref()) {
@@ -53,8 +62,18 @@ pub(crate) fn answer_command_line(
              announce it"
         );
     }
-    bring_forward(application);
+    if !(only_message_files && window_shown(application)) {
+        bring_forward(application);
+    }
     glib::ExitCode::SUCCESS
+}
+
+/// Whether the app already has a window on screen; a launch that starts the app has none yet, and
+/// shows the mailbox whatever it carries.
+fn window_shown(application: &impl IsA<gtk::Application>) -> bool {
+    application
+        .active_window()
+        .is_some_and(|window| window.is_visible())
 }
 
 /// Shows the mailbox window and brings it to the front, spending the activation token of the

@@ -225,9 +225,8 @@ impl AppModel {
                 self.open_mailto_from(&source, *prefill, sender.input_sender());
             }
             AppInput::OpenShare(prefill) => self.open_share(*prefill, sender.input_sender()),
-            AppInput::OpenMessageFile(path) => self.open_message_file(&path, sender.input_sender()),
-            AppInput::MessageFileOpened { window, result } => {
-                self.message_file_opened(window, result);
+            input @ (AppInput::OpenMessageFile(_) | AppInput::MessageFileOpened { .. }) => {
+                self.message_file_input(input, sender.input_sender());
             }
             AppInput::OpenAgentDraft(draft) => {
                 self.open_agent_draft(*draft, sender.input_sender());

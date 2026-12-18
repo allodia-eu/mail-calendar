@@ -230,9 +230,11 @@ pub(crate) enum AppInput {
     /// (`docs/os-integration.md`, "Opening a message file").
     OpenMessageFile(PathBuf),
     /// The core has read a message file into the window `window`, with its body, or refused it.
+    /// `from_desktop` when the desktop handed the file over, rather than Open on an attachment.
     MessageFileOpened {
         window: String,
         result: Result<Box<ReadingSnapshot>, MessageFileError>,
+        from_desktop: bool,
     },
     OpenAgentDraft(Box<AgentDraft>),
     BeginNew,

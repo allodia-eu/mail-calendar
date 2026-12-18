@@ -9,6 +9,7 @@
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
+use adw::prelude::*;
 use mailcal_bindings::{MailcalApp, MailcalError, ReadingSnapshot, save::MessageFileError};
 
 use super::{
@@ -20,6 +21,19 @@ use super::{
 use crate::l10n;
 
 impl AppModel {
+    /// A message file handed over, or the core's answer to opening one or an attachment.
+    pub(super) fn message_file_input(&mut self, input: AppInput, sender: &relm4::Sender<AppInput>) {
+        match input {
+            AppInput::OpenMessageFile(path) => self.open_message_file(&path, sender),
+            AppInput::MessageFileOpened {
+                window,
+                result,
+                from_desktop,
+            } => self.message_file_opened(window, result, from_desktop),
+            _ => {}
+        }
+    }
+
     /// Opens the message file at `path` in a reading window of its own, or brings forward the
     /// window it is already in. The core reads the file off the main loop; a file that arrives
     /// before the core is open was held with every other input until it was.
@@ -43,16 +57,23 @@ impl AppModel {
             let result = app
                 .open_message_file(window.clone(), path)
                 .map(|()| Box::new(app.reading_window_view(window.clone())));
-            sender.emit(AppInput::MessageFileOpened { window, result });
+            sender.emit(AppInput::MessageFileOpened {
+                window,
+                result,
+                from_desktop: true,
+            });
         });
     }
 
     /// The core has read the file or the attachment into `window`'s slot, or refused it. A
-    /// refusal opens no window; the notice that says a failed attachment open says why.
+    /// refusal opens no window; the notice that says a failed attachment open says why. For a file
+    /// the desktop handed over, the mailbox comes forward to show it: the launch left the mailbox
+    /// where it was ([`crate::outside_request`]), and the person is in another app.
     pub(super) fn message_file_opened(
         &mut self,
         window: String,
         result: Result<Box<ReadingSnapshot>, MessageFileError>,
+        from_desktop: bool,
     ) {
         self.message_files_opening.remove(&window);
         match result {
@@ -73,6 +94,9 @@ impl AppModel {
             Err(refusal) => {
                 log::info!("message file refused: {refusal:?}");
                 self.notice = Some(refusal_text(refusal).to_owned());
+                if from_desktop {
+                    present_mailbox();
+                }
             }
         }
     }
@@ -128,8 +152,25 @@ impl AppModel {
             let result = origin
                 .open_as_message(&app, window.clone(), id)
                 .map(|()| Box::new(app.reading_window_view(window.clone())));
-            sender.emit(AppInput::MessageFileOpened { window, result });
+            sender.emit(AppInput::MessageFileOpened {
+                window,
+                result,
+                from_desktop: false,
+            });
         });
+    }
+}
+
+/// Brings the mailbox window forward: the one window whose notice says why a file did not open,
+/// whichever window was focused last. It is the app's only `adw::ApplicationWindow`; reading
+/// windows and the composer are `adw::Window`s.
+fn present_mailbox() {
+    let mailbox = relm4::main_adw_application()
+        .windows()
+        .into_iter()
+        .find(ObjectExt::is::<adw::ApplicationWindow>);
+    if let Some(window) = mailbox {
+        window.present();
     }
 }
 
