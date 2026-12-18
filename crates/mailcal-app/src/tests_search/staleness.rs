@@ -94,3 +94,32 @@ async fn a_search_still_current_when_it_finishes_publishes() {
         "a rebuild nothing superseded must reach the list",
     );
 }
+
+/// A search begun on the host's thread is the search in force at once, and the rest of an older
+/// one finishing late cannot bring its query back: a client's field reads `search_in_force` on
+/// every snapshot, so it would otherwise put back the text typed over (`docs/search.md` rule 15).
+#[tokio::test]
+async fn a_search_begun_is_in_force_at_once_and_an_older_one_finishing_late_keeps_it() {
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = app(
+        vec![account(
+            "work",
+            FakeProvider::with(vec![
+                dated("w1", "a", "Report on the merger", 4),
+                dated("w2", "a", "Repairs to the roof", 3),
+            ]),
+        )],
+        &surfaces,
+    );
+    app.dispatch(Intent::RefreshMail).await;
+
+    app.begin_search(Some("Rep".to_owned()));
+    app.begin_search(Some("Report".to_owned()));
+    assert_eq!(app.search_in_force().as_deref(), Some("Report"));
+
+    // The two rebuilds finish in the other order: the older last.
+    app.search_begun(Some("Report".to_owned())).await;
+    app.search_begun(Some("Rep".to_owned())).await;
+    assert_eq!(app.search_in_force().as_deref(), Some("Report"));
+    assert_eq!(flat_subjects(&app.mailbox_list()), ["Report on the merger"]);
+}
