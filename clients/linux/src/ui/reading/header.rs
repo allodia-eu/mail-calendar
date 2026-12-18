@@ -94,7 +94,7 @@ pub(super) fn action_row(
     // (`../../../docs/reading-actions.md`).
     let export_name: ExportName = Rc::new(RefCell::new(String::new()));
     let print_source: PrintSource = Rc::new(RefCell::new(None));
-    let (overflow, overflow_button, print_item, [labels_item, rule_item], export_item) =
+    let (overflow, overflow_button, print_item, [labels_item, rule_item, export_item]) =
         overflow_menu(window, source, &export_name, &print_source, sender);
     header.pack_end(&overflow);
     let input_sender = sender.clone();

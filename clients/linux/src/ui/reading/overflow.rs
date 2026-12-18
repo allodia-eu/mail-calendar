@@ -35,7 +35,7 @@ pub(super) fn overflow_menu(
     export_name: &ExportName,
     print_source: &PrintSource,
     sender: &relm4::Sender<AppInput>,
-) -> (gtk::Box, gtk::Button, gtk::Button, [gtk::Button; 2], gtk::Button) {
+) -> (gtk::Box, gtk::Button, gtk::Button, [gtk::Button; 3]) {
     let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
     menu.set_margin_top(6);
     menu.set_margin_bottom(6);
@@ -66,7 +66,7 @@ pub(super) fn overflow_menu(
 
     let container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     container.append(&button);
-    (container, button, print, [labels, rule], export)
+    (container, button, print, [labels, rule, export])
 }
 
 /// The "Create rule…" item: closes the menu and asks for a rule made from the open message.
