@@ -206,8 +206,8 @@ public sealed class ReadingActionRowTests(HarnessApp harness)
             var suggested = SaveDialogs.Save(app.ProcessId, destination);
             // The name the picker opened on is the only evidence of which string the client handed
             // the core: the wrong field compiles, saves the right bytes and files them under a name
-            // nobody can find again.
-            Assert.Equal($"{Plain}.eml", suggested);
+            // nobody can find again. Where Windows hides known extensions the box drops ".eml".
+            Assert.Contains(suggested, new[] { $"{Plain}.eml", Plain });
             var written = File.ReadAllText(destination).Replace("\r\n", "\n");
             var delivered = File.ReadAllText(Seed).Replace("\r\n", "\n");
             Assert.True(delivered == written,

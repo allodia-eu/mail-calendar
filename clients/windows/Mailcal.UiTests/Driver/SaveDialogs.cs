@@ -37,8 +37,7 @@ internal static class SaveDialogs
     /// </summary>
     /// <remarks>
     /// The name box is #1001 under #FileNameControlHost; the address band carries a #1001 of its own,
-    /// which a search of the whole dialog meets first. The path goes in through the box's value,
-    /// because keys typed as the dialog opens lose their first characters.
+    /// which a search of the whole dialog meets first. The path goes in by <see cref="Enter"/>.
     /// </remarks>
     internal static string Save(int process, string destination)
     {
@@ -49,10 +48,9 @@ internal static class SaveDialogs
         }
         var host = Desktop.ById("FileNameControlHost", dialog!) ?? throw new InvalidOperationException("the Save As has no file name field");
         var box = Desktop.ById("1001", host, ControlType.Edit) ?? throw new InvalidOperationException("the Save As has no file name box");
-        var value = (ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern);
-        var suggested = value.Current.Value;
-        value.SetValue(destination);
-        Desktop.Press(Desktop.ById("1", dialog!, ControlType.Button) ?? throw new InvalidOperationException("the Save As has no Save button"));
+        var suggested = ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+        Enter(box, destination);
+        Confirm(dialog!, "Save");
         long previous = -1;
         var written = App.Eventually(() =>
         {
@@ -71,7 +69,7 @@ internal static class SaveDialogs
 
     /// <summary>
     /// Answers the Open dialog <paramref name="process"/> raises (a FileOpenPicker's) with
-    /// <paramref name="path"/>, through the name box's value as <see cref="Save"/> does.
+    /// <paramref name="path"/>, entered by <see cref="Enter"/> as <see cref="Save"/> does.
     /// </summary>
     internal static void Choose(int process, string path)
     {
@@ -82,11 +80,62 @@ internal static class SaveDialogs
         }
         // An Open dialog's name box is the edit of combo box #1148, not Save As's #1001.
         var box = Desktop.ById("1148", dialog!, ControlType.Edit) ?? throw new InvalidOperationException("the Open dialog has no file name box");
-        ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(path);
-        Desktop.Press(Desktop.ById("1", dialog!, ControlType.Button) ?? throw new InvalidOperationException("the Open dialog has no Open button"));
+        Enter(box, path);
+        Confirm(dialog!, "Open");
         if (!App.Eventually(() => Open(process).Count == 0, TimeSpan.FromSeconds(15)))
         {
             throw new InvalidOperationException("the Open dialog did not close on the file it was given");
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="path"/> in a dialog's name <paramref name="box"/> as a person's typing
+    /// would, and waits until the box holds exactly that.
+    /// </summary>
+    /// <remarks>
+    /// The dialog takes only a name it saw being typed. Text set through the box's value (a
+    /// WM_SETTEXT) does not count: where Windows hides known extensions, its default, the box opens
+    /// on "report" rather than "report.csv", and Save then writes under that name in the folder the
+    /// dialog opened on, with the box showing the path all along. So all but the last character go
+    /// in through the value, which leaves the caret at the start; the caret is moved to the end and
+    /// the last character posted to the box as a typed one (WM_CHAR). Keys sent through the keyboard
+    /// are no substitute: they need the foreground, and as the dialog opens they lose their first
+    /// characters.
+    /// </remarks>
+    private static void Enter(AutomationElement box, string path)
+    {
+        var value = (ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern);
+        var entered = App.Eventually(() =>
+        {
+            var edit = box.Current.NativeWindowHandle;
+            value.SetValue(path[..^1]);
+            PostMessageW(edit, EmSetSel, path.Length - 1, path.Length - 1);
+            PostMessageW(edit, WmChar, path[^1], 0);
+            return App.Eventually(() => value.Current.Value == path, TimeSpan.FromSeconds(2));
+        }, TimeSpan.FromSeconds(10));
+        if (!entered)
+        {
+            throw new InvalidOperationException($"the name box would not take {path}; it holds '{value.Current.Value}'");
+        }
+    }
+
+    /// <summary>Presses a dialog's default button, #1 (Save, Open).</summary>
+    /// <remarks>
+    /// An Open dialog's is a split button, which UI Automation files as a Pane with no Invoke, so
+    /// it is clicked through its window. The folder view's first item is a #1 as well, a ListItem.
+    /// </remarks>
+    private static void Confirm(AutomationElement dialog, string name)
+    {
+        var button = Desktop.ById("1", dialog, ControlType.Button)
+            ?? Desktop.ById("1", dialog, ControlType.Pane)
+            ?? throw new InvalidOperationException($"the dialog has no {name} button");
+        if (button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+        {
+            ((InvokePattern)invoke).Invoke();
+        }
+        else
+        {
+            PostMessageW(button.Current.NativeWindowHandle, BmClick, 0, 0);
         }
     }
 
@@ -110,6 +159,9 @@ internal static class SaveDialogs
     }
 
     private const uint WmClose = 0x0010;
+    private const uint WmChar = 0x0102;
+    private const uint EmSetSel = 0x00B1;
+    private const uint BmClick = 0x00F5;
 
     private delegate bool EnumWindowsProc(nint hwnd, nint parameter);
 
