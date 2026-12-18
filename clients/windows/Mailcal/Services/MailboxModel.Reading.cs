@@ -400,6 +400,7 @@ public sealed partial class MailboxModel
                     FileName = attachment.FileName,
                     MediaType = attachment.MediaType,
                     Size = attachment.Size,
+                    OpensAsMessage = attachment.OpensAsMessage,
                 })
                 .ToList(),
             HasRemoteImages = snapshot.HasRemoteImages,

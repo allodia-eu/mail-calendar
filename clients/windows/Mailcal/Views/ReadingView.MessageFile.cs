@@ -1,9 +1,12 @@
 // What the reading view does differently for a message file opened from outside the app, such as a
-// saved `.eml` (docs/os-integration.md): its attachments are decoded from the file the core holds
-// for the window, and it offers nothing that needs an account (docs/reading-actions.md, "A message
-// from a file"). The core says which a message is (`ReadingBody.FromFile`); this only follows it,
-// never the window it was opened in.
+// saved `.eml` (docs/os-integration.md), or an attachment opened as a message: its attachments are
+// decoded from the bytes the core holds for the window, and it offers nothing that needs an account
+// (docs/reading-actions.md, "A message from a file"). And how an attachment the core marks as a
+// message opens, from any reading view. The core says which a message is (`ReadingBody.FromFile`,
+// `MessageAttachment.OpensAsMessage`); this only follows it, never the window it was opened in.
 
+using Allodia.Mailcal.Services;
+using Allodia.Mailcal.ViewModels;
 using Microsoft.UI.Xaml;
 
 namespace Allodia.Mailcal.Views;
@@ -32,6 +35,30 @@ public sealed partial class ReadingView
         ArchiveButton.Visibility = mailbox;
         DeleteButton.Visibility = mailbox;
         ExportEmlItem.Visibility = mailbox;
+    }
+
+    /// <summary>
+    /// Opens <paramref name="attachment"/>, which the core marks as a message, in a reading window
+    /// of its own, or brings forward the window already showing it (docs/reading-window.md).
+    /// </summary>
+    /// <remarks>
+    /// A refusal is said here in the attachment bar, where a failed open is, and no window opens.
+    /// </remarks>
+    private async Task OpenAsMessageAsync(MessageAttachment attachment)
+    {
+        if (Opened is not { } opened || App.Shell is not { } shell)
+        {
+            return;
+        }
+        AttachmentError.Visibility = Visibility.Collapsed;
+        if (await shell.OpenAttachmentAsMessageAsync(opened, IsFromFile, attachment.Id) is { } refusal)
+        {
+            ShowAttachmentError(MessageFiles.Refusal(
+                refusal,
+                L10n.MessageFileTooLarge(),
+                L10n.MessageFileUnreadable(),
+                L10n.MessageFileNotAMessage()));
+        }
     }
 
     /// <summary>Saves one attachment from wherever this message came from. Off the UI thread.</summary>

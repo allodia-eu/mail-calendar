@@ -100,6 +100,45 @@ public class MessageFilesTests
         Assert.Equal("unreadable", Words(new InvalidOperationException()));
     }
 
+    /// <summary>
+    /// The core decides which attachments are messages; Open follows it, and a message from a file
+    /// or an attachment is read from its window's bytes rather than through an account it lacks.
+    /// </summary>
+    [Fact]
+    public void An_attachment_the_core_marks_as_a_message_goes_to_the_message_door()
+    {
+        Assert.Equal(AttachmentOpen.MessageInMailbox, MessageFiles.OpenFor(opensAsMessage: true, fromFile: false));
+        Assert.Equal(AttachmentOpen.MessageInFile, MessageFiles.OpenFor(opensAsMessage: true, fromFile: true));
+        Assert.Equal(AttachmentOpen.System, MessageFiles.OpenFor(opensAsMessage: false, fromFile: false));
+        Assert.Equal(AttachmentOpen.System, MessageFiles.OpenFor(opensAsMessage: false, fromFile: true));
+    }
+
+    /// <summary>
+    /// The ids every platform mints, so a second Open of one attachment reaches its window, and a
+    /// message within a message has a window of its own.
+    /// </summary>
+    [Fact]
+    public void An_attachment_window_is_keyed_by_where_it_came_from()
+    {
+        Assert.Equal("attachment:acct/key-1#3", MessageFiles.AttachmentWindowIdFor(false, "acct", "key-1", 3));
+        var file = MessageFiles.WindowIdFor(@"C:\Mail\Forward.eml");
+        Assert.Equal(file + "#2", MessageFiles.AttachmentWindowIdFor(true, string.Empty, file, 2));
+        Assert.Equal(file + "#2#1", MessageFiles.AttachmentWindowIdFor(true, string.Empty, file + "#2", 1));
+        Assert.NotEqual(
+            MessageFiles.AttachmentWindowIdFor(false, "acct", "key-1", 3),
+            MessageFiles.AttachmentWindowIdFor(false, "acct", "key-1", 4));
+    }
+
+    [Fact]
+    public void A_second_open_answers_the_window_already_open()
+    {
+        var open = new HashSet<string> { "attachment:acct/key#1" };
+        var opening = new HashSet<string> { "attachment:acct/key#2" };
+        Assert.Equal(WindowOpen.BringForward, MessageFiles.PlanFor("attachment:acct/key#1", open.Contains, opening.Contains));
+        Assert.Equal(WindowOpen.Drop, MessageFiles.PlanFor("attachment:acct/key#2", open.Contains, opening.Contains));
+        Assert.Equal(WindowOpen.Read, MessageFiles.PlanFor("attachment:acct/key#3", open.Contains, opening.Contains));
+    }
+
     [Fact]
     public void Files_parked_before_the_core_opens_are_taken_once_in_order()
     {

@@ -186,6 +186,10 @@ public sealed class MessageAttachment
     /// <summary>The decoded attachment byte size.</summary>
     public ulong Size { get; init; }
 
+    /// <summary>Whether Open shows it as a message in a reading window of its own rather than
+    /// handing it to the system: the core's answer, a forwarded message or a <c>.eml</c>.</summary>
+    public bool OpensAsMessage { get; init; }
+
     /// <summary>Compact detail text for the list row.</summary>
     public string Detail => $"{MediaType} · {ByteSize.Format(Size)}";
 }

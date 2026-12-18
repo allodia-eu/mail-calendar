@@ -1,6 +1,7 @@
 // The model's half of a message file opened from outside the app, such as a saved `.eml`
-// (docs/os-integration.md, "Opening a message file"): asking the core to read it into a reading
-// window's slot, and saving its attachments. The window is a reading window, registered in the
+// (docs/os-integration.md, "Opening a message file"), and of an attachment opened as a message
+// (docs/reading-window.md): asking the core to publish it into a reading window's slot, and saving
+// its attachments. The window is a reading window, registered in the
 // same map (MailboxModel.ReadingWindows.cs), so the reload and close paths cover it unchanged.
 
 using System;
@@ -26,16 +27,45 @@ public sealed partial class MailboxModel
 
     private void RaiseCoreOpened() => CoreOpened?.Invoke();
 
+    /// <summary>Whether a window is open on the reading slot <paramref name="id"/>.</summary>
+    internal bool HasReadingWindow(string id) => _readingWindows.ContainsKey(id);
+
+    /// <summary>The reader of the window open on the slot <paramref name="id"/>, or null.</summary>
+    internal WindowReader? ReadingWindowReader(string id) => _readingWindows.GetValueOrDefault(id);
+
     /// <summary>
     /// Opens the message file at <paramref name="path"/> in the reading slot <paramref name="id"/>
     /// and answers the reader its window draws, or the core's refusal.
     /// </summary>
+    internal Task<MessageFileOpen> OpenMessageFileAsync(string id, string path) =>
+        OpenAsMessageAsync(id, app => app.OpenMessageFile(id, path));
+
+    /// <summary>
+    /// Opens attachment <paramref name="attachmentId"/> of the mailbox message
+    /// <paramref name="account"/>/<paramref name="key"/> as a message in the slot
+    /// <paramref name="id"/>. The core fetches the part when its source is not cached.
+    /// </summary>
+    internal Task<MessageFileOpen> OpenMessageAttachmentAsync(string id, string account, string key, uint attachmentId) =>
+        OpenAsMessageAsync(id, app => app.OpenMessageAttachment(id, account, key, attachmentId));
+
+    /// <summary>
+    /// Opens attachment <paramref name="attachmentId"/> of the message the window
+    /// <paramref name="fileWindow"/> shows, itself from a file or an attachment, as a message in the
+    /// slot <paramref name="id"/>, from the bytes that window holds.
+    /// </summary>
+    internal Task<MessageFileOpen> OpenMessageFileAttachmentAsync(string id, string fileWindow, uint attachmentId) =>
+        OpenAsMessageAsync(id, app => app.OpenMessageFileAttachment(id, fileWindow, attachmentId));
+
+    /// <summary>
+    /// Asks the core to publish a message into the reading slot <paramref name="id"/> and answers
+    /// the reader its window draws, or the core's refusal.
+    /// </summary>
     /// <remarks>
-    /// The core reads the whole file, so it does so off the UI thread. The reader is built from the
-    /// body the core published, there being no list row to carry a header: the subject, the sender
-    /// and the message's own date all come from the file.
+    /// The core reads a file or fetches a part, so it does so off the UI thread. The reader is
+    /// built from the body the core published, there being no list row to carry a header: the
+    /// subject, the sender and the message's own date all come from the message.
     /// </remarks>
-    internal async Task<MessageFileOpen> OpenMessageFileAsync(string id, string path)
+    private async Task<MessageFileOpen> OpenAsMessageAsync(string id, Action<MailcalApp> open)
     {
         if (_readingWindows.TryGetValue(id, out var existing))
         {
@@ -50,7 +80,7 @@ public sealed partial class MailboxModel
         {
             snapshot = await Task.Run(() =>
             {
-                app.OpenMessageFile(id, path);
+                open(app);
                 return app.ReadingWindowView(id);
             });
         }

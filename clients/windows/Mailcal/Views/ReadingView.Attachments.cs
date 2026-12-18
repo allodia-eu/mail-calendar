@@ -156,6 +156,19 @@ public sealed partial class ReadingView
         {
             return;
         }
+        // A message attached to this one opens as a message in the app (ReadingView.MessageFile.cs).
+        if (MessageFiles.OpenFor(attachment.OpensAsMessage, IsFromFile) != AttachmentOpen.System)
+        {
+            try
+            {
+                await OpenAsMessageAsync(attachment);
+            }
+            finally
+            {
+                endBusy();
+            }
+            return;
+        }
         // Decode to an app-owned temp file, then hand it to the OS default handler (which runs
         // the OS's own file scanning). We never render or execute attachment content in-app.
         var dir = Path.Combine(Path.GetTempPath(), "mailcal-opened");

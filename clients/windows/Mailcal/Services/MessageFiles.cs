@@ -1,6 +1,7 @@
 // A message file the OS hands the app, such as a saved `.eml` opened from File Explorer
-// (docs/os-integration.md, "Opening a message file"): which reading window it belongs in, which
-// launch carries one, and the words for a file that did not open.
+// (docs/os-integration.md, "Opening a message file"), and an attachment that is a message
+// (docs/reading-window.md): which reading window each belongs in, which launch carries a file, and
+// the words for one that did not open.
 //
 // WinUI-free so Mailcal.Tests can reach it. Whether the bytes are a message is never decided here:
 // the core reads the file and refuses it with a reason, and this only picks the words.
@@ -29,6 +30,35 @@ internal static class MessageFiles
     /// </remarks>
     internal static string WindowIdFor(string path) =>
         Prefix + Path.GetFullPath(path).ToUpperInvariant();
+
+    /// <summary>
+    /// The core reader id for the window showing attachment <paramref name="attachmentId"/> of the
+    /// message <paramref name="key"/> as a message, so a second Open reaches the same window.
+    /// </summary>
+    /// <remarks>
+    /// The same shape on every platform. A message from a file or an attachment is keyed by its
+    /// window, so its own attachment extends that window's id; a mailbox message by its account
+    /// and key.
+    /// </remarks>
+    internal static string AttachmentWindowIdFor(bool fromFile, string account, string key, uint attachmentId) =>
+        fromFile ? $"{key}#{attachmentId}" : $"attachment:{account}/{key}#{attachmentId}";
+
+    /// <summary>What a press on an attachment's Open does, from what the core said of the row and
+    /// of the message it belongs to.</summary>
+    internal static AttachmentOpen OpenFor(bool opensAsMessage, bool fromFile) =>
+        !opensAsMessage ? AttachmentOpen.System
+        : fromFile ? AttachmentOpen.MessageInFile
+        : AttachmentOpen.MessageInMailbox;
+
+    /// <summary>What to do about a request to open the reader <paramref name="id"/>.</summary>
+    /// <remarks>
+    /// An id already open is brought forward and the core is not asked again; one still being read
+    /// is dropped, the first request opening its window.
+    /// </remarks>
+    internal static WindowOpen PlanFor(string id, Func<string, bool> isOpen, Func<string, bool> isOpening) =>
+        isOpen(id) ? WindowOpen.BringForward
+        : isOpening(id) ? WindowOpen.Drop
+        : WindowOpen.Read;
 
     /// <summary>The message files in a process command line, the program itself left out.</summary>
     /// <remarks>
@@ -106,6 +136,32 @@ internal static class MessageFiles
             yield return current.ToString();
         }
     }
+}
+
+/// <summary>Where an attachment's Open goes.</summary>
+internal enum AttachmentOpen
+{
+    /// <summary>Decoded to a temporary file and handed to the system's handler.</summary>
+    System,
+
+    /// <summary>Opened as a message from the mailbox message it is attached to.</summary>
+    MessageInMailbox,
+
+    /// <summary>Opened as a message from the bytes of the file or attachment window it is in.</summary>
+    MessageInFile,
+}
+
+/// <summary>What a request to open a reading window comes to.</summary>
+internal enum WindowOpen
+{
+    /// <summary>The window is up: it comes forward.</summary>
+    BringForward,
+
+    /// <summary>The same window is being read already: nothing more.</summary>
+    Drop,
+
+    /// <summary>The core reads it into a new window.</summary>
+    Read,
 }
 
 /// <summary>The message files a launch carried, until the core is open to read them.</summary>
