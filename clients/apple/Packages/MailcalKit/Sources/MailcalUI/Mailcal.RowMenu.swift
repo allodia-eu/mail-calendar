@@ -31,8 +31,8 @@ extension ContentView {
     @ViewBuilder
     private func rowMenuButton(_ item: RowMenuItem, over keys: Set<SelectionKey>) -> some View {
         if let submenu = item.submenu {
-            LabelsSubmenu(submenu: submenu, enabled: item.enabled) { picked in
-                pickLabels(picked, over: menuRows(item, over: keys))
+            ItemSubmenu(action: item.action, submenu: submenu, enabled: item.enabled) { picked in
+                pickSubmenu(picked, of: item, over: keys)
             }
         } else {
             Button(role: item.confirm ? .destructive : nil) {
@@ -40,7 +40,24 @@ extension ContentView {
             } label: {
                 Label(item.action.title, systemImage: item.action.systemImage)
             }
-            .disabled(!item.enabled || (item.action == .moveToFolder && !canAskMessageMove(Array(keys))))
+            .disabled(!item.enabled)
+        }
+    }
+
+    /// Runs a pick in `item`'s submenu over what `item` acts on: a folder moves the rows there and
+    /// tidies up as a move from the bar does, emptying the selection it came from and letting the
+    /// reading pane go of a message that is leaving; a label's pick is the Labels submenu's.
+    func pickSubmenu(_ picked: SubmenuItem, of item: RowMenuItem, over keys: Set<SelectionKey>) {
+        let rows = menuRows(item, over: keys)
+        switch picked {
+        case let .recentFolder(folder), let .folder(folder):
+            guard let account = rows.first?.account else { return }
+            let closesReading = holdsOpenMessage(keys)
+            model.moveMessages(rows, account: account, key: folder.key)
+            if !selection.isEmpty, keys.isSubset(of: selection.keys) { selection.clear() }
+            if closesReading { clearOpenedMessage() }
+        case .label, .newLabel, .manageLabels:
+            pickLabels(picked, over: rows)
         }
     }
 
@@ -65,9 +82,7 @@ extension ContentView {
     }
 
     private func run(_ item: RowMenuItem, over keys: Set<SelectionKey>) {
-        if item.action == .moveToFolder {
-            askMessageMove(Array(keys))
-        } else if item.action == .labels {
+        if item.action == .labels {
             askLabels(menuRows(item, over: keys))
         } else if let target = item.target {
             perform(item.action, on: target)

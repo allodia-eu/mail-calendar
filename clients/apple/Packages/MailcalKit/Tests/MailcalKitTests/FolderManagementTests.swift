@@ -125,67 +125,6 @@ import Testing
         #expect(targets.first?.label == L10n.folder_move_top_level())
     }
 
-    // MARK: rule 24, Move to folder… on a message row
-
-    @Test func mailIsOfferedEveryFolderThatTakesItButTheOneTheListShows() {
-        var folders = tree
-        folders.append(row("drafts", "Drafts", role: .drafts, editable: false, acceptsFolders: false, acceptsMessages: false))
-        folders.append(row("new", "Travel", pending: true, editable: false, acceptsFolders: false, acceptsMessages: false))
-        let mailbox = AccountFolderRow(accountId: "acct-1", folders: folders, managesFolders: true)
-
-        let targets = messageTargets(in: mailbox, showing: "inbox")
-        let expected: [String?] = ["work", "w2024", "q1"]
-        #expect(keys(targets) == expected, "no Top level: mail always sits in a folder")
-        #expect(targets.map(\.indent) == [0, 1, 2], "each folder at its own depth")
-        #expect(!keys(targets).contains("junk"), "spam is a report")
-        #expect(!keys(targets).contains("drafts"))
-        #expect(!keys(targets).contains("new"), "a folder still being made takes nothing")
-        #expect(!keys(targets).contains("inbox"), "not the folder the mail is already in")
-        #expect(keys(messageTargets(in: mailbox, showing: nil)).contains("inbox"))
-        #expect(
-            messageTargets(in: mailbox, showing: nil).first { $0.key == "q1" }?.label
-                == "Work / 2024 / Q1"
-        )
-    }
-
-    @Test func theFolderOnScreenStaysAsTheParentOfOneThatTakesMail() {
-        let mailbox = AccountFolderRow(accountId: "acct-1", folders: tree, managesFolders: true)
-
-        let fromWork = messageTargets(in: mailbox, showing: "work")
-        #expect(fromWork.first { $0.key == "work" }?.enabled == false)
-        #expect(fromWork.first { $0.key == "w2024" }?.enabled == true)
-        let fromQ1: [String?] = ["inbox", "work", "w2024"]
-        #expect(keys(messageTargets(in: mailbox, showing: "q1")) == fromQ1, "it holds nothing")
-    }
-
-    @Test func noFolderLeftToOfferMeansNoItem() {
-        let only = AccountFolderRow(
-            accountId: "acct-1",
-            folders: [row("inbox", "INBOX", role: .inbox, editable: false), tree[1]],
-            managesFolders: true
-        )
-        #expect(!offersMessageMove(in: only, showing: "inbox"))
-        #expect(offersMessageMove(in: only, showing: nil))
-        #expect(offersMessageMove(in: account(manages: false), showing: nil), "filing mail needs no folder writes")
-    }
-
-    /// One message row of `account`, as a menu names it.
-    private func mail(_ account: String, _ key: String) -> SelectionKey {
-        let swatch = Swatch(background: "#4C6EF5", text: "#FFFFFF", border: "#3B5BDB")
-        return SelectionKey(.flat(row: FlatRow(
-            account: account, key: key, subject: "Subject", from: "sender",
-            avatar: Avatar(initials: "S", light: swatch, dark: swatch, imagePath: nil),
-            date: "2026-07-20", unread: false, flagged: false, hasAttachment: false, importance: .normal, preview: ""
-        )))
-    }
-
-    @Test func mailOfTwoAccountsIsOfferedNoFolder() {
-        #expect(soleAccount(of: [mail("acct-1", "m1")]) == "acct-1")
-        #expect(soleAccount(of: [mail("acct-1", "m1"), mail("acct-1", "m3")]) == "acct-1")
-        #expect(soleAccount(of: [mail("acct-1", "m1"), mail("acct-2", "m2")]) == nil, "mail never crosses accounts")
-        #expect(soleAccount(of: []) == nil)
-    }
-
     // MARK: rules 22 and 24, drops
 
     @Test func aFolderDropsOntoAFolderThatTakesOneButNeverIntoItsOwnBranch() {

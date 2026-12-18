@@ -3,9 +3,9 @@
 //!
 //! A read, not an [`Intent`](crate::Intent): opening a menu changes nothing, so it is a direct
 //! call a client makes when the menu opens, and the dispatch → snapshot loop never sees it. The
-//! decisions are the view-model's ([`mailcal_viewmodel::row_menu`]); this layer supplies the two
-//! things only the app knows, which folders each account's moves land in and which kind of
-//! device this is.
+//! decisions are the view-model's ([`mailcal_viewmodel::row_menu`]); this layer supplies what only
+//! the app knows: which folders each account's moves land in, where its mail last went, and which
+//! kind of device this is.
 
 use engine_api::{AccountId, Provider};
 use mailcal_viewmodel::{
@@ -30,9 +30,11 @@ impl<P: Provider> App<P> {
         // labels is what the last snapshot found of its label list.
         let offers_rules = |account: &str| self.rules_offered(account);
         let offers_labels = |account: &str| self.offered_labels(account);
+        let recent_folders = |account: &str| self.recent_folders(account);
         let offers = AccountOffers {
             rules: &offers_rules,
             labels: &offers_labels,
+            recent_folders: &recent_folders,
         };
         // Read in place: a client asks as the menu opens, on its UI thread, and a copy of the
         // whole list to answer about one row is a cost paid on every right-click.
@@ -48,9 +50,11 @@ impl<P: Provider> App<P> {
         let rows: Vec<MenuRow> = rows.iter().map(menu_row).collect();
         let desktop = FormFactor::current() == FormFactor::Desktop;
         let offers_labels = |account: &str| self.offered_labels(account);
+        let recent_folders = |account: &str| self.recent_folders(account);
         let offers = AccountOffers {
             rules: &|_| false,
             labels: &offers_labels,
+            recent_folders: &recent_folders,
         };
         self.mailbox_list.read(|snapshot| {
             mailcal_viewmodel::command_bar_offering_of(snapshot, &rows, desktop, offers)

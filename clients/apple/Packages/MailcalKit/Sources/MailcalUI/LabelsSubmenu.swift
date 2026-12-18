@@ -44,6 +44,9 @@ struct LabelsSubmenu: View {
             Button { pick(item) } label: { Label(L10n.labels_picker_new(), systemImage: "plus") }
         case .manageLabels:
             Button { pick(item) } label: { Label(L10n.labels_manage(), systemImage: "gearshape") }
+        case .recentFolder, .folder:
+            // The Move submenu's (`MoveSubmenu`); the core never puts one under Labels.
+            EmptyView()
         }
     }
 

@@ -48,6 +48,10 @@ fn save_then_load_round_trips_the_preferences() {
         }),
         jitsi_server: Some("https://meet.example.org".to_owned()),
         recent_searches: vec!["from:dennis".to_owned(), "invoice".to_owned()],
+        recent_move_folders: BTreeMap::from([(
+            "me@imap.example.com".to_owned(),
+            vec!["Archive/2025".to_owned(), "INBOX".to_owned()],
+        )]),
         default_meetings: BTreeMap::from([("me@imap.example.com".to_owned(), "jitsi".to_owned())]),
         accounts: BTreeMap::from([(
             "me@imap.example.com".to_owned(),

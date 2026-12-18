@@ -39,6 +39,7 @@ fn offering(labels: bool) -> AccountOffers<'static> {
         AccountOffers {
             rules: &|_| false,
             labels: &|_| Some(Vec::new()),
+            recent_folders: &|_| Vec::new(),
         }
     } else {
         AccountOffers::NONE
@@ -172,6 +173,7 @@ fn a_conversations_labels_submenu_marks_each_label_over_all_its_messages() {
                 dark: crate::color::neutral_swatches().1,
             }])
         },
+        recent_folders: &|_| Vec::new(),
     };
     let menu = row_menu_with_rules_of(&snapshot, &[thread("x")], false, offers);
     let submenu = labels_item(&menu).unwrap().submenu.as_ref().unwrap();

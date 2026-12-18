@@ -1,6 +1,6 @@
-// Where Move to… sends a folder and Move to folder… sends mail (docs/folder-pane.md, rule 24):
-// the account's tree drawn as the pane draws it, each folder by its own name beside its role's
-// glyph and indented under the folder it sits in. Which rows are offered is FolderActions'.
+// Where Move to… sends a folder (docs/folder-pane.md, rule 24): the account's tree drawn as the
+// pane draws it, each folder by its own name beside its role's glyph and indented under the folder
+// it sits in. Which rows are offered is FolderActions'.
 
 using Allodia.Mailcal.Services;
 using Microsoft.UI.Xaml;
@@ -19,7 +19,7 @@ internal static partial class FolderDialogs
     private const double GlyphGap = 12;
 
     /// <summary>
-    /// Asks where a folder or a message goes and returns the chosen destination, or <c>null</c>
+    /// Asks where a folder goes and returns the chosen destination, or <c>null</c>
     /// when the user cancelled. Choosing a row answers at once: there is nothing else to decide,
     /// and a separate confirm button would need a verb the list already is.
     /// </summary>

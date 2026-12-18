@@ -99,6 +99,7 @@ mod quote_settings;
 mod reader;
 mod reading;
 pub mod reading_trace;
+mod recent_moves;
 mod recipients;
 mod reference;
 mod reset;
@@ -253,21 +254,20 @@ pub struct App<P> {
     list_views: Mutex<list_view::ListViewState>,
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
-    /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
-    /// [`PAGE`] on [`Intent::ShowMore`], and resets on any navigation that changes the list.
-    /// A background sync preserves it.
+    /// The rows shown from the top: [`PAGE`], grown by [`PAGE`] on [`Intent::ShowMore`], reset by
+    /// a navigation that changes the list and kept over a background sync.
     visible_limit: Mutex<usize>,
     search: Mutex<snapshot_search::SearchState>,
+    /// Where each account's mail was last moved to, by account id ([`recent_moves`]).
+    recent_moves: Mutex<std::collections::BTreeMap<String, Vec<String>>>,
     timezone: Mutex<TimeZoneState>,
-    /// The persisted per-account synchronisation-behaviour choices (push vs. poll). The
-    /// snapshot the host renders is assembled in [`sync_settings`](crate::sync_settings) by
-    /// combining this with each account's live `IDLE` capability and folder list.
+    /// The persisted per-account push or poll choices, which [`sync_settings`](crate::sync_settings)
+    /// combines with each account's live `IDLE` capability and folder list.
     sync_settings: Mutex<SyncSettingsState>,
     /// The persisted default reply/forward quote style, surfaced via [`Surface::Settings`].
     quote_settings: Mutex<QuoteSettingsState>,
-    /// The persisted display preferences; first day of the week, 12/24-hour clock, and the
-    /// calendar's default horizon; surfaced via [`Surface::Settings`]. The core owns them so the
-    /// three clients cannot disagree about which day a week starts on.
+    /// The persisted display preferences (first day of the week, 12/24-hour clock, the calendar's
+    /// default horizon), surfaced via [`Surface::Settings`], so no two clients disagree on them.
     display_settings: Mutex<DisplaySettingsState>,
     /// The persisted default send account ([`send_settings`](crate::send_settings)).
     send_settings: Mutex<SendSettingsState>,

@@ -33,7 +33,7 @@ selection itself is the client's, and rule 1 says why.
 3. **A conversation row reaches what [`row-actions.md`](row-actions.md) says it reaches**, on the
    bar exactly as in its menu: marking read touches the received messages, Flag marks the newest
    one received, Unflag clears every flag on it, and a move (archive, Trash, permanent delete,
-   Move to folder…) takes the conversation but leaves its Sent copies in Sent and its drafts where
+   Move) takes the conversation but leaves its Sent copies in Sent and its drafts where
    they are, so reopening the thread still shows both sides and no unfinished writing is thrown
    away. `Intent::ArchiveThread` runs the same code.
 
@@ -158,7 +158,7 @@ selection itself is the client's, and rule 1 says why.
     single-row, which is Open, Reply, Reply all and Forward everywhere, plus spam and not-spam for
     the reason under **Known gaps**.
 
-    **Move to folder…** follows the same rule through the intent a drop onto a folder dispatches,
+    **Move** follows the same rule through the intent a drop onto a folder dispatches,
     `FolderIntent::MoveMessages`, because a named folder is not a `BulkAction`. What it lists and
     when it is offered is [`folder-pane.md`](folder-pane.md), rule 24. A move takes the rows out
     of the list, so the selection clears with them, as it does for Archive.

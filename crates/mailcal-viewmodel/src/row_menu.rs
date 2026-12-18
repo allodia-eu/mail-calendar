@@ -14,8 +14,10 @@ pub use crate::row_menu_offers::AccountOffers;
 use crate::view::MailboxListSnapshot;
 use crate::{
     conversation_move::moves,
+    folders::AccountFolderRow,
     label_rows::RowLabels,
     list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage},
+    move_submenu::move_item,
     row_reach::{AccountPlaces, Member, MessageKind, RowAction, conversation_reach},
     row_submenu::{RowSubmenu, labels_item},
 };
@@ -134,7 +136,7 @@ pub fn row_menu_with_rules(
 }
 
 /// One message on a row, read off the list.
-struct Fact<'s> {
+pub(crate) struct Fact<'s> {
     account: &'s str,
     key: &'s str,
     kind: MessageKind,
@@ -190,11 +192,14 @@ impl<'s> Fact<'s> {
     }
 }
 
-/// A row the menu is about: one message, or a conversation's messages, newest first.
-struct Found<'s> {
+/// A row the menu is about: one message, or a conversation's messages, newest first, with its
+/// account's folders and the one of them the list is showing.
+pub(crate) struct Found<'s> {
     members: Vec<Fact<'s>>,
     conversation: bool,
     places: Option<&'s AccountPlaces>,
+    pub(crate) folders: Option<&'s AccountFolderRow>,
+    pub(crate) showing: Option<&'s str>,
 }
 
 fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
@@ -222,6 +227,10 @@ fn find<'s>(list: ListedRows<'s>, row: &MenuRow) -> Option<Found<'s>> {
         members,
         conversation,
         places: list.places.iter().find(|p| &p.account == account),
+        folders: list.folders.iter().find(|tree| &tree.account_id == account),
+        showing: list
+            .showing
+            .and_then(|(on, key)| (on == account).then_some(key)),
     })
 }
 
@@ -275,7 +284,7 @@ impl Found<'_> {
     /// The messages a move to `destination` takes, by the rule the write uses: a
     /// conversation's Sent copies and drafts stay ([`stays_put`](crate::stays_put)), and a
     /// message already there has nowhere to go.
-    fn moving(&self, destination: Option<&MailboxId>) -> Vec<&Fact<'_>> {
+    pub(crate) fn moving(&self, destination: Option<&MailboxId>) -> Vec<&Fact<'_>> {
         let kept = self.places.map_or(&[][..], |p| p.kept.as_slice());
         self.members
             .iter()
@@ -374,7 +383,7 @@ fn one_row(row: &Found<'_>, desktop: bool, offers: AccountOffers<'_>) -> Vec<Vec
     let report = report_item(row);
 
     let filing = vec![
-        item(RowAction::MoveToFolder, !row.moving(None).is_empty(), own),
+        move_item(&[row], offers, own.map(Fact::message)),
         item(
             RowAction::Archive,
             row.moves_to(|p| p.archive.as_ref()),
@@ -449,11 +458,7 @@ fn many_rows(rows: &[Found<'_>], offers: AccountOffers<'_>) -> Vec<Vec<RowMenuIt
     let mut filing = Vec::new();
     // Moving to a named folder stays within one account (`docs/folder-pane.md`, rule 24).
     if one_account {
-        filing.push(item(
-            RowAction::MoveToFolder,
-            any(&|row| !row.moving(None).is_empty()),
-            None,
-        ));
+        filing.push(move_item(&rows.iter().collect::<Vec<_>>(), offers, None));
     }
     filing.push(item(
         RowAction::Archive,

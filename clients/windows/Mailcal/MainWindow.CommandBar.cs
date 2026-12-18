@@ -150,10 +150,10 @@ public sealed partial class MainWindow
             // Held while its refresh runs, with the words "Syncing" and a turning glyph.
             var refresh = Model.MailRefresh;
             ControlComponents.ShowRefresh(
-                button, new ControlState(refresh.Enabled && MailView.CanRun(item), refresh.Running), CommandLabel(item.Command));
+                button, new ControlState(refresh.Enabled && item.Enabled, refresh.Running), CommandLabel(item.Command));
             return;
         }
-        button.IsEnabled = MailView.CanRun(item);
+        button.IsEnabled = item.Enabled;
     }
 
     /// <summary>
@@ -174,20 +174,26 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         menu.Opening += (_, _) =>
         {
-            if (_commandButtons.FirstOrDefault(entry => ReferenceEquals(entry.Button, button)) is ({ } _, { Submenu: { } submenu }))
+            if (_commandButtons.FirstOrDefault(entry => ReferenceEquals(entry.Button, button)) is ({ } _, { Submenu: { } submenu } drawn))
             {
-                LabelsSubmenu.Fill(menu.Items, submenu, Model, SelectionActions.Rows(Model.SelectedRows), MailCommands);
+                var rows = SelectionActions.Rows(Model.SelectedRows);
+                if (drawn.Command is Command.Act { Action: RowAction.MoveToFolder })
+                {
+                    MoveSubmenu.Fill(menu.Items, submenu, Model, rows);
+                }
+                else
+                {
+                    LabelsSubmenu.Fill(menu.Items, submenu, Model, rows, MailCommands);
+                }
             }
         };
         button.Flyout = menu;
     }
 
-    /// <summary>An item's label: the row menu's words for its action, except Move, which on a bar
-    /// opens the picker rather than reading as a menu entry.</summary>
+    /// <summary>An item's label: the row menu's words for its action.</summary>
     private static string CommandLabel(Command command) => command switch
     {
         Command.Sync => L10n.ActionRefresh(),
-        Command.Act { Action: RowAction.MoveToFolder } => L10n.ActionMove(),
         Command.Act act => MailListView.Label(act.Action),
         _ => string.Empty,
     };

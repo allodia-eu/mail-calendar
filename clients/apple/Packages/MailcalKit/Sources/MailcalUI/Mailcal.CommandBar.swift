@@ -13,19 +13,9 @@ extension ContentView {
         selection.selectedRows(expanded: expandedConversations)
     }
 
-    /// The core's bar over the selection, with Move responding only where this client has a
-    /// folder to offer it (`canAskMessageMove`), exactly as the row menu's Move does.
+    /// The core's bar over the selection.
     var currentCommandBar: CommandBar {
-        var bar = model.commandBar(selectedRows)
-        let movable = canAskMessageMove(Array(selection.keys))
-        for section in bar.sections.indices {
-            for at in bar.sections[section].items.indices
-            where bar.sections[section].items[at].command == .act(action: .moveToFolder) {
-                bar.sections[section].items[at].enabled =
-                    bar.sections[section].items[at].enabled && movable
-            }
-        }
-        return bar
+        model.commandBar(selectedRows)
     }
 
     /// Runs a bar item as the same item in a row menu over the selection runs.
@@ -40,7 +30,7 @@ extension ContentView {
     /// Runs a pick in a bar item's submenu, over the rows the same item in a row menu acts on.
     func pickBarSubmenu(_ item: CommandItem, _ picked: SubmenuItem) {
         guard let menuItem = item.menuItem else { return }
-        pickLabels(picked, over: menuRows(menuItem, over: selection.keys))
+        pickSubmenu(picked, of: menuItem, over: selection.keys)
     }
 
     /// The Delete key and Edit ▸ Delete: the bar's Delete over the selection, to Trash or, where
@@ -132,7 +122,7 @@ extension ContentView {
                 ForEach(Array(currentCommandBar.sections.flatMap(\.items).enumerated()), id: \.offset) {
                     _, item in
                     if let submenu = item.submenu {
-                        LabelsSubmenu(submenu: submenu, enabled: item.enabled) {
+                        ItemSubmenu(action: item.menuItem?.action, submenu: submenu, enabled: item.enabled) {
                             pickBarSubmenu(item, $0)
                         }
                     } else {
@@ -231,7 +221,7 @@ struct CommandOverflowRow: View {
             .lineLimit(1)
             .help(refresh.running ? L10n.action_refreshing() : item.title)
         } else if let submenu = item.submenu {
-            LabelsSubmenu(submenu: submenu, enabled: item.enabled) { pick(item, $0) }
+            ItemSubmenu(action: item.menuItem?.action, submenu: submenu, enabled: item.enabled) { pick(item, $0) }
                 .help(item.title)
         } else {
             actionButton(item)

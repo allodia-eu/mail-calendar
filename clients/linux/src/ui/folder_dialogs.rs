@@ -7,14 +7,13 @@
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{FolderDelete, FolderIntent, FolderNameCheck, SelectedRow};
+use mailcal_bindings::{FolderDelete, FolderIntent, FolderNameCheck};
 
 use super::{
     AppInput,
     folder_actions::{FolderInput, NameCheck, NameQuery, delete_copy, name_problem},
     folder_pane_rows::INDENT,
     folder_picker::{PickerRow, keyboard_target},
-    message_move::MessageMove,
     modal,
 };
 use crate::l10n;
@@ -180,34 +179,6 @@ pub(crate) fn move_dialog(
             parent,
         })));
     });
-}
-
-/// Lists the folders a message, or the selection it belongs to, may be filed in (rule 24) and
-/// moves it to the one picked. The model decides at that moment whether `row` stands for the
-/// selection, as it does for a drop.
-pub(crate) fn message_move_dialog(
-    anchor: &impl IsA<gtk::Widget>,
-    row: SelectedRow,
-    plan: MessageMove,
-    sender: &relm4::Sender<AppInput>,
-) {
-    let (sender, account) = (sender.clone(), plan.account);
-    destination_dialog(
-        anchor,
-        l10n::message_move_title(),
-        &plan.choices,
-        move |key| {
-            // Every row this picker draws stands for a folder: only Move to… has a Top level.
-            let Some(key) = key else {
-                return;
-            };
-            sender.emit(AppInput::Folder(FolderInput::MoveMail {
-                row: row.clone(),
-                account: account.clone(),
-                key,
-            }));
-        },
-    );
 }
 
 /// The tallest the list grows before it scrolls inside the dialog.

@@ -79,7 +79,7 @@ public sealed class RowMenuTests(HarnessApp harness)
     {
         var menu = Menu(app, Header(app, Received));
         var labels = string.Join(", ", menu.Keys);
-        foreach (var key in new[] { "action_open", "action_open_in_window", "action_reply", "action_reply_all", "action_forward", "action_flag", "action_mark_as_spam", "action_move_to_folder", "action_archive", "action_delete" })
+        foreach (var key in new[] { "action_open", "action_open_in_window", "action_reply", "action_reply_all", "action_forward", "action_flag", "action_mark_as_spam", "action_move", "action_archive", "action_delete" })
         {
             Assert.True(menu.ContainsKey(Label(key)), $"the conversation's menu has no '{Label(key)}', got: {labels}");
         }

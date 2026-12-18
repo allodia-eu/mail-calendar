@@ -13,7 +13,7 @@ use mailcal_viewmodel::{
     RowMenu as AppRowMenu, RowMenuItem as AppRowMenuItem,
 };
 
-pub use crate::row_submenu::{RowSubmenu, SubmenuItem, SubmenuSection};
+pub use crate::row_submenu::{FolderStep, MoveFolder, RowSubmenu, SubmenuItem, SubmenuSection};
 use crate::{MailcalApp, SelectedRow};
 
 /// What a message is to the account holding it.

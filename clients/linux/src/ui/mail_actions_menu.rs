@@ -12,16 +12,17 @@ use gtk::accessible::Property as AccessibleProperty;
 use mailcal_bindings::{RowAction, RowMenuItem, RowSubmenu, SelectedRow};
 
 use super::{
-    AppInput, folder_dialogs, folder_menu, label_picker, labels_submenu,
-    message_move::{self, SharedMoveContext},
+    AppInput, folder_menu, label_picker,
+    message_move::SharedMoveContext,
     row_menu::{self, RowMenuSource, RowPick},
+    row_submenu::{self, Back, close_menu},
 };
 use crate::{l10n, ui::icons};
 
 /// What a mail row's menu reads when it opens, shared by every row and replaced on every render.
 #[derive(Clone, Default)]
 pub(crate) struct RowMenus {
-    /// The selection, and what Move to folder… offers.
+    /// The selection, which a menu opened on one of its rows acts on.
     pub(crate) moves: SharedMoveContext,
     /// The core, which answers what the menu holds.
     pub(crate) source: RowMenuSource,
@@ -67,7 +68,7 @@ pub(super) fn fill(
     }
     let rows = menus.moves.borrow().rows_for(row);
     let answer = menus.source.menu(rows.clone());
-    let back: labels_submenu::Back = {
+    let back: Back = {
         let (menu, row, menus, sender) = (menu.clone(), row.clone(), menus.clone(), sender.clone());
         Rc::new(move || {
             fill(&menu, &row, &menus, &sender);
@@ -82,8 +83,8 @@ pub(super) fn fill(
         }
         for item in &section.items {
             let button = match item.submenu.clone().filter(|_| item.enabled) {
-                Some(submenu) => submenu_button(menu, submenu, &rows, &back, sender),
-                None => item_button(item, &rows, row, &menus.moves, sender),
+                Some(submenu) => submenu_button(menu, item.action, submenu, &rows, &back, sender),
+                None => item_button(item, &rows, sender),
             };
             menu.append(&button);
         }
@@ -93,15 +94,23 @@ pub(super) fn fill(
 /// An item that opens its submenu in the menu's place (`docs/row-actions.md`, rule 11).
 fn submenu_button(
     menu: &gtk::Box,
+    action: RowAction,
     submenu: RowSubmenu,
     rows: &[SelectedRow],
-    back: &labels_submenu::Back,
+    back: &Back,
     sender: &relm4::Sender<AppInput>,
 ) -> gtk::Button {
-    let button = labels_submenu::opener(l10n::action_labels_menu());
+    let button = row_submenu::opener(row_submenu::title(action));
     let (menu, rows, back, sender) = (menu.clone(), rows.to_vec(), Rc::clone(back), sender.clone());
     button.connect_clicked(move |_| {
-        labels_submenu::draw(&menu, &submenu, &rows, Rc::clone(&back), &sender);
+        row_submenu::draw(
+            action,
+            &menu,
+            &submenu,
+            &rows,
+            Some(Rc::clone(&back)),
+            &sender,
+        );
     });
     button
 }
@@ -109,29 +118,18 @@ fn submenu_button(
 fn item_button(
     item: &RowMenuItem,
     rows: &[SelectedRow],
-    row: &SelectedRow,
-    moves: &SharedMoveContext,
     sender: &relm4::Sender<AppInput>,
 ) -> gtk::Button {
     let button = folder_menu::menu_item(row_menu::label(item.action));
     if item.action == RowAction::PermanentlyDelete {
         button.add_css_class("destructive-action");
     }
-    // The core says whether a move would take anything; whether there is a folder to offer, in
-    // one account, is the picker's.
-    let movable = item.action != RowAction::MoveToFolder
-        || message_move::plan(&moves.borrow(), row).is_some();
     let picked = row_menu::pick(item, rows);
-    button.set_sensitive(item.enabled && movable && picked.is_some());
-    let (row, moves, input) = (row.clone(), moves.clone(), sender.clone());
+    button.set_sensitive(item.enabled && picked.is_some());
+    let input = sender.clone();
     button.connect_clicked(move |button| {
         close_menu(button);
         match picked.clone() {
-            Some(RowPick::Move) => {
-                if let Some(plan) = message_move::plan(&moves.borrow(), &row) {
-                    folder_dialogs::message_move_dialog(button, row.clone(), plan, &input);
-                }
-            }
             Some(RowPick::Labels(rows)) => label_picker::request(button, rows, &input),
             Some(pick) => input.emit(AppInput::RowMenuPick(Box::new(pick))),
             None => {}
@@ -224,15 +222,6 @@ fn menu_button(
 /// margin is kept for the popover's arrow and the window's edges, and never less than a few items.
 fn max_menu_height(window_height: i32) -> i32 {
     (window_height - 96).max(160)
-}
-
-fn close_menu(button: &gtk::Button) {
-    if let Some(popover) = button
-        .ancestor(gtk::Popover::static_type())
-        .and_downcast::<gtk::Popover>()
-    {
-        popover.popdown();
-    }
 }
 
 #[cfg(test)]

@@ -320,10 +320,7 @@ public struct ContentView: View {
 
     private var mainView: some View {
         shell
-        .modifier(FolderDialogs(
-            model: model, sheet: $folderSheet, deleting: $folderToDelete,
-            fileMessages: { offer, key in fileMessages(offer, in: key) }
-        ))
+        .modifier(FolderDialogs(model: model, sheet: $folderSheet, deleting: $folderToDelete))
         .modifier(labelsShell)
         .overlay(alignment: .top) { sendStatusBanner }
         .overlay(alignment: .bottom) { swipeUndoToast }
