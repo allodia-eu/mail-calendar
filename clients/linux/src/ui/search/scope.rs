@@ -9,14 +9,17 @@ use gtk::{gio, glib};
 use mailcal_bindings::{SearchScope, SearchScopeMenu};
 
 use super::{
-    super::{AppInput, search_actions::SearchInput},
+    super::{
+        AppInput,
+        choice_menu::{self, Choice, ChoiceSection},
+        search_actions::SearchInput,
+    },
     model::scope_label,
 };
 use crate::l10n;
 
 pub(super) struct ScopeMenu {
     button: gtk::MenuButton,
-    action: gio::SimpleAction,
     drawn: Rc<RefCell<Option<SearchScopeMenu>>>,
 }
 
@@ -27,11 +30,7 @@ impl ScopeMenu {
         button.set_always_show_arrow(true);
         button.set_tooltip_text(Some(l10n::search_scope_menu()));
         button.set_label(scope_label(SearchScope::CurrentMailbox));
-        let action = gio::SimpleAction::new_stateful(
-            "scope",
-            Some(glib::VariantTy::STRING),
-            &String::new().to_variant(),
-        );
+        let action = gio::SimpleAction::new("scope", Some(glib::VariantTy::STRING));
         let input = sender.clone();
         // Every pick is sent, the one already checked too: the unified view checks All mailboxes
         // for the core's default, and picking it there is a choice the core keeps once an account
@@ -47,7 +46,6 @@ impl ScopeMenu {
         button.insert_action_group("search", Some(&group));
         Self {
             button,
-            action,
             drawn: Rc::default(),
         }
     }
@@ -61,18 +59,24 @@ impl ScopeMenu {
         if self.drawn.borrow().as_ref() == Some(menu) {
             return;
         }
-        let model = gio::Menu::new();
-        for scope in &menu.offered {
-            let item = gio::MenuItem::new(Some(scope_label(*scope)), None);
-            item.set_action_and_target_value(
-                Some("search.scope"),
-                Some(&token(*scope).to_variant()),
-            );
-            model.append_item(&item);
-        }
-        self.button.set_menu_model(Some(&model));
+        let choices = menu
+            .offered
+            .iter()
+            .map(|&scope| Choice {
+                word: scope_label(scope).to_owned(),
+                action: "search.scope".to_owned(),
+                target: token(scope).to_variant(),
+                chosen: scope == menu.chosen,
+            })
+            .collect();
+        choice_menu::set(
+            &self.button,
+            &[ChoiceSection {
+                heading: None,
+                choices,
+            }],
+        );
         self.button.set_label(scope_label(menu.chosen));
-        self.action.set_state(&token(menu.chosen).to_variant());
         *self.drawn.borrow_mut() = Some(menu.clone());
     }
 }

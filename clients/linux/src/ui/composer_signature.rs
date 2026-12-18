@@ -21,7 +21,10 @@ use mailcal_bindings::{MailcalApp, MovedSignature, SignatureBody, SignatureSlotK
 use serde_json::json;
 use webkit6::prelude::WebViewExt;
 
-use super::composer_model::ComposeKind;
+use super::{
+    choice_menu::{self, Choice, ChoiceSection},
+    composer_model::ComposeKind,
+};
 use crate::l10n;
 
 /// What signature this one message carries, when the user has said so explicitly.
@@ -100,7 +103,7 @@ pub(super) struct SignatureControl {
     /// The last read of the library followed, `None` until the first.
     read: Cell<Option<u64>>,
     choice: RefCell<Option<SignatureChoice>>,
-    /// The menu's radio state: the id currently in force, or `""` for none. Derived from the
+    /// The id currently in force, or `""` for none, which the menu checks. Derived from the
     /// resolution on every apply, never stored on the items.
     action: gio::SimpleAction,
     button: gtk::MenuButton,
@@ -224,11 +227,12 @@ impl SignatureControl {
             .cloned()
     }
 
-    /// Moves the menu's radio mark onto whatever is in force. Setting the state does not activate
-    /// the action, so re-marking cannot re-enter the handler below.
+    /// Checks whatever is in force in the menu. Setting the state does not activate the action,
+    /// so re-marking cannot re-enter the handler below.
     fn mark(&self, body: Option<&SignatureBody>) {
         let current = body.map_or("", |body| body.id.as_str());
         self.action.set_state(&current.to_variant());
+        self.list();
     }
 
     /// Lists the library again when `read` is a read of it the control has not followed yet.
@@ -249,7 +253,18 @@ impl SignatureControl {
 
     fn list(&self) {
         let library = self.library.borrow();
-        self.button.set_menu_model(Some(&signature_menu(&library)));
+        let current = self
+            .action
+            .state()
+            .and_then(|state| state.str().map(str::to_owned))
+            .unwrap_or_default();
+        choice_menu::set(
+            &self.button,
+            &[ChoiceSection {
+                heading: None,
+                choices: signature_menu(&library, &current),
+            }],
+        );
         self.button.set_visible(!library.is_empty());
     }
 
@@ -305,28 +320,27 @@ fn library(app: &MailcalApp) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The picker's menu: the library plus **None**.
+/// The picker's menu: **None**, then the library, the signature in force (`current`, `""` for
+/// none) checked.
 ///
-/// Every entry targets one stateful action, which is what makes GTK draw the current choice with
-/// its own radio mark and announce it as selected; where a check glyph painted onto a plain item
-/// would be decoration nobody using a screen reader could perceive.
-fn signature_menu(library: &[(String, String)]) -> gio::Menu {
-    let menu = gio::Menu::new();
-    menu.append_item(&menu_item(l10n::settings_signatures_none(), ""));
-    for (id, name) in library {
-        menu.append_item(&menu_item(name, id));
-    }
-    menu
-}
-
-/// One menu entry, targeting the shared radio action.
-///
-/// The target rides as a value rather than in a detailed action string: a signature's id is opaque
-/// CSPRNG output, and `"signature.choose::<id>"` would have to survive that parser.
-fn menu_item(label: &str, id: &str) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(label), None);
-    item.set_action_and_target_value(Some("signature.choose"), Some(&id.to_variant()));
-    item
+/// Every entry runs the one action with the id it selects, so "None" is a choice the user makes
+/// rather than the absence of one. The id rides as the target value rather than in a detailed
+/// action string: it is opaque CSPRNG output, and `"signature.choose::<id>"` would have to
+/// survive that parser.
+fn signature_menu(library: &[(String, String)], current: &str) -> Vec<Choice> {
+    std::iter::once(("", l10n::settings_signatures_none()))
+        .chain(
+            library
+                .iter()
+                .map(|(id, name)| (id.as_str(), name.as_str())),
+        )
+        .map(|(id, name)| Choice {
+            word: name.to_owned(),
+            action: "signature.choose".to_owned(),
+            target: id.to_variant(),
+            chosen: id == current,
+        })
+        .collect()
 }
 
 #[cfg(test)]

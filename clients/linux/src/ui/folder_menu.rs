@@ -76,8 +76,13 @@ pub(crate) fn menu_item(word: &str) -> gtk::Button {
     let button = gtk::Button::new();
     button.set_child(Some(&content));
     button.add_css_class("flat");
+    button.add_css_class(MENU_ITEM);
     button
 }
+
+/// What makes a flat button a menu item: GNOME's menus draw their words in the regular weight,
+/// where a button's are bold (`mailbox_styles`).
+pub(crate) const MENU_ITEM: &str = "mailcal-menu-item";
 
 pub(crate) fn on_menu_request(
     widget: &impl IsA<gtk::Widget>,

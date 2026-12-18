@@ -13,7 +13,11 @@ use mailcal_bindings::{
     MailboxListSnapshot,
 };
 
-use super::{AppInput, icons};
+use super::{
+    AppInput,
+    choice_menu::{self, Choice, ChoiceSection},
+    icons,
+};
 use crate::l10n;
 
 /// A change to the list's sort or filter, as the menu or the chip asks for it.
@@ -39,9 +43,6 @@ pub(super) struct ListViewControls {
     chip_icon: gtk::Image,
     chip_label: gtk::Label,
     button: gtk::MenuButton,
-    filter: gio::SimpleAction,
-    sort_key: gio::SimpleAction,
-    direction: gio::SimpleAction,
     /// The menu drawn last, which the actions read a pick against.
     drawn: Rc<RefCell<Option<ListViewMenu>>>,
 }
@@ -59,24 +60,13 @@ impl ListViewControls {
         root.set_visible(false);
 
         let drawn: Rc<RefCell<Option<ListViewMenu>>> = Rc::default();
-        let stateful = |name: &str| {
-            gio::SimpleAction::new_stateful(
-                name,
-                Some(glib::VariantTy::STRING),
-                &String::new().to_variant(),
-            )
-        };
-        let (filter, sort_key, direction) = (
-            stateful("filter"),
-            stateful("sort-key"),
-            stateful("direction"),
-        );
         let group = gio::SimpleActionGroup::new();
-        for (action, pick) in [
-            (&filter, pick_filter as Pick),
-            (&sort_key, pick_sort_key),
-            (&direction, pick_direction),
+        for (name, pick) in [
+            ("filter", pick_filter as Pick),
+            ("sort-key", pick_sort_key),
+            ("direction", pick_direction),
         ] {
+            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
             let (menu, input) = (Rc::clone(&drawn), sender.clone());
             action.connect_activate(move |_, target| {
                 let token = target.and_then(glib::Variant::str).unwrap_or_default();
@@ -84,7 +74,7 @@ impl ListViewControls {
                     input.emit(AppInput::SetListView(change));
                 }
             });
-            group.add_action(action);
+            group.add_action(&action);
         }
         button.insert_action_group("list", Some(&group));
         Self {
@@ -93,9 +83,6 @@ impl ListViewControls {
             chip_icon,
             chip_label,
             button,
-            filter,
-            sort_key,
-            direction,
             drawn,
         }
     }
@@ -124,25 +111,7 @@ impl ListViewControls {
         if self.drawn.borrow().as_ref() == Some(menu) {
             return;
         }
-        self.button.set_menu_model(Some(&model(menu)));
-        let checked_filter = menu.filters.iter().find(|item| item.checked);
-        self.filter.set_state(
-            &checked_filter
-                .map_or("", |item| filter_token(item.filter))
-                .to_variant(),
-        );
-        let checked_key = menu.sort_keys.iter().find(|item| item.checked);
-        self.sort_key.set_state(
-            &checked_key
-                .map_or("", |item| key_token(item.key))
-                .to_variant(),
-        );
-        let checked_direction = menu.directions.iter().find(|item| item.checked);
-        self.direction.set_state(
-            &checked_direction
-                .map_or("", |item| direction_token(item.choose.direction))
-                .to_variant(),
-        );
+        choice_menu::set(&self.button, &sections(menu));
         *self.drawn.borrow_mut() = Some(menu.clone());
     }
 }
@@ -191,51 +160,58 @@ fn chip(sender: &relm4::Sender<AppInput>) -> (gtk::Button, gtk::Image, gtk::Labe
 }
 
 /// The menu: the filters, the sort keys, then the two directions of the chosen key.
-fn model(menu: &ListViewMenu) -> gio::Menu {
-    let section = |items: Vec<(&str, &str, String)>| {
-        let section = gio::Menu::new();
-        for (label, action, token) in items {
-            let item = gio::MenuItem::new(Some(label), None);
-            item.set_action_and_target_value(Some(action), Some(&token.to_variant()));
-            section.append_item(&item);
-        }
-        section
+fn sections(menu: &ListViewMenu) -> Vec<ChoiceSection> {
+    let choice = |word: &str, action: &str, token: &str, chosen: bool| Choice {
+        word: word.to_owned(),
+        action: action.to_owned(),
+        target: token.to_variant(),
+        chosen,
     };
-    let filters = section(
-        menu.filters
-            .iter()
-            .map(|item| {
-                let token = filter_token(item.filter).to_owned();
-                (filter_label(item.filter), "list.filter", token)
-            })
-            .collect(),
-    );
-    let keys = section(
-        menu.sort_keys
-            .iter()
-            .map(|item| {
-                (
-                    key_label(item.key),
-                    "list.sort-key",
-                    key_token(item.key).to_owned(),
-                )
-            })
-            .collect(),
-    );
-    let directions = section(
-        menu.directions
-            .iter()
-            .map(|item| {
-                let token = direction_token(item.choose.direction).to_owned();
-                (direction_label(item.label), "list.direction", token)
-            })
-            .collect(),
-    );
-    let model = gio::Menu::new();
-    model.append_section(Some(l10n::list_view_filter_by()), &filters);
-    model.append_section(Some(l10n::list_view_sort_by()), &keys);
-    model.append_section(None, &directions);
-    model
+    vec![
+        ChoiceSection {
+            heading: Some(l10n::list_view_filter_by().to_owned()),
+            choices: menu
+                .filters
+                .iter()
+                .map(|item| {
+                    let token = filter_token(item.filter);
+                    choice(
+                        filter_label(item.filter),
+                        "list.filter",
+                        token,
+                        item.checked,
+                    )
+                })
+                .collect(),
+        },
+        ChoiceSection {
+            heading: Some(l10n::list_view_sort_by().to_owned()),
+            choices: menu
+                .sort_keys
+                .iter()
+                .map(|item| {
+                    let token = key_token(item.key);
+                    choice(key_label(item.key), "list.sort-key", token, item.checked)
+                })
+                .collect(),
+        },
+        ChoiceSection {
+            heading: None,
+            choices: menu
+                .directions
+                .iter()
+                .map(|item| {
+                    let token = direction_token(item.choose.direction);
+                    choice(
+                        direction_label(item.label),
+                        "list.direction",
+                        token,
+                        item.checked,
+                    )
+                })
+                .collect(),
+        },
+    ]
 }
 
 fn filter_token(filter: ListFilter) -> &'static str {

@@ -5,12 +5,17 @@
 //! it there, and every save and the send take it from there. So nothing here is sent anywhere, and
 //! a composer moved into a window of its own opens with the importance the one it left had.
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use mailcal_bindings::{ComposerImportance, MailcalApp, MessageImportance};
 
+use super::choice_menu::{self, Choice, ChoiceSection};
 use crate::l10n;
 
 /// What the picker reads and writes: the app, or a test's fake.
@@ -35,6 +40,8 @@ pub(crate) struct ImportanceControl {
     composition: String,
     button: gtk::MenuButton,
     action: gio::SimpleAction,
+    /// What the menu offers, in the core's order.
+    options: RefCell<Vec<MessageImportance>>,
     /// The core's last answer, `(selected, changed)`. The importance moves only through `set`,
     /// which answers with the picker as it then stands.
     answered: Cell<(MessageImportance, bool)>,
@@ -56,6 +63,7 @@ impl ImportanceControl {
         let control = Rc::new(Self {
             store,
             composition: composition.to_owned(),
+            options: RefCell::default(),
             button: gtk::MenuButton::new(),
             action,
             answered: Cell::new((selected, changed)),
@@ -82,20 +90,9 @@ impl ImportanceControl {
     }
 
     fn build(self: &Rc<Self>, options: &[MessageImportance]) {
-        // One stateful action every entry targets, so GTK draws the choice with its own radio mark
-        // and announces it as selected.
-        let menu = gio::Menu::new();
-        for &importance in options {
-            let item = gio::MenuItem::new(Some(label(importance)), None);
-            item.set_action_and_target_value(
-                Some("importance.choose"),
-                Some(&token(importance).to_variant()),
-            );
-            menu.append_item(&item);
-        }
+        self.options.replace(options.to_vec());
         let group = gio::SimpleActionGroup::new();
         group.add_action(&self.action);
-        self.button.set_menu_model(Some(&menu));
         self.button.insert_action_group("importance", Some(&group));
         self.button.set_always_show_arrow(true);
 
@@ -119,6 +116,25 @@ impl ImportanceControl {
     /// beside the word, so a raised or lowered message reads as one before it is sent.
     fn show(&self, selected: MessageImportance) {
         self.action.set_state(&token(selected).to_variant());
+        // Each entry runs the one action with its importance, announced as checked when in force.
+        let choices = self
+            .options
+            .borrow()
+            .iter()
+            .map(|&importance| Choice {
+                word: label(importance).to_owned(),
+                action: "importance.choose".to_owned(),
+                target: token(importance).to_variant(),
+                chosen: importance == selected,
+            })
+            .collect();
+        choice_menu::set(
+            &self.button,
+            &[ChoiceSection {
+                heading: None,
+                choices,
+            }],
+        );
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let icon = match selected {
             MessageImportance::High => Some(super::icons::IMPORTANCE_HIGH),

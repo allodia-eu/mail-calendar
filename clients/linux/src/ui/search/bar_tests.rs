@@ -121,20 +121,14 @@ pub(crate) fn the_scope_menu_draws_the_cores_menu() {
     );
     let button = bar.scope_button();
     assert_eq!(button.label().as_deref(), Some("Current folder"));
-    let menu = button.menu_model().expect("a scope menu");
-    let names: Vec<String> = (0..menu.n_items())
-        .filter_map(|at| {
-            menu.item_attribute_value(at, "label", None)
-                .and_then(|label| label.get::<String>())
-        })
-        .collect();
+    let offered = crate::ui::choice_menu::tests::offered(button);
     assert_eq!(
-        names,
+        offered,
         [
-            "Current folder",
-            "Subfolders",
-            "Current mailbox",
-            "All mailboxes"
+            ("Current folder".to_owned(), true),
+            ("Subfolders".to_owned(), false),
+            ("Current mailbox".to_owned(), false),
+            ("All mailboxes".to_owned(), false),
         ]
     );
 
@@ -151,7 +145,7 @@ pub(crate) fn the_scope_menu_draws_the_cores_menu() {
     };
     bar.render(&SearchState::default(), &unified);
     assert_eq!(button.label().as_deref(), Some("All mailboxes"));
-    assert_eq!(button.menu_model().map(|menu| menu.n_items()), Some(3));
+    assert_eq!(crate::ui::choice_menu::tests::offered(button).len(), 3);
 }
 
 /// Every pick is sent, once; a render of the core's scope sends nothing.

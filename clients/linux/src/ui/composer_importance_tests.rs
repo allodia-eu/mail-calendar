@@ -54,14 +54,15 @@ fn every_importance_survives_the_menus_target() {
 pub(crate) fn a_pick_goes_through_the_core() {
     let store = Arc::new(FakeStore(Mutex::new(MessageImportance::Normal)));
     let control = ImportanceControl::new(Arc::clone(&store) as Arc<dyn ImportanceStore>, "c");
-    let menu = control
-        .widget()
-        .menu_model()
-        .expect("the picker has a menu");
+    let offered = || crate::ui::choice_menu::tests::offered(control.widget());
     assert_eq!(
-        menu.n_items(),
-        3,
-        "one entry per importance the core offers"
+        offered(),
+        [
+            ("High".to_owned(), false),
+            ("Normal".to_owned(), true),
+            ("Low".to_owned(), false),
+        ],
+        "one entry per importance the core offers, the one in force checked"
     );
     assert!(!control.changed());
 
@@ -79,5 +80,10 @@ pub(crate) fn a_pick_goes_through_the_core() {
         Some("high".to_owned()),
         "the radio mark moves to the pick"
     );
+    let checked: Vec<String> = offered()
+        .into_iter()
+        .filter_map(|(word, chosen)| chosen.then_some(word))
+        .collect();
+    assert_eq!(checked, ["High"], "and the menu draws it there");
     let _ = glib::MainContext::default().iteration(false);
 }
