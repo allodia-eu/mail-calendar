@@ -19,9 +19,7 @@ use std::{
 };
 
 use engine_api::Engine;
-use mailcal_viewmodel::{
-    CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ReadingSnapshot, ViewMode,
-};
+use mailcal_viewmodel::{CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ViewMode};
 use tokio::sync::watch;
 
 pub mod account_links;
@@ -86,6 +84,7 @@ mod mail_compose_quote;
 mod mail_compose_signature;
 mod mail_ops;
 mod mcp_settings;
+pub mod message_file;
 mod message_size;
 mod preferences_file;
 mod prefetch;
@@ -170,7 +169,7 @@ use signatures::SignatureState;
 pub use signatures::{
     SIGNATURE_IMAGE_LIMIT_BYTES, SignatureBody, SignatureChange, signature_image, signature_name,
 };
-use surfaced::{Surfaced, SurfacedMap};
+use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
 use sync_progress::SyncProgressState;
 pub use sync_progress::{RefreshHold, RefreshSurface};
@@ -232,7 +231,7 @@ pub struct App<P> {
     contacts_generation: AtomicU64,
     /// The open message body, one per reader: the pane, plus any detached reading window
     /// (`crate::ReaderId`, `docs/reading-window.md`), each filled by the same open.
-    reading: SurfacedMap<ReaderId, ReadingSnapshot>,
+    reading: reader::Readers,
     /// The unanswered "shall we email the organiser ourselves?" question, if a calendar server
     /// has just failed to deliver a reply. Session state ([`invitations_fallback`] says why).
     reply_prompt: Mutex<Option<invitations_fallback::ReplyPrompt>>,

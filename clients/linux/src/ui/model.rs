@@ -92,6 +92,8 @@ pub(super) fn empty_reading() -> ReadingSnapshot {
         cc_people: Vec::new(),
         bcc_people: Vec::new(),
         default_reply_all: false,
+        from_file: false,
+        date: String::new(),
     }
 }
 
@@ -271,6 +273,8 @@ mod tests {
             cc_people: Vec::new(),
             bcc_people: Vec::new(),
             default_reply_all: false,
+            from_file: false,
+            date: String::new(),
         }
     }
 

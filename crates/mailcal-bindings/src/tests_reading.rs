@@ -48,3 +48,51 @@ fn dark_messages_cross_the_ffi() {
     let dark = render_message_html(fragment, false, MessageScheme::Dark);
     assert!(!dark.contains("color:#000000"), "{dark}");
 }
+
+#[test]
+fn a_message_file_opens_in_its_window_across_the_ffi() {
+    // The three calls a client makes for a `.eml` it was handed: open it into a window it named,
+    // save an attachment from it, and close the window, which frees the file's bytes.
+    let (tx, _rx) = mpsc::channel();
+    let app = MailcalApp::new_demo(
+        Box::new(ChannelObserver { tx }),
+        Box::new(NullLogger),
+        LogLevel::Info,
+        "Etc/UTC".to_owned(),
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
+    let file = dir.join("saved.eml");
+    std::fs::write(
+        &file,
+        include_bytes!("../../../docker/stalwart/seed/mail/04-attachment.eml"),
+    )
+    .unwrap();
+    let path = file.to_string_lossy().into_owned();
+
+    app.open_message_file("file-1".to_owned(), path.clone())
+        .expect("opens");
+    let reading = app.reading_window_view("file-1".to_owned());
+    assert_eq!(reading.key, "file-1");
+    assert!(reading.from_file);
+    assert_eq!(reading.date, "2026-01-09T14:15:00Z");
+    assert_eq!(reading.attachments.len(), 1);
+
+    let out = dir.join("report.csv").to_string_lossy().into_owned();
+    app.save_message_file_attachment("file-1".to_owned(), reading.attachments[0].id, out.clone())
+        .expect("saves");
+    assert!(std::fs::metadata(&out).is_ok());
+
+    app.close_reading_window("file-1".to_owned());
+    assert!(
+        app.save_message_file_attachment("file-1".to_owned(), reading.attachments[0].id, out)
+            .is_err()
+    );
+
+    let picture = dir.join("picture.eml");
+    std::fs::write(&picture, b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR").unwrap();
+    assert!(matches!(
+        app.open_message_file("file-2".to_owned(), picture.to_string_lossy().into_owned()),
+        Err(crate::save::MessageFileError::NotAMessage)
+    ));
+}
