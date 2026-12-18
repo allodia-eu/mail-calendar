@@ -1,6 +1,6 @@
 # Open a saved message on Windows and Linux
 
-Platforms: windows
+Platforms: windows, linux
 Bump: minor
 
 > A `.eml` opened from the file manager (Open With, or a double-click once the app is its handler)

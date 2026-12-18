@@ -108,8 +108,8 @@ fetches the part when its source is not cached and publishes it into the window'
 
 - **One window per attachment**, keyed by the message and the attachment it came from; a message
   within a message has its own.
-- **A refusal is said in the attachment bar**, as a failed open is, and no window opens. The words
-  are the file's (`message_file_*`).
+- **A refusal is said where a failed Open is said** (the attachment bar, or the app's notice on
+  Linux), and no window opens. The words are the file's (`message_file_*`).
 - **iPhone and iPad show it in a sheet** over the screen it was opened from, with Done to close
   it, and the same for a file the system hands over. A phone has no second window to give it.
 
@@ -256,8 +256,8 @@ capability matrix claims.
 | A window stays in front of the mailbox | ✅ | ✅ | ✅ | — | — |
 | The mailbox can be raised back over it | ✅ | ✅ | ✅ | — | — |
 | The windows are all one application's | ✅ | ✅ | ✅ | — | — |
-| A message file opens in a reading window, one per file | ✅ | ✅ | 🚧 | ✅ a sheet | 🚧 |
-| An attachment that is a message opens in a reading window, one per attachment | ✅ | ✅ | 🚧 | ✅ a sheet | 🚧 |
+| A message file opens in a reading window, one per file | ✅ | ✅ | ✅ | ✅ a sheet | 🚧 |
+| An attachment that is a message opens in a reading window, one per attachment | ✅ | ✅ | ✅ | ✅ a sheet | 🚧 |
 
 **How each desktop satisfies the first row**, the question this contract opened and each client
 has now answered of its own toolkit. macOS had a real second core behind SwiftUI's ⌘N and that
