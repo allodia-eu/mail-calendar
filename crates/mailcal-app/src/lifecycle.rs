@@ -112,6 +112,7 @@ impl<P: Provider> App<P> {
                 },
             )),
             rules: Box::default(),
+            labels_settings: Box::default(),
             automatic_replies: Box::new(Mutex::new(crate::automatic_replies::RepliesState::new(
                 prefs.clone(),
             ))),
@@ -144,6 +145,8 @@ impl<P: Provider> App<P> {
             pending_removals: Mutex::new(HashMap::new()),
             row_cache_generation: AtomicU64::new(0),
             inbox_keys: Mutex::new(HashMap::new()),
+            label_books: Mutex::new((0, HashMap::new())),
+            label_offers: Mutex::new(HashMap::new()),
             send_status_generation: AtomicU64::new(0),
             write_refresh_at: Mutex::new(None),
             online: watch::channel(true).0,

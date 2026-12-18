@@ -77,9 +77,14 @@ public sealed partial class SettingsView
             }
 
             _form.Children.Add(Section("", L10n.RulesActionsHeading(), "RuleThen", null));
-            var actions = RulesPageRules.Menu(record.ActionKinds, record.ExpertActionKinds);
             for (var at = 0; at < record.Actions.Length; at++)
             {
+                // The label picker is not drawn here yet: Apply label is offered to no row, and a
+                // row that already is one keeps its kind in its menu.
+                var own = record.Actions[at].Kind;
+                var actions = RulesPageRules.Menu(
+                    record.Actions[at].Kinds.Where(kind => kind != RuleActionKind.ApplyLabel || own == RuleActionKind.ApplyLabel).ToArray(),
+                    record.ExpertActionKinds);
                 _form.Children.Add(ActionRow(at, record.Actions[at], actions, record, fields, words));
             }
             _noAction = Error(L10n.RulesNoAction(), "RuleNoAction");

@@ -131,12 +131,17 @@ async fn the_product_gmail_wrapper_advertises_and_forwards_writes_and_sends() {
         .expect("edit_mail forwards through the wrapper");
 
     // Archive through the wrapper, to the id the core resolves for an account with no
-    // Archive folder. This is the exact pair that was broken: the core picks `ALL_MAIL`
-    // (the engine's Archive for a label list) and the engine turns it into a removal-only modify.
+    // Archive folder, out of the Inbox the message is filed in, as the core's own archive names
+    // it. This is the exact pair that was broken: the core picks `ALL_MAIL` (the engine's
+    // Archive for a label list) and the engine turns it into a removal-only modify.
     provider
         .edit_mail(
             &account,
-            &MailEdit::move_to(key.clone(), MailboxId::try_from("ALL_MAIL").unwrap()),
+            &MailEdit::move_from(
+                key.clone(),
+                MailboxId::try_from("INBOX").unwrap(),
+                MailboxId::try_from("ALL_MAIL").unwrap(),
+            ),
         )
         .await
         .expect("archive forwards and is accepted");

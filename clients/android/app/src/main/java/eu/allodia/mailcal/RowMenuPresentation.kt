@@ -37,6 +37,7 @@ internal fun RowAction.label(ctx: Context): String = when (this) {
     RowAction.DELETE -> L10n.action_delete(ctx)
     RowAction.PERMANENTLY_DELETE -> L10n.action_delete_permanently(ctx)
     RowAction.CREATE_RULE -> L10n.action_create_rule(ctx)
+    RowAction.LABELS -> L10n.action_labels(ctx)
 }
 
 /** What picking a row menu's item does. */
@@ -96,6 +97,7 @@ private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
         RowAction.PERMANENTLY_DELETE -> RowPick.Write(Intent.PermanentlyDelete(account, key))
         RowAction.MOVE_TO_FOLDER -> RowPick.Move(rows)
         RowAction.CREATE_RULE -> RowPick.CreateRule(account, key)
+        RowAction.LABELS -> null
     }
 }
 
@@ -110,7 +112,7 @@ private fun RowAction.batch(): BulkAction? = when (this) {
     RowAction.PERMANENTLY_DELETE -> BulkAction.PERMANENTLY_DELETE
     RowAction.OPEN, RowAction.OPEN_IN_WINDOW, RowAction.REPLY, RowAction.REPLY_ALL,
     RowAction.FORWARD, RowAction.MARK_AS_SPAM, RowAction.MARK_AS_NOT_SPAM,
-    RowAction.MOVE_TO_FOLDER, RowAction.CREATE_RULE,
+    RowAction.MOVE_TO_FOLDER, RowAction.CREATE_RULE, RowAction.LABELS,
     -> null
 }
 

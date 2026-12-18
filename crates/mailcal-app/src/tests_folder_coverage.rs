@@ -14,8 +14,7 @@ use fakes::{
 };
 use mailcal_viewmodel::EmptyReason;
 
-use super::Intent;
-use crate::tests_fakes as fakes;
+use crate::{Intent, tests_fakes as fakes};
 
 #[tokio::test]
 async fn a_pass_syncs_a_listed_folder_nobody_has_opened() {

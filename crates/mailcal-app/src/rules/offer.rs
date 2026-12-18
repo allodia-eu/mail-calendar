@@ -5,14 +5,19 @@
 use std::collections::BTreeSet;
 
 use engine_api::{
-    Action, AddressField, Condition, HeaderField, Importance, Kept, Keyword, LossReason, MailRule,
-    MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature, RuleMailbox, RulePart,
-    RuleVocabulary, SizeBound, Support, SystemKeyword, TextTest, plan_rules,
+    Action, AddressField, Condition, HeaderField, Importance, Kept, Keyword, LabelId, LossReason,
+    MailRule, MailboxRole, Match, MeField, PlanMode, RuleAddress, RuleFeature, RuleLimit,
+    RuleMailbox, RulePart, RuleVocabulary, SizeBound, Support, SystemKeyword, TextTest, plan_rules,
 };
-use mailcal_viewmodel::rules::{
-    RuleActionKind as ActionKind, RuleConditionKind as Kind, RuleLoss, RuleLossReason,
-    RulePartView, RuleTextOperator as Operator,
+use mailcal_viewmodel::{
+    labels::LabelLook,
+    rules::{
+        RuleActionKind as ActionKind, RuleConditionKind as Kind, RuleLoss, RuleLossReason,
+        RulePartView, RuleTextOperator as Operator,
+    },
 };
+
+use super::labels;
 
 /// What one account's rules hold, as the editor offers it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -26,6 +31,10 @@ pub(super) struct Offers {
     /// The same, for an exception.
     pub(super) exceptions: Vec<(Kind, Vec<Operator>)>,
     pub(super) actions: Vec<ActionKind>,
+    /// The labels a rule may apply, where `actions` holds `ApplyLabel`.
+    pub(super) labels: Vec<LabelLook>,
+    /// Whether a rule applies at most one label.
+    pub(super) one_label: bool,
     pub(super) name: bool,
     pub(super) disabled: bool,
     pub(super) stop: bool,
@@ -35,8 +44,15 @@ pub(super) struct Offers {
 
 impl Offers {
     /// What `vocabulary` holds exactly; a folder action only where `folder` names a folder a
-    /// rule may file into.
-    pub(super) fn of(vocabulary: &RuleVocabulary, folder: Option<&RuleMailbox>) -> Self {
+    /// rule may file into, and a label action only where the account lists a label of `looks` a
+    /// rule may apply.
+    pub(super) fn of(
+        vocabulary: &RuleVocabulary,
+        folder: Option<&RuleMailbox>,
+        looks: &[LabelLook],
+    ) -> Self {
+        let labels = labels::offered(looks, vocabulary);
+        let label = labels::sample(&labels);
         let exact = |feature| vocabulary.support(feature) == Some(Support::Exact);
         let kinds = |part: fn(usize) -> RulePart, when: fn(Condition) -> Match| {
             Kind::ALL
@@ -74,7 +90,7 @@ impl Offers {
             actions: ActionKind::ALL
                 .into_iter()
                 .filter(|kind| {
-                    sample_action(*kind, vocabulary, folder).is_some_and(|action| {
+                    sample_action(*kind, vocabulary, folder, label.as_ref()).is_some_and(|action| {
                         holds(
                             vocabulary,
                             RulePart::Action(0),
@@ -84,6 +100,8 @@ impl Offers {
                     })
                 })
                 .collect(),
+            one_label: labels::one_per_rule(vocabulary),
+            labels,
             name: exact(RuleFeature::Name),
             disabled: exact(RuleFeature::Disabled),
             stop: exact(RuleFeature::Stop),
@@ -147,6 +165,7 @@ fn sample_action(
     kind: ActionKind,
     vocabulary: &RuleVocabulary,
     folder: Option<&RuleMailbox>,
+    label: Option<&LabelId>,
 ) -> Option<Action> {
     let to = || vec![RuleAddress::new("probe@example.org").expect("an address")];
     let keyword = |keyword| Action::AddKeywords(BTreeSet::from([Keyword::system(keyword)]));
@@ -161,6 +180,7 @@ fn sample_action(
         },
         ActionKind::MarkRead => keyword(SystemKeyword::Seen),
         ActionKind::Flag => keyword(SystemKeyword::Flagged),
+        ActionKind::ApplyLabel => Action::AddLabels(BTreeSet::from([label?.clone()])),
         ActionKind::MarkImportanceHigh => Action::MarkImportance(Importance::High),
         ActionKind::MarkImportanceLow => Action::MarkImportance(Importance::Low),
         ActionKind::Forward
@@ -190,10 +210,72 @@ pub(super) fn problems(rule: &MailRule, vocabulary: &RuleVocabulary) -> (Vec<Rul
                 outcome
                     .losses
                     .iter()
-                    .map(|loss| loss_view(loss.part, loss.reason))
+                    .map(|loss| {
+                        let view = loss_view(loss.part, loss.reason);
+                        if beside_archive(rule, vocabulary, loss, &outcome.losses) {
+                            RuleLoss {
+                                reason: RuleLossReason::LabelBesideArchive,
+                                ..view
+                            }
+                        } else {
+                            view
+                        }
+                    })
                     .collect(),
                 outcome.kept == Kept::Whole,
             )
+        })
+}
+
+/// Whether the plan lost action `loss` of `rule` because the account reads a label beside an
+/// archive as a move, as the engine's plan replays it: the action is one of the pair and the
+/// other is one of the actions kept before it (`losses` says which were not).
+fn beside_archive(
+    rule: &MailRule,
+    vocabulary: &RuleVocabulary,
+    loss: &engine_api::Loss,
+    losses: &[engine_api::Loss],
+) -> bool {
+    let (RulePart::Action(at), LossReason::NotExpressible) = (loss.part, loss.reason) else {
+        return false;
+    };
+    let engine_api::RuleBody::Typed(typed) = &rule.body else {
+        return false;
+    };
+    let archives = |action: &Action| {
+        matches!(
+            action,
+            Action::FileInto {
+                mailbox: RuleMailbox::Role(MailboxRole::Archive),
+                ..
+            }
+        )
+    };
+    // A label, or a copy filed into a folder by id, which Gmail keeps as one.
+    let labels = |action: &Action| {
+        matches!(
+            action,
+            Action::AddLabels(_)
+                | Action::FileInto {
+                    mailbox: RuleMailbox::Id(_),
+                    copy: true
+                }
+        )
+    };
+    let kept = || {
+        typed.actions[..at.min(typed.actions.len())]
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| {
+                !losses
+                    .iter()
+                    .any(|lost| lost.part == RulePart::Action(*index))
+            })
+            .map(|(_, action)| action)
+    };
+    vocabulary.has_limit(RuleLimit::NoArchiveWithLabel)
+        && typed.actions.get(at).is_some_and(|action| {
+            (archives(action) && kept().any(labels)) || (labels(action) && kept().any(archives))
         })
 }
 

@@ -27,6 +27,8 @@ mod file;
 mod folder_pane;
 // The per-account "may we email the organiser ourselves?" choice, and its accessors.
 mod reply_fallback;
+// The name and colour this device keeps for an account's labels, and its accessors.
+mod label_attrs;
 // The name an account sends under, its sanitiser, and its accessors.
 mod sender_name;
 // Which signature each account uses in each slot, and its accessors.
@@ -39,6 +41,7 @@ pub use dav_ids::respell_stored_dav_ids;
 pub use display::{CalendarPrefs, DefaultCalendar};
 pub(crate) use file::replace_file;
 pub use file::{load_preferences, preferences_path, save_preferences};
+pub use label_attrs::LabelAttrs;
 pub use mailcal_viewmodel::{
     Appearance, CalendarLayout, DEFAULT_VISIBLE_HOURS, MAX_VISIBLE_HOURS, MIN_VISIBLE_HOURS,
     TimeFormat, WeekStart, clamp_visible_hours, visible_hours_choices,
@@ -231,6 +234,11 @@ pub struct Preferences {
     /// serialized TOML order is stable across writes.
     #[serde(default)]
     pub account_sender_names: BTreeMap<String, String>,
+    /// The name and colour this device keeps for each account's labels, by account id and then
+    /// label id text. Only accounts that keep neither themselves have entries (IMAP, JMAP); read
+    /// and written through [`Preferences::label_attrs_of`] and its setters (`docs/labels.md`).
+    #[serde(default)]
+    pub account_label_attrs: BTreeMap<String, BTreeMap<String, LabelAttrs>>,
     /// Whether the local MCP server is on, so an AI assistant on this machine can read and act
     /// on mail. Off unless the user turns it on.
     ///
@@ -360,6 +368,7 @@ impl Default for Preferences {
             invitation_reply_fallback: BTreeMap::new(),
             account_aliases: BTreeMap::new(),
             account_sender_names: BTreeMap::new(),
+            account_label_attrs: BTreeMap::new(),
             mcp_enabled: false,
             mcp_notice_version: None,
             mcp_accounts: BTreeSet::new(),

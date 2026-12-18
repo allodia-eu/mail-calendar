@@ -2,9 +2,8 @@
 //!
 //! These are functions rather than `#[test]`s, and [`super::tests`] calls them: GTK initialises
 //! **once, on one thread**, and libtest gives every `#[test]` a thread of its own: two of them
-//! racing into `gtk::init` abort the process in the IM module ("Two different plugins tried to
-//! register 'IBusIMContext'"). So the crate keeps exactly one GTK test, and what it covers lives
-//! in files beside it.
+//! racing into `gtk::init` abort the process in the IM module. So the crate keeps exactly one GTK
+//! test, and what it covers lives in files beside it.
 
 use std::rc::Rc;
 
@@ -31,6 +30,8 @@ pub(crate) fn message(
     outgoing: bool,
 ) -> ThreadMessage {
     ThreadMessage {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: crate::ui::model::blank_avatar(),
         account: "fixture".to_owned(),
@@ -50,6 +51,8 @@ pub(crate) fn thread(subject: &str, messages: Vec<ThreadMessage>) -> ThreadRow {
     let unread_count = u32::try_from(messages.iter().filter(|message| message.unread).count())
         .expect("a fixture thread is small");
     ThreadRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: crate::ui::model::blank_avatar(),
         account: "fixture".to_owned(),
@@ -85,6 +88,8 @@ pub(crate) fn snapshot(rows: Vec<SnapshotRow>) -> MailboxListSnapshot {
 pub(crate) fn flat(subject: &str, from: &str, unread: bool) -> SnapshotRow {
     SnapshotRow::Flat {
         row: FlatRow {
+            labels: Vec::new(),
+            more_labels: 0,
             importance: mailcal_bindings::MessageImportance::Normal,
             avatar: crate::ui::model::blank_avatar(),
             account: "fixture".to_owned(),
@@ -377,6 +382,8 @@ pub(super) fn every_mail_row_formats_its_timestamp() {
     let message_raw = "2000-03-04T09:05:00Z";
     let single = SnapshotRow::Flat {
         row: FlatRow {
+            labels: Vec::new(),
+            more_labels: 0,
             importance: mailcal_bindings::MessageImportance::Normal,
             avatar: crate::ui::model::blank_avatar(),
             account: "fixture".to_owned(),

@@ -267,6 +267,7 @@ pub(super) fn snapshot_from(address: &str) -> MailboxListSnapshot {
             preview: String::new(),
             kind: mailcal_viewmodel::MessageKind::Received,
             folders: Vec::new(),
+            labels: mailcal_viewmodel::RowLabels::default(),
         })],
         ..MailboxListSnapshot::default()
     }

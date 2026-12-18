@@ -4,7 +4,7 @@
 //! the 500-line cap.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
+use engine_api::{CalendarWrites, DraftReceipt, MailLabels, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -176,6 +176,12 @@ impl Provider for ReconnectingGraphProvider {
     /// This wrapper, on the account's own mailbox (`mail_settings`).
     fn mail_rules(&self) -> Option<&dyn MailRules> {
         self.settings.then_some(self)
+    }
+
+    /// This wrapper, on every mailbox: a shared mailbox keeps a category list of its own, which
+    /// the delegate's client reads under that mailbox's path (`mail_settings`).
+    fn mail_labels(&self) -> Option<&dyn MailLabels> {
+        Some(self)
     }
 
     /// Graph reports a message through `POST /messages/{id}/reportMessage`, forwarded on the same

@@ -59,7 +59,9 @@ internal fun MailSelectionBar(
     val selected = selection.selectedRows()
     val account = selected.map { it.account() }.distinct().singleOrNull()
     val targets = account?.let { filing?.targets?.invoke(it) }.orEmpty()
+    // The label picker is not drawn here yet, so its item is not offered.
     val items = bar.sections.flatMap { it.items }
+        .filter { (it.command as? Command.Act)?.action != RowAction.LABELS }
     fun available(item: CommandItem): Boolean =
         item.enabled && (item.command != Command.Act(RowAction.MOVE_TO_FOLDER) || targets.any { it.enabled })
     fun run(item: CommandItem) {

@@ -255,8 +255,9 @@ async fn mail_dropped_on_a_folder_moves_there_and_mail_of_another_account_stays(
     let edits = edits.lock().unwrap().clone();
     assert_eq!(
         edits,
-        vec![MailEdit::move_to(
+        vec![MailEdit::move_from(
             engine_api::ProviderKey::new("m1").unwrap(),
+            MailboxId::try_from("a").unwrap(),
             MailboxId::try_from("projects").unwrap()
         )]
     );

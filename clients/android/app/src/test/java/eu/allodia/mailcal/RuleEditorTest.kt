@@ -78,11 +78,19 @@ internal fun moveRow(
     folderPath = folderPath,
     folderRole = folderRole,
     folderGone = folderGone,
+    takesLabels = false,
+    labels = emptyList(),
+    needsLabel = false,
+    canAddLabel = false,
+    canRemoveLabel = false,
     addresses = emptyList(),
     canAddAddress = false,
     canRemoveAddress = false,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
+
+internal val ACTION_KINDS = listOf(RuleActionKind.MOVE_TO_FOLDER, RuleActionKind.FORWARD, RuleActionKind.MARK_READ)
 
 internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
@@ -93,10 +101,16 @@ internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     folderPath = null,
     folderRole = null,
     folderGone = false,
+    takesLabels = false,
+    labels = emptyList(),
+    needsLabel = false,
+    canAddLabel = false,
+    canRemoveLabel = false,
     addresses = addresses.map { RuleValue(it, null) },
     canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
 
 internal fun ruleEditor(
@@ -127,6 +141,7 @@ internal fun ruleEditor(
     expertActionKinds = emptyList(),
     preview = RuleSummary(matchAny = false, conditions = emptyList(), exceptions = emptyList(), actions = emptyList(), stop = false),
     saveAsks = null,
+    labels = emptyList(),
     folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
     problems = problems,
     noAction = actions.isEmpty(),

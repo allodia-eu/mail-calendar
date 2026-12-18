@@ -9,9 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine_api::{Mailbox, MailboxChange, MailboxId, MailboxNameError, validate_mailbox_name};
+use engine_api::{
+    Mailbox, MailboxChange, MailboxId, MailboxKind, MailboxNameError, validate_mailbox_name,
+};
 
-use crate::{FolderRole, FolderRow};
+use crate::{FolderDelete, FolderRole, FolderRow};
 
 /// One folder change still in the account's outbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +104,25 @@ fn subtree(folders: &[Mailbox], root: &MailboxId) -> BTreeSet<String> {
     gone
 }
 
+/// Marks the folders of an account whose folders are labels (Gmail's): deleting one removes the
+/// label and its sublabels from every message and keeps the mail, so a client words it so
+/// (`FolderDelete::Label`). Only a label the person made counts (`MailboxKind::Label`): the
+/// account refuses to delete any other, so it keeps its wording. A folder with a role is the
+/// app's own to place and is left as it is. Call after [`stamp_folder_actions`].
+pub fn mark_label_folders(rows: &mut [FolderRow], mailboxes: &[Mailbox]) {
+    let labels: BTreeSet<&str> = mailboxes
+        .iter()
+        .filter(|mailbox| mailbox.kind == MailboxKind::Label)
+        .map(|mailbox| mailbox.id.as_str())
+        .collect();
+    for row in rows
+        .iter_mut()
+        .filter(|row| row.role.is_none() && labels.contains(row.key.as_str()))
+    {
+        row.delete = FolderDelete::Label;
+    }
+}
+
 /// Fills in what each row lets the user do, walking the rows in the depth-first order
 /// [`sorted_folder_rows`](crate::sorted_folder_rows) gives them, so every folder is stamped
 /// after the one it is drawn inside.
@@ -129,6 +150,11 @@ pub fn stamp_folder_actions(
             .unwrap_or_default();
         row.pending = parent_pending || pending.contains(&row.key);
         row.in_trash = parent_in_trash;
+        row.delete = if row.in_trash {
+            FolderDelete::Permanent
+        } else {
+            FolderDelete::Trash
+        };
         let own_trash = row.role == Some(FolderRole::Trash);
         seen.insert(row.key.clone(), (row.pending, row.in_trash || own_trash));
 

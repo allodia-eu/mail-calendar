@@ -106,7 +106,7 @@ public sealed partial class MailboxModel
     {
         try
         {
-            return _app?.CommandBar(rows) ?? NoBar;
+            return _app is { } app ? RowMenuPresentation.Offered(app.CommandBar(rows)) : NoBar;
         }
         catch (Exception ex)
         {
@@ -122,7 +122,7 @@ public sealed partial class MailboxModel
     {
         try
         {
-            return _app?.RowMenu(rows) ?? new RowMenu([]);
+            return _app is { } app ? RowMenuPresentation.Offered(app.RowMenu(rows)) : new RowMenu([]);
         }
         catch (Exception ex)
         {

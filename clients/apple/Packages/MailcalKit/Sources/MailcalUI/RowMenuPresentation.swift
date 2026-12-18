@@ -26,6 +26,7 @@ extension RowAction {
         case .delete: return L10n.action_delete()
         case .permanentlyDelete: return L10n.action_delete_permanently()
         case .createRule: return L10n.action_create_rule()
+        case .labels: return L10n.action_labels()
         }
     }
 
@@ -48,6 +49,7 @@ extension RowAction {
         case .delete: return "trash"
         case .permanentlyDelete: return "trash.slash"
         case .createRule: return "line.3.horizontal.decrease.circle"
+        case .labels: return "tag"
         }
     }
 
@@ -63,7 +65,7 @@ extension RowAction {
         case .delete: return .delete
         case .permanentlyDelete: return .permanentlyDelete
         case .open, .openInWindow, .reply, .replyAll, .forward, .markAsSpam, .markAsNotSpam,
-            .moveToFolder, .createRule:
+            .moveToFolder, .createRule, .labels:
             return nil
         }
     }

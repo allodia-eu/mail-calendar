@@ -70,6 +70,9 @@ pub trait MailBackend: Send + Sync + 'static {
     /// One account's folders, in canonical sidebar order.
     async fn folders(&self, account: &str) -> Vec<FolderRow>;
 
+    /// One account's labels, sorted by name; empty where it keeps none.
+    async fn labels(&self, account: &str) -> Vec<mailcal_viewmodel::labels::LabelLook>;
+
     /// One page of a folder's messages, newest first.
     async fn folder_page(
         &self,
@@ -102,6 +105,15 @@ pub trait MailBackend: Send + Sync + 'static {
         account: &str,
         key: &str,
         flagged: bool,
+    ) -> Result<(), MailActionError>;
+
+    /// Puts the labels with the ids in `add` on a message and takes those in `remove` off it.
+    async fn set_labels(
+        &self,
+        account: &str,
+        key: &str,
+        add: &[String],
+        remove: &[String],
     ) -> Result<(), MailActionError>;
 
     /// Moves a message to its account's Archive folder.

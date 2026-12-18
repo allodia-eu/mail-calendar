@@ -240,6 +240,8 @@ pub(super) fn defaults(offers: Offers) -> Defaults {
         condition: first(&offers.conditions),
         exception: first(&offers.exceptions),
         action: offers.actions.first().copied(),
+        labels: offers.labels.iter().map(|look| look.id.clone()).collect(),
+        one_label: offers.one_label,
         operator: Box::new(move |kind| {
             Offers::operators(&offers.conditions, kind)
                 .into_iter()

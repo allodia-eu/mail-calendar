@@ -22,6 +22,8 @@ use crate::{
     convert_events::event_intent, convert_folders::folder_intent,
 };
 
+mod message_labels;
+
 impl From<AppInvitationResponse> for InvitationResponse {
     fn from(response: AppInvitationResponse) -> Self {
         match response {
@@ -54,6 +56,7 @@ impl From<AppSurface> for Surface {
             AppSurface::Signatures => Self::Signatures,
             AppSurface::WritingStyle => Self::WritingStyle,
             AppSurface::Rules => Self::Rules,
+            AppSurface::Labels => Self::Labels,
             AppSurface::AutomaticReplies => Self::AutomaticReplies,
             AppSurface::Scheduling => Self::Scheduling,
             AppSurface::ReplyDraft => Self::ReplyDraft,
@@ -206,6 +209,7 @@ impl TryFrom<Intent> for AppIntent {
             Intent::RefreshCalendar => Self::RefreshCalendar,
             Intent::Outbox { intent } => Self::Outbox(outbox_intent(intent)?),
             Intent::Folders { intent } => Self::Folders(folder_intent(intent)?),
+            Intent::MessageLabels { intent } => message_labels::message_labels_intent(intent)?,
             // `dispatch` handles these itself, before converting.
             Intent::AccountPage { .. }
             | Intent::Allodia { .. }
@@ -213,14 +217,15 @@ impl TryFrom<Intent> for AppIntent {
             | Intent::Preferences { .. }
             | Intent::Signature { .. }
             | Intent::Rules { .. }
+            | Intent::Labels { .. }
             | Intent::AutomaticReplies { .. }
             | Intent::Scheduling { .. }
             | Intent::Ai { .. }
             | Intent::Mcp { .. } => {
                 return Err(
                     "an account page, Allodia, meeting service, preference, signature, mail rule, \
-                     automatic reply, scheduling, writing assistant or assistant access change is \
-                     the binding's own"
+                     label, automatic reply, scheduling, writing assistant or assistant access \
+                     change is the binding's own"
                         .to_owned(),
                 );
             }

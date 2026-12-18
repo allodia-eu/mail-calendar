@@ -2,7 +2,7 @@
 //!
 //! # The shape of the set, and what is missing from it on purpose
 //!
-//! Twelve tools. Five read, five act, one opens a draft, one sends. What is *not* here matters
+//! Fourteen tools. Six read, six act, one opens a draft, one sends. What is *not* here matters
 //! as much as what is:
 //!
 //! * **`permanently_delete`**; never hand an agent an irreversible primitive. `move_to_trash` does
@@ -31,8 +31,9 @@ use crate::{
     config::McpConfig,
     policy::Budget,
     schema::{
-        AccountArgs, AccountsOut, ActionOut, DraftArgs, FoldersOut, ListMessagesArgs, MarkReadArgs,
-        MessageArgs, MessageOut, MessagesOut, NoArgs, SearchArgs, SetFlaggedArgs, schema_for,
+        AccountArgs, AccountsOut, ActionOut, DraftArgs, FoldersOut, LabelsOut, ListMessagesArgs,
+        MarkReadArgs, MessageArgs, MessageOut, MessagesOut, NoArgs, SearchArgs, SetFlaggedArgs,
+        SetLabelsArgs, schema_for,
     },
 };
 
@@ -165,6 +166,16 @@ pub fn listing(config: &McpConfig) -> Vec<Tool> {
             annotations: Annotations::READ,
         },
         Tool {
+            name: "list_labels",
+            title: "List labels",
+            description: "Lists one account's labels with the id of each, which `set_labels` \
+                          takes. Empty where the account keeps no labels."
+                .to_owned(),
+            input_schema: schema_for::<AccountArgs>(),
+            output_schema: schema_for::<LabelsOut>(),
+            annotations: Annotations::READ,
+        },
+        Tool {
             name: "list_messages",
             title: "List messages",
             description: format!(
@@ -216,6 +227,16 @@ pub fn listing(config: &McpConfig) -> Vec<Tool> {
             title: "Flag or unflag",
             description: "Flags or unflags one message (a star), on the server.".to_owned(),
             input_schema: schema_for::<SetFlaggedArgs>(),
+            output_schema: schema_for::<ActionOut>(),
+            annotations: Annotations::IDEMPOTENT,
+        },
+        Tool {
+            name: "set_labels",
+            title: "Label or unlabel",
+            description: "Puts labels on one message and takes labels off it, on the server. \
+                          Labels are named by the `id` `list_labels` returns."
+                .to_owned(),
+            input_schema: schema_for::<SetLabelsArgs>(),
             output_schema: schema_for::<ActionOut>(),
             annotations: Annotations::IDEMPOTENT,
         },

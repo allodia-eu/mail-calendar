@@ -84,6 +84,8 @@ extension MailboxModel {
             reloadMailRules()
             return
         }
+        // Settings → Labels moved. No screen draws it yet, and the mailbox path below is not its.
+        if case .labels = surface { return }
         // Settings → Automatic replies: the page, a change starting or ending, an account read.
         if case .automaticReplies = surface {
             reloadAutomaticReplies()

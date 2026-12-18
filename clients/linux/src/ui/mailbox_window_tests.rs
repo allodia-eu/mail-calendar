@@ -31,6 +31,8 @@ use crate::{
 
 fn message_row() -> FlatRow {
     FlatRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: crate::ui::model::blank_avatar(),
         account: "account-a".to_owned(),
@@ -48,6 +50,8 @@ fn message_row() -> FlatRow {
 
 fn conversation() -> ThreadRow {
     ThreadRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: crate::ui::model::blank_avatar(),
         account: "account-a".to_owned(),
@@ -67,6 +71,8 @@ fn conversation() -> ThreadRow {
 
 fn thread_message() -> ThreadMessage {
     ThreadMessage {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar: crate::ui::model::blank_avatar(),
         account: "account-a".to_owned(),

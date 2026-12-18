@@ -273,3 +273,19 @@ impl MailRules for FakeRules {
         Ok(RulesReceipt::new(Some(version(&held)), outcomes).with_activation(held.activation))
     }
 }
+
+/// The rule vocabularies the engine's own Gmail and Graph providers answer, which no connection
+/// is needed for.
+pub(crate) mod engine {
+    use engine_api::RuleVocabulary;
+
+    /// Gmail's.
+    pub(crate) async fn gmail() -> RuleVocabulary {
+        mailcal_account::rule_vocabularies::gmail().await
+    }
+
+    /// Microsoft's.
+    pub(crate) async fn graph() -> RuleVocabulary {
+        mailcal_account::rule_vocabularies::graph().await
+    }
+}

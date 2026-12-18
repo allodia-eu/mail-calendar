@@ -27,7 +27,7 @@ import Testing
         FolderRow(
             key: key, name: name, role: role, unread: 0, parent: parent, depth: depth,
             hasChildren: false, expanded: false, visible: true, pending: pending,
-            inTrash: inTrash, editable: editable, acceptsFolders: acceptsFolders,
+            inTrash: inTrash, delete: inTrash ? .permanent : .trash, editable: editable, acceptsFolders: acceptsFolders,
             acceptsMessages: acceptsMessages
         )
     }

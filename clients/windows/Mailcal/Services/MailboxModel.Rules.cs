@@ -73,6 +73,9 @@ public sealed partial class MailboxModel
             case Surface.Scheduling:
                 RaiseSchedulingChanged();
                 return true;
+            case Surface.Labels:
+                // No page draws Settings → Labels yet; the signal must not reload the mailbox.
+                return true;
             default:
                 return false;
         }

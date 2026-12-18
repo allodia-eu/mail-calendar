@@ -32,6 +32,7 @@ use super::{
     mailbox_entries::{Edit, Entry, Kind, diff, flatten},
     mailbox_row::Row,
     message_move::MoveContext,
+    row_menu::offered_menu,
     selection::SelectMode,
     timestamps::MailClock,
 };
@@ -253,7 +254,7 @@ impl MessageList {
             let app = Arc::clone(app);
             self.menus
                 .source
-                .answer_with(Rc::new(move |rows| app.row_menu(rows)));
+                .answer_with(Rc::new(move |rows| offered_menu(app.row_menu(rows))));
         }
     }
 

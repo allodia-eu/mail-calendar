@@ -25,6 +25,7 @@ fn row(key: &str, name: &str, parent: Option<&str>) -> FolderRow {
         visible: true,
         pending: false,
         in_trash: false,
+        delete: mailcal_bindings::FolderDelete::Trash,
         editable: true,
         accepts_folders: true,
         accepts_messages: true,

@@ -84,6 +84,7 @@ pub(super) fn empty_reading() -> ReadingSnapshot {
         attachments: Vec::new(),
         invitation: None,
         pending: false,
+        labels: Vec::new(),
         from_name: String::new(),
         from_address: String::new(),
         sent_by_name: String::new(),
@@ -250,6 +251,7 @@ mod tests {
 
     fn empty_reading(key: &str) -> ReadingSnapshot {
         ReadingSnapshot {
+            labels: Vec::new(),
             importance_banner: None,
             avatar: crate::ui::model::blank_avatar(),
             key: key.to_owned(),
@@ -282,6 +284,8 @@ mod tests {
     fn flat_and_thread_rows_open_their_representative_message() {
         let flat = SnapshotRow::Flat {
             row: FlatRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 avatar: crate::ui::model::blank_avatar(),
                 account: "account-a".to_owned(),
@@ -298,6 +302,8 @@ mod tests {
         };
         let thread = SnapshotRow::Thread {
             row: ThreadRow {
+                labels: Vec::new(),
+                more_labels: 0,
                 importance: mailcal_bindings::MessageImportance::Normal,
                 avatar: crate::ui::model::blank_avatar(),
                 account: "account-b".to_owned(),

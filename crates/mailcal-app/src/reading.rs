@@ -201,7 +201,7 @@ impl<P: Provider> App<P> {
         trace: &mut OpenTrace,
     ) -> ReadingSnapshot {
         let key = message.key.as_str().to_owned();
-        let load_error = |key: String| ReadingSnapshot {
+        let load_error = |key| ReadingSnapshot {
             key,
             load_error: true,
             ..Default::default()
@@ -264,15 +264,15 @@ impl<P: Provider> App<P> {
         let attachments = self.message_attachments(&message, &original).await;
         trace.step("read the attachments");
         // The invitation card, when this message carries an iTIP object that warrants one. Reads
-        // the same cached raw source the body fetch just populated, so it costs no extra
-        // round-trip; `None` for ordinary mail and for anything the RSVP gate rejects.
+        // the raw source the body fetch just cached; `None` for ordinary mail.
         let invitation = self.invitation_card(&message, &original).await;
         trace.step("built the invitation card");
         let default_reply = self.default_reply(&message, &original).await;
+        let labels = self.message_labels(&message.account, &original).await;
         ReadingSnapshot {
             key,
-            // This snapshot IS the answer, so it never announces a wait; `pending` is only ever
-            // set by the separate one `open_message_in` publishes while still working.
+            account: message.account.as_str().to_owned(),
+            // The answer itself never announces a wait: `open_message_in` publishes `pending`.
             pending: false,
             default_reply,
             html,
@@ -281,6 +281,7 @@ impl<P: Provider> App<P> {
             load_error: false,
             attachments,
             invitation,
+            labels,
             ..self.reading_header(&original.envelope)
         }
     }

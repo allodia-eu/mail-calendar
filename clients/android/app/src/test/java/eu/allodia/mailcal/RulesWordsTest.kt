@@ -20,6 +20,7 @@ import uniffi.mailcal_bindings.RuleConditionSummary
 import uniffi.mailcal_bindings.RuleElsewhere
 import uniffi.mailcal_bindings.RuleFolder
 import uniffi.mailcal_bindings.RuleKept
+import uniffi.mailcal_bindings.RuleLabel
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
 import uniffi.mailcal_bindings.RulePart
@@ -34,6 +35,7 @@ import uniffi.mailcal_bindings.RulesFailure
 import uniffi.mailcal_bindings.RulesOffer
 import uniffi.mailcal_bindings.RulesOutcome
 import uniffi.mailcal_bindings.RulesResult
+import uniffi.mailcal_bindings.Swatch
 
 internal fun ruleCondition(
     kind: RuleConditionKind?,
@@ -51,6 +53,17 @@ internal fun ruleCondition(
     sizeAmount = sizeAmount,
 )
 
+internal fun ruleLabel(name: String) = RuleLabel(
+    id = "category:$name",
+    name = name,
+    known = true,
+    chosen = true,
+    coloured = false,
+    colour = null,
+    light = Swatch("#eeeeee", "#111111", "#cccccc"),
+    dark = Swatch("#eeeeee", "#111111", "#cccccc"),
+)
+
 internal fun ruleAction(
     kind: RuleActionKind?,
     folder: RuleFolder? = null,
@@ -58,6 +71,7 @@ internal fun ruleAction(
     addresses: List<String> = emptyList(),
     takesFolder: Boolean = folder != null || folderPath != null,
     folderRole: FolderRole? = null,
+    labels: List<RuleLabel> = emptyList(),
 ) = RuleActionSummary(
     kind = kind,
     takesFolder = takesFolder,
@@ -65,6 +79,7 @@ internal fun ruleAction(
     folderPath = folderPath,
     folderRole = folderRole,
     addresses = addresses,
+    labels = labels,
 )
 
 internal val ARCHIVE_FOLDER =
@@ -140,6 +155,10 @@ class RulesWordsTest {
         assertEquals(
             "Forward to ada@test.local, grace@test.local",
             RulesWords.action(ctx, ruleAction(RuleActionKind.FORWARD, addresses = listOf("ada@test.local", "grace@test.local"))),
+        )
+        assertEquals(
+            "Apply label Work, Receipts",
+            RulesWords.action(ctx, ruleAction(RuleActionKind.APPLY_LABEL, labels = listOf(ruleLabel("Work"), ruleLabel("Receipts")))),
         )
         assertEquals(
             "Move to folder Archive",

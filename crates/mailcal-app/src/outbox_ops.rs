@@ -41,7 +41,7 @@ impl<P: Provider> App<P> {
 
     /// Shows the Outbox: the queued sends across every account, in one list.
     pub(crate) async fn show_outbox(&self) {
-        *self.scope.lock().expect("scope mutex poisoned") = Scope::Outbox;
+        self.choose_scope(Scope::Outbox);
         self.rebuild_snapshot().await;
     }
 
@@ -239,6 +239,7 @@ impl<P: Provider> App<P> {
         // Read before the pass: a change that settles leaves the queue, and a refused one still
         // has to be named on the pane.
         let folder_changes = self.queued_folder_changes(account).await;
+        let label_changes = self.queued_label_ops(account).await;
         let acct = self.account_ordinal(account).await;
         self.log_due_sends(account, acct).await;
         match self.engine.drain_outbox(provider, account).await {
@@ -250,6 +251,8 @@ impl<P: Provider> App<P> {
                 // the only place it is ever named (`docs/drafts.md`).
                 self.record_drained_drafts(&report);
                 self.settle_drained_folder_changes(provider, account, &report, &folder_changes)
+                    .await;
+                self.settle_drained_label_changes(account, &report, &label_changes)
                     .await;
                 // A send that went out leaves the Outbox, and one that failed again carries a
                 // new attempt count. Both are in the store now, so they are published before

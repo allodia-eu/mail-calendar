@@ -13,6 +13,9 @@ license.workspace = true
 # to trust the local Stalwart harness's self-signed IMAP cert. Off by default, so a production
 # release build excludes it; a debug build gets the path through `debug_assertions`.
 dev-harness = []
+# Builds the rule vocabularies the real Gmail and Graph providers answer without a connection, for
+# another crate's tests, which may not construct providers themselves. Off in every product build.
+test-support = []
 
 [dependencies]
 # The jurisdiction mode and an own endpoint's declared class, both stored in the preferences.

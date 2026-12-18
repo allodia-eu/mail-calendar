@@ -33,6 +33,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import uniffi.mailcal_bindings.AccountFolderRow
 import uniffi.mailcal_bindings.AccountRow
+import uniffi.mailcal_bindings.FolderDelete
 import uniffi.mailcal_bindings.FolderRole
 import uniffi.mailcal_bindings.FolderRow
 
@@ -65,6 +66,7 @@ internal fun folder(
     visible = visible,
     pending = pending,
     inTrash = inTrash,
+    delete = if (inTrash) FolderDelete.PERMANENT else FolderDelete.TRASH,
     editable = editable,
     acceptsFolders = acceptsFolders,
     acceptsMessages = acceptsMessages,

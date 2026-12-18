@@ -26,6 +26,7 @@ fn message(key: &str, kind: MessageKind, unread: bool, folder: &str) -> ThreadMe
         has_attachment: false,
         importance: Importance::Normal,
         folders: vec![folder.to_owned()],
+        labels: crate::RowLabels::default(),
     }
 }
 
@@ -46,6 +47,7 @@ fn conversation(thread_id: &str, messages: Vec<ThreadMessage>) -> SnapshotRow {
         has_attachment: false,
         importance: Importance::Normal,
         preview: String::new(),
+        labels: crate::RowLabels::default(),
         messages,
     })
 }

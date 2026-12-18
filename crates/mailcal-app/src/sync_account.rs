@@ -189,6 +189,7 @@ impl<P: Provider> App<P> {
         });
         let outcome = futures::join!(pass, draw).0;
         self.forget_unlisted_folder_depths(&account.id).await;
+        self.labels_account_synced(&account.id);
         outcome
     }
 }

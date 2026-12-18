@@ -101,6 +101,10 @@ message is still listed, so every client lands on the same one:
   and is left out where the message's account offers no rules
   (`MailcalApp::rules_offered(account)`). It dispatches
   `RulesIntent::NewFromMessage` and shows Settings → Rules; it writes nothing itself.
+- **Labels…**, which opens the label picker on the message ([`labels.md`](labels.md), rule 27). It is
+  the overflow's first item and is left out where the message's account offers no labels
+  (`MailcalApp::labels_offered(account)`). The header shows the message's labels, all of them, and
+  a press on one searches for it.
 - **Never a duplicate** of a button already on the row. A user who cannot find archive does not
   need a second archive; they need a wider pane, which the icon collapse already gives them.
 - **Never something irreversible.** Delete stays a button someone can see before they press it.
@@ -225,8 +229,8 @@ alone, never from where it opened the window.
 - **No reply, reply-all or forward.** Each seeds the composer from a stored message (its quoted
   parts, staged attachments and thread), which a file does not have.
 - **No archive or delete.** The message is in no folder.
-- **No Save as `.eml` and no Create rule.** The first is the file the user already has; the second
-  needs an account's rules.
+- **No Save as `.eml`, no Create rule and no Labels….** The first is the file the user already
+  has; the others need an account's rules or labels ([`labels.md`](labels.md)).
 - **No invitation card**, even when the file carries a calendar part: answering needs an account
   and the delivery headers ([`invitations.md`](invitations.md)).
 - **Attachments are decoded by the core from the file**, through `save_message_file_attachment`
@@ -250,6 +254,7 @@ alone, never from where it opened the window.
 | Result reported | inline error | inline error | inline error | toast | banner |
 | Print | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Create rule, where the account offers rules | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Labels…, where the account offers labels, and the labels in the header | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |

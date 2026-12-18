@@ -97,6 +97,15 @@ impl Readers {
         self.bodies.republish_where(showing, snapshot);
     }
 
+    /// Changes, in place, the body of every reader whose body passes `showing`.
+    pub(crate) fn update_where(
+        &self,
+        showing: impl Fn(&ReadingSnapshot) -> bool,
+        change: impl Fn(&mut ReadingSnapshot),
+    ) {
+        self.bodies.update_where(showing, change);
+    }
+
     pub(crate) fn resignal(&self) {
         self.bodies.resignal();
     }

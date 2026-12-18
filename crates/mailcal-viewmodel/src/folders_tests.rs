@@ -9,7 +9,7 @@ use engine_core::{
     mail::{Mailbox, MailboxRole},
 };
 
-use super::{FolderRole, FolderRow, folder_paths, sorted_folder_rows};
+use super::{FolderDelete, FolderRole, FolderRow, folder_paths, sorted_folder_rows};
 
 /// A mailbox with a role.
 fn roled(key: &str, name: &str, role: MailboxRole) -> Mailbox {
@@ -320,6 +320,7 @@ fn a_row_serialises_to_exactly_these_fields() {
         visible: true,
         pending: false,
         in_trash: false,
+        delete: FolderDelete::Trash,
         editable: false,
         accepts_folders: true,
         accepts_messages: false,
@@ -330,7 +331,7 @@ fn a_row_serialises_to_exactly_these_fields() {
         concat!(
             r#"{"key":"Clients","name":"Clients","role":null,"unread":3,"parent":null,"#,
             r#""depth":0,"has_children":true,"expanded":true,"visible":true,"pending":false,"#,
-            r#""in_trash":false,"editable":false,"accepts_folders":true,"accepts_messages":false}"#,
+            r#""in_trash":false,"delete":"trash","editable":false,"accepts_folders":true,"accepts_messages":false}"#,
         )
     );
 }

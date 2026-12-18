@@ -1,4 +1,4 @@
-//! The five read tools.
+//! The six read tools.
 //!
 //! # Why a listing carries no bodies
 //!
@@ -20,8 +20,8 @@ use crate::{
     config::McpConfig,
     policy,
     schema::{
-        AccountArgs, AccountOut, AccountsOut, FolderOut, FoldersOut, ListMessagesArgs, MessageArgs,
-        MessageOut, MessageSummary, MessagesOut, SearchArgs,
+        AccountArgs, AccountOut, AccountsOut, FolderOut, FoldersOut, LabelOut, LabelsOut,
+        ListMessagesArgs, MessageArgs, MessageOut, MessageSummary, MessagesOut, SearchArgs,
     },
 };
 
@@ -34,6 +34,7 @@ pub(super) async fn call(
     Some(match name {
         "list_accounts" => list_accounts(ctx).await,
         "list_folders" => list_folders(ctx, args).await,
+        "list_labels" => list_labels(ctx, args).await,
         "list_messages" => list_messages(ctx, args).await,
         "search_messages" => search_messages(ctx, args).await,
         "get_message" => get_message(ctx, args).await,
@@ -72,6 +73,26 @@ async fn list_folders(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailu
     structured(&FoldersOut {
         account: args.account,
         folders,
+    })
+}
+
+async fn list_labels(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure> {
+    let args: AccountArgs = parse(args)?;
+    ctx.require_exposed(&args.account)?;
+    let labels = ctx
+        .backend
+        .labels(&args.account)
+        .await
+        .into_iter()
+        .map(|look| LabelOut {
+            id: look.id,
+            name: look.name,
+            colour: look.colour,
+        })
+        .collect();
+    structured(&LabelsOut {
+        account: args.account,
+        labels,
     })
 }
 

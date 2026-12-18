@@ -70,6 +70,7 @@ internal sealed class RulesWords(RulesCatalog say)
         RuleActionKind.MoveToTrash => say.ActionMoveToTrash,
         RuleActionKind.MarkRead => say.ActionMarkRead,
         RuleActionKind.Flag => say.ActionFlag,
+        RuleActionKind.ApplyLabel => say.ActionApplyLabel,
         RuleActionKind.MarkImportanceHigh => say.ActionMarkImportanceHigh,
         RuleActionKind.MarkImportanceLow => say.ActionMarkImportanceLow,
         RuleActionKind.Forward => say.ActionForward,
@@ -93,6 +94,7 @@ internal sealed class RulesWords(RulesCatalog say)
         RuleLossReason.MissingFolder => say.LossMissingFolder,
         RuleLossReason.ForwardNotAllowed => say.LossForwardNotAllowed,
         RuleLossReason.LimitExceeded => say.LossLimitExceeded,
+        RuleLossReason.LabelBesideArchive => say.LossLabelBesideArchive,
         RuleLossReason.InError => say.LossInError,
         RuleLossReason.OtherServer => say.LossOtherServer,
         RuleLossReason.NotWritten => say.LossNotWritten,
@@ -186,6 +188,7 @@ internal sealed class RulesWords(RulesCatalog say)
                 ?? action.FolderPath
                 ?? (action.FolderRole is { } role ? say.Role(role) : null)
                 ?? say.SummaryUnknownFolder
+            : action.Labels.Length > 0 ? string.Join(", ", action.Labels.Select(label => label.Name))
             : action.Addresses.Length == 0 ? null : string.Join(", ", action.Addresses);
         return named is null ? ActionKind(kind) : $"{ActionKind(kind)} {named}";
     }

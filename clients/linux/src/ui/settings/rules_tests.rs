@@ -116,6 +116,7 @@ pub(super) fn rule(id: &str) -> RuleRow {
                 folder_path: None,
                 folder_role: None,
                 addresses: Vec::new(),
+                labels: Vec::new(),
             }],
             stop: false,
         }),

@@ -1,4 +1,4 @@
-//! The action tools: five mailbox mutations, `create_draft`, and the gated `send_message`.
+//! The action tools: six mailbox mutations, `create_draft`, and the gated `send_message`.
 //!
 //! Every mutation here dispatches the **same** core action the user's own swipe does, so an
 //! assistant's archive happens in their list, visibly, with the same optimistic hide and the same
@@ -14,7 +14,7 @@ use super::{ToolContext, ToolFailure};
 use crate::{
     backend::{AgentDraft, ComposerError},
     policy::{self, Budget},
-    schema::{ActionOut, DraftArgs, MarkReadArgs, MessageArgs, SetFlaggedArgs},
+    schema::{ActionOut, DraftArgs, MarkReadArgs, MessageArgs, SetFlaggedArgs, SetLabelsArgs},
     tools::read::{parse, structured},
 };
 
@@ -28,6 +28,7 @@ pub(super) async fn call(
     Some(match name {
         "mark_read" => mark_read(ctx, args).await,
         "set_flagged" => set_flagged(ctx, args).await,
+        "set_labels" => set_labels(ctx, args).await,
         "archive_message" => act(ctx, args, "archived", Action::Archive).await,
         "move_to_trash" => act(ctx, args, "moved to Trash", Action::Trash).await,
         "mark_as_spam" => act(ctx, args, "reported as junk", Action::Spam).await,
@@ -74,6 +75,16 @@ async fn set_flagged(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailur
         Some(args.key),
         if args.flagged { "flagged" } else { "unflagged" },
     )
+}
+
+async fn set_labels(ctx: &ToolContext, args: Value) -> Result<Value, ToolFailure> {
+    let args: SetLabelsArgs = parse(args)?;
+    ctx.require_exposed(&args.account)?;
+    ctx.backend
+        .set_labels(&args.account, &args.key, &args.add, &args.remove)
+        .await
+        .map_err(action_failure)?;
+    done(&args.account, Some(args.key), "labels changed")
 }
 
 async fn act(
@@ -240,6 +251,7 @@ fn action_failure(error: MailActionError) -> ToolFailure {
                  its provider does not support mail actions"
             }
             MailActionError::NoTargetFolder => "that account has no folder to move the message to",
+            MailActionError::NoLabels => "that account keeps no such labels",
             MailActionError::Rejected => "the mail server refused the change",
         }
         .to_owned(),

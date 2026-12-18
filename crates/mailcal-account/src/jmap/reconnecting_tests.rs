@@ -208,3 +208,20 @@ async fn the_rules_are_read_again_and_replaced_once_on_a_provider_connected_agai
     rules.rule_vocabulary(&any_account()).await.unwrap();
     assert_eq!(server.discoveries(), 3, "the next request connected again");
 }
+
+#[tokio::test]
+async fn labels_are_offered_with_the_keyword_support() {
+    let server = FakeJmap::start();
+    let providers = crate::connect_jmap_mail_providers(&account(server.url()), None, None)
+        .await
+        .unwrap();
+    let [provider] = providers.as_slice() else {
+        panic!("one mail provider");
+    };
+    let labels = provider.mail_labels().expect("the session offers labels");
+    assert_eq!(
+        labels.label_support(&any_account()),
+        engine_api::LabelSupport::keywords()
+    );
+    assert_eq!(labels.list_labels(&any_account()).await.unwrap().len(), 0);
+}
