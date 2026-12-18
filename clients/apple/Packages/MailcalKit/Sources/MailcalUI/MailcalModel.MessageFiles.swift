@@ -1,10 +1,19 @@
-// The model's half of a message file opened from outside the app, such as a saved `.eml`
-// (docs/os-integration.md): asking the core to read it into a reading window's slot, and saving its
-// attachments. The window is a reading window (MailcalModel.ReadingWindows.swift), registered in
-// the same map, so the reload and close paths cover it unchanged.
+// The model's half of a message opened from a file, such as a saved `.eml`
+// (docs/os-integration.md), or from an attachment that is a message (docs/reading-window.md):
+// asking the core to read it into a reading window's slot, and saving its attachments. The window
+// is a reading window (MailcalModel.ReadingWindows.swift), registered in the same map, so the
+// reload and close paths cover it unchanged.
 
 import Foundation
 import MailcalBindings
+
+/// Which message a message window is for: the core reader id the model derived from where the
+/// message came from, so opening the same file or attachment again reaches the window that is up.
+/// A desktop window on macOS, a sheet on iPhone and iPad.
+public struct MessageFileWindowID: Codable, Hashable, Identifiable {
+    /// The core reader id (`MailboxModel.messageFileWindowID` and its neighbours).
+    public let id: String
+}
 
 extension MailboxModel {
     /// The core reader id for a message file's window: its standardised path, so opening the same
@@ -14,20 +23,67 @@ extension MailboxModel {
         "file:" + url.standardizedFileURL.path
     }
 
+    /// The core reader id for an attachment of a mailbox message, opened as a message.
+    static func messageAttachmentWindowID(account: String, key: String, attachment: UInt32) -> String {
+        "attachment:\(account)/\(key)#\(attachment)"
+    }
+
+    /// The core reader id for an attachment of a message window's own message: that window's id
+    /// and the attachment's, so a message within a message has a window of its own too.
+    static func nestedMessageWindowID(in window: String, attachment: UInt32) -> String {
+        "\(window)#\(attachment)"
+    }
+
     /// Opens the message file at `url` in a reading window of its own and answers that window's
     /// id, or the refusal the core gave. A file already open answers its window's id unchanged.
     ///
     /// The core reads the file off the main actor, inside the security scope the system granted
     /// the app for `url`, so the sandboxed build can read a file the person opened from anywhere.
     func openMessageFile(_ url: URL) async -> Result<String, MessageFileError> {
-        let id = Self.messageFileWindowID(url)
+        await openMessageWindow(Self.messageFileWindowID(url)) { app, id in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            try app.openMessageFile(window: id, path: url.path)
+        }
+    }
+
+    /// Opens attachment `attachment` of the mailbox message `account`/`key` as a message in a
+    /// window of its own. The core fetches it when its source is not cached.
+    func openMessageAttachment(
+        _ account: String, _ key: String, _ attachment: AttachmentRow
+    ) async -> Result<String, MessageFileError> {
+        let id = Self.messageAttachmentWindowID(account: account, key: key, attachment: attachment.id)
+        return await openMessageWindow(id) { app, id in
+            try app.openMessageAttachment(
+                window: id, account: account, key: key, attachmentId: attachment.id
+            )
+        }
+    }
+
+    /// Opens attachment `attachment` of the message window `window` shows as a message in a
+    /// window of its own.
+    func openMessageFileAttachment(
+        window: String, _ attachment: AttachmentRow
+    ) async -> Result<String, MessageFileError> {
+        let id = Self.nestedMessageWindowID(in: window, attachment: attachment.id)
+        return await openMessageWindow(id) { app, id in
+            try app.openMessageFileAttachment(
+                window: id, fileWindow: window, attachmentId: attachment.id
+            )
+        }
+    }
+
+    /// Asks the core to open a message into the reader `id` off the main actor, then registers
+    /// the window. An `id` already open answers unchanged.
+    private func openMessageWindow(
+        _ id: String,
+        open: @escaping @Sendable (MailcalApp, String) throws -> Void
+    ) async -> Result<String, MessageFileError> {
         if readingWindows[id] != nil { return .success(id) }
         guard let app else { return .failure(.Unreadable) }
         let opened: Result<ReadingSnapshot, MessageFileError> = await Task.detached {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                try app.openMessageFile(window: id, path: url.path)
+                try open(app, id)
                 return .success(app.readingWindowView(window: id))
             } catch let error as MessageFileError {
                 return .failure(error)

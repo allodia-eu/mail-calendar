@@ -82,7 +82,9 @@ extension ReadingView {
                         }
                         Spacer()
                         // Open hands the file to the OS default handler (which runs the
-                        // OS's own scan); we never render/execute an attachment in-app.
+                        // OS's own scan); we never render/execute an attachment in-app. A message
+                        // is the one exception: it opens as a message, through every rendering
+                        // layer a mailbox message takes.
                         Button {
                             open(attachment)
                         } label: {
@@ -196,6 +198,10 @@ extension ReadingView {
     }
 
     private func open(_ attachment: AttachmentRow) {
+        if attachment.opensAsMessage {
+            openAsMessage(attachment)
+            return
+        }
         guard !openingIDs.contains(attachment.id) else { return }
         attachmentError = nil
         let directory = FileManager.default.temporaryDirectory

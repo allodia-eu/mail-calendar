@@ -116,6 +116,14 @@ struct ReadingView: View {
     /// Save spin independently. Not `private`, see `attachmentError`.
     @State var openingIDs: Set<UInt32> = []
     @State var savingIDs: Set<UInt32> = []
+    #if os(macOS)
+    /// Opens the window an attachment that is a message goes to. Not `private`:
+    /// ReadingView.MessageFile.swift opens it.
+    @Environment(\.openWindow) var openWindow
+    #else
+    /// The attachment that is a message, shown over this one. Not `private`, see `openWindow`.
+    @State var presentedMessage: MessageFileWindowID?
+    #endif
     /// Whether Save all is writing, so its button spins and ignores re-taps. Not `private`, see
     /// `attachmentError`.
     @State var savingAll = false
@@ -183,6 +191,9 @@ struct ReadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar { touchActions }
+        .sheet(item: $presentedMessage) { window in
+            MessageFileSheet(model: model, window: window, onNewMessage: onNewMessage)
+        }
         #else
         VStack(spacing: 0) {
             identityHeader

@@ -1,11 +1,11 @@
-// The host's half of a message file opened from Finder (docs/os-integration.md, "Opening a message
-// file"): which URL the file router takes, which window a file belongs in, and that the window is
-// freed with the rest of the reading windows.
+// The host's half of a message opened from a file (docs/os-integration.md, "Opening a message
+// file") or from an attachment (docs/reading-window.md): which URL the file router takes, which
+// window a file or an attachment belongs in, and that the window is freed with the rest of the
+// reading windows.
 //
 // The core's half, reading and refusing the bytes and freeing them on close, is pinned in
-// `crates/mailcal-app/src/tests_message_file.rs`.
+// `crates/mailcal-app/src/tests_message_file.rs` and `tests_message_attachment.rs`.
 
-#if os(macOS)
 import Foundation
 import MailcalBindings
 import MailcalShareBox
@@ -93,5 +93,32 @@ import Testing
         #expect(Set(words).count == 3)
         #expect(words.allSatisfy { !$0.isEmpty })
     }
+
+    @Test func anAttachmentHasOneWindowApartFromEveryOtherMessage() {
+        let attachment = MailboxModel.messageAttachmentWindowID(account: "a", key: "k", attachment: 2)
+        #expect(attachment == MailboxModel.messageAttachmentWindowID(account: "a", key: "k", attachment: 2))
+        #expect(attachment != MailboxModel.messageAttachmentWindowID(account: "a", key: "k", attachment: 3))
+        #expect(attachment != MailboxModel.messageAttachmentWindowID(account: "b", key: "k", attachment: 2))
+        #expect(attachment != MailboxModel.readingWindowID(account: "a", key: "k"))
+
+        // A message within a message has its own window, apart from the one it is in.
+        let nested = MailboxModel.nestedMessageWindowID(in: attachment, attachment: 1)
+        #expect(nested != attachment)
+        #expect(nested != MailboxModel.nestedMessageWindowID(in: attachment, attachment: 2))
+    }
+
+    @Test func openingAnAttachmentAlreadyOpenAnswersItsWindowWithoutFetching() async {
+        let model = MailboxModel()
+        let row = AttachmentRow(
+            id: 2, fileName: "Plans.eml", mediaType: "message/rfc822", size: 120, opensAsMessage: true
+        )
+        let id = MailboxModel.messageAttachmentWindowID(account: "a", key: "k", attachment: 2)
+        register(id, in: model)
+
+        #expect(await model.openMessageAttachment("a", "k", row) == .success(id))
+        #expect(model.readingWindows[id]?.isMessageFile == true)
+        let nested = await model.openMessageFileAttachment(window: id, row)
+        #expect(nested == .failure(.Unreadable))
+        #expect(model.readingWindows.count == 1)
+    }
 }
-#endif

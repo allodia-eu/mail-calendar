@@ -215,8 +215,9 @@ It is not an `Intent`, for the reason exporting is not one.
 
 ## A message from a file
 
-A saved message opened from the file manager ([`os-integration.md`](os-integration.md)) has no
-account and no place in a mailbox, so **its row offers only what needs neither**: the overflow
+A saved message opened from the file manager ([`os-integration.md`](os-integration.md)), or an
+attachment opened as a message ([`reading-window.md`](reading-window.md)), has no account and no
+place in a mailbox, so **its row offers only what needs neither**: the overflow
 with **Print**, the sun/moon toggle in a dark app, and the attachment bar (each file's Save and
 Open, and Save all). The core marks such a snapshot `from_file`, and a client decides from that
 alone, never from where it opened the window.
@@ -252,7 +253,7 @@ alone, never from where it opened the window.
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |
-| A message from a file: Print and the attachment bar only | ✅ | 🚧 | 🚧 | 🚧 | 🚧 |
+| A message from a file: Print and the attachment bar only | ✅ | ✅ | 🚧 | 🚧 | 🚧 |
 | Print dialog | `NSPrintOperation` sheet | `UIPrintInteractionController` | `PrintManager`, with preview | `PrintManager` | `WebKitPrintOperation`, through the print portal in the Flatpak |
 
 ## Known gaps

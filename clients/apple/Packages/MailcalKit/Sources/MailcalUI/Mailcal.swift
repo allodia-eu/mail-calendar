@@ -367,11 +367,11 @@ public struct ContentView: View {
         // are attached here rather than to the `WindowGroup` because the model is this view's own
         // state, and a link has nowhere to go without it. See Mailcal.ComposeDraft.swift.
         .modifier(MailLinkRouting(model: model, open: openMailLink))
-        #if os(macOS)
-        // A `.eml` the system handed over, opened read-only in a window of its own. See
-        // Mailcal.MessageFiles.swift.
-        .modifier(MessageFileRouting(model: model))
-        #endif
+        // A `.eml` the system handed over, opened read-only in a window of its own on the Mac and
+        // in a sheet on iPhone and iPad. See Mailcal.MessageFiles.swift.
+        .modifier(
+            MessageFileRouting(model: model) { openMailLink(MailLinkRequest(prefill: $0)) }
+        )
         // Another app sharing files into a new message. The Share Extension has already staged
         // them; this looks in the box when the doorbell rings, when the app is activated and when the
         // last composer closes. See Mailcal.Share.swift.

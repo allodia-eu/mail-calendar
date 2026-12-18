@@ -99,6 +99,20 @@ above, with three differences:
 The rest binds as it stands: it is freed when it closes, closes with the main window and is not
 restored across launches.
 
+**A message attached to another opens the same way**, as Outlook opens one: a forwarded message
+or a `.eml` someone sent. The core marks its attachment row `opens_as_message`, and Open (the
+button or a double-click) calls `open_message_attachment(window, account, key, attachment)`, which
+fetches the part when its source is not cached and publishes it into the window's slot as
+`open_message_file` does. An attachment of a message from a file or an attachment opens through
+`open_message_file_attachment(window, file_window, attachment)`, from the bytes that window holds.
+
+- **One window per attachment**, keyed by the message and the attachment it came from; a message
+  within a message has its own.
+- **A refusal is said in the attachment bar**, as a failed open is, and no window opens. The words
+  are the file's (`message_file_*`).
+- **iPhone and iPad show it in a sheet** over the screen it was opened from, with Done to close
+  it, and the same for a file the system hands over. A phone has no second window to give it.
+
 ## The composer window
 
 **A reply, reply-all or forward raised inside a reading window opens the draft in a window of its
@@ -242,7 +256,8 @@ capability matrix claims.
 | A window stays in front of the mailbox | ✅ | ✅ | ✅ | — | — |
 | The mailbox can be raised back over it | ✅ | ✅ | ✅ | — | — |
 | The windows are all one application's | ✅ | ✅ | ✅ | — | — |
-| A message file opens in a reading window, one per file | ✅ | 🚧 | 🚧 | — | — |
+| A message file opens in a reading window, one per file | ✅ | 🚧 | 🚧 | ✅ a sheet | 🚧 |
+| An attachment that is a message opens in a reading window, one per attachment | ✅ | 🚧 | 🚧 | ✅ a sheet | 🚧 |
 
 **How each desktop satisfies the first row**, the question this contract opened and each client
 has now answered of its own toolkit. macOS had a real second core behind SwiftUI's ⌘N and that
