@@ -196,7 +196,6 @@ extension ContentView {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, 3)
-        .labelSearchActions(message.labels) { searchLabel(message.account, $0) }
         #endif
     }
 
@@ -284,7 +283,6 @@ extension ContentView {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, 3)
-        .labelSearchActions(thread.labels) { searchLabel(thread.account, $0) }
         #endif
     }
 
@@ -346,7 +344,6 @@ extension ContentView {
         }
         .padding(.vertical, 4)
         .padding(.leading, 30)
-        .labelSearchActions(message.labels) { searchLabel(message.account, $0) }
         #endif
     }
 }

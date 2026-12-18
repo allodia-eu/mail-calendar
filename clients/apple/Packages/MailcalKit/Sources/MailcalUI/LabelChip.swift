@@ -87,8 +87,10 @@ struct RowLabelStrip: View {
     }
 }
 
+#if os(iOS)
 extension View {
-    /// One accessibility action per label of a row, each searching for it (rule 29).
+    /// One accessibility action per label of a touch row, each searching for it (rule 29). A Mac
+    /// row's labels are buttons already, which assistive technology reaches as they are.
     func labelSearchActions(_ labels: [LabelLook], search: @escaping (LabelLook) -> Void) -> some View {
         accessibilityActions {
             ForEach(labels, id: \.id) { look in
@@ -97,6 +99,7 @@ extension View {
         }
     }
 }
+#endif
 
 /// The reading header's labels, every one of them, each pressable: a keyboard stop on the Mac and
 /// a full touch target on a phone and an iPad (rule 29).
