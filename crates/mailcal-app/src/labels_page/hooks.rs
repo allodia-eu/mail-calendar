@@ -104,6 +104,18 @@ impl<P: Provider> App<P> {
 
     /// A queued change to `account`'s labels landed or was settled: the page reads it again.
     pub(crate) fn labels_changed_by_outbox(&self, account: &AccountId) {
+        self.labels_stored(account);
+    }
+
+    /// A mail sync of `account` ended, and stored the account's list of labels as it went: the
+    /// page reads it again, so one opened before the first sync does not say the account has none.
+    pub(crate) fn labels_account_synced(&self, account: &AccountId) {
+        self.labels_stored(account);
+    }
+
+    /// The store may hold a newer list of `account`'s labels: the page shows it if it shows that
+    /// account, and the picker and the rows follow the signal.
+    fn labels_stored(&self, account: &AccountId) {
         self.queue_labels(|state| {
             (state.opened && state.selected.as_ref() == Some(account))
                 .then(|| Job::Read(account.clone()))
