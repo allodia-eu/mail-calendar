@@ -390,6 +390,12 @@ that same file.
 - **UI Automation drops `&` from a window's name, and `GetWindowTextW` keeps it.** `Allodia Mail &
   Calendar` has the UIA name `Allodia Mail  Calendar` (two spaces), so comparing a UIA `Name` with
   the real title never matches, silently. Normalise both sides, or match on the window handle.
+- **A Save As ignores a name put in through UI Automation where Windows hides file extensions**,
+  its default and a CI runner's. The box opens on `report`, takes the path through
+  `ValuePattern.SetValue` and reads it back, yet Save writes `report.csv` into the folder the dialog
+  opened on (Documents): the dialog takes only a name it saw typed. A machine that shows extensions
+  passes. Type at least the last character
+  ([`SaveDialogs.cs`](../clients/windows/Mailcal.UiTests/Driver/SaveDialogs.cs)).
 - **A `NavigationViewItem` opens only what it already holds, and cannot be told twice.** It
   realises children when `IsExpanded` turns true, so a row on screen opened while empty moves its
   chevron and nothing else; children attached later stay hidden under an open chevron until the
