@@ -61,6 +61,7 @@ mod writing_style_reveal_cards;
 mod writing_style_reveal_pages;
 mod writing_style_stages;
 pub(super) mod writing_style_words;
+pub(super) mod zoom;
 
 #[cfg(test)]
 use category::CATEGORIES;

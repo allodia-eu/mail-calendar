@@ -81,10 +81,9 @@ internal fun MainActivity.runNotice(notice: Notice, action: NoticeAction) {
             showingSettings = true
         }
         NoticeAction.REVIEW -> account?.let { reviewServerChange(it) }
-        NoticeAction.CONNECT_ZOOM -> {
-            settingsCategory = SettingsCategory.VIDEOCONFERENCING
-            showingSettings = true
-        }
+        // The core draws it running while the Zoom sign-in is out, and marks it failed when that
+        // does not complete (MainActivityZoom.kt).
+        NoticeAction.CONNECT_ZOOM -> connectZoom()
         // A Retry went to the core and an answer was sent as its intent, both above.
         NoticeAction.RETRY,
         NoticeAction.FILE_SENT_COPY,

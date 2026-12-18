@@ -17,6 +17,9 @@ internal enum class OAuthRedirect {
     ALLODIA,
     IMAP,
     JMAP,
+
+    /** A Zoom sign-in's browser sent back to the app once its loopback had the answer. */
+    ZOOM_RETURN,
     ;
 
     companion object {
@@ -41,6 +44,7 @@ internal enum class OAuthRedirect {
                 appScheme -> when (host) {
                     AllodiaOAuthConfig.REDIRECT_HOST -> ALLODIA
                     ImapOAuthConfig.REDIRECT_HOST -> IMAP
+                    ZoomLoopback.RETURN_HOST -> ZOOM_RETURN
                     else -> JMAP
                 }
                 else -> null

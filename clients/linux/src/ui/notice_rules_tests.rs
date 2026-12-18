@@ -278,6 +278,7 @@ fn only_a_retry_is_run_by_the_core() {
         NoticeAction::SignInAgain,
         NoticeAction::OpenAccountSettings,
         NoticeAction::SignInToAllodia,
+        NoticeAction::ConnectZoom,
         NoticeAction::Review,
     ] {
         retry.action = Some(action);

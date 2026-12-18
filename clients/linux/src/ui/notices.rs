@@ -113,6 +113,9 @@ impl AppModel {
                 self.sign_in_in_browser(account, Vec::new());
             }
             (NoticeAction::SignInToAllodia, _) => self.start_allodia(false),
+            // The core draws it running while the sign-in is out, and marks it failed if that
+            // does not complete.
+            (NoticeAction::ConnectZoom, _) => self.connect_zoom(),
             (NoticeAction::OpenAccountSettings, Some(account)) => {
                 self.settings.open_account(account);
             }

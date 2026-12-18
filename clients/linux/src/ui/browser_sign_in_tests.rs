@@ -32,3 +32,16 @@ fn the_question_is_asked_only_while_the_core_asks_it() {
     assert_eq!(question(Some(&out(BrowserSignInStage::Starting))), None);
     assert_eq!(question(None), None);
 }
+
+#[test]
+fn a_provider_returning_to_a_path_of_its_own_is_listened_for_at_the_loopback_root() {
+    assert_eq!(
+        super::loopback_root("http://127.0.0.1:4567/zoom").as_deref(),
+        Some("http://127.0.0.1:4567/")
+    );
+    assert_eq!(
+        super::loopback_root("http://127.0.0.1:4567/").as_deref(),
+        Some("http://127.0.0.1:4567/")
+    );
+    assert_eq!(super::loopback_root("not a url"), None);
+}

@@ -28,6 +28,7 @@ import uniffi.mailcal_bindings.SwipeActionKind
 import uniffi.mailcal_bindings.SwipeSettings
 import uniffi.mailcal_bindings.TimeFormat
 import uniffi.mailcal_bindings.TimeZoneSnapshot
+import uniffi.mailcal_bindings.MeetingServiceIntent
 import uniffi.mailcal_bindings.VideoconferencingPage
 import uniffi.mailcal_bindings.ViewMode
 import uniffi.mailcal_bindings.WeekStart
@@ -53,6 +54,10 @@ internal fun CategoryDetail(
     videoconferencing: VideoconferencingPage,
     onSetJitsiServer: (String) -> VideoconferencingPage,
     onSetDefaultMeeting: (account: String, choice: String?) -> Unit,
+    // Videoconferencing's Zoom section: a Disconnect or a Cancel for the core, and Connect Zoom,
+    // which binds the loopback the browser returns to first.
+    onZoom: (MeetingServiceIntent) -> Unit = {},
+    onConnectZoom: () -> Unit = {},
     mode: ViewMode,
     onSetMode: (ViewMode) -> Unit,
     onSetDarkMessages: (Boolean) -> Unit,
@@ -149,10 +154,12 @@ internal fun CategoryDetail(
         }
 
         // Videoconferencing: the accounts that make meetings, while one does (docs/settings.md,
-        // Videoconferencing), then the person's Jitsi server (docs/conferencing.md, rule 13), then
-        // each account's default (rule 10).
+        // Videoconferencing), the Zoom accounts connected for meetings alone (rule 17), then the
+        // person's Jitsi server (docs/conferencing.md, rule 13), then each account's default
+        // (rule 10).
         SettingsCategory.VIDEOCONFERENCING -> {
             MeetingAccountsCard(accountsUi.state.snapshot.meetingAccounts, onOpenAccount)
+            ZoomCard(videoconferencing.zoom, onZoom, onConnectZoom)
             SettingsGroupCard(
                 L10n.settings_jitsi_server(ctx),
                 L10n.settings_jitsi_server_hint(ctx),

@@ -142,4 +142,12 @@ class BrowserSignInDriverTest {
         assertNull(BrowserSignInRules.superseded(waiting(5uL, null), ImapOAuthConfig.REDIRECT_URI))
         assertNull(BrowserSignInRules.superseded(record(5uL, BrowserSignInStage.Completing), ImapOAuthConfig.REDIRECT_URI))
     }
+
+    @Test
+    fun a_sign_in_returning_to_the_loopback_opens_where_this_host_listens() {
+        val opening = BrowserSignInDriver().toOpen(waiting(10uL, "http://127.0.0.1:4567/zoom"), schemes)
+        assertEquals(SignInBrowser.LOOPBACK, opening?.browser)
+        // Only the address the listener binds: another host is no loopback this app answers.
+        assertEquals(SignInBrowser.JMAP, BrowserSignInRules.browserFor("http://example.org/zoom", schemes))
+    }
 }

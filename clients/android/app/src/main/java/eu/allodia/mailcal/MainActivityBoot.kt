@@ -302,6 +302,8 @@ internal fun MainActivity.completeOAuthRedirect(data: Uri) {
         OAuthRedirect.ALLODIA -> logUiWarn("allodia: the browser returned to a sign-in no longer waiting")
         OAuthRedirect.IMAP -> completeImapSignIn(data.toString())
         OAuthRedirect.JMAP -> completeJmapSignIn(data.toString())
+        // The answer went to the core through the loopback; this only brings the app back.
+        OAuthRedirect.ZOOM_RETURN -> Unit
         null -> Unit
     }
 }
