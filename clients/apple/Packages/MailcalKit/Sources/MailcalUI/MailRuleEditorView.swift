@@ -112,7 +112,6 @@ struct MailRuleEditorContent: View {
                 ForEach(Array(MailRulesWords.summary(editor.preview).enumerated()), id: \.offset) {
                     Text($0.element)
                 }
-                LabelChips(labels: MailRulesWords.labels(editor.preview).map(\.look))
             }
             .font(.callout)
             .accessibilityElement(children: .combine)

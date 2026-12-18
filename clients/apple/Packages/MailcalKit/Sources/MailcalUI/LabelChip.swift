@@ -29,29 +29,6 @@ struct LabelChip: View {
     }
 }
 
-/// A row of labels drawn only, wrapping as the width allows: a rule's labels under its summary.
-struct LabelChips: View {
-    let labels: [LabelLook]
-    var font: Font = .caption
-
-    var body: some View {
-        if !labels.isEmpty {
-            WrappingRow {
-                ForEach(labels, id: \.id) { LabelChip(look: $0, font: font) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-extension RuleLabel {
-    /// The look the core gives a rule's label, as every other label is drawn from. A label with no
-    /// colour of its own carries the neutral swatches.
-    var look: LabelLook {
-        LabelLook(id: id, name: name, coloured: coloured, colour: colour, light: light, dark: dark)
-    }
-}
-
 /// A colour of a picker as a dot, in the scheme the view is in. Decoration: what speaks it is the
 /// control it sits in.
 struct LabelSwatchDot: View {
