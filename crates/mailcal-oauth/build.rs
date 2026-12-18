@@ -67,8 +67,9 @@ fn require_the_registrations_this_target_uses(injected: &Injected) {
         ],
     };
     // None of these varies by target: `credentials.rs` reads each with a bare `option_env!`.
+    // `MAILCAL_ZOOM_CLIENT_ID` is not among them: a packaged build without it is correct, since it
+    // offers no Zoom, so whoever packages the app without a Zoom app of their own can still ship it.
     required.push("MAILCAL_MS_CLIENT_ID");
-    required.push("MAILCAL_ZOOM_CLIENT_ID");
     required.push("MAILCAL_ALLODIA_CLIENT_ID");
 
     let missing = injected.missing(&required);

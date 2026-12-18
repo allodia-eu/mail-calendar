@@ -28,7 +28,7 @@ back to.
 | `MAILCAL_GOOGLE_IOS_CLIENT_ID` | iOS, iPadOS | A Google **iOS** OAuth client id |
 | `MAILCAL_GOOGLE_ANDROID_CLIENT_ID` | Android | A Google **Android** OAuth client id |
 | `MAILCAL_MS_CLIENT_ID` | every target | The Application (client) ID of an Azure app registration |
-| `MAILCAL_ZOOM_CLIENT_ID` | every target | The **public client** id of a Zoom General app with "Use Public Client OAuth" on, for making Zoom meetings. A build without it offers no Zoom ([`docs/conferencing.md`](docs/conferencing.md)). |
+| `MAILCAL_ZOOM_CLIENT_ID` | every target | The **public client** id of a Zoom General app with "Use Public Client OAuth" on, for making Zoom meetings. A build without it offers no Zoom ([`docs/conferencing.md`](docs/conferencing.md)), and a release build may lack it. |
 | `MAILCAL_ALLODIA_CLIENT_ID` | every target | The client id for signing in to an **Allodia account**, which only Allodia's own builds carry. A build without it has no Allodia sign-in at all, which is the whole of what an unbranded build is missing here. It also needs the `allodia-license` feature: see below. |
 | `MAILCAL_ALLODIA_HOST` | every target | Which account service that sign-in talks to. Defaults to Allodia's own; set it only to point a development build at a local instance. |
 | `ALLODIA_TELEMETRY_URL` | every target | Where consented product analytics are reported ([`docs/analytics.md`](docs/analytics.md)). A build without it sends nothing and asks nothing: no consent question and no Settings → Privacy. |
@@ -130,7 +130,9 @@ exactly like that.
 So `MAILCAL_REQUIRE_INJECTED_CONFIG=1` turns a missing value into a **compile error** naming the
 ones it wanted: no artifact is produced at all. Only the variables the target actually compiles in
 are required, so the message is never spurious: a macOS release is not asked for Android's client
-id, and the app key is never asked for because it has a default.
+id, and the app key is never asked for because it has a default. Zoom's client id is never asked
+for either: a build without it offers no Zoom and is otherwise whole, so a packager with no Zoom app
+of their own can still ship one.
 
 Two build scripts enforce it, one per concern: [`mailcal-oauth`](crates/mailcal-oauth/build.rs) for
 the registrations, [`mailcal-bindings`](crates/mailcal-bindings/build.rs) for

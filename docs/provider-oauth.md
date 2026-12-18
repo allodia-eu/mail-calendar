@@ -622,7 +622,9 @@ capturing the redirect), because that is inherently platform-specific.
     packaging path sets it and nothing else does: off by default, because a from-source build
     without credentials stays supported. The Linux Flatpak is the awkward one: its cargo runs inside
     a sandbox that forwards no host environment, so `clients/linux/package.sh` puts the values into
-    the tree flatpak-builder copies. See [`BUILDING.md`](../BUILDING.md).
+    the tree flatpak-builder copies. See [`BUILDING.md`](../BUILDING.md). Zoom's client id is the
+    exception: Zoom is an extra meeting service rather than a way to add an account, so a shipped
+    build may lack it and offers no Zoom.
 
 ## Google (Gmail + Google Calendar)
 
