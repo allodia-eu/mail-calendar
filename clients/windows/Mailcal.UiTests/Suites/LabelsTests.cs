@@ -1,7 +1,9 @@
 // Labels on the harness (docs/labels.md): Settings → Labels makes, renames and deletes a label on
-// alice's JMAP account, whose labels are keywords with names kept on this device; the picker a row's
-// menu and the command bar open puts one on a message and takes it off; a label pressed in the
-// reading header searches for its mail, and the field shows the core's query. What each answer is
+// alice's JMAP account, whose labels are keywords with names kept on this device; the Labels
+// submenu of a row's menu and of the command bar puts one on and takes it off, marks one some of
+// the selection carries as mixed, makes one and opens Settings → Labels; the reading pane's
+// overflow keeps the picker; a label pressed in the reading header searches for its mail, and the
+// field shows the core's query. What each answer is
 // belongs to the core, pinned in mailcal-app; what is pinned here is that the Windows client draws
 // the records, sends each press as its intent and shows what comes back.
 //
@@ -35,6 +37,7 @@ public sealed class LabelsTests(HarnessApp harness)
         }, app =>
         {
             var labels = new LabelsFlow(app);
+            labels.CloseMenus();
             labels.ClosePicker();
             if (app.Agent.Find(Filter.ById("TextBox", "Edit") with { Window = app.Mailbox.Hwnd }) is { } box)
             {
@@ -54,15 +57,16 @@ public sealed class LabelsTests(HarnessApp harness)
         return id;
     }
 
-    /// <summary>Opens the picker from <paramref name="subject"/>'s row menu.</summary>
-    private static void PickerFromRowMenu(App app, string subject)
+    /// <summary>Puts the label <paramref name="id"/> on or off <paramref name="subject"/> through its
+    /// row menu's Labels submenu, and waits until the row says so.</summary>
+    private static void Toggle(App app, LabelsFlow labels, string subject, string id, string name, bool on)
     {
-        app.ShowMailbox();
-        Input.Click(app.RowTitled(subject), right: true);
-        var item = app.Agent.Wait(Filter.ById("RowMenuLabels", "MenuItem") with { Window = app.Mailbox.Hwnd }, Write)
-            ?? throw new InvalidOperationException("the row's menu offers no Labels… where the account offers labels");
-        Assert.Equal(Catalog.English("action_labels"), item.Name);
-        app.Agent.Invoke(item);
+        labels.RowSubmenu(subject);
+        var item = labels.MenuItem($"LabelsMenu_{id}");
+        Assert.Equal<bool?>(!on, app.Agent.Read(item).Active);
+        app.Agent.Toggle(item);
+        Assert.True(App.Eventually(() => labels.RowSays(subject, name) == on, Write),
+            $"the row {(on ? "says" : "no longer says")} it carries {name}");
     }
 
     [HarnessFact]
@@ -107,49 +111,60 @@ public sealed class LabelsTests(HarnessApp harness)
     });
 
     [HarnessFact]
-    public void ThePickerFromARowsMenuPutsALabelOnAndTakesItOff() => Case(nameof(ThePickerFromARowsMenuPutsALabelOnAndTakesItOff), (app, labels, page) =>
+    public void TheRowMenusLabelsSubmenuPutsALabelOnAndTakesItOff() => Case(nameof(TheRowMenusLabelsSubmenuPutsALabelOnAndTakesItOff), (app, labels, page) =>
     {
         var name = Marker + "row";
         var id = Made(app, labels, page, name);
-        PickerFromRowMenu(app, Subject);
-        var box = labels.PickerBox(id);
-        Assert.False(app.Agent.Read(box).Active, "the message does not carry the label yet");
-        app.Agent.Toggle(box);
-        Assert.True(App.Eventually(() => labels.RowSays(Subject, name), Write), $"the row says it carries {name}");
-        // The box shows what the core says the message carries, never a flip of its own.
-        Assert.True(App.Eventually(() => app.Agent.Read(labels.PickerBox(id)).Active == true, Write), "the picker reads the label as on");
-
-        app.Agent.Toggle(labels.PickerBox(id));
-        Assert.True(App.Eventually(() => !labels.RowSays(Subject, name), Write), $"the row no longer carries {name}");
-        Assert.True(App.Eventually(() => app.Agent.Read(labels.PickerBox(id)).Active == false, Write), "the picker reads the label as off");
+        labels.RowSubmenu(Subject);
+        var item = labels.MenuItem($"LabelsMenu_{id}");
+        Assert.Equal(name, item.Name);
+        Assert.Equal(Catalog.English("labels_picker_new"), labels.MenuItem("LabelsMenuNew").Name);
+        Assert.Equal(Catalog.English("labels_manage"), labels.MenuItem("LabelsMenuManage").Name);
+        labels.CloseMenus();
+        // Each pick reads the core's state again: the menu is built afresh as it opens.
+        Toggle(app, labels, Subject, id, name, on: true);
+        Toggle(app, labels, Subject, id, name, on: false);
     });
 
     [HarnessFact]
-    public void ThePickerFromTheCommandBarActsOnTheSelection() => Case(nameof(ThePickerFromTheCommandBarActsOnTheSelection), (app, labels, page) =>
+    public void TheCommandBarsOverflowOpensTheSameSubmenuOverTheSelection() => Case(nameof(TheCommandBarsOverflowOpensTheSameSubmenuOverTheSelection), (app, labels, page) =>
     {
         var name = Marker + "bar";
         var id = Made(app, labels, page, name);
         app.Agent.Invoke(app.RowTitled(Subject));
-        app.ShowMailbox();
-        var more = app.Agent.Wait(Filter.ById("MoreButton", "Button") with { Window = app.Mailbox.Hwnd }, Write)
-            ?? throw new InvalidOperationException("the bar draws no More button");
-        app.Agent.Invoke(more);
-        var item = app.Agent.Wait(Filter.ById("CommandLabels") with { Window = app.Mailbox.Hwnd, OnScreen = true }, Write)
-            ?? throw new InvalidOperationException("More holds no Labels… while a message of an account offering labels is selected");
-        Assert.Equal(Catalog.English("action_labels"), item.Name);
-        app.Agent.Invoke(item);
-        app.Agent.Toggle(labels.PickerBox(id));
+        labels.BarSubmenu();
+        app.Agent.Toggle(labels.MenuItem($"LabelsMenu_{id}"));
         Assert.True(App.Eventually(() => labels.RowSays(Subject, name), Write), $"the selected row says it carries {name}");
     });
 
     [HarnessFact]
-    public void NewLabelOnThePickerMakesALabelAndPutsItOnTheMessage() => Case(nameof(NewLabelOnThePickerMakesALabelAndPutsItOnTheMessage), (app, labels, page) =>
+    public void ALabelSomeOfTheSelectionCarriesIsMixedAndAPickPutsItOnEvery() => Case(nameof(ALabelSomeOfTheSelectionCarriesIsMixedAndAPickPutsItOnEvery), (app, labels, page) =>
+    {
+        var name = Marker + "mixed";
+        var id = Made(app, labels, page, name);
+        Toggle(app, labels, Subject, id, name, on: true);
+        // The message and the one under it: the label is on one of the two.
+        app.Agent.Invoke(app.RowTitled(Subject));
+        app.Agent.Focus(app.RowTitled(Subject));
+        Input.BringToFront(app.Mailbox.Hwnd);
+        Input.Chord(Input.Down, Input.Shift);
+        Assert.True(App.Eventually(() => app.Rows().Count(row => app.Agent.Read(row).Selected == true) == 2, Write), "two rows are selected");
+        labels.BarSubmenu();
+        var mixed = app.Agent.Read(labels.MenuItem($"LabelsMenu_{id}"));
+        Assert.Null(mixed.Active);
+        Assert.Equal(Catalog.English("labels_mixed"), mixed.Help);
+        app.Agent.Toggle(mixed.Element);
+        Assert.True(App.Eventually(() => app.Rows().Where(row => app.Agent.Read(row).Selected == true).All(row => app.Agent.Read(row).Element.Name.Contains(", " + name, StringComparison.Ordinal)), Write),
+            $"both selected rows say they carry {name}");
+    });
+
+    [HarnessFact]
+    public void NewLabelInTheSubmenuMakesALabelAndPutsItOnTheMessage() => Case(nameof(NewLabelInTheSubmenuMakesALabelAndPutsItOnTheMessage), (app, labels, page) =>
     {
         app.CloseDialogs();
         app.OpenFolder(Inbox);
-        PickerFromRowMenu(app, Subject);
-        app.Agent.Invoke(app.Agent.Wait(Filter.ById("LabelPickerNew", "Button") with { Window = app.Mailbox.Hwnd }, Write)
-            ?? throw new InvalidOperationException("the picker ends with no New label…"));
+        labels.RowSubmenu(Subject);
+        app.Agent.Invoke(labels.MenuItem("LabelsMenuNew"));
         var name = Marker + "new";
         labels.Name(labels.NameDialog(app.Mailbox.Hwnd), name);
         // A keyword account knows its label's id up front, so the message carries it at once.
@@ -157,15 +172,43 @@ public sealed class LabelsTests(HarnessApp harness)
     });
 
     [HarnessFact]
+    public void ManageLabelsOpensSettingsOnLabels() => Case(nameof(ManageLabelsOpensSettingsOnLabels), (app, labels, page) =>
+    {
+        app.CloseDialogs();
+        app.OpenFolder(Inbox);
+        labels.RowSubmenu(Subject);
+        app.Agent.Invoke(labels.MenuItem("LabelsMenuManage"));
+        Assert.True(App.Eventually(() => app.SettingsWindow() is { } settings
+            && app.Agent.Find(Filter.ById("LabelsNew") with { Window = settings.Hwnd, OnScreen = true }) is not null, Write),
+            "Settings opens on Labels, with the account's labels listed");
+    });
+
+    [HarnessFact]
+    public void TheReadingPanesOverflowKeepsThePicker() => Case(nameof(TheReadingPanesOverflowKeepsThePicker), (app, labels, page) =>
+    {
+        var name = Marker + "reading";
+        var id = Made(app, labels, page, name);
+        app.Agent.Invoke(app.RowTitled(Subject));
+        app.Agent.Invoke(app.Agent.Wait(Filter.ById("ReadingOverflow") with { Window = app.Mailbox.Hwnd, OnScreen = true }, Write)
+            ?? throw new InvalidOperationException("the reading pane draws no overflow"));
+        var item = app.Agent.Wait(Filter.ById("ReadingLabelsItem") with { Window = app.Mailbox.Hwnd, OnScreen = true }, Write)
+            ?? throw new InvalidOperationException("the reading pane's overflow offers no Labels…");
+        Assert.Equal(Catalog.English("action_labels"), item.Name);
+        app.Agent.Invoke(item);
+        var box = labels.PickerBox(id);
+        Assert.False(app.Agent.Read(box).Active, "the message does not carry the label yet");
+        app.Agent.Toggle(box);
+        Assert.True(App.Eventually(() => labels.RowSays(Subject, name), Write), $"the row says it carries {name}");
+        // The box shows what the core says the message carries, never a flip of its own.
+        Assert.True(App.Eventually(() => app.Agent.Read(labels.PickerBox(id)).Active == true, Write), "the picker reads the label as on");
+    });
+
+    [HarnessFact]
     public void ALabelInTheReadingHeaderSearchesForItsMailAndTheFieldShowsTheCoresQuery() => Case(nameof(ALabelInTheReadingHeaderSearchesForItsMailAndTheFieldShowsTheCoresQuery), (app, labels, page) =>
     {
         var name = Marker + "search";
         var id = Made(app, labels, page, name);
-        PickerFromRowMenu(app, Subject);
-        app.Agent.Toggle(labels.PickerBox(id));
-        Assert.True(App.Eventually(() => labels.RowSays(Subject, name), Write), $"the row says it carries {name}");
-        labels.ClosePicker();
-
+        Toggle(app, labels, Subject, id, name, on: true);
         app.Agent.Invoke(app.RowTitled(Subject));
         var chip = app.Agent.Wait(Filter.ById($"HeaderLabel_{id}", "Button") with { Window = app.Mailbox.Hwnd }, Write)
             ?? throw new InvalidOperationException($"the reading header draws no button for {name}");
