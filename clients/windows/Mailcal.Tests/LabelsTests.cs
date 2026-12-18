@@ -150,7 +150,7 @@ public class LabelsTests
         var running = new ControlState(false, true);
         var row = new LabelRow(Look("Work"), Waiting: false, Rename: Free, Recolour: null, Delete: Free);
         var page = new LabelsPage(
-            Accounts: [], Selected: "a", Picker: Free, State: LabelsListState.Listed, Labels: [row], Creating: [],
+            Accounts: [], Selected: "a", Picker: Free, Refresh: Free, State: LabelsListState.Listed, Labels: [row], Creating: [],
             Add: Free, Colours: [], MaxNameLen: null, Kept: LabelsKept.Account, DeleteNote: LabelDeleteNote.Plain,
             Work: null, Outcome: null);
         Assert.False(LabelsPageRules.Runs(page));
@@ -168,12 +168,13 @@ public class LabelsTests
         Assert.True(RowLabels.None.IsEmpty);
     }
 
-    [Fact]
-    public void ASearchTheCoreRanIsNotAskedForAgainWhenTheFieldShowsIt()
-    {
-        var field = new SearchField();
-        field.Adopted("label:\"keyword:work\"");
-        Assert.Equal(SearchAsk.Nothing, field.Typed("label:\"keyword:work\""));
-        Assert.Equal(SearchAsk.Search, field.Typed("label:\"keyword:work\" invoice"));
-    }
+    [Theory]
+    [InlineData("red", "red", false)]
+    [InlineData("red", "RED", false)]
+    [InlineData(null, null, false)]
+    [InlineData("red", "blue", true)]
+    [InlineData("red", null, true)]
+    [InlineData(null, "red", true)]
+    public void PickingTheColourALabelAlreadyHasSendsNothing(string? current, string? picked, bool sends) =>
+        Assert.Equal(sends, LabelsPageRules.Recolours(current, picked));
 }

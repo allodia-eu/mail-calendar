@@ -34,6 +34,12 @@ internal static class LabelsPageRules
         return -1;
     }
 
+    /// <summary>Whether picking <paramref name="picked"/> for a label coloured
+    /// <paramref name="current"/> changes it: the colour it already has, or no colour on one with
+    /// none, sends nothing.</summary>
+    internal static bool Recolours(string? current, string? picked) =>
+        !string.Equals(current, picked, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>What a press on a picker's label sends: the core says whether it adds the label to
     /// the messages that lack it or takes it off every one.</summary>
     internal static (string[] Add, string[] Remove) Press(PickerLabel label) =>

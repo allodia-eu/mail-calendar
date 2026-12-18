@@ -14,14 +14,17 @@ public sealed partial class MainWindow
         Model.SearchLabel(account, label);
     }
 
-    /// <summary>The core started a pressed label's search: the field shows its query, as already
-    /// run, so the field does not ask for it again.</summary>
-    private void ShowLabelSearch(string query)
+    /// <summary>A snapshot was applied: the field shows a search the core started itself, as
+    /// already run so it is not asked for again, and empties when that search ends.</summary>
+    private void FollowSearchInForce(string? inForce)
     {
+        if (_searchField.FollowCore(inForce) is not { } shown)
+        {
+            return;
+        }
         _searchDebounce?.Stop();
-        _searchField.Adopted(query);
         HideRecentSearches();
-        SearchBox.Text = query;
-        Model.SearchQuery = query;
+        SearchBox.Text = shown;
+        Model.SearchQuery = shown;
     }
 }

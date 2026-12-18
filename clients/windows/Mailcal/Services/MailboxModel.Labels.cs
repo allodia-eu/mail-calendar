@@ -17,12 +17,10 @@ public sealed partial class MailboxModel
     /// moved, and an open picker asks the core again.</summary>
     internal event Action? RowLabelsMayHaveMoved;
 
-    /// <summary>Raised with the query a pressed label's search runs, once the core has started it,
-    /// for the search field to show (docs/search.md rule 15).</summary>
-    internal event Action<string>? LabelSearchShown;
-
-    // A label was pressed and its search not shown in the field yet.
-    private bool _labelSearchOwed;
+    /// <summary>Raised once a mailbox snapshot is applied, with the core's search in force (or
+    /// <c>null</c>), for the search field to follow: a search the core starts itself, as a pressed
+    /// label's is, reaches the field only through this (docs/search.md rule 15).</summary>
+    internal event Action<string?>? SearchInForceRead;
 
     /// <summary>The page, or <c>null</c> before the app has connected.</summary>
     internal LabelsPage? LabelsPage() => _app?.LabelsPage();
@@ -68,25 +66,17 @@ public sealed partial class MailboxModel
         _app?.Dispatch(new Intent.MessageLabels(new MessageLabelsIntent.NewOn(rows, name)));
 
     /// <summary>Searches for the mail carrying <paramref name="label"/> within its account; the
-    /// field shows the query once the core has started it.</summary>
-    internal void SearchLabel(string account, string label)
-    {
-        if (_app is null)
-        {
-            return;
-        }
-        _labelSearchOwed = true;
-        _app.Dispatch(new Intent.MessageLabels(new MessageLabelsIntent.Search(account, label)));
-    }
+    /// field shows the query once a snapshot carries it.</summary>
+    internal void SearchLabel(string account, string label) =>
+        _app?.Dispatch(new Intent.MessageLabels(new MessageLabelsIntent.Search(account, label)));
 
-    /// <summary>A snapshot was applied: a pressed label's search is shown once the core runs it,
-    /// and an open picker asks again.</summary>
+    /// <summary>A snapshot was applied: the search field follows the core's search, and an open
+    /// picker asks again.</summary>
     private void FollowRowLabels()
     {
-        if (_labelSearchOwed && _app?.SearchInForce() is { } query)
+        if (_app is not null)
         {
-            _labelSearchOwed = false;
-            LabelSearchShown?.Invoke(query);
+            SearchInForceRead?.Invoke(_app.SearchInForce());
         }
         RowLabelsMayHaveMoved?.Invoke();
     }

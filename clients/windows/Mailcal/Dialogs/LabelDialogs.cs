@@ -107,19 +107,35 @@ internal static class LabelDialogs
         }
     }
 
+    // The New label… waiting to say what its create came to: one at a time, the latest.
+    private static Action? _unfollow;
+
     /// <summary>Once the core says what the create came to, says it beside
-    /// <paramref name="anchor"/> unless it was made: the label then shows on the rows.</summary>
+    /// <paramref name="anchor"/> unless it was made: the label then shows on the rows. The first
+    /// outcome newer than <paramref name="before"/> is taken as the answer whatever change it
+    /// reports, so the follower never outlives it; it is also let go when the anchor leaves the
+    /// window, or when another New label… starts following.</summary>
     private static void SayOutcome(MailboxModel model, FrameworkElement anchor, ulong? before)
     {
+        _unfollow?.Invoke();
+        void Unfollow()
+        {
+            model.LabelsChanged -= Follow;
+            anchor.Unloaded -= Left;
+            if (_unfollow == Unfollow)
+            {
+                _unfollow = null;
+            }
+        }
+        void Left(object sender, RoutedEventArgs e) => Unfollow();
         void Follow()
         {
-            if (model.LabelsPage()?.Outcome is not { Change: LabelChangeKind.Create } outcome
-                || (before is { } seen && outcome.Serial <= seen))
+            if (model.LabelsPage()?.Outcome is not { } outcome || (before is { } seen && outcome.Serial <= seen))
             {
                 return;
             }
-            model.LabelsChanged -= Follow;
-            if (outcome.Result is LabelsResult.Done || anchor.XamlRoot is null)
+            Unfollow();
+            if (outcome.Change != LabelChangeKind.Create || outcome.Result is LabelsResult.Done || anchor.XamlRoot is null)
             {
                 return;
             }
@@ -134,5 +150,7 @@ internal static class LabelDialogs
             new Flyout { Content = said }.ShowAt(anchor);
         }
         model.LabelsChanged += Follow;
+        anchor.Unloaded += Left;
+        _unfollow = Unfollow;
     }
 }

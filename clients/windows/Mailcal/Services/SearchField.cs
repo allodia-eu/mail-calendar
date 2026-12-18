@@ -34,6 +34,14 @@ internal sealed class SearchField
 {
     private string _query = string.Empty;
 
+    // The field holds a search the core started itself (a pressed label), not one it was asked for.
+    private bool _fromCore;
+
+    // The query the field last moved away from, until the core is seen holding the new one. Intents
+    // are spawned, so a snapshot can still carry the old search just after the field asked for
+    // another; that one is not taken back into the field.
+    private string? _left;
+
     /// <summary>The text the core was last asked about.</summary>
     internal string Query => _query;
 
@@ -47,10 +55,13 @@ internal sealed class SearchField
     {
         if (text == _query)
         {
+            // The field reporting what it already holds, as its debounce does after the text is
+            // set from the core: not typing.
             return SearchAsk.Nothing;
         }
+        _fromCore = false;
         var wasActive = IsActive;
-        _query = text;
+        Leaving(text);
         if (IsActive)
         {
             return SearchAsk.Search;
@@ -58,9 +69,42 @@ internal sealed class SearchField
         return wasActive ? SearchAsk.Leave : SearchAsk.Nothing;
     }
 
-    /// <summary>The core ran <paramref name="text"/> itself (a pressed label, docs/search.md rule
-    /// 15), and the field now shows it: the core is not asked for it again.</summary>
-    internal void Adopted(string text) => _query = text;
+    /// <summary>A mailbox snapshot was applied while the core holds <paramref name="inForce"/> as
+    /// its search. Returns the text the field now shows, or <c>null</c> to leave the field alone: a
+    /// search the core started itself (a pressed label, docs/search.md rule 15) is shown as already
+    /// run, and the field empties when that search ends.</summary>
+    internal string? FollowCore(string? inForce)
+    {
+        if (inForce is not null)
+        {
+            if (inForce == _query)
+            {
+                _left = null;
+                return null;
+            }
+            if (inForce == _left)
+            {
+                return null;
+            }
+            _left = null;
+            _query = inForce;
+            _fromCore = true;
+            return inForce;
+        }
+        if (!IsActive)
+        {
+            _left = null;
+            return null;
+        }
+        if (_fromCore)
+        {
+            _fromCore = false;
+            _left = null;
+            _query = string.Empty;
+            return string.Empty;
+        }
+        return null;
+    }
 
     /// <summary>Enter in the field, a recent search picked, or the form's Search, with
     /// <paramref name="text"/>. A blank one is the field emptied, not a search to remember.</summary>
@@ -70,8 +114,18 @@ internal sealed class SearchField
         {
             return Typed(text);
         }
-        _query = text;
+        _fromCore = false;
+        Leaving(text);
         return SearchAsk.Submit;
+    }
+
+    private void Leaving(string text)
+    {
+        if (text != _query)
+        {
+            _left = _query;
+        }
+        _query = text;
     }
 
     /// <summary>Whether the recent searches show under the field: it has the focus, it is empty,

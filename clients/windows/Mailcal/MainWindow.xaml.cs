@@ -190,7 +190,7 @@ public sealed partial class MainWindow : Window
         Model.CoreOpened += TakePendingMessageFiles;
 
         // A pressed label's search, shown in the field as the core runs it (MainWindow.Labels.cs).
-        Model.LabelSearchShown += ShowLabelSearch;
+        Model.SearchInForceRead += FollowSearchInForce;
 
         // Arm the screenshot driver before Start(), so no row can arrive before it is listening.
         ShowcaseInit();

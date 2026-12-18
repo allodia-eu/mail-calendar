@@ -64,7 +64,7 @@ public sealed partial class SettingsView
             case LabelsListState.Failed:
                 body.Children.Add(RulesNote(L10n.LabelsReadFailed(), "LabelsReadFailed"));
                 body.Children.Add(ControlComponents.Button(
-                    L10n.LabelsTryAgain(), page.Picker, "LabelsTryAgain",
+                    L10n.LabelsTryAgain(), page.Refresh, "LabelsTryAgain",
                     () => _model.ChangeLabels(new LabelsIntent.Refresh()), AccentButton(), quiet: _labelsHold));
                 break;
             case LabelsListState.Listed:
@@ -111,7 +111,7 @@ public sealed partial class SettingsView
             }, quiet: _labelsHold));
         }
         actions.Children.Add(ControlComponents.Button(
-            L10n.LabelsRefresh(), page.Picker, "LabelsRefresh", () => _model.ChangeLabels(new LabelsIntent.Refresh()),
+            L10n.LabelsRefresh(), page.Refresh, "LabelsRefresh", () => _model.ChangeLabels(new LabelsIntent.Refresh()),
             quiet: _labelsHold));
         body.Children.Add(actions);
     }
@@ -200,7 +200,10 @@ public sealed partial class SettingsView
         void Pick(string? colour)
         {
             flyout.Hide();
-            _model.ChangeLabels(new LabelsIntent.Recolour(look.Id, colour));
+            if (LabelsPageRules.Recolours(look.Colour, colour))
+            {
+                _model.ChangeLabels(new LabelsIntent.Recolour(look.Id, colour));
+            }
         }
         for (var at = 0; at < colours.Length; at++)
         {

@@ -3,8 +3,9 @@
 // New label…. The core is asked off the UI thread (docs/waiting.md rule 4), and asked again while
 // the picker is open whenever it publishes, so a box shows the core's state and never a flip of
 // its own: a press sends what the core says it does and the box goes back to the core's answer
-// until the next one. An answer of the same labels updates the boxes in place, which keeps the
-// keyboard focus where it was.
+// until the next one. An answer of the same labels, in the same order, updates the boxes in place
+// (state, name, colour), which keeps the keyboard focus where it was; a theme change repaints the
+// colours.
 
 using Allodia.Mailcal.Calendar;
 using Allodia.Mailcal.Dialogs;
@@ -26,11 +27,15 @@ internal sealed class LabelPickerFlyout
     private readonly FrameworkElement _anchor;
     private readonly Flyout _flyout = new() { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
     private readonly StackPanel _list = new() { Spacing = 2 };
-    private readonly Dictionary<string, (CheckBox Box, PickerLabel Label)> _boxes = [];
+    private readonly Dictionary<string, Entry> _boxes = [];
+    private readonly List<string> _order = [];
     private LabelPicker? _shown;
     private int _asked;
     private bool _drawing;
     private bool _open;
+
+    /// <summary>A drawn label: its box, the parts a redraw repaints, and what the core last said.</summary>
+    private sealed record Entry(CheckBox Box, Ellipse Dot, TextBlock Name, PickerLabel Label);
 
     private LabelPickerFlyout(MailboxModel model, SelectedRow[] rows, FrameworkElement anchor)
     {
@@ -46,7 +51,16 @@ internal sealed class LabelPickerFlyout
 
     private async Task OpenAsync()
     {
-        var picker = await _model.LabelPickerAsync(_rows);
+        LabelPicker? picker;
+        try
+        {
+            picker = await _model.LabelPickerAsync(_rows);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"labels: the picker could not be read ({ex.GetType().Name})");
+            return;
+        }
         if (picker is null || _anchor.XamlRoot is null)
         {
             return;
@@ -68,6 +82,7 @@ internal sealed class LabelPickerFlyout
             }
         };
         body.Children.Add(create);
+        body.ActualThemeChanged += (_, _) => Repaint();
         _flyout.Content = body;
         AutomationProperties.SetAutomationId(_flyout, "LabelPicker");
         Draw(picker);
@@ -88,7 +103,16 @@ internal sealed class LabelPickerFlyout
     private async Task AskAgainAsync()
     {
         var asked = ++_asked;
-        var picker = await _model.LabelPickerAsync(_rows);
+        LabelPicker? picker;
+        try
+        {
+            picker = await _model.LabelPickerAsync(_rows);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"labels: the picker could not be read again ({ex.GetType().Name})");
+            picker = null;
+        }
         if (!_open || asked != _asked)
         {
             return;
@@ -109,24 +133,26 @@ internal sealed class LabelPickerFlyout
         _drawing = true;
         try
         {
-            if (picker.Labels.Select(label => label.Look.Id).SequenceEqual(_boxes.Keys))
+            if (picker.Labels.Select(label => label.Look.Id).SequenceEqual(_order))
             {
                 foreach (var label in picker.Labels)
                 {
-                    var (box, _) = _boxes[label.Look.Id];
-                    _boxes[label.Look.Id] = (box, label);
-                    Show(box, label);
+                    var entry = _boxes[label.Look.Id] with { Label = label };
+                    _boxes[label.Look.Id] = entry;
+                    Paint(entry);
                 }
                 return;
             }
-            var focused = _boxes.FirstOrDefault(entry => entry.Value.Box.FocusState != FocusState.Unfocused).Key;
+            var focused = _order.FirstOrDefault(id => _boxes[id].Box.FocusState != FocusState.Unfocused);
             _boxes.Clear();
+            _order.Clear();
             _list.Children.Clear();
             foreach (var label in picker.Labels)
             {
-                var box = Box(label);
-                _boxes[label.Look.Id] = (box, label);
-                _list.Children.Add(box);
+                var entry = Box(label);
+                _boxes[label.Look.Id] = entry;
+                _order.Add(label.Look.Id);
+                _list.Children.Add(entry.Box);
             }
             if (focused is not null && _boxes.TryGetValue(focused, out var again))
             {
@@ -139,34 +165,56 @@ internal sealed class LabelPickerFlyout
         }
     }
 
-    private CheckBox Box(PickerLabel label)
+    private Entry Box(PickerLabel label)
     {
-        var dark = _anchor.ActualTheme == ElementTheme.Dark;
-        var swatch = LabelsPageRules.SwatchOf(label.Look, dark);
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var dot = new Ellipse
-        {
-            Width = 12,
-            Height = 12,
-            Fill = new SolidColorBrush(CalendarColors.Parse(swatch.Background)),
-            Stroke = new SolidColorBrush(CalendarColors.Parse(swatch.Border)),
-            StrokeThickness = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var dot = new Ellipse { Width = 12, Height = 12, StrokeThickness = 1, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(dot, AccessibilityView.Raw);
         line.Children.Add(dot);
-        line.Children.Add(new TextBlock { Text = label.Look.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 });
+        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
+        line.Children.Add(name);
         var box = new CheckBox { Content = line, IsThreeState = false };
-        AutomationProperties.SetName(box, label.Look.Name);
         AutomationProperties.SetAutomationId(box, $"LabelPicker_{label.Look.Id}");
-        Show(box, label);
+        var entry = new Entry(box, dot, name, label);
+        Paint(entry);
         // Every change a person makes is a press, whichever state it went to: the core says what a
         // press does. Checked, Unchecked and Indeterminate rather than Click, so a toggle through
         // UI Automation, as assistive technology makes one, is a press too.
         box.Checked += (_, _) => Pressed(label.Look.Id);
         box.Unchecked += (_, _) => Pressed(label.Look.Id);
         box.Indeterminate += (_, _) => Pressed(label.Look.Id);
-        return box;
+        return entry;
+    }
+
+    /// <summary>Paints <paramref name="entry"/> as the core last said: its name, its colour in the
+    /// picker's theme, and its state.</summary>
+    private void Paint(Entry entry)
+    {
+        var look = entry.Label.Look;
+        var dark = (_flyout.Content as FrameworkElement ?? _anchor).ActualTheme == ElementTheme.Dark;
+        var swatch = LabelsPageRules.SwatchOf(look, dark);
+        entry.Dot.Fill = new SolidColorBrush(CalendarColors.Parse(swatch.Background));
+        entry.Dot.Stroke = new SolidColorBrush(CalendarColors.Parse(swatch.Border));
+        entry.Name.Text = look.Name;
+        AutomationProperties.SetName(entry.Box, look.Name);
+        Show(entry.Box, entry.Label);
+    }
+
+    /// <summary>The theme changed while the picker is open: every colour follows it.</summary>
+    private void Repaint()
+    {
+        _drawing = true;
+        try
+        {
+            foreach (var id in _order)
+            {
+                Paint(_boxes[id]);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+        }
     }
 
     /// <summary>Puts the core's state on <paramref name="box"/>; a mixed one is said as such.</summary>
