@@ -153,6 +153,10 @@ pub struct AttachmentRow {
     pub media_type: String,
     /// Decoded byte length.
     pub size: u64,
+    /// Whether opening it shows it as a message in a reading window of its own
+    /// ([`crate::MailcalApp::open_message_attachment`]) rather than handing it to the system.
+    #[uniffi(default = false)]
+    pub opens_as_message: bool,
 }
 
 /// How the mailbox list is grouped.

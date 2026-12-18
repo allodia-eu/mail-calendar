@@ -4,7 +4,9 @@
 
 use std::time::{Duration, Instant};
 
-use engine_api::{AccountId, AttachmentPartId, Message, Provider, SystemKeyword};
+use engine_api::{
+    AccountId, AttachmentPartId, Message, MessageAttachmentContent, Provider, SystemKeyword,
+};
 use mailcal_viewmodel::{AttachmentRow, ReadingSnapshot};
 
 use self::header::{attachment_row, sanitized_html};
@@ -383,7 +385,17 @@ impl<P: Provider> App<P> {
         attachment_id: u32,
         destination_path: &str,
     ) -> Result<(), String> {
-        let Some(original) = self.find_message_in(&message).await else {
+        let content = self.attachment_content(&message, attachment_id).await?;
+        std::fs::write(destination_path, content.bytes()).map_err(|err| err.to_string())
+    }
+
+    /// One attachment of `message`, decoded, from the cached source or the provider.
+    pub(crate) async fn attachment_content(
+        &self,
+        message: &MessageRef,
+        attachment_id: u32,
+    ) -> Result<MessageAttachmentContent, String> {
+        let Some(original) = self.find_message_in(message).await else {
             return Err("message is not available".to_owned());
         };
         let Some(acct) = self.account_handle(&message.account).await else {
@@ -392,8 +404,7 @@ impl<P: Provider> App<P> {
         let Some(provider) = acct.providers.first() else {
             return Err("mail provider is not connected".to_owned());
         };
-        let content = self
-            .engine
+        self.engine
             .message_attachment(
                 provider,
                 &message.account,
@@ -402,7 +413,6 @@ impl<P: Provider> App<P> {
             )
             .await
             .map_err(|err| err.to_string())?
-            .ok_or_else(|| "attachment is not available".to_owned())?;
-        std::fs::write(destination_path, content.bytes()).map_err(|err| err.to_string())
+            .ok_or_else(|| "attachment is not available".to_owned())
     }
 }

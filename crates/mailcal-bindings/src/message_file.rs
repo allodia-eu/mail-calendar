@@ -1,15 +1,16 @@
 //! FFI for a message file opened from outside the app, such as a saved `.eml`, shown read-only
-//! in a reading window (`docs/os-integration.md`): opening it, and saving its attachments.
+//! in a reading window (`docs/os-integration.md`): opening it, and saving its attachments. A
+//! message attached to another opens into the same kind of window.
 //!
 //! Direct calls rather than intents, as [`MailcalApp::save_attachment`] is: they move, mark and
 //! sync nothing, and need no account. The host passes a path; the core reads the file and
 //! writes the attachments, so no message byte crosses the FFI.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use mailcal_app::message_file::MessageFileRefusal;
 
-use crate::{MailcalApp, MailcalError};
+use crate::{MailcalApp, MailcalError, composer::message_ref};
 
 /// Why a message file did not open. A client words each; none carries the path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error, thiserror::Error)]
@@ -51,6 +52,52 @@ impl MailcalApp {
     pub fn open_message_file(&self, window: String, path: String) -> Result<(), MessageFileError> {
         self.app
             .open_message_file(window, Path::new(&path))
+            .map_err(Into::into)
+    }
+
+    /// Opens attachment `attachment_id` of the mailbox message `account`/`key` as a message in
+    /// the reading window `window`, as [`MailcalApp::open_message_file`] opens a file. Offer it
+    /// for a row whose `opens_as_message` is set.
+    ///
+    /// ⚠️ Fetches the attachment when its source is not cached, so call it **off** the main
+    /// thread.
+    ///
+    /// # Errors
+    ///
+    /// A [`MessageFileError`]; `Unreadable` when the attachment cannot be fetched. Nothing is
+    /// published then.
+    pub fn open_message_attachment(
+        &self,
+        window: String,
+        account: String,
+        key: String,
+        attachment_id: u32,
+    ) -> Result<(), MessageFileError> {
+        let message = message_ref(&account, key).map_err(|_| MessageFileError::Unreadable)?;
+        let app = Arc::clone(&self.app);
+        self.runtime
+            .block_on(|| async move {
+                app.open_message_attachment(window, message, attachment_id)
+                    .await
+            })
+            .map_err(Into::into)
+    }
+
+    /// Opens attachment `attachment_id` of the message file `file_window` shows as a message in
+    /// the reading window `window`: a message within a message.
+    ///
+    /// # Errors
+    ///
+    /// A [`MessageFileError`]; `Unreadable` when `file_window` shows no file. Nothing is
+    /// published then.
+    pub fn open_message_file_attachment(
+        &self,
+        window: String,
+        file_window: String,
+        attachment_id: u32,
+    ) -> Result<(), MessageFileError> {
+        self.app
+            .open_message_file_attachment(window, &file_window, attachment_id)
             .map_err(Into::into)
     }
 

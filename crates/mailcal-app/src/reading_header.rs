@@ -77,6 +77,10 @@ pub(crate) fn attachment_row(attachment: &MessageAttachment) -> AttachmentRow {
         file_name: attachment.file_name().to_owned(),
         media_type: attachment.media_type().to_owned(),
         size: attachment.size(),
+        opens_as_message: crate::message_file::opens_as_message(
+            attachment.media_type(),
+            attachment.file_name(),
+        ),
     }
 }
 

@@ -61,6 +61,7 @@ pub(crate) fn an_attachment_name_is_never_parsed_as_markup() {
         file_name: "Q3 & Q4.pdf".to_owned(),
         media_type: "application/pdf".to_owned(),
         size: 2048,
+        opens_as_message: false,
     };
     let window = adw::ApplicationWindow::builder().build();
     let (sender, _receiver) = relm4::channel::<super::super::AppInput>();
@@ -107,6 +108,7 @@ pub(crate) fn the_attachment_rows_sit_in_a_list() {
             file_name: file_name.to_owned(),
             media_type: "application/pdf".to_owned(),
             size: 2048,
+            opens_as_message: false,
         })
         .collect();
     state.open(opened("message"));
@@ -147,6 +149,7 @@ pub(crate) fn a_redraw_of_an_unchanged_message_rebuilds_nothing() {
         file_name: name.to_owned(),
         media_type: "application/pdf".to_owned(),
         size: 2048,
+        opens_as_message: false,
     };
     state.snapshot.attachments = vec![attachment(1, "Q3 report.pdf")];
     state.open(opened("message"));

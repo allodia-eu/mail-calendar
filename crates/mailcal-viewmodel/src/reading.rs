@@ -15,6 +15,10 @@ pub struct AttachmentRow {
     pub media_type: String,
     /// Decoded byte length.
     pub size: u64,
+    /// Whether opening it shows it as a message in a reading window of its own, rather than
+    /// handing it to the system: a forwarded message or a saved `.eml`. The engine still decides
+    /// from its bytes when it opens.
+    pub opens_as_message: bool,
 }
 
 /// A person an open message names, with the name and the address apart, for a header that shows

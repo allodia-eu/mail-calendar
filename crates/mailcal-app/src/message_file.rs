@@ -72,12 +72,34 @@ fn read_capped(path: &Path, cap: u64) -> Result<(RawMime, StandaloneMessage), Me
     File::open(path)
         .and_then(|file| file.take(cap + 1).read_to_end(&mut bytes))
         .map_err(|_| refuse(MessageFileRefusal::Unreadable))?;
+    read_bytes(bytes, cap)
+}
+
+/// The message `bytes` hold, under `cap`: the one check a file and an attachment both pass.
+pub(crate) fn read_bytes(
+    bytes: Vec<u8>,
+    cap: u64,
+) -> Result<(RawMime, StandaloneMessage), MessageFileRefusal> {
+    let refuse = |refusal: MessageFileRefusal| {
+        log::info!("reading: message file refused: {refusal:?}");
+        refusal
+    };
     if bytes.len() as u64 > cap {
         return Err(refuse(MessageFileRefusal::TooLarge));
     }
     let raw = RawMime::new(bytes);
     let message = read_message(&raw).ok_or_else(|| refuse(MessageFileRefusal::NotAMessage))?;
     Ok((raw, message))
+}
+
+/// Whether an attachment is offered as a message, opened in a reading window of its own: one sent
+/// as `message/rfc822`, or a file named `.eml` whatever type it was sent as. An offer, not the
+/// check: [`read_bytes`] still decides from the bytes when it opens.
+pub(crate) fn opens_as_message(media_type: &str, file_name: &str) -> bool {
+    media_type.eq_ignore_ascii_case("message/rfc822")
+        || Path::new(file_name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("eml"))
 }
 
 impl<P: Provider> App<P> {
@@ -102,10 +124,20 @@ impl<P: Provider> App<P> {
         cap: u64,
     ) -> Result<(), MessageFileRefusal> {
         let (raw, message) = read_capped(path, cap)?;
-        let snapshot = self.file_reading(&window, &message);
-        self.reading.open_file(window, raw, snapshot);
+        self.show_message_file(window, raw, &message);
         log::info!("reading: opened a message file");
         Ok(())
+    }
+
+    /// Publishes the message `raw` holds in the reading window `window`, which keeps the bytes.
+    pub(crate) fn show_message_file(
+        &self,
+        window: String,
+        raw: RawMime,
+        message: &StandaloneMessage,
+    ) {
+        let snapshot = self.file_reading(&window, message);
+        self.reading.open_file(window, raw, snapshot);
     }
 
     /// The snapshot of a message from a file: a mailbox message's header, body and attachment
