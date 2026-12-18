@@ -32,7 +32,7 @@ using Windows.ApplicationModel.DataTransfer.ShareTarget;
 namespace Allodia.Mailcal;
 
 /// <summary>The process entry point: single-instances the app and routes the OAuth redirect.</summary>
-public static class Program
+public static partial class Program
 {
     // The app-defined key every launch rendezvouses on, so the second (redirect) process finds the
     // first. Derived from the build's own scheme rather than hard-coded, so a dev build and an
@@ -111,6 +111,10 @@ public static class Program
         // A cold start FROM a mail link. Held rather than acted on: there is no window yet, and no
         // account list to send from, so MainWindow drains it once the core is up (MainWindow.MailLink.cs).
         MailLinkInbox.Pending = MailLinkFrom(activation) ?? MailLink.FromArguments(Environment.GetCommandLineArgs());
+
+        // A cold start FROM a message file, a double-clicked `.eml`. Held because there is no core
+        // to read it with yet; the shell opens it once there is (MainWindow.MessageFiles.cs).
+        MessageFileInbox.Add(ColdStartMessageFiles(activation));
 
         // A cold start FROM a click on a new-mail notification. Held for the same reason as the
         // link above: there is no window to open the message in and no core to find it with, so
@@ -199,6 +203,13 @@ public static class Program
         if (ShareOperationFrom(activation) is { } sharing)
         {
             _ = HandleShareAsync(sharing);
+            return;
+        }
+
+        // A message file opened while the app is already running: a file activation, or a launch
+        // naming a file. Never the share path, which would attach it to a new message.
+        if (HandOverMessageFiles(activation))
+        {
             return;
         }
 

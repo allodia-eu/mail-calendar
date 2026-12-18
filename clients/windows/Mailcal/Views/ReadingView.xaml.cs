@@ -289,6 +289,7 @@ public sealed partial class ReadingView : UserControl
         // the screen seconds after the person was told about it.
         UpdatePrintItem();
         UpdateCreateRuleItem();
+        ApplyOrigin();
         if (Opened?.Key != _exportErrorKey)
         {
             ClearExportError();

@@ -116,6 +116,14 @@ struct ReadingView: View {
     /// Save spin independently. Not `private`, see `attachmentError`.
     @State var openingIDs: Set<UInt32> = []
     @State var savingIDs: Set<UInt32> = []
+    #if os(macOS)
+    /// Opens the window an attachment that is a message goes to. Not `private`:
+    /// ReadingView.MessageFile.swift opens it.
+    @Environment(\.openWindow) var openWindow
+    #else
+    /// The attachment that is a message, shown over this one. Not `private`, see `openWindow`.
+    @State var presentedMessage: MessageFileWindowID?
+    #endif
     /// Whether Save all is writing, so its button spins and ignores re-taps. Not `private`, see
     /// `attachmentError`.
     @State var savingAll = false
@@ -183,6 +191,9 @@ struct ReadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar { touchActions }
+        .sheet(item: $presentedMessage) { window in
+            MessageFileSheet(model: model, window: window, onNewMessage: onNewMessage)
+        }
         #else
         VStack(spacing: 0) {
             identityHeader
@@ -353,10 +364,15 @@ struct ReadingView: View {
 
     private func actionRow(iconsOnly: Bool) -> some View {
         let box = iconBox
+        // A message from a file has no account behind it, so it keeps only what needs none: the
+        // scheme toggle and the overflow (docs/reading-actions.md).
+        let mailbox = !isFromFile
         return HStack(spacing: 8) {
-            toolbarButton(L10n.action_reply(), "arrowshape.turn.up.left", iconsOnly, box, action: onReply)
-            toolbarButton(L10n.action_reply_all(), "arrowshape.turn.up.left.2", iconsOnly, box, action: onReplyAll)
-            toolbarButton(L10n.action_forward(), "arrowshape.turn.up.right", iconsOnly, box, action: onForward)
+            if mailbox {
+                toolbarButton(L10n.action_reply(), "arrowshape.turn.up.left", iconsOnly, box, action: onReply)
+                toolbarButton(L10n.action_reply_all(), "arrowshape.turn.up.left.2", iconsOnly, box, action: onReplyAll)
+                toolbarButton(L10n.action_forward(), "arrowshape.turn.up.right", iconsOnly, box, action: onForward)
+            }
             // A flexible Spacer would let any row "fit", so ViewThatFits could never reject the
             // labelled one; a minimum length gives the row an honest ideal width to measure.
             Spacer(minLength: 12)
@@ -364,8 +380,10 @@ struct ReadingView: View {
             if appScheme == .dark {
                 messageSchemeToggle(box: box)
             }
-            toolbarButton(L10n.action_archive(), "archivebox", iconsOnly, box, action: onArchive)
-            toolbarButton(L10n.action_delete(), "trash", iconsOnly, box, role: .destructive, action: onDelete)
+            if mailbox {
+                toolbarButton(L10n.action_archive(), "archivebox", iconsOnly, box, action: onArchive)
+                toolbarButton(L10n.action_delete(), "trash", iconsOnly, box, role: .destructive, action: onDelete)
+            }
             // Last of all, after both mailbox actions (docs/reading-actions.md).
             overflowMenu(iconsOnly: iconsOnly, box: box)
         }

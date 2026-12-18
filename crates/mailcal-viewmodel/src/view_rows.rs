@@ -84,7 +84,7 @@ fn avatar_for(row: &MailRow) -> Avatar {
 /// which the native RFC 3339 date parsers reject; they would then fall through to a
 /// raw, un-localised wall-clock. Display granularity is minutes, so the sub-second
 /// component is dropped here and every emitted instant parses reliably.
-fn format_instant(instant: UtcDateTime) -> String {
+pub(crate) fn format_instant(instant: UtcDateTime) -> String {
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
         instant.year(),

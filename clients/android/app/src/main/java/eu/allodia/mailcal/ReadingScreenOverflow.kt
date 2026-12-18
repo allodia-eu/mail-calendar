@@ -49,7 +49,8 @@ internal fun ReadingOverflowMenu(
     subject: String,
     account: String,
     key: String,
-    onExportMessage: (account: String, key: String, destinationPath: String) -> Boolean,
+    // Null for a message from a file, which leaves Save as .eml out.
+    onExportMessage: ((account: String, key: String, destinationPath: String) -> Boolean)?,
     // Null until there is a body to print, which leaves the item shown but disabled.
     onPrint: (() -> Unit)?,
     // Null where the message's account offers no rules, which leaves the item out.
@@ -62,7 +63,7 @@ internal fun ReadingOverflowMenu(
     val export = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("message/rfc822"),
     ) { uri ->
-        if (uri != null) {
+        if (uri != null && onExportMessage != null) {
             exportMessage(ctx, uri, account, key, onExportMessage)
         }
     }
@@ -100,13 +101,15 @@ internal fun ReadingOverflowMenu(
             )
             HorizontalDivider()
         }
-        DropdownMenuItem(
-            text = { Text(L10n.action_save_as_eml(ctx)) },
-            onClick = {
-                open = false
-                export.launch(messageExportFileName(subject))
-            },
-        )
+        if (onExportMessage != null) {
+            DropdownMenuItem(
+                text = { Text(L10n.action_save_as_eml(ctx)) },
+                onClick = {
+                    open = false
+                    export.launch(messageExportFileName(subject))
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text(L10n.action_print(ctx)) },
             enabled = onPrint != null,

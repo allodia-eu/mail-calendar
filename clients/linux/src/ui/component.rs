@@ -209,6 +209,7 @@ impl AppModel {
             reading: ReadingState::new(model::empty_reading()),
             reading_windows: HashMap::new(),
             reading_window_focus: None,
+            message_files_opening: HashSet::new(),
             reading_window_seq: 0,
             press_memory: super::press_memory::PressMemory::default(),
             reading_generation: 0,

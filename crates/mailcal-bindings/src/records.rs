@@ -125,6 +125,17 @@ pub struct ReadingSnapshot {
     /// reply-all would reach someone a plain reply does not. False until the body has arrived.
     #[uniffi(default = false)]
     pub default_reply_all: bool,
+    /// Whether the message is a file opened from outside the app, such as a saved `.eml`, rather
+    /// than a message in a mailbox. It decides what the reading view offers
+    /// (`docs/reading-actions.md`): a message from a file offers Print and its attachments, and
+    /// nothing that replies, moves, marks or files, since no account is behind it.
+    #[uniffi(default = false)]
+    pub from_file: bool,
+    /// The message's date in the form a list row carries it, for a reader with no row behind
+    /// it: set for a message from a file, empty for a mailbox message, whose header takes its
+    /// row's date.
+    #[uniffi(default = "")]
+    pub date: String,
 }
 
 /// A person an open message names, with the name and the address apart.
@@ -148,6 +159,10 @@ pub struct AttachmentRow {
     pub media_type: String,
     /// Decoded byte length.
     pub size: u64,
+    /// Whether opening it shows it as a message in a reading window of its own
+    /// ([`crate::MailcalApp::open_message_attachment`]) rather than handing it to the system.
+    #[uniffi(default = false)]
+    pub opens_as_message: bool,
 }
 
 /// How the mailbox list is grouped.

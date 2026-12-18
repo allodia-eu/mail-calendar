@@ -18,6 +18,10 @@ struct DetachedReading {
     let message: OpenedMessage
     /// The fetched body, or `nil` while the open is still running.
     var body: ReadingSnapshot?
+
+    /// Whether the window shows a message file rather than a mailbox message: a file has no
+    /// account behind it (MailcalModel.MessageFiles.swift).
+    var isMessageFile: Bool { message.account.isEmpty }
 }
 
 /// Where a reading view takes its body from. Two cases, because the core keeps two kinds of slot

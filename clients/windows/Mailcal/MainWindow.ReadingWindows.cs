@@ -44,9 +44,18 @@ public sealed partial class MainWindow
     /// so the body is already being fetched while the press that asked for it finishes.
     /// </para>
     /// </remarks>
-    internal void OpenReadingWindow(OpenedMessage opened)
-    {
-        var reader = Model.OpenReadingWindow(opened);
+    internal void OpenReadingWindow(OpenedMessage opened) =>
+        ShowReadingWindow(Model.OpenReadingWindow(opened));
+
+    /// <summary>
+    /// Shows <paramref name="reader"/>'s slot in a reading window, or brings forward the window
+    /// already showing it.
+    /// </summary>
+    /// <remarks>
+    /// Keyed by the reader's id and nothing else, so a window whose body did not come from the
+    /// mailbox, a message file's (MainWindow.MessageFiles.cs), opens and comes forward the same way.
+    /// </remarks>
+    private void ShowReadingWindow(WindowReader reader) =>
         ShowWindow(() =>
         {
             var window = _readingWindows.Find(w => w.ReaderId == reader.Id);
@@ -59,7 +68,6 @@ public sealed partial class MainWindow
             }
             return window;
         });
-    }
 
     /// <summary>
     /// Shows the window <paramref name="build"/> returns, once the input that asked for it has

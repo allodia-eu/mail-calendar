@@ -32,6 +32,7 @@ public sealed partial class MailboxModel
                 NeedsSetup = false;
                 SetupError = null;
                 Reload();
+                RaiseCoreOpened();
                 PullNotices();
                 ObserveSystemTimeZone();
                 _app.Dispatch(new Intent.RefreshMail());

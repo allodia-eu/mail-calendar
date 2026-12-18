@@ -7,6 +7,7 @@ import SwiftUI
 /// The scene ids the extra windows are registered under, and which `openWindow` names.
 public enum DesktopWindow {
     public static let reading = "reading"
+    public static let messageFile = "message-file"
     public static let composer = "composer"
     public static let scheduling = "scheduling"
     public static let event = "event"
@@ -85,13 +86,17 @@ private struct ClosesItsWindows: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onDisappear {
-            for reader in model.readingWindows.values {
-                dismissWindow(
-                    id: DesktopWindow.reading,
-                    value: ReadingWindowID(
-                        account: reader.message.account, key: reader.message.key
+            for (id, reader) in model.readingWindows {
+                if reader.isMessageFile {
+                    dismissWindow(id: DesktopWindow.messageFile, value: MessageFileWindowID(id: id))
+                } else {
+                    dismissWindow(
+                        id: DesktopWindow.reading,
+                        value: ReadingWindowID(
+                            account: reader.message.account, key: reader.message.key
+                        )
                     )
-                )
+                }
             }
             // Belt as well as braces: each window's own close frees its slot, but a dismissal
             // the system does not deliver would otherwise leave a body in the core with nobody

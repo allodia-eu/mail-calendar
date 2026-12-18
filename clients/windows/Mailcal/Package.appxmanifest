@@ -121,6 +121,23 @@
           </uap:ShareTarget>
         </uap:Extension>
 
+        <!-- Saved messages (docs/os-integration.md, "Opening a message file"). Declaring `.eml`
+             puts the app under Open With for a saved message, which opens read-only in a reading
+             window of its own. A viewer only: a declaration never makes the app the default for the
+             type, Windows asks the user, and nothing here asks for it. The activation arrives as a
+             FILE activation (Program.MessageFilesFrom), which is a different kind from the share
+             target's below, so an opened `.eml` is never attached to a new message.
+
+             No DisplayName: the manifest has no catalog to word one from. MessageFilesTests
+             asserts this declaration. -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="eml">
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="message/rfc822">.eml</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+
         <!-- The MCP stdio relay (docs/mcp.md), reachable by name. An MCP client spawns its server
              as a child process, and a packaged app installs under C:\Program Files\WindowsApps\,
              whose ACLs deny execution to an ordinary process, so a config naming an absolute path

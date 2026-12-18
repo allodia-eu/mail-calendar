@@ -443,6 +443,10 @@
          is left is exactly the part whose two failure modes are silent (an OAuth redirect read as a
          mail link, and a manifest protocol name drifting from the code's). -->
     <Compile Include="..\Mailcal\Services\MailLink.cs" Link="Services\MailLink.cs" />
+    <!-- A message file opened from outside the app (docs/os-integration.md): the window it belongs
+         in, the launches that carry one, and the words for a refusal. WinUI-free and L10n-free, the
+         words arrive as parameters; it reads the generated MessageFileException. -->
+    <Compile Include="..\Mailcal\Services\MessageFiles.cs" Link="Services\MessageFiles.cs" />
     <!-- The sidebar accordion's shape, and, the reason it is a reconcile and not a rebuild, HOW
          MANY collection events reaching it costs. The NavigationView is bound to this, so every
          event is a container the framework has to realize; the old hand-built menu spent ten
