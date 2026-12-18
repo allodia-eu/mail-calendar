@@ -1,7 +1,7 @@
 // The rule editor's rows (docs/mail-rules.md rules 13 to 17): a condition or exception with its
-// kind, operator, header field and values, and an action with its kind, folder and addresses. Each
-// draws what its record carries and sends one `RuleEditorChange` per edit; every pick it offers is
-// one the record lists.
+// kind, operator, header field and values, and an action with its kind, folder, labels and
+// addresses. Each draws what its record carries and sends one `RuleEditorChange` per edit; every
+// pick it offers is one the record lists.
 
 import MailcalBindings
 import SwiftUI
@@ -142,6 +142,8 @@ struct MailRuleActionRowView: View {
     let row: RuleActionRow
     let menu: MailRuleKindMenu<RuleActionKind>
     let folders: [RuleFolder]
+    /// The editor's labels, which an Apply label row's pickers offer.
+    let labels: [RuleLabel]
     let problems: [RuleLoss]
     let fields: ControlState
     let send: (RuleEditorChange) -> Void
@@ -168,6 +170,9 @@ struct MailRuleActionRowView: View {
                     .accessibilityIdentifier("\(id)-delete-warning")
             }
             if row.takesFolder { folderPicker }
+            if row.takesLabels {
+                MailRuleLabelPickers(index: index, row: row, offered: labels, fields: fields, id: id, send: send)
+            }
             ForEach(Array(row.addresses.enumerated()), id: \.offset) { address, field in
                 HStack(alignment: .firstTextBaseline) {
                     MailRuleTextField(

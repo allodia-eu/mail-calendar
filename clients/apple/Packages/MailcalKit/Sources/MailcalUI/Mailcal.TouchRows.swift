@@ -17,8 +17,11 @@ extension ContentView {
             importance: message.importance,
             flagged: message.flagged,
             hasAttachment: message.hasAttachment,
-            preview: message.preview
+            preview: message.preview,
+            labels: message.labels,
+            moreLabels: message.moreLabels
         ) { EmptyView() }
+        .labelSearchActions(message.labels) { searchLabel(message.account, $0) }
     }
 
     /// A conversation: its latest sender and date, its subject with the message count, its newest
@@ -38,7 +41,9 @@ extension ContentView {
             importance: thread.importance,
             flagged: thread.flagged,
             hasAttachment: thread.hasAttachment,
-            preview: thread.preview
+            preview: thread.preview,
+            labels: thread.labels,
+            moreLabels: thread.moreLabels
         ) {
             Button { toggle(thread) } label: {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -54,6 +59,7 @@ extension ContentView {
                 expanded ? L10n.a11y_collapse_conversation() : L10n.a11y_expand_conversation()
             )
         }
+        .labelSearchActions(thread.labels) { searchLabel(thread.account, $0) }
     }
 
     /// One message of an open conversation: the subject is the conversation's, so the row starts
@@ -72,8 +78,11 @@ extension ContentView {
             importance: message.importance,
             flagged: message.flagged,
             hasAttachment: message.hasAttachment,
-            preview: message.preview
+            preview: message.preview,
+            labels: message.labels,
+            moreLabels: message.moreLabels
         ) { EmptyView() }
+        .labelSearchActions(message.labels) { searchLabel(message.account, $0) }
     }
 
     private func touchDate(_ date: String) -> String {
@@ -99,6 +108,10 @@ private struct TouchMailRow<Trailing: View>: View {
     let flagged: Bool
     let hasAttachment: Bool
     let preview: String
+    /// The row's labels, drawn and not pressed: the row offers their search as accessibility
+    /// actions (docs/labels.md rule 29).
+    let labels: [LabelLook]
+    let moreLabels: UInt32
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
@@ -120,6 +133,7 @@ private struct TouchMailRow<Trailing: View>: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                RowLabelStrip(labels: labels, more: moreLabels) { _ in }
             }
             .padding(.leading, 4)
         }

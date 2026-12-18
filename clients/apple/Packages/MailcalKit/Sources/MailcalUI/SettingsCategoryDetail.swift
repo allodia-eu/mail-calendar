@@ -44,6 +44,7 @@ struct SettingsCategoryDetail: View {
         case .composing: composingDetail
         case .signatures: signaturesDetail
         case .writingStyle: SettingsWritingStyle(model: model)
+        case .labels: SettingsLabels(model: model)
         case .rules: SettingsMailRules(model: model)
         case .automaticReplies: SettingsAutomaticReplies(model: model)
         case .notifications: notificationsDetail
