@@ -377,6 +377,7 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::command_bar::tests::items_that_do_not_fit_move_from_the_end_into_the_menu();
     crate::ui::command_bar::tests::new_mail_leads_the_bar_as_wide_as_the_folder_pane();
     crate::ui::command_bar::tests::labels_in_the_menu_opens_its_submenu_where_the_core_gives_one();
+    crate::ui::choice_menu::tests::each_choice_is_a_named_radio_item_that_runs_its_action();
     crate::ui::labels_submenu::tests::a_submenu_draws_the_cores_and_a_pick_sends_its_intent();
     crate::ui::selection_pane::tests::
         the_pane_states_the_count_only_while_it_covers_something_worth_covering();

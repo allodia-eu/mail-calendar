@@ -1,7 +1,6 @@
 //! The composer's signature rules: the slot a kind seeds from, the resolution precedence, the
 //! seed payload and the picker's menu.
 
-use gtk::{gio, glib, prelude::*};
 use mailcal_bindings::{SignatureBody, SignatureSlotKind};
 
 use super::{
@@ -113,57 +112,38 @@ fn every_menu_entry_is_one_choice_from_a_set_none_included() {
         ("id-home".to_owned(), "Home & away".to_owned()),
     ];
 
-    let menu = signature_menu(&library);
+    let menu = signature_menu(&library, "id-work");
 
-    assert_eq!(menu.n_items(), 3, "the library, plus None");
-    let entries = (0..menu.n_items())
-        .map(|index| {
-            let label = menu
-                .item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)
-                .and_then(|value| value.get::<String>())
-                .expect("every entry is labelled");
-            let action = menu
-                .item_attribute_value(index, gio::MENU_ATTRIBUTE_ACTION, None)
-                .and_then(|value| value.get::<String>())
-                .expect("every entry targets the radio action");
-            let target = menu
-                .item_attribute_value(index, gio::MENU_ATTRIBUTE_TARGET, None)
-                .and_then(|value| value.get::<String>())
+    assert_eq!(menu.len(), 3, "the library, plus None");
+    let entries = menu
+        .iter()
+        .map(|choice| {
+            let target = choice
+                .target
+                .str()
                 .expect("every entry carries the id it selects");
-            (label, action, target)
+            (
+                choice.word.as_str(),
+                choice.action.as_str(),
+                target,
+                choice.chosen,
+            )
         })
         .collect::<Vec<_>>();
 
-    // One action for all three, so GTK draws exactly one mark and moves it: and so "None" is
-    // a choice the user can make rather than the absence of one.
-    assert!(
-        entries
-            .iter()
-            .all(|(_, action, _)| action == "signature.choose")
-    );
-    assert_eq!(entries[0].0, "None");
-    assert_eq!(entries[0].2, "", "None selects no signature");
+    // One action for all three, with one of them checked: and so "None" is a choice the user can
+    // make rather than the absence of one.
     assert_eq!(
-        entries[1],
-        (
-            "Work".to_owned(),
-            "signature.choose".to_owned(),
-            "id-work".to_owned()
-        )
+        entries,
+        [
+            ("None", "signature.choose", "", false),
+            ("Work", "signature.choose", "id-work", true),
+            // A word is plain text, so a name with an ampersand reaches the menu intact.
+            ("Home & away", "signature.choose", "id-home", false),
+        ]
     );
-    // A menu label is plain text, so a name with an ampersand reaches the menu intact.
-    assert_eq!(entries[2].0, "Home & away");
-    assert_eq!(entries[2].2, "id-home");
-}
-
-#[test]
-fn the_action_carries_the_id_the_handler_reads_back() {
-    // The target is a value rather than part of a detailed action name: a signature id is
-    // opaque CSPRNG output, and `"signature.choose::<id>"` would have to survive that parser.
-    let item = super::menu_item("Work", "id-work");
-    let target = item
-        .attribute_value(gio::MENU_ATTRIBUTE_TARGET, Some(glib::VariantTy::STRING))
-        .expect("a string target");
-
-    assert_eq!(target.str(), Some("id-work"));
+    assert!(
+        signature_menu(&library, "")[0].chosen,
+        "with no signature in force, None is checked"
+    );
 }

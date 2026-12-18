@@ -24,6 +24,7 @@ row.mailcal-read { font-weight: normal; }
 .mailcal-mail-row.mailcal-unread .mailcal-sender { font-weight: bold; }
 .mailcal-mail-row.mailcal-thread-message { background-color: alpha(currentColor, 0.04); }
 row .mailcal-meta { font-weight: normal; }
+button.mailcal-menu-item { font-weight: normal; }
 row .mailcal-badge {
   font-weight: normal;
   border-radius: 9999px;

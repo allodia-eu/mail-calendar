@@ -114,6 +114,9 @@ icons! {
     /// The answer already given, on its button on the invitation card and in an event's detail
     /// (docs/invitations.md).
     ANSWER_CHOSEN = "object-select-symbolic";
+    /// The choice in force in a menu of choices: the search scope, the list's filter and sort,
+    /// the composer's importance and signature.
+    CHOSEN = ANSWER_CHOSEN;
 
     // General controls.
     ADD = "list-add-symbolic";

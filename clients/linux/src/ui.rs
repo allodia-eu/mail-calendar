@@ -23,6 +23,7 @@ mod avatar_tint;
 mod browser_sign_in;
 mod calendar;
 mod calendar_actions;
+mod choice_menu;
 mod command_bar;
 mod command_overflow;
 mod component;

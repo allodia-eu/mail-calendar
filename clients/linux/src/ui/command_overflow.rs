@@ -19,7 +19,7 @@ use gtk::accessible::Property as AccessibleProperty;
 use crate::{
     l10n,
     ui::{
-        icons,
+        folder_menu, icons,
         labels_submenu::{self, Back},
     },
 };
@@ -129,9 +129,8 @@ impl OverflowRow {
             sensing.sensed.set(Some(width));
             sensing.refit();
         });
-        // A popover of buttons rather than a menu model: a model's items reach the accessibility
-        // bus with no name, so a screen reader would read a menu of blanks. The row menus are
-        // built the same way.
+        // A popover of buttons rather than a menu model, as every menu here is
+        // (`docs/client-traps.md`, "A menu model's items have no name").
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_margin_top(6);
         content.set_margin_bottom(6);
@@ -360,11 +359,7 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, groups: &Rc<Vec<Vec<MenuItem
                 content.append(&button);
                 continue;
             }
-            let text = gtk::Label::new(Some(label));
-            text.set_xalign(0.0);
-            let button = gtk::Button::new();
-            button.set_child(Some(&text));
-            button.add_css_class("flat");
+            let button = folder_menu::menu_item(label);
             button.update_property(&[AccessibleProperty::Label(label)]);
             button.set_action_name(Some(action));
             let closing = popover.clone();
