@@ -11,7 +11,9 @@
 use std::{collections::HashMap, sync::Arc};
 
 use engine_api::{AccountId, LabelMailboxes, Provider};
-use mailcal_viewmodel::{AccountLabels, AccountMessage, AccountRow, MailboxListSnapshot};
+use mailcal_viewmodel::{
+    AccountLabels, AccountMessage, AccountRow, MailboxListSnapshot, labels::LabelLook,
+};
 
 use crate::App;
 
@@ -40,12 +42,16 @@ impl<P: Provider> App<P> {
     }
 
     async fn build_label_book(&self, account: &AccountId) -> Book {
-        let support = self.label_support(account).await;
+        let book = self.read_label_book(account).await;
         self.label_offers
             .lock()
             .expect("label-offers mutex poisoned")
-            .insert(account.clone(), support.is_some());
-        let support = support?;
+            .insert(account.clone(), book.as_ref().map(|book| book.listed()));
+        book
+    }
+
+    async fn read_label_book(&self, account: &AccountId) -> Book {
+        let support = self.label_support(account).await?;
         let labels = self
             .merged_labels(account, &support)
             .await
@@ -90,11 +96,20 @@ impl<P: Provider> App<P> {
     /// its UI thread; `false` for an account not asked about yet, which the next snapshot settles.
     #[must_use]
     pub fn labels_offered(&self, account: &str) -> bool {
+        self.offered_labels(account).is_some()
+    }
+
+    /// The labels `account` lists, in its order, where it offers labels, as last found: what the
+    /// row menu's Labels submenu lists (`docs/row-actions.md`, rule 11). Read from memory, as
+    /// [`labels_offered`](Self::labels_offered) is.
+    #[must_use]
+    pub fn offered_labels(&self, account: &str) -> Option<Vec<LabelLook>> {
         self.label_offers
             .lock()
             .expect("label-offers mutex poisoned")
             .iter()
-            .any(|(id, offered)| id.as_str() == account && *offered)
+            .find(|(id, _)| id.as_str() == account)
+            .and_then(|(_, listed)| listed.clone())
     }
 
     /// The books of the accounts in `rows`, by account id; an account with none is left out.

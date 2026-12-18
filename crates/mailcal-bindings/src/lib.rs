@@ -170,6 +170,7 @@ mod records_repeat_summary;
 mod rendering;
 mod repeat_editor;
 mod row_menu;
+mod row_submenu;
 mod runtime;
 pub mod save;
 mod scheduling;

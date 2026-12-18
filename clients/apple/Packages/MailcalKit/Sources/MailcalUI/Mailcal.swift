@@ -105,6 +105,7 @@ public struct ContentView: View {
     @State var folderToDelete: FolderTarget?
     /// The label picker open over rows (Mailcal.Labels.swift).
     @State var labelPicking: LabelPickerRequest?
+    @State var labelNaming: LabelPickerRequest?
     /// The Outbox action a confirmation is open for (Mailcal.OutboxList.swift).
     @State var outboxToConfirm: PendingOutboxAction?
     @State var sceneRestorationComplete = false

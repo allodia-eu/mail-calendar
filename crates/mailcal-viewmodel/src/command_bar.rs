@@ -12,6 +12,7 @@ use crate::{
     list_rows::ListedRows,
     row_menu::{AccountOffers, MenuMessage, MenuRow, RowMenu, row_menu_with_rules},
     row_reach::RowAction,
+    row_submenu::RowSubmenu,
 };
 
 /// What a bar item does.
@@ -36,6 +37,13 @@ pub struct CommandItem {
     pub enabled: bool,
     /// The one message it acts on, as a row menu item's target does; `None` acts on the rows.
     pub target: Option<MenuMessage>,
+    /// What it opens beside it, as the row menu item's submenu does (`docs/row-actions.md`,
+    /// rule 11).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub submenu: Option<RowSubmenu>,
 }
 
 /// The bar, in order.
@@ -124,6 +132,7 @@ pub fn command_bar_offering(
         command: Command::Sync,
         enabled: true,
         target: None,
+        submenu: None,
     };
     CommandBar {
         sections: vec![actions, vec![sync]],
@@ -151,11 +160,13 @@ fn pick(menu: &RowMenu, actions: &[RowAction]) -> CommandItem {
                 command: Command::Act(actions[0]),
                 enabled: false,
                 target: None,
+                submenu: None,
             },
             |item| CommandItem {
                 command: Command::Act(item.action),
                 enabled: item.enabled,
                 target: item.target.clone(),
+                submenu: item.submenu.clone(),
             },
         )
 }

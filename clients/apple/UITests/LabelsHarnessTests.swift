@@ -1,9 +1,9 @@
 // Labels against the harness (docs/labels.md): alice over JMAP (`stalwart`), whose seeded message
 // "Message with flags and a custom keyword" carries the keyword `harness`. Settings → Labels makes,
-// renames, recolours and deletes a label and checks a name as it is typed; the picker raised from
-// a row's menu puts a label on and takes it off as the core answers; a label pressed in the reading
-// header searches for it. The showcase keeps no labels, so this needs the harness
-// (`scripts/dev/harness.sh up`) and skips, saying why, without it.
+// renames, recolours and deletes a label and checks a name as it is typed; the row menu's Labels
+// submenu and the reading pane's picker put a label on and take it off as the core answers; a
+// label pressed in the reading header searches for it. The showcase keeps no labels, so this needs
+// the harness (`scripts/dev/harness.sh up`) and skips, saying why, without it.
 //
 // Each run names its labels afresh and deletes them again, and first deletes any a failed run left.
 
@@ -54,14 +54,48 @@ final class LabelsHarnessTests: XCTestCase {
         try delete(renamed, in: app)
     }
 
-    /// The picker draws what the core says the message carries and asks again after each press:
-    /// a label made in it is on, a press takes it off and another puts it back. A label kept on
-    /// the device stays listed with no message carrying it, which a server keyword alone does not.
-    func testThePickerFromTheRowMenuMakesALabelAndTakesItOffAndOn() throws {
+    /// The row menu's Labels is a submenu (rule 27): the account's labels, each marked as the
+    /// message carries it, then New label… and Manage labels…. A label made from New label… is on
+    /// the message, and a pick in the submenu takes it off.
+    func testTheRowMenusLabelsSubmenuMakesALabelAndTakesItOff() throws {
         let app = try HarnessApp.launch("stalwart", ports: [28080])
         try findMessage(app)
-        try app.longPress(app.wait(ShowcaseApp.row(mentioning: message), "the message is not listed"))
-        try app.press(.button("Labels…"), "the row menu has no Labels…")
+        try openSubmenu(app)
+        XCTAssertTrue(try app.wait(.button("harness"), timeout: 10, "the submenu has no harness").selected,
+                      "the seeded message carries harness")
+        try app.wait(.button("Manage labels…"), "the submenu has no Manage labels…")
+
+        let name = "\(prefix) S \(Int(Date().timeIntervalSince1970) % 100_000)"
+        try app.press(.button("New label…"), "the submenu has no New label…")
+        try app.fill(.id("new-label-name"), name)
+        try app.press(.id("new-label-create").enabled(true), "Create is held for a free name")
+        try app.waitGone(.id("new-label-name"), timeout: 30, "the sheet stayed after the label was made")
+        try openSubmenu(app)
+        let made = try app.wait(.button(name), timeout: 10, "the submenu does not list \(name)")
+        XCTAssertTrue(made.selected, "the label made is not on the message")
+        try app.activate(made)
+        try app.settle()
+        // Each opening costs a long press, which on an iPad waits out a running animation: three
+        // in all, the label putting back being the picker test's.
+        try openSubmenu(app)
+        let off = try app.wait(.button(name), timeout: 10, "the submenu does not list \(name)")
+        XCTAssertFalse(off.selected, "the pick did not take the label off")
+        // Closed without a pick: any item pressed would change the seeded message.
+        try app.escape(from: off)
+        try app.settle()
+    }
+
+    /// The picker, from the reading pane's overflow, draws what the core says the message carries
+    /// and asks again after each press: a label made in it is on, a press takes it off and another
+    /// puts it back. A label kept on the device stays listed with no message carrying it, which a
+    /// server keyword alone does not.
+    func testThePickerFromTheReadingPaneMakesALabelAndTakesItOffAndOn() throws {
+        let app = try HarnessApp.launch("stalwart", ports: [28080])
+        try findMessage(app)
+        try app.tap(app.wait(ShowcaseApp.row(mentioning: message), "the message is not listed"))
+        try app.wait(.id("reading-labels"), timeout: 30, "the message did not open")
+        try app.press(.button("More actions"), "the reading pane has no More actions")
+        try app.press(.id("reading-labels-item"), "the overflow has no Labels…")
         let picker = try app.wait(.id("label-picker"), timeout: 30, "the picker did not open")
         let seeded = Filter.text("harness").role("AXSwitch").under(picker)
         XCTAssertEqual(try app.wait(seeded, timeout: 30, "the picker has no harness").active, true,
@@ -121,6 +155,12 @@ final class LabelsHarnessTests: XCTestCase {
         try app.tap(try app.wait(field, "the mailbox bar has no search field"))
         try app.fill(field, "custom keyword", submit: true)
         try app.wait(ShowcaseApp.row(mentioning: message), timeout: 30, "the search found no labelled message")
+    }
+
+    /// Opens the seeded message's row menu and its Labels submenu.
+    private func openSubmenu(_ app: App) throws {
+        try app.longPress(app.wait(ShowcaseApp.row(mentioning: message), "the message is not listed"))
+        try app.press(.button("Labels"), "the row menu has no Labels")
     }
 
     /// The picker row `name` as XCUITest reads it: its value and whether it is selected.

@@ -131,3 +131,37 @@ async fn the_row_menu_offers_labels_only_on_an_account_that_has_them() {
         .any(|item| item.action == mailcal_viewmodel::RowAction::Labels);
     assert!(offered);
 }
+
+#[tokio::test]
+async fn a_conversations_labels_submenu_lists_the_account_and_marks_every_message() {
+    use mailcal_viewmodel::{LabelState, RowAction, SubmenuItem};
+
+    use crate::ThreadRef;
+
+    let app = outlook(vec![
+        tagged(threaded("m1", "a", "T", "t1"), &["Work", "Banking"]),
+        tagged(threaded("m2", "a", "T", "t1"), &["Banking"]),
+    ]);
+    app.dispatch(Intent::SetViewMode(ViewMode::Threaded)).await;
+    app.dispatch(Intent::RefreshMail).await;
+    app.drop_label_books();
+    let SnapshotRow::Thread(thread) = &app.mailbox_list().rows[0] else {
+        panic!("expected a conversation");
+    };
+    let row = RowRef::Thread(ThreadRef::from_parts("outlook", thread.thread_id.clone()).unwrap());
+
+    let menu = app.row_menu(&[row]);
+    let mut items = menu.sections.iter().flatten();
+    let labels = items.find(|i| i.action == RowAction::Labels).unwrap();
+    let marked: Vec<(&str, LabelState)> = labels.submenu.as_ref().unwrap().sections[0]
+        .iter()
+        .filter_map(|entry| match entry {
+            SubmenuItem::Label(label) => Some((label.look.name.as_str(), label.state)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        marked,
+        [("Banking", LabelState::On), ("Work", LabelState::Mixed)]
+    );
+}

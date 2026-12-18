@@ -76,7 +76,8 @@ extension CommandItem {
     /// path; `nil` for Sync, which acts on the mailbox rather than on the selection.
     var menuItem: RowMenuItem? {
         guard case .act(let action) = command else { return nil }
-        return RowMenuItem(action: action, enabled: enabled, target: target, confirm: confirm)
+        return RowMenuItem(
+            action: action, enabled: enabled, target: target, confirm: confirm, submenu: submenu)
     }
 
     /// The label on the bar: the menu's words, except Move, which on a bar opens the picker

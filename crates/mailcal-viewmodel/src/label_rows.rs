@@ -21,17 +21,20 @@ pub struct RowLabels {
     pub shown: Vec<LabelLook>,
     /// How many more the row carries; a client words it as "+N".
     pub more: u32,
+    /// Every label the row carries, in the account's order: what the row menu's Labels submenu
+    /// marks (`docs/row-actions.md`, rule 11). Not carried across the FFI.
+    pub all: Vec<LabelLook>,
 }
 
 impl RowLabels {
     /// The row's labels from every look it carries, in the order given.
     #[must_use]
-    pub fn of(mut looks: Vec<LabelLook>) -> Self {
+    pub fn of(looks: Vec<LabelLook>) -> Self {
         let more = looks.len().saturating_sub(ROW_LABELS_SHOWN);
-        looks.truncate(ROW_LABELS_SHOWN);
         Self {
-            shown: looks,
+            shown: looks.iter().take(ROW_LABELS_SHOWN).cloned().collect(),
             more: u32::try_from(more).unwrap_or(u32::MAX),
+            all: looks,
         }
     }
 

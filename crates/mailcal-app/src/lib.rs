@@ -364,8 +364,8 @@ pub struct App<P> {
     inbox_keys: Mutex<HashMap<String, String>>,
     /// Each account's labels as rows draw them, dated by a generation ([`label_books`](crate::label_books)).
     label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
-    /// Whether each account offers labels, kept past a dropped book.
-    label_offers: Mutex<HashMap<AccountId, bool>>,
+    /// Each account's listed labels, `None` where it offers none; kept past a dropped book.
+    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_viewmodel::labels::LabelLook>>>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the

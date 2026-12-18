@@ -28,6 +28,7 @@ pub struct LocalLabel {
 
 /// One label as a client draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LabelLook {
     /// The label's id in its text form (`keyword:x`, `mailbox:x`, `category:x`): what a change
     /// is sent with.

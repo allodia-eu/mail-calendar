@@ -113,6 +113,7 @@ fn item(action: RowAction, enabled: bool, target: Option<MenuMessage>) -> RowMen
         enabled,
         confirm: action == RowAction::PermanentlyDelete,
         target,
+        submenu: None,
     }
 }
 

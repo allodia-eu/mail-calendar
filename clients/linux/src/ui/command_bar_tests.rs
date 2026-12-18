@@ -17,6 +17,7 @@ fn act(action: RowAction, enabled: bool) -> CommandItem {
         enabled,
         target: None,
         confirm: action == RowAction::PermanentlyDelete,
+        submenu: None,
     }
 }
 
@@ -40,6 +41,7 @@ fn bar(enabled: bool, delete: RowAction) -> CommandBar {
                     enabled: true,
                     target: None,
                     confirm: false,
+                    submenu: None,
                 }],
             },
         ],

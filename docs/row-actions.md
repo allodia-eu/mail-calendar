@@ -79,9 +79,9 @@ user should never have to expand a conversation to do something to it.
    the newest message is Sent.
 
 7. **The order is fixed, and the same everywhere.** Open and Open in new window; Reply, Reply all,
-   Forward; the read toggle and the flag toggle, then **Labels…** where the rows' account offers
+   Forward; the read toggle and the flag toggle, then **Labels** where the rows' account offers
    labels ([`labels.md`](labels.md), rule 27: on one row, or on several of one account; left out
-   elsewhere); the report; Move to folder…, Archive, Delete. Open
+   elsewhere; a submenu, rule 11); the report; Move to folder…, Archive, Delete. Open
    in new window is a desktop's only ([`reading-window.md`](reading-window.md)). **Create rule**
    closes a single row's menu as a section of its own: it is left out where the message's account
    offers no rules, disabled where the row holds nothing received, and about the newest received
@@ -121,6 +121,16 @@ user should never have to expand a conversation to do something to it.
     Drawing them is a choice, not a duty: the webmail, in a browser, draws them; the desktops
     keep the row's ⋯ button and draw none, and the matrix says so rather than leaving a gap.
 
+11. **An item may open a submenu instead of acting** (`RowMenuItem.submenu`). The core decides its
+    items and their sections with the menu, from what it holds in memory, so the menu still answers
+    at once; a client draws it under the item's own label, nested as its platform nests a menu,
+    with a separator between sections, and adds, removes and reorders nothing. A pick in it acts
+    on the rows the menu was asked about. A choice that belongs in a menu stays one: a person sees
+    the choices without a dialog in between, as Outlook's Categorise and Move offer them. Labels is
+    the first item to carry one ([`labels.md`](labels.md), rule 27); the command bar's item carries
+    the same submenu. A client whose menus cannot nest (Android's Material menus) draws the item as
+    the dialog it stood for, and the matrix says so.
+
 ## Per-platform
 
 | | macOS | iOS/iPadOS | Windows | Android | Linux |
@@ -131,6 +141,7 @@ user should never have to expand a conversation to do something to it.
 | One conversation expanded, folding as the selection leaves it (rule 8) | ✅ | ✅ | ✅ | n/a: a screen of its own | ✅ |
 | A conversation row, and each message in it, draws its flag (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The batch reaches what rules 3 and 4 say | ✅ | ✅ | ✅ | ✅ | ✅ |
+| An item's submenu drawn nested, Labels' first (rule 11) | ✅ | ✅ | 🚧 | n/a: Material menus do not nest; Labels… opens the picker | 🚧 |
 | Flag and Delete under the pointer, from `row_hover` (rule 10) | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead |
 
 The batch row is the core's, and every client already dispatches into it. On Apple the selection
@@ -179,5 +190,9 @@ strip of its other messages.
   asserts what the batch reaches; and
   [`live_row_menu.rs`](../crates/mailcal-bindings/tests/live/live_row_menu.rs) asks the harness's own
   three conversations over JMAP and IMAP, so a fixture that stops threading fails there.
+- A submenu is `RowSubmenu` in [`row_submenu.rs`](../crates/mailcal-viewmodel/src/row_submenu.rs),
+  built where the menu builds the item it hangs from; its tests are
+  [`row_submenu_tests.rs`](../crates/mailcal-viewmodel/src/row_submenu_tests.rs) and the last of
+  [`row_menu_labels_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_labels_tests.rs).
 - A new action is a `RowAction` variant, a row in the table above with its reach, and an item on
   every client, or it is none of them. A variant nothing draws is a surface that drifts.

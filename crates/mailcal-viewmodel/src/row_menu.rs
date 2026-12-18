@@ -9,12 +9,15 @@
 
 use engine_core::ids::MailboxId;
 
+pub use crate::row_menu_offers::AccountOffers;
 #[cfg(feature = "engine")]
 use crate::view::MailboxListSnapshot;
 use crate::{
     conversation_move::moves,
+    label_rows::RowLabels,
     list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage},
     row_reach::{AccountPlaces, Member, MessageKind, RowAction, conversation_reach},
+    row_submenu::{RowSubmenu, labels_item},
 };
 
 /// A row a menu is opened over.
@@ -64,6 +67,12 @@ pub struct RowMenuItem {
     /// single-message form. `None` when it acts on the rows the menu was asked about: a client
     /// dispatches the batch over those rows, and the core works out the messages.
     pub target: Option<MenuMessage>,
+    /// What the item opens beside it instead of acting: Labels' labels (rule 11).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub submenu: Option<RowSubmenu>,
 }
 
 /// A row menu: its items in order, grouped into the sections a client separates.
@@ -79,30 +88,6 @@ pub struct RowMenu {
 #[must_use]
 pub fn row_menu(snapshot: &MailboxListSnapshot, rows: &[MenuRow], desktop: bool) -> RowMenu {
     row_menu_over(snapshot.listed(), rows, desktop)
-}
-
-/// Which accounts (by id) offer what a row menu puts there only for them: Create rule
-/// (`docs/mail-rules.md`) and Labels (`docs/labels.md`).
-#[derive(Clone, Copy)]
-pub struct AccountOffers<'a> {
-    /// Whether an account offers mail rules.
-    pub rules: &'a dyn Fn(&str) -> bool,
-    /// Whether an account offers labels.
-    pub labels: &'a dyn Fn(&str) -> bool,
-}
-
-impl std::fmt::Debug for AccountOffers<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AccountOffers").finish_non_exhaustive()
-    }
-}
-
-impl AccountOffers<'_> {
-    /// Accounts that offer nothing: a menu without Create rule and Labels.
-    pub const NONE: AccountOffers<'static> = AccountOffers {
-        rules: &|_| false,
-        labels: &|_| false,
-    };
 }
 
 /// [`row_menu_with_rules`] on accounts that offer nothing, so a menu without Create rule and
@@ -156,6 +141,7 @@ struct Fact<'s> {
     unread: bool,
     flagged: bool,
     folders: &'s [String],
+    labels: &'s RowLabels,
 }
 
 impl<'s> Fact<'s> {
@@ -167,6 +153,7 @@ impl<'s> Fact<'s> {
             unread: row.unread,
             flagged: row.flagged,
             folders: &row.folders,
+            labels: &row.labels,
         }
     }
 
@@ -178,6 +165,7 @@ impl<'s> Fact<'s> {
             unread: message.unread,
             flagged: message.flagged,
             folders: &message.folders,
+            labels: &message.labels,
         }
     }
 
@@ -342,6 +330,7 @@ fn item(action: RowAction, enabled: bool, target: Option<&Fact<'_>>) -> RowMenuI
         action,
         enabled,
         target: target.map(Fact::message),
+        submenu: None,
     }
 }
 
@@ -372,8 +361,14 @@ fn one_row(row: &Found<'_>, desktop: bool, offers: AccountOffers<'_>) -> Vec<Vec
         item(read, !row.reach(read).is_empty(), own),
         item(flag, !row.reach(flag).is_empty(), flag_target),
     ];
-    if (offers.labels)(latest.account) {
-        state.push(item(RowAction::Labels, true, own));
+    if let Some(listed) = (offers.labels)(latest.account) {
+        let carried = row.members.iter().map(|member| member.labels);
+        state.push(labels_item(
+            latest.account,
+            &listed,
+            carried,
+            own.map(Fact::message),
+        ));
     }
 
     let report = report_item(row);
@@ -443,8 +438,12 @@ fn many_rows(rows: &[Found<'_>], offers: AccountOffers<'_>) -> Vec<Vec<RowMenuIt
     // Labels, like moving to a named folder, stay within one account: each account has its own.
     let account = rows[0].latest().account;
     let one_account = rows.iter().all(|row| row.latest().account == account);
-    if one_account && (offers.labels)(account) {
-        state.push(item(RowAction::Labels, true, None));
+    if let Some(listed) = (offers.labels)(account).filter(|_| one_account) {
+        let carried = rows
+            .iter()
+            .flat_map(|row| &row.members)
+            .map(|member| member.labels);
+        state.push(labels_item(account, &listed, carried, None));
     }
 
     let mut filing = Vec::new();
