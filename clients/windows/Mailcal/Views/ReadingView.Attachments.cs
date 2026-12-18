@@ -30,7 +30,7 @@ public sealed partial class ReadingView
 
     private async void OnSaveAttachment(object sender, RoutedEventArgs e)
     {
-        if (Opened is not { } opened
+        if (Opened is null
             || (sender as FrameworkElement)?.DataContext is not MessageAttachment attachment
             || !TryBeginBusy(sender as Button, out var endBusy))
         {
@@ -69,7 +69,7 @@ public sealed partial class ReadingView
             var written = false;
             try
             {
-                if (await DecodeToAsync(opened.Account, opened.Key, attachment.Id, temp))
+                if (await DecodeAttachmentAsync(attachment.Id, temp))
                 {
                     await using var input = File.OpenRead(temp);
                     await using var output = File.Create(path);
@@ -113,7 +113,7 @@ public sealed partial class ReadingView
 
     private async void OnSaveAllAttachments(object sender, RoutedEventArgs e)
     {
-        if (Opened is not { } opened || !TryBeginBusy(sender as Button, out var endBusy))
+        if (Opened is null || !TryBeginBusy(sender as Button, out var endBusy))
         {
             return;
         }
@@ -136,8 +136,7 @@ public sealed partial class ReadingView
             }
             // The core writes into the folder itself, off the UI thread: every file is decoded
             // first, and a failed write removes what it wrote.
-            var saved = await Task.Run(
-                () => _model?.SaveAllAttachments(opened.Account, opened.Key, directory) ?? false);
+            var saved = await SaveAllAttachmentsAsync(directory);
             if (!saved)
             {
                 ShowAttachmentError(L10n.AttachmentsSaveFailed());
@@ -151,7 +150,7 @@ public sealed partial class ReadingView
 
     private async void OnOpenAttachment(object sender, RoutedEventArgs e)
     {
-        if (Opened is not { } opened
+        if (Opened is null
             || (sender as FrameworkElement)?.DataContext is not MessageAttachment attachment
             || !TryBeginBusy(sender as Button, out var endBusy))
         {
@@ -164,7 +163,7 @@ public sealed partial class ReadingView
         try
         {
             Directory.CreateDirectory(dir);
-            if (!await DecodeToAsync(opened.Account, opened.Key, attachment.Id, temp))
+            if (!await DecodeAttachmentAsync(attachment.Id, temp))
             {
                 ShowAttachmentError(L10n.AttachmentOpenFailed());
                 return;
@@ -211,11 +210,6 @@ public sealed partial class ReadingView
         };
         return true;
     }
-
-    // Decodes one attachment to a filesystem path on a background thread, the core decodes and
-    // writes the whole part synchronously, so keep it off the UI thread for large attachments.
-    private Task<bool> DecodeToAsync(string account, string key, uint attachmentId, string destination) =>
-        Task.Run(() => _model?.SaveAttachment(account, key, attachmentId, destination) ?? false);
 
     private void ShowAttachmentError(string message)
     {

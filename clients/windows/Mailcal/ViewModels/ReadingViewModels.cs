@@ -162,6 +162,13 @@ public sealed class ReadingBody
     /// whose sender stated no importance other than normal (docs/importance.md).
     /// </summary>
     internal uniffi.mailcal_bindings.MessageImportance? ImportanceBanner { get; init; }
+
+    /// <summary>
+    /// Whether this is a message file opened from outside the app rather than a message in a
+    /// mailbox. The core decides it, and it alone decides what the reading view offers
+    /// (docs/reading-actions.md, "A message from a file").
+    /// </summary>
+    public bool FromFile { get; init; }
 }
 
 /// <summary>One downloadable attachment in the reading view.</summary>

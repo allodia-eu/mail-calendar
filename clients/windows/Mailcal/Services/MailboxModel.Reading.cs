@@ -409,6 +409,7 @@ public sealed partial class MailboxModel
             // not re-projected. Null for all but a genuine iMIP invitation.
             Invitation = snapshot.Invitation,
             ImportanceBanner = snapshot.ImportanceBanner,
+            FromFile = snapshot.FromFile,
         };
 
     /// <summary>

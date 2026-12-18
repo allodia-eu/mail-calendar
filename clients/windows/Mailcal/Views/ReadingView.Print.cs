@@ -35,7 +35,7 @@ public sealed partial class ReadingView
     /// render.</summary>
     private void UpdateCreateRuleItem()
     {
-        CreateRuleItem.Visibility = Opened is { } opened && _model?.RulesOffered(opened.Account) == true
+        CreateRuleItem.Visibility = Opened is { } opened && !IsFromFile && _model?.RulesOffered(opened.Account) == true
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
