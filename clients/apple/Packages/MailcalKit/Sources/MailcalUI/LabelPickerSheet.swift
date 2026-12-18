@@ -118,7 +118,7 @@ struct LabelPickerSheet: View {
 
     /// The outcome of the label New label… made, once the core publishes it.
     private var newLabelOutcome: LabelsOutcome? {
-        guard let sentAfter, let outcome = model.labels.page?.outcome, outcome.change == .create,
+        guard let sentAfter, let outcome = model.labels.page?.outcome, outcome.fromPicker,
             outcome.serial > sentAfter
         else { return nil }
         return outcome
