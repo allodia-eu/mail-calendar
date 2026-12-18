@@ -73,10 +73,15 @@ final class LabelsHarnessTests: XCTestCase {
         let made = Filter.text(name).role("AXSwitch").under(picker)
         XCTAssertTrue(try HarnessApp.wait(until: { try app.query(made).first?.active == true }),
                       "the label made is not on the message")
+        let spokenOn = spoken(name, in: app)
 
         try app.press(made)
         XCTAssertTrue(try HarnessApp.wait(until: { try app.query(made).first?.active == false }),
                       "the press did not take the label off")
+        // What assistive technology is given, read through XCUITest rather than the agent: on and
+        // off are told apart by the row's value or its selected state.
+        let spokenOff = spoken(name, in: app)
+        XCTAssertNotEqual(spokenOn, spokenOff, "the row reads the same on and off: \(spokenOn)")
         try app.press(made)
         XCTAssertTrue(try HarnessApp.wait(until: { try app.query(made).first?.active == true }),
                       "the second press did not put the label back")
@@ -116,6 +121,13 @@ final class LabelsHarnessTests: XCTestCase {
         try app.tap(try app.wait(field, "the mailbox bar has no search field"))
         try app.fill(field, "custom keyword", submit: true)
         try app.wait(ShowcaseApp.row(mentioning: message), timeout: 30, "the search found no labelled message")
+    }
+
+    /// The picker row `name` as XCUITest reads it: its value and whether it is selected.
+    private func spoken(_ name: String, in app: App) -> String {
+        let row = app.input.descendants(matching: .any).matching(identifier: "label-picker-row")
+            .matching(NSPredicate(format: "label == %@", name)).firstMatch
+        return "value=\(String(describing: row.value)) selected=\(row.isSelected)"
     }
 
     private func row(_ name: String) -> Filter {
