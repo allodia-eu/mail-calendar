@@ -22,25 +22,39 @@ impl<P: Provider> App<P> {
             name: name.to_owned(),
             colour: None,
         };
-        let result = self.write_labels(account, change).await;
+        let result = self.write_labels_from(account, change, true).await;
         self.observer.surface_changed(Surface::Labels);
         result
     }
 
     /// Records that the name typed into the picker was refused, for the page's words.
     pub(crate) fn refuse_label_name(&self, problem: LabelNameProblem) {
-        self.labels_state()
-            .record(LabelChangeKind::Create, LabelsResult::Refused(problem));
+        self.labels_state().record_from(
+            LabelChangeKind::Create,
+            LabelsResult::Refused(problem),
+            true,
+        );
         self.observer.surface_changed(Surface::Labels);
     }
 
     /// Writes `change` and reads the account's labels again. What it came to is recorded as the
     /// page's outcome and returned.
     pub(super) async fn write_labels(&self, account: &AccountId, change: Change) -> LabelsResult {
+        self.write_labels_from(account, change, false).await
+    }
+
+    /// [`Self::write_labels`], for New label… in the picker when `from_picker`.
+    async fn write_labels_from(
+        &self,
+        account: &AccountId,
+        change: Change,
+        from_picker: bool,
+    ) -> LabelsResult {
         let kind = change.kind();
         // The account went before the change was taken up.
         if !self.labels_uses_mail(account) {
-            self.labels_state().record(kind, LabelsResult::AccountGone);
+            self.labels_state()
+                .record_from(kind, LabelsResult::AccountGone, from_picker);
             return LabelsResult::AccountGone;
         }
         // The labels as they are now, not as the page last drew them: a change made elsewhere
@@ -51,10 +65,11 @@ impl<P: Provider> App<P> {
         };
         // The account went while the change was written: what it came to is for nobody.
         if !self.labels_uses_mail(account) {
-            self.labels_state().record(kind, LabelsResult::AccountGone);
+            self.labels_state()
+                .record_from(kind, LabelsResult::AccountGone, from_picker);
             return LabelsResult::AccountGone;
         }
-        self.labels_state().record(kind, result);
+        self.labels_state().record_from(kind, result, from_picker);
         self.read_labels(account).await;
         // Rows, the picker and a renamed label's new id follow the account's list at once.
         self.drop_label_books();

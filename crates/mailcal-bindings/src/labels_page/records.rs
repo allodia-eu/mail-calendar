@@ -172,6 +172,9 @@ pub struct LabelsOutcome {
     pub result: LabelsResult,
     /// A confirmation that needs no reading: a toast rather than a line on the page.
     pub transient: bool,
+    /// Whether it answers New label… in the label picker rather than the page: a picker that
+    /// waits on its own outcome takes the first newer one with this set, and no other.
+    pub from_picker: bool,
 }
 
 /// What runs on the page.

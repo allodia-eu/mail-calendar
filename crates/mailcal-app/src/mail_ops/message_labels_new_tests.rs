@@ -7,8 +7,11 @@ use mailcal_viewmodel::{NewLabel, labels_page::LabelsResult};
 use super::*;
 use crate::labels_page::LabelsIntent;
 
+/// What the last change came to; every outcome here answers the picker, and says so.
 fn outcome(rig: &Rig) -> LabelsResult {
-    rig.app.labels_page().outcome.expect("an outcome").result
+    let outcome = rig.app.labels_page().outcome.expect("an outcome");
+    assert!(outcome.from_picker, "New label… in the picker asked for it");
+    outcome.result
 }
 
 #[tokio::test]
