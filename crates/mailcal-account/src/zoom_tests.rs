@@ -16,6 +16,7 @@ fn config() -> ZoomConfig {
         client_id: "zoom-client".to_owned(),
         redirect_uri: "http://127.0.0.1/zoom".to_owned(),
         refresh_token: Secret::new("refresh-token".to_owned()),
+        sign_in_ended: false,
     }
 }
 

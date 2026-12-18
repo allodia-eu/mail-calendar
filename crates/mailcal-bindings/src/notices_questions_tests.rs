@@ -24,6 +24,8 @@ fn pull(book: &mut NoticeBook, questions: &Questions) -> Vec<Notice> {
         questions,
         replies_sending: &[],
         signing_in: None,
+        zoom_sign_ins_ended: &[],
+        zoom_signing_in: false,
         settings_not_saved: false,
     };
     book.snapshot(raise(&facts)).notices
@@ -153,6 +155,8 @@ fn a_notice_that_is_not_a_question_has_one_answer() {
         questions: &Questions::default(),
         replies_sending: &[],
         signing_in: None,
+        zoom_sign_ins_ended: &[],
+        zoom_signing_in: false,
         settings_not_saved: false,
     };
     let notices = NoticeBook::default().snapshot(raise(&facts)).notices;

@@ -29,6 +29,9 @@ use order::{sorted, sorted_insecure, sorted_outages};
 #[path = "notices_replies.rs"]
 mod replies;
 
+#[path = "notices_zoom.rs"]
+mod zoom;
+
 /// The id of the notice a failed save of the settings raises: its Try again writes them.
 pub(crate) const SETTINGS_NOT_SAVED: &str = "settings_not_saved";
 
@@ -56,6 +59,10 @@ pub(crate) struct NoticeFacts<'a> {
     /// The account whose browser sign-in is out, the Allodia account's being `ACCOUNT_ID`: a
     /// notice it answers is drawn running.
     pub(crate) signing_in: Option<&'a str>,
+    /// The Zoom accounts whose stored sign-in Zoom refused, and their addresses.
+    pub(crate) zoom_sign_ins_ended: &'a [(String, String)],
+    /// A Zoom sign-in is out.
+    pub(crate) zoom_signing_in: bool,
 }
 
 /// A notice's identity: its kind and the account it is about. Never parsed; only compared.
@@ -348,17 +355,8 @@ pub(crate) fn raise(facts: &NoticeFacts<'_>) -> Vec<Raised> {
     }
     questions::raise(facts, &mut raised);
     replies::raise(facts, &mut raised);
-    for notice in &mut raised {
-        notice.running = match notice.action {
-            Some(NoticeAction::SignInAgain) => {
-                notice.account.is_some() && notice.account.as_deref() == facts.signing_in
-            }
-            Some(NoticeAction::SignInToAllodia) => {
-                facts.signing_in == Some(crate::allodia::ACCOUNT_ID)
-            }
-            _ => notice.running,
-        };
-    }
+    zoom::raise(facts, &mut raised);
+    zoom::mark_running(facts, &mut raised);
     raised
 }
 

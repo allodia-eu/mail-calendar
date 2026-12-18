@@ -34,6 +34,10 @@ pub struct ZoomConfig {
     pub redirect_uri: String,
     /// The refresh token, rotated by every refresh.
     pub refresh_token: Secret,
+    /// Zoom refused the refresh token: no meeting is made through it until the account is
+    /// connected again, which stores a grant without this.
+    #[serde(default)]
+    pub sign_in_ended: bool,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +80,9 @@ impl ZoomConfig {
             "refresh_token".into(),
             self.refresh_token.expose().to_owned().into(),
         );
+        if self.sign_in_ended {
+            zoom.insert("sign_in_ended".into(), true.into());
+        }
         let mut root = toml::Table::new();
         root.insert("zoom".into(), zoom.into());
         Ok(toml::to_string(&root)?)

@@ -31,6 +31,12 @@ impl MailcalApp {
         let questions = self.questions();
         let replies_sending = self.app.automatic_replies_sending();
         let signing_in = self.account_work.browser.working_account();
+        let zoom_sign_ins_ended = self.account_work.zoom.ended();
+        let zoom_signing_in = self
+            .account_work
+            .browser
+            .zoom()
+            .is_some_and(|out| out.working);
         let facts = NoticeFacts {
             connectivity: &connectivity,
             skipped_at_launch,
@@ -41,6 +47,8 @@ impl MailcalApp {
             questions: &questions,
             replies_sending: &replies_sending,
             signing_in: signing_in.as_deref(),
+            zoom_sign_ins_ended: &zoom_sign_ins_ended,
+            zoom_signing_in,
             settings_not_saved: self.app.preferences_not_saved(),
         };
         let raised = raise(&facts);

@@ -81,6 +81,10 @@ internal fun MainActivity.runNotice(notice: Notice, action: NoticeAction) {
             showingSettings = true
         }
         NoticeAction.REVIEW -> account?.let { reviewServerChange(it) }
+        NoticeAction.CONNECT_ZOOM -> {
+            settingsCategory = SettingsCategory.VIDEOCONFERENCING
+            showingSettings = true
+        }
         // A Retry went to the core and an answer was sent as its intent, both above.
         NoticeAction.RETRY,
         NoticeAction.FILE_SENT_COPY,
