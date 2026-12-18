@@ -316,8 +316,9 @@ opens.
     label the account does not list (deleted since, or made elsewhere) stays on the row, named
     by the text of its id after the axis (`known` false), and the row stays savable; choosing
     another label replaces it. Deleting a label edits no rule. A summary names each label
-    (`RuleActionSummary.labels`, drawn as a label is elsewhere), and the key of rule 5 tells
-    rules applying different labels apart.
+    in its sentence by `name` (`RuleActionSummary.labels`), as Outlook and Gmail word a rule: the
+    summary is text, and also titles a rule with no name. The key of rule 5 tells rules applying
+    different labels apart.
 27. **A label beside an archive is said as the limit it is.** Gmail reads a filter that adds a
     label and archives as a move into that label, so the pair cannot be kept as written
     (`RuleLimit::NoArchiveWithLabel`). The editor lists it beside the action of the pair

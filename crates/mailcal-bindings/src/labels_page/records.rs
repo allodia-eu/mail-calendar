@@ -191,6 +191,9 @@ pub struct LabelsPage {
     pub selected: Option<String>,
     /// The account picker: held while a change is written or waits.
     pub picker: ControlState,
+    /// Reads the selected account's labels again, and is Try again after a failed read: held
+    /// while work runs, running while a read runs.
+    pub refresh: ControlState,
     pub state: LabelsListState,
     /// The selected account's labels, sorted by name.
     pub labels: Vec<LabelRow>,
