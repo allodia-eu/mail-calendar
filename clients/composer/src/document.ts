@@ -135,13 +135,25 @@ function leafParagraphs(element: Element, blocks: Block[], marks: Marks, context
 /// A `<ul>`/`<ol>` as a `List`: its kind, plus one item per `<li>`. An `<li>` may carry inline
 /// content AND a nested list, which becomes that item's `child` (recursively), so sub-lists stay
 /// structured rather than flattened into their parent.
+///
+/// A list written directly inside this one, not inside one of its items, belongs to the item above
+/// it, which is where a browser draws it. WebKit's own list editing writes that shape, as do
+/// Thunderbird and Outlook; skipping it would send the message without the items the user saw.
 export function listValue(element: Element): ListValue {
-  const list: ListValue = {
-    kind: element.tagName === "OL" ? "Ordered" : "Bullet",
-    items: Array.from(element.children)
-      .filter((child) => child.tagName === "LI")
-      .map(listItem),
-  };
+  const items: ListItem[] = [];
+  for (const child of Array.from(element.children)) {
+    if (child.tagName === "LI") {
+      items.push(listItem(child));
+    } else if (isList(child)) {
+      let owner = items[items.length - 1];
+      if (!owner) {
+        owner = { content: [], child: null };
+        items.push(owner);
+      }
+      owner.child = joinedLists(owner.child, listValue(child));
+    }
+  }
+  const list: ListValue = { kind: element.tagName === "OL" ? "Ordered" : "Bullet", items };
   const start = listStart(element);
   if (start !== null) list.start = start;
   return list;
@@ -155,17 +167,32 @@ export function listStart(element: Element): number | null {
   return Number.isInteger(start) && start > 1 && start <= 0xffffffff ? start : null;
 }
 
+/// An `<li>`'s words, and every list inside it as one sub-list. A list may sit inside a line the
+/// editor wrapped in the item (`<li><div><ul>`), so a wrapper holding one is walked into rather
+/// than read as words.
 function listItem(li: Element): ListItem {
   const content: InlineContent[] = [];
   let child: ListValue | null = null;
-  for (const node of Array.from(li.childNodes)) {
-    if (node.nodeType === 1 && ((node as Element).tagName === "UL" || (node as Element).tagName === "OL")) {
-      child = listValue(node as Element);
-    } else {
-      content.push(...inlinesFrom(node, emptyMarks()));
+  const walk = (nodes: Node[], marks: Marks) => {
+    for (const node of nodes) {
+      const element = node.nodeType === 1 ? (node as Element) : null;
+      if (element && isList(element)) child = joinedLists(child, listValue(element));
+      else if (element?.querySelector("ul, ol")) walk(Array.from(element.childNodes), elementMarks(element, marks));
+      else content.push(...inlinesFrom(node, marks));
     }
-  }
+  };
+  walk(Array.from(li.childNodes), emptyMarks());
   return { content: canonicalLine(content), child };
+}
+
+function isList(element: Element): boolean {
+  return element.tagName === "UL" || element.tagName === "OL";
+}
+
+/// Two sub-lists under one item, as the one sub-list an item can have: the second's items follow
+/// the first's, in the first's kind.
+function joinedLists(first: ListValue | null, second: ListValue): ListValue {
+  return first ? { ...first, items: [...first.items, ...second.items] } : second;
 }
 
 /// This table's own rows only: direct `<tr>` children and those under a direct

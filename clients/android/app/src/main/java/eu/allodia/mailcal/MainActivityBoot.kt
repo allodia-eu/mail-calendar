@@ -64,6 +64,8 @@ internal fun MainActivity.prepareBoot(): MainActivityBootPlan {
         if (ShareLaunch.carriesShare(intent?.action)) {
             openShare(intent!!)
         }
+        // A cold start from a message file: it opens once the core is (MainActivityScreen.kt).
+        pendingMessageFile = messageFileUri(intent)
 
         // Resolve every stored account's config from the OS secure store and connect them all
         // over one engine. With nothing stored yet (first run) the app comes up account-less
@@ -204,7 +206,7 @@ internal fun MainActivity.openMailLink(prefill: MailtoPrefill) {
 //
 // Order matters where two could match. A notification tap is checked first because it names a
 // message outright; a mail link before a share, because a `mailto:` is not a file and the share
-// branch must never see one; the OAuth redirects last, since they are the only ones dispatched on
+// branch must never see one; a message file, which is a `content:` URI; the OAuth redirects last, since they are the only ones dispatched on
 // the URI's scheme and every earlier branch has already declined.
 internal fun MainActivity.routeNewIntent(intent: AndroidIntent) {
     // A notification tap while the app is already running: open the message immediately if the
@@ -226,6 +228,11 @@ internal fun MainActivity.routeNewIntent(intent: AndroidIntent) {
     // opens when openShare's callback lands.
     if (ShareLaunch.carriesShare(intent.action)) {
         openShare(intent)
+        return
+    }
+    // A message file opens read-only over whatever is on screen, once the core is open.
+    messageFileUri(intent)?.let { uri ->
+        pendingMessageFile = uri
         return
     }
     val data = intent.data ?: return
@@ -252,6 +259,12 @@ internal fun MainActivity.openShare(intent: AndroidIntent) {
         destination = AppDestination.MAIL
         pendingShare = prefill
     }
+}
+
+// The message file a launch hands over to open, or null when this intent is not one.
+internal fun messageFileUri(intent: AndroidIntent?): Uri? {
+    val data = intent?.data ?: return null
+    return data.takeIf { MessageFileLaunch.carriesMessageFile(intent.action, it.scheme) }
 }
 
 // Extracts a notification deep-link from an intent, or returns null if the intent was not

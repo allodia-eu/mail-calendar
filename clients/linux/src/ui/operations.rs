@@ -51,16 +51,14 @@ impl AppModel {
         destination: PathBuf,
         sender: relm4::Sender<AppInput>,
     ) {
-        let (Some(app), Some(opened)) = (&self.app, self.reader_message(source)) else {
+        let (Some(app), Some(origin)) = (&self.app, self.attachment_origin(source)) else {
             return;
         };
         let app = Arc::clone(app);
-        let account = opened.account.clone();
-        let key = opened.key.clone();
         std::thread::spawn(move || {
             let destination_existed = destination.exists();
-            let saved = app
-                .save_attachment(account, key, id, destination.to_string_lossy().into_owned())
+            let saved = origin
+                .save(&app, id, destination.to_string_lossy().into_owned())
                 .is_ok();
             if !saved && !destination_existed {
                 let _ = std::fs::remove_file(destination);
@@ -79,15 +77,13 @@ impl AppModel {
         done: futures::channel::oneshot::Sender<()>,
         sender: relm4::Sender<AppInput>,
     ) {
-        let (Some(app), Some(opened)) = (&self.app, self.reader_message(source)) else {
+        let (Some(app), Some(origin)) = (&self.app, self.attachment_origin(source)) else {
             return;
         };
         let app = Arc::clone(app);
-        let account = opened.account.clone();
-        let key = opened.key.clone();
         std::thread::spawn(move || {
-            let saved = app
-                .save_all_attachments(account, key, directory.to_string_lossy().into_owned())
+            let saved = origin
+                .save_all(&app, directory.to_string_lossy().into_owned())
                 .is_ok();
             let _ = done.send(());
             sender.emit(AppInput::AttachmentsSaved(saved));
@@ -132,12 +128,10 @@ impl AppModel {
         file_name: &str,
         sender: relm4::Sender<AppInput>,
     ) {
-        let (Some(app), Some(opened)) = (&self.app, self.reader_message(source)) else {
+        let (Some(app), Some(origin)) = (&self.app, self.attachment_origin(source)) else {
             return;
         };
         let app = Arc::clone(app);
-        let account = opened.account.clone();
-        let key = opened.key.clone();
         let extension = safe_extension(file_name);
         std::thread::spawn(move || {
             let directory = opened_attachment_dir();
@@ -152,7 +146,8 @@ impl AppModel {
                         .map_err(|_| ())
                 })
                 .and_then(|()| {
-                    app.save_attachment(account, key, id, path.to_string_lossy().into_owned())
+                    origin
+                        .save(&app, id, path.to_string_lossy().into_owned())
                         .map_err(|_| ())
                 })
                 .and_then(|()| {

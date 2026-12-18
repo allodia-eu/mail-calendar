@@ -255,6 +255,27 @@ targets:
           - CFBundleURLSchemes: ["${MAILCAL_APP_ID}.share"]
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
+        # Open a saved message (`.eml`) read-only (docs/os-integration.md): a window on the Mac, a
+        # sheet on iPhone and iPad. `Viewer`, since the app never writes the file, and `Alternate`
+        # for the reason `mailto` is: Mail originates the type, and the rank only orders what Open
+        # With offers, so the app never takes the default from Mail by itself. The type is imported
+        # as well as named, so it resolves on a Mac where Mail has been removed.
+        #
+        # In place on iPhone and iPad: the system hands over the file itself, security-scoped, as
+        # the Mac does, rather than a copy left in the app's Documents/Inbox.
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Email Message
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.apple.mail.email]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.apple.mail.email
+            UTTypeDescription: Email Message
+            UTTypeConformsTo: [public.email-message, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [eml]
+              public.mime-type: [message/rfc822]
         NSHumanReadableCopyright: "© 2026 Allodia"
         # The app's only cryptography is standard TLS (IMAP/SMTP/JMAP/CalDAV/HTTPS over the OS
         # stack), which is exempt, so this is `false` ("no NON-exempt encryption"). It answers the

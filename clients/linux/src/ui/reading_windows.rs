@@ -44,6 +44,13 @@ impl AppModel {
         }
     }
 
+    /// The person asked to see the remote images of what `source` shows.
+    pub(super) fn load_remote_images(&mut self, source: &ReadingSource) {
+        if let Some(reading) = self.reader_mut(source) {
+            reading.load_remote_images = true;
+        }
+    }
+
     /// The message one reader has open.
     pub(super) fn reader_message(&self, source: &ReadingSource) -> Option<&OpenedMessage> {
         self.reader(source).and_then(|state| state.opened.as_ref())
@@ -60,8 +67,7 @@ impl AppModel {
     /// (`docs/reading-window.md`).
     pub(super) fn open_reading_window(&mut self, message: OpenedMessage) {
         let window = ReadingSource::window_id(&message.account, &message.key);
-        self.reading_window_seq = self.reading_window_seq.wrapping_add(1);
-        self.reading_window_focus = Some(window.clone());
+        self.bring_reading_window_forward(window.clone());
         if self.reading_windows.contains_key(&window) {
             return;
         }
@@ -73,6 +79,12 @@ impl AppModel {
         let mut state = ReadingState::new(model::empty_reading());
         state.open(message);
         self.reading_windows.insert(window, state);
+    }
+
+    /// Asks the next render to present `window`, once: whether it is new or already up.
+    pub(super) fn bring_reading_window_forward(&mut self, window: String) {
+        self.reading_window_seq = self.reading_window_seq.wrapping_add(1);
+        self.reading_window_focus = Some(window);
     }
 
     /// The window has gone: forget its header and tell the core to drop its body.

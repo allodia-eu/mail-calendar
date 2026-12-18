@@ -179,6 +179,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::reading::attachment_tests::
         a_detached_window_keeps_the_controls_and_the_name_the_pane_gives_away();
     crate::ui::reading::attachment_tests::every_reading_action_names_the_reader_it_was_pressed_in();
+    crate::ui::reading::from_file_tests::
+        a_message_from_a_file_offers_print_and_its_attachments_only();
     crate::ui::mailbox::window_tests::
         a_second_click_asks_for_a_window_and_a_first_click_asks_for_nothing();
     crate::ui::mailbox::window_tests::

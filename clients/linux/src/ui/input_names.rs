@@ -90,6 +90,8 @@ impl fmt::Debug for AppInput {
             Self::OpenMailto(_) => "OpenMailto",
             Self::NewMessageTo { .. } => "NewMessageTo",
             Self::OpenShare(_) => "OpenShare",
+            Self::OpenMessageFile(_) => "OpenMessageFile",
+            Self::MessageFileOpened { .. } => "MessageFileOpened",
             Self::OpenAgentDraft(_) => "OpenAgentDraft",
             Self::BeginNew => "BeginNew",
             Self::BeginReply { .. } => "BeginReply",

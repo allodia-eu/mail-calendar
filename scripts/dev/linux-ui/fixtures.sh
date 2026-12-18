@@ -237,17 +237,23 @@ mcp_request() { # <json-request> <response-variable>
 
 # Hand <uri> to the running app the way a desktop does: a second launch, which finds the first on
 # the session bus and passes its command line over.
+forward_mailto() { # <uri>
+  forward_launch "$1" 'mail link received'
+}
+
+# Hand <argument> to the running app as a second launch does, and wait for the app to log
+# <received>, the line that says it took the request.
 #
 # The launch is given the test agent's socket, as one from a shell `build-and-run.sh` set up would
 # be; only the primary instance may listen there, which the fresh connection at the end checks.
-forward_mailto() { # <uri>
+forward_launch() { # <argument> <received>
   local -a existing_instances=() agent_args
   mapfile -t existing_instances < <(
     flatpak ps 2>/dev/null | awk '$NF == "org.gnome.Sdk" { print $1 }'
   )
   mapfile -t agent_args < <(linux_agent_sandbox_args)
   local before launcher_pid received=0
-  before="$(grep -c 'mail link received' "$APP_LOG" 2>/dev/null || true)"
+  before="$(grep -c "$2" "$APP_LOG" 2>/dev/null || true)"
   sdk_exec \
     --no-a11y-bus \
     "${agent_args[@]}" \
@@ -259,10 +265,10 @@ forward_mailto() { # <uri>
     --env=XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     --env=XDG_CACHE_HOME="$XDG_CACHE_HOME" \
     "$(sdk_target_dir)/debug/mailcal-linux" "$1" \
-    >"$ARTIFACT_DIR/mailto.stdout.log" 2>"$ARTIFACT_DIR/mailto.stderr.log" &
+    >"$ARTIFACT_DIR/forwarded.stdout.log" 2>"$ARTIFACT_DIR/forwarded.stderr.log" &
   launcher_pid=$!
   for _ in {1..200}; do
-    if (( $(grep -c 'mail link received' "$APP_LOG" 2>/dev/null || true) > before )); then
+    if (( $(grep -c "$2" "$APP_LOG" 2>/dev/null || true) > before )); then
       received=1
       break
     fi
@@ -270,7 +276,7 @@ forward_mailto() { # <uri>
   done
 
   # The launch hands its command line to the running app and exits on its own, and cleanly. One
-  # that lingers is a process left behind for every mail link clicked.
+  # that lingers is a process left behind for every link clicked or file opened.
   local exited=0 status=0
   for _ in {1..200}; do
     if ! kill -0 "$launcher_pid" 2>/dev/null; then
@@ -294,9 +300,9 @@ forward_mailto() { # <uri>
     kill -TERM "$launcher_pid" 2>/dev/null || true
     wait "$launcher_pid" 2>/dev/null || true
   fi
-  (( received == 1 )) || die "running application did not receive the mail link"
-  (( exited == 1 )) || die "the launch that handed the mail link over did not exit"
-  (( status == 0 )) || die "the launch that handed the mail link over exited $status"
+  (( received == 1 )) || die "running application did not receive the forwarded launch"
+  (( exited == 1 )) || die "the launch that handed its command line over did not exit"
+  (( status == 0 )) || die "the launch that handed its command line over exited $status"
   "$PYTHON" "$REPO_ROOT/scripts/dev/agent.py" --socket "$UI_SOCKET_PATH" ping >/dev/null ||
-    die "the launch that handed the mail link over took the running app's test agent socket"
+    die "the launch that handed its command line over took the running app's test agent socket"
 }

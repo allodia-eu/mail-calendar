@@ -1,6 +1,6 @@
 //! The reading-view snapshot: the displayable body of the one open message.
 
-use engine_api::Importance;
+use engine_api::{Importance, UtcDateTime};
 
 use crate::{avatar::Avatar, invitation::InvitationCard};
 
@@ -15,6 +15,10 @@ pub struct AttachmentRow {
     pub media_type: String,
     /// Decoded byte length.
     pub size: u64,
+    /// Whether opening it shows it as a message in a reading window of its own, rather than
+    /// handing it to the system: a forwarded message or a saved `.eml`. The engine still decides
+    /// from its bytes when it opens.
+    pub opens_as_message: bool,
 }
 
 /// A person an open message names, with the name and the address apart, for a header that shows
@@ -38,6 +42,19 @@ pub enum DefaultReply {
     /// Reply-all, when it would reach someone a plain reply does not, the account's own address
     /// never counting as someone more.
     ReplyAll,
+}
+
+/// Where an open message came from, which decides what the reading view offers on it
+/// (`docs/reading-actions.md`). The core sets it; a client hides what an origin does not offer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReadingOrigin {
+    /// A message in one of the person's mailboxes: every action the reading view has.
+    #[default]
+    Mailbox,
+    /// A message file the person opened, such as a saved `.eml`: no account, folder or server
+    /// is behind it, so it offers Print and its attachments, and nothing that replies to it,
+    /// moves it, marks it or files it.
+    File,
 }
 
 /// An immutable snapshot of an open message's body for a host to render.
@@ -126,6 +143,12 @@ pub struct ReadingSnapshot {
     /// The importance banner above the body: the importance the sender stated, when it is not
     /// normal (`docs/importance.md`). `None` draws no banner. Set by [`importance_banner`].
     pub importance_banner: Option<Importance>,
+    /// Where the message came from: a mailbox, or a file opened from outside the app.
+    pub origin: ReadingOrigin,
+    /// The message's date in the form a list row carries it ([`reading_date`]), for a reader
+    /// with no row behind it: set for a message from a file, empty for a mailbox message, whose
+    /// header takes its row's date.
+    pub date: String,
     /// The open for [`Self::key`] is still running, and has been long enough to be worth
     /// saying so: a host shows its loading indicator, and only then.
     ///
@@ -144,6 +167,12 @@ pub struct ReadingSnapshot {
 #[must_use]
 pub fn importance_banner(importance: Importance) -> Option<Importance> {
     (!importance.is_normal()).then_some(importance)
+}
+
+/// A message's date in the form a list row carries it; empty when there is none.
+#[must_use]
+pub fn reading_date(instant: Option<UtcDateTime>) -> String {
+    instant.map_or_else(String::new, crate::view_rows::format_instant)
 }
 
 /// How many people of one header line (To, Cc or Bcc) are drawn before the rest fold into one

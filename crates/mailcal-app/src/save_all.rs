@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use engine_api::Provider;
+use engine_api::{MessageAttachmentContent, Provider};
 
 use crate::{App, reference::MessageRef};
 
@@ -77,25 +77,35 @@ impl<P: Provider> App<P> {
                 content,
             ));
         }
-        let directory = Path::new(directory);
-        let mut written: Vec<PathBuf> = Vec::with_capacity(files.len());
-        for (name, content) in &files {
-            match create_under_free_name(directory, name, content.bytes()) {
-                Ok(path) => written.push(path),
-                Err(err) => {
-                    for path in &written {
-                        let _ = std::fs::remove_file(path);
-                    }
-                    return Err(err.to_string());
+        write_all(directory, &files)
+    }
+}
+
+/// Writes each decoded attachment into `directory` under its name, numbered when taken, and
+/// returns the paths written; a failed write removes what this call already wrote. Every message
+/// the reading view shows saves its files through this, whatever it came from.
+pub(crate) fn write_all(
+    directory: &str,
+    files: &[(String, MessageAttachmentContent)],
+) -> Result<Vec<String>, String> {
+    let directory = Path::new(directory);
+    let mut written: Vec<PathBuf> = Vec::with_capacity(files.len());
+    for (name, content) in files {
+        match create_under_free_name(directory, name, content.bytes()) {
+            Ok(path) => written.push(path),
+            Err(err) => {
+                for path in &written {
+                    let _ = std::fs::remove_file(path);
                 }
+                return Err(err.to_string());
             }
         }
-        log::info!("reading: saved {} attachment(s) to a folder", written.len());
-        Ok(written
-            .into_iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect())
     }
+    log::info!("reading: saved {} attachment(s) to a folder", written.len());
+    Ok(written
+        .into_iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect())
 }
 
 /// Creates `name` in `directory`, or the first numbered name that is free, and writes `bytes`

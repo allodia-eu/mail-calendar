@@ -5,15 +5,16 @@
 use std::time::{Duration, Instant};
 
 use engine_api::{
-    AccountId, AttachmentPartId, EmailAddress, Message, MessageAttachment, Provider, SystemKeyword,
+    AccountId, AttachmentPartId, Message, MessageAttachmentContent, Provider, SystemKeyword,
 };
-use mailcal_viewmodel::{
-    AttachmentRow, Avatar, MailPerson, ReadingSnapshot,
-    avatar::{self},
-    importance_banner,
-};
+use mailcal_viewmodel::{AttachmentRow, ReadingSnapshot};
 
+use self::header::{attachment_row, sanitized_html};
+pub(crate) use self::header::{format_address, format_addresses};
 use crate::{App, ReaderId, reading_trace::OpenTrace, reference::MessageRef};
+
+#[path = "reading_header.rs"]
+pub(crate) mod header;
 
 /// How long a cold reading-open waits for the opened message's account to finish dialing its
 /// mail provider before giving up, polled in small steps. A cold open (e.g. tapped from a
@@ -173,20 +174,6 @@ impl<P: Provider> App<P> {
     /// stores the snapshot, signals the surface, and marks the message read on the server; the
     /// agent adapter's `query_message` calls *this* instead, so an assistant reading a message
     /// does not silently mark it read in the user's mailbox. Do not copy `open_message_in`'s body.
-    /// The reading header's avatar, for the same sender the header names.
-    ///
-    /// The photo comes from the map the list already filled, so opening a message shows the
-    /// face the row showed rather than falling back to the monogram.
-    pub(crate) fn sender_avatar(&self, address: Option<&EmailAddress>) -> Avatar {
-        address.map_or_else(Avatar::default, |address| {
-            avatar::resolve(
-                address.name.as_deref().unwrap_or_default(),
-                &address.email,
-                self.resolved_photo(&address.email),
-            )
-        })
-    }
-
     pub(crate) async fn fetch_reading(&self, message: MessageRef) -> ReadingSnapshot {
         self.fetch_reading_traced(message, None, &mut OpenTrace::new())
             .await
@@ -256,20 +243,16 @@ impl<P: Provider> App<P> {
             body.html().map_or(0, str::len),
             body.plain().map_or(0, str::len)
         ));
-        // `html` is the engine's raw (unsanitised) HTML; sanitise before it leaves the core
-        // (`engine_html::sanitize`), flagging remote images so the host can gate them; `plain` is
-        // the text view. When the body references inline `cid:` images, resolve them to
-        // self-contained `data:` URIs so they render under the existing CSP; inline images
-        // are part of the message (local), not remote content, so this is not gated.
+        // `plain` is the text view. When the body references inline `cid:` images, they resolve
+        // to self-contained `data:` URIs so they render under the existing CSP.
         let (html, has_remote_images) = match body.html() {
             Some(raw) => {
-                let sanitized = engine_html::sanitize(raw);
-                let has_remote_images = sanitized.has_remote_images();
-                let html = if sanitized.has_cid_references() {
-                    self.resolve_inline_images(&message, &original, sanitized.into_html())
+                let (sanitized, has_remote_images, has_cid_references) = sanitized_html(raw);
+                let html = if has_cid_references {
+                    self.resolve_inline_images(&message, &original, sanitized)
                         .await
                 } else {
-                    sanitized.into_html()
+                    sanitized
                 };
                 (Some(html), has_remote_images)
             }
@@ -291,30 +274,6 @@ impl<P: Provider> App<P> {
             account: message.account.as_str().to_owned(),
             // The answer itself never announces a wait: `open_message_in` publishes `pending`.
             pending: false,
-            subject: original.envelope.subject.clone().unwrap_or_default(),
-            // The sender line, shown in the reading header as the full `Name <email>` (the list
-            // row shows just the name). `from` is a list, but a message has one author, take the
-            // first, matching the sender the list row summarises.
-            from: original
-                .envelope
-                .from
-                .first()
-                .map_or_else(String::new, format_address),
-            // The header draws the avatar beside the sender, so it names the same person the
-            // list row did, and must therefore draw the *same* face. Built without the photo
-            // and it replaces the row's when the snapshot lands: the list shows a photograph
-            // and opening the message shows a monogram.
-            avatar: self.sender_avatar(original.envelope.from.first()),
-            // `bcc` is only populated on the sender's own Sent/Drafts copy, whose stored message
-            // carries a Bcc header; a received message shows none.
-            to: format_addresses(&original.envelope.to),
-            cc: format_addresses(&original.envelope.cc),
-            bcc: format_addresses(&original.envelope.bcc),
-            sender: original.envelope.from.first().map_or_default(person),
-            to_people: original.envelope.to.iter().map(person).collect(),
-            cc_people: original.envelope.cc.iter().map(person).collect(),
-            sent_by: sent_by(&original),
-            bcc_people: original.envelope.bcc.iter().map(person).collect(),
             default_reply,
             html,
             plain: body.plain().map(str::to_owned),
@@ -322,8 +281,8 @@ impl<P: Provider> App<P> {
             load_error: false,
             attachments,
             invitation,
-            importance_banner: importance_banner(original.envelope.importance),
             labels,
+            ..self.reading_header(&original.envelope)
         }
     }
 
@@ -427,7 +386,17 @@ impl<P: Provider> App<P> {
         attachment_id: u32,
         destination_path: &str,
     ) -> Result<(), String> {
-        let Some(original) = self.find_message_in(&message).await else {
+        let content = self.attachment_content(&message, attachment_id).await?;
+        std::fs::write(destination_path, content.bytes()).map_err(|err| err.to_string())
+    }
+
+    /// One attachment of `message`, decoded, from the cached source or the provider.
+    pub(crate) async fn attachment_content(
+        &self,
+        message: &MessageRef,
+        attachment_id: u32,
+    ) -> Result<MessageAttachmentContent, String> {
+        let Some(original) = self.find_message_in(message).await else {
             return Err("message is not available".to_owned());
         };
         let Some(acct) = self.account_handle(&message.account).await else {
@@ -436,8 +405,7 @@ impl<P: Provider> App<P> {
         let Some(provider) = acct.providers.first() else {
             return Err("mail provider is not connected".to_owned());
         };
-        let content = self
-            .engine
+        self.engine
             .message_attachment(
                 provider,
                 &message.account,
@@ -446,55 +414,6 @@ impl<P: Provider> App<P> {
             )
             .await
             .map_err(|err| err.to_string())?
-            .ok_or_else(|| "attachment is not available".to_owned())?;
-        std::fs::write(destination_path, content.bytes()).map_err(|err| err.to_string())
-    }
-}
-
-fn attachment_row(attachment: &MessageAttachment) -> AttachmentRow {
-    AttachmentRow {
-        id: attachment.id().as_u32(),
-        file_name: attachment.file_name().to_owned(),
-        media_type: attachment.media_type().to_owned(),
-        size: attachment.size(),
-    }
-}
-
-/// Formats an address list for display: each as `Name <email>` (when a display name is
-/// present) or bare `email`, comma-joined. Empty for an empty list.
-pub(crate) fn format_addresses(addresses: &[EmailAddress]) -> String {
-    addresses
-        .iter()
-        .map(format_address)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The `Sender` of a message as a person, when it names none of the `From` addresses (case
-/// aside). IMAP and Graph fill the sender from `From` when no header says otherwise, so equal
-/// addresses mean nobody sent on anyone's behalf.
-fn sent_by(message: &engine_api::Message) -> Option<MailPerson> {
-    let sender = message.envelope.sender.first()?;
-    let sender_email = sender.email.trim();
-    let authors = &message.envelope.from;
-    let is_an_author = authors
-        .iter()
-        .any(|from| from.email.trim().eq_ignore_ascii_case(sender_email));
-    (!sender_email.is_empty() && !authors.is_empty() && !is_an_author).then(|| person(sender))
-}
-
-/// One address as a person: the display name trimmed, empty when blank, beside the address.
-fn person(address: &EmailAddress) -> MailPerson {
-    MailPerson {
-        name: address.name.as_deref().map_or_default(str::trim).to_owned(),
-        address: address.email.clone(),
-    }
-}
-
-/// Formats one address as `Name <email>` when it has a non-blank display name, else `email`.
-pub(crate) fn format_address(address: &EmailAddress) -> String {
-    match &address.name {
-        Some(name) if !name.trim().is_empty() => format!("{name} <{}>", address.email),
-        _ => address.email.clone(),
+            .ok_or_else(|| "attachment is not available".to_owned())
     }
 }

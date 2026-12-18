@@ -334,6 +334,7 @@ public sealed partial class MailboxModel
                 // The retention signal, once per launch. A no-op until the user opts in.
                 _app.ReportAppOpened();
                 Reload();
+                RaiseCoreOpened();
                 // Pull the notices once now (a boot outage is seeded before any surface signal
                 // fires), so a stored account whose server is unreachable is said at once, not only
                 // after the next change.
