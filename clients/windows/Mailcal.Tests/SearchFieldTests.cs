@@ -88,4 +88,62 @@ public class SearchFieldTests
         Assert.False(SearchField.SameMenu(a, null));
         Assert.True(SearchField.SameMenu(null, null));
     }
+
+    [Fact]
+    public void ASearchTheCoreStartsIsShownAsAlreadyRun()
+    {
+        var field = new SearchField();
+        Assert.Null(field.FollowCore(null));
+        Assert.Equal("label:keyword:work", field.FollowCore("label:keyword:work"));
+        Assert.Null(field.FollowCore("label:keyword:work"));
+        Assert.Equal(SearchAsk.Nothing, field.Typed("label:keyword:work"));
+        Assert.Equal(SearchAsk.Search, field.Typed("label:keyword:work invoice"));
+    }
+
+    [Fact]
+    public void TheFieldEmptiesWhenASearchTheCoreStartedEnds()
+    {
+        var field = new SearchField();
+        field.FollowCore("label:keyword:work");
+        field.Typed("label:keyword:work");
+        Assert.Equal(string.Empty, field.FollowCore(null));
+        Assert.False(field.IsActive);
+        Assert.Null(field.FollowCore(null));
+    }
+
+    [Fact]
+    public void ASearchTypedIsNotEmptiedWhenTheCoreHoldsNone()
+    {
+        var field = new SearchField();
+        field.FollowCore("label:keyword:work");
+        field.Typed("invoice");
+        Assert.Null(field.FollowCore(null));
+        Assert.True(field.IsActive);
+
+        var submitted = new SearchField();
+        submitted.FollowCore("label:keyword:work");
+        submitted.Submitted("invoice");
+        Assert.Null(submitted.FollowCore(null));
+    }
+
+    [Fact]
+    public void ASnapshotStillHoldingTheSearchTheFieldLeftDoesNotTakeItBack()
+    {
+        var field = new SearchField();
+        field.FollowCore("label:keyword:work");
+        field.Typed("invoice");
+        Assert.Null(field.FollowCore("label:keyword:work"));
+        Assert.Null(field.FollowCore("invoice"));
+        Assert.Equal("label:keyword:home", field.FollowCore("label:keyword:home"));
+    }
+
+    [Fact]
+    public void TheSameLabelPressedAgainAfterTheFieldWasEmptiedIsShown()
+    {
+        var field = new SearchField();
+        field.FollowCore("label:keyword:work");
+        field.Typed(string.Empty);
+        Assert.Null(field.FollowCore(null));
+        Assert.Equal("label:keyword:work", field.FollowCore("label:keyword:work"));
+    }
 }

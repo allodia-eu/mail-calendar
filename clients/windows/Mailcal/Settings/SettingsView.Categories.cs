@@ -37,6 +37,8 @@ public sealed partial class SettingsView
         _model.WritingStylePage() is null ? null : (WritingStyleTag, L10n.SettingsCategoryWritingStyle()),
         // Present whatever the accounts: one that offers no rules says so on the page
         // (docs/mail-rules.md rule 1).
+        // Present whatever the accounts, before Rules: a rule can apply a label (docs/settings.md).
+        (LabelsTag, L10n.SettingsCategoryLabels()),
         (RulesTag, L10n.SettingsCategoryRules()),
         // Present whatever the accounts: one that offers no automatic reply says so on the page
         // (docs/automatic-replies.md rule 1).
@@ -70,6 +72,7 @@ public sealed partial class SettingsView
             "notifications" => RefreshNotifications,
             // A browser sign-in started from the page's Sign in again: its waiting line and Cancel.
             RulesTag => FollowRules,
+            LabelsTag => FollowLabels,
             AutomaticRepliesTag => FollowAutomaticReplies,
             _ => null,
         };
@@ -87,6 +90,7 @@ public sealed partial class SettingsView
         "composing" => "",
         "signatures" => "",
         WritingStyleTag => "",
+        LabelsTag => "",
         RulesTag => "",
         AutomaticRepliesTag => "",
         "notifications" => "",

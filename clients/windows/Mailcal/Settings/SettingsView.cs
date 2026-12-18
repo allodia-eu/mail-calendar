@@ -132,6 +132,7 @@ public sealed partial class SettingsView : UserControl
         // moment would keep its WebView2 alive past the window.
         Closed += (_, _) => CloseSignatureEditor();
         WatchRules();
+        WatchLabels();
         WatchAutomaticReplies();
 
         var index = Array.FindIndex(Categories(), entry => entry.Tag == category);
@@ -174,6 +175,10 @@ public sealed partial class SettingsView : UserControl
         {
             LeaveWritingStyle();
         }
+        if (tag != LabelsTag)
+        {
+            LeaveLabels();
+        }
         // Coming back reads every reply again, and the editor is made again over the form.
         LeaveAutomaticReplies();
         // Leaving Accounts goes back to its list, and what a page said goes with it.
@@ -194,6 +199,7 @@ public sealed partial class SettingsView : UserControl
             "composing" => BuildComposing(),
             "signatures" => BuildSignatures(),
             WritingStyleTag => BuildWritingStyle(),
+            LabelsTag => BuildLabels(),
             RulesTag => BuildRules(),
             AutomaticRepliesTag => BuildAutomaticReplies(),
             "notifications" => BuildNotifications(),

@@ -66,6 +66,10 @@
                                    FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
+                <!-- Every label the message carries, each a button that searches for it
+                     (docs/labels.md rules 21 and 29); set in Render(), collapsed when none. -->
+                <mailcal:LabelChips x:Name="HeaderLabels" InHeader="True" Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="ReadingLabels" />
                 <!-- Reply/reply-all/forward, then a divider, then archive/delete (mirrors the
                      list's context menu, surfaced as a toolbar like a desktop mail client). The
                      reading pane is user-resizable (the draggable list|reading divider) down to a
@@ -162,6 +166,13 @@
                             </DropDownButton.Content>
                             <DropDownButton.Flyout>
                                 <MenuFlyout>
+                                    <!-- First, where the message's account offers labels
+                                         (docs/reading-actions.md). -->
+                                    <MenuFlyoutItem x:Name="LabelsItem"
+                                                    Click="OnLabels"
+                                                    Visibility="Collapsed"
+                                                    Text="{x:Bind l10n:L10n.ActionLabels(), Mode=OneTime}"
+                                                    AutomationProperties.AutomationId="ReadingLabelsItem" />
                                     <MenuFlyoutItem x:Name="ExportEmlItem"
                                                     Click="OnExportEml"
                                                     Text="{x:Bind l10n:L10n.ActionSaveAsEml(), Mode=OneTime}"

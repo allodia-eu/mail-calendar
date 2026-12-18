@@ -96,6 +96,7 @@ public sealed partial class ReadingView : UserControl
         this.Bindings.Update();
         reader.Changed += OnReaderChanged;
         model.PropertyChanged += OnModelChanged;
+        model.LabelsChanged += UpdateAccountItems;
         ApplyScheme();
         // Set the initial resting state (the pane's placeholder; a window opens on its own row).
         Render();
@@ -121,7 +122,7 @@ public sealed partial class ReadingView : UserControl
             // respond row moves, see OnCalendarWriteChanged for why this is not a Render().
             OnCalendarWriteChanged();
         }
-        else if (e.PropertyName == nameof(MailboxModel.RulesOfferedVersion)) { UpdateCreateRuleItem(); }
+        else if (e.PropertyName == nameof(MailboxModel.RulesOfferedVersion)) { UpdateAccountItems(); }
         else if (e.PropertyName == nameof(MailboxModel.DisplaySettingsVersion))
         {
             // The message background may have changed, from this view's button, another
@@ -152,6 +153,7 @@ public sealed partial class ReadingView : UserControl
         if (_model is { } model)
         {
             model.PropertyChanged -= OnModelChanged;
+            model.LabelsChanged -= UpdateAccountItems;
         }
         _handoverTimer?.Stop();
         // A print page in flight is closed by OnPrint, through its own release, once its job has
@@ -288,7 +290,7 @@ public sealed partial class ReadingView : UserControl
         // background sync committing behind an open message would otherwise take the error off
         // the screen seconds after the person was told about it.
         UpdatePrintItem();
-        UpdateCreateRuleItem();
+        UpdateAccountItems();
         ApplyOrigin();
         if (Opened?.Key != _exportErrorKey)
         {

@@ -254,7 +254,7 @@ alone, never from where it opened the window.
 | Result reported | inline error | inline error | inline error | toast | banner |
 | Print | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Create rule, where the account offers rules | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Labels…, where the account offers labels, and the labels in the header | ✅ | ✅ | 🚧 | ✅ | ✅ |
+| Labels…, where the account offers labels, and the labels in the header | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |

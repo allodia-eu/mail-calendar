@@ -44,7 +44,7 @@ public sealed partial class MailListView : UserControl
         args.Handled = true;
         if (Model is { } model && CommandBarPresentation.Delete(model.Bar) is { } delete)
         {
-            await RunCommandAsync(delete);
+            await RunCommandAsync(delete, this);
         }
     }
 
