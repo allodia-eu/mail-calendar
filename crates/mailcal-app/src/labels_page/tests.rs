@@ -226,6 +226,10 @@ async fn a_new_label_is_sent_to_the_account_and_listed() {
     assert_eq!(outcome.change, LabelChangeKind::Create);
     assert_eq!(outcome.result, LabelsResult::Done);
     assert!(outcome.transient);
+    assert!(
+        !outcome.from_picker,
+        "the page asked for it, not the picker"
+    );
 }
 
 #[tokio::test]
