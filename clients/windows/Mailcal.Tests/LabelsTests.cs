@@ -38,7 +38,7 @@ public class LabelsTests
         new(Id: $"keyword:{name.ToLowerInvariant()}", Name: name, Coloured: colour is not null, Colour: colour, Light: Light, Dark: Dark);
 
     private static LabelsOutcome Outcome(LabelChangeKind change, LabelsResult result) =>
-        new(Serial: 1, Change: change, Result: result, Transient: false);
+        new(Serial: 1, Change: change, Result: result, Transient: false, FromPicker: false);
 
     private static readonly ControlState Free = new(true, false);
 

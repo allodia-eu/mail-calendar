@@ -111,10 +111,11 @@ internal static class LabelDialogs
     private static Action? _unfollow;
 
     /// <summary>Once the core says what the create came to, says it beside
-    /// <paramref name="anchor"/> unless it was made: the label then shows on the rows. The first
-    /// outcome newer than <paramref name="before"/> is taken as the answer whatever change it
-    /// reports, so the follower never outlives it; it is also let go when the anchor leaves the
-    /// window, or when another New label… starts following.</summary>
+    /// <paramref name="anchor"/> unless it was made: the label then shows on the rows. The answer is
+    /// the first outcome newer than <paramref name="before"/> that the picker asked for (an outcome
+    /// of the page's is never the picker's). A name that puts on a label it already has leaves no
+    /// outcome, so the follower is also let go when the anchor leaves the window, or when another
+    /// New label… starts following.</summary>
     private static void SayOutcome(MailboxModel model, FrameworkElement anchor, ulong? before)
     {
         _unfollow?.Invoke();
@@ -130,12 +131,13 @@ internal static class LabelDialogs
         void Left(object sender, RoutedEventArgs e) => Unfollow();
         void Follow()
         {
-            if (model.LabelsPage()?.Outcome is not { } outcome || (before is { } seen && outcome.Serial <= seen))
+            if (model.LabelsPage()?.Outcome is not { FromPicker: true } outcome
+                || (before is { } seen && outcome.Serial <= seen))
             {
                 return;
             }
             Unfollow();
-            if (outcome.Change != LabelChangeKind.Create || outcome.Result is LabelsResult.Done || anchor.XamlRoot is null)
+            if (outcome.Result is LabelsResult.Done || anchor.XamlRoot is null)
             {
                 return;
             }
