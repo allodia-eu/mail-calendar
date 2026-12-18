@@ -355,6 +355,60 @@ async fn a_label_shows_while_the_server_is_still_answering() {
     assert_eq!(shown(&app, "m1"), ["Work"]);
 }
 
+/// The header of an open message is drawn from the store as the list is, so it shows a label put
+/// on the message at once, not when the server has answered (`docs/labels.md`, rule 24).
+#[tokio::test]
+async fn an_open_message_shows_a_label_while_the_server_is_still_answering() {
+    let gate = EditGate::new();
+    let labels = FakeLabels::categories(
+        vec![colour("#e74c3c", None)],
+        vec![Label::new(category("Work"), "Work")],
+    );
+    let provider = FakeProvider::with_trash(vec![message("m1", "a", "One")])
+        .with_labels(labels)
+        .gating_edits(&gate);
+    let surfaces = Arc::new(Mutex::new(Vec::new()));
+    let app = Arc::new(app(vec![account(ACCOUNT, provider)], &surfaces));
+    app.dispatch(Intent::RefreshMail).await;
+    // Opening marks the message read, an edit the gate holds too: let that one through.
+    let opening = tokio::spawn({
+        let app = Arc::clone(&app);
+        async move {
+            app.dispatch(Intent::OpenMessage {
+                reader: ReaderId::Pane,
+                message: msg("m1"),
+            })
+            .await;
+        }
+    });
+    gate.await_entry().await;
+    gate.release_one();
+    opening.await.unwrap();
+
+    let labelling = tokio::spawn({
+        let app = Arc::clone(&app);
+        async move {
+            app.dispatch(Intent::SetLabels {
+                rows: vec![row("m1")],
+                add: set(&[category("Work")]),
+                remove: Vec::new(),
+            })
+            .await;
+        }
+    });
+    gate.await_entry().await;
+    let names: Vec<String> = app
+        .reading_view()
+        .labels
+        .into_iter()
+        .map(|look| look.name)
+        .collect();
+    assert_eq!(names, ["Work"], "drawn before the server answers");
+
+    gate.release_one();
+    labelling.await.unwrap();
+}
+
 #[tokio::test]
 async fn a_label_from_the_agent_path_shows_while_the_server_is_still_answering() {
     let gate = EditGate::new();

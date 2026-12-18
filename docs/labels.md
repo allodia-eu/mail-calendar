@@ -150,8 +150,8 @@ works out a name, a colour or a contrast.
     removed. Every row is of one account: a label belongs to its account, so a selection across
     accounts has no picker. The write is the engine's own `MailEdit::set_labels`, one edit per
     axis, so a keyword, a membership and a category each go where the account keeps them. The rows
-    show the change at once, before the server answers, and a refused one is shown as any refused
-    edit is. There is no undo: pressing the label again reverses it.
+    and an open message's header show the change at once, before the server answers, and keep it
+    while the sync that follows streams in; a refused one is shown as any refused edit is. There is no undo: pressing the label again reverses it.
 25. **The picker is the core's** (`label_picker(rows)`): every label of the account with its look and
     whether the selection carries it, **on** (every message), **off** (none) or **mixed**, then any
     label a selected message carries that the list lacks. Pressing a label adds it to the messages

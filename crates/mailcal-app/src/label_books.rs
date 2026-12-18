@@ -129,6 +129,29 @@ impl<P: Provider> App<P> {
         books
     }
 
+    /// The kept books of the accounts in `rows`, for the live path, which cannot read the store.
+    /// `None` where an account offers labels and its book is not kept: its rows cannot be drawn
+    /// with their labels from memory.
+    pub(crate) fn kept_label_books_of(
+        &self,
+        rows: &[AccountRow],
+    ) -> Option<HashMap<String, Arc<AccountLabels>>> {
+        let mut books = HashMap::new();
+        for row in rows {
+            let Ok(account) = AccountId::try_from(row.id.as_str()) else {
+                continue;
+            };
+            match self.kept_label_book(&account) {
+                Some(Some(book)) => {
+                    books.insert(row.id.clone(), book);
+                }
+                None if self.labels_offered(&row.id) => return None,
+                Some(None) | None => {}
+            }
+        }
+        Some(books)
+    }
+
     /// Gives the rows of `snapshot`, projected from `messages`, the labels they carry.
     pub(crate) async fn attach_message_labels(
         &self,
