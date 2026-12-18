@@ -1,6 +1,6 @@
 # Open a message sent as an attachment
 
-Platforms: macos, ios, windows
+Platforms: macos, ios, windows, linux
 Bump: minor
 
 > An attachment that is a message (a forwarded message, or a `.eml` someone sent) opens read-only

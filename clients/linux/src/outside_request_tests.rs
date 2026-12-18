@@ -70,6 +70,22 @@ pub(crate) fn a_request_from_another_app_brings_the_window_forward_without_activ
         "answering a command line never activates the app"
     );
 
+    // A launch with only a message file shows a window not yet on screen, as one that starts the
+    // app does; with the mailbox up it leaves the mailbox, so the token is kept for the message's
+    // own window.
+    window.set_visible(false);
+    let file = tempfile::Builder::new()
+        .suffix(".eml")
+        .tempfile()
+        .expect("a message file");
+    let path = file.path().to_string_lossy().into_owned();
+    let line = forwarded(&["mailcal", &path], Some("token-from-the-file-manager"));
+    answer_command_line(&application, &line, |_| {});
+    assert!(
+        window.is_visible(),
+        "a launch that starts the app shows the mailbox"
+    );
+
     window.set_visible(false);
     crate::ui::install_notification_actions(&application, |_| {});
     for action in ["open-app", "open-message"] {

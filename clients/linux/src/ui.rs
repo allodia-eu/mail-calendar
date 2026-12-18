@@ -111,6 +111,7 @@ pub(crate) use mailbox_row::{press_row, row_state, row_texts};
 mod mailbox_snapshot;
 mod mailbox_styles;
 mod mcp;
+mod message_file;
 mod message_move;
 mod message_pane;
 mod microsoft;
@@ -267,6 +268,9 @@ pub(crate) struct AppModel {
     /// one. A render sees every model change, and presenting on each would keep pulling a window
     /// in front of whatever the person moved to since.
     reading_window_focus: Option<String>,
+    /// Message files being read into a window, by window id, so a second open of one still being
+    /// read raises no second read.
+    message_files_opening: HashSet<String>,
     reading_window_seq: u64,
     /// The list as the last plain click found it, for a double-click to put back.
     press_memory: press_memory::PressMemory,

@@ -253,7 +253,7 @@ alone, never from where it opened the window.
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |
-| A message from a file: Print and the attachment bar only | ✅ | ✅ | ✅ | 🚧 | 🚧 |
+| A message from a file: Print and the attachment bar only | ✅ | ✅ | ✅ | 🚧 | ✅ |
 | Print dialog | `NSPrintOperation` sheet | `UIPrintInteractionController` | `PrintManager`, with preview | `PrintManager` | `WebKitPrintOperation`, through the print portal in the Flatpak |
 
 ## Known gaps

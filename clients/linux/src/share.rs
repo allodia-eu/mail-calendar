@@ -5,7 +5,8 @@
 //! command lines, which is what `Exec=mailcal %U` and the `MimeType=` set in the generated desktop
 //! entry are for:
 //!
-//! - **"Open With"**, which passes `file://` URIs for whatever the user selected;
+//! - **"Open With"**, which passes `file://` URIs for whatever the user selected, less a message
+//!   file, which opens read-only instead ([`crate::message_file`] takes it first);
 //! - **`--attach <path>`**, for a script or a file manager's own "send by email" action.
 //!
 //! Both are the user naming this app for these files, which is what makes them admissible under
@@ -14,14 +15,14 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use gtk::{gio, prelude::FileExt};
 use mailcal_bindings::{SharePrefill, ShareRequest, SharedFile, prefill_from_share};
 
 /// How a local process attaches a file explicitly.
-const ATTACH_FLAG: &str = "--attach";
+pub(crate) const ATTACH_FLAG: &str = "--attach";
 
 /// The media type the desktop's own content database gives a file.
 ///
@@ -81,6 +82,16 @@ pub(crate) fn prefill_arguments(arguments: &[OsString]) -> Option<SharePrefill> 
     }))
 }
 
+/// The local path one argument names: a `file://` URI (what `%U` delivers) or a plain path.
+/// `None` for a URI with no local path.
+pub(crate) fn argument_path(argument: &OsStr) -> Option<PathBuf> {
+    if argument.as_encoded_bytes().starts_with(b"file://") {
+        gio::File::for_uri(&argument.to_string_lossy()).path()
+    } else {
+        Some(Path::new(argument).to_path_buf())
+    }
+}
+
 /// One argument as a file the core can be handed, or `None` when it does not name one.
 ///
 /// A `file://` URI (what `%U` delivers) and a plain path are both accepted, and the result must
@@ -88,11 +99,7 @@ pub(crate) fn prefill_arguments(arguments: &[OsString]) -> Option<SharePrefill> 
 /// module does not know about, from becoming an attachment with no bytes behind it: the failure
 /// would otherwise surface at send, long after the composer claimed to hold it.
 fn readable_file(argument: &OsStr) -> Option<SharedFile> {
-    let path = if argument.as_encoded_bytes().starts_with(b"file://") {
-        gio::File::for_uri(&argument.to_string_lossy()).path()?
-    } else {
-        Path::new(argument).to_path_buf()
-    };
+    let path = argument_path(argument)?;
     if !path.is_file() {
         // Counted, never named: an argument is the user's own filesystem (`docs/logging.md`).
         log::info!("share argument skipped: not a readable file");
