@@ -51,7 +51,7 @@ internal sealed class ReadingWindow : ReusableWindow
             new SizeInt32(DefaultWidth, DefaultHeight));
         AppearanceApplied(App.Shell?.Painted.Current ?? model.CurrentAppearance);
 
-        view.Init(model, reader, WindowActions(model, reader));
+        view.Init(model, reader, reader.Body is { FromFile: true } ? FileActions() : WindowActions(model, reader));
     }
 
     /// <summary>The core reader id this window's body arrives in, so the shell can tell whether a
@@ -90,6 +90,18 @@ internal sealed class ReadingWindow : ReusableWindow
         // here would leave this window on its error and blank the mailbox behind it.
         () => model.RetryReadingWindow(reader.Id),
         // A composer window of its own, as reply and forward open.
+        prefill => App.Shell?.ComposeNewToInWindow(prefill));
+
+    // A message from a file offers none of the mailbox's actions (docs/reading-actions.md): the view
+    // hides them, so these are never reached. It has no fetch to retry either, the core having read
+    // the file before the window opened. New message, from a person in the header, is a composer
+    // window as from any reading window.
+    private static ReadingActions FileActions() => new(
+        (_, _) => { },
+        _ => { },
+        _ => { },
+        _ => { },
+        () => { },
         prefill => App.Shell?.ComposeNewToInWindow(prefill));
 
     // Both halves of the close: the shell forgets the window, the model forgets the reader and

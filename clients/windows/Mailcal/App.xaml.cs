@@ -79,5 +79,7 @@ public partial class App : Application
         {
             Shell?.OpenMailLink(link);
         }
+        // The same crossing for a message file, which opens once the core has.
+        Shell?.TakePendingMessageFiles();
     }
 }

@@ -94,9 +94,17 @@ public sealed class WindowReader : ReadingReader
 
     /// <summary>Opens a reader on <paramref name="opened"/>, before its body exists.</summary>
     public WindowReader(OpenedMessage opened)
+        : this(opened, ReadingWindows.IdFor(opened.Account, opened.Key))
+    {
+    }
+
+    /// <summary>Opens a reader on <paramref name="opened"/> in the slot <paramref name="id"/>, for
+    /// a window whose id is not derived from a mailbox message: a message file's
+    /// (Services/MessageFiles.cs).</summary>
+    public WindowReader(OpenedMessage opened, string id)
     {
         Opened = opened;
-        Id = ReadingWindows.IdFor(opened.Account, opened.Key);
+        Id = id;
     }
 
     /// <summary>The core reader id this window's body arrives in.</summary>

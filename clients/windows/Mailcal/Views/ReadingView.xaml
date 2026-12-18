@@ -90,7 +90,7 @@
                              labels also collapse to icon-only at narrow widths
                              (OnActionToolbarSizeChanged), which is exactly when the spoken name is
                              the only name left. Kept in sync by Mailcal.UiTests/Suites/AccessibilityTests.cs. -->
-                        <Button Click="OnReply" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionReply(), Mode=OneTime}"
+                        <Button x:Name="ReplyButton" Click="OnReply" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionReply(), Mode=OneTime}"
                                 AutomationProperties.AutomationId="ReadingReply"
                                 AutomationProperties.Name="{x:Bind l10n:L10n.ActionReply(), Mode=OneTime}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -98,7 +98,7 @@
                                 <TextBlock x:Name="ReplyLabel" Text="{x:Bind l10n:L10n.ActionReply(), Mode=OneTime}" />
                             </StackPanel>
                         </Button>
-                        <Button Click="OnReplyAll" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionReplyAll(), Mode=OneTime}"
+                        <Button x:Name="ReplyAllButton" Click="OnReplyAll" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionReplyAll(), Mode=OneTime}"
                                 AutomationProperties.AutomationId="ReadingReplyAll"
                                 AutomationProperties.Name="{x:Bind l10n:L10n.ActionReplyAll(), Mode=OneTime}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -106,7 +106,7 @@
                                 <TextBlock x:Name="ReplyAllLabel" Text="{x:Bind l10n:L10n.ActionReplyAll(), Mode=OneTime}" />
                             </StackPanel>
                         </Button>
-                        <Button Click="OnForward" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionForward(), Mode=OneTime}"
+                        <Button x:Name="ForwardButton" Click="OnForward" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionForward(), Mode=OneTime}"
                                 AutomationProperties.AutomationId="ReadingForward"
                                 AutomationProperties.Name="{x:Bind l10n:L10n.ActionForward(), Mode=OneTime}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -115,7 +115,7 @@
                             </StackPanel>
                         </Button>
                         <!-- Subtle separator between the compose actions and the manage actions. -->
-                        <Border Width="1" Margin="4,2" VerticalAlignment="Stretch"
+                        <Border x:Name="ActionSeparator" Width="1" Margin="4,2" VerticalAlignment="Stretch"
                                 Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                         <!-- The sun/moon button (docs/reading-dark-mode.md): only in a dark app, an
                              icon at every width like the overflow, opening the trailing group. Its
@@ -126,7 +126,7 @@
                                 AutomationProperties.AutomationId="ReadingSchemeToggle">
                             <FontIcon x:Name="SchemeToggleGlyph" Glyph="&#xE706;" FontSize="14" />
                         </Button>
-                        <Button Click="OnArchive" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionArchive(), Mode=OneTime}"
+                        <Button x:Name="ArchiveButton" Click="OnArchive" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionArchive(), Mode=OneTime}"
                                 AutomationProperties.AutomationId="ReadingArchive"
                                 AutomationProperties.Name="{x:Bind l10n:L10n.ActionArchive(), Mode=OneTime}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -134,7 +134,7 @@
                                 <TextBlock x:Name="ArchiveLabel" Text="{x:Bind l10n:L10n.ActionArchive(), Mode=OneTime}" />
                             </StackPanel>
                         </Button>
-                        <Button Click="OnDelete" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionDelete(), Mode=OneTime}"
+                        <Button x:Name="DeleteButton" Click="OnDelete" ToolTipService.ToolTip="{x:Bind l10n:L10n.ActionDelete(), Mode=OneTime}"
                                 AutomationProperties.AutomationId="ReadingDelete"
                                 AutomationProperties.Name="{x:Bind l10n:L10n.ActionDelete(), Mode=OneTime}">
                             <StackPanel Orientation="Horizontal" Spacing="6">

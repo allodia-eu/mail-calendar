@@ -101,7 +101,7 @@ restored across launches.
 
 **A message attached to another opens the same way**, as Outlook opens one: a forwarded message
 or a `.eml` someone sent. The core marks its attachment row `opens_as_message`, and Open (the
-button or a double-click) calls `open_message_attachment(window, account, key, attachment)`, which
+button, or a double-click where the attachment bar has one) calls `open_message_attachment(window, account, key, attachment)`, which
 fetches the part when its source is not cached and publishes it into the window's slot as
 `open_message_file` does. An attachment of a message from a file or an attachment opens through
 `open_message_file_attachment(window, file_window, attachment)`, from the bytes that window holds.
@@ -256,8 +256,8 @@ capability matrix claims.
 | A window stays in front of the mailbox | ✅ | ✅ | ✅ | — | — |
 | The mailbox can be raised back over it | ✅ | ✅ | ✅ | — | — |
 | The windows are all one application's | ✅ | ✅ | ✅ | — | — |
-| A message file opens in a reading window, one per file | ✅ | 🚧 | 🚧 | ✅ a sheet | 🚧 |
-| An attachment that is a message opens in a reading window, one per attachment | ✅ | 🚧 | 🚧 | ✅ a sheet | 🚧 |
+| A message file opens in a reading window, one per file | ✅ | ✅ | 🚧 | ✅ a sheet | 🚧 |
+| An attachment that is a message opens in a reading window, one per attachment | ✅ | ✅ | 🚧 | ✅ a sheet | 🚧 |
 
 **How each desktop satisfies the first row**, the question this contract opened and each client
 has now answered of its own toolkit. macOS had a real second core behind SwiftUI's ⌘N and that
