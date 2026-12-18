@@ -170,7 +170,10 @@ the bar does the same (`RowMenuPresentation.cs`, pinned by `RowMenuPresentationT
 `RowMenuTests` in `Mailcal.UiTests` right-clicks the harness's conversations, flags one and clears
 it on the server, folds one away and opens the draft one into its composer from the Inbox;
 `LabelsTests` opens a row's Labels submenu, puts a label on and takes it off, and reaches the same
-submenu from the bar's More over a selection (`LabelsSubmenu.cs`). On Linux
+submenu from the bar's More over a selection (`LabelsSubmenu.cs`); `MoveSubmenuTests` opens the
+nested folders of the IMAP harness's Move submenu, files a message in the Inbox and back through
+it, and finds the Inbox heading the recent folders (`MoveSubmenu.cs`, nested by
+`MoveSubmenuRules`, pinned by `MoveSubmenuTests` in `Mailcal.Tests`). On Linux
 the bar does the same (`row_menu.rs`), and `test-linux-ui.sh` flags and unflags the harness's
 conversation from its menu and resumes its draft from the Inbox; it also opens a message's Labels
 submenu, makes a label there with New label… and takes it off again from the submenu

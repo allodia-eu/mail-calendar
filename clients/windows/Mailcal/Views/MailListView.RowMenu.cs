@@ -90,21 +90,19 @@ public sealed partial class MailListView
         // An item with a submenu opens it beside itself instead of acting (rule 11).
         if (item.Submenu is { } submenu && Model is { } model)
         {
-            return LabelsSubmenu.SubItem(
-                SubmenuTitle(item.Action), RowMenuPresentation.Glyph(item.Action), $"RowMenu{item.Action}",
-                item.Enabled, submenu, model, subject.Rows, subject.Anchor ?? this);
+            var (title, glyph, id) = (SubmenuTitle(item.Action), RowMenuPresentation.Glyph(item.Action), $"RowMenu{item.Action}");
+            return item.Action == RowAction.MoveToFolder
+                ? MoveSubmenu.SubItem(title, glyph, id, item.Enabled, submenu, model, subject.Rows)
+                : LabelsSubmenu.SubItem(title, glyph, id, item.Enabled, submenu, model, subject.Rows, subject.Anchor ?? this);
         }
-        // A disabled item keeps its place (rule 6). Move to folder… also needs a folder to list,
-        // which is this client's to know: the core decides only whether a move would take anything.
-        var enabled = item.Enabled
-            && (item.Action != RowAction.MoveToFolder || MoveToFolderPlan(subject.Rows) is not null);
+        // A disabled item keeps its place (rule 6).
         var icon = new FontIcon { Glyph = RowMenuPresentation.Glyph(item.Action) };
         if (RowMenuPresentation.Critical(item.Action)
             && Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out var critical))
         {
             icon.Foreground = (Brush)critical;
         }
-        var menuItem = new MenuFlyoutItem { Text = Label(item.Action), Icon = icon, IsEnabled = enabled };
+        var menuItem = new MenuFlyoutItem { Text = Label(item.Action), Icon = icon, IsEnabled = item.Enabled };
         AutomationProperties.SetAutomationId(menuItem, $"RowMenu{item.Action}");
         menuItem.Click += async (_, _) => await PerformAsync(item, subject);
         return menuItem;
@@ -133,9 +131,14 @@ public sealed partial class MailListView
         _ => action.ToString(),
     };
 
-    /// <summary>A submenu's title: a menu's own words carry no ellipsis (docs/labels.md rule 27).</summary>
-    internal static string SubmenuTitle(RowAction action) =>
-        action == RowAction.Labels ? L10n.ActionLabelsMenu() : Label(action);
+    /// <summary>A submenu's title: a menu's own words carry no ellipsis (docs/labels.md rule 27,
+    /// docs/row-actions.md rule 11).</summary>
+    internal static string SubmenuTitle(RowAction action) => action switch
+    {
+        RowAction.Labels => L10n.ActionLabelsMenu(),
+        RowAction.MoveToFolder => L10n.ActionMove(),
+        _ => Label(action),
+    };
 
     /// <summary>
     /// Runs a pick from the command bar over the selection, exactly as the same item in a row menu
@@ -144,20 +147,11 @@ public sealed partial class MailListView
     /// <param name="anchor">The bar, which the label picker opens beside.</param>
     internal async Task RunCommandAsync(CommandItem item, FrameworkElement anchor)
     {
-        if (Model is { } model && CanRun(item) && CommandBarPresentation.MenuItem(item) is { } menuItem)
+        if (Model is { } model && item.Enabled && CommandBarPresentation.MenuItem(item) is { } menuItem)
         {
             await PerformAsync(menuItem, SelectionSubject(model) with { Anchor = anchor });
         }
     }
-
-    /// <summary>
-    /// Whether a bar item responds: when the core says so, and for Move when there is a folder to
-    /// offer, which is this client's to know, as it is in the row menu.
-    /// </summary>
-    internal bool CanRun(CommandItem item) =>
-        item.Enabled
-        && (item.Command is not Command.Act { Action: RowAction.MoveToFolder }
-            || (Model is { } model && MoveToFolderPlan(SelectionActions.Rows(model.SelectedRows)) is not null));
 
     private static MenuSubject SelectionSubject(MailboxModel model) =>
         new(SelectionActions.Rows(model.SelectedRows), model.SelectedRows, IsSelection: true);
@@ -171,11 +165,7 @@ public sealed partial class MailListView
         {
             return;
         }
-        if (item.Action == RowAction.MoveToFolder)
-        {
-            await MoveToFolderAsync(subject.Rows);
-        }
-        else if (item.Action == RowAction.Labels)
+        if (item.Action == RowAction.Labels)
         {
             // Over every row the menu is about, the one message it names included (rule 24).
             if (Model is { } model)

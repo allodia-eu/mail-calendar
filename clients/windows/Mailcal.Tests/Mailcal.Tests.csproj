@@ -417,6 +417,7 @@
     <!-- The Labels submenu's items apart from WinUI: their ids and glyphs, a label's dot and what a
          pick sends. -->
     <Compile Include="..\Mailcal\Services\LabelsSubmenuRules.cs" Link="Services\LabelsSubmenuRules.cs" />
+    <Compile Include="..\Mailcal\Services\MoveSubmenuRules.cs" Link="Services\MoveSubmenuRules.cs" />
     <!-- Settings → Automatic replies in words, and what the page decides about drawing the
          core's record: whether work runs, which part moved, a day and a time as the core's text,
          the editor's load script and the order its reads send in. WinUI-free and L10n-free; the
