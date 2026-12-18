@@ -92,6 +92,7 @@ mod jmap_actions;
 mod label_chip;
 mod label_picker;
 mod label_words;
+mod labels_submenu;
 mod launch;
 mod launcher_badge;
 mod linked_text;

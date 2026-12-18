@@ -19,7 +19,10 @@ use mailcal_bindings::{
     PickerLabel, SelectedRow,
 };
 
-use super::{AppInput, AppModel, label_chip, label_words, modal, reader::ReadingSource};
+use super::{
+    AppInput, AppModel, label_chip, label_words, labels_submenu::SubmenuInput, modal,
+    reader::ReadingSource,
+};
 use crate::l10n;
 
 /// What a label on a row, or Labels… on a menu, asks of the model.
@@ -36,6 +39,8 @@ pub(crate) enum LabelInput {
         rows: Vec<SelectedRow>,
         parent: glib::SendWeakRef<gtk::Window>,
     },
+    /// A pick in the Labels submenu of a row menu or the command bar.
+    Submenu(SubmenuInput),
 }
 
 /// Asks the model to open the picker over `rows`, from the control `anchor`.
@@ -90,6 +95,7 @@ impl AppModel {
                     intent: MessageLabelsIntent::Search { account, label },
                 });
             }
+            LabelInput::Submenu(input) => self.submenu_input(input),
             LabelInput::Open { rows, parent } => {
                 let Some(app) = self.app.clone() else {
                     return;
@@ -115,6 +121,26 @@ pub(crate) fn press_intent(rows: &[SelectedRow], label: &PickerLabel) -> Message
         rows: rows.to_vec(),
         add,
         remove,
+    }
+}
+
+/// The intent New label… sends for the name the core `checked`: the new label, or the existing
+/// label of that name, on `rows`. `None` where the name is refused or the labels are not held.
+pub(crate) fn new_label_intent(
+    rows: &[SelectedRow],
+    checked: Option<NewLabel>,
+) -> Option<MessageLabelsIntent> {
+    match checked? {
+        NewLabel::Create { name } => Some(MessageLabelsIntent::NewOn {
+            rows: rows.to_vec(),
+            name,
+        }),
+        NewLabel::Existing { id } => Some(MessageLabelsIntent::Set {
+            rows: rows.to_vec(),
+            add: vec![id],
+            remove: Vec::new(),
+        }),
+        NewLabel::Refused { .. } => None,
     }
 }
 
@@ -361,19 +387,9 @@ impl Picker {
     }
 
     fn apply_new(self: &Rc<Self>, name: &str) {
-        let intent = match self.check(name) {
-            Some(NewLabel::Create { name }) => MessageLabelsIntent::NewOn {
-                rows: self.rows.clone(),
-                name,
-            },
-            Some(NewLabel::Existing { id }) => MessageLabelsIntent::Set {
-                rows: self.rows.clone(),
-                add: vec![id],
-                remove: Vec::new(),
-            },
-            Some(NewLabel::Refused { .. }) | None => return,
-        };
-        self.app.dispatch(Intent::MessageLabels { intent });
+        if let Some(intent) = new_label_intent(&self.rows, self.check(name)) {
+            self.app.dispatch(Intent::MessageLabels { intent });
+        }
     }
 
     /// Says what the newest change came to, once, as a line under the list.
@@ -398,7 +414,7 @@ impl Picker {
 }
 
 /// Shows a label's state on its check button: on, off, or mixed as inconsistent.
-fn set_state(check: &gtk::CheckButton, state: LabelState) {
+pub(crate) fn set_state(check: &gtk::CheckButton, state: LabelState) {
     check.set_inconsistent(state == LabelState::Mixed);
     check.set_active(state == LabelState::On);
     let described = if state == LabelState::Mixed {

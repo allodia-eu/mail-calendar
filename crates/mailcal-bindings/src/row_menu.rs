@@ -13,7 +13,8 @@ use mailcal_viewmodel::{
     RowMenu as AppRowMenu, RowMenuItem as AppRowMenuItem,
 };
 
-use crate::{MailcalApp, SelectedRow, row_submenu::RowSubmenu};
+pub use crate::row_submenu::{RowSubmenu, SubmenuItem, SubmenuSection};
+use crate::{MailcalApp, SelectedRow};
 
 /// What a message is to the account holding it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

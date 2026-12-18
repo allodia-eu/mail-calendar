@@ -211,6 +211,7 @@ fn the_bar_asks_again_only_when_the_selection_or_the_list_changes() {
                 enabled: true,
                 target: None,
                 confirm: false,
+                submenu: None,
             }],
         }],
         menu: Vec::new(),

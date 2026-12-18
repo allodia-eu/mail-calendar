@@ -123,18 +123,9 @@ pub(super) fn texts(widget: &gtk::Widget) -> Vec<String> {
         // A label set as the button's child is still what a person reads on the button, and the
         // button is what a click on it reaches; the control components draw it inside the overlay
         // that carries their spinner.
-        push(button.label().or_else(|| {
-            let child = unwrapped(button.child()?);
-            if let Some(label) = child.downcast_ref::<gtk::Label>() {
-                Some(label.text())
-            } else {
-                child
-                    .downcast_ref::<adw::ButtonContent>()
-                    .map(adw::ButtonContent::label)
-            }
-        }));
+        push(button.label().or_else(|| child_text(button.child()?)));
     } else if let Some(check) = widget.downcast_ref::<gtk::CheckButton>() {
-        push(check.label());
+        push(check.label().or_else(|| child_text(check.child()?)));
     } else if let Some(menu) = widget.downcast_ref::<gtk::MenuButton>() {
         push(menu.label());
     } else if let Some(content) = widget.downcast_ref::<adw::ButtonContent>() {
@@ -375,11 +366,40 @@ fn write_tree(widget: &gtk::Widget, depth: usize, args: &DumpArgs, above: &Said,
 
 /// A button's content: inside the overlay a control component lays its spinner over, the
 /// content itself.
+/// What a button's or a check's child says: a label, a `ButtonContent`'s, or the one label of a
+/// box that sets it beside an icon, as a submenu's item does.
+fn child_text(child: gtk::Widget) -> Option<glib::GString> {
+    let child = unwrapped(child);
+    if let Some(label) = child.downcast_ref::<gtk::Label>() {
+        return Some(label.text());
+    }
+    if let Some(content) = child.downcast_ref::<adw::ButtonContent>() {
+        return Some(content.label());
+    }
+    child.downcast_ref::<gtk::Box>()?;
+    let mut labels = std::iter::successors(child.first_child(), gtk::Widget::next_sibling)
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok());
+    let only = labels.next()?;
+    labels.next().is_none().then(|| only.text())
+}
+
+/// The widget that shows a button's face: through the overlay the control components lay a
+/// spinner over, and the stack that swaps a face for a spinner, to the one on screen.
 fn unwrapped(child: gtk::Widget) -> gtk::Widget {
-    child
-        .downcast_ref::<gtk::Overlay>()
-        .and_then(gtk::Overlay::child)
-        .unwrap_or(child)
+    let mut child = child;
+    loop {
+        let inner = if let Some(overlay) = child.downcast_ref::<gtk::Overlay>() {
+            overlay.child()
+        } else if let Some(stack) = child.downcast_ref::<gtk::Stack>() {
+            stack.visible_child()
+        } else {
+            None
+        };
+        match inner {
+            Some(inner) => child = inner,
+            None => return child,
+        }
+    }
 }
 
 /// The named icon a widget shows: an image's, or a button's own or that of the image inside it.

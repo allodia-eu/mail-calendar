@@ -130,6 +130,11 @@ user should never have to expand a conversation to do something to it.
     the first item to carry one ([`labels.md`](labels.md), rule 27); the command bar's item carries
     the same submenu. A client whose menus cannot nest (Android's Material menus) draws the item as
     the dialog it stood for, and the matrix says so.
+12. **A menu's items are drawn from the start edge**: each item's icon and word flush with the
+    leading edge (the left, the right in a right-to-left language), a submenu's arrow at the
+    trailing edge, never centred. The folder pane's row menu is drawn the same way
+    ([`folder-pane.md`](folder-pane.md), rule 23). A menu is read down its leading edge, as every
+    platform's own menus are laid out; centred words make each item start somewhere else.
 
 ## Per-platform
 
@@ -141,7 +146,8 @@ user should never have to expand a conversation to do something to it.
 | One conversation expanded, folding as the selection leaves it (rule 8) | ✅ | ✅ | ✅ | n/a: a screen of its own | ✅ |
 | A conversation row, and each message in it, draws its flag (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The batch reaches what rules 3 and 4 say | ✅ | ✅ | ✅ | ✅ | ✅ |
-| An item's submenu drawn nested, Labels' first (rule 11) | ✅ | ✅ | 🚧 | n/a: Material menus do not nest; Labels… opens the picker | 🚧 |
+| An item's submenu drawn nested, Labels' first (rule 11) | ✅ | ✅ | 🚧 | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
+| Items drawn from the start edge (rule 12) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Flag and Delete under the pointer, from `row_hover` (rule 10) | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead |
 
 The batch row is the core's, and every client already dispatches into it. On Apple the selection
@@ -151,7 +157,9 @@ the bar does the same (`RowMenuPresentation.cs`, pinned by `RowMenuPresentationT
 `RowMenuTests` in `Mailcal.UiTests` right-clicks the harness's conversations, flags one and clears
 it on the server, folds one away and opens the draft one into its composer from the Inbox. On Linux
 the bar does the same (`row_menu.rs`), and `test-linux-ui.sh` flags and unflags the harness's
-conversation from its menu and resumes its draft from the Inbox. On Android the bar does the same
+conversation from its menu and resumes its draft from the Inbox; it also opens a message's Labels
+submenu, makes a label there with New label… and takes it off again from the submenu
+(`labels_submenu.rs`). On Android the bar does the same
 (`RowMenuPresentation.kt`), and a message's flag is drawn on the conversation's own screen, in the
 strip of its other messages.
 

@@ -9,10 +9,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{RowAction, RowMenuItem, SelectedRow};
+use mailcal_bindings::{RowAction, RowMenuItem, RowSubmenu, SelectedRow};
 
 use super::{
-    AppInput, folder_dialogs, folder_menu, label_picker,
+    AppInput, folder_dialogs, folder_menu, label_picker, labels_submenu,
     message_move::{self, SharedMoveContext},
     row_menu::{self, RowMenuSource, RowPick},
 };
@@ -67,14 +67,43 @@ pub(super) fn fill(
     }
     let rows = menus.moves.borrow().rows_for(row);
     let answer = menus.source.menu(rows.clone());
+    let back: labels_submenu::Back = {
+        let (menu, row, menus, sender) = (menu.clone(), row.clone(), menus.clone(), sender.clone());
+        Rc::new(move || {
+            fill(&menu, &row, &menus, &sender);
+            if let Some(first) = menu.first_child() {
+                first.grab_focus();
+            }
+        })
+    };
     for (index, section) in answer.sections.iter().enumerate() {
         if index > 0 {
             menu.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
         for item in &section.items {
-            menu.append(&item_button(item, &rows, row, &menus.moves, sender));
+            let button = match item.submenu.clone().filter(|_| item.enabled) {
+                Some(submenu) => submenu_button(menu, submenu, &rows, &back, sender),
+                None => item_button(item, &rows, row, &menus.moves, sender),
+            };
+            menu.append(&button);
         }
     }
+}
+
+/// An item that opens its submenu in the menu's place (`docs/row-actions.md`, rule 11).
+fn submenu_button(
+    menu: &gtk::Box,
+    submenu: RowSubmenu,
+    rows: &[SelectedRow],
+    back: &labels_submenu::Back,
+    sender: &relm4::Sender<AppInput>,
+) -> gtk::Button {
+    let button = labels_submenu::opener(l10n::action_labels_menu());
+    let (menu, rows, back, sender) = (menu.clone(), rows.to_vec(), Rc::clone(back), sender.clone());
+    button.connect_clicked(move |_| {
+        labels_submenu::draw(&menu, &submenu, &rows, Rc::clone(&back), &sender);
+    });
+    button
 }
 
 fn item_button(
@@ -84,8 +113,7 @@ fn item_button(
     moves: &SharedMoveContext,
     sender: &relm4::Sender<AppInput>,
 ) -> gtk::Button {
-    let button = gtk::Button::with_label(row_menu::label(item.action));
-    button.add_css_class("flat");
+    let button = folder_menu::menu_item(row_menu::label(item.action));
     if item.action == RowAction::PermanentlyDelete {
         button.add_css_class("destructive-action");
     }
