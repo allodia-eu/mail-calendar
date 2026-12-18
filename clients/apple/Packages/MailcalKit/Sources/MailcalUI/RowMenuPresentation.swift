@@ -80,8 +80,8 @@ extension CommandItem {
             action: action, enabled: enabled, target: target, confirm: confirm, submenu: submenu)
     }
 
-    /// The label on the bar: the menu's words, except Move, which on a bar opens the picker
-    /// rather than reading as a menu entry.
+    /// The label on the bar: the menu's words, except Move, which on a bar reads as the word
+    /// its folders open under rather than as a menu entry.
     var title: String {
         switch command {
         case .act(.moveToFolder): return L10n.action_move()

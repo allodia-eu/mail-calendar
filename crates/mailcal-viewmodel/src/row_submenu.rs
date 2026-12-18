@@ -1,13 +1,15 @@
 //! What a row menu item opens beside it rather than in a dialog (`docs/row-actions.md`, rule 11):
 //! its submenu, decided here with the menu so every client draws the same one.
 //!
-//! Labels is the first item to carry one: each of the account's labels with whether the rows
-//! carry it, then New label… and Manage labels… (`docs/labels.md`, "Applying").
+//! Labels carries one: each of the account's labels with whether the rows carry it, then New
+//! label… and Manage labels… (`docs/labels.md`, "Applying"). So does Move to folder: the recent
+//! folders, then the account's tree ([`move_submenu`](crate::move_submenu)).
 
 use crate::{
     label_picker::{PickerLabel, label_picker},
     label_rows::RowLabels,
     labels::LabelLook,
+    move_submenu::MoveFolder,
     row_menu::{MenuMessage, RowMenuItem},
     row_reach::RowAction,
 };
@@ -24,6 +26,12 @@ pub enum SubmenuItem {
     NewLabel,
     /// Open Settings → Labels on the rows' account.
     ManageLabels,
+    /// A folder the rows were last moved to, drawn by its name with its path as its accessible
+    /// name. Pressed, it moves the rows there.
+    RecentFolder(Box<MoveFolder>),
+    /// A folder of the account's tree, drawn inside its parent's submenu. Pressed, it moves the
+    /// rows there.
+    Folder(Box<MoveFolder>),
 }
 
 /// A submenu: its items in order, grouped into the sections a client separates.

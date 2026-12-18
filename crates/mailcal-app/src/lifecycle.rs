@@ -97,6 +97,7 @@ impl<P: Provider> App<P> {
             search: Mutex::new(crate::snapshot_search::SearchState::with_recent(
                 prefs.load().recent_searches,
             )),
+            recent_moves: Mutex::new(prefs.load().recent_move_folders),
             timezone: Mutex::new(TimeZoneState::new(&timezone.device_zone, prefs.clone())),
             quote_settings: Mutex::new(QuoteSettingsState::new(prefs.clone())),
             display_settings: Mutex::new(DisplaySettingsState::new(prefs.clone())),

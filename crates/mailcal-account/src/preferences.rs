@@ -328,6 +328,10 @@ pub struct Preferences {
     /// The searches the person ran recently, newest first (`docs/search.md`, rule 11).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_searches: Vec<String>,
+    /// The folders each account's mail was last moved to, by account id, folder keys newest
+    /// first: what heads the Move submenu (`docs/row-actions.md`, rule 11).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub recent_move_folders: BTreeMap<String, Vec<String>>,
 }
 
 /// The `serde` default for a flag that is on unless the user turns it off.
@@ -381,6 +385,7 @@ impl Default for Preferences {
             collapsed_contact_groups: BTreeSet::new(),
             deeper_folders: BTreeMap::new(),
             recent_searches: Vec::new(),
+            recent_move_folders: BTreeMap::new(),
             ai: Box::default(),
         }
     }

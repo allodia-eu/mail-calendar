@@ -123,42 +123,6 @@ func moveTargets(for row: FolderRow, in folders: [FolderRow]) -> [MoveTarget] {
     }
 }
 
-/// The one account Move to folder… would file `rows` in, or `nil` when there are none or they span
-/// accounts: mail never crosses accounts (rule 24).
-func soleAccount(of rows: [SelectionKey]) -> String? {
-    guard let account = rows.first?.account, rows.allSatisfy({ $0.account == account }) else {
-        return nil
-    }
-    return account
-}
-
-/// Whether `row` is somewhere Move to folder… files mail: a folder that takes it, other than
-/// `showing`, the folder the list is on.
-private func takesMovedMail(_ row: FolderRow, showing: String?) -> Bool {
-    row.acceptsMessages && row.key != showing
-}
-
-/// Whether a message row menu offers Move to folder… for mail of `tree`'s account. Answered
-/// without naming a path, because every row's menu asks it on every redraw.
-func offersMessageMove(in tree: AccountFolderRow, showing: String?) -> Bool {
-    tree.folders.contains { takesMovedMail($0, showing: showing) }
-}
-
-/// What Move to folder… offers for mail of `tree`'s account (rule 24): every folder that takes
-/// mail, leaving out the folder the list is on. No Top level: mail sits in a folder, so the
-/// folders sit at their own depth.
-func messageTargets(in tree: AccountFolderRow, showing: String?) -> [MoveTarget] {
-    targetTree(tree.folders, topLevel: nil) { takesMovedMail($0, showing: showing) }
-}
-
-/// Mail a row menu is filing, and where it may go.
-struct MessageMoveOffer: Identifiable, Equatable {
-    let account: String
-    let rows: [SelectionKey]
-    let targets: [MoveTarget]
-
-    var id: String { "\(account)/" + rows.map(\.id).joined(separator: ",") }
-}
 
 /// What a row of the pane carries when it is dragged: a folder, or the messages it stands for.
 ///
@@ -355,17 +319,15 @@ enum FolderNameRequest: Identifiable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
-/// Which folder sheet is open: a name dialog, Move to… for a folder, or Move to folder… for mail.
+/// Which folder sheet is open: a name dialog, or Move to… for a folder.
 enum FolderSheet: Identifiable, Equatable {
     case name(FolderNameRequest)
     case move(FolderTarget)
-    case moveMessages(MessageMoveOffer)
 
     var id: String {
         switch self {
         case .name(let request): "name/\(request.id)"
         case .move(let target): "move/\(target.id)"
-        case .moveMessages(let offer): "messages/\(offer.id)"
         }
     }
 }

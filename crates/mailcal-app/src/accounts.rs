@@ -256,6 +256,8 @@ impl<P: Provider> App<P> {
         self.remove_account_sender_name(acct);
         // …and the names and colours kept on this device for its labels (docs/labels.md).
         self.forget_account_labels(acct);
+        // …and where its mail was last moved to (docs/row-actions.md, rule 11).
+        self.forget_recent_moves(acct);
         // …and its alias list: that set decides which iTIP `ATTENDEE` line is "me"
         // (docs/invitations.md), so an inherited one would not merely linger; it could make
         // somebody else's invitation on a re-added id read as an RSVP owed by this account.

@@ -91,6 +91,7 @@ impl<P: Provider> App<P> {
         {
             return;
         }
+        self.remember_move(folder.account.as_str(), &folder.key);
         self.bulk_move(
             &folder.account,
             &rows,

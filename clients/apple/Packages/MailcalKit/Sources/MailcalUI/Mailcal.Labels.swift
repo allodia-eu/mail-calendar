@@ -24,6 +24,9 @@ extension ContentView {
                 model.labelsPage(.selectAccount(account: account))
             }
             settingsCategory = .labels
+        case .recentFolder, .folder:
+            // A folder is the Move submenu's pick (`pickSubmenu`), never a label's.
+            break
         }
     }
 
