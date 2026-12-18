@@ -115,7 +115,7 @@ works out a name, a colour or a contrast.
     the account picker is too; the core refuses what they would send. Refresh, which is also Try
     again after a failed read, is `refresh`: held while work runs, and running while a read runs.
     The page reads from memory and the store, needs no connection, and is read again when it
-    opens.
+    opens and when a sync of the account it shows ends, since a sync stores the account's list.
 20. **Each change leaves one outcome** (`LabelsOutcome`, a serial a client acts on once): done (a
     toast), waiting for the account, refused for a name (rule 16), another label has the name,
     changed elsewhere (the label is gone: the page has read the account again), the account's
