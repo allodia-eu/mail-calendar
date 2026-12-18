@@ -136,7 +136,7 @@ noted beside it, and the two without one are this app's own drawings.
 | Report as not junk | `tray.and.arrow.down` | — | `E715` Mail | — |
 | Move to folder… | `folder` | — | `E8DE` MoveToFolder | `folder-symbolic` |
 | Labels, and Labels… where it opens the picker ([`labels.md`](labels.md), rule 27); on Linux the command bar's only (its row menu and reading overflow draw text) | `tag` | — | `E8EC` Tag | `mailcal-tag-symbolic` (icon-development-kit `tag`) |
-| A label in the Labels submenu ([`row-actions.md`](row-actions.md), rule 11): its colour as a dot, the core's swatch, not a glyph; checked, unchecked or mixed as the menu draws a state | dot | — | dot | — |
+| A label in the Labels submenu ([`row-actions.md`](row-actions.md), rule 11): its colour as a dot, the core's swatch, not a glyph; checked, unchecked or mixed as the menu draws a state | dot | — | dot; mixed: `E73C` (a dash in place of the check) | — |
 | New label… and Manage labels…, the Labels submenu's last section | `plus` / `gearshape` | — | `E710` Add / `E713` Setting | — |
 | Delete permanently | `trash.slash` | — | `E74D` Delete, in the critical colour | `edit-delete-symbolic` |
 | Select all | `checklist` | — | — | — |

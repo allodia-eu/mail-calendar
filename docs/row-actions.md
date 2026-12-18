@@ -146,7 +146,7 @@ user should never have to expand a conversation to do something to it.
 | One conversation expanded, folding as the selection leaves it (rule 8) | ✅ | ✅ | ✅ | n/a: a screen of its own | ✅ |
 | A conversation row, and each message in it, draws its flag (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The batch reaches what rules 3 and 4 say | ✅ | ✅ | ✅ | ✅ | ✅ |
-| An item's submenu drawn nested, Labels' first (rule 11) | ✅ | ✅ | 🚧 | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
+| An item's submenu drawn nested, Labels' first (rule 11) | ✅ | ✅ | ✅ | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
 | Items drawn from the start edge (rule 12) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Flag and Delete under the pointer, from `row_hover` (rule 10) | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead | n/a: no hover | not drawn: the row's ⋯ instead |
 
@@ -155,7 +155,9 @@ bar reads its toggles and what responds from the same answer (`RowMenuPresentati
 `RowMenuTests` in the UI suite long-presses the showcase's conversation and leaves it. On Windows
 the bar does the same (`RowMenuPresentation.cs`, pinned by `RowMenuPresentationTests`), and
 `RowMenuTests` in `Mailcal.UiTests` right-clicks the harness's conversations, flags one and clears
-it on the server, folds one away and opens the draft one into its composer from the Inbox. On Linux
+it on the server, folds one away and opens the draft one into its composer from the Inbox;
+`LabelsTests` opens a row's Labels submenu, puts a label on and takes it off, and reaches the same
+submenu from the bar's More over a selection (`LabelsSubmenu.cs`). On Linux
 the bar does the same (`row_menu.rs`), and `test-linux-ui.sh` flags and unflags the harness's
 conversation from its menu and resumes its draft from the Inbox; it also opens a message's Labels
 submenu, makes a label there with New label… and takes it off again from the submenu

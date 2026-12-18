@@ -241,7 +241,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Labels on rows and in the reading header, "+N" decided by the core (rules 21 to 23) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The picker, New label…, and Labels in the row menu, the command bar and the reading overflow (rules 24 to 27) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Labels as a submenu of the row menu and the command bar, with New label… and Manage labels… (rule 27) | ✅ | ✅ | ✅ | 🚧 | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
+| Labels as a submenu of the row menu and the command bar, with New label… and Manage labels… (rule 27) | ✅ | ✅ | ✅ | ✅ | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
 | A press on a label searches for it (rule 29) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Moves keep labels (rule 28) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `list_labels` and `set_labels` for an assistant (rule 30) | ✅ | n/a | n/a | n/a | n/a | n/a |
