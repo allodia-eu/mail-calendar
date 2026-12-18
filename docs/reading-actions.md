@@ -229,8 +229,8 @@ alone, never from where it opened the window.
 - **No reply, reply-all or forward.** Each seeds the composer from a stored message (its quoted
   parts, staged attachments and thread), which a file does not have.
 - **No archive or delete.** The message is in no folder.
-- **No Save as `.eml` and no Create rule.** The first is the file the user already has; the second
-  needs an account's rules.
+- **No Save as `.eml`, no Create rule and no Labels….** The first is the file the user already
+  has; the others need an account's rules or labels ([`labels.md`](labels.md)).
 - **No invitation card**, even when the file carries a calendar part: answering needs an account
   and the delivery headers ([`invitations.md`](invitations.md)).
 - **Attachments are decoded by the core from the file**, through `save_message_file_attachment`
