@@ -164,7 +164,9 @@ works out a name, a colour or a contrast.
     refusal is the page's, worded by `labels_name_*`. A new label is made by the page's own write
     (`Intent::NewLabelOn`), so its outcome is the page's `LabelsOutcome` (rule 20), signalled as
     `Surface::Labels` whether or not the page is open: made, waiting for the account, or what
-    refused it. It is put on the rows when the account has made it. Where the account does not
+    refused it. That outcome has `from_picker` set, so a picker that waits on its own takes the
+    first newer outcome with it set and none from the page; a name that applies an existing label
+    leaves no outcome. It is put on the rows when the account has made it. Where the account does not
     answer, a keyword account, which knows its label's id up front, puts it on the rows at once;
     elsewhere the outcome says the change is made when the account answers, and the rows are not
     labelled. Where this device keeps the name (rule 3) it is kept here. `MailcalApp::check_new_label`
