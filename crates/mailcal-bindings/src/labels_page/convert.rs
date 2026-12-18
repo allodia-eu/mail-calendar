@@ -36,6 +36,10 @@ pub(super) fn page(view: vm::LabelsView) -> LabelsPage {
             enabled: !view.picker_held,
             running: false,
         },
+        refresh: ControlState {
+            enabled: !held,
+            running: view.work == Some(vm::LabelsWork::Reading),
+        },
         state: view.state.into(),
         labels: view
             .labels
