@@ -194,6 +194,7 @@ impl From<vm::LabelsOutcome> for LabelsOutcome {
             change: outcome.change.into(),
             result: outcome.result.into(),
             transient: outcome.transient,
+            from_picker: outcome.from_picker,
         }
     }
 }

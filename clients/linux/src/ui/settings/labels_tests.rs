@@ -303,6 +303,7 @@ fn only_a_lasting_outcome_takes_a_line_on_the_page() {
         change: LabelChangeKind::Rename,
         result,
         transient,
+        from_picker: false,
     };
     let mut shown = page(LabelsListState::Listed);
     shown.outcome = Some(came_to(LabelsResult::NameTaken, false));

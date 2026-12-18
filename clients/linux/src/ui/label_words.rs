@@ -93,6 +93,7 @@ mod tests {
             change,
             result,
             transient: true,
+            from_picker: false,
         }
     }
 

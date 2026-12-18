@@ -259,10 +259,10 @@ class SettingsLabelsTest {
 
     @Test
     fun a_lasting_outcome_is_a_line_and_a_transient_one_is_not() {
-        val failed = LabelsOutcome(1uL, LabelChangeKind.CREATE, LabelsResult.NameTaken, transient = false)
+        val failed = LabelsOutcome(1uL, LabelChangeKind.CREATE, LabelsResult.NameTaken, transient = false, fromPicker = false)
         show(labelsPage(outcome = failed))
         compose.onNodeWithTag("$LABELS_TAG-outcome").assertExists()
-        page = labelsPage(outcome = LabelsOutcome(2uL, LabelChangeKind.DELETE, LabelsResult.Done, transient = true))
+        page = labelsPage(outcome = LabelsOutcome(2uL, LabelChangeKind.DELETE, LabelsResult.Done, transient = true, fromPicker = false))
         compose.onNodeWithTag("$LABELS_TAG-outcome").assertDoesNotExist()
     }
 }

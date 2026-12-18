@@ -24,7 +24,7 @@ class LabelsWordsTest {
     private val ctx = RuntimeEnvironment.getApplication()
 
     private fun outcome(result: LabelsResult, change: LabelChangeKind = LabelChangeKind.CREATE, transient: Boolean = false) =
-        LabelsOutcome(serial = 3uL, change = change, result = result, transient = transient)
+        LabelsOutcome(serial = 3uL, change = change, result = result, transient = transient, fromPicker = false)
 
     @Test
     fun an_account_is_its_address_and_what_it_offers_where_that_is_not_labels() {
