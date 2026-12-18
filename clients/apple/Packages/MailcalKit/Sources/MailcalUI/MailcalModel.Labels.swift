@@ -1,6 +1,6 @@
 // Labels on the model (docs/labels.md): Settings → Labels as the core last drew it, the picker
-// asked off the main thread, and a label's search, whose query the search field takes from the
-// core once it runs. No rule about a label is decided here.
+// asked off the main thread, and the search field following the query the core has in force, so
+// a label's search shows what the core runs. No rule about a label is decided here.
 
 import Foundation
 import MailcalBindings
@@ -13,16 +13,15 @@ struct LabelsState {
     /// Grows with every signal a label may have moved on (`Surface::Labels`, a mailbox snapshot):
     /// an open picker asks the core again when it does.
     var signals = 0
-    /// A label's search was asked for and the field has not been given its query yet.
-    var searchAsked = false
-    /// The query of the label search the core runs, once per search, for the field to show.
-    var searchShown: LabelSearchShown?
+    /// Text the search field is to show because the core started or left a search, handed over
+    /// once each time.
+    var searchFill: SearchFill?
 }
 
-/// A query the core started, handed to the search field once.
-struct LabelSearchShown: Equatable {
+/// Text for the search field from the core, handed over once.
+struct SearchFill: Equatable {
     let id = UUID()
-    let query: String
+    let text: String
 }
 
 extension MailboxModel {
@@ -31,13 +30,13 @@ extension MailboxModel {
         labels.signals &+= 1
     }
 
-    /// A mailbox snapshot landed: an open picker asks again, and a label search the core has
-    /// started hands its query to the field.
+    /// A mailbox snapshot landed: an open picker asks again, and the search field follows the
+    /// query the core has in force.
     func labelsSawMailbox() {
         labels.signals &+= 1
-        guard labels.searchAsked, let query = app?.searchInForce() else { return }
-        labels.searchAsked = false
-        labels.searchShown = LabelSearchShown(query: query)
+        if let app, let text = searchField.followCore(app.searchInForce()) {
+            labels.searchFill = SearchFill(text: text)
+        }
     }
 
     /// The page came on screen: every account is asked again, and the page is drawn meanwhile.
@@ -89,7 +88,6 @@ extension MailboxModel {
     /// Searches for the mail carrying `label` within `account` (rule 29). The core writes and runs
     /// the query; the field shows it once the core has it (`labelsSawMailbox`).
     func searchLabel(_ account: String, _ label: LabelLook) {
-        labels.searchAsked = true
         messageLabels(.search(account: account, label: label.id))
     }
 }

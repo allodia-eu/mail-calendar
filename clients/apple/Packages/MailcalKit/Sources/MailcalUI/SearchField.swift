@@ -20,9 +20,11 @@ enum SearchAsk: Equatable {
     case submit
 }
 
-/// The search field's state: the text the core was last asked about.
+/// The search field's state: the text the core was last asked about, or last started itself.
 struct SearchField {
     private(set) var query = ""
+    /// Whether `query` is one the core started (a label pressed) rather than one typed here.
+    private var fromCore = false
 
     /// Whether a search is running. Blank, not empty: the core reads a whitespace-only query as no
     /// search at all.
@@ -33,14 +35,29 @@ struct SearchField {
         guard text != query else { return .nothing }
         let wasActive = isActive
         query = text
+        fromCore = false
         if isActive { return .search }
         return wasActive ? .leave : .nothing
     }
 
-    /// A search the core started (a label pressed, docs/search.md rule 15): the field shows
-    /// `text`, which already runs, and asks nothing for it.
-    mutating func adopted(_ text: String) {
-        query = text
+    /// Follows the query the core says is in force, on every mailbox snapshot, and returns the text
+    /// the field is to show, or `nil` to leave it. One the core started (a label pressed,
+    /// docs/search.md rule 15) is shown as already running; when the core has left such a search
+    /// the field empties. A query typed here is never emptied this way, since the core may not
+    /// have run it yet.
+    mutating func followCore(_ inForce: String?) -> String? {
+        switch inForce {
+        case let core? where core != query:
+            query = core
+            fromCore = true
+            return core
+        case nil where fromCore && isActive:
+            query = ""
+            fromCore = false
+            return ""
+        default:
+            return nil
+        }
     }
 
     /// Return in the field, a recent search picked, or the form's Search, with `text`. A blank
@@ -48,6 +65,7 @@ struct SearchField {
     mutating func submitted(_ text: String) -> SearchAsk {
         guard !text.allSatisfy(\.isWhitespace) else { return typed(text) }
         query = text
+        fromCore = false
         return .submit
     }
 

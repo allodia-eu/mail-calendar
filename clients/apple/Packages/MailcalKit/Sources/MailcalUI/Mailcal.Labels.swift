@@ -16,13 +16,12 @@ extension ContentView {
         model.searchLabel(account, label)
     }
 
-    /// The picker sheet, and the search field following a label's search.
+    /// The picker sheet, and the search field following the search the core has in force.
     var labelsShell: some ViewModifier {
-        LabelsShell(model: model, picking: $labelPicking) { query in
-            model.searchField.adopted(query)
-            searchText = query
+        LabelsShell(model: model, picking: $labelPicking) { text in
+            searchText = text
             #if os(iOS)
-            searchPresented = true
+            searchPresented = !text.isEmpty
             #endif
         }
     }
@@ -31,7 +30,7 @@ extension ContentView {
 private struct LabelsShell: ViewModifier {
     let model: MailboxModel
     @Binding var picking: LabelPickerRequest?
-    /// Shows the query of a search the core started.
+    /// Writes into the search field a query the core started, or empties it when the core left it.
     let show: (String) -> Void
 
     func body(content: Content) -> some View {
@@ -39,8 +38,8 @@ private struct LabelsShell: ViewModifier {
             .sheet(item: $picking) { request in
                 LabelPickerSheet(model: model, rows: request.rows)
             }
-            .onChange(of: model.labels.searchShown) { _, shown in
-                if let shown { show(shown.query) }
+            .onChange(of: model.labels.searchFill) { _, fill in
+                if let fill { show(fill.text) }
             }
     }
 }

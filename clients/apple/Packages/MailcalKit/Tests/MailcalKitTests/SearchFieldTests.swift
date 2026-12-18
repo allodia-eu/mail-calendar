@@ -24,11 +24,45 @@ import Testing
 
     /// A search the core started (a label pressed) is shown as already run: the field's debounce
     /// reporting it asks nothing, and emptying the field leaves it (docs/search.md rule 15).
+    /// A label pressed starts a search in the core (docs/search.md rule 15): the field shows the
+    /// query the core runs and does not ask for it again.
     @Test func aSearchTheCoreStartedIsShownNotAskedAgain() {
         var field = SearchField()
-        field.adopted("label:\"keyword:work\"")
+        #expect(field.followCore("label:\"keyword:work\"") == "label:\"keyword:work\"")
         #expect(field.typed("label:\"keyword:work\"") == .nothing)
         #expect(field.typed("") == .leave)
+    }
+
+    /// The same query again, from the core or typed, changes nothing in the field.
+    @Test func theQueryTheFieldHoldsIsNotShownAgain() {
+        var field = SearchField()
+        _ = field.typed("plan")
+        #expect(field.followCore("plan") == nil)
+        #expect(field.followCore("label:x") == "label:x")
+        #expect(field.followCore("label:x") == nil)
+    }
+
+    /// When the core has left a search it started, the field empties; a query typed here is never
+    /// emptied that way, since the core may not have run it yet.
+    @Test func aSearchTheCoreLeftEmptiesTheFieldOnlyIfTheCoreStartedIt() {
+        var core = SearchField()
+        _ = core.followCore("label:x")
+        #expect(core.followCore(nil) == "")
+        #expect(!core.isActive)
+        #expect(core.followCore(nil) == nil)
+
+        var typed = SearchField()
+        _ = typed.typed("plan")
+        #expect(typed.followCore(nil) == nil)
+        #expect(typed.isActive)
+    }
+
+    /// Typing over a query the core started makes it the field's own again.
+    @Test func typingOverTheCoresQueryMakesItTheFields() {
+        var field = SearchField()
+        _ = field.followCore("label:x")
+        #expect(field.typed("label:x plan") == .search)
+        #expect(field.followCore(nil) == nil)
     }
 
     @Test func emptyingAnActiveSearchLeavesIt() {
