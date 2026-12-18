@@ -113,6 +113,7 @@ fn item(action: RowAction, enabled: bool, target: Option<MenuMessage>) -> RowMen
         enabled,
         confirm: action == RowAction::PermanentlyDelete,
         target,
+        submenu: None,
     }
 }
 
@@ -190,7 +191,7 @@ pub(crate) fn a_row_menu_draws_the_cores_answer_and_runs_what_is_picked() {
     let drawn: Vec<String> = children(&content)
         .iter()
         .map(|child| match child.downcast_ref::<gtk::Button>() {
-            Some(button) => button.label().map_or_default(String::from),
+            Some(button) => word(button).unwrap_or_default(),
             None => "—".to_owned(),
         })
         .collect();
@@ -399,9 +400,16 @@ fn popover(root: &gtk::Widget) -> Option<gtk::Popover> {
     None
 }
 
+/// The word a menu item shows: the label in the box that is its child.
+fn word(button: &gtk::Button) -> Option<String> {
+    let content = button.child().and_downcast::<gtk::Box>()?;
+    let label = content.first_child().and_downcast::<gtk::Label>()?;
+    Some(label.text().into())
+}
+
 pub(crate) fn button(root: &gtk::Widget, label: &str) -> Option<gtk::Button> {
     if let Some(button) = root.downcast_ref::<gtk::Button>()
-        && button.label().as_deref() == Some(label)
+        && (button.label().as_deref() == Some(label) || word(button).as_deref() == Some(label))
     {
         return Some(button.clone());
     }

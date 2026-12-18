@@ -8,6 +8,8 @@ use crate::{
 
 /// Whether the selected messages carry a label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum LabelState {
     /// Every selected message carries it.
     On,
@@ -19,6 +21,7 @@ pub enum LabelState {
 
 /// One label of the picker.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PickerLabel {
     /// How it looks, and the id a change is made with.
     pub look: LabelLook,

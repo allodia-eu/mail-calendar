@@ -57,7 +57,9 @@ pub mod reading;
 mod reading_stop;
 mod row_hover;
 mod row_menu;
+mod row_menu_offers;
 mod row_reach;
+mod row_submenu;
 pub mod rules;
 #[cfg(feature = "engine")]
 pub mod scheduling;
@@ -151,6 +153,7 @@ pub use row_menu::{
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
+pub use row_submenu::{RowSubmenu, SubmenuItem, labels_submenu};
 pub use search::{
     HitFilter, SEARCH_LIMIT, SearchScope, SearchScopeMenu, search_order, search_scope_menu,
     searched,

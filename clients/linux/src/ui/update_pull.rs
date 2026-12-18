@@ -6,7 +6,7 @@
 
 use mailcal_bindings::Surface;
 
-use super::{AppModel, calendar, label_picker, sync_line};
+use super::{AppModel, calendar, label_picker, labels_submenu, sync_line};
 
 impl AppModel {
     pub(super) fn pull(&mut self, surface: &Surface) {
@@ -117,6 +117,7 @@ impl AppModel {
             Surface::Labels => {
                 self.labels_read = self.labels_read.wrapping_add(1);
                 label_picker::changed();
+                labels_submenu::changed(&app);
             }
             // Settings → Automatic replies moved, or a change to it started or ended; its notice
             // follows `Surface::Notices`.

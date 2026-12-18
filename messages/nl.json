@@ -195,6 +195,8 @@
 	"action_print": "Afdrukken…",
 	"action_create_rule": "Regel maken…",
 	"action_labels": "Labels…",
+	"action_labels_menu": "Labels",
+	"labels_manage": "Labels beheren…",
 	"labels_picker_title": "Labels",
 	"labels_picker_new": "Nieuw label…",
 	"labels_new_name": "Naam van het label",

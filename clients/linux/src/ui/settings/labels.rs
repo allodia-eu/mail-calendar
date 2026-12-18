@@ -27,7 +27,7 @@ use crate::{
 };
 
 #[path = "labels_dialogs.rs"]
-mod dialogs;
+pub(in crate::ui) mod dialogs;
 #[path = "labels_page.rs"]
 mod page;
 

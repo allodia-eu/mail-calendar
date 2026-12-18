@@ -29,7 +29,7 @@ impl<P: Provider> App<P> {
         // Whether an account offers rules is the rules page's own answer, and whether it offers
         // labels is what the last snapshot found of its label list.
         let offers_rules = |account: &str| self.rules_offered(account);
-        let offers_labels = |account: &str| self.labels_offered(account);
+        let offers_labels = |account: &str| self.offered_labels(account);
         let offers = AccountOffers {
             rules: &offers_rules,
             labels: &offers_labels,
@@ -47,7 +47,7 @@ impl<P: Provider> App<P> {
     pub fn command_bar(&self, rows: &[RowRef]) -> CommandBar {
         let rows: Vec<MenuRow> = rows.iter().map(menu_row).collect();
         let desktop = FormFactor::current() == FormFactor::Desktop;
-        let offers_labels = |account: &str| self.labels_offered(account);
+        let offers_labels = |account: &str| self.offered_labels(account);
         let offers = AccountOffers {
             rules: &|_| false,
             labels: &offers_labels,

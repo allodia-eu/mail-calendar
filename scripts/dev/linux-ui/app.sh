@@ -44,6 +44,8 @@ CALENDAR_CRUD_TITLE="Linux acceptance event ${RUN_STAMP:-}"
 MEETING_TITLE="Linux acceptance meeting ${RUN_STAMP:-}"
 ANSWER_TITLE="Linux acceptance answer ${RUN_STAMP:-}"
 MAIL_ACTION_SUBJECT="Linux acceptance action ${RUN_STAMP:-}"
+# A label made in the run's own message by New label…; the device keeps its name across runs.
+MAIL_ACTION_LABEL="acceptance"
 CONTACT_PROBE_EMAIL="linux-acceptance-${RUN_STAMP:-}@test.local"
 # The person the harness files in *both* address books, so a two-account boot merges them.
 MERGED_CONTACT="Iris Jansen"

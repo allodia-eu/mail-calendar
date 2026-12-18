@@ -85,8 +85,15 @@ public sealed partial class MailListView
         }
     }
 
-    private MenuFlyoutItem MenuItem(RowMenuItem item, MenuSubject subject)
+    private MenuFlyoutItemBase MenuItem(RowMenuItem item, MenuSubject subject)
     {
+        // An item with a submenu opens it beside itself instead of acting (rule 11).
+        if (item.Submenu is { } submenu && Model is { } model)
+        {
+            return LabelsSubmenu.SubItem(
+                SubmenuTitle(item.Action), RowMenuPresentation.Glyph(item.Action), $"RowMenu{item.Action}",
+                item.Enabled, submenu, model, subject.Rows, subject.Anchor ?? this);
+        }
         // A disabled item keeps its place (rule 6). Move to folder… also needs a folder to list,
         // which is this client's to know: the core decides only whether a move would take anything.
         var enabled = item.Enabled
@@ -125,6 +132,10 @@ public sealed partial class MailListView
         RowAction.Labels => L10n.ActionLabels(),
         _ => action.ToString(),
     };
+
+    /// <summary>A submenu's title: a menu's own words carry no ellipsis (docs/labels.md rule 27).</summary>
+    internal static string SubmenuTitle(RowAction action) =>
+        action == RowAction.Labels ? L10n.ActionLabelsMenu() : Label(action);
 
     /// <summary>
     /// Runs a pick from the command bar over the selection, exactly as the same item in a row menu

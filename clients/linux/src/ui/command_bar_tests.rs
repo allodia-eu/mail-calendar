@@ -17,6 +17,7 @@ fn act(action: RowAction, enabled: bool) -> CommandItem {
         enabled,
         target: None,
         confirm: action == RowAction::PermanentlyDelete,
+        submenu: None,
     }
 }
 
@@ -40,6 +41,7 @@ fn bar(enabled: bool, delete: RowAction) -> CommandBar {
                     enabled: true,
                     target: None,
                     confirm: false,
+                    submenu: None,
                 }],
             },
         ],
@@ -239,4 +241,40 @@ fn natural_more() -> i32 {
     let more = gtk::MenuButton::new();
     more.set_icon_name(crate::ui::icons::MORE);
     natural(&more) + 8
+}
+
+/// Labels in ⋯ opens the core's submenu in the menu's place, titled Labels with no ellipsis; held,
+/// it is the plain item (`docs/labels.md`, rule 27).
+pub(crate) fn labels_in_the_menu_opens_its_submenu_where_the_core_gives_one() {
+    let (sender, _receiver) = relm4::channel::<AppInput>();
+    let row = CommandBarRow::new(&sender);
+    let mut labelled = bar(true, RowAction::Delete);
+    labelled.menu.push(CommandItem {
+        submenu: Some(crate::ui::labels_submenu::tests::submenu()),
+        ..act(RowAction::Labels, true)
+    });
+    row.render(&labelled, MoveContext::default());
+    let overflow = row.overflow();
+    overflow.sense(10_000);
+    assert_eq!(
+        overflow.menu(),
+        [vec![
+            l10n::action_mark_as_spam().to_owned(),
+            l10n::action_labels_menu().to_owned(),
+        ]]
+    );
+
+    let mut held = bar(false, RowAction::Delete);
+    held.menu.push(CommandItem {
+        submenu: Some(crate::ui::labels_submenu::tests::submenu()),
+        ..act(RowAction::Labels, false)
+    });
+    row.render(&held, MoveContext::default());
+    assert_eq!(
+        overflow.menu(),
+        [vec![
+            l10n::action_mark_as_spam().to_owned(),
+            l10n::action_labels().to_owned(),
+        ]]
+    );
 }

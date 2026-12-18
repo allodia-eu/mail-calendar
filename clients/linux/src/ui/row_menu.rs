@@ -207,6 +207,7 @@ pub(crate) fn as_menu_item(item: &CommandItem) -> Option<RowMenuItem> {
             enabled: item.enabled,
             target: item.target.clone(),
             confirm: item.confirm,
+            submenu: item.submenu.clone(),
         }),
         Command::Sync => None,
     }

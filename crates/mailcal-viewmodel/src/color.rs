@@ -49,6 +49,7 @@ pub const PALETTE: [&str; 10] = [
 
 /// One theme's rendering of a calendar colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Swatch {
     /// The chip's fill, `#rrggbb`.
     pub background: String,

@@ -195,6 +195,8 @@
 	"action_print": "Imprimir…",
 	"action_create_rule": "Criar regra…",
 	"action_labels": "Etiquetas…",
+	"action_labels_menu": "Etiquetas",
+	"labels_manage": "Gerir etiquetas…",
 	"labels_picker_title": "Etiquetas",
 	"labels_picker_new": "Nova etiqueta…",
 	"labels_new_name": "Nome da etiqueta",

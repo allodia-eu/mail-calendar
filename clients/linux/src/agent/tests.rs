@@ -107,6 +107,22 @@ fn fixture() -> Fixture {
     let words = gtk::Overlay::new();
     words.set_child(Some(&gtk::Label::new(Some("Keep current"))));
     content.append(&gtk::Button::builder().child(&words).build());
+    // A face a stack swaps for a spinner, as the command bar's items have.
+    let faces = gtk::Stack::new();
+    faces.add_named(
+        &adw::ButtonContent::builder().label("Resync").build(),
+        Some("idle"),
+    );
+    faces.add_named(&adw::Spinner::new(), Some("running"));
+    content.append(&gtk::Button::builder().child(&faces).build());
+    // A word beside an arrow, as a submenu's item is, and a check whose words are a chip.
+    let leads_on = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    leads_on.append(&gtk::Label::new(Some("Tags")));
+    leads_on.append(&gtk::Image::from_icon_name(crate::ui::icons::NEXT));
+    content.append(&gtk::Button::builder().child(&leads_on).build());
+    let check = gtk::CheckButton::new();
+    check.set_child(Some(&gtk::Label::new(Some("Banking"))));
+    content.append(&check);
     let banner = adw::Banner::new("Images are blocked");
     content.append(&banner);
     let window = gtk::Window::builder()
@@ -303,6 +319,21 @@ fn a_button_says_its_child_label_and_a_hidden_banner_says_nothing(fixture: &Fixt
         ok(&json!({ "verb": "activate", "h": elements[0]["h"] }))["how"],
         "clicked"
     );
+
+    for (text, kind) in [
+        ("Resync", "GtkButton"),
+        ("Tags", "GtkButton"),
+        ("Banking", "GtkCheckButton"),
+    ] {
+        let reply = ok(&json!({ "verb": "query", "text": text }));
+        let elements = reply["elements"].as_array().expect("a list of elements");
+        assert_eq!(
+            elements.len(),
+            1,
+            "{text} is said once, by its control: {reply}"
+        );
+        assert_eq!(elements[0]["type"], kind, "{reply}");
+    }
 
     let hidden = json!({ "verb": "query", "text": "Images are blocked" });
     assert_eq!(ok(&hidden)["elements"], json!([]));

@@ -195,6 +195,8 @@
 	"action_print": "Drucken…",
 	"action_create_rule": "Regel erstellen…",
 	"action_labels": "Labels…",
+	"action_labels_menu": "Labels",
+	"labels_manage": "Labels verwalten…",
 	"labels_picker_title": "Labels",
 	"labels_picker_new": "Neues Label…",
 	"labels_new_name": "Name des Labels",

@@ -38,7 +38,7 @@ fn offering(labels: bool) -> AccountOffers<'static> {
     if labels {
         AccountOffers {
             rules: &|_| false,
-            labels: &|_| true,
+            labels: &|_| Some(Vec::new()),
         }
     } else {
         AccountOffers::NONE
@@ -140,4 +140,46 @@ fn a_phones_selection_bar_ends_with_labels_where_offered() {
     assert_eq!(last.command, Command::Act(RowAction::Labels));
     let without = command_bar_offering_of(&inbox(), &[message("x1")], false, offering(false));
     assert_eq!(without.sections[0].len(), 5);
+}
+
+#[test]
+fn a_conversations_labels_submenu_marks_each_label_over_all_its_messages() {
+    let work = crate::labels::LabelLook {
+        id: "category:Work".to_owned(),
+        name: "Work".to_owned(),
+        coloured: false,
+        colour: None,
+        light: crate::color::neutral_swatches().0,
+        dark: crate::color::neutral_swatches().1,
+    };
+    let mut snapshot = inbox();
+    for row in &mut snapshot.rows {
+        if let crate::list_rows::SnapshotRow::Thread(thread) = row
+            && thread.thread_id == "x"
+        {
+            thread.messages[0].labels = crate::RowLabels::of(vec![work.clone()]);
+        }
+    }
+    let offers = AccountOffers {
+        rules: &|_| false,
+        labels: &|_| {
+            Some(vec![crate::labels::LabelLook {
+                id: "category:Work".to_owned(),
+                name: "Work".to_owned(),
+                coloured: false,
+                colour: None,
+                light: crate::color::neutral_swatches().0,
+                dark: crate::color::neutral_swatches().1,
+            }])
+        },
+    };
+    let menu = row_menu_with_rules_of(&snapshot, &[thread("x")], false, offers);
+    let submenu = labels_item(&menu).unwrap().submenu.as_ref().unwrap();
+    let crate::SubmenuItem::Label(label) = &submenu.sections[0][0] else {
+        panic!("the first item is a label");
+    };
+    assert_eq!(label.look, work);
+    assert_eq!(label.state, crate::LabelState::Mixed);
+    let bar = command_bar_offering_of(&snapshot, &[thread("x")], true, offers);
+    assert_eq!(bar.menu[0].submenu.as_ref(), Some(submenu));
 }

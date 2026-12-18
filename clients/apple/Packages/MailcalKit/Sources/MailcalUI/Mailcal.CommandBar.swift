@@ -37,6 +37,12 @@ extension ContentView {
         perform(menuItem, over: selection.keys)
     }
 
+    /// Runs a pick in a bar item's submenu, over the rows the same item in a row menu acts on.
+    func pickBarSubmenu(_ item: CommandItem, _ picked: SubmenuItem) {
+        guard let menuItem = item.menuItem else { return }
+        pickLabels(picked, over: menuRows(menuItem, over: selection.keys))
+    }
+
     /// The Delete key and Edit ▸ Delete: the bar's Delete over the selection, to Trash or, where
     /// the bar says so, for good after asking (`docs/list-selection.md`, rule 9).
     func deleteSelection() {
@@ -97,7 +103,8 @@ extension ContentView {
             CommandOverflowRow(
                 bar: currentCommandBar,
                 refresh: model.syncProgress?.mailRefresh ?? .refreshIdle,
-                run: runBarItem
+                run: runBarItem,
+                pick: pickBarSubmenu
             )
                 .padding(.horizontal, 12)
         }
@@ -124,10 +131,16 @@ extension ContentView {
             HStack(spacing: 18) {
                 ForEach(Array(currentCommandBar.sections.flatMap(\.items).enumerated()), id: \.offset) {
                     _, item in
-                    Button(role: item.confirm ? .destructive : nil) { runBarItem(item) } label: {
-                        Label(item.title, systemImage: item.systemImage)
+                    if let submenu = item.submenu {
+                        LabelsSubmenu(submenu: submenu, enabled: item.enabled) {
+                            pickBarSubmenu(item, $0)
+                        }
+                    } else {
+                        Button(role: item.confirm ? .destructive : nil) { runBarItem(item) } label: {
+                            Label(item.title, systemImage: item.systemImage)
+                        }
+                        .disabled(!item.enabled)
                     }
-                    .disabled(!item.enabled)
                 }
                 Spacer()
                 Button { selection.selectAll(visibleRows) } label: {
@@ -170,6 +183,8 @@ struct CommandOverflowRow: View {
     /// The mail refresh the core says is running, which Sync draws as a spinner.
     let refresh: ControlState
     let run: (CommandItem) -> Void
+    /// A pick in an item's submenu.
+    let pick: (CommandItem, SubmenuItem) -> Void
 
     /// Every bar item in order, with the section it belongs to.
     private var items: [(section: Int, item: CommandItem)] {
@@ -215,6 +230,9 @@ struct CommandOverflowRow: View {
             ) { run(item) }
             .lineLimit(1)
             .help(refresh.running ? L10n.action_refreshing() : item.title)
+        } else if let submenu = item.submenu {
+            LabelsSubmenu(submenu: submenu, enabled: item.enabled) { pick(item, $0) }
+                .help(item.title)
         } else {
             actionButton(item)
         }
@@ -232,12 +250,15 @@ struct CommandOverflowRow: View {
     /// here past a separator.
     private func more(_ hidden: [(section: Int, item: CommandItem)]) -> some View {
         Menu {
-            ForEach(Array(hidden.enumerated()), id: \.offset) { at, entry in
-                if at > 0, entry.section != hidden[at - 1].section { Divider() }
-                button(entry.item)
+            Group {
+                ForEach(Array(hidden.enumerated()), id: \.offset) { at, entry in
+                    if at > 0, entry.section != hidden[at - 1].section { Divider() }
+                    button(entry.item)
+                }
+                if !hidden.isEmpty, !bar.menu.isEmpty { Divider() }
+                ForEach(Array(bar.menu.enumerated()), id: \.offset) { _, item in button(item) }
             }
-            if !hidden.isEmpty, !bar.menu.isEmpty { Divider() }
-            ForEach(Array(bar.menu.enumerated()), id: \.offset) { _, item in button(item) }
+            .labelStyle(.titleAndIcon)
         } label: {
             Image(systemName: "ellipsis")
         }

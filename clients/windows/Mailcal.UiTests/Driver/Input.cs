@@ -177,10 +177,19 @@ internal static class Input
     internal static void Press(ushort virtualKey)
     {
         var scan = (ushort)MapVirtualKeyW(virtualKey, MapVirtualKeyToScanCode);
+        var flags = Extended(virtualKey);
         Send(
-            new NativeInput { Type = InputKeyboard, Union = new InputUnion { Keyboard = new KeyboardInput { Virtual = virtualKey, Scan = scan } } },
-            new NativeInput { Type = InputKeyboard, Union = new InputUnion { Keyboard = new KeyboardInput { Virtual = virtualKey, Scan = scan, Flags = KeyUp } } });
+            new NativeInput { Type = InputKeyboard, Union = new InputUnion { Keyboard = new KeyboardInput { Virtual = virtualKey, Scan = scan, Flags = flags } } },
+            new NativeInput { Type = InputKeyboard, Union = new InputUnion { Keyboard = new KeyboardInput { Virtual = virtualKey, Scan = scan, Flags = flags | KeyUp } } });
     }
+
+    /// <summary>
+    /// The arrows and the keys above them (Insert, Delete, Home, End, Page Up and Down) are
+    /// extended keys. Sent without the flag they are the number pad's, and with Num Lock on Windows
+    /// lets go of a held Shift for them, so Shift+Down moved the focus and selected nothing.
+    /// </summary>
+    private static uint Extended(ushort virtualKey) =>
+        virtualKey is >= 0x21 and <= 0x28 or 0x2D or 0x2E ? ExtendedKey : 0;
 
     /// <summary>Presses <paramref name="virtualKey"/> with <paramref name="modifiers"/> held, as a
     /// hand does: the modifiers down, the key, the modifiers up in reverse.</summary>
@@ -279,6 +288,7 @@ internal static class Input
     private const int VirtualScreenTop = 77;
     private const int VirtualScreenWidth = 78;
     private const int VirtualScreenHeight = 79;
+    private const uint ExtendedKey = 0x0001;
     private const uint KeyUp = 0x0002;
     private const uint KeyUnicode = 0x0004;
     private static readonly nint PerMonitorAwareV2 = -4;

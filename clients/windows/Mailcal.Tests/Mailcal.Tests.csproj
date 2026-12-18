@@ -414,6 +414,9 @@
     <Compile Include="..\Mailcal\Services\LabelsCatalog.cs" Link="Services\LabelsCatalog.cs" />
     <Compile Include="..\Mailcal\Services\LabelsWords.cs" Link="Services\LabelsWords.cs" />
     <Compile Include="..\Mailcal\Services\LabelsPageRules.cs" Link="Services\LabelsPageRules.cs" />
+    <!-- The Labels submenu's items apart from WinUI: their ids and glyphs, a label's dot and what a
+         pick sends. -->
+    <Compile Include="..\Mailcal\Services\LabelsSubmenuRules.cs" Link="Services\LabelsSubmenuRules.cs" />
     <!-- Settings → Automatic replies in words, and what the page decides about drawing the
          core's record: whether work runs, which part moved, a day and a time as the core's text,
          the editor's load script and the order its reads send in. WinUI-free and L10n-free; the

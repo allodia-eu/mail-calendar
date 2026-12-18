@@ -15,6 +15,7 @@ use mailcal_viewmodel::{
 use crate::{
     MailcalApp, MenuMessage, RowAction, SelectedRow,
     row_menu::{asks_first, row_ref},
+    row_submenu::RowSubmenu,
 };
 
 /// What a bar item does.
@@ -40,6 +41,9 @@ pub struct CommandItem {
     pub target: Option<MenuMessage>,
     /// Whether a client asks before acting: set for what cannot be undone, and only for that.
     pub confirm: bool,
+    /// What it opens beside it, as the row menu item's `submenu` does.
+    #[uniffi(default = None)]
+    pub submenu: Option<RowSubmenu>,
 }
 
 /// One group of the bar: the items between two dividers.
@@ -85,6 +89,7 @@ impl From<AppCommandItem> for CommandItem {
             enabled: item.enabled,
             target: item.target.map(MenuMessage::from),
             confirm,
+            submenu: item.submenu.map(RowSubmenu::from),
         }
     }
 }

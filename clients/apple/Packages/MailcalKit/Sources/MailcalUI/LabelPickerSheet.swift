@@ -19,48 +19,68 @@ struct LabelPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picker: LabelPicker?
     @State private var asked = false
-    @State private var newName = ""
-    @State private var check: NewLabel?
-    /// The outcome standing when New label… last sent, so only the one it led to is said.
-    @State private var sentAfter: UInt64?
+    @State private var form: NewLabelForm
     @FocusState private var naming: Bool
 
+    init(model: MailboxModel, rows: [SelectedRow]) {
+        self.model = model
+        self.rows = rows
+        _form = State(initialValue: NewLabelForm(rows: rows))
+    }
+
     var body: some View {
+        sheet
+            // Asked again on every signal a label may have moved on, and the typed name checked
+            // again against what the core now holds.
+            .task(id: model.labels.signals) {
+                let answer = await model.labelPicker(rows)
+                // A newer signal cancelled this ask; the detached read does not stop with it, and
+                // its answer is older than the one now on its way.
+                guard !Task.isCancelled else { return }
+                picker = answer
+                asked = true
+                form.recheck(model)
+            }
+    }
+
+    /// On the Mac a sheet is its title, its content and its buttons at the bottom, with no
+    /// navigation bar; a touch screen's sheet has its bar with Done in it.
+    @ViewBuilder
+    private var sheet: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L10n.labels_picker_title())
+                .font(.headline)
+                .padding([.horizontal, .top], 20)
+            content.formStyle(.grouped)
+            HStack {
+                Spacer()
+                done.keyboardShortcut(.defaultAction)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 380)
+        .frame(minHeight: 280, idealHeight: 420, maxHeight: 640)
+        #else
         NavigationStack {
             content
                 .navigationTitle(L10n.labels_picker_title())
-                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.action_done()) { dismiss() }
-                            .accessibilityIdentifier("label-picker-done")
-                    }
-                }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { done } }
         }
-        #if os(macOS)
-        .frame(minWidth: 340, idealWidth: 380, minHeight: 320, idealHeight: 440, maxHeight: 640)
-        #else
         .presentationDetents([.medium, .large])
         #endif
-        // Asked again on every signal a label may have moved on, and the typed name checked again
-        // against what the core now holds.
-        .task(id: model.labels.signals) {
-            let answer = await model.labelPicker(rows)
-            // A newer signal cancelled this ask; the detached read does not stop with it, and its
-            // answer is older than the one now on its way.
-            guard !Task.isCancelled else { return }
-            picker = answer
-            asked = true
-            recheck()
-        }
+    }
+
+    private var done: some View {
+        Button(L10n.action_done()) { dismiss() }
+            .accessibilityIdentifier("label-picker-done")
     }
 
     @ViewBuilder
     private var content: some View {
         if let picker {
-            List {
+            Form {
                 Section {
                     ForEach(picker.labels, id: \.look.id) { label in
                         LabelPickerRow(label: label) {
@@ -68,7 +88,7 @@ struct LabelPickerSheet: View {
                         }
                     }
                 }
-                Section { newLabel(picker) }
+                Section { newLabel }
             }
             .accessibilityIdentifier("label-picker")
         } else if asked {
@@ -76,30 +96,28 @@ struct LabelPickerSheet: View {
                 .foregroundStyle(.secondary)
                 .padding()
         } else {
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).padding()
         }
     }
 
-    /// New label…: the name checked as it is typed, by the check Settings → Labels makes, where an
-    /// existing label's name applies that label (rule 26).
-    @ViewBuilder
-    private func newLabel(_ picker: LabelPicker) -> some View {
+    /// New label…, in place: the outcome is said under the field.
+    private var newLabel: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                TextField(L10n.labels_picker_new(), text: $newName)
+                TextField(L10n.labels_picker_new(), text: $form.name)
                     .focused($naming)
                     .onSubmit(create)
-                    .onChange(of: newName) { _, _ in recheck() }
+                    .onChange(of: form.name) { _, _ in form.recheck(model) }
                     .accessibilityLabel(L10n.labels_new_name())
                     .accessibilityIdentifier("label-picker-new-name")
                 Button(L10n.labels_create(), action: create)
-                    .disabled(intent == nil)
+                    .disabled(form.intent == nil)
                     .accessibilityIdentifier("label-picker-create")
             }
-            if !newName.isEmpty, case let .refused(problem) = check {
+            if let problem = form.problem {
                 Text(LabelsWords.problem(problem)).font(.caption).foregroundStyle(.red)
             }
-            if let said = newLabelOutcome {
+            if let said = form.outcome(model) {
                 Text(LabelsWords.outcome(said))
                     .font(.caption)
                     .foregroundStyle(LabelsWords.isFailure(said) ? Color.red : Color.secondary)
@@ -111,33 +129,11 @@ struct LabelPickerSheet: View {
         #endif
     }
 
-    /// What Create sends for the name typed, or `nil` while it is refused or not checked.
-    private var intent: MessageLabelsIntent? {
-        check.flatMap { LabelPress.intent($0, rows: rows) }
-    }
-
-    /// The outcome of the label New label… made, once the core publishes it.
-    private var newLabelOutcome: LabelsOutcome? {
-        guard let sentAfter, let outcome = model.labels.page?.outcome, outcome.fromPicker,
-            outcome.serial > sentAfter
-        else { return nil }
-        return outcome
-    }
-
-    private func recheck() {
-        guard let account = picker?.account, !newName.isEmpty else {
-            check = nil
-            return
-        }
-        check = model.checkNewLabel(account, newName)
-    }
-
     private func create() {
-        guard let intent else { return }
-        if case .newOn = intent { sentAfter = model.labels.page?.outcome?.serial ?? 0 }
-        model.messageLabels(intent)
-        newName = ""
-        check = nil
+        guard form.intent != nil else { return }
+        form.create(model)
+        form.name = ""
+        form.recheck(model)
     }
 }
 

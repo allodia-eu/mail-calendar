@@ -170,6 +170,7 @@ mod records_repeat_summary;
 mod rendering;
 mod repeat_editor;
 mod row_menu;
+mod row_submenu;
 mod runtime;
 pub mod save;
 mod scheduling;
@@ -326,7 +327,7 @@ pub use rendering::{
 };
 pub use repeat_editor::repeat_change_of;
 pub use reply_draft::*;
-pub use row_menu::{MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection};
+pub use row_menu::*;
 pub use rules::*;
 pub use scheduling::*;
 pub use setup::{

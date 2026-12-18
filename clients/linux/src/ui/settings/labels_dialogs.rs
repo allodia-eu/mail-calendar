@@ -7,7 +7,9 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
-use mailcal_bindings::{LabelNameCheck, LabelPaletteColour, LabelsIntent, LabelsPage, MailcalApp};
+use mailcal_bindings::{
+    LabelNameCheck, LabelPaletteColour, LabelsIntent, LabelsPage, MailcalApp, NewLabel,
+};
 
 use crate::{
     l10n,
@@ -35,13 +37,37 @@ pub(super) fn create(window: &gtk::Window, app: &Arc<MailcalApp>, page: &LabelsP
     );
     form.run(
         "",
-        move |name| app.label_name_check(account.clone(), name.to_owned(), None),
+        move |name| Some(app.label_name_check(account.clone(), name.to_owned(), None)),
         move |name| {
             send(LabelsIntent::Create {
                 name,
                 colour: chosen.borrow().clone(),
             });
         },
+    );
+}
+
+/// New label… in a Labels submenu: asks for a name, checked as the picker checks it (a name a
+/// label has applies that label, `docs/labels.md`, rule 26), and hands `submit` the core's answer.
+pub(in crate::ui) fn new_on(
+    window: &gtk::Window,
+    app: &Arc<MailcalApp>,
+    account: String,
+    submit: impl Fn(Option<NewLabel>) + 'static,
+) {
+    let form = Form::new(window, l10n::labels_new(), l10n::labels_create());
+    let check = {
+        let app = Arc::clone(app);
+        move |name: &str| app.check_new_label(account.clone(), name.to_owned())
+    };
+    let checking = check.clone();
+    form.run(
+        "",
+        move |name| match checking(name)? {
+            NewLabel::Refused { problem } => Some(LabelNameCheck::Refused { problem }),
+            NewLabel::Create { .. } | NewLabel::Existing { .. } => Some(LabelNameCheck::Valid),
+        },
+        move |name| submit(check(&name)),
     );
 }
 
@@ -66,7 +92,9 @@ pub(super) fn rename(
     let renaming = label_id.clone();
     form.run(
         &label.look.name,
-        move |name| app.label_name_check(account.clone(), name.to_owned(), Some(label_id.clone())),
+        move |name| {
+            Some(app.label_name_check(account.clone(), name.to_owned(), Some(label_id.clone())))
+        },
         move |name| {
             send(LabelsIntent::Rename {
                 label: renaming.clone(),
@@ -203,11 +231,12 @@ impl Form {
     }
 
     /// Checks the name as it is typed, holds the confirm button until it is valid, and sends it
-    /// once it is confirmed.
+    /// once it is confirmed. `check` answers `None` while it cannot tell: the button is held and
+    /// nothing is said.
     fn run(
         self,
         initial: &str,
-        check: impl Fn(&str) -> LabelNameCheck + 'static,
+        check: impl Fn(&str) -> Option<LabelNameCheck> + 'static,
         submit: impl Fn(String) + 'static,
     ) {
         let Self {
@@ -225,10 +254,12 @@ impl Form {
             let (confirm, problem, check) = (confirm.clone(), problem, Rc::clone(&check));
             move |name: &str| {
                 let answer = check(name);
-                confirm.set_sensitive(answer == LabelNameCheck::Valid);
+                confirm.set_sensitive(answer == Some(LabelNameCheck::Valid));
                 let said = match answer {
-                    LabelNameCheck::Valid => None,
-                    LabelNameCheck::Refused { problem } => Some(label_words::name_problem(problem)),
+                    Some(LabelNameCheck::Valid) | None => None,
+                    Some(LabelNameCheck::Refused { problem }) => {
+                        Some(label_words::name_problem(problem))
+                    }
                 };
                 // Blank is the state of an empty form, not a reproach.
                 let empty = name.is_empty();
@@ -242,7 +273,7 @@ impl Form {
         entry.connect_changed(move |entry| on_change(&entry.text()));
         let submit = Rc::new(move |entry: &adw::EntryRow, dialog: &gtk::Window| {
             let name = entry.text().to_string();
-            if check(&name) == LabelNameCheck::Valid {
+            if check(&name) == Some(LabelNameCheck::Valid) {
                 submit(name);
                 dialog.close();
             }

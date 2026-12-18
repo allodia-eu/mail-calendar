@@ -175,8 +175,17 @@ works out a name, a colour or a contrast.
 27. **Labels is offered where the account offers labels, and nowhere else**: the row menu's state
     section (after the flag toggle; one row, or several of one account), the command bar's overflow
     on a desktop (disabled while nothing is selected) and its actions on a phone, and the reading
-    pane's overflow, gated by `MailcalApp::labels_offered(account)`. It opens the picker. Its word is
-    **Labels…**.
+    pane's overflow, gated by `MailcalApp::labels_offered(account)`. In the row menu and the
+    command bar it is a **submenu** ([`row-actions.md`](row-actions.md), rule 11), as Outlook's
+    Categorise is: every label of the account, checked, unchecked or mixed as the picker marks it
+    (rule 25), a pick doing what the picker's row does; then **New label…**, which asks for a name
+    and is rule 26's, and **Manage labels…**, which opens Settings → Labels on the rows' account.
+    The core builds it with the menu, from the labels held in memory, so a menu answers at once:
+    each row keeps every label it carries (`RowLabels.all`), and `offered_labels(account)` keeps
+    the account's list beside `labels_offered`. Its word is **Labels**, with no ellipsis, as a
+    submenu's title has none. A client whose menus cannot nest draws the item as **Labels…** and
+    opens the picker. The reading pane's overflow keeps **Labels…** and the picker everywhere: the
+    core builds no submenu for it.
 
 ## Moves keep labels
 
@@ -232,6 +241,7 @@ Legend: ✅ shipped · 🚧 in progress · ⬜ not shipping, tracked by an issue
 | The folder pane's Delete on a Gmail label removes the label and keeps the mail ([`folder-pane.md`](folder-pane.md) rule 26) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Labels on rows and in the reading header, "+N" decided by the core (rules 21 to 23) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The picker, New label…, and Labels in the row menu, the command bar and the reading overflow (rules 24 to 27) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Labels as a submenu of the row menu and the command bar, with New label… and Manage labels… (rule 27) | ✅ | ✅ | ✅ | ✅ | n/a: Material menus do not nest; Labels… opens the picker | ✅ |
 | A press on a label searches for it (rule 29) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Moves keep labels (rule 28) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `list_labels` and `set_labels` for an assistant (rule 30) | ✅ | n/a | n/a | n/a | n/a | n/a |
