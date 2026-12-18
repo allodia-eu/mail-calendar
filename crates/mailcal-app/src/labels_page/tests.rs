@@ -364,15 +364,21 @@ async fn a_delete_removes_the_label_and_a_label_that_is_gone_says_so() {
         [LabelChange::Delete { .. }]
     ));
 
-    // Gone elsewhere since the page read it.
+    // Gone elsewhere after the page read it, and stored by a sync that lands while the rename
+    // waits its turn: the write finds it gone.
     fx.outlook.changed_elsewhere(Vec::new());
+    assert!(fx.app.labels_intent(LabelsIntent::Rename {
+        label: "category:work".into(),
+        name: "Job".into(),
+    }));
     fx.app.refresh_account(&id("outlook")).await;
-    let view = fx
-        .send(LabelsIntent::Rename {
-            label: "category:work".into(),
-            name: "Job".into(),
-        })
-        .await;
+    fx.app.run_labels().await;
+    let view = fx.app.labels_page();
+    assert_eq!(
+        names(&view),
+        Vec::<&str>::new(),
+        "the page has read the account again"
+    );
     assert_eq!(view.outcome.unwrap().result, LabelsResult::ChangedElsewhere);
 }
 
@@ -384,4 +390,22 @@ async fn an_intent_that_names_no_label_does_nothing() {
         label: "category:nope".into()
     }));
     assert_eq!(fx.outlook.held().changes, []);
+}
+
+/// The page opened before an account's first sync is drawn again when that sync stores the
+/// account's labels: nothing else would tell it, and it would say the account has none until
+/// Refresh.
+#[tokio::test]
+async fn labels_a_sync_stores_reach_a_page_opened_before_it() {
+    let fx = fixture();
+    assert!(fx.app.labels_intent(LabelsIntent::Opened));
+    fx.app.run_labels().await;
+    let before = fx.app.labels_page();
+    assert_eq!(before.selected.as_deref(), Some("outlook"), "{before:?}");
+    assert_eq!(names(&before), Vec::<&str>::new());
+
+    fx.app.refresh_account(&id("outlook")).await;
+    fx.app.run_labels().await;
+
+    assert_eq!(names(&fx.app.labels_page()), ["Banking", "work"]);
 }
