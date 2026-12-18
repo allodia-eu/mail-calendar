@@ -130,6 +130,8 @@ internal fun ReadingScreen(
         attachmentId: UInt,
         destinationPath: String,
     ) -> Boolean,
+    // Opens an attachment the core marks as a message on a screen of its own.
+    onOpenMessageAttachment: (account: String, key: String, attachment: AttachmentRow) -> Unit,
     // Every attachment into a folder: the paths written, or null when the save failed.
     onSaveAllAttachments: (account: String, key: String, directoryPath: String) -> List<String>?,
     onExportMessage: (account: String, key: String, destinationPath: String) -> Boolean,
@@ -302,15 +304,20 @@ internal fun ReadingScreen(
                             },
                             // Open hands the decoded file to the OS default viewer (which runs the
                             // OS's own file scan); we never render or execute attachment content
-                            // in-app.
+                            // in-app. A message is the one exception: it opens as a message, through
+                            // the same renderer received mail takes (docs/rendering-security.md).
                             onOpen = { attachment ->
-                                openAttachment(
-                                    ctx = ctx,
-                                    account = message.account,
-                                    key = message.key,
-                                    attachment = attachment,
-                                    onSaveAttachment = onSaveAttachment,
-                                )
+                                if (MessageAttachmentLaunch.opensInApp(attachment)) {
+                                    onOpenMessageAttachment(message.account, message.key, attachment)
+                                } else {
+                                    openAttachment(
+                                        ctx = ctx,
+                                        account = message.account,
+                                        key = message.key,
+                                        attachment = attachment,
+                                        onSaveAttachment = onSaveAttachment,
+                                    )
+                                }
                             },
                         )
                     }

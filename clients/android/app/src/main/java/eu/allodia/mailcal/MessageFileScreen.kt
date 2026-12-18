@@ -60,6 +60,10 @@ internal fun MainActivity.MessageFileContent(instance: MailcalApp, file: OpenMes
                 false
             }
         },
+        // A message within this one: the core reads it from the bytes this window holds.
+        onOpenMessageAttachment = { account, key, attachment ->
+            openMessageAttachment(instance, account, key, body, attachment)
+        },
         onSaveAllAttachments = { _, window, directoryPath ->
             try {
                 instance.saveAllMessageFileAttachments(window, directoryPath)

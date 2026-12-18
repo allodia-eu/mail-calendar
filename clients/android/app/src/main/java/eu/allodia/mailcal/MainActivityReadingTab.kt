@@ -97,6 +97,9 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                                     false
                                 }
                             },
+                            onOpenMessageAttachment = { account, key, attachment ->
+                                openMessageAttachment(instance, account, key, reading, attachment)
+                            },
                             onSaveAllAttachments = { account, key, directoryPath ->
                                 try {
                                     instance.saveAllAttachments(account, key, directoryPath)

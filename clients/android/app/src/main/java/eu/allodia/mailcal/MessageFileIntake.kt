@@ -1,6 +1,7 @@
 // Opening a message file the system handed over (docs/os-integration.md, "Opening a message
 // file"): copying the `content:` URI into the app's own cache, asking the shared core to read it
-// into a reading window's slot, and the words for a file it refused.
+// into a reading window's slot, and the words for a file it refused. An attachment that is a
+// message opens onto the same screens (docs/reading-window.md).
 //
 // Split from MessageFileLaunch.kt because this half needs a Context and the cdylib, and that one
 // is a pure gate the JVM suite drives.
@@ -14,6 +15,7 @@ import android.widget.Toast
 import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
+import uniffi.mailcal_bindings.AttachmentRow
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.MessageFileException
 import uniffi.mailcal_bindings.ReadingSnapshot
@@ -67,7 +69,7 @@ internal fun <T> withMessageFileCopy(ctx: Context, uri: Uri, open: (path: String
 // says why.
 internal fun MainActivity.openMessageFile(instance: MailcalApp, uri: Uri) {
     val window = MessageFileLaunch.windowId(uri)
-    if (openedMessageFile?.window == window) return
+    if (bringMessageForward(window)) return
     logUiInfo("message file received")
     thread(name = "mailcal-message-file") {
         val result: Result<OpenMessageFile> = try {
@@ -82,11 +84,47 @@ internal fun MainActivity.openMessageFile(instance: MailcalApp, uri: Uri) {
     }
 }
 
+// Opens attachment [attachment] of the message [reading] shows as a message on a screen of its
+// own, or brings the screen it already opened back. The core reads it off the main thread; a
+// refusal is said as a failed open is, and nothing opens.
+internal fun MainActivity.openMessageAttachment(
+    instance: MailcalApp,
+    account: String,
+    key: String,
+    reading: ReadingSnapshot?,
+    attachment: AttachmentRow,
+) {
+    val windows = openedMessageFiles.map { it.window }
+    when (val open = MessageAttachmentLaunch.decide(account, key, reading, attachment, windows)) {
+        is MessageAttachmentOpen.Forward -> bringMessageForward(open.window)
+        is MessageAttachmentOpen.Open -> thread(name = "mailcal-message-attachment") {
+            val result: Result<OpenMessageFile> = try {
+                when (val source = open.source) {
+                    is MessageAttachmentSource.Mailbox ->
+                        instance.openMessageAttachment(open.window, source.account, source.key, attachment.id)
+                    is MessageAttachmentSource.File ->
+                        instance.openMessageFileAttachment(open.window, source.window, attachment.id)
+                }
+                Result.success(OpenMessageFile(open.window, instance.readingWindowView(open.window)))
+            } catch (e: MessageFileException) {
+                Result.failure(e)
+            }
+            Handler(Looper.getMainLooper()).post { messageFileOpened(instance, result) }
+        }
+    }
+}
+
+// Moves the screen of [window] back on top, if it is open.
+private fun MainActivity.bringMessageForward(window: String): Boolean {
+    val open = openedMessageFiles.firstOrNull { it.window == window } ?: return false
+    openedMessageFiles = openedMessageFiles - open + open
+    return true
+}
+
 private fun MainActivity.messageFileOpened(instance: MailcalApp, result: Result<OpenMessageFile>) {
     result.onSuccess { file ->
-        // One file at a time on a phone: the one before it is closed, and the core frees its bytes.
-        openedMessageFile?.takeIf { it.window != file.window }?.let { instance.closeReadingWindow(it.window) }
-        openedMessageFile = file
+        // On top of the screens already open: back returns to the one it was opened from.
+        openedMessageFiles = openedMessageFiles.filterNot { it.window == file.window } + file
     }.onFailure { error ->
         val refusal = (error as? MessageFileException)?.let(::messageFileRefusal) ?: MessageFileRefusal.UNREADABLE
         logUiInfo("message file refused: $refusal")
@@ -94,9 +132,9 @@ private fun MainActivity.messageFileOpened(instance: MailcalApp, result: Result<
     }
 }
 
-// The screen goes: the core drops the file's bytes with the window's body.
+// The top screen goes: the core drops the message's bytes with the window's body.
 internal fun MainActivity.closeMessageFile(instance: MailcalApp) {
-    val file = openedMessageFile ?: return
-    openedMessageFile = null
+    val file = openedMessageFiles.lastOrNull() ?: return
+    openedMessageFiles = openedMessageFiles.dropLast(1)
     instance.closeReadingWindow(file.window)
 }

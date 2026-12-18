@@ -75,7 +75,7 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                     val ctx = LocalContext.current
                     val instance = app
                     val opened = openedMessage
-                    val messageFile = openedMessageFile
+                    val messageFile = openedMessageFiles.lastOrNull()
                     val error = connectError
                     when {
                         // First boot: welcome the user and ask the one question, before setup and
@@ -91,8 +91,9 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                                 instance.setPreference(PreferenceIntent.SetAnalyticsConsent(share))
                             },
                         )
-                        // A message file over whatever the app was showing, which stays as it was
-                        // beneath it; back closes it. It needs no account, so it shows over setup too.
+                        // A message from a file or an attachment over whatever the app was showing,
+                        // which stays as it was beneath it; back closes it. It needs no account, so
+                        // it shows over setup too.
                         instance != null && messageFile != null ->
                             Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
                                 MessageFileContent(instance, messageFile)
