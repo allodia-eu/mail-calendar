@@ -274,6 +274,12 @@ enum MailRulesWords {
         return true
     }
 
+    /// What a label picker shows closed: the label's whole name, a label the account no longer
+    /// lists included, or "Choose a label" while none is chosen.
+    static func labelChoice(_ label: RuleLabel) -> String {
+        label.chosen ? label.name : L10n.rules_choose_label()
+    }
+
     /// A row or value at `index`, counted from 1 as a person does.
     static func counted(_ index: UInt32) -> String {
         String(UInt64(index) + 1)

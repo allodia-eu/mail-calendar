@@ -103,6 +103,8 @@ public struct ContentView: View {
     /// for (Mailcal.FolderActions.swift).
     @State var folderSheet: FolderSheet?
     @State var folderToDelete: FolderTarget?
+    /// The label picker open over rows (Mailcal.Labels.swift).
+    @State var labelPicking: LabelPickerRequest?
     /// The Outbox action a confirmation is open for (Mailcal.OutboxList.swift).
     @State var outboxToConfirm: PendingOutboxAction?
     @State var sceneRestorationComplete = false
@@ -321,6 +323,7 @@ public struct ContentView: View {
             model: model, sheet: $folderSheet, deleting: $folderToDelete,
             fileMessages: { offer, key in fileMessages(offer, in: key) }
         ))
+        .modifier(labelsShell)
         .overlay(alignment: .top) { sendStatusBanner }
         .overlay(alignment: .bottom) { swipeUndoToast }
         .task(id: swipeUndo.pending?.id) { await runUndoWindow() }

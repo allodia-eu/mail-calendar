@@ -261,23 +261,13 @@ extension MailboxModel {
     /// The menu over `rows`, as the core decides it (`docs/row-actions.md`). Read from the
     /// published snapshot without waiting, so it is asked for as the menu opens.
     func rowMenu(_ rows: [SelectedRow]) -> RowMenu {
-        guard let menu = app?.rowMenu(rows: rows) else { return RowMenu(sections: []) }
-        // The label picker is not drawn here yet, so its item is not offered.
-        return RowMenu(sections: menu.sections.compactMap { section in
-            let items = section.items.filter { $0.action != .labels }
-            return items.isEmpty ? nil : RowMenuSection(items: items)
-        })
+        app?.rowMenu(rows: rows) ?? RowMenu(sections: [])
     }
 
     /// The mail command bar over `rows`, as the core decides it (`docs/command-bar.md`): read off
     /// the same menu a right-click over them opens, from the published snapshot without waiting.
     func commandBar(_ rows: [SelectedRow]) -> CommandBar {
-        guard let bar = app?.commandBar(rows: rows) else { return CommandBar(sections: [], menu: []) }
-        // The label picker is not drawn here yet, so its item is not offered.
-        func offered(_ item: CommandItem) -> Bool { item.command != .act(action: .labels) }
-        return CommandBar(
-            sections: bar.sections.map { CommandSection(items: $0.items.filter(offered)) },
-            menu: bar.menu.filter(offered))
+        app?.commandBar(rows: rows) ?? CommandBar(sections: [], menu: [])
     }
 
     /// The message the reading pane opens once `account`'s `key` leaves the list, as the core

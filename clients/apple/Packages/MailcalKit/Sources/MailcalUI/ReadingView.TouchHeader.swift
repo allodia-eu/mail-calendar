@@ -48,6 +48,7 @@ extension ReadingView {
             if showsMessageDetails, let body = loadedSnapshot {
                 details(body)
             }
+            readingLabels
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, readingInset)

@@ -135,7 +135,7 @@ noted beside it, and the two without one are this app's own drawings.
 | Report as junk | `xmark.bin` | — | `E733` Blocked | — |
 | Report as not junk | `tray.and.arrow.down` | — | `E715` Mail | — |
 | Move to folder… | `folder` | — | `E8DE` MoveToFolder | `folder-symbolic` |
-| Labels… ([`labels.md`](labels.md), rule 27) | — | — | `E8EC` Tag | — |
+| Labels… ([`labels.md`](labels.md), rule 27) | `tag` | — | `E8EC` Tag | — |
 | Delete permanently | `trash.slash` | — | `E74D` Delete, in the critical colour | `edit-delete-symbolic` |
 | Select all | `checklist` | — | — | — |
 | Clear the selection | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |
@@ -289,6 +289,7 @@ The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent
 | Composing | `square.and.pencil` | `ic_edit` | `E70F` Edit | `document-edit-symbolic` |
 | Signatures | `signature` | `ic_signature` | `EE56` InkingTool | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | `E8D2` Font | `format-text-rich-symbolic` |
+| Labels | `tag` | — | — | — |
 | Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
 | Automatic replies | `arrowshape.turn.up.left` | `ic_reply` | `E8CA` MailReply | `mail-reply-sender-symbolic` |
 | Notifications | `bell` | `ic_notifications` | `EA8F` Ringer | `mailcal-bell-symbolic` (`bell`) |

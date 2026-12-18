@@ -22,6 +22,15 @@ import Testing
         #expect(field.typed("from:bob") == .nothing)
     }
 
+    /// A search the core started (a label pressed) is shown as already run: the field's debounce
+    /// reporting it asks nothing, and emptying the field leaves it (docs/search.md rule 15).
+    @Test func aSearchTheCoreStartedIsShownNotAskedAgain() {
+        var field = SearchField()
+        field.adopted("label:\"keyword:work\"")
+        #expect(field.typed("label:\"keyword:work\"") == .nothing)
+        #expect(field.typed("") == .leave)
+    }
+
     @Test func emptyingAnActiveSearchLeavesIt() {
         var field = SearchField()
         _ = field.typed("plan")

@@ -110,7 +110,7 @@ know.
 | New Mail on the full-width bar, actions over the list column (rule 2) | ✅ | ✅ | ✅ | n/a: no standing bar | n/a: no standing bar |
 | Overflow into ⋯ from the end, no wrapping or scrolling (rule 4) | ✅ | ✅ | ✅ | n/a: icons only | n/a: icons only |
 | Delete permanently only in Trash, always confirmed (rule 6) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Labels… from the core's answer (rule 3) | 🚧 | 🚧 | 🚧 | 🚧 | 🚧 |
+| Labels… from the core's answer (rule 3) | ✅ | 🚧 | 🚧 | ✅ | 🚧 |
 | Reading pane's Delete follows the bar's (rule 8) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Each desktop measures with its own toolkit: a `ViewThatFits` over the possible splits on macOS,

@@ -129,6 +129,8 @@ struct ReadingView: View {
     @State var savingAll = false
     /// Whether the overflow's popover is open. Not `private`, see `attachmentError`.
     @State var overflowOpen = false
+    /// Whether the label picker is open over this message (ReadingView.Labels.swift).
+    @State var labelPickerOpen = false
     /// Whether an export is in flight, so the overflow button spins and the item ignores
     /// re-taps while the source is fetched and written. Not `private`, see `attachmentError`.
     @State var exporting = false
@@ -194,10 +196,12 @@ struct ReadingView: View {
         .sheet(item: $presentedMessage) { window in
             MessageFileSheet(model: model, window: window, onNewMessage: onNewMessage)
         }
+        .sheet(isPresented: $labelPickerOpen) { labelPicker }
         #else
         VStack(spacing: 0) {
             identityHeader
             recipientsHeader
+            readingLabels
             actionToolbar
             ImportanceBanner(importance: bodySnapshot?.importanceBanner)
             attachmentBar
@@ -206,6 +210,7 @@ struct ReadingView: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $labelPickerOpen) { labelPicker }
         #endif
     }
 

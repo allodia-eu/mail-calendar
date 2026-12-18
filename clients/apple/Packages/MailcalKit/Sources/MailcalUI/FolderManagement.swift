@@ -270,7 +270,8 @@ func folderNameProblem(_ check: FolderNameCheck) -> String? {
     }
 }
 
-/// The delete confirmation's words, by whether the folder is already in Trash (rule 26).
+/// The delete confirmation's words, by what the core says a delete does (rule 26): a folder to
+/// Trash, a folder in Trash for good, or a label that comes off its mail, which stays.
 struct FolderDeleteCopy: Equatable {
     let title: String
     let message: String
@@ -279,17 +280,26 @@ struct FolderDeleteCopy: Equatable {
 
 func folderDeleteCopy(_ row: FolderRow) -> FolderDeleteCopy {
     let name = folderLabel(role: row.role, name: row.name)
-    return row.inTrash
-        ? FolderDeleteCopy(
-            title: L10n.folder_delete_permanent_title(name: name),
-            message: L10n.folder_delete_permanent_message(),
-            confirm: L10n.action_delete_permanently()
-        )
-        : FolderDeleteCopy(
+    return switch row.delete {
+    case .trash:
+        FolderDeleteCopy(
             title: L10n.folder_delete_title(name: name),
             message: L10n.folder_delete_message(),
             confirm: L10n.action_move_to_trash()
         )
+    case .permanent:
+        FolderDeleteCopy(
+            title: L10n.folder_delete_permanent_title(name: name),
+            message: L10n.folder_delete_permanent_message(),
+            confirm: L10n.action_delete_permanently()
+        )
+    case .label:
+        FolderDeleteCopy(
+            title: L10n.label_delete_title(name: name),
+            message: L10n.label_delete_message(),
+            confirm: L10n.label_delete_confirm()
+        )
+    }
 }
 
 /// Which name dialog is open: making a folder, or renaming one.

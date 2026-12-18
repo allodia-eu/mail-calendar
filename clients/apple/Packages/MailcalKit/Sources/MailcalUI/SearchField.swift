@@ -37,6 +37,12 @@ struct SearchField {
         return wasActive ? .leave : .nothing
     }
 
+    /// A search the core started (a label pressed, docs/search.md rule 15): the field shows
+    /// `text`, which already runs, and asks nothing for it.
+    mutating func adopted(_ text: String) {
+        query = text
+    }
+
     /// Return in the field, a recent search picked, or the form's Search, with `text`. A blank
     /// one is the field emptied, not a search to remember.
     mutating func submitted(_ text: String) -> SearchAsk {

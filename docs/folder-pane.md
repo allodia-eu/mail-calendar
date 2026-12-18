@@ -211,9 +211,9 @@ Rule 26's label confirmation (`FolderRow::delete` is `Label`), per platform:
 | Platform | Label delete confirm (26) |
 |---|---|
 | Windows | 🚧 |
-| macOS | 🚧 |
-| iPadOS | 🚧 |
-| iOS (iPhone) | 🚧 |
+| macOS | ✅ `folderDeleteCopy`, by `FolderRow.delete` (`FolderManagement.swift`) |
+| iPadOS | ✅ the same |
+| iOS (iPhone) | ✅ the same |
 | Android | 🚧 |
 | Linux | 🚧 |
 
