@@ -35,6 +35,7 @@ pub mod contacts;
 pub mod contacts_pane;
 mod conversation_move;
 mod display_values;
+mod folder_actions;
 #[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
@@ -108,12 +109,12 @@ pub use display_values::{
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
 pub use engine_api::Importance;
-#[cfg(feature = "engine")]
-pub use folder_changes::{
-    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
-    check_folder_name, mark_label_folders, pending_folder_key, stamp_folder_actions,
-    with_folder_changes,
+pub use folder_actions::{
+    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, check_folder_name,
+    mark_label_folders, stamp_folder_actions,
 };
+#[cfg(feature = "engine")]
+pub use folder_changes::{QueuedFolderChange, pending_folder_key, with_folder_changes};
 pub use folders::{
     AccountFolderRow, FolderDelete, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
     mailbox_role_to_folder_role, sorted_folder_rows,
