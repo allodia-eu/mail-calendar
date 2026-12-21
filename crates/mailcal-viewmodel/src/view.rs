@@ -256,6 +256,12 @@ impl MailboxListSnapshot {
             rows: &self.rows,
             places: &self.places,
             showing_drafts: self.showing_drafts,
+            folders: &self.account_folders,
+            showing: self
+                .selected_account
+                .as_deref()
+                .zip(self.selected.as_deref())
+                .filter(|_| !self.showing_outbox && self.search_horizon.is_none()),
         }
     }
 }

@@ -140,9 +140,6 @@ struct FolderDialogs: ViewModifier {
     let model: MailboxModel
     @Binding var sheet: FolderSheet?
     @Binding var deleting: FolderTarget?
-    /// Files the offer's mail in the chosen folder. The shell's, because it also tidies the
-    /// selection and the reading pane the mail is leaving.
-    let fileMessages: (MessageMoveOffer, String) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -170,14 +167,6 @@ struct FolderDialogs: ViewModifier {
                         ),
                         move: { parent in
                             model.moveFolder(account: target.account, key: target.folder.key, parent: parent)
-                        }
-                    )
-                case .moveMessages(let offer):
-                    MoveSheet(
-                        title: L10n.message_move_title(),
-                        targets: offer.targets,
-                        move: { key in
-                            if let key { fileMessages(offer, key) }
                         }
                     )
                 }
@@ -349,43 +338,4 @@ extension ContentView {
         return .messages(rows: rows.map(DraggedRow.init))
     }
 
-    /// The folder the list is showing in `account`, which Move to folder… leaves out: `nil` on a
-    /// unified list, an account's whole mailbox, a search, or the Outbox.
-    private func listFolder(in account: String) -> String? {
-        guard !model.showingOutbox, model.searchHorizon == nil, model.selectedAccount == account
-        else { return nil }
-        return model.selected
-    }
-
-    /// Whether Move to folder… has anywhere to offer `rows` (rule 24): they are in one account,
-    /// and some folder of it is left once the one the list is showing is set aside. The core
-    /// decides whether a move would take anything; the picker's folders are this client's.
-    func canAskMessageMove(_ rows: [SelectionKey]) -> Bool {
-        guard let account = soleAccount(of: rows),
-            let tree = model.accountFolderRow(for: account)
-        else { return false }
-        return offersMessageMove(in: tree, showing: listFolder(in: account))
-    }
-
-    /// Asks where to move `rows`, with the account's folders as they are now.
-    func askMessageMove(_ rows: [SelectionKey]) {
-        guard let account = soleAccount(of: rows),
-            let current = model.accountFolderRow(for: account)
-        else { return }
-        folderSheet = .moveMessages(MessageMoveOffer(
-            account: account,
-            rows: rows,
-            targets: messageTargets(in: current, showing: listFolder(in: account))
-        ))
-    }
-
-    /// Files the offer's mail in `key`, then tidies up as a move from the bar does: a selection it
-    /// came from is emptied, and the reading pane lets go of a message that is leaving.
-    func fileMessages(_ offer: MessageMoveOffer, in key: String) {
-        let closesReading = holdsOpenMessage(offer.rows)
-        let fromSelection = !selection.isEmpty && offer.rows.allSatisfy { selection.keys.contains($0) }
-        model.moveMessages(offer.rows.map(\.selectedRow), account: offer.account, key: key)
-        if fromSelection { selection.clear() }
-        if closesReading { clearOpenedMessage() }
-    }
 }

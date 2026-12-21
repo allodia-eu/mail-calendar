@@ -104,6 +104,8 @@ fn a_conversation_row_gets_the_native_menu_from_rows_built_by_hand() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let menu = row_menu_over(list, &[thread("t1")], false);
 
@@ -136,6 +138,8 @@ fn in_trash_delete_is_for_good() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let menu = row_menu_over(list, &[thread("t9")], false);
     assert!(item(&menu, RowAction::Delete).is_none());
@@ -150,6 +154,8 @@ fn a_row_under_the_pointer_offers_its_menus_flag_then_delete() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let menu = row_menu_over(list, &[thread("t1")], false);
     let hover = row_hover(&menu);
@@ -165,6 +171,8 @@ fn a_row_under_the_pointer_offers_its_menus_flag_then_delete() {
         rows: &trash,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let hover = row_hover(&row_menu_over(list, &[thread("t9")], false));
     assert_eq!(
@@ -183,6 +191,8 @@ fn the_bar_over_rows_built_by_hand_is_the_menus_items() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let bar = command_bar_over(list, &[thread("t1")], true);
     let menu = row_menu_over(list, &[thread("t1")], true);
@@ -214,6 +224,8 @@ fn the_pane_moves_to_the_next_row_else_the_one_above() {
         rows: &rows,
         places: &[],
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let collapsed = |_: &ThreadRow| false;
     let next = stop_after_removing_from(list, ACCOUNT, "m2", collapsed).unwrap();
@@ -235,6 +247,8 @@ fn a_menu_reads_as_json_for_a_host() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     let menu = row_menu_over(list, &[thread("t2")], false);
     let json = serde_json::to_value(&menu).unwrap();
@@ -270,6 +284,8 @@ fn a_conversation_listed_without_its_messages_gets_an_empty_menu() {
         rows: &rows,
         places: &places,
         showing_drafts: false,
+        folders: &[],
+        showing: None,
     };
     assert_eq!(
         row_menu_over(list, &[thread("t0")], false),

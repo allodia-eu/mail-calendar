@@ -225,64 +225,6 @@ public class FolderActionsTests
     }
 
     [Fact]
-    public void MoveToFolderListsTheFoldersThatTakeMailButNotTheOneOnScreen()
-    {
-        var tree = Tree();
-        tree.Add(Folder("junk", "Junk", editable: false, acceptsFolders: false,
-            role: SidebarFolderRole.Junk, acceptsMessages: false));
-        tree.Add(Folder("drafts", "Drafts", editable: false, acceptsFolders: false,
-            role: SidebarFolderRole.Drafts, acceptsMessages: false));
-        tree.Add(Folder("making", "Making", pending: true));
-
-        var targets = FolderActions.MessageTargets(tree, showing: "inbox");
-
-        var keys = targets.Select(t => t.Key).ToList();
-        Assert.Equal(["work", "clients", "acme", "bills"], keys);
-        Assert.DoesNotContain(targets, t => t.Key is null);
-        Assert.Contains(targets, t => t.Key == "acme" && t.Label == "Work / Clients / Acme");
-    }
-
-    [Fact]
-    public void MoveToFolderKeepsTheFolderOnScreenAsTheParentOfWhatIsInsideIt()
-    {
-        var targets = FolderActions.MessageTargets(Tree(), showing: "clients");
-
-        Assert.Equal(
-            [("inbox", 0, true), ("work", 0, true), ("clients", 1, false), ("acme", 2, true), ("bills", 0, true)],
-            targets.Select(t => (t.Key, t.Indent, t.Enabled)).ToList());
-        Assert.Equal("Acme", targets[3].Name);
-    }
-
-    [Fact]
-    public void ALoopedTreeStillGivesAPicker()
-    {
-        List<FolderItem> looped = [Folder("a", "A", parent: "b"), Folder("b", "B", parent: "a")];
-        Assert.Equal(2, FolderActions.MessageTargets(looped, showing: null).Count);
-    }
-
-    [Fact]
-    public void MoveToFolderLeavesNothingToOfferWhenNoOtherFolderTakesMail()
-    {
-        List<FolderItem> tree =
-        [
-            Folder("inbox", "Inbox", editable: false, role: SidebarFolderRole.Inbox),
-            Folder("junk", "Junk", editable: false, role: SidebarFolderRole.Junk, acceptsMessages: false),
-        ];
-        Assert.Empty(FolderActions.MessageTargets(tree, showing: "inbox"));
-        Assert.Single(FolderActions.MessageTargets(tree, showing: null));
-    }
-
-    [Fact]
-    public void MoveToFolderIsForRowsOfOneAccountOnly()
-    {
-        Assert.Equal(Account, FolderActions.MessageAccount(
-            [new SelectedRow.Message(Account, "m1"), new SelectedRow.Thread(Account, "t1")]));
-        Assert.Null(FolderActions.MessageAccount(
-            [new SelectedRow.Message(Account, "m1"), new SelectedRow.Message("acct-2", "m2")]));
-        Assert.Null(FolderActions.MessageAccount([]));
-    }
-
-    [Fact]
     public void ATreeThatLoopsDoesNotHangTheWalk()
     {
         List<FolderItem> looped = [Folder("a", "A", parent: "b"), Folder("b", "B", parent: "a")];

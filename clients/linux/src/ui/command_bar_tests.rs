@@ -3,12 +3,14 @@
 //! Called from the crate's single `gtk::init` test (see [`crate::ui::mailbox::tests`]).
 
 use adw::prelude::*;
-use mailcal_bindings::{Command, CommandBar, CommandItem, CommandSection, ControlState, RowAction};
+use mailcal_bindings::{
+    Command, CommandBar, CommandItem, CommandSection, ControlState, RowAction, SelectedRow,
+};
 
 use super::CommandBarRow;
 use crate::{
     l10n,
-    ui::{AppInput, message_move::MoveContext},
+    ui::{AppInput, folder_actions::FolderInput, message_move::MoveContext},
 };
 
 fn act(action: RowAction, enabled: bool) -> CommandItem {
@@ -93,12 +95,7 @@ pub(crate) fn the_bar_draws_the_cores_items_in_order_and_adds_none() {
         receiver.recv_sync(),
         Some(AppInput::BarPick(item)) if *item == act(RowAction::Delete, true)
     ));
-    assert!(
-        !row.button(2).is_sensitive(),
-        "Move with nowhere to go is disabled, and keeps its place"
-    );
     assert!(row.action_enabled("item-0"), "the menu's copy responds too");
-    assert!(!row.action_enabled("item-2"));
 
     // In Trash, Delete permanently stands in Delete's place, and the pick carries the question.
     row.render(
@@ -277,4 +274,45 @@ pub(crate) fn labels_in_the_menu_opens_its_submenu_where_the_core_gives_one() {
             l10n::action_labels().to_owned(),
         ]]
     );
+}
+
+/// Move opens its submenu, the core's folders over the selection, as a menu of its own under the
+/// button; a folder picked there moves the selection. It responds where the core says it does,
+/// and nothing of the bar's own holds it back.
+pub(crate) fn move_opens_its_submenu_over_the_selection() {
+    let (sender, receiver) = relm4::channel::<AppInput>();
+    let row = CommandBarRow::new(&sender);
+    let window = gtk::Window::builder().child(row.widget()).build();
+    let mut moving = bar(true, RowAction::Delete);
+    moving.sections[0].items[2].submenu = Some(crate::ui::move_submenu::tests::submenu());
+    let selected = vec![SelectedRow::Message {
+        account: "work".to_owned(),
+        key: "m1".to_owned(),
+    }];
+    row.render(&moving, MoveContext::new(selected.clone()));
+    let button = row.button(2);
+    assert!(button.is_sensitive());
+
+    button.emit_clicked();
+    let popover = std::iter::successors(button.first_child(), gtk::Widget::next_sibling)
+        .find_map(|child| child.downcast::<gtk::Popover>().ok())
+        .expect("Move opens a menu under its button");
+    let clients = crate::ui::mail_actions::tests::button(popover.upcast_ref(), "Clients")
+        .expect("the recent folder, with no way back above it");
+    clients.emit_clicked();
+    // Read behind a sentinel, so a missing pick fails rather than blocks.
+    sender.emit(AppInput::KeepEditing);
+    let mut picked = Vec::new();
+    while let Some(input) = receiver.recv_sync() {
+        match input {
+            AppInput::KeepEditing => break,
+            AppInput::Folder(pick) => picked.push(pick),
+            _ => {}
+        }
+    }
+    assert!(matches!(
+        picked.as_slice(),
+        [FolderInput::MoveRows { rows, key, .. }] if rows == &selected && key == "Clients"
+    ));
+    window.destroy();
 }

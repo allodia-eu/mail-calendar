@@ -9,6 +9,7 @@ use engine_core::mail::Importance;
 
 use crate::{
     avatar::Avatar,
+    folders::AccountFolderRow,
     label_rows::RowLabels,
     row_reach::{AccountPlaces, MessageKind},
 };
@@ -25,6 +26,11 @@ pub struct ListedRows<'s> {
     /// Whether the list is of Drafts, where a conversation row opens the draft it summarises
     /// ([`conversation_opens`](crate::conversation_opens)).
     pub showing_drafts: bool,
+    /// Every account's folders, in the pane's order: what the Move submenu lists.
+    pub folders: &'s [AccountFolderRow],
+    /// The account and folder the list is on, which the Move submenu leaves out; `None` for a
+    /// list of more than one folder (the unified inbox, an account's all mail, a search).
+    pub showing: Option<(&'s str, &'s str)>,
 }
 
 /// One mailbox-list row: a single message (flat) or a conversation (threaded).

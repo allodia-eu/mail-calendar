@@ -49,6 +49,7 @@ pub mod labels_page;
 mod list_rows;
 pub mod list_view;
 mod more_on_server;
+mod move_submenu;
 #[cfg(feature = "engine")]
 mod outbox;
 mod pictures;
@@ -131,6 +132,7 @@ pub use list_view::{
     ListSortKey, ListSortKeyItem, ListView, ListViewMenu, list_view_menu,
 };
 pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
+pub use move_submenu::{FolderStep, MoveFolder, RECENT_MOVES, move_submenu, remember_folder};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
 pub use pictures::{decode_data_image, raster_media_type};

@@ -291,9 +291,15 @@ pub(crate) fn name_check(app: Option<Arc<MailcalApp>>) -> NameCheck {
 #[derive(Debug)]
 pub(crate) enum FolderInput {
     Change(FolderIntent),
-    /// A row dropped on a folder, or sent there from its row menu's Move to folder….
+    /// A row dropped on a folder.
     MoveMail {
         row: SelectedRow,
+        account: String,
+        key: String,
+    },
+    /// The rows a menu's Move was asked about, sent to a folder picked in its submenu.
+    MoveRows {
+        rows: Vec<SelectedRow>,
         account: String,
         key: String,
     },
@@ -317,6 +323,19 @@ impl AppModel {
                 } else {
                     vec![row]
                 };
+                FolderIntent::MoveMessages { rows, account, key }
+            }
+            FolderInput::MoveRows { rows, account, key } => {
+                // Rows that are the selection take it with them, as a drop does.
+                if rows
+                    .iter()
+                    .any(|row| self.selection.selected_rows().contains(row))
+                {
+                    if self.selection_holds_open_message() {
+                        self.reading.close();
+                    }
+                    self.selection.clear();
+                }
                 FolderIntent::MoveMessages { rows, account, key }
             }
         };

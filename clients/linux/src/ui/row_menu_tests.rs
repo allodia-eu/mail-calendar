@@ -104,9 +104,10 @@ fn an_item_naming_no_message_acts_on_the_rows_the_menu_was_asked_about() {
             "{action:?}"
         );
     }
+    // Move's picks are its submenu's folders (`move_submenu`).
     assert_eq!(
         pick(&item(RowAction::MoveToFolder, true, None), &rows),
-        Some(RowPick::Move)
+        None
     );
     // Report as junk with nothing received to report: drawn disabled, and it does nothing.
     assert_eq!(pick(&item(RowAction::MarkAsSpam, false, None), &rows), None);
@@ -163,9 +164,10 @@ fn a_bar_item_is_picked_as_the_menu_item_it_stands_for() {
     assert_eq!(as_menu_item(&sync), None, "no row menu carries Sync");
 }
 
-/// Delete reads "Delete" everywhere it moves to Trash; only Move is worded for the bar.
+/// Delete reads "Delete" everywhere it moves to Trash, and Move, a submenu, reads "Move" in a
+/// menu and on the bar alike.
 #[test]
-fn the_bar_words_move_for_a_button_and_delete_as_delete() {
+fn the_bar_and_the_menu_word_move_and_delete_alike() {
     let act = |action| Command::Act { action };
     assert_eq!(label(RowAction::Delete), l10n::action_delete());
     assert_eq!(bar_label(act(RowAction::Delete)), l10n::action_delete());
@@ -173,10 +175,7 @@ fn the_bar_words_move_for_a_button_and_delete_as_delete() {
         bar_label(act(RowAction::PermanentlyDelete)),
         l10n::action_delete_permanently()
     );
-    assert_eq!(
-        label(RowAction::MoveToFolder),
-        l10n::action_move_to_folder()
-    );
+    assert_eq!(label(RowAction::MoveToFolder), l10n::action_move());
     assert_eq!(bar_label(act(RowAction::MoveToFolder)), l10n::action_move());
     assert_eq!(bar_label(Command::Sync), l10n::action_refresh());
 }

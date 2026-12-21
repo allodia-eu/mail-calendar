@@ -22,7 +22,7 @@ know.
 
    A pick runs as the same item in a row menu does: the single-message form for an item with a
    `target`, the batch over the selection for one without (`Intent::ActOnSelection`, or the folder
-   picker for Move), and a question first wherever `confirm` is set.
+   picked under Move), and a question first wherever `confirm` is set.
 
 2. **One full-width row under the title bar, on every desktop.** The title bar keeps the window's
    own controls and the search field. Below it, one row spans the window:
@@ -89,9 +89,10 @@ know.
    an account with no Trash, whichever path asked for it. So no route, now or later, loses mail that
    was never thrown away.
 
-7. **Move opens the folder picker the row menu opens** ([`folder-pane.md`](folder-pane.md), rule
-   24), over the selection. It is disabled when the selection spans accounts, since mail never
-   crosses accounts, and keeps its place.
+7. **Move opens the submenu the row menu's Move opens** ([`row-actions.md`](row-actions.md), rule
+   11; [`folder-pane.md`](folder-pane.md), rule 24), over the selection, or on Android the same
+   folder picker. It is disabled when the selection spans accounts, since mail never crosses
+   accounts, and keeps its place.
 
 8. **The reading pane's Delete is the bar's Delete for that message.** A client asks
    `command_bar` over the open message's row and, where that answer is Delete permanently, asks
@@ -112,6 +113,7 @@ know.
 | Overflow into ⋯ from the end, no wrapping or scrolling (rule 4) | ✅ | ✅ | ✅ | n/a: icons only | n/a: icons only |
 | Delete permanently only in Trash, always confirmed (rule 6) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Labels from the core's answer, its submenu included (rule 3) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Move opens the row menu's submenu (rule 7) | ✅ | ✅ | ✅ | ✅ | n/a: Material menus do not nest; the picker |
 | Reading pane's Delete follows the bar's (rule 8) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Each desktop measures with its own toolkit: a `ViewThatFits` over the possible splits on macOS,

@@ -20,7 +20,7 @@ use crate::{
     l10n,
     ui::{
         folder_menu, icons,
-        labels_submenu::{self, Back},
+        row_submenu::{self, Back},
     },
 };
 
@@ -37,19 +37,23 @@ pub(crate) struct OverflowEntry {
     pub(crate) label: String,
     /// The detailed action the menu item activates.
     pub(crate) action: String,
+    /// What it opens in the menu once it has moved there, if anything.
+    pub(crate) submenu: Option<SubmenuSource>,
 }
 
 /// An item that always stands in the menu, past whatever moved there.
 pub(crate) struct OverflowExtra {
     pub(crate) label: String,
     pub(crate) action: String,
-    /// Asked each time the menu opens: the submenu the item opens in the menu's place, if it opens
-    /// one now (`docs/row-actions.md`, rule 11).
-    pub(crate) submenu: Option<Rc<dyn Fn() -> Option<Submenu>>>,
+    pub(crate) submenu: Option<SubmenuSource>,
 }
 
 /// Draws a submenu into the menu, in place of its items; the `Back` it is given draws them again.
 pub(crate) type Submenu = Rc<dyn Fn(&gtk::Box, Back)>;
+
+/// Asked each time the menu opens: the title and drawing of the submenu the item opens in the
+/// menu's place, if it opens one now (`docs/row-actions.md`, rule 11).
+pub(crate) type SubmenuSource = Rc<dyn Fn() -> Option<(&'static str, Submenu)>>;
 
 /// One item of the ⋯ menu as it is drawn.
 #[derive(Clone)]
@@ -59,11 +63,24 @@ struct MenuItem {
     submenu: Option<Submenu>,
 }
 
+impl MenuItem {
+    /// The item as the menu opens: titled by its submenu where it opens one now.
+    fn of(label: &str, action: &str, submenu: Option<&SubmenuSource>) -> Self {
+        let opened = submenu.and_then(|submenu| submenu());
+        Self {
+            label: opened.as_ref().map_or(label, |(title, _)| title).to_owned(),
+            action: action.to_owned(),
+            submenu: opened.map(|(_, draw)| draw),
+        }
+    }
+}
+
 struct Placed {
     revealer: gtk::Revealer,
     section: usize,
     label: String,
     action: String,
+    submenu: Option<SubmenuSource>,
 }
 
 struct Fit {
@@ -180,6 +197,7 @@ impl OverflowRow {
                 section: entry.section,
                 label: entry.label,
                 action: entry.action,
+                submenu: entry.submenu,
             });
         }
         self.fit.placed.replace(placed);
@@ -294,30 +312,18 @@ impl Fit {
                 section = Some(placed.section);
             }
             if let Some(group) = groups.last_mut() {
-                group.push(MenuItem {
-                    label: placed.label.clone(),
-                    action: placed.action.clone(),
-                    submenu: None,
-                });
+                group.push(MenuItem::of(
+                    &placed.label,
+                    &placed.action,
+                    placed.submenu.as_ref(),
+                ));
             }
         }
         let extras: Vec<_> = self
             .extras
             .borrow()
             .iter()
-            .map(|extra| {
-                let submenu = extra.submenu.as_ref().and_then(|submenu| submenu());
-                MenuItem {
-                    // A submenu's title has no ellipsis (`docs/labels.md`, rule 27).
-                    label: if submenu.is_some() {
-                        l10n::action_labels_menu().to_owned()
-                    } else {
-                        extra.label.clone()
-                    },
-                    action: extra.action.clone(),
-                    submenu,
-                }
-            })
+            .map(|extra| MenuItem::of(&extra.label, &extra.action, extra.submenu.as_ref()))
             .collect();
         if !extras.is_empty() {
             groups.push(extras);
@@ -353,7 +359,7 @@ fn fill(content: &gtk::Box, popover: &gtk::Popover, groups: &Rc<Vec<Vec<MenuItem
         } in group
         {
             if let Some(submenu) = submenu.clone() {
-                let button = labels_submenu::opener(label);
+                let button = row_submenu::opener(label);
                 let (into, back) = (content.clone(), Rc::clone(&back));
                 button.connect_clicked(move |_| submenu(&into, Rc::clone(&back)));
                 content.append(&button);
