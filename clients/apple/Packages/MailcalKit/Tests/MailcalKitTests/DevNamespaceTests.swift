@@ -14,7 +14,7 @@ final class DevNamespaceTests: XCTestCase {
     /// Every mode a DEBUG build can run in, including the ones that touch real data.
     private let allModes: [String?] = [
         nil, "personal", "demo", "stalwart", "stalwart-multi", "stalwart-imap", "stalwart-linked",
-        "unrecognized",
+        "stalwart-stored", "first-run", "unrecognized",
     ]
 
     /// No dev mode may resolve to production, not the harness ones, and above all not `personal`,
@@ -35,7 +35,10 @@ final class DevNamespaceTests: XCTestCase {
     /// obvious name for `personal` was the base `mailcal-dev`, which the JMAP harness already
     /// owns, two modes silently writing one SQLite database.
     func testDistinctModesNeverShareADataDirectory() {
-        let distinct: [String?] = [nil, "stalwart", "stalwart-multi", "stalwart-imap", "stalwart-linked"]
+        let distinct: [String?] = [
+            nil, "stalwart", "stalwart-multi", "stalwart-imap", "stalwart-linked",
+            "stalwart-stored", "first-run",
+        ]
         let dirs = distinct.map { DevNamespace.dataDirName(for: $0) }
         XCTAssertEqual(
             Set(dirs).count, dirs.count,
@@ -62,7 +65,8 @@ final class DevNamespaceTests: XCTestCase {
         XCTAssertEqual(DevNamespace.dataDirName(for: "stalwart"), "\(Brand.dataDirName)-dev")
         XCTAssertEqual(DevNamespace.dataDirName(for: "stalwart-multi"), "\(Brand.dataDirName)-dev-multi")
         XCTAssertEqual(DevNamespace.dataDirName(for: "stalwart-imap"), "\(Brand.dataDirName)-dev-imap")
-        // `harness.sh` resets this one by name (`DEV_STORE_MODES` in scripts/dev/lib.sh).
+        // `harness.sh` resets these by name (`DEV_STORE_MODES` in scripts/dev/lib.sh).
+        XCTAssertEqual(DevNamespace.dataDirName(for: "stalwart-stored"), "\(Brand.dataDirName)-dev-stored")
         XCTAssertEqual(DevNamespace.dataDirName(for: "stalwart-linked"), "\(Brand.dataDirName)-dev-linked")
         XCTAssertEqual(
             DevNamespace.keychainService(for: "stalwart"), "\(Brand.appID).dev.stalwart")

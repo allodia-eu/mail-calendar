@@ -160,7 +160,26 @@ extension MailboxModel {
             connect(Self.stalwartDevLinkedTomls + storedDevConfigs())
             return true
         }
+        // → `mailcal-dev-stored`. The one harness mode that is launched as the shipped app is:
+        // alice's account is put in the Keychain, and the caller reads it back from there. What a
+        // launch shows when that read fails is tested on it (docs/boot-sequence.md).
+        if devAccount == "stalwart-stored" {
+            storeStalwartAccount()
+        }
         return false
+    }
+
+    /// Past `RefusingKeychain`, which is there for the launch that follows and not for this.
+    private func storeStalwartAccount() {
+        let keychain = KeychainStore(
+            items: SystemKeychain(service: DevNamespace.currentKeychainService))
+        do {
+            // The id the core derives for this config, so a change it stores replaces this entry.
+            try keychain.save(
+                id: "alice@test.local@jmap:127.0.0.1:28080", config: Self.stalwartDevJmapToml())
+        } catch {
+            print("[Mailcal] dev: the Keychain refused the harness account: \(error)")
+        }
     }
 
     /// Gives each harness account the name the harness server already holds for it, which is what

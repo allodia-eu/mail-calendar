@@ -84,7 +84,7 @@ struct AllodiaApp: App {
         // connection to the store. The windows this app does open are the two below, and both share
         // the session above (`docs/reading-window.md`). `MailcalCommands` puts New Mail where it
         // was, on every platform.
-        .commands { MailcalCommands() }
+        .commands { MailcalCommands(session: session) }
 
         #if os(macOS)
         // One message, in a window of its own: opened by double-clicking a row, keyed by the
