@@ -88,6 +88,10 @@ pub enum RowAction {
     /// Make a mail rule from the message's sender and folder (`docs/mail-rules.md`). Offered only
     /// on one row, and only where the message's account offers rules.
     CreateRule,
+    /// Choose the labels the message carries, or the rows' messages together
+    /// (`docs/labels.md`). Offered only where the account offers labels, and over rows of one
+    /// account. A conversation row reaches every message on it.
+    Labels,
 }
 
 /// One message of a conversation, as much of it as deciding an action's reach needs.

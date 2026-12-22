@@ -7,9 +7,10 @@ use mailcal_viewmodel::rules as vm;
 use super::{
     records::{
         RuleActionKind, RuleActionSummary, RuleConditionKind, RuleConditionSummary, RuleElsewhere,
-        RuleFolder, RuleKept, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow, RuleRow,
-        RuleSizeUnit, RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind, RulesFailure,
-        RulesListState, RulesOffer, RulesOutcome, RulesPage, RulesRemedy, RulesResult,
+        RuleFolder, RuleKept, RuleLabel, RuleLoss, RuleLossReason, RulePart, RuleReceiptRow,
+        RuleRow, RuleSizeUnit, RuleSummary, RuleTextOperator, RulesAccount, RulesChangeKind,
+        RulesFailure, RulesListState, RulesOffer, RulesOutcome, RulesPage, RulesRemedy,
+        RulesResult,
     },
     records_editor::{
         RuleActionRow, RuleConditionRow, RuleEditor, RuleSaveQuestion, RuleValue, RuleValueRefusal,
@@ -119,10 +120,16 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
                 folder_path: row.folder_path,
                 folder_role: row.folder_role.map(Into::into),
                 folder_gone: row.folder_gone,
+                takes_labels: row.takes_labels,
+                labels: row.labels.into_iter().map(Into::into).collect(),
+                needs_label: row.needs_label,
+                can_add_label: row.can_add_label,
+                can_remove_label: row.can_remove_label,
                 addresses: row.addresses.into_iter().map(Into::into).collect(),
                 can_add_address: row.can_add_address,
                 can_remove_address: row.can_remove_address,
                 destructive: row.destructive,
+                kinds: row.kinds.into_iter().map(Into::into).collect(),
             })
             .collect(),
         condition_kinds: view.condition_kinds.into_iter().map(Into::into).collect(),
@@ -142,6 +149,11 @@ pub(super) fn editor(view: vm::RuleEditorView) -> RuleEditor {
         save_asks: view.save_asks.map(|question| match question {
             vm::RuleSaveQuestion::DeletesMail => RuleSaveQuestion::DeletesMail,
         }),
+        labels: view
+            .labels
+            .into_iter()
+            .map(|look| RuleLabel::from(vm::RuleLabel::listed(look)))
+            .collect(),
         folders: view.folders.into_iter().map(Into::into).collect(),
         problems: view.problems.into_iter().map(Into::into).collect(),
         no_action: view.no_action,
@@ -288,6 +300,7 @@ both_ways!(
         MoveToTrash,
         MarkRead,
         Flag,
+        ApplyLabel,
         MarkImportanceHigh,
         MarkImportanceLow,
         Forward,
@@ -315,12 +328,28 @@ both_ways!(
         MissingFolder,
         ForwardNotAllowed,
         LimitExceeded,
+        LabelBesideArchive,
         InError,
         OtherServer,
         NotWritten,
         LeftBeside,
     ]
 );
+
+impl From<vm::RuleLabel> for RuleLabel {
+    fn from(label: vm::RuleLabel) -> Self {
+        Self {
+            id: label.look.id,
+            name: label.look.name,
+            known: label.known,
+            chosen: label.chosen,
+            coloured: label.look.coloured,
+            colour: label.look.colour,
+            light: label.look.light.into(),
+            dark: label.look.dark.into(),
+        }
+    }
+}
 
 impl From<vm::RuleFolder> for RuleFolder {
     fn from(folder: vm::RuleFolder) -> Self {
@@ -362,6 +391,7 @@ impl From<vm::RuleSummary> for RuleSummary {
                     folder_path: action.folder_path,
                     folder_role: action.folder_role.map(Into::into),
                     addresses: action.addresses,
+                    labels: action.labels.into_iter().map(Into::into).collect(),
                 })
                 .collect(),
             stop: summary.stop,

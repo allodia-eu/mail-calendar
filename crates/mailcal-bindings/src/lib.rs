@@ -112,6 +112,7 @@ mod help;
 mod imap_oauth;
 mod jmap_oauth;
 mod jmap_session;
+mod labels_page;
 mod launch;
 mod logging;
 mod mailto;
@@ -169,6 +170,7 @@ mod records_repeat_summary;
 mod rendering;
 mod repeat_editor;
 mod row_menu;
+mod row_submenu;
 mod runtime;
 pub mod save;
 mod scheduling;
@@ -247,6 +249,7 @@ pub use event_draft::*;
 pub use google::{GoogleLoginStart, begin_google_login};
 pub use help::{HelpPage, help_page_url};
 pub use imap_oauth::{ImapAuthOffer, ImapLoginRequest, ImapLoginStart};
+pub use labels_page::*;
 pub use launch::{held_look_after_ms, launch_status_after_ms, stored_account_is_readable};
 pub use logging::{LogLevel, Logger};
 pub use mailcal_account::{SharedUse, SharedUses};
@@ -261,15 +264,16 @@ pub use nextcloud::{
 pub use oauth_routes::{OAuthRoutes, is_oauth_callback, oauth_routes};
 pub use protocol::{
     AccountPageIntent, AiEndpointIntent, AiIntent, AllodiaIntent, BulkAction, EventIntent,
-    FolderIntent, Intent, InvitationResponse, McpIntent, MeetingServiceIntent, NoticeIntent,
-    OutboxIntent, PreferenceIntent, SelectedRow, SignatureIntent, StyleLearningIntent,
-    WritingStyleIntent,
+    FolderIntent, Intent, InvitationResponse, McpIntent, MeetingServiceIntent, MessageLabelsIntent,
+    NoticeIntent, OutboxIntent, PreferenceIntent, SelectedRow, SignatureIntent,
+    StyleLearningIntent, WritingStyleIntent,
 };
 pub use protocol_surface::{Observer, Surface};
 pub use records::{
     AccountRow, AttachmentRow, CalendarWriteStatus, EmptyReason, FlatRow, MailPerson,
     MailboxListSnapshot, MoreOnServer, ReadingSnapshot, SearchHorizon, SnapshotRow, ThreadMessage,
     ThreadRow, TimeZoneSnapshot, ViewMode,
+    labels::*,
     list_view::*,
     search::*,
     settings::{
@@ -300,9 +304,7 @@ pub use records_connectivity::{AccountProvider, ConnectionInfo, HttpVersion, Tls
 pub use records_contacts::*;
 pub use records_event_detail::{EventAttendee, EventDetail};
 pub(crate) use records_folders::FolderNotice;
-pub use records_folders::{
-    AccountFolderRow, FolderAction, FolderNameCheck, FolderProblem, FolderRole, FolderRow,
-};
+pub use records_folders::*;
 pub use records_invitation::{
     AttendeeTally, InvitationCard, InvitationKind, InvitationPreview, ResponseStatus, chosen_answer,
 };
@@ -325,7 +327,7 @@ pub use rendering::{
 };
 pub use repeat_editor::repeat_change_of;
 pub use reply_draft::*;
-pub use row_menu::{MenuMessage, MessageKind, RowAction, RowMenu, RowMenuItem, RowMenuSection};
+pub use row_menu::*;
 pub use rules::*;
 pub use scheduling::*;
 pub use setup::{
@@ -454,15 +456,13 @@ pub struct MailcalApp {
     /// Whether this app was built by [`MailcalApp::new_showcase`]: the seeded, offline
     /// screenshot dataset.
     ///
-    /// Read by exactly one thing: [`MailcalApp::detect_account_settings`], which is the only
-    /// FFI call that would otherwise reach the network from a showcase build. Detection *is* a
-    /// network operation, so without this the account-setup documentation could never be
-    /// screenshotted: a capture would show a spinner, or whatever the developer's own DNS
-    /// happened to answer, which is neither deterministic nor safe to publish.
+    /// Read by exactly one thing: [`MailcalApp::detect_account_settings`], the only FFI call that
+    /// would otherwise reach the network from a showcase build. Detection is a network
+    /// operation, so without this a screenshot would show a spinner or whatever the developer's
+    /// own DNS answered, which is neither deterministic nor safe to publish.
     ///
-    /// A flag rather than a reserved domain (`*.example` can never resolve, so it was tempting):
-    /// a build that has not opted into the showcase should behave identically for every address,
-    /// and a surprising special case in shipped code is worth more than the field it saves.
+    /// A flag rather than a reserved domain: a build that has not opted into the showcase
+    /// behaves identically for every address.
     showcase: bool,
 }
 

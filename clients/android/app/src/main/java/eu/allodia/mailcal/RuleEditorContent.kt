@@ -123,14 +123,15 @@ internal fun RuleEditorContent(editor: RuleEditor, ui: RulesUi) {
     }
 
     RuleSectionHeading(R.drawable.ic_arrow_forward, L10n.rules_actions_heading(ctx), "$RULE_EDITOR_TAG-then")
-    val actions = kindMenu(editor.actionKinds, editor.expertActionKinds)
     editor.actions.forEachIndexed { index, row ->
         key(index) {
+            val actions = kindMenu(row.kinds, editor.expertActionKinds)
             RuleActionRowView(
                 index = index,
                 row = row,
                 menu = actions,
                 folders = editor.folders,
+                labels = editor.labels,
                 problems = editor.problems.filter { it.part == RulePart.Action(index.toUInt()) },
                 fields = fields,
                 send = send,

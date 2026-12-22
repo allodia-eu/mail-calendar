@@ -318,7 +318,7 @@ public static class SidebarTree
             item.Editable = folder.Editable;
             item.AcceptsFolders = folder.AcceptsFolders;
             item.AcceptsMessages = folder.AcceptsMessages;
-            item.InTrash = folder.InTrash;
+            item.Delete = folder.Delete;
             // Recorded rather than applied: every row in the pane is opened together once the
             // whole tree is attached, by ApplyExpansion, which says why.
             expansion.Add((item, folder.HasChildren && folder.Expanded));

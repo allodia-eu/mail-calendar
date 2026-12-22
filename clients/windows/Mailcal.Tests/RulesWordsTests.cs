@@ -38,7 +38,11 @@ public class RulesWordsTests
 
     private static RuleActionSummary Act(RuleActionKind? kind, RuleFolder? folder = null, string? path = null, FolderRole? role = null, params string[] addresses) =>
         new(Kind: kind, TakesFolder: kind is RuleActionKind.MoveToFolder or RuleActionKind.CopyToFolder, Folder: folder,
-            FolderPath: path, FolderRole: role, Addresses: addresses);
+            FolderPath: path, FolderRole: role, Addresses: addresses, Labels: []);
+
+    private static RuleLabel Label(string name) =>
+        new(Id: $"category:{name}", Name: name, Known: true, Chosen: true, Coloured: false, Colour: null,
+            Light: new Swatch("#eeeeee", "#111111", "#cccccc"), Dark: new Swatch("#eeeeee", "#111111", "#cccccc"));
 
     private static RuleFolder Folder(string name, string path, FolderRole? role = null, uint depth = 0) =>
         new(Key: path, Name: name, Path: path, Role: role, Depth: depth);
@@ -80,6 +84,14 @@ public class RulesWordsTests
     }
 
     [Fact]
+    public void AnApplyLabelActionNamesItsLabelsAndIsNeitherDeleteNorBlank()
+    {
+        var applies = Act(RuleActionKind.ApplyLabel) with { Labels = [Label("Work"), Label("Receipts")] };
+        Assert.Equal("[ActionApplyLabel] Work, Receipts", Words.Action(applies));
+        Assert.Equal("[LossLabelBesideArchive]", Words.LossReason(RuleLossReason.LabelBesideArchive));
+    }
+
+    [Fact]
     public void APickerListsAFolderByItsNameAndShowsAChosenOneByItsPath()
     {
         var nested = Folder("2025", "Archive / 2025", depth: 1);
@@ -93,8 +105,9 @@ public class RulesWordsTests
     {
         var row = new RuleActionRow(
             Kind: RuleActionKind.MoveToFolder, TakesFolder: true, Folder: null, FolderName: null, NeedsFolder: false,
-            FolderPath: null, FolderRole: null, FolderGone: false, Addresses: [], CanAddAddress: false,
-            CanRemoveAddress: false, Destructive: false);
+            FolderPath: null, FolderRole: null, FolderGone: false, TakesLabels: false, Labels: [], NeedsLabel: false,
+            CanAddLabel: false, CanRemoveLabel: false, Addresses: [], CanAddAddress: false,
+            CanRemoveAddress: false, Destructive: false, Kinds: []);
         Assert.Equal("[ChooseFolder]", Words.UnchosenFolder(row));
         Assert.Equal("[SummaryUnknownFolder]", Words.UnchosenFolder(row with { FolderGone = true }));
         Assert.Equal("Old", Words.UnchosenFolder(row with { FolderGone = true, FolderPath = "Old" }));

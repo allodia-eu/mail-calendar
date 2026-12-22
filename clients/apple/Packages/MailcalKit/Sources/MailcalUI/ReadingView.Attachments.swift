@@ -82,7 +82,9 @@ extension ReadingView {
                         }
                         Spacer()
                         // Open hands the file to the OS default handler (which runs the
-                        // OS's own scan); we never render/execute an attachment in-app.
+                        // OS's own scan); we never render/execute an attachment in-app. A message
+                        // is the one exception: it opens as a message, through every rendering
+                        // layer a mailbox message takes.
                         Button {
                             open(attachment)
                         } label: {
@@ -129,7 +131,7 @@ extension ReadingView {
                 // Spin only once a destination is chosen, the write, not the panel, is the wait.
                 savingIDs.insert(attachment.id)
                 defer { savingIDs.remove(attachment.id) }
-                if !(await model.saveAttachment(message.account, message.key, attachment, to: url)) {
+                if !(await saveAttachment(attachment, to: url)) {
                     attachmentError = L10n.attachment_save_failed()
                 }
             }
@@ -147,7 +149,7 @@ extension ReadingView {
         Task { @MainActor in
             savingIDs.insert(attachment.id)
             defer { savingIDs.remove(attachment.id) }
-            if await model.saveAttachment(message.account, message.key, attachment, to: url) {
+            if await saveAttachment(attachment, to: url) {
                 PlatformShare.present(url)
             } else {
                 attachmentError = L10n.attachment_save_failed()
@@ -173,7 +175,7 @@ extension ReadingView {
             Task { @MainActor in
                 savingAll = true
                 defer { savingAll = false }
-                if await model.saveAllAttachments(message.account, message.key, to: directory) == nil {
+                if await saveAllAttachments(to: directory) == nil {
                     attachmentError = L10n.attachments_save_failed()
                 }
             }
@@ -186,7 +188,7 @@ extension ReadingView {
         Task { @MainActor in
             savingAll = true
             defer { savingAll = false }
-            if let urls = await model.saveAllAttachments(message.account, message.key, to: directory) {
+            if let urls = await saveAllAttachments(to: directory) {
                 PlatformShare.present(urls)
             } else {
                 attachmentError = L10n.attachments_save_failed()
@@ -196,6 +198,10 @@ extension ReadingView {
     }
 
     private func open(_ attachment: AttachmentRow) {
+        if attachment.opensAsMessage {
+            openAsMessage(attachment)
+            return
+        }
         guard !openingIDs.contains(attachment.id) else { return }
         attachmentError = nil
         let directory = FileManager.default.temporaryDirectory
@@ -220,7 +226,7 @@ extension ReadingView {
         // never render or execute attachment content ourselves.
         Task { @MainActor in
             defer { openingIDs.remove(attachment.id) }
-            let saved = await model.saveAttachment(message.account, message.key, attachment, to: url)
+            let saved = await saveAttachment(attachment, to: url)
             guard saved else {
                 attachmentError = L10n.attachment_open_failed()
                 return

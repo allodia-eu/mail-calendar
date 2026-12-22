@@ -6,20 +6,24 @@
 use std::collections::BTreeSet;
 
 use engine_api::{
-    Action, AddressField, AddressPart, Condition, HeaderField, Importance, Keyword, MailRule,
-    Mailbox, MailboxRole as Role, Match, MatchMode, MeField, RuleAddress, RuleBody, RuleFeature,
-    RuleMailbox, RuleName, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp, TextTest,
+    Action, AddressField, AddressPart, Condition, HeaderField, Importance, Keyword, LabelId,
+    MailRule, Mailbox, MailboxRole as Role, Match, MatchMode, MeField, RuleAddress, RuleBody,
+    RuleFeature, RuleMailbox, RuleName, RuleVocabulary, SizeBound, Support, SystemKeyword, TextOp,
+    TextTest,
 };
-use mailcal_viewmodel::rules::{
-    RuleActionKind as ActionKind, RuleActionSummary, RuleConditionKind as Kind,
-    RuleConditionSummary, RuleSizeUnit, RuleSummary, RuleTextOperator as Operator,
+use mailcal_viewmodel::{
+    labels::LabelLook,
+    rules::{
+        RuleActionKind as ActionKind, RuleActionSummary, RuleConditionKind as Kind,
+        RuleConditionSummary, RuleSizeUnit, RuleSummary, RuleTextOperator as Operator,
+    },
 };
 
 use super::{
     draft::{
         ActionRow, ConditionRow, Draft, Fresh, ReadName, size_amount as parse_amount, size_bytes,
     },
-    folders,
+    folders, labels,
 };
 
 /// The operator a row shows for `op`; `None` for one the editor has no word for.
@@ -127,6 +131,7 @@ fn action_row(
     let row = |kind: ActionKind, folder: Option<String>, addresses: &[RuleAddress]| ActionRow {
         kind,
         folder,
+        labels: Vec::new(),
         addresses: addresses.iter().map(|a| a.as_str().to_owned()).collect(),
         fresh: Fresh::default(),
         pristine: false,
@@ -159,6 +164,10 @@ fn action_row(
             };
             row(kind, None, &[])
         }
+        Action::AddLabels(labels) if !labels.is_empty() => ActionRow {
+            labels: labels.iter().map(ToString::to_string).collect(),
+            ..row(ActionKind::ApplyLabel, None, &[])
+        },
         Action::MarkImportance(Importance::High) => row(ActionKind::MarkImportanceHigh, None, &[]),
         Action::MarkImportance(Importance::Low) => row(ActionKind::MarkImportanceLow, None, &[]),
         _ => return None,
@@ -217,6 +226,7 @@ pub(super) fn summary_of(
     rule: &MailRule,
     folders: &[Mailbox],
     vocabulary: &RuleVocabulary,
+    looks: &[LabelLook],
 ) -> Option<RuleSummary> {
     let RuleBody::Typed(typed) = &rule.body else {
         return None;
@@ -271,6 +281,11 @@ pub(super) fn summary_of(
                         folder_path,
                         folder_role,
                         addresses: row.addresses,
+                        labels: row
+                            .labels
+                            .iter()
+                            .map(|id| labels::shown(id, looks))
+                            .collect(),
                     }
                 }
                 None => RuleActionSummary {
@@ -280,6 +295,7 @@ pub(super) fn summary_of(
                     folder_path: None,
                     folder_role: None,
                     addresses: Vec::new(),
+                    labels: Vec::new(),
                 },
             })
             .collect(),
@@ -362,6 +378,13 @@ pub(super) fn action_of(
         },
         ActionKind::MarkRead => keyword(SystemKeyword::Seen),
         ActionKind::Flag => keyword(SystemKeyword::Flagged),
+        ActionKind::ApplyLabel => Action::AddLabels(
+            row.labels
+                .iter()
+                .map(|id| id.parse::<LabelId>().ok())
+                .collect::<Option<BTreeSet<_>>>()
+                .filter(|labels| !labels.is_empty())?,
+        ),
         ActionKind::MarkImportanceHigh => Action::MarkImportance(Importance::High),
         ActionKind::MarkImportanceLow => Action::MarkImportance(Importance::Low),
         ActionKind::Forward

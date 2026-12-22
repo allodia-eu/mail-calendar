@@ -24,6 +24,10 @@
 //! **4.58:1** against the better choice, comfortably over the WCAG AA threshold of 4.5:1
 //! for normal text. So the choice is *always* legible, and a property test holds it there.
 
+mod label;
+
+pub use label::{neutral_swatches, stated_swatches};
+
 /// The Allodia calendar palette: ten hues, spaced around the wheel, at a consistent
 /// lightness so no calendar shouts louder than another (the categorical-palette rule;
 /// equal visual weight, since no calendar outranks the rest).
@@ -45,6 +49,7 @@ pub const PALETTE: [&str; 10] = [
 
 /// One theme's rendering of a calendar colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Swatch {
     /// The chip's fill, `#rrggbb`.
     pub background: String,

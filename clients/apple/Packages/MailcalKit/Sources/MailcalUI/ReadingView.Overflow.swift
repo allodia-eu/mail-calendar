@@ -52,16 +52,22 @@ extension ReadingView {
     @ViewBuilder
     private var overflowItems: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                overflowOpen = false
-                export()
-            } label: {
-                Label(L10n.action_save_as_eml(), systemImage: "square.and.arrow.down.on.square")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+            labelsOverflowItem
+            // A message from a file already is a `.eml`, and has no account to make a rule in
+            // (docs/reading-actions.md): it offers Print alone.
+            if !isFromFile {
+                Button {
+                    overflowOpen = false
+                    export()
+                } label: {
+                    Label(L10n.action_save_as_eml(), systemImage: "square.and.arrow.down.on.square")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(exporting)
+                .padding(.bottom, 8)
             }
-            .buttonStyle(.plain)
-            .disabled(exporting)
             Button {
                 overflowOpen = false
                 printMessage()
@@ -72,8 +78,7 @@ extension ReadingView {
             }
             .buttonStyle(.plain)
             .disabled(printDocument == nil)
-            .padding(.top, 8)
-            if model.rulesOffered(message.account) {
+            if !isFromFile, model.rulesOffered(message.account) {
                 Button {
                     overflowOpen = false
                     model.createRule(message.account, message.key)

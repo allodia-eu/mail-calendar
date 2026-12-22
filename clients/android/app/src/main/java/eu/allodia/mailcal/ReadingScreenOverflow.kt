@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import uniffi.mailcal_bindings.MessageScheme
+import uniffi.mailcal_bindings.SelectedRow
 import uniffi.mailcal_bindings.messageExportFileName
 
 // The tag the overflow button carries, so a test can find it without depending on the icon.
@@ -40,8 +41,9 @@ internal const val READING_OVERFLOW_TAG = "reading-overflow"
  * The menu at the end of the reading screen's top app bar.
  *
  * An icon at every width, like the buttons beside it, but unlike them it is identified by its
- * place rather than by its glyph, so it is always last. In a dark app its first item is the
- * sun/moon choice of page ([scheme] is null in a light app, where there is nothing to switch;
+ * place rather than by its glyph, so it is always last. Its first item is Labels…, where the
+ * message's account offers labels ([labels] is null elsewhere). In a dark app the sun/moon choice
+ * of page follows ([scheme] is null in a light app, where there is nothing to switch;
  * docs/reading-dark-mode.md), the bar having no room for a seventh button.
  */
 @Composable
@@ -49,20 +51,24 @@ internal fun ReadingOverflowMenu(
     subject: String,
     account: String,
     key: String,
-    onExportMessage: (account: String, key: String, destinationPath: String) -> Boolean,
+    // Null for a message from a file, which leaves Save as .eml out.
+    onExportMessage: ((account: String, key: String, destinationPath: String) -> Boolean)?,
     // Null until there is a body to print, which leaves the item shown but disabled.
     onPrint: (() -> Unit)?,
     // Null where the message's account offers no rules, which leaves the item out.
     onCreateRule: (() -> Unit)? = null,
+    // Null where the message's account offers no labels, which leaves Labels… out.
+    labels: LabelsAccess? = null,
     scheme: MessageScheme? = null,
     onSetDarkMessages: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    var labelling by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("message/rfc822"),
     ) { uri ->
-        if (uri != null) {
+        if (uri != null && onExportMessage != null) {
             exportMessage(ctx, uri, account, key, onExportMessage)
         }
     }
@@ -72,7 +78,22 @@ internal fun ReadingOverflowMenu(
             contentDescription = L10n.a11y_more_actions(ctx),
         )
     }
+    if (labelling && labels != null) {
+        LabelPickerDialog(listOf(SelectedRow.Message(account, key)), labels) { labelling = false }
+    }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        // The first item (docs/reading-actions.md).
+        if (labels != null) {
+            DropdownMenuItem(
+                text = { Text(L10n.action_labels(ctx)) },
+                leadingIcon = { Icon(painter = painterResource(R.drawable.ic_label), contentDescription = null) },
+                onClick = {
+                    open = false
+                    labelling = true
+                },
+                modifier = Modifier.testTag("reading-labels-item"),
+            )
+        }
         if (scheme != null) {
             // Its words say what pressing it does: back to light on a dark message, and the reverse.
             val dark = scheme == MessageScheme.DARK
@@ -100,13 +121,15 @@ internal fun ReadingOverflowMenu(
             )
             HorizontalDivider()
         }
-        DropdownMenuItem(
-            text = { Text(L10n.action_save_as_eml(ctx)) },
-            onClick = {
-                open = false
-                export.launch(messageExportFileName(subject))
-            },
-        )
+        if (onExportMessage != null) {
+            DropdownMenuItem(
+                text = { Text(L10n.action_save_as_eml(ctx)) },
+                onClick = {
+                    open = false
+                    export.launch(messageExportFileName(subject))
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text(L10n.action_print(ctx)) },
             enabled = onPrint != null,

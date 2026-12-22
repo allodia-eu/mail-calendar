@@ -39,7 +39,7 @@ public class RulesPageRulesTests
             ConditionKinds: [RuleConditionKind.From, RuleConditionKind.Header, RuleConditionKind.Subject],
             ExceptionKinds: [RuleConditionKind.From], ActionKinds: [RuleActionKind.MarkRead],
             ExpertConditionKinds: [RuleConditionKind.Header], ExpertActionKinds: [], Preview: Nothing(), SaveAsks: null,
-            Folders: [], Problems: [], NoAction: true, AddCondition: Free, AddException: Free, AddAction: Free,
+            Labels: [], Folders: [], Problems: [], NoAction: true, AddCondition: Free, AddException: Free, AddAction: Free,
             Fields: Free, Save: save ?? Held, Cancel: Free, Outcome: null, ReadFailure: null);
 
     [Fact]

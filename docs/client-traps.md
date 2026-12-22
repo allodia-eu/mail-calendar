@@ -218,6 +218,14 @@ that same file.
 
 ## Windows
 
+- **A keyboard accelerator names its key in a tooltip over its owner.** With
+  `KeyboardAcceleratorPlacementMode` left at Auto, resting the pointer on the element that owns a
+  `KeyboardAccelerator` raises the framework's word for the key ("Delete", "Ctrl+,") wherever no
+  tooltip of the element's own takes its place. An accelerator scoped to a list or to the window's
+  root therefore trails that word across every row, or the calendar grid. Set the owner's placement
+  to `Hidden` and name the shortcut where a control offers it
+  ([`MainWindow.SettingsShortcut.cs`](../clients/windows/Mailcal/MainWindow.SettingsShortcut.cs),
+  [`CalendarHoverTests.cs`](../clients/windows/Mailcal.UiTests/Suites/CalendarHoverTests.cs)).
 - **A WinUI button with no label stands at its glyph's height, not its row's**, because the default
   style *centres* content: 54px against 64px at 200%. Set `VerticalAlignment="Stretch"` on it, which
   follows the tallest button through text scaling (the same shape as the SwiftUI `Menu` under
@@ -382,6 +390,12 @@ that same file.
 - **UI Automation drops `&` from a window's name, and `GetWindowTextW` keeps it.** `Allodia Mail &
   Calendar` has the UIA name `Allodia Mail  Calendar` (two spaces), so comparing a UIA `Name` with
   the real title never matches, silently. Normalise both sides, or match on the window handle.
+- **A Save As ignores a name put in through UI Automation where Windows hides file extensions**,
+  its default and a CI runner's. The box opens on `report`, takes the path through
+  `ValuePattern.SetValue` and reads it back, yet Save writes `report.csv` into the folder the dialog
+  opened on (Documents): the dialog takes only a name it saw typed. A machine that shows extensions
+  passes. Type at least the last character
+  ([`SaveDialogs.cs`](../clients/windows/Mailcal.UiTests/Driver/SaveDialogs.cs)).
 - **A `NavigationViewItem` opens only what it already holds, and cannot be told twice.** It
   realises children when `IsExpanded` turns true, so a row on screen opened while empty moves its
   chevron and nothing else; children attached later stay hidden under an open chevron until the
@@ -518,6 +532,14 @@ that same file.
   time-zone poll included, so a view that clears and refills on each render drops presses at random
   and loses keyboard focus, while the tree shows the button enabled. Rebuild a view only when what
   it shows has changed (`AgendaDrawn` in [`views.rs`](../clients/linux/src/ui/calendar/views.rs)).
+- **A menu model's items have no name on the accessibility bus.** A `GtkPopoverMenu` built from
+  a `GMenu` (`MenuButton::set_menu_model` included) reaches AT-SPI as `menu item` objects with an
+  empty name and nothing named under them, so a screen reader reads a menu of blanks; the menu looks
+  and works right. Every Linux menu is a `gtk::Popover` of buttons: a choice through
+  [`choice_menu`](../clients/linux/src/ui/choice_menu.rs), any other item through
+  [`folder_menu::menu_item`](../clients/linux/src/ui/folder_menu.rs), which also gives it the
+  regular weight GNOME's menus draw a word in. The search leg of `test-linux-ui.sh` asks AT-SPI for
+  a scope's name.
 - **A size request or a scroll offset set from a `GtkAdjustment` notification never reaches the
   screen.** `notify::page-size` and `notify::upper` fire inside the viewport's size allocation, after
   the child is placed for this frame. A height requested there is never measured, so a child sized

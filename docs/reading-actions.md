@@ -101,6 +101,10 @@ message is still listed, so every client lands on the same one:
   and is left out where the message's account offers no rules
   (`MailcalApp::rules_offered(account)`). It dispatches
   `RulesIntent::NewFromMessage` and shows Settings → Rules; it writes nothing itself.
+- **Labels…**, which opens the label picker on the message ([`labels.md`](labels.md), rule 27). It is
+  the overflow's first item and is left out where the message's account offers no labels
+  (`MailcalApp::labels_offered(account)`). The header shows the message's labels, all of them, and
+  a press on one searches for it.
 - **Never a duplicate** of a button already on the row. A user who cannot find archive does not
   need a second archive; they need a wider pane, which the icon collapse already gives them.
 - **Never something irreversible.** Delete stays a button someone can see before they press it.
@@ -213,6 +217,30 @@ body is a header on a blank page. A client that could not lay the page out repor
 
 It is not an `Intent`, for the reason exporting is not one.
 
+## A message from a file
+
+A saved message opened from the file manager ([`os-integration.md`](os-integration.md)), or an
+attachment opened as a message ([`reading-window.md`](reading-window.md)), has no account and no
+place in a mailbox, so **its row offers only what needs neither**: the overflow
+with **Print**, the sun/moon toggle in a dark app, and the attachment bar (each file's Save and
+Open, and Save all). The core marks such a snapshot `from_file`, and a client decides from that
+alone, never from where it opened the window.
+
+- **No reply, reply-all or forward.** Each seeds the composer from a stored message (its quoted
+  parts, staged attachments and thread), which a file does not have.
+- **No archive or delete.** The message is in no folder.
+- **No Save as `.eml`, no Create rule and no Labels….** The first is the file the user already
+  has; the others need an account's rules or labels ([`labels.md`](labels.md)).
+- **No invitation card**, even when the file carries a calendar part: answering needs an account
+  and the delivery headers ([`invitations.md`](invitations.md)).
+- **Attachments are decoded by the core from the file**, through `save_message_file_attachment`
+  and `save_all_message_file_attachments`, under every rule of "Saving every attachment" above and
+  of the attachment bar in [`rendering-security.md`](rendering-security.md).
+- **People in the header keep their menu**: Copy address, and New message, which opens a composer
+  from the default account as a `mailto:` link would.
+- **The date under the subject is the message's own**, from the core (`date`), since no list row
+  has supplied it.
+
 ## Per-platform
 
 | | macOS | iOS/iPadOS | Windows | Android | Linux |
@@ -226,9 +254,11 @@ It is not an `Intent`, for the reason exporting is not one.
 | Result reported | inline error | inline error | inline error | toast | banner |
 | Print | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Create rule, where the account offers rules | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Labels…, where the account offers labels, and the labels in the header | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all attachments, from two files up | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Save all destination | folder picker | share sheet | folder picker | folder picker, copied in | folder dialog |
 | Save all shows it is working | spinner | spinner | spinner | spinner | spinner |
+| A message from a file: Print and the attachment bar only | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Print dialog | `NSPrintOperation` sheet | `UIPrintInteractionController` | `PrintManager`, with preview | `PrintManager` | `WebKitPrintOperation`, through the print portal in the Flatpak |
 
 ## Known gaps

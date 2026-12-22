@@ -104,7 +104,11 @@ impl<P: Provider> App<P> {
         let Some((stored, target)) = self.stored_folder(folder).await else {
             return;
         };
-        let change = if in_trash(&stored, &target) {
+        // A label's removal takes the label, and the labels inside it, off every message and keeps
+        // the mail: a message filed nowhere else is then in the account's Archive, never in Trash
+        // (`docs/labels.md`, rule 2).
+        let is_label = target.role.is_none() && self.folders_are_labels(&folder.account).await;
+        let change = if is_label || in_trash(&stored, &target) {
             MailboxChange::Delete {
                 target: target.id.clone(),
             }
@@ -216,13 +220,13 @@ impl<P: Provider> App<P> {
     }
 
     fn open_folder_instead(&self, account: &AccountId, key: Option<String>) {
-        *self.scope.lock().expect("scope mutex poisoned") = match key {
+        self.choose_scope(match key {
             Some(key) => Scope::Folder(FolderRef {
                 account: account.clone(),
                 key,
             }),
             None => Scope::for_account(Some(account.clone())),
-        };
+        });
         self.reset_window();
     }
 

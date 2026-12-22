@@ -68,6 +68,10 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                             onSetDefaultMeeting = { account, choice ->
                                 instance.setPreference(PreferenceIntent.SetDefaultMeeting(account, choice))
                             },
+                            // Zoom's section moves on SETTINGS, which every step of its sign-in
+                            // and disconnect raises.
+                            onZoom = { instance.dispatch(Intent.MeetingServices(it)) },
+                            onConnectZoom = { connectZoom() },
                             // Reading, conversation grouping.
                             mode = mode,
                             onSetMode = { instance.dispatch(Intent.SetViewMode(it)) },
@@ -147,6 +151,8 @@ internal fun MainActivity.SettingsTabContent(instance: MailcalApp, onLeave: (() 
                             aiEndpoint = aiEndpointUi(instance),
                             // Rules, the core's page and editor (MainActivityRules.kt).
                             rules = rulesUi(instance),
+                            // Labels, the core's page (MainActivityLabels.kt).
+                            labels = labelsUi(instance),
                             // Automatic replies, the core's page (MainActivityAutomaticReplies.kt).
                             automaticReplies = automaticRepliesUi(instance),
                         )

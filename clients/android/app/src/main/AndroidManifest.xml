@@ -95,6 +95,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <!-- A saved message opened from a file manager (docs/os-integration.md, "Opening a
+                 message file"): it opens read-only over the app, never attached. A `content:` URI
+                 is how a file manager hands a file over, and Android types a `.eml` as
+                 `message/rfc822`. Registered as a viewer only: the app never asks to be the
+                 default for the type, which is the user's choice in the chooser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="message/rfc822" />
+            </intent-filter>
             <!-- The Microsoft OAuth redirect (MSAL Android format: msauth://<package>/<hash>),
                  which the activity captures and hands back to the core. Must match the redirect
                  registered in the Azure app; android:path uses the *decoded* signature hash
@@ -160,6 +171,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${applicationId}"
                       android:host="account-oauth" />
+            </intent-filter>
+            <!-- A Zoom sign-in's browser, sent back here once the loopback this app listens on
+                 took Zoom's answer (ZoomLoopback.kt): it carries nothing, and only brings the
+                 app to the front. Must equal ZoomLoopback.RETURN_HOST. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}"
+                      android:host="zoom-signed-in" />
             </intent-filter>
         </activity>
 

@@ -41,6 +41,9 @@ pub(crate) fn title(kind: &NoticeKind, address: &str) -> NoticeText {
         NoticeKind::AllodiaSignInEnded { address } => {
             text("notice_allodia_sign_in_ended", &[("address", address)])
         }
+        NoticeKind::ZoomSignInEnded { address } => {
+            text("notice_zoom_sign_in_ended", &[("address", address)])
+        }
         NoticeKind::AccountsSkipped { .. } => text("notice_accounts_skipped", &[]),
         NoticeKind::SentNotFiled { subject } => {
             text("notice_sent_not_filed", &[("subject", subject)])
@@ -78,6 +81,9 @@ pub(crate) fn detail(kind: &NoticeKind) -> Option<NoticeText> {
         }
         NoticeKind::SettingsNotSaved => {
             return Some(text("notice_detail_settings_not_saved", &[]));
+        }
+        NoticeKind::ZoomSignInEnded { .. } => {
+            return Some(text("notice_detail_zoom_sign_in_ended", &[]));
         }
         NoticeKind::InsecureServer {
             cause,
@@ -150,6 +156,7 @@ pub(crate) fn mark(kind: &NoticeKind) -> Option<NoticeText> {
         NoticeKind::AutomaticRepliesOn => "notice_mark_automatic_replies_on",
         NoticeKind::Offline
         | NoticeKind::AllodiaSignInEnded { .. }
+        | NoticeKind::ZoomSignInEnded { .. }
         | NoticeKind::AccountsSkipped { .. }
         | NoticeKind::TimeZoneChanged { .. }
         | NoticeKind::SettingsNotSaved => return None,
@@ -162,6 +169,7 @@ pub(crate) fn action_label(action: NoticeAction) -> NoticeText {
     let key = match action {
         NoticeAction::SignInAgain | NoticeAction::SignInToAllodia => "notice_action_sign_in_again",
         NoticeAction::OpenAccountSettings => "notice_action_open_account_settings",
+        NoticeAction::ConnectZoom => "notice_action_connect_zoom",
         NoticeAction::Retry => "notice_action_retry",
         NoticeAction::Review => "notice_action_review",
         NoticeAction::FileSentCopy => "notice_action_file_sent_copy",

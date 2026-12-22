@@ -116,6 +116,13 @@ pub enum NoticeKind {
         /// The Allodia account's address, which is in no mail account list.
         address: String,
     },
+    /// Zoom refused the stored sign-in of a Zoom account connected for meetings alone
+    /// (`docs/conferencing.md` rule 17): no meeting is made through it until it is connected
+    /// again.
+    ZoomSignInEnded {
+        /// The address Zoom names its user by, which is in no mail account list.
+        address: String,
+    },
     /// Stored accounts that could not be read at launch were left out.
     AccountsSkipped {
         /// How many.
@@ -199,6 +206,9 @@ pub enum NoticeAction {
     OpenAccountSettings,
     /// Run the Allodia account's sign-in again.
     SignInToAllodia,
+    /// Run Connect Zoom: `MeetingServiceIntent::ConnectZoom`, as Settings → Videoconferencing
+    /// sends it. While its sign-in is out the notice is `running`.
+    ConnectZoom,
     /// Refresh what the notice's screen shows, which dials the account again.
     Retry,
     /// Ask whether to allow the account's new server, found on another site

@@ -95,6 +95,7 @@ impl FakeProvider {
             source_gate: None,
             windowed: None,
             rules: None,
+            labels: None,
             vacation: None,
         }
     }

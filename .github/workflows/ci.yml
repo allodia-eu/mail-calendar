@@ -1469,6 +1469,17 @@ jobs:
           }
           echo "guard confirmed: the build refuses and says what is missing"
 
+      # Zoom is the registration a shipped build may lack (BUILDING.md): with every other one
+      # present, demanding them must still build when the Zoom client id is absent.
+      - name: Demanding the registrations builds without a Zoom client id
+        env:
+          MAILCAL_REQUIRE_INJECTED_CONFIG: 1
+          MAILCAL_GOOGLE_DESKTOP_CLIENT_ID: "1234567890-ci.apps.googleusercontent.com"
+          MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET: "not-a-real-secret"
+          MAILCAL_MS_CLIENT_ID: "00000000-0000-4000-8000-000000000000"
+          MAILCAL_ALLODIA_CLIENT_ID: "ci-placeholder"
+        run: cargo build -p mailcal-oauth
+
   # The single check to mark as required in the branch ruleset. Every gated job above is skipped
   # when a change can't affect them, and a skipped job reports NO status — so requiring them
   # directly would hang a docs-only PR forever. This job always runs and collapses them into one

@@ -9,6 +9,7 @@
 //! `records_folders` (this file was over the 500-line limit twice over); `lib.rs` re-exports
 //! every half, so the splits are invisible to a host.
 
+pub(crate) mod labels;
 pub(crate) mod list_view;
 pub(crate) mod search;
 pub(crate) mod settings;
@@ -16,6 +17,7 @@ pub(crate) mod settings;
 use crate::{
     composer_importance::MessageImportance,
     records::{
+        labels::LabelLook,
         list_view::{ListFilter, ListView, ListViewMenu},
         search::SearchScopeMenu,
     },
@@ -90,6 +92,10 @@ pub struct ReadingSnapshot {
     /// let the header the list row already gave you carry the pane. The core times the wait, so
     /// every platform draws the same conclusion.
     pub pending: bool,
+    /// The labels the message carries, all of them, for the header (`docs/labels.md`). A press
+    /// searches the label's `id` within the message's account (`MessageLabelsIntent::Search`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
     /// The sender's display name, trimmed; empty when the header carried none, and the header
     /// then names the sender by [`Self::from_address`]. `from` is the two joined.
     #[uniffi(default = "")]
@@ -119,6 +125,17 @@ pub struct ReadingSnapshot {
     /// reply-all would reach someone a plain reply does not. False until the body has arrived.
     #[uniffi(default = false)]
     pub default_reply_all: bool,
+    /// Whether the message is a file opened from outside the app, such as a saved `.eml`, rather
+    /// than a message in a mailbox. It decides what the reading view offers
+    /// (`docs/reading-actions.md`): a message from a file offers Print and its attachments, and
+    /// nothing that replies, moves, marks or files, since no account is behind it.
+    #[uniffi(default = false)]
+    pub from_file: bool,
+    /// The message's date in the form a list row carries it, for a reader with no row behind
+    /// it: set for a message from a file, empty for a mailbox message, whose header takes its
+    /// row's date.
+    #[uniffi(default = "")]
+    pub date: String,
 }
 
 /// A person an open message names, with the name and the address apart.
@@ -142,6 +159,10 @@ pub struct AttachmentRow {
     pub media_type: String,
     /// Decoded byte length.
     pub size: u64,
+    /// Whether opening it shows it as a message in a reading window of its own
+    /// ([`crate::MailcalApp::open_message_attachment`]) rather than handing it to the system.
+    #[uniffi(default = false)]
+    pub opens_as_message: bool,
 }
 
 /// How the mailbox list is grouped.
@@ -374,6 +395,12 @@ pub struct FlatRow {
     /// A short body-preview snippet for a two-line list row (empty if none; Microsoft 365 and
     /// JMAP populate it; IMAP does not yet).
     pub preview: String,
+    /// The labels the message carries, at most the few a row has room for (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
 }
 
 /// A conversation row (threaded mode): a thread and its summary.
@@ -413,6 +440,13 @@ pub struct ThreadRow {
     /// A short preview snippet of the representative message's body (empty if none), for a
     /// two-line list row.
     pub preview: String,
+    /// The labels the conversation's messages carry, at most the few a row has room for
+    /// (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
     /// Every message on the thread, newest first: the whole conversation (received and the
     /// owner's own Sent replies), so a host can expand the row into a stacked reading view and
     /// open any message. Note the first entry is the newest message overall, which may be an
@@ -452,4 +486,10 @@ pub struct ThreadMessage {
     pub has_attachment: bool,
     /// The importance its sender stated.
     pub importance: MessageImportance,
+    /// The labels the message carries, at most the few a row has room for (`docs/labels.md`).
+    #[uniffi(default = [])]
+    pub labels: Vec<LabelLook>,
+    /// How many more it carries than `labels` shows: draw "+N" when above zero.
+    #[uniffi(default = 0)]
+    pub more_labels: u32,
 }

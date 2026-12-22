@@ -161,6 +161,7 @@ impl<P: Provider> App<P> {
         drop(accounts);
         // Settings → Rules, once open, asks an account that connected; its reply is read.
         self.rules_account_changed(&id);
+        self.labels_account_changed(&id);
         self.automatic_replies_account_changed(&id);
         replaced
     }
@@ -196,6 +197,7 @@ impl<P: Provider> App<P> {
         });
         drop(accounts);
         self.rules_account_changed(&account_id);
+        self.labels_account_changed(&account_id);
         self.automatic_replies_account_changed(&account_id);
         self.refresh_calendar_accounts().await;
         self.observer.surface_changed(Surface::Settings);
@@ -252,6 +254,8 @@ impl<P: Provider> App<P> {
         // …and the name it sent under: a re-added id must not inherit a name the user chose
         // for a different mailbox, and the name is what recipients see.
         self.remove_account_sender_name(acct);
+        // …and the names and colours kept on this device for its labels (docs/labels.md).
+        self.forget_account_labels(acct);
         // …and its alias list: that set decides which iTIP `ATTENDEE` line is "me"
         // (docs/invitations.md), so an inherited one would not merely linger; it could make
         // somebody else's invitation on a re-added id read as an RSVP owed by this account.
@@ -266,6 +270,7 @@ impl<P: Provider> App<P> {
         self.remove_account_contact_group(acct);
         // …and what its server said of its mail rules and its automatic reply.
         self.forget_rules_account(id);
+        self.forget_labels_account(id);
         self.forget_automatic_replies_account(id);
         self.pending_removals
             .lock()

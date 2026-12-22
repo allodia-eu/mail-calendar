@@ -80,6 +80,7 @@ pub(super) fn action_kind(kind: RuleActionKind) -> &'static str {
         RuleActionKind::MoveToTrash => l10n::rules_action_move_to_trash(),
         RuleActionKind::MarkRead => l10n::rules_action_mark_read(),
         RuleActionKind::Flag => l10n::rules_action_flag(),
+        RuleActionKind::ApplyLabel => l10n::rules_action_apply_label(),
         RuleActionKind::MarkImportanceHigh => l10n::rules_action_mark_importance_high(),
         RuleActionKind::MarkImportanceLow => l10n::rules_action_mark_importance_low(),
         RuleActionKind::Forward => l10n::rules_action_forward(),
@@ -105,6 +106,7 @@ pub(super) fn loss_reason(reason: RuleLossReason) -> &'static str {
         RuleLossReason::MissingFolder => l10n::rules_loss_missing_folder(),
         RuleLossReason::ForwardNotAllowed => l10n::rules_loss_forward_not_allowed(),
         RuleLossReason::LimitExceeded => l10n::rules_loss_limit_exceeded(),
+        RuleLossReason::LabelBesideArchive => l10n::rules_loss_label_beside_archive(),
         RuleLossReason::InError => l10n::rules_loss_in_error(),
         RuleLossReason::OtherServer => l10n::rules_loss_other_server(),
         RuleLossReason::NotWritten => l10n::rules_loss_not_written(),
@@ -237,6 +239,15 @@ pub(super) fn action(action: &RuleActionSummary) -> String {
             action.folder_path.as_deref(),
             action.folder_role,
         ))
+    } else if !action.labels.is_empty() {
+        Some(
+            action
+                .labels
+                .iter()
+                .map(|label| label.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
     } else {
         (!action.addresses.is_empty()).then(|| action.addresses.join(", "))
     };
@@ -362,6 +373,7 @@ pub(super) fn remove(part: Removes, index: usize) -> String {
         Removes::Condition => l10n::rules_remove_condition(&number),
         Removes::Exception => l10n::rules_remove_exception(&number),
         Removes::Action => l10n::rules_remove_action(&number),
+        Removes::Label => l10n::rules_remove_label(&number),
     }
 }
 
@@ -373,6 +385,7 @@ pub(super) enum Removes {
     Condition,
     Exception,
     Action,
+    Label,
 }
 
 /// Whether an outcome reports something that did not go as asked, which is drawn as an error.

@@ -116,6 +116,12 @@ fn write_action(out: &mut String, action: &Action) {
                 let _ = write!(out, "\u{1f}{}", keyword.as_str());
             }
         }
+        Action::AddLabels(labels) => {
+            out.push('l');
+            for label in labels {
+                let _ = write!(out, "\u{1f}{label}");
+            }
+        }
         Action::Native(native) => {
             let _ = write!(out, "n{:?}{}", native.kind, native.raw);
         }

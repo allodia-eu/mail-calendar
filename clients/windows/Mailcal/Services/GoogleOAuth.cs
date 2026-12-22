@@ -102,12 +102,12 @@ internal sealed class GoogleLoopback : IDisposable
             if (!_isRedirect(callbackUrl))
             {
                 var path = context.Request.Url?.AbsolutePath ?? string.Empty;
-                Log.Info($"google sign-in: answered a request for {Truncate(path)} that was not the redirect");
+                Log.Info($"sign-in: the loopback answered a request for {Truncate(path)} that was not the redirect");
                 await AnswerAsync(context.Response, 400, "Bad request");
                 continue;
             }
 
-            Log.Info("google sign-in: the browser came back with the redirect");
+            Log.Info("sign-in: the browser came back to the loopback with the redirect");
             _afterwards = _pages.Done;
             // The redirect is in hand: a browser that stopped listening for the page does not
             // undo a sign-in the person completed.

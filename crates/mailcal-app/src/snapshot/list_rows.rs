@@ -128,6 +128,7 @@ impl<P: Provider> App<P> {
         // Mark it, don't just drop it: the live path must be able to tell "we dropped this" from
         // "we never loaded it"; see `App::row_cache_dropped`.
         self.row_cache_dropped.store(true, Ordering::SeqCst);
+        self.drop_label_books();
     }
 
     /// Whether the shown list's rows are currently held in memory.

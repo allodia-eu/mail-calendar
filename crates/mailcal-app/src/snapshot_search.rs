@@ -68,6 +68,8 @@ impl<P: Provider> App<P> {
         let account_folders = self.all_account_folders(account_rows).await;
         let mut snapshot =
             view::search_results(&hits, account_rows, account_folders, mode, SEARCH_LIMIT);
+        self.attach_message_labels(&mut snapshot, &hits, account_rows)
+            .await;
         // Keep the host's navigation on the searched scope: a search must not flip the account
         // switcher to "All Inboxes" or unhighlight the folder the user is standing in. The
         // client also renders its scope filter from these fields (they name the "this folder"
@@ -92,15 +94,33 @@ impl<P: Provider> App<P> {
 
     /// Searches for `query`, or leaves search for `None` or a blank query.
     pub(crate) async fn search(&self, query: Option<String>) {
+        self.begin_search(query);
+        self.rebuild_snapshot().await;
+    }
+
+    /// The part of a search that takes effect at once: the query in force, its scope and the
+    /// list's window. A host applies it on its own thread, in the order the person typed, and then
+    /// runs [`Self::search_begun`]; a snapshot published meanwhile reads the new query from
+    /// `search_in_force`, never the one typed over.
+    pub fn begin_search(&self, query: Option<String>) {
         let query = query.filter(|q| !q.trim().is_empty());
         if query.is_some() {
             self.forget_list_filter();
+        } else {
+            self.restore_scope_after_label_search();
         }
         // One write of query, scope and generation together: every rebuild in flight for an
         // older search is discarded rather than published (`rebuild_snapshot`), and the rebuild
-        // below answers this one.
+        // that follows answers this one.
         self.set_search(query);
         self.reset_window();
+    }
+
+    /// The rest of a search begun with [`Self::begin_search`]: counted as a search, and the list
+    /// rebuilt for it. It changes the query in force no more, so searches begun in quick
+    /// succession keep the last one typed whatever order these run in.
+    pub async fn search_begun(&self, query: Option<String>) {
+        self.track_intent(&crate::Intent::Search(query));
         self.rebuild_snapshot().await;
     }
 
@@ -311,6 +331,9 @@ pub(crate) struct SearchState {
     pub(crate) scope: SearchScope,
     pub(crate) generation: u64,
     pub(crate) recent: Vec<String>,
+    /// Where the list was before a label was pressed, and the scope that press set: leaving the
+    /// search puts the first back, unless the person moved on to another place meanwhile.
+    pub(crate) label_origin: Option<(crate::scope::Scope, crate::scope::Scope)>,
 }
 
 impl SearchState {

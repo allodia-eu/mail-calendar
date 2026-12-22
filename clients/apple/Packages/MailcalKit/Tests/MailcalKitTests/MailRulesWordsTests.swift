@@ -17,12 +17,19 @@ private func condition(
 
 private func action(
     _ kind: RuleActionKind?, folder: RuleFolder? = nil, path: String? = nil, role: FolderRole? = nil,
-    addresses: [String] = []
+    addresses: [String] = [], labels: [RuleLabel] = []
 ) -> RuleActionSummary {
     let files = kind == .moveToFolder || kind == .copyToFolder
     return RuleActionSummary(
         kind: kind, takesFolder: files, folder: folder, folderPath: path, folderRole: role,
-        addresses: addresses)
+        addresses: addresses, labels: labels)
+}
+
+private func ruleLabel(_ name: String, known: Bool = true, chosen: Bool = true) -> RuleLabel {
+    let swatch = Swatch(background: "#eeeeee", text: "#111111", border: "#cccccc")
+    return RuleLabel(
+        id: chosen ? "category:\(name)" : "", name: name, known: known, chosen: chosen,
+        coloured: false, colour: nil, light: swatch, dark: swatch)
 }
 
 private func summary(
@@ -70,6 +77,8 @@ private let archive2025 = RuleFolder(key: "k", name: "2025", path: "Archive / 20
             == "\(L10n.rules_action_move_to_folder()) \(L10n.rules_summary_unknown_folder())")
         #expect(MailRulesWords.action(action(.forward, addresses: ["a@test.local", "b@test.local"]))
             == "\(L10n.rules_action_forward()) a@test.local, b@test.local")
+        #expect(MailRulesWords.action(action(.applyLabel, labels: [ruleLabel("Work"), ruleLabel("Receipts")]))
+            == "\(L10n.rules_action_apply_label()) Work, Receipts")
         #expect(MailRulesWords.action(action(.markRead)) == L10n.rules_action_mark_read())
         #expect(MailRulesWords.action(action(nil)) == L10n.rules_summary_unknown_action())
     }
@@ -161,5 +170,24 @@ private let archive2025 = RuleFolder(key: "k", name: "2025", path: "Archive / 20
         #expect(words(.refused(failure: .unreachable))
             == [L10n.rules_outcome_not_saved(), L10n.rules_failure_unreachable()])
         #expect(words(.accountGone) == [L10n.rules_outcome_account_gone()])
+    }
+
+    @Test func aLabelPickerShowsItsLabelByNameOrAsksForOne() {
+        #expect(MailRulesWords.labelChoice(ruleLabel("Work")) == "Work")
+        #expect(MailRulesWords.labelChoice(ruleLabel("Gone", known: false)) == "Gone")
+        #expect(MailRulesWords.labelChoice(ruleLabel("", chosen: false)) == L10n.rules_choose_label())
+    }
+
+    @Test func aLabelPickerSelectsItsLabelAmongTheOfferedOnly() {
+        let offered = [ruleLabel("Receipts"), ruleLabel("Work")]
+        #expect(MailRuleLabelPickers.chosenIndex(ruleLabel("Work"), in: offered) == 1)
+        #expect(MailRuleLabelPickers.chosenIndex(ruleLabel("Gone", known: false), in: offered) == -1)
+        #expect(MailRuleLabelPickers.chosenIndex(ruleLabel("", chosen: false), in: offered) == -1)
+    }
+
+    @Test func aLabelAnotherPickerOfTheRowHoldsIsNoPick() {
+        let row = [ruleLabel("Receipts"), ruleLabel("", chosen: false), ruleLabel("Work")]
+        #expect(MailRuleLabelPickers.heldElsewhere(row, besides: 0) == ["category:Work"])
+        #expect(MailRuleLabelPickers.heldElsewhere(row, besides: 1) == ["category:Receipts", "category:Work"])
     }
 }

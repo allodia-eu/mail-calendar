@@ -17,10 +17,17 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use engine_api::{Keyword, KeywordName};
+use engine_api::{Keyword, KeywordName, LabelId};
 
 /// The keyword, fixed and untranslated so every device recognises it.
 pub const DRAFTED_REPLY_KEYWORD: &str = "writing-assistant";
+
+/// Whether `id` is the keyword the app marks its own mail with: a marker, never a label a person
+/// sees or sets (`docs/labels.md`).
+#[must_use]
+pub fn is_own_keyword(id: &LabelId) -> bool {
+    matches!(id, LabelId::Keyword(keyword) if keyword.as_str() == DRAFTED_REPLY_KEYWORD)
+}
 
 /// The name a label or category is created under.
 const CREATE_AS: &str = "Writing assistant";
@@ -86,8 +93,16 @@ impl GmailKeywordNaming {
 mod tests {
     use super::{
         ALSO_KNOWN_AS, CREATE_AS, GmailKeywordNaming, drafted_reply_keyword,
-        drafted_reply_keyword_names,
+        drafted_reply_keyword_names, is_own_keyword,
     };
+
+    #[test]
+    fn only_the_drafted_reply_keyword_is_the_apps_own() {
+        let id = |text: &str| text.parse().unwrap();
+        assert!(is_own_keyword(&id("keyword:writing-assistant")));
+        assert!(!is_own_keyword(&id("keyword:work")));
+        assert!(!is_own_keyword(&id("category:writing-assistant")));
+    }
 
     #[test]
     fn gmail_names_nothing_until_turned_on_and_then_for_good() {

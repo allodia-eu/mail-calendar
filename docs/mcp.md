@@ -445,16 +445,23 @@ MCP boundary too. Every message-carrying result echoes both back.
 |---|---|---|
 | `list_accounts` | — | `readOnly` |
 | `list_folders` | **`account`** | `readOnly` |
+| `list_labels` | **`account`** | `readOnly` |
 | `list_messages` | **`account`** · `folder` · `unread_only` · `offset` · `limit` (1‥50) | `readOnly` |
 | `search_messages` | **`query`** · `account` · `folder` · `offset` · `limit` | `readOnly` |
 | `get_message` | **`account`** · **`key`** | `readOnly` |
 | `mark_read` | **`account`** · **`key`** · **`read`** | `idempotent` |
 | `set_flagged` | **`account`** · **`key`** · **`flagged`** | `idempotent` |
+| `set_labels` | **`account`** · **`key`** · `add`[] · `remove`[] | `idempotent` |
 | `archive_message` | **`account`** · **`key`** | `idempotent` |
 | `move_to_trash` | **`account`** · **`key`** | `destructive`, `idempotent` |
 | `mark_as_spam` | **`account`** · **`key`** | `destructive` |
 | `create_draft` | `account` · **`to`**[] · `cc`[] · `bcc`[] · **`subject`** · **`body_text`** · `reply_to` | — |
 | `send_message` | as `create_draft`, minus `reply_to` | `destructive`, `openWorld`; **gated** |
+
+`list_labels` returns each label's `id`, `name` and `colour` (`#rrggbb`, or `null`), sorted by name;
+`set_labels` takes those ids ([`labels.md`](labels.md), rule 30). An id that is not a label id of the account (a place such as `mailbox:TRASH`, a system keyword, a
+category its list lacks), or an account that keeps no labels, is refused as an action the account
+does not offer.
 
 A message summary and `get_message` both carry the `importance` its sender stated (`high`,
 `normal` or `low`). Nothing an assistant writes sets one: a draft and a send go out normal

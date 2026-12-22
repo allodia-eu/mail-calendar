@@ -31,8 +31,7 @@ pub(crate) fn attach(
     popover.set_child(Some(&menu));
     popover.set_parent(row);
     for item in items {
-        let button = gtk::Button::with_label(item.label());
-        button.add_css_class("flat");
+        let button = menu_item(item.label());
         let (popover, chosen, row) = (popover.clone(), chosen.clone(), row.clone());
         button.connect_clicked(move |_| {
             popover.popdown();
@@ -65,6 +64,26 @@ pub(crate) fn attach(
 /// Calls `at_pointer` with the position a right click or a long press asked for a menu at on
 /// `widget`, and `from_keyboard` when its Menu key or Shift+F10 did. The press is claimed, so a
 /// row inside `widget` that has a menu of its own answers first and `widget` does not.
+/// An item of a context menu: its word at the start, as every platform's own menus draw theirs
+/// (`docs/row-actions.md`, rule 12). The word sits in a box, as a submenu's word sits beside its
+/// arrow, so the theme pads every item alike and their words line up.
+pub(crate) fn menu_item(word: &str) -> gtk::Button {
+    let label = gtk::Label::new(Some(word));
+    label.set_xalign(0.0);
+    label.set_hexpand(true);
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    content.append(&label);
+    let button = gtk::Button::new();
+    button.set_child(Some(&content));
+    button.add_css_class("flat");
+    button.add_css_class(MENU_ITEM);
+    button
+}
+
+/// What makes a flat button a menu item: GNOME's menus draw their words in the regular weight,
+/// where a button's are bold (`mailbox_styles`).
+pub(crate) const MENU_ITEM: &str = "mailcal-menu-item";
+
 pub(crate) fn on_menu_request(
     widget: &impl IsA<gtk::Widget>,
     at_pointer: impl Fn(f64, f64) + 'static,

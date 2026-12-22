@@ -7,7 +7,11 @@
 
 use std::sync::Arc;
 
+pub use self::message_file::MessageFileError;
 use crate::{MailcalApp, MailcalError, composer::message_ref};
+
+#[path = "message_file.rs"]
+mod message_file;
 
 #[uniffi::export]
 impl MailcalApp {

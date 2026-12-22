@@ -18,6 +18,7 @@ internal enum class SettingsCategory {
     COMPOSING,
     SIGNATURES,
     WRITING_STYLE,
+    LABELS,
     RULES,
     AUTOMATIC_REPLIES,
     NOTIFICATIONS,
@@ -39,6 +40,7 @@ internal enum class SettingsCategory {
         COMPOSING -> L10n.settings_category_composing(ctx)
         SIGNATURES -> L10n.settings_category_signatures(ctx)
         WRITING_STYLE -> L10n.settings_category_writing_style(ctx)
+        LABELS -> L10n.settings_category_labels(ctx)
         RULES -> L10n.settings_category_rules(ctx)
         AUTOMATIC_REPLIES -> L10n.settings_category_automatic_replies(ctx)
         NOTIFICATIONS -> L10n.settings_category_notifications(ctx)
@@ -60,6 +62,7 @@ internal enum class SettingsCategory {
         COMPOSING -> L10n.settings_category_composing_summary(ctx)
         SIGNATURES -> L10n.settings_category_signatures_summary(ctx)
         WRITING_STYLE -> L10n.settings_category_writing_style_summary(ctx)
+        LABELS -> L10n.settings_category_labels_summary(ctx)
         RULES -> L10n.settings_category_rules_summary(ctx)
         AUTOMATIC_REPLIES -> L10n.settings_category_automatic_replies_summary(ctx)
         NOTIFICATIONS -> L10n.settings_category_notifications_summary(ctx)
@@ -86,6 +89,7 @@ internal enum class SettingsCategory {
             COMPOSING -> R.drawable.ic_edit
             SIGNATURES -> R.drawable.ic_signature
             WRITING_STYLE -> R.drawable.ic_text_format
+            LABELS -> R.drawable.ic_label
             RULES -> R.drawable.ic_filter_list
             AUTOMATIC_REPLIES -> R.drawable.ic_reply
             NOTIFICATIONS -> R.drawable.ic_notifications

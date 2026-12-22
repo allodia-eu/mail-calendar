@@ -403,3 +403,74 @@ async fn a_refused_grant_is_permanent_and_is_not_made_again() {
     assert_eq!(received.lock().unwrap().len(), 2, "each asked once");
     assert_eq!(provider.delegate.generation(), 0, "the client was kept");
 }
+
+const CATEGORIES: &str = r#"{"value":[{"id":"1","displayName":"Work","color":"preset0"},{"id":"2","displayName":"Home"}]}"#;
+
+/// Every mailbox has a category list of its own, so a shared mailbox offers labels where it offers
+/// no rules.
+#[tokio::test]
+async fn labels_are_offered_on_a_shared_mailbox_too() {
+    let (tokens, _) = tokens(vec![]);
+    let shared = SharedAccountId::try_from("support@example.org").unwrap();
+    let provider = provider_at(
+        "http://127.0.0.1:1".to_owned(),
+        &tokens,
+        principal(Some(&shared)).unwrap(),
+    )
+    .in_shared_mailbox(true);
+
+    assert!(provider.mail_rules().is_none());
+    let labels = provider.mail_labels().expect("offered");
+    assert!(labels.label_support(&account()).listed);
+}
+
+/// The category list is read again on a new client after a dead connection, and a shared
+/// mailbox's is read under that mailbox's own path.
+#[tokio::test]
+async fn a_shared_mailbox_lists_its_own_categories_after_a_dead_connection() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) =
+        http_fake::serve(vec![Reply::HangUp, Reply::Json(CATEGORIES.to_owned())]);
+    let shared = SharedAccountId::try_from("support@example.org").unwrap();
+    let provider = provider_at(base, &tokens, principal(Some(&shared)).unwrap());
+
+    let labels = provider.mail_labels().unwrap();
+    let listed = labels.list_labels(&account()).await.unwrap();
+
+    assert_eq!(listed.len(), 2);
+    assert_eq!(provider.delegate.generation(), 1, "a new client");
+    let seen = received.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "made twice");
+    assert!(
+        seen[1]
+            .path
+            .starts_with("/users/support@example.org/outlook/masterCategories"),
+        "{}",
+        seen[1].path
+    );
+}
+
+/// A change is sent once: the outbox repeats it, a repeat here could meet its own earlier attempt.
+#[tokio::test]
+async fn a_label_change_on_a_dead_connection_is_sent_once() {
+    let (tokens, _) = tokens(vec![http_fake::minted(1)]);
+    let (base, received) =
+        http_fake::serve(vec![Reply::HangUp, Reply::Json(CATEGORIES.to_owned())]);
+    let provider = provider_at(base, &tokens, MailboxPrincipal::Me);
+
+    provider
+        .mail_labels()
+        .unwrap()
+        .change_label(
+            &account(),
+            &engine_api::LabelChange::Create {
+                name: "Work".to_owned(),
+                colour: None,
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(received.lock().unwrap().len(), 1, "sent once");
+    assert_eq!(provider.delegate.generation(), 1, "a new client");
+}

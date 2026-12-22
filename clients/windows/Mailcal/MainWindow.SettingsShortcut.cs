@@ -1,4 +1,8 @@
 // Ctrl+, opens Settings from anywhere in the shell, as it does in Windows' own apps.
+//
+// The accelerator's owner is the window's root, so its placement is Hidden: left at Auto, the
+// framework raises a tooltip naming the key over every part of the window that has none of its
+// own, and a pointer resting on the calendar grid or an empty pane reads a bare "Ctrl+,".
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -22,5 +26,6 @@ public sealed partial class MainWindow
             args.Handled = true;
         };
         root.KeyboardAccelerators.Add(open);
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 }

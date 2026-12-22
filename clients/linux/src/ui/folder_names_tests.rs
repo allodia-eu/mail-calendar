@@ -22,6 +22,7 @@ fn folder(key: &str, name: &str, role: Option<FolderRole>) -> FolderRow {
         visible: true,
         pending: false,
         in_trash: false,
+        delete: mailcal_bindings::FolderDelete::Trash,
         editable: false,
         accepts_folders: false,
         accepts_messages: false,

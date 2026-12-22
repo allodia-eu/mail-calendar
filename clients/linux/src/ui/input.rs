@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use mailcal_bindings::{
     AccountCapability, AgentDraft, BulkAction, CommandItem, ContactDetail, ContactEdit,
-    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, MailtoPrefill, SelectedRow, SharePrefill,
-    Surface,
+    ContactTarget, DetectedSetup, ImapAuthOffer, Intent, MailtoPrefill, ReadingSnapshot,
+    SelectedRow, SharePrefill, Surface, save::MessageFileError,
 };
 
 use super::{
@@ -138,6 +138,8 @@ pub(crate) enum AppInput {
     OpenConversation(ThreadKey),
     /// An item picked on a row's menu.
     RowMenuPick(Box<RowPick>),
+    /// A label pressed on a row, or Labels… chosen (`docs/labels.md`).
+    Label(super::label_picker::LabelInput),
     /// Open one message in a window of its own: a double-click on its row, or the named item on
     /// the row's menu (`docs/reading-window.md`). Opening a row whose window is already up brings
     /// that window forward rather than raising a second one on the same mail.
@@ -226,6 +228,16 @@ pub(crate) enum AppInput {
         prefill: Box<MailtoPrefill>,
     },
     OpenShare(Box<SharePrefill>),
+    /// A message file the desktop handed over to open read-only in a reading window of its own
+    /// (`docs/os-integration.md`, "Opening a message file").
+    OpenMessageFile(PathBuf),
+    /// The core has read a message file into the window `window`, with its body, or refused it.
+    /// `from_desktop` when the desktop handed the file over, rather than Open on an attachment.
+    MessageFileOpened {
+        window: String,
+        result: Result<Box<ReadingSnapshot>, MessageFileError>,
+        from_desktop: bool,
+    },
     OpenAgentDraft(Box<AgentDraft>),
     BeginNew,
     /// Reply to what the named reader has open, `all` for reply-all. The reader decides where the

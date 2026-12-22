@@ -622,7 +622,9 @@ capturing the redirect), because that is inherently platform-specific.
     packaging path sets it and nothing else does: off by default, because a from-source build
     without credentials stays supported. The Linux Flatpak is the awkward one: its cargo runs inside
     a sandbox that forwards no host environment, so `clients/linux/package.sh` puts the values into
-    the tree flatpak-builder copies. See [`BUILDING.md`](../BUILDING.md).
+    the tree flatpak-builder copies. See [`BUILDING.md`](../BUILDING.md). Zoom's client id is the
+    exception: Zoom is an extra meeting service rather than a way to add an account, so a shipped
+    build may lack it and offers no Zoom.
 
 ## Google (Gmail + Google Calendar)
 
@@ -752,9 +754,9 @@ A Zoom account makes video meetings and nothing else ([`conferencing.md`](confer
 
 | Gate | Shared core | Apple (macOS/iOS/iPadOS) | Windows | Android | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|
-| PKCE, no secret, no scope | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
-| Redirect capture on `127.0.0.1/zoom` | — | ⬜ | ⬜ | ⬜ | ⬜ |
-| Refresh token only, in OS keystore, rotation written at once | ✅ | ⬜ | ⬜ | ⬜ | ⬜ |
+| PKCE, no secret, no scope | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Redirect capture on `127.0.0.1/zoom` | — | ✅ | ✅ `HttpListener` | ✅ | ✅ |
+| Refresh token only, in OS keystore, rotation written at once | ✅ | ✅ | ✅ Credential Manager | ✅ | ✅ |
 
 ## Per-platform matrix
 
@@ -884,7 +886,7 @@ declares that scheme in an `AndroidManifest` `intent-filter` and needs **"Enable
 scheme"** switched on in the client's Console *Advanced settings*); **macOS**, **Windows**, and **Linux** a
 *Desktop* client (loopback `http://127.0.0.1:<port>/`, a public client that additionally embeds
 Google's **non-confidential** Desktop `client_secret` (required by Google's token endpoint; see the
-"## Google" deltas), macOS via `GoogleLoopbackFlow` (an `NWListener`), the Swift sibling of the
+"## Google" deltas), macOS via `LoopbackFlow` (an `NWListener`), the Swift sibling of the
 Windows `GoogleLoopback`; Linux uses a bounded one-shot Rust `TcpListener`. All three reuse the same
 Desktop client id **and** secret. The clients ship as
 **🚧**: real client ids are wired in,

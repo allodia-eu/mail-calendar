@@ -178,6 +178,8 @@ final class MailboxModel {
     var mailRules = MailRulesState()
     /// Settings → Automatic replies (MailcalModel.AutomaticReplies.swift); `nil` until opened.
     var automaticReplies: AutomaticRepliesPage?
+    /// Settings → Labels, the picker's signals and a label's search (MailcalModel.Labels.swift).
+    var labels = LabelsState()
     /// The scheduling assistant beside the open event editor (MailcalModel.Scheduling.swift).
     var scheduling = SchedulingState()
     /// The account whose "your name" step is open, or `nil` when none is.
@@ -348,7 +350,7 @@ final class MailboxModel {
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     /// Retains the in-flight Microsoft sign-in session for the duration of its async flow.
     private var microsoftSignIn: MicrosoftSignIn?
-    // The in-flight Google browser flow (iOS `GoogleSignIn` / macOS `GoogleLoopbackFlow`), retained
+    // The in-flight Google browser flow (iOS `GoogleSignIn` / macOS `LoopbackFlow`), retained
     // for the duration of its async flow; internal so MailcalModel.Google.swift can set it.
     var googleBrowserFlow: (any GoogleBrowserFlow)?
     // Not `private`: MailcalModel.Connect.swift's `observeSystemTimeZone()` sets it.

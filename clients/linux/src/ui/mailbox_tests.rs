@@ -24,6 +24,8 @@ fn fixture_from(subject: &str, from: &str) -> FlatRow {
     let mut avatar = crate::ui::model::blank_avatar();
     avatar.initials = "S".to_owned();
     FlatRow {
+        labels: Vec::new(),
+        more_labels: 0,
         importance: mailcal_bindings::MessageImportance::Normal,
         avatar,
         account: "fixture".to_owned(),
@@ -177,6 +179,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::reading::attachment_tests::
         a_detached_window_keeps_the_controls_and_the_name_the_pane_gives_away();
     crate::ui::reading::attachment_tests::every_reading_action_names_the_reader_it_was_pressed_in();
+    crate::ui::reading::from_file_tests::
+        a_message_from_a_file_offers_print_and_its_attachments_only();
     crate::ui::mailbox::window_tests::
         a_second_click_asks_for_a_window_and_a_first_click_asks_for_nothing();
     crate::ui::mailbox::window_tests::
@@ -257,6 +261,10 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
         a_meeting_account_row_names_the_service_and_account_and_opens_its_page();
     crate::ui::settings::videoconferencing::tests::
         an_accounts_default_meeting_opens_on_the_stored_choice_and_stores_a_new_one();
+    crate::ui::settings::zoom::tests::each_account_has_its_disconnect_and_connect_asks_the_window();
+    crate::ui::settings::zoom::tests::
+        a_sign_in_in_the_browser_says_so_with_its_cancel_beneath_connect();
+    crate::ui::settings::zoom::tests::a_build_without_zoom_draws_no_connect_and_a_failure_is_said();
     crate::ui::settings::sender_name::tests::clearing_the_field_asks_to_send_as_the_address_alone();
     crate::ui::settings::sender_name::tests::a_provider_held_name_is_shown_without_a_field();
     crate::ui::settings::sender_name::tests::the_field_is_held_while_a_change_runs();
@@ -293,6 +301,8 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::settings::sign_in_section::tests::
         a_change_waiting_on_the_browser_can_be_replaced_or_cancelled();
     crate::ui::settings::redraw::tests::a_redraw_keeps_the_persons_place();
+    crate::ui::settings::labels::tests::all();
+    crate::ui::label_chip::tests::chips_follow_the_labels_they_are_shown();
     crate::ui::unreached::tests::the_question_defaults_to_keeping_and_escape_cancels();
     crate::ui::separate_sign_in_view::tests::the_page_form_opens_over_settings_and_updates_in_place(
     );
@@ -370,6 +380,9 @@ fn gtk_rows_composer_and_required_modals_obey_their_contracts() {
     crate::ui::command_bar::tests::sync_shows_a_running_refresh_and_is_held_meanwhile();
     crate::ui::command_bar::tests::items_that_do_not_fit_move_from_the_end_into_the_menu();
     crate::ui::command_bar::tests::new_mail_leads_the_bar_as_wide_as_the_folder_pane();
+    crate::ui::command_bar::tests::labels_in_the_menu_opens_its_submenu_where_the_core_gives_one();
+    crate::ui::choice_menu::tests::each_choice_is_a_named_radio_item_that_runs_its_action();
+    crate::ui::labels_submenu::tests::a_submenu_draws_the_cores_and_a_pick_sends_its_intent();
     crate::ui::selection_pane::tests::
         the_pane_states_the_count_only_while_it_covers_something_worth_covering();
 

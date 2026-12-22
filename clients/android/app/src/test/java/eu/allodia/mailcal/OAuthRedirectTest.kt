@@ -38,6 +38,11 @@ class OAuthRedirectTest {
     }
 
     @Test
+    fun a_zoom_sign_ins_return_to_the_app_is_its_own_and_no_jmap_redirect() {
+        assertEquals(OAuthRedirect.ZOOM_RETURN, of(app, ZoomLoopback.RETURN_HOST))
+    }
+
+    @Test
     fun a_redirect_we_do_not_recognise_is_nobody_s() {
         assertNull(of("https", "example.com"))
         assertNull(of("mailto", null))

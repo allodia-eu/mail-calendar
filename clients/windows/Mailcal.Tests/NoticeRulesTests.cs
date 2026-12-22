@@ -208,6 +208,7 @@ public class NoticeRulesTests
     [InlineData(nameof(NoticeAction.OpenAccountSettings))]
     [InlineData(nameof(NoticeAction.SignInToAllodia))]
     [InlineData(nameof(NoticeAction.Review))]
+    [InlineData(nameof(NoticeAction.ConnectZoom))]
     public void Every_other_action_is_a_flow_the_client_runs(string action)
     {
         var flow = Enum.Parse<NoticeAction>(action);

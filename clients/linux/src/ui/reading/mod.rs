@@ -20,6 +20,7 @@ pub(crate) mod canvas;
 mod document;
 mod header;
 mod importance;
+mod labels;
 mod overflow;
 mod people;
 mod print;
@@ -82,6 +83,10 @@ pub(crate) struct ReadingPane {
     print_source: PrintSource,
     print_item: gtk::Button,
     rule_item: gtk::Button,
+    labels_item: gtk::Button,
+    /// The labels the open message carries, under its date.
+    chips: labels::HeaderLabels,
+    export_item: gtk::Button,
     scheme_toggle: gtk::Button,
     /// The page the open message is drawn on, decided at the top of each render.
     scheme: Cell<MessageScheme>,
@@ -130,6 +135,8 @@ impl ReadingPane {
             print_source,
             print_item,
             rule_item,
+            labels_item,
+            export_item,
             scheme_toggle,
         } = header::action_row(&window, &source, &sender);
         scheme::follow_the_style_manager(&sender);
@@ -155,6 +162,8 @@ impl ReadingPane {
             metadata.append(line.widget());
         }
         metadata.append(&date);
+        let chips = labels::HeaderLabels::new();
+        metadata.append(chips.widget());
         identity.append(&metadata);
         content.append(&identity);
         let importance_banner = importance::banner();
@@ -235,6 +244,9 @@ impl ReadingPane {
             print_source,
             print_item,
             rule_item,
+            labels_item,
+            chips,
+            export_item,
             scheme_toggle,
             scheme: Cell::new(MessageScheme::Light),
             body_shown: document::ShownBody::default(),
@@ -275,6 +287,9 @@ impl ReadingPane {
         for action in &self.actions {
             action.set_sensitive(state.opened.is_some());
         }
+        // Decided from the core's mark alone, never from the host the view is in.
+        let from_file = state.matches_opened() && state.snapshot.from_file;
+        header::show_mailbox_actions(&self.actions, &self.export_item, !from_file);
         let scheme = scheme::current(app);
         scheme::update_toggle(&self.scheme_toggle, scheme);
         let scheme_moved = self.scheme.replace(scheme) != scheme;
@@ -284,6 +299,8 @@ impl ReadingPane {
         let Some(opened) = state.opened.as_ref() else {
             self.print_item.set_sensitive(false);
             self.rule_item.set_visible(false);
+            self.labels_item.set_visible(false);
+            self.chips.clear();
             *self.print_source.borrow_mut() = None;
             self.clear_header(sender);
             self.remote_banner.set_revealed(false);
@@ -307,8 +324,12 @@ impl ReadingPane {
         // with.
         let print = MessagePrint::of(state, subject, &date).filter(|_| webview_available);
         self.print_item.set_sensitive(print.is_some());
-        self.rule_item
-            .set_visible(app.is_some_and(|app| app.rules_offered(opened.account.clone())));
+        self.rule_item.set_visible(
+            !from_file && app.is_some_and(|app| app.rules_offered(opened.account.clone())),
+        );
+        self.labels_item.set_visible(
+            !from_file && app.is_some_and(|app| app.labels_offered(opened.account.clone())),
+        );
         *self.print_source.borrow_mut() = print;
         self.avatar.set(&opened.avatar);
         if !state.matches_opened() {
@@ -320,6 +341,7 @@ impl ReadingPane {
                 sender,
             );
             self.set_recipients(&[], sender);
+            self.chips.clear();
             self.remote_banner.set_revealed(false);
             importance::show(&self.importance_banner, None);
             // A stale snapshot belongs to the message that was open a moment ago; drawing its card
@@ -361,6 +383,7 @@ impl ReadingPane {
             sender,
         );
         self.set_recipients(&people::recipient_lines(reading), sender);
+        self.chips.show(&opened.account, &reading.labels, sender);
         self.render_attachments(&reading.attachments, sender);
         if reading.pending {
             // The core publishes this only once an open has run long enough to be worth
@@ -470,3 +493,7 @@ fn metadata_label() -> gtk::Label {
 #[cfg(test)]
 #[path = "tests.rs"]
 pub(crate) mod attachment_tests;
+
+#[cfg(test)]
+#[path = "from_file_tests.rs"]
+pub(crate) mod from_file_tests;

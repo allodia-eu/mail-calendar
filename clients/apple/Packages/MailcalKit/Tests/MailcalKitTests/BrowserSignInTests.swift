@@ -65,6 +65,21 @@ private let inBrowser = BrowserSignInStage.inBrowser(
         #expect(AccountSignInRules.listener(redirect: bound, loopback: nil) == nil)
     }
 
+    /// Zoom returns to its own path on the port bound for the sign-in.
+    @Test func aPathOnTheBoundPortIsTheLoopbacksToo() {
+        let bound = "http://127.0.0.1:50123/"
+        #expect(
+            AccountSignInRules.listener(redirect: "http://127.0.0.1:50123/zoom", loopback: bound)
+                == .loopback)
+        #expect(
+            AccountSignInRules.listener(
+                redirect: "http://127.0.0.1:50123/zoom", loopback: "http://127.0.0.1:5012/")
+                == nil)
+        #expect(
+            AccountSignInRules.listener(redirect: "http://127.0.0.1:50999/zoom", loopback: bound)
+                == nil)
+    }
+
     @Test func aSignInThatReturnsNothingWaitsOnTheServer() {
         #expect(AccountSignInRules.listener(redirect: nil, loopback: nil) == .server)
     }

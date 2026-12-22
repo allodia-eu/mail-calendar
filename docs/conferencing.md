@@ -144,7 +144,11 @@ nobody has to dig a link out of the notes.
     connected, and the section says so. A meeting is made and deleted as rule 15 says: a
     scheduled meeting for an event of a day or less, and one with no fixed time for anything
     longer. Disconnecting leaves the meetings already made at Zoom, and a default that named the
-    account is no longer applied (rule 10).
+    account is no longer applied (rule 10). When Zoom refuses an account's stored sign-in (it
+    lapses unused, or the person removed the app at Zoom), the core stores it as ended and raises
+    a notice of its own ([`notices.md`](notices.md), `ZoomSignInEnded`) whose button runs Connect
+    Zoom; the account stays listed with its Disconnect, and connecting the same Zoom user again,
+    or disconnecting it, takes the notice away.
 
 ## Per-platform
 
@@ -160,19 +164,28 @@ nobody has to dig a link out of the notes.
 | Teams, Meet and Talk through an account, in the editor (rules 14 and 15) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Video meetings offered on at a Microsoft work account's setup and a Google account's ([`accounts.md`](accounts.md) rule 19) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The accounts that make meetings, in Settings → Videoconferencing ([`settings.md`](settings.md)) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| Zoom accounts connected for meetings alone: Connect, Disconnect, and their choices in the editor (rule 17) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 On Apple the section is `EventConferenceView.swift`, and `EventConferenceTests` pins that Join and
-a dial-in row open the core's links as sent. On Windows the section is `EventConferenceSection.cs`
+a dial-in row open the core's links as sent. Its Zoom section is `ZoomAccountsSection.swift`, whose
+Connect Zoom binds `LoopbackFlow.swift`'s port before the core is asked and is opened by the
+driver in `MailcalModel.BrowserSignIn.swift`: the default browser on the Mac, the auth session on
+iOS and iPadOS; `ZoomAccountsSectionTests` pins its words and the redirect the port takes. On Windows the section is `EventConferenceSection.cs`
 over the WinUI-free `EventMeeting.cs`, which `EventMeetingTests` pins the same way; the grid draws
 its camera in `CalendarBlockDraw.cs`. The editor's Video meeting row is drawn by
 `EventDraftFields.cs` from the core draft's `EventDraftView::meeting`, which `mailcal-bindings`
-tests, and the Jitsi server is `SettingsView.Videoconferencing.cs`. On Android the section is `EventConferenceSection.kt` over
+tests, and the Jitsi server is `SettingsView.Videoconferencing.cs`. The Zoom section is
+`SettingsView.Zoom.cs` over the WinUI-free `ZoomSectionRules.cs`, which `ZoomSectionRulesTests`
+pins; `MailboxModel.Zoom.cs` binds the loopback the sign-in returns to, and the browser driver
+that opens an account's sign-in opens it (`MailboxModel.BrowserSignIn.cs`). On Android the section is `EventConferenceSection.kt` over
 `EventMeeting.kt`, and `EventMeetingTest` drives the section; the grid draws its camera in
 `CalendarBlockDraw.kt` and the all-day bars in `CalendarTitleDraw.kt`. On Linux the rows are
 `conference.rs` over `meeting.rs`, and the grid paints its camera in `grid/glyphs.rs`. The editor's Video meeting row is `meeting_row.rs` over the
 GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server is
-`settings/videoconferencing.rs`.
+`settings/videoconferencing.rs`. The Zoom section is `ZoomCard` in `SettingsZoom.kt` on Android,
+where `ZoomLoopback.kt` listens on 127.0.0.1 for Zoom's return and then sends the Custom Tab back to
+the app, and `settings/zoom.rs` on Linux, whose sign-in loopback takes Zoom's `/zoom` path at its
+root.
 
 ## Enforcement
 
@@ -193,7 +206,8 @@ GTK-free `editor_meeting.rs`, which its unit tests drive, and the Jitsi server i
   meeting, lasting until the last occurrence ends or a year for a series that never ends; and
   [`zoom_tests.rs`](../crates/mailcal-bindings/src/zoom_tests.rs) that a stored grant is connected
   at launch and is no mail account, that the section draws the sign-in out with its Cancel and
-  says why one did not complete, and that Disconnect runs off the caller's thread and leaves an
-  account connected while the store keeps its grant.
+  says why one did not complete, that Disconnect runs off the caller's thread and leaves an
+  account connected while the store keeps its grant, and that a grant Zoom refused is stored as
+  ended and stands as a notice until that user is connected again or disconnected.
 - A field added to `EventConference` is drawn on every client that ships rule 2, or it is not
   added.

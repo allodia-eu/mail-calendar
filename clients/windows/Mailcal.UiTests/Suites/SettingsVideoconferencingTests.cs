@@ -1,5 +1,5 @@
-// Settings → Videoconferencing (docs/settings.md slot 4): the person's Jitsi server
-// (docs/conferencing.md, rule 13). What the core accepts is pinned in Rust; what this is for is the
+// Settings → Videoconferencing (docs/settings.md slot 4): the Zoom section (docs/conferencing.md,
+// rule 17) and the person's Jitsi server (rule 13). What the core accepts is pinned in Rust; what this is for is the
 // client wiring: the category missing or out of place, a field that never reaches the core, a
 // refusal nobody is told about, or a field that shows what was typed rather than what was stored.
 
@@ -44,6 +44,30 @@ public sealed class SettingsVideoconferencingTests(ShowcaseApp showcase)
         var at = categories.IndexOf(Tag);
         Assert.True(at > 0 && at < categories.Count - 1 && categories[at - 1] == "calendar" && categories[at + 1] == "reading",
             $"Videoconferencing sits between Calendar and Reading on every platform (docs/settings.md); the order is {string.Join(" | ", categories)}");
+    }, app => app.CloseDialogs());
+
+    [OfflineFact]
+    public void ConnectZoomSitsAboveTheJitsiServerWhereTheBuildCarriesZoom() => showcase.Case(nameof(ConnectZoomSitsAboveTheJitsiServerWhereTheBuildCarriesZoom), app =>
+    {
+        var dialog = new SetupFlow(app).OpenCategory(Tag);
+        var connect = app.Agent.Find(new Filter { Id = "ZoomConnect", Type = "Button", Under = dialog });
+        if (!App.ZoomRegistered())
+        {
+            Assert.True(connect is null, "a build without a Zoom client id offers no Connect Zoom (rule 17)");
+            return;
+        }
+        Assert.True(connect is { Enabled: true }, "a build with a Zoom client id offers Connect Zoom, pressable while no sign-in is out (rule 17)");
+        // The showcase connects no Zoom account, and nothing has been started or has failed.
+        Assert.Null(app.Agent.Find(new Filter { Id = "ZoomSignInWaiting", Under = dialog }));
+        Assert.Null(app.Agent.Find(new Filter { Id = "ZoomFailure", Under = dialog }));
+        // Between the accounts that make meetings and the Jitsi server (docs/settings.md).
+        var jitsi = Box(app, dialog);
+        Assert.True(connect!.Y < jitsi.Y, "the Zoom section is drawn above the Jitsi server");
+        foreach (var account in app.Agent.FindAll(new Filter { Under = dialog })
+            .Where(element => element.Id.StartsWith("MeetingAccount_", StringComparison.Ordinal)))
+        {
+            Assert.True(account.Y < connect.Y, "the Zoom section is drawn below the accounts that make meetings");
+        }
     }, app => app.CloseDialogs());
 
     [OfflineFact]

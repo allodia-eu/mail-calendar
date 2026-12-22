@@ -302,17 +302,21 @@ public class FolderActionsTests
     }
 
     [Fact]
-    public void TheDeleteQuestionSaysTrashOutsideTrashAndForGoodInsideIt()
+    public void TheDeleteQuestionIsWordedByWhatTheCoreSaysTheDeleteDoes()
     {
         var words = new DeleteWords(
             name => $"Delete {name}?", "into Trash", "Move to Trash",
-            name => $"Delete {name} permanently?", "for good", "Delete permanently");
+            name => $"Delete {name} permanently?", "for good", "Delete permanently",
+            name => $"Delete the label {name}?", "the mail stays", "Delete label");
 
-        var outside = FolderActions.Delete(inTrash: false, "Bills", words);
-        var inside = FolderActions.Delete(inTrash: true, "Bills", words);
+        var outside = FolderActions.Delete(FolderDelete.Trash, "Bills", words);
+        var inside = FolderActions.Delete(FolderDelete.Permanent, "Bills", words);
+        var label = FolderActions.Delete(FolderDelete.Label, "Bills", words);
 
         Assert.Equal(new DeleteQuestion("Delete Bills?", "into Trash", "Move to Trash"), outside);
         Assert.Equal(new DeleteQuestion("Delete Bills permanently?", "for good", "Delete permanently"), inside);
+        // A Gmail label is no folder of mail: never the folder's "messages go to Trash".
+        Assert.Equal(new DeleteQuestion("Delete the label Bills?", "the mail stays", "Delete label"), label);
     }
 
     [Fact]

@@ -70,6 +70,17 @@ extension View {
         ))
     }
 
+    /// Says each new outcome of Settings → Labels once, a transient one as a passing notice that
+    /// takes no room (docs/labels.md rule 20).
+    func labelsOutcomes(_ outcome: LabelsOutcome?) -> some View {
+        modifier(SettingsOutcomes(
+            serial: outcome?.serial,
+            transient: outcome?.transient ?? false,
+            text: outcome.map(LabelsWords.outcome) ?? "",
+            passes: true
+        ))
+    }
+
     /// Says each new outcome of Settings → Automatic replies once, a transient one as a passing
     /// notice that takes no room (docs/automatic-replies.md rule 13).
     func automaticRepliesOutcomes(_ outcome: AutomaticRepliesOutcome?) -> some View {

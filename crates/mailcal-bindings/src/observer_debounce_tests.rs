@@ -27,6 +27,7 @@ fn to_app(surface: Surface) -> AppSurface {
         Surface::Signatures => AppSurface::Signatures,
         Surface::WritingStyle => AppSurface::WritingStyle,
         Surface::Rules => AppSurface::Rules,
+        Surface::Labels => AppSurface::Labels,
         Surface::AutomaticReplies => AppSurface::AutomaticReplies,
         Surface::Scheduling => AppSurface::Scheduling,
         Surface::ReplyDraft => AppSurface::ReplyDraft,

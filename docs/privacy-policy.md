@@ -1,6 +1,6 @@
 # Privacy Policy: Allodia Mail & Calendar
 
-**Version 2.13 · Effective: 2026-12-13**
+**Version 2.14 · Effective: 2026-12-15**
 
 Allodia Mail & Calendar is a mail and calendar app that runs on your device and connects to the
 mail provider **you** choose. This policy explains, in plain language, what that means for your
@@ -252,8 +252,10 @@ the moment you choose, never via Allodia:
   `mailto`, `tel`) are ever handed off; attachments are never rendered inside the app.
 - **Sending mail or invitations** delivers them to your recipients through your provider.
 - **Adding a video meeting to an event** has it made where you choose: your calendar's own
-  server, an account you connected, or a meeting server you set up. Any service other than the
-  calendar's own is sent no more than the event's title and times.
+  server, an account you connected, a Zoom account you connected for meetings alone, or a meeting
+  server you set up. Any service other than the calendar's own is sent no more than the event's
+  title and times. Signing in to Zoom happens in your system browser, directly between you and
+  Zoom, and its token is stored only in your device's secure keystore.
 - **Organising a meeting** asks your own provider when the people and rooms you invite are busy.
   Their addresses and the days of the meeting go to that provider alone; the answer stays in
   memory while the editor is open.

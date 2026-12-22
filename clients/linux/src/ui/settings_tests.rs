@@ -1,7 +1,6 @@
 //! What [`super::SettingsState`] promises about opening, refreshing and staying put.
 //!
-//! Split from [`super`] to keep that file inside the 500-line limit. Pure state assertions: none
-//! of this needs a window, which is why it is here rather than in the crate's single GTK test.
+//! Pure state assertions, split from [`super`] for the 500-line limit; no window is needed.
 
 use adw::prelude::*;
 
@@ -358,6 +357,7 @@ fn taxonomy_order_matches_the_cross_platform_contract() {
             Category::Composing,
             Category::Signatures,
             Category::WritingStyle,
+            Category::Labels,
             Category::Rules,
             Category::AutomaticReplies,
             Category::Notifications,
@@ -443,6 +443,7 @@ pub(crate) fn a_closed_signature_editor_frees_its_view() {
         ai_endpoint: super::calendar_follow::Followers::default(),
         writing_style: super::calendar_follow::Followers::default(),
         rules: super::rules::Shown::default(),
+        labels: super::labels::Shown::default(),
         automatic_replies: super::automatic_replies::Shown::default(),
         sidebar: super::category::Sidebar::default(),
     };

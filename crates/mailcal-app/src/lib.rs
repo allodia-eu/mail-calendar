@@ -18,10 +18,8 @@ use std::{
     },
 };
 
-use engine_api::Engine;
-use mailcal_viewmodel::{
-    CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ReadingSnapshot, ViewMode,
-};
+use engine_api::{AccountId, Engine};
+use mailcal_viewmodel::{CalendarSnapshot, ContactsSnapshot, MailboxListSnapshot, ViewMode};
 use tokio::sync::watch;
 
 pub mod account_links;
@@ -78,6 +76,10 @@ mod invitations_test_support;
 mod invitations_tests;
 // Writing the iCalendar the engine parses but does not serialize: the REPLY and the stored form.
 mod itip;
+mod label_books;
+mod label_search;
+mod labels;
+pub mod labels_page;
 mod lifecycle;
 mod list_view;
 mod live_mailbox;
@@ -86,6 +88,8 @@ mod mail_compose_quote;
 mod mail_compose_signature;
 mod mail_ops;
 mod mcp_settings;
+mod message_attachment;
+pub mod message_file;
 mod message_size;
 mod preferences_file;
 mod prefetch;
@@ -170,7 +174,7 @@ use signatures::SignatureState;
 pub use signatures::{
     SIGNATURE_IMAGE_LIMIT_BYTES, SignatureBody, SignatureChange, signature_image, signature_name,
 };
-use surfaced::{Surfaced, SurfacedMap};
+use surfaced::Surfaced;
 use swipe_settings::SwipeSettingsState;
 use sync_progress::SyncProgressState;
 pub use sync_progress::{RefreshHold, RefreshSurface};
@@ -226,22 +230,20 @@ pub struct App<P> {
     /// The contacts list's search text and chosen address book, and the pane's shut groups
     /// (`crate::contacts::ContactsView`).
     contacts_view: Mutex<contacts::ContactsView>,
-    /// Bumped on every contacts search. A rebuild reads it before its store read and re-checks
-    /// it after, discarding a result a newer query has already superseded; intents are
-    /// spawned, so two keystrokes race and the loser must not win by finishing last.
+    /// Bumped on every contacts search. A rebuild re-checks it after its store read and discards
+    /// a result a newer query has superseded: intents are spawned, so keystrokes race.
     contacts_generation: AtomicU64,
     /// The open message body, one per reader: the pane, plus any detached reading window
     /// (`crate::ReaderId`, `docs/reading-window.md`), each filled by the same open.
-    reading: SurfacedMap<ReaderId, ReadingSnapshot>,
+    reading: reader::Readers,
     /// The unanswered "shall we email the organiser ourselves?" question, if a calendar server
     /// has just failed to deliver a reply. Session state ([`invitations_fallback`] says why).
     reply_prompt: Mutex<Option<invitations_fallback::ReplyPrompt>>,
     /// The standing "your copy is not in Sent" question, until it is retried or dismissed.
     unfiled_copy: Mutex<Option<unfiled_copy::UnfiledCopy>>,
     /// The open compositions: what each composer's draft is stored under, so the next save
-    /// supersedes it rather than storing a second copy, plus each one's save hint
-    /// (`docs/drafts.md`). Session state, deliberately: the saved draft is on the server and
-    /// a queued save is in the outbox, so nothing here needs to survive a restart.
+    /// supersedes it, plus each one's save hint (`docs/drafts.md`). Session state: the saved
+    /// draft is on the server and a queued save is in the outbox.
     drafts: Mutex<DraftState>,
     /// A queued send the user asked to edit, waiting for the host to open its composer.
     /// Standing, like `unfiled_copy`: nothing else holds the message once it has left the outbox.
@@ -252,9 +254,8 @@ pub struct App<P> {
     /// The preferences file, shared with every settings state; written behind the caller.
     prefs: preferences_file::PreferencesFile,
     /// The visible mailbox-list window size (rows from the top). Starts at [`PAGE`], grows by
-    /// [`PAGE`] on [`Intent::ShowMore`], and resets to [`PAGE`] on any navigation that changes
-    /// the list: so a folder switch always opens at the first page, and scrolling loads more.
-    /// A background sync preserves it (the host keeps whatever it had scrolled into view).
+    /// [`PAGE`] on [`Intent::ShowMore`], and resets on any navigation that changes the list.
+    /// A background sync preserves it.
     visible_limit: Mutex<usize>,
     search: Mutex<snapshot_search::SearchState>,
     timezone: Mutex<TimeZoneState>,
@@ -262,8 +263,7 @@ pub struct App<P> {
     /// snapshot the host renders is assembled in [`sync_settings`](crate::sync_settings) by
     /// combining this with each account's live `IDLE` capability and folder list.
     sync_settings: Mutex<SyncSettingsState>,
-    /// The persisted default reply/forward quote style, surfaced via [`Surface::Settings`]
-    /// and read by the host to seed a new reply's composer (overridable per message).
+    /// The persisted default reply/forward quote style, surfaced via [`Surface::Settings`].
     quote_settings: Mutex<QuoteSettingsState>,
     /// The persisted display preferences; first day of the week, 12/24-hour clock, and the
     /// calendar's default horizon; surfaced via [`Surface::Settings`]. The core owns them so the
@@ -284,13 +284,14 @@ pub struct App<P> {
     /// Settings → Rules and Settings → Automatic replies: what each account's server answered,
     /// what is being edited, and the work queued on them.
     rules: Box<Mutex<rules::RulesState>>,
+    /// Settings → Labels: what each account lists and what waits in its outbox.
+    labels_settings: Box<Mutex<labels_page::LabelsState>>,
     automatic_replies: Box<Mutex<automatic_replies::RepliesState>>,
     /// The scheduling assistant's session, while an event editor holds one.
     scheduling: Box<Mutex<scheduling::SchedulingState>>,
     /// The persisted local-MCP (AI assistant access) decisions: whether the server is on, which
-    /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]; the
-    /// binding layer reads it to (re)configure the server. Off with nothing exposed by default;
-    /// see [`mcp_settings`](crate::mcp_settings) for why those two defaults are the design.
+    /// accounts it exposes, and the two send controls. Surfaced via [`Surface::Settings`]. Off
+    /// with nothing exposed by default ([`mcp_settings`](crate::mcp_settings)).
     mcp_settings: Mutex<McpSettingsState>,
     /// The persisted per-account new-mail high-water-marks driving background-sync
     /// notifications ([`background_sync`](crate::background_sync)): the newest inbound-Inbox
@@ -361,6 +362,10 @@ pub struct App<P> {
     /// Per-account INBOX provider key, cached after folder discovery for live unified-inbox
     /// splices.
     inbox_keys: Mutex<HashMap<String, String>>,
+    /// Each account's labels as rows draw them, dated by a generation ([`label_books`](crate::label_books)).
+    label_books: Mutex<(u64, HashMap<AccountId, label_books::Book>)>,
+    /// Each account's listed labels, `None` where it offers none; kept past a dropped book.
+    label_offers: Mutex<HashMap<AccountId, Option<Vec<mailcal_viewmodel::labels::LabelLook>>>>,
     /// A monotonic counter bumped on every send-status change. The core's terminal
     /// auto-clear (see `mail_ops`) captures it before its delay and only resets to
     /// [`SendStatus::Idle`] if it is still unchanged: so a newer send started during the
@@ -450,8 +455,6 @@ mod tests_depth;
 #[cfg(test)]
 mod tests_fakes;
 #[cfg(test)]
-mod tests_folder_coverage;
-#[cfg(test)]
 mod tests_folder_tree;
 #[cfg(test)]
 mod tests_invitation_delivery;
@@ -469,8 +472,6 @@ mod tests_live_mailbox;
 mod tests_log_capture;
 #[cfg(test)]
 mod tests_mail_actions;
-#[cfg(test)]
-mod tests_message_size;
 #[cfg(test)]
 mod tests_query;
 #[cfg(test)]

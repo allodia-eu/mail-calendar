@@ -205,10 +205,11 @@ struct MailRuleEditorContent: View {
 
     private var actions: some View {
         Section {
-            let menu = MailRuleKindMenu(editor.actionKinds, expert: editor.expertActionKinds)
             ForEach(Array(editor.actions.enumerated()), id: \.offset) { index, row in
+                let menu = MailRuleKindMenu(row.kinds, expert: editor.expertActionKinds)
                 MailRuleActionRowView(
                     index: UInt32(index), row: row, menu: menu, folders: editor.folders,
+                    labels: editor.labels,
                     problems: editor.problems.filter { $0.part == .action(index: UInt32(index)) },
                     fields: fields, send: send)
             }

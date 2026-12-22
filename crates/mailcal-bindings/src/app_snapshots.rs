@@ -90,6 +90,18 @@ impl MailcalApp {
             }
             return;
         }
+        // The search in force changes here, on the host's thread and in the order typed, so a
+        // snapshot that lands before the task below has run does not hand the field back the
+        // query typed over, and tasks that run out of order cannot bring an older query back.
+        if let Intent::Search { query } = intent {
+            self.app.begin_search(query.clone());
+            let app = Arc::clone(&self.app);
+            self.runtime.spawn(async move {
+                app.search_begun(query).await;
+                drop(hold);
+            });
+            return;
+        }
         if let Intent::Preferences { intent } = intent {
             self.dispatch_preference(intent);
             return;
@@ -100,6 +112,10 @@ impl MailcalApp {
         }
         if let Intent::Rules { intent } = intent {
             self.dispatch_rules(intent);
+            return;
+        }
+        if let Intent::Labels { intent } = intent {
+            self.dispatch_labels(intent);
             return;
         }
         if let Intent::AutomaticReplies { intent } = intent {

@@ -9,6 +9,7 @@ use engine_core::mail::Importance;
 
 use crate::{
     avatar::Avatar,
+    label_rows::RowLabels,
     row_reach::{AccountPlaces, MessageKind},
 };
 
@@ -75,6 +76,9 @@ pub struct FlatRow {
     pub kind: MessageKind,
     /// The keys of the folders it is filed in; [`ThreadMessage::folders`].
     pub folders: Vec<String>,
+    /// The labels it carries (`docs/labels.md`): empty until the app fills them from the
+    /// account's list.
+    pub labels: RowLabels,
 }
 
 /// A conversation row (threaded mode): a thread and its summary.
@@ -114,6 +118,9 @@ pub struct ThreadRow {
     /// The conversation's importance: high when any of its messages is, low only when every one
     /// is, else normal (`docs/importance.md`).
     pub importance: Importance,
+    /// The labels any of its messages carries, once each, in the account's order
+    /// (`docs/labels.md`).
+    pub labels: RowLabels,
     /// A short preview snippet of the representative message's body (empty if none), for a
     /// two-line list row.
     pub preview: String,
@@ -159,4 +166,6 @@ pub struct ThreadMessage {
     /// The keys of the folders the message is filed in, for the row menu's question of what a
     /// move would take. Not carried across the FFI, for [`FlatRow::from_address`]'s reason.
     pub folders: Vec<String>,
+    /// The labels the message carries; [`FlatRow::labels`].
+    pub labels: RowLabels,
 }

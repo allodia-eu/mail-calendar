@@ -44,12 +44,12 @@ public abstract class RulesCases(HarnessApp harness)
         });
 
     [HarnessFact]
-    public void RulesSitsAfterWritingStyleAndBeforeAutomaticReplies() => harness.Case(nameof(RulesSitsAfterWritingStyleAndBeforeAutomaticReplies), app =>
+    public void RulesSitsAfterLabelsAndBeforeAutomaticReplies() => harness.Case(nameof(RulesSitsAfterLabelsAndBeforeAutomaticReplies), app =>
     {
         var categories = new SetupFlow(app).Categories();
         var at = categories.IndexOf("rules");
-        Assert.True(at > 0 && categories[at + 1] == "automatic-replies" && categories[at - 1] is "writing_style" or "signatures",
-            $"Rules follows Writing style (or Signatures where the assistant is not offered) and precedes Automatic replies (docs/settings.md); the order is {string.Join(" | ", categories)}");
+        Assert.True(at > 0 && categories[at + 1] == "automatic-replies" && categories[at - 1] == "labels",
+            $"Rules follows Labels and precedes Automatic replies (docs/settings.md); the order is {string.Join(" | ", categories)}");
     }, app => app.CloseDialogs());
 
     [HarnessFact]

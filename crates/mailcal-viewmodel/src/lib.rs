@@ -35,11 +35,17 @@ pub mod contacts;
 pub mod contacts_pane;
 mod conversation_move;
 mod display_values;
+mod folder_actions;
 #[cfg(feature = "engine")]
 mod folder_changes;
 mod folders;
 #[cfg(feature = "engine")]
 pub mod invitation;
+mod label_name;
+mod label_picker;
+mod label_rows;
+pub mod labels;
+pub mod labels_page;
 mod list_rows;
 pub mod list_view;
 mod more_on_server;
@@ -52,7 +58,9 @@ pub mod reading;
 mod reading_stop;
 mod row_hover;
 mod row_menu;
+mod row_menu_offers;
 mod row_reach;
+mod row_submenu;
 pub mod rules;
 #[cfg(feature = "engine")]
 pub mod scheduling;
@@ -68,6 +76,8 @@ pub mod text;
 #[cfg(feature = "engine")]
 pub mod view;
 #[cfg(feature = "engine")]
+mod view_labels;
+#[cfg(feature = "engine")]
 mod view_order;
 #[cfg(feature = "engine")]
 mod view_rows;
@@ -80,7 +90,9 @@ pub use avatar::Avatar;
 pub use calendar::{CalendarSnapshot, EventRow};
 #[cfg(feature = "engine")]
 pub use command_bar::command_bar;
-pub use command_bar::{Command, CommandBar, CommandItem, command_bar_over};
+#[cfg(feature = "engine")]
+pub use command_bar::command_bar_offering_of;
+pub use command_bar::{Command, CommandBar, CommandItem, command_bar_offering, command_bar_over};
 pub use connectivity::ConnectivitySnapshot;
 #[cfg(feature = "engine")]
 pub use contacts::{ContactCardRef, ContactDetail, ContactRow, ContactValue, ContactsSnapshot};
@@ -97,17 +109,22 @@ pub use display_values::{
 /// The importance a row and an open message carry; the engine's, as it reads it.
 #[cfg(feature = "engine")]
 pub use engine_api::Importance;
-#[cfg(feature = "engine")]
-pub use folder_changes::{
-    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, QueuedFolderChange,
-    check_folder_name, pending_folder_key, stamp_folder_actions, with_folder_changes,
+pub use folder_actions::{
+    FolderAction, FolderNameCheck, FolderNotice, FolderProblem, check_folder_name,
+    mark_label_folders, stamp_folder_actions,
 };
+#[cfg(feature = "engine")]
+pub use folder_changes::{QueuedFolderChange, pending_folder_key, with_folder_changes};
 pub use folders::{
-    AccountFolderRow, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
+    AccountFolderRow, FolderDelete, FolderRole, FolderRow, folder_paths, folder_role, inbox_unread,
     mailbox_role_to_folder_role, sorted_folder_rows,
 };
 #[cfg(feature = "engine")]
 pub use invitation::{AttendeeTally, InvitationCard, InvitationKind, ResponseStatus};
+pub use label_picker::{
+    LabelPicker, LabelState, NewLabel, PickerLabel, check_new_label, label_picker,
+};
+pub use label_rows::{AccountLabels, ROW_LABELS_SHOWN, RowLabels};
 pub use list_rows::{FlatRow, ListedRows, SnapshotRow, ThreadMessage, ThreadRow};
 pub use list_view::{
     ListDirectionItem, ListDirectionLabel, ListFilter, ListFilterItem, ListSort, ListSortDirection,
@@ -117,11 +134,11 @@ pub use more_on_server::{FolderCounts, MoreOnServer, server_holds_more};
 #[cfg(feature = "engine")]
 pub use outbox::{QueuedRow, QueuedState, queued_rows};
 pub use pictures::{decode_data_image, raster_media_type};
-pub use places::{account_places, move_target, sent_ids, sent_mailboxes};
+pub use places::{account_places, move_source, move_target, sent_ids, sent_mailboxes};
 #[cfg(feature = "engine")]
 pub use reading::{
-    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingSnapshot, importance_banner,
-    people_fold,
+    AttachmentRow, DefaultReply, MailPerson, PEOPLE_SHOWN, ReadingOrigin, ReadingSnapshot,
+    importance_banner, people_fold, reading_date,
 };
 #[cfg(feature = "engine")]
 pub use reading_stop::stop_after_removing;
@@ -132,11 +149,12 @@ pub use row_menu::row_menu;
 #[cfg(feature = "engine")]
 pub use row_menu::row_menu_with_rules_of;
 pub use row_menu::{
-    MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over, row_menu_with_rules,
+    AccountOffers, MenuMessage, MenuRow, RowMenu, RowMenuItem, row_menu_over, row_menu_with_rules,
 };
 pub use row_reach::{
     AccountPlaces, Member, MessageKind, RowAction, conversation_reach, flag_target,
 };
+pub use row_submenu::{RowSubmenu, SubmenuItem, labels_submenu};
 pub use search::{
     HitFilter, SEARCH_LIMIT, SearchScope, SearchScopeMenu, search_order, search_scope_menu,
     searched,
@@ -169,5 +187,7 @@ pub use view::{
     AccountMessage, AccountRow, EmptyReason, MailboxListSnapshot, SearchHorizon, ViewMode,
     unified_unread,
 };
+#[cfg(feature = "engine")]
+pub use view_labels::attach_labels;
 #[cfg(feature = "engine")]
 pub use view_order::mail_order;

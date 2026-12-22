@@ -1,9 +1,10 @@
 // An existing account's browser sign-in, which the core holds from the press to the account it
 // changes (docs/waiting.md, docs/provider-oauth.md rule 13): sign in again, a switch from a
 // password to the provider or to Nextcloud, and a use the provider is asked for. Every surface
-// asks the core for one; this host opens the browser once for each attempt the core names,
-// listens where it returns and hands back what came. Which step it is at, what it waits for and
-// what it came to are the core's, so nothing here guards a press or keeps a timer.
+// asks the core for one, and so does Connect Zoom (MailcalModel.Zoom.swift); this host opens the
+// browser once for each attempt the core names, listens where it returns and hands back what
+// came. Which step it is at, what it waits for and what it came to are the core's, so nothing
+// here guards a press or keeps a timer.
 
 import Foundation
 import MailcalBindings
@@ -69,16 +70,25 @@ extension MailboxModel {
     }
 
     #if os(macOS)
-    /// A Google sign-in on the Mac returns to a loopback port, bound before the core is asked so
-    /// the core builds its sign-in for that port.
+    /// A Google sign-in on the Mac returns to a loopback port.
     private func signInThroughLoopback(_ account: String, _ adding: [AccountCapability]) async {
-        let flow = GoogleLoopbackFlow()
+        await startLoopbackSignIn(route: "google") { redirect in
+            self.changeAccount(.signIn(account: account, adding: adding, redirectUri: redirect))
+        }
+    }
+    #endif
+
+    /// Binds a loopback port, then has `start` ask the core for a sign-in returning there, so the
+    /// core builds its sign-in for that port; the driver then opens it. A port that cannot be
+    /// bound starts the sign-in with no address, which the core says did not open its browser.
+    func startLoopbackSignIn(route: String, start: (String) -> Void) async {
+        let flow = LoopbackFlow(route: route)
         guard let redirect = try? await flow.redirectURI() else {
-            // The flow logged why. The core says the browser did not open.
-            startSignIn(account, adding, redirect: "")
+            // The flow logged why.
+            start("")
             return
         }
-        changeAccount(.signIn(account: account, adding: adding, redirectUri: redirect))
+        start(redirect)
         guard let attempt = app?.browserSignIn()?.attempt else {
             flow.cancel()
             return
@@ -87,5 +97,4 @@ extension MailboxModel {
         signInBrowser = SignInBrowser(attempt: attempt, loopback: (redirect: redirect, flow: flow))
         driveBrowserSignIn()
     }
-    #endif
 }

@@ -84,6 +84,11 @@ extension MailboxModel {
             reloadMailRules()
             return
         }
+        // Settings → Labels, a change to a label starting or ending, or New label… in the picker.
+        if case .labels = surface {
+            reloadLabels()
+            return
+        }
         // Settings → Automatic replies: the page, a change starting or ending, an account read.
         if case .automaticReplies = surface {
             reloadAutomaticReplies()
@@ -122,6 +127,7 @@ extension MailboxModel {
             writingStyle.page = app?.writingStylePage()
             reloadMailRules()
             reloadAutomaticReplies()
+            labels.page = app?.labelsPage()
             advancedPage = app?.advancedPage() ?? .empty
             refreshAccountsSnapshot()
             return
@@ -185,6 +191,7 @@ extension MailboxModel {
         moreOnServer = snapshot?.moreOnServer
         listView = snapshot?.listView
         listMenu = snapshot?.listMenu
+        labelsSawMailbox()
         // The reading body (a potentially large HTML string) only changes on a Reading
         // signal, pull it just then, not on every mailbox refresh. The signal names no reader,
         // so every open detached window re-reads its own slot alongside the pane

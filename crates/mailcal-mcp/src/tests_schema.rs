@@ -15,7 +15,7 @@ use crate::{
     config::McpConfig,
     schema::{
         AccountArgs, DraftArgs, ListMessagesArgs, MarkReadArgs, MessageArgs, NoArgs, SearchArgs,
-        SetFlaggedArgs,
+        SetFlaggedArgs, SetLabelsArgs,
     },
     tools,
 };
@@ -25,6 +25,7 @@ fn examples() -> Vec<(&'static str, Value)> {
     vec![
         ("list_accounts", json!({})),
         ("list_folders", json!({"account": "work"})),
+        ("list_labels", json!({"account": "work"})),
         (
             "list_messages",
             json!({"account": "work", "folder": "inbox", "unread_only": true, "offset": 0, "limit": 10}),
@@ -41,6 +42,10 @@ fn examples() -> Vec<(&'static str, Value)> {
         (
             "set_flagged",
             json!({"account": "work", "key": "m1", "flagged": true}),
+        ),
+        (
+            "set_labels",
+            json!({"account": "work", "key": "m1", "add": ["category:Work"], "remove": ["category:Banking"]}),
         ),
         ("archive_message", json!({"account": "work", "key": "m1"})),
         ("move_to_trash", json!({"account": "work", "key": "m1"})),
@@ -74,7 +79,7 @@ fn parses(name: &str, args: Value) -> Result<(), String> {
     }
     match name {
         "list_accounts" => as_::<NoArgs>(args),
-        "list_folders" => as_::<AccountArgs>(args),
+        "list_folders" | "list_labels" => as_::<AccountArgs>(args),
         "list_messages" => as_::<ListMessagesArgs>(args),
         "search_messages" => as_::<SearchArgs>(args),
         "get_message" | "archive_message" | "move_to_trash" | "mark_as_spam" => {
@@ -82,6 +87,7 @@ fn parses(name: &str, args: Value) -> Result<(), String> {
         }
         "mark_read" => as_::<MarkReadArgs>(args),
         "set_flagged" => as_::<SetFlaggedArgs>(args),
+        "set_labels" => as_::<SetLabelsArgs>(args),
         "create_draft" | "send_message" => as_::<DraftArgs>(args),
         other => Err(format!("no handler type is wired for {other}")),
     }

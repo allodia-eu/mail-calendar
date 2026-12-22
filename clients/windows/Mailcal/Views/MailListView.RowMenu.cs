@@ -27,7 +27,9 @@ public sealed partial class MailListView
     /// <param name="Listed">The list rows a batch over them acts on; empty for a message inside a
     /// conversation, whose every item names that one message.</param>
     /// <param name="IsSelection">Whether they are the selection, which a batch then runs through.</param>
-    private sealed record MenuSubject(SelectedRow[] Rows, IReadOnlyList<MailRow> Listed, bool IsSelection);
+    /// <param name="Anchor">What the menu was raised on, which the label picker opens beside.</param>
+    private sealed record MenuSubject(
+        SelectedRow[] Rows, IReadOnlyList<MailRow> Listed, bool IsSelection, FrameworkElement? Anchor = null);
 
     /// <summary>
     /// The rows a menu on <paramref name="target"/> is about: the whole selection when the row is
@@ -40,14 +42,15 @@ public sealed partial class MailListView
         {
             return null;
         }
-        switch ((target as FrameworkElement)?.DataContext)
+        var anchor = target as FrameworkElement;
+        switch (anchor?.DataContext)
         {
             case MailRow row when model.SelectionCovers(row):
-                return new MenuSubject(SelectionActions.Rows(model.SelectedRows), model.SelectedRows, IsSelection: true);
+                return new MenuSubject(SelectionActions.Rows(model.SelectedRows), model.SelectedRows, IsSelection: true, anchor);
             case MailRow row:
-                return new MenuSubject(SelectionActions.Rows([row]), [row], IsSelection: false);
+                return new MenuSubject(SelectionActions.Rows([row]), [row], IsSelection: false, anchor);
             case ThreadMessageItem message:
-                return new MenuSubject([new SelectedRow.Message(message.Account, message.Key)], [], IsSelection: false);
+                return new MenuSubject([new SelectedRow.Message(message.Account, message.Key)], [], IsSelection: false, anchor);
             default:
                 return null;
         }
@@ -82,8 +85,15 @@ public sealed partial class MailListView
         }
     }
 
-    private MenuFlyoutItem MenuItem(RowMenuItem item, MenuSubject subject)
+    private MenuFlyoutItemBase MenuItem(RowMenuItem item, MenuSubject subject)
     {
+        // An item with a submenu opens it beside itself instead of acting (rule 11).
+        if (item.Submenu is { } submenu && Model is { } model)
+        {
+            return LabelsSubmenu.SubItem(
+                SubmenuTitle(item.Action), RowMenuPresentation.Glyph(item.Action), $"RowMenu{item.Action}",
+                item.Enabled, submenu, model, subject.Rows, subject.Anchor ?? this);
+        }
         // A disabled item keeps its place (rule 6). Move to folder… also needs a folder to list,
         // which is this client's to know: the core decides only whether a move would take anything.
         var enabled = item.Enabled
@@ -119,18 +129,24 @@ public sealed partial class MailListView
         RowAction.Delete => L10n.ActionDelete(),
         RowAction.PermanentlyDelete => L10n.ActionDeletePermanently(),
         RowAction.CreateRule => L10n.ActionCreateRule(),
+        RowAction.Labels => L10n.ActionLabels(),
         _ => action.ToString(),
     };
+
+    /// <summary>A submenu's title: a menu's own words carry no ellipsis (docs/labels.md rule 27).</summary>
+    internal static string SubmenuTitle(RowAction action) =>
+        action == RowAction.Labels ? L10n.ActionLabelsMenu() : Label(action);
 
     /// <summary>
     /// Runs a pick from the command bar over the selection, exactly as the same item in a row menu
     /// over the selection runs (docs/command-bar.md, rule 1). Sync is the window's own.
     /// </summary>
-    internal async Task RunCommandAsync(CommandItem item)
+    /// <param name="anchor">The bar, which the label picker opens beside.</param>
+    internal async Task RunCommandAsync(CommandItem item, FrameworkElement anchor)
     {
         if (Model is { } model && CanRun(item) && CommandBarPresentation.MenuItem(item) is { } menuItem)
         {
-            await PerformAsync(menuItem, SelectionSubject(model));
+            await PerformAsync(menuItem, SelectionSubject(model) with { Anchor = anchor });
         }
     }
 
@@ -158,6 +174,14 @@ public sealed partial class MailListView
         if (item.Action == RowAction.MoveToFolder)
         {
             await MoveToFolderAsync(subject.Rows);
+        }
+        else if (item.Action == RowAction.Labels)
+        {
+            // Over every row the menu is about, the one message it names included (rule 24).
+            if (Model is { } model)
+            {
+                LabelPickerFlyout.Show(model, subject.Rows, subject.Anchor ?? this);
+            }
         }
         else if (item.Target is { } target)
         {

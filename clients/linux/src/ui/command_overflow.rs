@@ -16,7 +16,13 @@ use std::{
 use adw::prelude::*;
 use gtk::accessible::Property as AccessibleProperty;
 
-use crate::{l10n, ui::icons};
+use crate::{
+    l10n,
+    ui::{
+        folder_menu, icons,
+        labels_submenu::{self, Back},
+    },
+};
 
 /// Space between two controls, and between a divider and the controls beside it.
 const SPACING: i32 = 4;
@@ -37,6 +43,20 @@ pub(crate) struct OverflowEntry {
 pub(crate) struct OverflowExtra {
     pub(crate) label: String,
     pub(crate) action: String,
+    /// Asked each time the menu opens: the submenu the item opens in the menu's place, if it opens
+    /// one now (`docs/row-actions.md`, rule 11).
+    pub(crate) submenu: Option<Rc<dyn Fn() -> Option<Submenu>>>,
+}
+
+/// Draws a submenu into the menu, in place of its items; the `Back` it is given draws them again.
+pub(crate) type Submenu = Rc<dyn Fn(&gtk::Box, Back)>;
+
+/// One item of the ⋯ menu as it is drawn.
+#[derive(Clone)]
+struct MenuItem {
+    label: String,
+    action: String,
+    submenu: Option<Submenu>,
 }
 
 struct Placed {
@@ -109,9 +129,8 @@ impl OverflowRow {
             sensing.sensed.set(Some(width));
             sensing.refit();
         });
-        // A popover of buttons rather than a menu model: a model's items reach the accessibility
-        // bus with no name, so a screen reader would read a menu of blanks. The row menus are
-        // built the same way.
+        // A popover of buttons rather than a menu model, as every menu here is
+        // (`docs/client-traps.md`, "A menu model's items have no name").
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_margin_top(6);
         content.set_margin_bottom(6);
@@ -123,7 +142,7 @@ impl OverflowRow {
         let filling = Rc::downgrade(&fit);
         more.set_create_popup_func(move |_| {
             if let Some(fit) = filling.upgrade() {
-                fill(&content, &popover, &fit.groups());
+                fill(&content, &popover, &Rc::new(fit.groups()));
             }
         });
         Self { root, items, fit }
@@ -198,7 +217,7 @@ impl OverflowRow {
         self.fit
             .groups()
             .into_iter()
-            .map(|group| group.into_iter().map(|(label, _)| label).collect())
+            .map(|group| group.into_iter().map(|item| item.label).collect())
             .collect()
     }
 
@@ -265,9 +284,9 @@ impl Fit {
     }
 
     /// What moved, in bar order and grouped as on the bar, then the extras past a separator: each
-    /// item's label and the detailed action it runs.
-    fn groups(&self) -> Vec<Vec<(String, String)>> {
-        let mut groups: Vec<Vec<(String, String)>> = Vec::new();
+    /// item's label, the detailed action it runs, and the submenu it opens instead, if any.
+    fn groups(&self) -> Vec<Vec<MenuItem>> {
+        let mut groups: Vec<Vec<MenuItem>> = Vec::new();
         let mut section = None;
         for placed in self.placed.borrow().iter().skip(self.shown.get()) {
             if section != Some(placed.section) {
@@ -275,14 +294,30 @@ impl Fit {
                 section = Some(placed.section);
             }
             if let Some(group) = groups.last_mut() {
-                group.push((placed.label.clone(), placed.action.clone()));
+                group.push(MenuItem {
+                    label: placed.label.clone(),
+                    action: placed.action.clone(),
+                    submenu: None,
+                });
             }
         }
         let extras: Vec<_> = self
             .extras
             .borrow()
             .iter()
-            .map(|extra| (extra.label.clone(), extra.action.clone()))
+            .map(|extra| {
+                let submenu = extra.submenu.as_ref().and_then(|submenu| submenu());
+                MenuItem {
+                    // A submenu's title has no ellipsis (`docs/labels.md`, rule 27).
+                    label: if submenu.is_some() {
+                        l10n::action_labels_menu().to_owned()
+                    } else {
+                        extra.label.clone()
+                    },
+                    action: extra.action.clone(),
+                    submenu,
+                }
+            })
             .collect();
         if !extras.is_empty() {
             groups.push(extras);
@@ -292,21 +327,39 @@ impl Fit {
 }
 
 /// Draws `groups` into the popover's `content`, a separator between each two. Each item is a
-/// button bound to its action, so it responds exactly when the action does.
-fn fill(content: &gtk::Box, popover: &gtk::Popover, groups: &[Vec<(String, String)>]) {
+/// button bound to its action, so it responds exactly when the action does; one with a submenu
+/// opens it in the items' place.
+fn fill(content: &gtk::Box, popover: &gtk::Popover, groups: &Rc<Vec<Vec<MenuItem>>>) {
     while let Some(child) = content.first_child() {
         content.remove(&child);
     }
+    let back: Back = {
+        let (content, popover, groups) = (content.clone(), popover.clone(), Rc::clone(groups));
+        Rc::new(move || {
+            fill(&content, &popover, &groups);
+            if let Some(first) = content.first_child() {
+                first.grab_focus();
+            }
+        })
+    };
     for (index, group) in groups.iter().enumerate() {
         if index > 0 {
             content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
-        for (label, action) in group {
-            let text = gtk::Label::new(Some(label));
-            text.set_xalign(0.0);
-            let button = gtk::Button::new();
-            button.set_child(Some(&text));
-            button.add_css_class("flat");
+        for MenuItem {
+            label,
+            action,
+            submenu,
+        } in group
+        {
+            if let Some(submenu) = submenu.clone() {
+                let button = labels_submenu::opener(label);
+                let (into, back) = (content.clone(), Rc::clone(&back));
+                button.connect_clicked(move |_| submenu(&into, Rc::clone(&back)));
+                content.append(&button);
+                continue;
+            }
+            let button = folder_menu::menu_item(label);
             button.update_property(&[AccessibleProperty::Label(label)]);
             button.set_action_name(Some(action));
             let closing = popover.clone();

@@ -72,9 +72,9 @@ impl<P: Provider> App<P> {
                 // The account's own all-mail view, or the unified list. Either way the folder
                 // goes with it: a folder belongs to one account, and `Scope` will not hold one
                 // without it.
-                *self.scope.lock().expect("scope mutex poisoned") = Scope::for_account(
+                self.choose_scope(Scope::for_account(
                     account.and_then(|id| AccountId::try_from(id.as_str()).ok()),
-                );
+                ));
                 self.reset_window();
                 self.ask_offers_in_view();
                 self.rebuild_snapshot().await;
@@ -98,7 +98,7 @@ impl<P: Provider> App<P> {
                 // One write, so the account and the key can never be half-applied: a reader
                 // between two writes is how the same key got resolved against the wrong account.
                 let (account, key) = (folder.account.clone(), folder.key.clone());
-                *self.scope.lock().expect("scope mutex poisoned") = Scope::Folder(folder);
+                self.choose_scope(Scope::Folder(folder));
                 self.reset_window();
                 self.ask_offers_in_view();
                 // The folder is on screen before anything is downloaded. Opening one whose mail
@@ -171,6 +171,16 @@ impl<P: Provider> App<P> {
             Intent::SetFlagged { message, flagged } => {
                 let _ = self.set_flagged(message, flagged).await;
             }
+            Intent::SetLabels { rows, add, remove } => {
+                self.set_labels(
+                    rows,
+                    add.into_iter().collect(),
+                    remove.into_iter().collect(),
+                )
+                .await;
+            }
+            Intent::SearchLabel { account, label } => self.search_label(account, label).await,
+            Intent::NewLabelOn { rows, name } => self.new_label_on(rows, name).await,
             Intent::Delete { message } => {
                 let _ = self.delete(message).await;
             }

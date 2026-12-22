@@ -114,7 +114,7 @@ final class App {
                 try press(item, timeout: 5, because)
                 return
             } catch let refusal as AgentRefusal
-                where attempt < 3 && ["not-showing", "timeout"].contains(refusal.code) {
+                where attempt < 3 && ["gone", "not-showing", "timeout"].contains(refusal.code) {
                 continue
             }
         }

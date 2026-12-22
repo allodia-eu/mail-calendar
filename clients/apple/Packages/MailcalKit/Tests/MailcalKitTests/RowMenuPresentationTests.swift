@@ -56,6 +56,15 @@ import Testing
         #expect(sync.menuItem == nil, "Sync names no selection")
     }
 
+    @Test func aBarItemsSubmenuIsTheMenuItemsSubmenu() {
+        let submenu = RowSubmenu(sections: [SubmenuSection(items: [.newLabel, .manageLabels])])
+        let labels = CommandItem(
+            command: .act(action: .labels), enabled: true, target: nil, confirm: false,
+            submenu: submenu)
+        #expect(labels.menuItem?.submenu == submenu)
+        #expect(SelectedRow.thread(account: "a", threadId: "t").account == "a")
+    }
+
     @Test func moveIsShortOnTheBarAndDeleteSaysDelete() {
         let move = CommandItem(
             command: .act(action: .moveToFolder), enabled: true, target: nil, confirm: false)

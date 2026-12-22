@@ -180,6 +180,25 @@ impl<K: Eq + Hash, V: Clone + Default> SurfacedMap<K, V> {
         self.observer.surface_changed(self.surface);
     }
 
+    /// Changes the value held by every reader whose current one satisfies `showing`, then
+    /// announces once if any changed.
+    ///
+    /// For something about a body that moved without the body being fetched again: the labels on
+    /// the message a reader shows.
+    pub(crate) fn update_where(&self, showing: impl Fn(&V) -> bool, change: impl Fn(&mut V)) {
+        let mut touched = false;
+        {
+            let mut values = self.values.lock().expect("surfaced-map mutex poisoned");
+            for held in values.values_mut().filter(|held| showing(held)) {
+                change(held);
+                touched = true;
+            }
+        }
+        if touched {
+            self.observer.surface_changed(self.surface);
+        }
+    }
+
     /// Replaces the value held by every reader whose current one satisfies `showing`, then
     /// announces the lot once.
     ///

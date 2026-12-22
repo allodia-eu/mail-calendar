@@ -97,6 +97,9 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                                     false
                                 }
                             },
+                            onOpenMessageAttachment = { account, key, attachment ->
+                                openMessageAttachment(instance, account, key, reading, attachment)
+                            },
                             onSaveAllAttachments = { account, key, directoryPath ->
                                 try {
                                     instance.saveAllAttachments(account, key, directoryPath)
@@ -142,6 +145,9 @@ internal fun MainActivity.ReadingTabContent(instance: MailcalApp, opened: Opened
                             } else {
                                 null
                             },
+                            labels = LabelsAccess.of(instance, mailbox.search, labels),
+                            // Labels… is left out where the account offers no labels.
+                            labelsOffered = readingSignals >= 0 && instance.labelsOffered(opened.account),
                             // Screenshot only: MAILCAL_SHOWCASE_SCREEN=reply opened this message, so
                             // open its reply composer too; `openComposer` lays the sample reply
                             // text over it.

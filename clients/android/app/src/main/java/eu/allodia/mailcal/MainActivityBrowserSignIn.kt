@@ -1,6 +1,6 @@
 // A browser sign-in the core runs (BrowserSignInDriver.kt): an existing account's, from its page
 // or a notice, a separate server's, from its form (MainActivitySeparateServer.kt), or the Allodia
-// account's (MainActivityAllodia.kt). This host names where the browser returns, opens it once for
+// account's (MainActivityAllodia.kt), or a Zoom account's (MainActivityZoom.kt). This host names where the browser returns, opens it once for
 // each attempt the core names, and hands back the redirect. A Custom Tab tells nobody it was
 // closed, so the card's Cancel and the core's cap on the wait end one the person left.
 package eu.allodia.mailcal
@@ -29,6 +29,7 @@ internal fun MainActivity.signInInBrowser(accountId: String, adding: List<Accoun
 /** Opens the browser the core's sign-in waits on, once for each attempt. On every ACCOUNT_PAGE signal. */
 internal fun MainActivity.driveBrowserSignIn() {
     val instance = app ?: return
+    releaseZoomLoopback()
     val opening = browserSignIns.toOpen(instance.browserSignIn(), redirectSchemes()) ?: return
     logUiInfo("sign-in: opening the browser for an account's sign-in")
     runCatching { openSignInBrowser(opening) }.onFailure {
@@ -43,6 +44,7 @@ private fun MainActivity.openSignInBrowser(opening: BrowserOpening) = when (open
     SignInBrowser.IMAP -> openImapSignIn(this, opening.url)
     SignInBrowser.JMAP -> openJmapSignIn(this, opening.url)
     SignInBrowser.NEXTCLOUD -> openNextcloudPage(this, opening.url)
+    SignInBrowser.LOOPBACK -> openZoomSignIn(opening)
 }
 
 /** Hands [data] to the core's sign-in when it waits there; false when it is a setup flow's. */

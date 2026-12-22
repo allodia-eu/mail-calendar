@@ -1,5 +1,6 @@
 //! Settings → Videoconferencing (`docs/settings.md`, Videoconferencing): the accounts that make
-//! video meetings, the person's Jitsi server (`docs/conferencing.md`, rule 13) and each account's
+//! video meetings, the Zoom accounts connected for meetings alone (rule 17), the person's Jitsi
+//! server (`docs/conferencing.md`, rule 13) and each account's
 //! default video meeting (rule 10).
 //!
 //! An account's row only opens its page, where the one switch for its meetings is: two switches
@@ -19,9 +20,11 @@ use std::{
 };
 
 use adw::prelude::*;
-use mailcal_bindings::{CapabilityState, MeetingAccount, MeetingDefault, PreferenceIntent};
+use mailcal_bindings::{
+    CapabilityState, MeetingAccount, MeetingDefault, PreferenceIntent, ZoomSection,
+};
 
-use super::{PageContext, account_names::linked_name, group, page_box};
+use super::{PageContext, account_names::linked_name, group, page_box, zoom};
 use crate::{
     l10n,
     ui::{
@@ -32,6 +35,7 @@ use crate::{
 pub(super) fn page(ctx: &PageContext) -> gtk::Box {
     let content = page_box(l10n::settings_category_videoconferencing());
     let accounts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let zoom_holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let defaults = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let read = ctx.app.clone();
     let send = ctx.app.clone();
@@ -43,12 +47,14 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
         move |server| preference::set(&send, PreferenceIntent::SetJitsiServer { server }),
     );
     content.append(&accounts);
+    content.append(&zoom_holder);
     content.append(&jitsi);
     content.append(&defaults);
     // Each part is drawn again only when what it was drawn from changed: a redraw would take a
     // picker from under the person who just used it.
     let drawn_accounts: RefCell<Option<Vec<MeetingAccount>>> = RefCell::default();
     let drawn_defaults: RefCell<Option<Vec<MeetingDefault>>> = RefCell::default();
+    let drawn_zoom: RefCell<Option<Option<ZoomSection>>> = RefCell::default();
     // Set while a picker is moved to the core's choice, so the move stores nothing.
     let moving = Rc::new(Cell::new(false));
     let (app, sender) = (ctx.app.clone(), ctx.sender.clone());
@@ -59,7 +65,20 @@ pub(super) fn page(ctx: &PageContext) -> gtk::Box {
             replace(&accounts, meeting_accounts_group(&now, &sender));
             drawn_accounts.replace(Some(now));
         }
-        let now = app.videoconferencing_page().defaults;
+        let page = app.videoconferencing_page();
+        if drawn_zoom.borrow().as_ref() != Some(&page.zoom) {
+            let send = {
+                let app = app.clone();
+                move |intent| zoom::dispatch(&app, intent)
+            };
+            let section = page.zoom.as_ref();
+            replace(
+                &zoom_holder,
+                section.map(|section| zoom::zoom_group(section, send, &sender)),
+            );
+            drawn_zoom.replace(Some(page.zoom));
+        }
+        let now = page.defaults;
         if offered(drawn_defaults.borrow().as_deref()) == offered(Some(&now)) {
             moving.set(true);
             move_defaults(&defaults, &now);

@@ -6,7 +6,7 @@
 
 use mailcal_bindings::Surface;
 
-use super::{AppModel, calendar, sync_line};
+use super::{AppModel, calendar, label_picker, labels_submenu, sync_line};
 
 impl AppModel {
     pub(super) fn pull(&mut self, surface: &Surface) {
@@ -14,7 +14,10 @@ impl AppModel {
             return;
         };
         match surface {
-            Surface::MailboxList => self.pull_mailbox(&app),
+            Surface::MailboxList => {
+                self.pull_mailbox(&app);
+                label_picker::changed();
+            }
             Surface::Reading => {
                 self.reading.snapshot = app.reading_view();
                 // The signal says *some* reader's body changed, never which, so every open window
@@ -61,6 +64,7 @@ impl AppModel {
                 self.writing_style_read = self.writing_style_read.wrapping_add(1);
                 self.ai_endpoint_read = self.ai_endpoint_read.wrapping_add(1);
                 self.rules_read = self.rules_read.wrapping_add(1);
+                self.labels_read = self.labels_read.wrapping_add(1);
                 self.automatic_replies_read = self.automatic_replies_read.wrapping_add(1);
                 self.follow_ai_offer(&app);
                 self.calendar_settings_read = self.calendar_settings_read.wrapping_add(1);
@@ -108,6 +112,13 @@ impl AppModel {
             }
             // Settings → Rules or its editor moved, or a change to them started or ended.
             Surface::Rules => self.rules_read = self.rules_read.wrapping_add(1),
+            // Settings → Labels moved, or a change to a label started or ended (the picker's New
+            // label… included, whether or not the page is open).
+            Surface::Labels => {
+                self.labels_read = self.labels_read.wrapping_add(1);
+                label_picker::changed();
+                labels_submenu::changed(&app);
+            }
             // Settings → Automatic replies moved, or a change to it started or ended; its notice
             // follows `Surface::Notices`.
             Surface::AutomaticReplies => {

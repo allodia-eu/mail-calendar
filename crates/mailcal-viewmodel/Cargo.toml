@@ -10,7 +10,8 @@ license.workspace = true
 [features]
 default = ["engine"]
 # Everything that projects from `engine-api` items (messages, events, queued writes, the
-# calendar and the mailbox list). Without it the crate is the folder projection, the move rules,
+# calendar, the mailbox list and the queued folder changes). Without it the crate is the folder
+# projection, what a folder row allows and the name check, the move rules,
 # the row menu, the reading pane's next stop, what a search covers and the settings rules, over
 # `engine-core` types and the pure `engine-html`, which builds for `wasm32-unknown-unknown`.
 engine = ["dep:engine-api"]

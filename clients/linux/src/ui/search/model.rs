@@ -38,6 +38,8 @@ pub(crate) struct SearchState {
     /// Text for the field, counted the same way: the query a submitted form stands for, the one
     /// moment the field is written by anything but the person typing in it.
     fill: (u64, String),
+    /// Whether the field shows a query the core started (a pressed label), not one typed.
+    from_core: bool,
 }
 
 impl SearchState {
@@ -62,6 +64,7 @@ impl SearchState {
             return None;
         }
         let was_active = self.is_active();
+        self.from_core = false;
         self.query = query;
         if self.is_active() {
             return Some(QueryChange::Run(self.query.clone()));
@@ -93,6 +96,25 @@ impl SearchState {
 
     pub(crate) fn fill(&self) -> &(u64, String) {
         &self.fill
+    }
+
+    /// Follows the query the core says is in force: one it started (a pressed label) is shown as
+    /// already run; when the core has left such a search, the field and the horizon line go too.
+    /// A query typed here is never cleared by this, since the core may not have run it yet.
+    pub(crate) fn follow_core(&mut self, in_force: Option<String>) {
+        match in_force {
+            Some(query) if query != self.query => {
+                self.query.clone_from(&query);
+                self.from_core = true;
+                self.fill_field(query);
+            }
+            None if self.from_core && self.is_active() => {
+                self.query.clear();
+                self.from_core = false;
+                self.fill_field(String::new());
+            }
+            _ => {}
+        }
     }
 
     /// Writes `text` into the field on the next render.

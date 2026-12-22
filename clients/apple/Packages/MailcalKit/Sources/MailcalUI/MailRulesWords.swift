@@ -67,6 +67,7 @@ enum MailRulesWords {
         case .moveToTrash: L10n.rules_action_move_to_trash()
         case .markRead: L10n.rules_action_mark_read()
         case .flag: L10n.rules_action_flag()
+        case .applyLabel: L10n.rules_action_apply_label()
         case .markImportanceHigh: L10n.rules_action_mark_importance_high()
         case .markImportanceLow: L10n.rules_action_mark_importance_low()
         case .forward: L10n.rules_action_forward()
@@ -92,6 +93,7 @@ enum MailRulesWords {
         case .missingFolder: L10n.rules_loss_missing_folder()
         case .forwardNotAllowed: L10n.rules_loss_forward_not_allowed()
         case .limitExceeded: L10n.rules_loss_limit_exceeded()
+        case .labelBesideArchive: L10n.rules_loss_label_beside_archive()
         case .inError: L10n.rules_loss_in_error()
         case .otherServer: L10n.rules_loss_other_server()
         case .notWritten: L10n.rules_loss_not_written()
@@ -192,6 +194,8 @@ enum MailRulesWords {
             named = action.folder.map(folderPath)
                 ?? unlisted(path: action.folderPath, role: action.folderRole)
                 ?? L10n.rules_summary_unknown_folder()
+        } else if !action.labels.isEmpty {
+            named = action.labels.map(\.name).joined(separator: ", ")
         } else {
             let addresses = action.addresses.joined(separator: ", ")
             named = addresses.isEmpty ? nil : addresses
@@ -268,6 +272,12 @@ enum MailRulesWords {
     static func isFailure(_ outcome: RulesOutcome) -> Bool {
         if case let .saved(notKept) = outcome.result { return !notKept.isEmpty }
         return true
+    }
+
+    /// What a label picker shows closed: the label's whole name, a label the account no longer
+    /// lists included, or "Choose a label" while none is chosen.
+    static func labelChoice(_ label: RuleLabel) -> String {
+        label.chosen ? label.name : L10n.rules_choose_label()
     }
 
     /// A row or value at `index`, counted from 1 as a person does.

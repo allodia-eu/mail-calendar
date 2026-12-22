@@ -80,6 +80,9 @@ fn every_kind() -> Vec<NoticeKind> {
             NoticeKind::AllodiaSignInEnded {
                 address: "me@allodia.example".to_owned(),
             },
+            NoticeKind::ZoomSignInEnded {
+                address: "alice@example.com".to_owned(),
+            },
             NoticeKind::AccountsSkipped { count: 2 },
             folder(FolderProblem::ChangedElsewhere),
             folder(FolderProblem::Refused),
@@ -121,6 +124,7 @@ fn every_text() -> Vec<NoticeText> {
         NoticeAction::SignInAgain,
         NoticeAction::OpenAccountSettings,
         NoticeAction::SignInToAllodia,
+        NoticeAction::ConnectZoom,
         NoticeAction::Retry,
         NoticeAction::Review,
         NoticeAction::FileSentCopy,
@@ -175,7 +179,7 @@ fn every_notice_message_in_the_catalog_is_one_the_core_names() {
 }
 
 #[test]
-fn an_outage_the_reply_question_and_an_unsaved_setting_have_a_detail_and_each_problem_its_own() {
+fn an_outage_a_question_an_unsaved_setting_and_an_ended_zoom_sign_in_have_a_detail() {
     let details: BTreeSet<String> = every_kind()
         .iter()
         .filter_map(detail)
@@ -183,9 +187,10 @@ fn an_outage_the_reply_question_and_an_unsaved_setting_have_a_detail_and_each_pr
         .collect();
     assert_eq!(
         details.len(),
-        20,
+        21,
         "seven problems for each of two uses, where a reply's next time is chosen, how long an \
-         unsaved setting holds, and what clears a server reached only over plaintext, four ways"
+         unsaved setting holds, what clears a server reached only over plaintext, four ways, and \
+         what a Zoom sign-in that ended stops"
     );
     assert!(details.contains("notice_detail_reply_not_delivered"));
     assert!(details.contains("notice_detail_settings_not_saved"));

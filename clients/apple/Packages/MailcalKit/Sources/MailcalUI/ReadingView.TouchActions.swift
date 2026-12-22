@@ -7,6 +7,9 @@
 // is for moving between sections, never for acting on what is shown.
 //
 // iPhone and iPad only; the Mac keeps the action row above the message (ReadingView.swift).
+//
+// A message opened from a file or an attachment has no mailbox behind it, so it offers only Print
+// (docs/reading-actions.md, "A message from a file").
 
 #if os(iOS)
 import MailcalBindings
@@ -15,6 +18,15 @@ import SwiftUI
 extension ReadingView {
     @ToolbarContentBuilder
     var touchActions: some ToolbarContent {
+        if !isFromFile {
+            mailboxActions
+        }
+        ToolbarItem(placement: .topBarTrailing) { moreMenu }
+    }
+
+    /// Archive and delete, then the answers: what acts on a message in a mailbox.
+    @ToolbarContentBuilder
+    private var mailboxActions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             barButton(L10n.action_archive(), "archivebox", action: onArchive)
             barButton(L10n.action_delete(), "trash", action: onDelete)
@@ -39,7 +51,6 @@ extension ReadingView {
         if #available(iOS 26, *) {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
-        ToolbarItem(placement: .topBarTrailing) { moreMenu }
     }
 
     /// Reply until the body says otherwise: the core decides only once it has the recipients.
@@ -73,15 +84,18 @@ extension ReadingView {
                 }
                 Divider()
             }
-            Button(action: export) {
-                Label(L10n.action_save_as_eml(), systemImage: "square.and.arrow.down.on.square")
+            labelsMenuItem
+            if !isFromFile {
+                Button(action: export) {
+                    Label(L10n.action_save_as_eml(), systemImage: "square.and.arrow.down.on.square")
+                }
+                .disabled(exporting)
             }
-            .disabled(exporting)
             Button(action: printMessage) {
                 Label(L10n.action_print(), systemImage: "printer")
             }
             .disabled(printDocument == nil)
-            if model.rulesOffered(message.account) {
+            if !isFromFile, model.rulesOffered(message.account) {
                 Button {
                     model.createRule(message.account, message.key)
                 } label: {

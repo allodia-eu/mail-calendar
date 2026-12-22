@@ -81,8 +81,9 @@ impl AppModel {
             // The rows the menu was opened on, the selection or its own row alone, as they were
             // when it opened (`docs/list-selection.md`, rule 12).
             RowPick::Rows { rows, action } => self.act_on_rows(rows, action),
-            // Asked for in the menu itself, which owns the folder picker.
-            RowPick::Move => {}
+            // Asked for in the menu itself, which owns the folder picker; the label picker opens
+            // from the control that was pressed (`label_picker::request`).
+            RowPick::Move | RowPick::Labels(_) => {}
             RowPick::CreateRule(message) => self.create_rule(&message.account, &message.key),
         }
     }

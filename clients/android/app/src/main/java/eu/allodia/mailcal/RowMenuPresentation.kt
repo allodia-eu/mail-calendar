@@ -37,6 +37,7 @@ internal fun RowAction.label(ctx: Context): String = when (this) {
     RowAction.DELETE -> L10n.action_delete(ctx)
     RowAction.PERMANENTLY_DELETE -> L10n.action_delete_permanently(ctx)
     RowAction.CREATE_RULE -> L10n.action_create_rule(ctx)
+    RowAction.LABELS -> L10n.action_labels(ctx)
 }
 
 /** What picking a row menu's item does. */
@@ -55,6 +56,9 @@ internal sealed interface RowPick {
 
     /** Ask for a folder, then move the rows the menu was asked about. */
     data class Move(val rows: List<SelectedRow>) : RowPick
+
+    /** Ask for the labels of the rows' account, then label the rows the menu was asked about. */
+    data class Labels(val rows: List<SelectedRow>) : RowPick
 
     /** Open the rule editor on a rule made from the one message, in Settings. */
     data class CreateRule(val account: String, val key: String) : RowPick
@@ -77,6 +81,7 @@ internal fun rowPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
 
 private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
     if (item.action == RowAction.MOVE_TO_FOLDER) return RowPick.Move(rows)
+    if (item.action == RowAction.LABELS) return RowPick.Labels(rows)
     val message = item.target ?: return item.action.batch()?.let { RowPick.Rows(rows, it) }
     val (account, key) = message.account to message.key
     return when (item.action) {
@@ -96,6 +101,7 @@ private fun plainPick(item: RowMenuItem, rows: List<SelectedRow>): RowPick? {
         RowAction.PERMANENTLY_DELETE -> RowPick.Write(Intent.PermanentlyDelete(account, key))
         RowAction.MOVE_TO_FOLDER -> RowPick.Move(rows)
         RowAction.CREATE_RULE -> RowPick.CreateRule(account, key)
+        RowAction.LABELS -> RowPick.Labels(rows)
     }
 }
 
@@ -110,7 +116,7 @@ private fun RowAction.batch(): BulkAction? = when (this) {
     RowAction.PERMANENTLY_DELETE -> BulkAction.PERMANENTLY_DELETE
     RowAction.OPEN, RowAction.OPEN_IN_WINDOW, RowAction.REPLY, RowAction.REPLY_ALL,
     RowAction.FORWARD, RowAction.MARK_AS_SPAM, RowAction.MARK_AS_NOT_SPAM,
-    RowAction.MOVE_TO_FOLDER, RowAction.CREATE_RULE,
+    RowAction.MOVE_TO_FOLDER, RowAction.CREATE_RULE, RowAction.LABELS,
     -> null
 }
 

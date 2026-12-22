@@ -135,6 +135,9 @@ noted beside it, and the two without one are this app's own drawings.
 | Report as junk | `xmark.bin` | — | `E733` Blocked | — |
 | Report as not junk | `tray.and.arrow.down` | — | `E715` Mail | — |
 | Move to folder… | `folder` | — | `E8DE` MoveToFolder | `folder-symbolic` |
+| Labels, and Labels… where it opens the picker ([`labels.md`](labels.md), rule 27); on Linux the command bar's only (its row menu and reading overflow draw text) | `tag` | — | `E8EC` Tag | `mailcal-tag-symbolic` (icon-development-kit `tag`) |
+| A label in the Labels submenu ([`row-actions.md`](row-actions.md), rule 11): its colour as a dot, the core's swatch, not a glyph; checked, unchecked or mixed as the menu draws a state | dot | — | dot; mixed: `E73C` (a dash in place of the check) | — |
+| New label… and Manage labels…, the Labels submenu's last section | `plus` / `gearshape` | — | `E710` Add / `E713` Setting | — |
 | Delete permanently | `trash.slash` | — | `E74D` Delete, in the critical colour | `edit-delete-symbolic` |
 | Select all | `checklist` | — | — | — |
 | Clear the selection | `xmark` | `ic_close` | `E711` Cancel | `window-close-symbolic` |
@@ -288,6 +291,7 @@ The order and names are [`settings.md`](settings.md). Windows draws Segoe Fluent
 | Composing | `square.and.pencil` | `ic_edit` | `E70F` Edit | `document-edit-symbolic` |
 | Signatures | `signature` | `ic_signature` | `EE56` InkingTool | `mailcal-signature-symbolic` (`signature`) |
 | Writing style | `text.quote` | `ic_text_format` | `E8D2` Font | `format-text-rich-symbolic` |
+| Labels | `tag` | `ic_label` | `E8EC` Tag | `mailcal-tag-symbolic` (`tag`) |
 | Rules | `line.3.horizontal.decrease.circle` | `ic_filter_list` | `E71C` Filter | `mailcal-filter-symbolic` (`filter`) |
 | Automatic replies | `arrowshape.turn.up.left` | `ic_reply` | `E8CA` MailReply | `mail-reply-sender-symbolic` |
 | Notifications | `bell` | `ic_notifications` | `EA8F` Ringer | `mailcal-bell-symbolic` (`bell`) |
@@ -339,8 +343,9 @@ A Settings page is drawn on Windows as cards, each with an icon at the left. The
 | Edit a mail rule | `pencil` | `ic_edit` | `E70F` Edit | — |
 | Move a mail rule up / down | `arrow.up` / `arrow.down` | `ic_arrow_upward` / `ic_arrow_downward` | `E74A` Up / `E74B` Down | `go-up-symbolic` / `go-down-symbolic` |
 | Delete a mail rule | `trash` | `ic_delete` | `E74D` Delete | `user-trash-symbolic` |
+| Rename, recolour or delete a label, in Settings → Labels | — | — | `E8AC` Rename / `E790` Color / `E74D` Delete | `document-edit-symbolic` / `color-select-symbolic` / `user-trash-symbolic` |
 | A mail rule's menu (Edit, the moves, Delete) | `ellipsis.circle` | — | — | — |
-| Remove a condition, exception, value, address or action in the rule editor | `minus.circle` | `ic_close` | `E711` Cancel | `list-remove-symbolic` |
+| Remove a condition, exception, value, address, label or action in the rule editor | `minus.circle` | `ic_close` | `E711` Cancel | `list-remove-symbolic` |
 | The rule editor's sections: When, Except when, Then | `envelope` / `nosign` / `arrow.forward` | `ic_mail` / `ic_block` / `ic_arrow_forward` | `E715` Mail / `E733` Blocked / `E72A` Forward | `edit-find-symbolic` / `action-unavailable-symbolic` / `go-jump-symbolic` |
 | A rule action that deletes mail for good | `exclamationmark.triangle` | `ic_warning` | `E7BA` Warning | — |
 | Open / close the rule editor's More options | — | `ic_keyboard_arrow_down` / `ic_keyboard_arrow_up` | `E70D` ChevronDown / `E70E` ChevronUp | — |

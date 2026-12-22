@@ -5,7 +5,7 @@
 //! generated bindings are unaffected by the split.
 
 use mailcal_viewmodel::{
-    AttachmentRow as AppAttachmentRow, DefaultReply, MailPerson as AppPerson,
+    AttachmentRow as AppAttachmentRow, DefaultReply, MailPerson as AppPerson, ReadingOrigin,
     ReadingSnapshot as AppReading,
 };
 
@@ -30,6 +30,7 @@ impl From<AppReading> for ReadingSnapshot {
                 .into_iter()
                 .map(AttachmentRow::from)
                 .collect(),
+            labels: snapshot.labels.into_iter().map(Into::into).collect(),
             invitation: snapshot.invitation.map(Into::into),
             importance_banner: snapshot.importance_banner.map(Into::into),
             pending: snapshot.pending,
@@ -41,6 +42,8 @@ impl From<AppReading> for ReadingSnapshot {
             cc_people: people(snapshot.cc_people),
             bcc_people: people(snapshot.bcc_people),
             default_reply_all: snapshot.default_reply == DefaultReply::ReplyAll,
+            from_file: snapshot.origin == ReadingOrigin::File,
+            date: snapshot.date,
         }
     }
 }
@@ -61,6 +64,7 @@ impl From<AppAttachmentRow> for AttachmentRow {
             file_name: row.file_name,
             media_type: row.media_type,
             size: row.size,
+            opens_as_message: row.opens_as_message,
         }
     }
 }

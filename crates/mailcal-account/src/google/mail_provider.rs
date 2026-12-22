@@ -5,7 +5,7 @@
 //! mirroring [`crate::graph`]'s identical split.
 
 use async_trait::async_trait;
-use engine_api::{CalendarWrites, DraftReceipt, MailRules, ProviderKey, Vacation};
+use engine_api::{CalendarWrites, DraftReceipt, MailLabels, MailRules, ProviderKey, Vacation};
 use engine_core::{
     ids::AccountId,
     mail::{Mailbox, Message, MessageMetadata},
@@ -244,6 +244,13 @@ impl Provider for ReconnectingGmailProvider {
     /// may read them is known only by asking.
     fn mail_rules(&self) -> Option<&dyn MailRules> {
         Some(self)
+    }
+
+    /// This wrapper: Gmail keeps labels on every account (`mail_settings`), unless no client can
+    /// be made to say what they allow, when the account offers none rather than the labels of a
+    /// keyword account, whose names and colours this device would keep.
+    fn mail_labels(&self) -> Option<&dyn MailLabels> {
+        self.labels_known().then_some(self as &dyn MailLabels)
     }
 }
 

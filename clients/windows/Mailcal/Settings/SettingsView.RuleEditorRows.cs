@@ -77,9 +77,9 @@ public sealed partial class SettingsView
             }
 
             _form.Children.Add(Section("", L10n.RulesActionsHeading(), "RuleThen", null));
-            var actions = RulesPageRules.Menu(record.ActionKinds, record.ExpertActionKinds);
             for (var at = 0; at < record.Actions.Length; at++)
             {
+                var actions = RulesPageRules.Menu(record.Actions[at].Kinds, record.ExpertActionKinds);
                 _form.Children.Add(ActionRow(at, record.Actions[at], actions, record, fields, words));
             }
             _noAction = Error(L10n.RulesNoAction(), "RuleNoAction");

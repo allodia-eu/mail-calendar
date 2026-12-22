@@ -122,7 +122,7 @@ public sealed partial class MailboxModel
         && a.Parent == b.Parent
         && a.HasChildren == b.HasChildren
         && a.Pending == b.Pending
-        && a.InTrash == b.InTrash
+        && a.Delete == b.Delete
         && a.Editable == b.Editable
         && a.AcceptsFolders == b.AcceptsFolders
         && a.AcceptsMessages == b.AcceptsMessages;

@@ -86,6 +86,14 @@ impl MailcalApp {
         self.app.recent_searches()
     }
 
+    /// The query of the search in force, or `None` when the list is not a search. A search the
+    /// core starts (a pressed label) reaches the client only through this: open the search
+    /// field showing it, as already run (`docs/search.md`, rule 15). Read from memory; safe on
+    /// a UI thread.
+    pub fn search_in_force(&self) -> Option<String> {
+        self.app.search_in_force()
+    }
+
     /// The query `form` asks for, as it could have been typed. Pure; safe on a UI thread.
     pub fn search_query(&self, form: SearchForm) -> String {
         self.app.search_query(&form.into())

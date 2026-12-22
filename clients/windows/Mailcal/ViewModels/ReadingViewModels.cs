@@ -162,6 +162,16 @@ public sealed class ReadingBody
     /// whose sender stated no importance other than normal (docs/importance.md).
     /// </summary>
     internal uniffi.mailcal_bindings.MessageImportance? ImportanceBanner { get; init; }
+
+    /// <summary>
+    /// Whether this is a message file opened from outside the app rather than a message in a
+    /// mailbox. The core decides it, and it alone decides what the reading view offers
+    /// (docs/reading-actions.md, "A message from a file").
+    /// </summary>
+    public bool FromFile { get; init; }
+
+    /// <summary>Every label the message carries, for the header (docs/labels.md rule 21).</summary>
+    internal uniffi.mailcal_bindings.LabelLook[] Labels { get; init; } = [];
 }
 
 /// <summary>One downloadable attachment in the reading view.</summary>
@@ -178,6 +188,10 @@ public sealed class MessageAttachment
 
     /// <summary>The decoded attachment byte size.</summary>
     public ulong Size { get; init; }
+
+    /// <summary>Whether Open shows it as a message in a reading window of its own rather than
+    /// handing it to the system: the core's answer, a forwarded message or a <c>.eml</c>.</summary>
+    public bool OpensAsMessage { get; init; }
 
     /// <summary>Compact detail text for the list row.</summary>
     public string Detail => $"{MediaType} · {ByteSize.Format(Size)}";

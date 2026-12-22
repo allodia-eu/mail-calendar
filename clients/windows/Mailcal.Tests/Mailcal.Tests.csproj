@@ -271,6 +271,9 @@
          rather than to a setup flow, and the line its section waits with. A redirect routed to the
          wrong side completes nothing, and a browser opened on every redraw opens a tab a second. -->
     <Compile Include="..\Mailcal\Services\BrowserSignInRules.cs" Link="Services\BrowserSignInRules.cs" />
+    <!-- Settings → Videoconferencing's Zoom section (docs/conferencing.md rule 17): the browser's
+         line drawn only while the sign-in waits there, and the words a failure is said in. -->
+    <Compile Include="..\Mailcal\Services\ZoomSectionRules.cs" Link="Services\ZoomSectionRules.cs" />
     <!-- The Allodia account's card, which the core keeps: which state each card draws from it, the
          first-run card's way back only once the core says so, the service's sign-out page opened
          once, and the words a failure is said in. -->
@@ -408,6 +411,15 @@
     <Compile Include="..\Mailcal\Services\RulesCatalog.cs" Link="Services\RulesCatalog.cs" />
     <Compile Include="..\Mailcal\Services\RulesWords.cs" Link="Services\RulesWords.cs" />
     <Compile Include="..\Mailcal\Services\RulesPageRules.cs" Link="Services\RulesPageRules.cs" />
+    <!-- Labels in words, and what drawing the core's label records takes: which swatch a theme
+         draws, what a picker press sends, a mixed selection's check box. WinUI-free and
+         L10n-free; the words arrive as a LabelsCatalog. -->
+    <Compile Include="..\Mailcal\Services\LabelsCatalog.cs" Link="Services\LabelsCatalog.cs" />
+    <Compile Include="..\Mailcal\Services\LabelsWords.cs" Link="Services\LabelsWords.cs" />
+    <Compile Include="..\Mailcal\Services\LabelsPageRules.cs" Link="Services\LabelsPageRules.cs" />
+    <!-- The Labels submenu's items apart from WinUI: their ids and glyphs, a label's dot and what a
+         pick sends. -->
+    <Compile Include="..\Mailcal\Services\LabelsSubmenuRules.cs" Link="Services\LabelsSubmenuRules.cs" />
     <!-- Settings → Automatic replies in words, and what the page decides about drawing the
          core's record: whether work runs, which part moved, a day and a time as the core's text,
          the editor's load script and the order its reads send in. WinUI-free and L10n-free; the
@@ -443,6 +455,10 @@
          is left is exactly the part whose two failure modes are silent (an OAuth redirect read as a
          mail link, and a manifest protocol name drifting from the code's). -->
     <Compile Include="..\Mailcal\Services\MailLink.cs" Link="Services\MailLink.cs" />
+    <!-- A message file opened from outside the app (docs/os-integration.md): the window it belongs
+         in, the launches that carry one, and the words for a refusal. WinUI-free and L10n-free, the
+         words arrive as parameters; it reads the generated MessageFileException. -->
+    <Compile Include="..\Mailcal\Services\MessageFiles.cs" Link="Services\MessageFiles.cs" />
     <!-- The sidebar accordion's shape, and, the reason it is a reconcile and not a rebuild, HOW
          MANY collection events reaching it costs. The NavigationView is bound to this, so every
          event is a container the framework has to realize; the old hand-built menu spent ten

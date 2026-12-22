@@ -18,6 +18,8 @@ extension ContentView {
                 rowMenuButton(item, over: keys)
             }
         }
+        // Each item with its icon (rule 1): the Mac draws a menu's words alone unless asked.
+        .labelStyle(.titleAndIcon)
     }
 
     /// `keys` as the core names rows, a message picked inside a conversation that is itself
@@ -26,15 +28,25 @@ extension ContentView {
         MailSelection(keys: keys).selectedRows(expanded: expandedConversations)
     }
 
+    @ViewBuilder
     private func rowMenuButton(_ item: RowMenuItem, over keys: Set<SelectionKey>) -> some View {
-        let available = item.enabled
-            && (item.action != .moveToFolder || canAskMessageMove(Array(keys)))
-        return Button(role: item.confirm ? .destructive : nil) {
-            perform(item, over: keys)
-        } label: {
-            Label(item.action.title, systemImage: item.action.systemImage)
+        if let submenu = item.submenu {
+            LabelsSubmenu(submenu: submenu, enabled: item.enabled) { picked in
+                pickLabels(picked, over: menuRows(item, over: keys))
+            }
+        } else {
+            Button(role: item.confirm ? .destructive : nil) {
+                perform(item, over: keys)
+            } label: {
+                Label(item.action.title, systemImage: item.action.systemImage)
+            }
+            .disabled(!item.enabled || (item.action == .moveToFolder && !canAskMessageMove(Array(keys))))
         }
-        .disabled(!available)
+    }
+
+    /// What `item` acts on: its one message where it names one, otherwise the rows under `keys`.
+    func menuRows(_ item: RowMenuItem, over keys: Set<SelectionKey>) -> [SelectedRow] {
+        item.target.map { [.message(account: $0.account, key: $0.key)] } ?? rows(of: keys)
     }
 
     /// Runs `item`: on its one message when it names one, otherwise over the rows the menu (or
@@ -43,8 +55,7 @@ extension ContentView {
     /// route deletes for good without the question.
     func perform(_ item: RowMenuItem, over keys: Set<SelectionKey>) {
         if item.confirm {
-            let rows = item.target.map { [SelectedRow.message(account: $0.account, key: $0.key)] }
-                ?? rows(of: keys)
+            let rows = menuRows(item, over: keys)
             pendingPurge = PurgeRequest(message: PurgeWording.message(for: rows)) {
                 run(item, over: keys)
             }
@@ -56,6 +67,8 @@ extension ContentView {
     private func run(_ item: RowMenuItem, over keys: Set<SelectionKey>) {
         if item.action == .moveToFolder {
             askMessageMove(Array(keys))
+        } else if item.action == .labels {
+            askLabels(menuRows(item, over: keys))
         } else if let target = item.target {
             perform(item.action, on: target)
         } else if let action = item.action.bulkAction {
@@ -86,7 +99,7 @@ extension ContentView {
         case .delete: model.delete(account, key)
         case .permanentlyDelete: model.permanentlyDelete(account, key)
         case .createRule: model.createRule(account, key)
-        case .moveToFolder: break
+        case .moveToFolder, .labels: break
         }
     }
 

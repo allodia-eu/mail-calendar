@@ -400,6 +400,7 @@ public sealed partial class MailboxModel
                     FileName = attachment.FileName,
                     MediaType = attachment.MediaType,
                     Size = attachment.Size,
+                    OpensAsMessage = attachment.OpensAsMessage,
                 })
                 .ToList(),
             HasRemoteImages = snapshot.HasRemoteImages,
@@ -409,6 +410,8 @@ public sealed partial class MailboxModel
             // not re-projected. Null for all but a genuine iMIP invitation.
             Invitation = snapshot.Invitation,
             ImportanceBanner = snapshot.ImportanceBanner,
+            FromFile = snapshot.FromFile,
+            Labels = snapshot.Labels,
         };
 
     /// <summary>

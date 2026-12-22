@@ -9,7 +9,8 @@
 
 use engine_api::{AccountId, Provider};
 use mailcal_viewmodel::{
-    AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu, account_places,
+    AccountOffers, AccountPlaces, AccountRow, CommandBar, MenuMessage, MenuRow, RowMenu,
+    account_places,
 };
 
 use crate::{
@@ -25,12 +26,18 @@ impl<P: Provider> App<P> {
     pub fn row_menu(&self, rows: &[RowRef]) -> RowMenu {
         let rows: Vec<MenuRow> = rows.iter().map(menu_row).collect();
         let desktop = FormFactor::current() == FormFactor::Desktop;
-        // Whether an account offers rules is the rules page's own answer.
+        // Whether an account offers rules is the rules page's own answer, and whether it offers
+        // labels is what the last snapshot found of its label list.
         let offers_rules = |account: &str| self.rules_offered(account);
+        let offers_labels = |account: &str| self.offered_labels(account);
+        let offers = AccountOffers {
+            rules: &offers_rules,
+            labels: &offers_labels,
+        };
         // Read in place: a client asks as the menu opens, on its UI thread, and a copy of the
         // whole list to answer about one row is a cost paid on every right-click.
         self.mailbox_list.read(|snapshot| {
-            mailcal_viewmodel::row_menu_with_rules_of(snapshot, &rows, desktop, &offers_rules)
+            mailcal_viewmodel::row_menu_with_rules_of(snapshot, &rows, desktop, offers)
         })
     }
 
@@ -40,8 +47,14 @@ impl<P: Provider> App<P> {
     pub fn command_bar(&self, rows: &[RowRef]) -> CommandBar {
         let rows: Vec<MenuRow> = rows.iter().map(menu_row).collect();
         let desktop = FormFactor::current() == FormFactor::Desktop;
-        self.mailbox_list
-            .read(|snapshot| mailcal_viewmodel::command_bar(snapshot, &rows, desktop))
+        let offers_labels = |account: &str| self.offered_labels(account);
+        let offers = AccountOffers {
+            rules: &|_| false,
+            labels: &offers_labels,
+        };
+        self.mailbox_list.read(|snapshot| {
+            mailcal_viewmodel::command_bar_offering_of(snapshot, &rows, desktop, offers)
+        })
     }
 
     /// The message the reading pane opens once `removed` leaves the list: the next one down, else

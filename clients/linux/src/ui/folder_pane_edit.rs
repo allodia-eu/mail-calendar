@@ -44,11 +44,11 @@ pub(super) fn folder(
     } else {
         Vec::new()
     };
-    let (account_id, key, parent, in_trash) = (
+    let (account_id, key, parent, delete) = (
         account.to_owned(),
         folder.key.clone(),
         folder.parent.clone(),
-        folder.in_trash,
+        folder.delete,
     );
     let (check, input) = (check.clone(), sender.clone());
     folder_menu::attach(row, folder_menu(folder), move |item, anchor| match item {
@@ -75,7 +75,7 @@ pub(super) fn folder(
         FolderMenuItem::MoveTo => {
             move_dialog(anchor, &account_id, &key, &name, &candidates, &input);
         }
-        FolderMenuItem::Delete => delete_dialog(anchor, &account_id, &key, &name, in_trash, &input),
+        FolderMenuItem::Delete => delete_dialog(anchor, &account_id, &key, &name, delete, &input),
     });
     if folder.editable {
         folder_drag::source(

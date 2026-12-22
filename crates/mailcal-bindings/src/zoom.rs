@@ -117,6 +117,7 @@ async fn authorize(
             client_id: pending.client_id,
             redirect_uri: pending.redirect_uri,
             refresh_token: Secret::new(refresh_token.expose().to_owned()),
+            sign_in_ended: false,
         },
         access_token,
         expires_at: tokens.expires_at,
@@ -142,11 +143,17 @@ pub(crate) fn is_zoom_config(config: &str) -> bool {
     mailcal_account::load_zoom_str(config).is_ok()
 }
 
+/// What a Zoom grant's sink calls with the account and its address once Zoom refused it.
+type ZoomEnded = Box<dyn Fn(&AccountId, &str) + Send + Sync>;
+
 /// Keeps one Zoom grant current in the host's store: Zoom rotates the refresh token on every
-/// refresh, and the superseded one no longer works.
+/// refresh, and the superseded one no longer works. A grant Zoom refused is stored as ended, so
+/// its notice stands across launches until the account is connected again.
 struct ZoomSink {
     config: Mutex<ZoomConfig>,
     store: Arc<dyn AccountCredentialStore>,
+    /// Told the account and its address once Zoom refused the grant.
+    ended: ZoomEnded,
 }
 
 #[async_trait]
@@ -173,6 +180,26 @@ impl TokenSink for ZoomSink {
     }
 
     async fn scopes_granted(&self, _account: &AccountId, _granted: &GrantedScopes) {}
+
+    async fn sign_in_refused(&self, account: &AccountId) {
+        let (address, stored) = {
+            let mut config = self.config.lock().expect("zoom grant poisoned");
+            config.sign_in_ended = true;
+            (config.email.clone(), config.to_toml())
+        };
+        if let Err(err) = stored.map_err(|err| err.to_string()).and_then(|toml| {
+            self.store
+                .persist(account.as_str().to_owned(), toml)
+                .map_err(|err| err.to_string())
+        }) {
+            log::warn!(
+                "zoom: [{}] Zoom ended this account's sign-in, and that could not be saved \
+                 ({err}); its notice returns at the next meeting made through it",
+                mailcal_account::account_log_handle(account.as_str()),
+            );
+        }
+        (self.ended)(account, &address);
+    }
 }
 
 impl MailcalApp {
@@ -223,9 +250,11 @@ impl MailcalApp {
             .account_id()
             .map_err(|err| MailcalError::Config(err.to_string()))?;
         let address = config.email.clone();
+        let ended = config.sign_in_ended;
         let sink = Arc::new(ZoomSink {
             config: Mutex::new(config.clone()),
             store: Arc::clone(&self.credential_store),
+            ended: self.note_zoom_ended(),
         });
         let tokens = mailcal_account::zoom_token_source(&config, Some(sink), origin)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
@@ -234,10 +263,28 @@ impl MailcalApp {
         }
         let meetings = mailcal_account::zoom_meetings(tokens)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
+        if self
+            .account_work
+            .zoom
+            .note_ended(id.as_str(), &address, ended)
+        {
+            self.app.signal_notices();
+        }
         let app = Arc::clone(&self.app);
         self.runtime
             .block_on(|| async move { app.connect_meeting_account(id, address, meetings).await });
         Ok(())
+    }
+
+    /// What a Zoom grant's sink does once Zoom refused it: raises its notice.
+    fn note_zoom_ended(&self) -> ZoomEnded {
+        let work = Arc::clone(&self.account_work);
+        let app = Arc::clone(&self.app);
+        Box::new(move |account, address| {
+            if work.zoom.note_ended(account.as_str(), address, true) {
+                app.signal_notices();
+            }
+        })
     }
 
     /// Connects each Zoom account whose grant the host stored. Only an interactive app does: a
@@ -274,6 +321,9 @@ impl MailcalApp {
         std::thread::spawn(move || {
             let failure = match self.credential_store.delete(account.clone()) {
                 Ok(()) => {
+                    if self.account_work.zoom.note_ended(&account, &address, false) {
+                        self.app.signal_notices();
+                    }
                     let app = Arc::clone(&self.app);
                     self.runtime
                         .block_on(|| async move { app.disconnect_meeting_account(&id).await });

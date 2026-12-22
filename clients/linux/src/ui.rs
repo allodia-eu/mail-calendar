@@ -23,6 +23,7 @@ mod avatar_tint;
 mod browser_sign_in;
 mod calendar;
 mod calendar_actions;
+mod choice_menu;
 mod command_bar;
 mod command_overflow;
 mod component;
@@ -89,6 +90,10 @@ mod invitation;
 mod invitation_actions;
 mod jmap;
 mod jmap_actions;
+mod label_chip;
+mod label_picker;
+mod label_words;
+mod labels_submenu;
 mod launch;
 mod launcher_badge;
 mod linked_text;
@@ -111,6 +116,7 @@ pub(crate) use mailbox_row::{press_row, row_state, row_texts};
 mod mailbox_snapshot;
 mod mailbox_styles;
 mod mcp;
+mod message_file;
 mod message_move;
 mod message_pane;
 mod microsoft;
@@ -267,6 +273,9 @@ pub(crate) struct AppModel {
     /// one. A render sees every model change, and presenting on each would keep pulling a window
     /// in front of whatever the person moved to since.
     reading_window_focus: Option<String>,
+    /// Message files being read into a window, by window id, so a second open of one still being
+    /// read raises no second read.
+    message_files_opening: HashSet<String>,
     reading_window_seq: u64,
     /// The list as the last plain click found it, for a double-click to put back.
     press_memory: press_memory::PressMemory,
@@ -289,6 +298,8 @@ pub(crate) struct AppModel {
     /// Counts the reads Settings → Rules and its editor follow (`Surface::Rules`,
     /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
     rules_read: u64,
+    /// Counts the reads Settings → Labels follows (`Surface::Labels`, `Surface::Settings`).
+    labels_read: u64,
     /// Counts the reads Settings → Automatic replies follows (`Surface::AutomaticReplies`,
     /// `Surface::Settings`, and `Surface::AccountPage` for the sign-in the page offers).
     automatic_replies_read: u64,

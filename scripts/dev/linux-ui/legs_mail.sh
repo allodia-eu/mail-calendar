@@ -231,7 +231,12 @@ leg_search() {
   # Rule 4: the scope menu, on the current mailbox, which in the unified view is every mailbox;
   # then the current folder, which there is every account's Inbox rather than any one folder.
   ui_wait id=search-scope text="All mailboxes" enabled=true
-  search_scope current-folder
+  # AT-SPI: what a screen reader hears for a choice in the menu, its name as a radio menu item; a
+  # menu GTK draws from a model gives its items none. The pick is the item's own press.
+  ui_press id=search-scope
+  atspi wait --name "Current folder" --role "radio menu item" --showing --timeout 10
+  capture search-scope-menu
+  ui_press role=menu-item-radio text="Current folder"
   ui_wait id=search-scope text="Current folder"
   ui_wait role=list-item textLike="Project kickoff" enabled=true timeoutMs=30000
   capture search-results
@@ -296,6 +301,24 @@ leg_mail_actions() {
   ui_within press "${row[@]}" -- text="More actions" role=button
   ui_within press "${row[@]}" -- text=Unflag role=button
   ui_gone "${row[@]}" has='{"text":"Flagged"}' timeoutMs=30000
+
+  # Labels (docs/labels.md, rule 27): Labels opens its submenu in the menu's place. New label… puts
+  # the label it makes on this message at once, as a keyword account knows the label's id up front,
+  # and the label's check in the submenu takes it off again. A run that finds the label already
+  # made applies it instead (rule 26), with the same result on the row.
+  local label=(role=list-item text="$MAIL_ACTION_SUBJECT" has="{\"text\":\"$MAIL_ACTION_LABEL\"}")
+  ui_within press "${row[@]}" -- text="More actions" role=button
+  ui_within press "${row[@]}" -- text=Labels role=button
+  ui_within wait "${row[@]}" -- text="Manage labels…" role=button enabled=true
+  capture mail-actions-labels
+  ui_within press "${row[@]}" -- text="New label…" role=button
+  ui_fill id=labels-name window="New label" value="$MAIL_ACTION_LABEL"
+  ui_press text=Create role=button window="New label"
+  ui_wait "${label[@]}" timeoutMs=30000
+  ui_within press "${row[@]}" -- text="More actions" role=button
+  ui_within press "${row[@]}" -- text=Labels role=button
+  ui_within press "${row[@]}" -- text="$MAIL_ACTION_LABEL" role=checkbox
+  ui_gone "${label[@]}" timeoutMs=30000
 
   # Archive from the pane the message is open in: the pane's own action, not the folder pane's
   # Archive row nor the command bar's, which acts on the selection. The row goes, and the pane keeps

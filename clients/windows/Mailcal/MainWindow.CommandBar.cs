@@ -129,7 +129,10 @@ public sealed partial class MainWindow
 
     private void DrawCommand(AppBarButton button, CommandItem item)
     {
-        button.Label = CommandLabel(item.Command);
+        button.Label = item is { Submenu: not null, Command: Command.Act submenuAct }
+            ? MailListView.SubmenuTitle(submenuAct.Action)
+            : CommandLabel(item.Command);
+        DrawSubmenu(button, item);
         var icon = (FontIcon)button.Icon;
         icon.Glyph = CommandBarPresentation.Glyph(item.Command);
         // The one irreversible item, in the critical colour as it is in the row menu.
@@ -151,6 +154,32 @@ public sealed partial class MainWindow
             return;
         }
         button.IsEnabled = MailView.CanRun(item);
+    }
+
+    /// <summary>
+    /// An item with a submenu (docs/row-actions.md rule 11) opens it as its flyout, which the overflow
+    /// draws nested; it is filled from the item as last drawn when it opens, over the selection.
+    /// </summary>
+    private void DrawSubmenu(AppBarButton button, CommandItem item)
+    {
+        if (item.Submenu is null)
+        {
+            button.Flyout = null;
+            return;
+        }
+        if (button.Flyout is MenuFlyout)
+        {
+            return;
+        }
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) =>
+        {
+            if (_commandButtons.FirstOrDefault(entry => ReferenceEquals(entry.Button, button)) is ({ } _, { Submenu: { } submenu }))
+            {
+                LabelsSubmenu.Fill(menu.Items, submenu, Model, SelectionActions.Rows(Model.SelectedRows), MailCommands);
+            }
+        };
+        button.Flyout = menu;
     }
 
     /// <summary>An item's label: the row menu's words for its action, except Move, which on a bar
@@ -175,8 +204,11 @@ public sealed partial class MainWindow
             Model.Refresh();
             return;
         }
-        await MailView.RunCommandAsync(item);
+        // Its submenu opens as the button's flyout; the click itself does nothing more.
+        if (item.Submenu is not null)
+        {
+            return;
+        }
+        await MailView.RunCommandAsync(item, MailCommands);
     }
-
-
 }

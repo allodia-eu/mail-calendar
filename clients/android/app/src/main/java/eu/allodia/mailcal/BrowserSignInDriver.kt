@@ -25,6 +25,12 @@ internal enum class SignInBrowser {
 
     /** A Nextcloud server's login page: nothing returns, the core asks the server. */
     NEXTCLOUD,
+
+    /**
+     * A tab of its own task returning to a loopback address, Zoom's: this host listens there
+     * (ZoomLoopback.kt), since no intent filter can take an http address.
+     */
+    LOOPBACK,
 }
 
 /** The browser to open for sign-in [attempt] of [account]: [url], in [browser]. */
@@ -42,6 +48,9 @@ internal class BrowserSignInDriver {
     /** The attempt whose browser was opened last, so a redraw does not open it again. */
     private var opened: ULong? = null
 
+    /** Where a Zoom sign-in returns, while one is out (MainActivityZoom.kt). */
+    var zoomLoopback: ZoomLoopback? = null
+
     /**
      * The browser to open for [record], once for each attempt: null unless it waits on the browser
      * and this host has not opened one for it yet.
@@ -56,6 +65,9 @@ internal class BrowserSignInDriver {
 }
 
 internal object BrowserSignInRules {
+    /** The only address a loopback sign-in returns to: IPv4 loopback, as ZoomLoopback binds. */
+    const val LOOPBACK_HOST = "127.0.0.1"
+
     /**
      * Where a sign-in of an account of [kind] returns, sent with `AccountPageIntent.SignIn`: the
      * redirect setup uses for that kind; empty for a calendar and contacts account, whose Nextcloud
@@ -79,11 +91,12 @@ internal object BrowserSignInRules {
      */
     fun browserFor(redirectUri: String, schemes: RedirectSchemes): SignInBrowser {
         val (scheme, host) = schemeAndHost(redirectUri) ?: return SignInBrowser.JMAP
+        if (scheme.equals("http", ignoreCase = true) && host == LOOPBACK_HOST) return SignInBrowser.LOOPBACK
         return when (OAuthRedirect.of(scheme, host, schemes.google, schemes.microsoft, schemes.app)) {
             OAuthRedirect.MICROSOFT -> SignInBrowser.MICROSOFT
             OAuthRedirect.GOOGLE -> SignInBrowser.GOOGLE
             OAuthRedirect.IMAP -> SignInBrowser.IMAP
-            OAuthRedirect.JMAP, OAuthRedirect.ALLODIA, null -> SignInBrowser.JMAP
+            OAuthRedirect.JMAP, OAuthRedirect.ALLODIA, OAuthRedirect.ZOOM_RETURN, null -> SignInBrowser.JMAP
         }
     }
 

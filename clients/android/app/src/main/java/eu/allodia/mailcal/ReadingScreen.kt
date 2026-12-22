@@ -80,6 +80,12 @@ internal data class OpenedMessage(
 internal fun displayedSubject(message: OpenedMessage, reading: ReadingSnapshot?): String =
     message.subject.ifEmpty { reading?.takeIf { it.key == message.key }?.subject.orEmpty() }
 
+// Whether the screen offers what needs an account and a folder: the answers, Archive, Delete,
+// Save as .eml, Create rule and an invitation's card. A message from a file has neither, so it
+// keeps Print and its attachments (docs/reading-actions.md, "A message from a file"). The core's
+// mark decides, never the caller.
+internal fun offersMailboxActions(reading: ReadingSnapshot?): Boolean = reading?.fromFile != true
+
 // The reading screen: a header plus the fetched body, or a spinner until the body for this
 // message arrives (the fetch is async, a network round-trip on the first open). The system
 // back gesture/button returns to the list.
@@ -124,6 +130,8 @@ internal fun ReadingScreen(
         attachmentId: UInt,
         destinationPath: String,
     ) -> Boolean,
+    // Opens an attachment the core marks as a message on a screen of its own.
+    onOpenMessageAttachment: (account: String, key: String, attachment: AttachmentRow) -> Unit,
     // Every attachment into a folder: the paths written, or null when the save failed.
     onSaveAllAttachments: (account: String, key: String, directoryPath: String) -> List<String>?,
     onExportMessage: (account: String, key: String, destinationPath: String) -> Boolean,
@@ -137,6 +145,11 @@ internal fun ReadingScreen(
     // Makes a rule from the open message; null where its account offers no rules, which leaves
     // Create rule out of the overflow (docs/mail-rules.md, rule 24).
     onCreateRule: ((account: String, key: String) -> Unit)? = null,
+    // The label picker and a press on a label of the header, which searches for it and leaves the
+    // message for the results (docs/labels.md). `labelsOffered` false, where the message's account
+    // offers no labels, leaves Labels… out of the overflow.
+    labels: LabelsAccess = LabelsAccess.NONE,
+    labelsOffered: Boolean = false,
     // Screenshot only: opens a reply as soon as the message's body is shown, so the showcase's
     // reply screenshot needs no tap. False in every normal launch.
     opensReplyOnShow: Boolean = false,
@@ -185,6 +198,7 @@ internal fun ReadingScreen(
     // below, so the Mail, Calendar and Contacts bar stays while a message is open. Only a snapshot
     // for *this* message is its body (ignore a stale one for a previously-opened message).
     val body = reading?.takeIf { it.key == message.key }
+    val fromFile = !offersMailboxActions(body)
     // The page a message is drawn on, for every state of an open (the gap before the body
     // lands, the spinner, a plain-text body, a load error) so a body arriving changes what is
     // written on the page and never the page itself. Left transparent, the gap punched a hole
@@ -214,9 +228,9 @@ internal fun ReadingScreen(
             onArchive = {
                 onArchive(message.account, message.key)
                 onBack()
-            },
+            }.takeUnless { fromFile },
             // The caller leaves the message once the delete is sent: in Trash it asks first.
-            onDelete = { onDelete(message.account, message.key) },
+            onDelete = { onDelete(message.account, message.key) }.takeUnless { fromFile },
         ) {
             ReadingOverflowMenu(
                 // The subject this screen DISPLAYS, so an untitled message exports under the
@@ -224,11 +238,15 @@ internal fun ReadingScreen(
                 subject = displayedSubject(message, reading).ifEmpty { L10n.mail_no_subject(ctx) },
                 account = message.account,
                 key = message.key,
-                onExportMessage = onExportMessage,
+                // A file is already its own `.eml`.
+                onExportMessage = onExportMessage.takeUnless { fromFile },
                 onPrint = reading?.takeIf { it.key == message.key && isPrintable(it) }?.let { body ->
                     { printOpenMessage(ctx, message, body, headerDate, loadRemoteImages) }
                 },
-                onCreateRule = onCreateRule?.let { create -> { create(message.account, message.key) } },
+                onCreateRule = onCreateRule?.takeUnless { fromFile }?.let { create ->
+                    { create(message.account, message.key) }
+                },
+                labels = labels.takeIf { labelsOffered && !fromFile },
                 // The first item, and only in a dark app (docs/reading-dark-mode.md).
                 scheme = scheme.takeIf { appDark },
                 onSetDarkMessages = onSetDarkMessages,
@@ -241,6 +259,18 @@ internal fun ReadingScreen(
             header = {
                 Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                     ReadingSubject(message, reading)
+                    reading?.takeIf { it.key == message.key && it.labels.isNotEmpty() }?.let { header ->
+                        LabelChips(
+                            labels = header.labels,
+                            more = 0u,
+                            tag = "reading-labels",
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            onPress = {
+                                labels.search(message.account, it.id)
+                                onBack()
+                            },
+                        )
+                    }
                     // When the open message is part of a multi-message conversation, list the
                     // other messages under the subject they share, as part of the page; tapping
                     // one opens that message (accordion, one body at a time). A standalone or
@@ -253,6 +283,10 @@ internal fun ReadingScreen(
                             subject = message.subject,
                             activeZoneId = activeZoneId,
                             onOpen = onOpenThreadMessage,
+                            onPressLabel = { account, label ->
+                                labels.search(account, label)
+                                onBack()
+                            },
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
@@ -265,7 +299,8 @@ internal fun ReadingScreen(
                     // (docs/invitations.md), a published `.ics` keeps its attachment chip and gets
                     // no card.
                     InvitationBanner(
-                        snapshot = body,
+                        // Answering needs an account and the delivery headers (docs/invitations.md).
+                        snapshot = body?.takeUnless { fromFile },
                         activeZoneId = activeZoneId,
                         writeStatus = calendarWriteStatus,
                         onRespond = { response, comment, notify, replySubject ->
@@ -291,15 +326,20 @@ internal fun ReadingScreen(
                             },
                             // Open hands the decoded file to the OS default viewer (which runs the
                             // OS's own file scan); we never render or execute attachment content
-                            // in-app.
+                            // in-app. A message is the one exception: it opens as a message, through
+                            // the same renderer received mail takes (docs/rendering-security.md).
                             onOpen = { attachment ->
-                                openAttachment(
-                                    ctx = ctx,
-                                    account = message.account,
-                                    key = message.key,
-                                    attachment = attachment,
-                                    onSaveAttachment = onSaveAttachment,
-                                )
+                                if (MessageAttachmentLaunch.opensInApp(attachment)) {
+                                    onOpenMessageAttachment(message.account, message.key, attachment)
+                                } else {
+                                    openAttachment(
+                                        ctx = ctx,
+                                        account = message.account,
+                                        key = message.key,
+                                        attachment = attachment,
+                                        onSaveAttachment = onSaveAttachment,
+                                    )
+                                }
                             },
                         )
                     }
@@ -351,11 +391,14 @@ internal fun ReadingScreen(
                 }
             },
         )
-        ReadingAnswers(
-            defaultReplyAll = body?.defaultReplyAll ?: false,
-            onReply = { onCompose(ComposeOrigin.Reply(message.account, message.key, false)) },
-            onReplyAll = { onCompose(ComposeOrigin.Reply(message.account, message.key, true)) },
-            onForward = { onCompose(ComposeOrigin.Forward(message.account, message.key)) },
-        )
+        // Each answer seeds the composer from a stored message, which a file is not.
+        if (!fromFile) {
+            ReadingAnswers(
+                defaultReplyAll = body?.defaultReplyAll ?: false,
+                onReply = { onCompose(ComposeOrigin.Reply(message.account, message.key, false)) },
+                onReplyAll = { onCompose(ComposeOrigin.Reply(message.account, message.key, true)) },
+                onForward = { onCompose(ComposeOrigin.Forward(message.account, message.key)) },
+            )
+        }
     }
 }

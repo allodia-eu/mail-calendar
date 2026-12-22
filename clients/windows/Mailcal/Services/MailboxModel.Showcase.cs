@@ -48,6 +48,7 @@ public sealed partial class MailboxModel
                 NeedsSetup = firstRun;
                 SetupError = null;
                 Reload();
+                RaiseCoreOpened();
                 PullNotices();
                 ObserveSystemTimeZone();
                 if (firstRun)

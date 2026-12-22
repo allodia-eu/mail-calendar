@@ -36,6 +36,8 @@ internal class RowMenus(
     val rowsFor: (SelectedRow) -> List<SelectedRow>,
     val filing: MessageFiling?,
     val onPick: (RowPick) -> Unit,
+    // The label picker and a press on a chip (docs/labels.md).
+    val labels: LabelsAccess = LabelsAccess.NONE,
 ) {
     companion object {
         /** A menu holding nothing, for a list drawn without a core: a test or a screenshot. */
@@ -54,6 +56,8 @@ internal fun RowMenuButton(row: SelectedRow, account: String, menus: RowMenus) {
     var open by remember { mutableStateOf<Pair<List<SelectedRow>, RowMenu>?>(null) }
     // The Move to folder… list while its dialog is open, and the rows it moves.
     var filing by remember { mutableStateOf<Pair<List<SelectedRow>, List<MoveTarget>>?>(null) }
+    // The rows the label picker is open on.
+    var labelling by remember { mutableStateOf<List<SelectedRow>?>(null) }
     Box {
         IconButton(
             onClick = {
@@ -95,6 +99,7 @@ internal fun RowMenuButton(row: SelectedRow, account: String, menus: RowMenus) {
                             open = null
                             when (pick) {
                                 is RowPick.Move -> filing = pick.rows to targets
+                                is RowPick.Labels -> labelling = pick.rows
                                 null -> Unit
                                 else -> menus.onPick(pick)
                             }
@@ -104,6 +109,7 @@ internal fun RowMenuButton(row: SelectedRow, account: String, menus: RowMenus) {
             }
         }
     }
+    labelling?.let { rows -> LabelPickerDialog(rows, menus.labels) { labelling = null } }
     filing?.let { (rows, targets) ->
         MoveTargetDialog(
             title = L10n.message_move_title(ctx),

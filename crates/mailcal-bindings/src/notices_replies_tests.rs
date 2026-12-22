@@ -31,6 +31,8 @@ fn pull(book: &mut NoticeBook, replies: &[ReplySending]) -> Vec<Notice> {
         questions: &Questions::default(),
         replies_sending: replies,
         signing_in: None,
+        zoom_sign_ins_ended: &[],
+        zoom_signing_in: false,
         settings_not_saved: false,
     };
     book.snapshot(raise(&facts)).notices

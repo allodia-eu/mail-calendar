@@ -344,6 +344,16 @@ pub(super) fn editor() -> RuleEditor {
                 addresses: Vec::new(),
                 can_add_address: false,
                 can_remove_address: false,
+                takes_labels: false,
+                labels: Vec::new(),
+                needs_label: false,
+                can_add_label: false,
+                can_remove_label: false,
+                kinds: vec![
+                    RuleActionKind::MoveToFolder,
+                    RuleActionKind::Forward,
+                    RuleActionKind::MarkRead,
+                ],
             },
             RuleActionRow {
                 kind: RuleActionKind::Forward,
@@ -358,6 +368,16 @@ pub(super) fn editor() -> RuleEditor {
                 addresses: vec![value("one@test.local"), value("two@test.local")],
                 can_add_address: true,
                 can_remove_address: true,
+                takes_labels: false,
+                labels: Vec::new(),
+                needs_label: false,
+                can_add_label: false,
+                can_remove_label: false,
+                kinds: vec![
+                    RuleActionKind::MoveToFolder,
+                    RuleActionKind::Forward,
+                    RuleActionKind::MarkRead,
+                ],
             },
         ],
         condition_kinds: vec![
@@ -372,6 +392,7 @@ pub(super) fn editor() -> RuleEditor {
             RuleActionKind::Forward,
             RuleActionKind::MarkRead,
         ],
+        labels: Vec::new(),
         folders: vec![
             RuleFolder {
                 key: "inbox".to_owned(),

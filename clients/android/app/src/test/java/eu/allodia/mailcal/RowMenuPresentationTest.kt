@@ -67,6 +67,9 @@ class RowMenuPresentationTest {
             assertEquals(RowPick.Rows(conversation, batch), rowPick(item(action), conversation))
         }
         assertEquals(RowPick.Move(conversation), rowPick(item(RowAction.MOVE_TO_FOLDER), conversation))
+        // Labels asks the picker over the rows, whether the item names one message or none.
+        assertEquals(RowPick.Labels(conversation), rowPick(item(RowAction.LABELS), conversation))
+        assertEquals(RowPick.Labels(conversation), rowPick(item(RowAction.LABELS, target = received), conversation))
         // Report as junk with nothing received to report: drawn disabled, and it does nothing.
         assertNull(rowPick(item(RowAction.MARK_AS_SPAM, enabled = false), conversation))
     }

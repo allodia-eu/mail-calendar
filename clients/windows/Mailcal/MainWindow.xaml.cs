@@ -185,6 +185,13 @@ public sealed partial class MainWindow : Window
         // above, and because a request raised before this session began is waiting right now.
         Model.ComposeRequested += ComposeWithdrawnMessage;
 
+        // A message file a launch parked opens once the core can read it, which needs no account
+        // (MainWindow.MessageFiles.cs). Subscribed before Start(), which opens the core.
+        Model.CoreOpened += TakePendingMessageFiles;
+
+        // A pressed label's search, shown in the field as the core runs it (MainWindow.Labels.cs).
+        Model.SearchInForceRead += FollowSearchInForce;
+
         // Arm the screenshot driver before Start(), so no row can arrive before it is listening.
         ShowcaseInit();
 

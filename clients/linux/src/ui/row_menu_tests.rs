@@ -28,6 +28,7 @@ fn item(action: RowAction, enabled: bool, target: Option<MenuMessage>) -> RowMen
         enabled,
         target,
         confirm: action == RowAction::PermanentlyDelete,
+        submenu: None,
     }
 }
 
@@ -124,6 +125,7 @@ fn a_bar_item_is_picked_as_the_menu_item_it_stands_for() {
         enabled: true,
         target: Some(received.clone()),
         confirm: false,
+        submenu: None,
     };
     let as_item = as_menu_item(&flag).expect("an action is a menu item");
     assert_eq!(as_item, item(RowAction::Flag, true, Some(received)));
@@ -139,6 +141,7 @@ fn a_bar_item_is_picked_as_the_menu_item_it_stands_for() {
         enabled: true,
         target: None,
         confirm: true,
+        submenu: None,
     };
     let as_item = as_menu_item(&purge).expect("an action is a menu item");
     assert!(as_item.confirm, "a question first, as the core says");
@@ -155,6 +158,7 @@ fn a_bar_item_is_picked_as_the_menu_item_it_stands_for() {
         enabled: true,
         target: None,
         confirm: false,
+        submenu: None,
     };
     assert_eq!(as_menu_item(&sync), None, "no row menu carries Sync");
 }
@@ -207,6 +211,7 @@ fn the_bar_asks_again_only_when_the_selection_or_the_list_changes() {
                 enabled: true,
                 target: None,
                 confirm: false,
+                submenu: None,
             }],
         }],
         menu: Vec::new(),
@@ -244,4 +249,17 @@ fn create_rule_opens_the_editor_on_the_one_message_and_has_no_batch() {
         None
     );
     assert_eq!(label(RowAction::CreateRule), l10n::action_create_rule());
+}
+
+#[test]
+fn labels_asks_for_the_picker_over_the_rows_whatever_message_it_names() {
+    let rows = conversation();
+    let named = Some(message(MessageKind::Received));
+    for target in [None, named] {
+        assert_eq!(
+            pick(&item(RowAction::Labels, true, target), &rows),
+            Some(RowPick::Labels(rows.clone()))
+        );
+    }
+    assert_eq!(label(RowAction::Labels), l10n::action_labels());
 }

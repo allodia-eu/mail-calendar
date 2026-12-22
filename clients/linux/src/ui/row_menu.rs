@@ -61,6 +61,8 @@ pub(crate) enum RowPick {
     Move,
     /// Open the rule editor on a rule made from the one message.
     CreateRule(MenuMessage),
+    /// Ask which labels the rows the menu was asked about carry, then apply the ones picked.
+    Labels(Vec<SelectedRow>),
 }
 
 /// What picking `item` does, on the one message it names or else on `rows`. `None` for an item
@@ -68,6 +70,9 @@ pub(crate) enum RowPick {
 pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> {
     if item.action == RowAction::MoveToFolder {
         return Some(RowPick::Move);
+    }
+    if item.action == RowAction::Labels {
+        return Some(RowPick::Labels(rows.to_vec()));
     }
     let Some(message) = item.target.clone() else {
         return batch(item.action).map(|action| RowPick::Rows {
@@ -102,6 +107,8 @@ pub(crate) fn pick(item: &RowMenuItem, rows: &[SelectedRow]) -> Option<RowPick> 
         RowAction::PermanentlyDelete => Some(RowPick::DeleteMessage(target)),
         RowAction::MoveToFolder => Some(RowPick::Move),
         RowAction::CreateRule => Some(RowPick::CreateRule(message)),
+        // Answered before the message is looked at.
+        RowAction::Labels => None,
     }
 }
 
@@ -124,7 +131,8 @@ fn batch(action: RowAction) -> Option<BulkAction> {
         | RowAction::MarkAsSpam
         | RowAction::MarkAsNotSpam
         | RowAction::MoveToFolder
-        | RowAction::CreateRule => None,
+        | RowAction::CreateRule
+        | RowAction::Labels => None,
     }
 }
 
@@ -147,6 +155,7 @@ pub(crate) fn label(action: RowAction) -> &'static str {
         RowAction::Delete => l10n::action_delete(),
         RowAction::PermanentlyDelete => l10n::action_delete_permanently(),
         RowAction::CreateRule => l10n::action_create_rule(),
+        RowAction::Labels => l10n::action_labels(),
     }
 }
 
@@ -179,6 +188,7 @@ pub(crate) fn bar_icon(command: Command) -> &'static str {
         RowAction::PermanentlyDelete => icons::DELETE_PERMANENTLY,
         RowAction::MoveToFolder => icons::FOLDER,
         RowAction::CreateRule => icons::SETTINGS_RULES,
+        RowAction::Labels => icons::LABELS,
         RowAction::MarkAsSpam | RowAction::MarkAsNotSpam => icons::JUNK,
         RowAction::Open | RowAction::OpenInWindow => icons::MAIL,
         RowAction::Reply => icons::REPLY,
@@ -197,6 +207,7 @@ pub(crate) fn as_menu_item(item: &CommandItem) -> Option<RowMenuItem> {
             enabled: item.enabled,
             target: item.target.clone(),
             confirm: item.confirm,
+            submenu: item.submenu.clone(),
         }),
         Command::Sync => None,
     }

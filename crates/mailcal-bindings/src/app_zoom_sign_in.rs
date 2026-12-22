@@ -6,7 +6,8 @@
 
 use super::{Launch, Way};
 use crate::{
-    AccountChangeRefusal, MailcalApp, MailcalError, MeetingServiceIntent, ZoomFailure,
+    AccountChangeRefusal, MailcalApp, MailcalError, MeetingServiceIntent, NoticeAction,
+    ZoomFailure,
     account_page::browser::{Completion, Target},
     zoom::SIGN_IN,
 };
@@ -64,11 +65,13 @@ impl MailcalApp {
         self.signal_sign_in();
     }
 
-    /// Says on the section why the Zoom sign-in did not complete.
+    /// Says on the section why the Zoom sign-in did not complete, and on the notices whose remedy
+    /// it was.
     pub(super) fn zoom_ended(&self, refusal: AccountChangeRefusal) {
         self.account_work
             .zoom
             .say(Some(ZoomFailure::SignIn { refusal }));
+        self.remedy_failed(NoticeAction::ConnectZoom, None);
     }
 
     /// Whether the Zoom sign-in out moved since Settings was last signalled for it.

@@ -59,6 +59,7 @@ extension MailboxModel {
         case .signInToAllodia: signInToAllodia()
         case .signInAgain:
             if let account = notice.account { signInThroughBrowser(account) }
+        case .connectZoom: connectZoom()
         // A question's answers (rule 8), each an intent this client already sends.
         case .fileSentCopy: retryUnfiledCopy()
         case .leaveSentCopy: dismissUnfiledCopy()

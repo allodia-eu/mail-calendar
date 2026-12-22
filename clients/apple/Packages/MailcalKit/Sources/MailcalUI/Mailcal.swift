@@ -103,6 +103,9 @@ public struct ContentView: View {
     /// for (Mailcal.FolderActions.swift).
     @State var folderSheet: FolderSheet?
     @State var folderToDelete: FolderTarget?
+    /// The label picker open over rows (Mailcal.Labels.swift).
+    @State var labelPicking: LabelPickerRequest?
+    @State var labelNaming: LabelPickerRequest?
     /// The Outbox action a confirmation is open for (Mailcal.OutboxList.swift).
     @State var outboxToConfirm: PendingOutboxAction?
     @State var sceneRestorationComplete = false
@@ -321,6 +324,7 @@ public struct ContentView: View {
             model: model, sheet: $folderSheet, deleting: $folderToDelete,
             fileMessages: { offer, key in fileMessages(offer, in: key) }
         ))
+        .modifier(labelsShell)
         .overlay(alignment: .top) { sendStatusBanner }
         .overlay(alignment: .bottom) { swipeUndoToast }
         .task(id: swipeUndo.pending?.id) { await runUndoWindow() }
@@ -367,6 +371,11 @@ public struct ContentView: View {
         // are attached here rather than to the `WindowGroup` because the model is this view's own
         // state, and a link has nowhere to go without it. See Mailcal.ComposeDraft.swift.
         .modifier(MailLinkRouting(model: model, open: openMailLink))
+        // A `.eml` the system handed over, opened read-only in a window of its own on the Mac and
+        // in a sheet on iPhone and iPad. See Mailcal.MessageFiles.swift.
+        .modifier(
+            MessageFileRouting(model: model) { openMailLink(MailLinkRequest(prefill: $0)) }
+        )
         // Another app sharing files into a new message. The Share Extension has already staged
         // them; this looks in the box when the doorbell rings, when the app is activated and when the
         // last composer closes. See Mailcal.Share.swift.

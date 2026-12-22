@@ -30,6 +30,11 @@ struct SettingsCategoryDetail: View {
                         MeetingAccountsList(model: model)
                     }
                 }
+                if let zoom = model.videoconferencing.zoom {
+                    settingsGroup(L10n.settings_zoom_heading(), L10n.settings_zoom_hint()) {
+                        ZoomAccountsSection(model: model, section: zoom)
+                    }
+                }
                 settingsGroup(L10n.settings_jitsi_server(), L10n.settings_jitsi_server_hint()) {
                     JitsiServerField(model: model)
                 }
@@ -44,6 +49,7 @@ struct SettingsCategoryDetail: View {
         case .composing: composingDetail
         case .signatures: signaturesDetail
         case .writingStyle: SettingsWritingStyle(model: model)
+        case .labels: SettingsLabels(model: model)
         case .rules: SettingsMailRules(model: model)
         case .automaticReplies: SettingsAutomaticReplies(model: model)
         case .notifications: notificationsDetail

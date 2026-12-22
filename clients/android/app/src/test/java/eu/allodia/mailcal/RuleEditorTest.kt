@@ -39,6 +39,7 @@ import uniffi.mailcal_bindings.RuleConditionList
 import uniffi.mailcal_bindings.RuleConditionRow
 import uniffi.mailcal_bindings.RuleEditor
 import uniffi.mailcal_bindings.RuleEditorChange
+import uniffi.mailcal_bindings.RuleLabel
 import uniffi.mailcal_bindings.RuleLoss
 import uniffi.mailcal_bindings.RuleLossReason
 import uniffi.mailcal_bindings.RuleSizeUnit
@@ -78,11 +79,19 @@ internal fun moveRow(
     folderPath = folderPath,
     folderRole = folderRole,
     folderGone = folderGone,
+    takesLabels = false,
+    labels = emptyList(),
+    needsLabel = false,
+    canAddLabel = false,
+    canRemoveLabel = false,
     addresses = emptyList(),
     canAddAddress = false,
     canRemoveAddress = false,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
+
+internal val ACTION_KINDS = listOf(RuleActionKind.MOVE_TO_FOLDER, RuleActionKind.FORWARD, RuleActionKind.MARK_READ)
 
 internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     kind = RuleActionKind.FORWARD,
@@ -93,10 +102,16 @@ internal fun forwardRow(vararg addresses: String) = RuleActionRow(
     folderPath = null,
     folderRole = null,
     folderGone = false,
+    takesLabels = false,
+    labels = emptyList(),
+    needsLabel = false,
+    canAddLabel = false,
+    canRemoveLabel = false,
     addresses = addresses.map { RuleValue(it, null) },
     canAddAddress = true,
     canRemoveAddress = addresses.size > 1,
     destructive = false,
+    kinds = ACTION_KINDS,
 )
 
 internal fun ruleEditor(
@@ -108,6 +123,7 @@ internal fun ruleEditor(
     exceptions: List<RuleConditionRow>? = emptyList(),
     actions: List<RuleActionRow> = listOf(moveRow("archive")),
     problems: List<RuleLoss> = emptyList(),
+    labels: List<RuleLabel> = emptyList(),
 ) = RuleEditor(
     accountId = ADA.accountId,
     isNew = false,
@@ -127,6 +143,7 @@ internal fun ruleEditor(
     expertActionKinds = emptyList(),
     preview = RuleSummary(matchAny = false, conditions = emptyList(), exceptions = emptyList(), actions = emptyList(), stop = false),
     saveAsks = null,
+    labels = labels,
     folders = listOf(ARCHIVE_FOLDER, RECEIPTS_FOLDER),
     problems = problems,
     noAction = actions.isEmpty(),

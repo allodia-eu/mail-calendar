@@ -73,6 +73,21 @@ import Testing
             ])
     }
 
+    /// Each Zoom account connected for meetings alone is a choice of its own, named by its address
+    /// (docs/conferencing.md rule 17).
+    @Test func eachZoomAccountIsAChoiceNamedWithItsAddress() {
+        let zoomA = MeetingOption(id: "account:zoom:a@zoom.us", name: "Zoom", through: "a@example.com")
+        let zoomB = MeetingOption(id: "account:zoom:b@zoom.us", name: "Zoom", through: "b@example.com")
+        let editor = EventEditorState.create(default: calendar([teams, zoomA, zoomB]), zone: "UTC", now: now)
+        #expect(
+            editor.meetingOptions.map(\.label) == [
+                L10n.event_meeting_none(),
+                "Microsoft Teams",
+                L10n.event_meeting_through(service: "Zoom", account: "a@example.com"),
+                L10n.event_meeting_through(service: "Zoom", account: "b@example.com"),
+            ])
+    }
+
     @Test func aChoiceTheEventDoesNotHaveYetSaysTheLinkComesAtTheSave() {
         var editor = EventEditorState.create(default: calendar([teams, jitsi]), zone: "UTC", now: now)
         #expect(!editor.announcesMeeting)

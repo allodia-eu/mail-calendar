@@ -17,9 +17,10 @@ use mailcal_bindings::{Command, CommandBar, CommandItem, ControlState, RowAction
 
 use super::{
     AppInput,
-    command_overflow::{OverflowEntry, OverflowExtra, OverflowRow},
+    command_overflow::{OverflowEntry, OverflowExtra, OverflowRow, Submenu},
     controls::refresh::RefreshLook,
-    folder_dialogs,
+    folder_dialogs, label_picker,
+    labels_submenu::{self, Back},
     message_move::{self, MoveContext},
     row_menu,
 };
@@ -229,12 +230,32 @@ impl CommandBarRow {
             extra_entries.push(OverflowExtra {
                 label: row_menu::bar_label(item.command).to_owned(),
                 action: format!("{GROUP}.{name}"),
+                submenu: Some(self.submenu_of(&slot)),
             });
             extras.push(slot);
         }
         self.actions.set_entries(entries, extra_entries);
         self.slots.replace(slots);
         self.extras.replace(extras);
+    }
+
+    /// What opens in the ⋯ menu for the item `slot` holds: read as the menu opens, since the
+    /// item and the selection change while the bar keeps its shape. Nothing while it is held.
+    fn submenu_of(&self, slot: &Slot) -> Rc<dyn Fn() -> Option<Submenu>> {
+        let (item, moves, input) = (
+            Rc::clone(&slot.item),
+            Rc::clone(&self.moves),
+            self.sender.clone(),
+        );
+        Rc::new(move || {
+            let item = item.borrow();
+            let submenu = item.submenu.clone().filter(|_| item.enabled)?;
+            let (moves, input) = (Rc::clone(&moves), input.clone());
+            Some(Rc::new(move |menu: &gtk::Box, back: Back| {
+                let rows = moves.borrow().selected().to_vec();
+                labels_submenu::draw(menu, &submenu, &rows, back, &input);
+            }))
+        })
     }
 
     /// A button and the menu action standing for `item`, both doing what picking it does.
@@ -369,6 +390,9 @@ fn run_item(
                 folder_dialogs::message_move_dialog(anchor, row, plan, input);
             }
         }
+        Command::Act {
+            action: RowAction::Labels,
+        } => label_picker::request(anchor, moves.selected().to_vec(), input),
         Command::Act { .. } => input.emit(AppInput::BarPick(Box::new(item.clone()))),
     }
 }

@@ -52,10 +52,12 @@ internal fun MailSelectionBar(
     filing: MessageFiling?,
     onPick: (RowPick) -> Unit,
     modifier: Modifier = Modifier,
+    labels: LabelsAccess = LabelsAccess.NONE,
 ) {
     val ctx = LocalContext.current
     var overflow by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<Pair<List<SelectedRow>, List<MoveTarget>>?>(null) }
+    var labelling by remember { mutableStateOf<List<SelectedRow>?>(null) }
     val selected = selection.selectedRows()
     val account = selected.map { it.account() }.distinct().singleOrNull()
     val targets = account?.let { filing?.targets?.invoke(it) }.orEmpty()
@@ -64,7 +66,11 @@ internal fun MailSelectionBar(
         item.enabled && (item.command != Command.Act(RowAction.MOVE_TO_FOLDER) || targets.any { it.enabled })
     fun run(item: CommandItem) {
         val pick = item.menuItem()?.let { rowPick(it, selected) } ?: return
-        if (pick is RowPick.Move) moving = pick.rows to targets else onPick(pick)
+        when (pick) {
+            is RowPick.Move -> moving = pick.rows to targets
+            is RowPick.Labels -> labelling = pick.rows
+            else -> onPick(pick)
+        }
     }
     Row(
         modifier = modifier
@@ -135,6 +141,7 @@ internal fun MailSelectionBar(
             )
         }
     }
+    labelling?.let { rows -> LabelPickerDialog(rows, labels) { labelling = null } }
     moving?.let { (moved, offered) ->
         MoveTargetDialog(
             title = L10n.message_move_title(ctx),
@@ -152,6 +159,7 @@ internal fun MailSelectionBar(
 private fun RowAction.icon(): Int = when (this) {
     RowAction.DELETE, RowAction.PERMANENTLY_DELETE -> R.drawable.ic_delete
     RowAction.ARCHIVE -> R.drawable.ic_archive
+    RowAction.LABELS -> R.drawable.ic_label
     else -> R.drawable.ic_folder
 }
 

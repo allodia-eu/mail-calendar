@@ -13,6 +13,7 @@ use mailcal_viewmodel::{
     RowMenu as AppRowMenu, RowMenuItem as AppRowMenuItem,
 };
 
+pub use crate::row_submenu::{RowSubmenu, SubmenuItem, SubmenuSection};
 use crate::{MailcalApp, SelectedRow};
 
 /// What a message is to the account holding it.
@@ -64,6 +65,9 @@ pub enum RowAction {
     /// message's account offers rules; the client dispatches `RulesIntent::NewFromMessage` and
     /// shows Settings → Rules.
     CreateRule,
+    /// Label the rows: its item's `submenu` lists the labels, else it opens the label picker
+    /// (`MailcalApp::label_picker`). Offered only where the rows' account keeps labels.
+    Labels,
 }
 
 /// The one message an item is about.
@@ -90,6 +94,10 @@ pub struct RowMenuItem {
     pub target: Option<MenuMessage>,
     /// Whether a client asks before acting: set for what cannot be undone, and only for that.
     pub confirm: bool,
+    /// What the item opens beside it instead of acting (rule 11): Labels' labels. A client that
+    /// cannot nest a menu opens the label picker instead.
+    #[uniffi(default = None)]
+    pub submenu: Option<RowSubmenu>,
 }
 
 /// One section of a row menu: the items between two separators.
@@ -183,6 +191,7 @@ impl From<AppRowAction> for RowAction {
             AppRowAction::Delete => Self::Delete,
             AppRowAction::PermanentlyDelete => Self::PermanentlyDelete,
             AppRowAction::CreateRule => Self::CreateRule,
+            AppRowAction::Labels => Self::Labels,
         }
     }
 }
@@ -209,6 +218,7 @@ impl From<AppRowMenuItem> for RowMenuItem {
             enabled: item.enabled,
             target: item.target.map(MenuMessage::from),
             confirm: asks_first(item.action),
+            submenu: item.submenu.map(RowSubmenu::from),
         }
     }
 }
