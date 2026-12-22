@@ -19,15 +19,15 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
         try switchOffWhatAnEarlierRunLeft(app)
 
         // Nothing changed yet: Save is held, drawn held at once, and Discard is not offered.
-        XCTAssertFalse(try app.wait(save).enabled, "Save is offered with nothing changed")
+        XCTAssertFalse(try reveal(save, in: app).enabled, "Save is offered with nothing changed")
         XCTAssertFalse(try app.exists(.id("automatic-replies-discard")), "Discard is offered")
 
         // A start: switched on it has a day and a time; switched off it says what none means.
         let start = Filter.id("automatic-replies-start").role("AXSwitch")
-        try app.toggle(try app.wait(start), to: true)
+        try app.toggle(try reveal(start, in: app, back: true), to: true)
         try app.wait(.id("automatic-replies-start-time"), "a start with a day has no time")
-        try app.wait(.id("automatic-replies-discard").role("AXButton"), "a change offers no Discard")
-        try app.toggle(try app.wait(start), to: false)
+        try reveal(.id("automatic-replies-discard").role("AXButton"), in: app)
+        try app.toggle(try reveal(start, in: app, back: true), to: false)
         try app.wait(.text("As soon as it is on"), "no start does not say what it means")
         try app.waitGone(.id("automatic-replies-start-time"), timeout: 5, "a time is shown with no day")
 
@@ -42,12 +42,14 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
             "the form does not show what was written")
 
         // Switched on and saved: written, read back, and nothing left to save.
-        try app.toggle(try app.wait(toggle), to: true)
+        try app.toggle(try reveal(toggle, in: app, back: true), to: true)
+        try reveal(save, in: app)
         try app.press(save.enabled(true), "Save is held for a reply with a message")
         try app.wait(.text("Saved."), timeout: 30, "the save was not confirmed")
         XCTAssertTrue(
             try HarnessApp.wait(until: { try !app.wait(save).enabled }), "Save is still offered after saving")
-        XCTAssertEqual(try app.wait(toggle).active, true, "the reply came back off")
+        XCTAssertEqual(
+            try reveal(toggle, in: app, back: true).active, true, "the reply came back off")
 
         try switchOff(app)
     }
@@ -56,6 +58,7 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
 
     /// Opens the editor from the form's Message row, types `words` over what it holds and closes it.
     private func write(_ words: String, in app: App) throws {
+        try reveal(.id("automatic-replies-message"), in: app)
         try app.press(.id("automatic-replies-message").enabled(true), "the message row is held")
         try app.wait(.id("automatic-replies-editor-done").role("AXButton"), "the editor did not open")
         let web = app.input.webViews.firstMatch
@@ -77,11 +80,19 @@ final class AutomaticRepliesHarnessTests: XCTestCase {
 
     /// Switches the reply off and saves, so the next run and the notice start from off.
     private func switchOff(_ app: App) throws {
+        try reveal(toggle, in: app, back: true)
         try app.toggle(try app.wait(toggle.enabled(true)), to: false)
+        try reveal(save, in: app)
         try app.press(save.enabled(true), "Save is held for switching the reply off")
         XCTAssertTrue(
-            try HarnessApp.wait(until: { try app.wait(toggle).active == false && !app.wait(save).enabled }),
-            "the reply did not stay off")
+            try HarnessApp.wait(until: { try !app.wait(save).enabled }), "Save is still offered after saving")
+        XCTAssertEqual(
+            try reveal(toggle, in: app, back: true).active, false, "the reply did not stay off")
+    }
+
+    @discardableResult
+    private func reveal(_ filter: Filter, in app: App, back: Bool = false) throws -> Element {
+        try SettingsCategories.reveal(filter, in: app, back: back)
     }
 
     private func switchOffWhatAnEarlierRunLeft(_ app: App) throws {
