@@ -128,7 +128,7 @@ impl MailcalApp {
             AccountId::try_from(account_id.as_str())
                 .map_err(|err| MailcalError::Config(err.to_string()))?,
         );
-        self.install_credential(&account_id, Replacement::Imap(signed), &[])?;
+        self.install_credential(&account_id, Replacement::Imap(signed), None, &[])?;
         if let Some((root, old)) = replaced {
             self.revoke_later(root, old, "a replaced sign-in");
         }
@@ -214,7 +214,7 @@ impl MailcalApp {
     ) -> Result<String, MailcalError> {
         let grant = NextcloudGrant::parse(&grant)?;
         let uses: Vec<Capability> = uses.into_iter().map(Capability::from).collect();
-        let (config, calendar) = self.split_parts(&account_id, &uses)?;
+        let calendar = self.calendar_account_of(&account_id, &uses)?;
         if !self.is_server_of(&calendar, &grant.root) {
             return Err(MailcalError::Config(
                 "that sign-in was for another server".to_owned(),
@@ -226,7 +226,12 @@ impl MailcalApp {
             &grant.root.dav_url(),
             grant.login(),
         );
-        let moved_to = self.split_out(&account_id, calendar, config, &uses)?;
+        let moved_to = self.split_out(
+            &account_id,
+            calendar,
+            crate::account_split::Mailbox::AsItIs,
+            &uses,
+        )?;
         // Linked to an account already set up, which keeps the password it has: this one becomes
         // no account, so it leaves the server's list of devices now.
         let stored = self.registry.nextcloud_credentials(&moved_to);

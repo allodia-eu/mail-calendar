@@ -50,6 +50,29 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
     found
 }
 
+/// Puts each of the core's own entries in `configs` as this process last stored it, and leaves out
+/// one it has erased since the host read them. A mail account's is looked at as it is opened.
+pub(crate) fn bring_up_to_date(
+    configs: &mut Vec<String>,
+    documents: &crate::account_registry::Documents,
+) {
+    let read = std::mem::take(configs);
+    configs.extend(read.into_iter().filter_map(|config| {
+        let id = if from_toml(&config).is_some() {
+            KEY_ID.to_owned()
+        } else if let Ok(zoom) = mailcal_account::load_zoom_str(&config) {
+            zoom.account_id().ok()?.as_str().to_owned()
+        } else if crate::allodia::is_allodia_account_config(config.clone()) {
+            crate::allodia::ACCOUNT_ID.to_owned()
+        } else {
+            return Some(config);
+        };
+        let newest = documents.newest(&config);
+        documents.read(&id, &config);
+        newest
+    }));
+}
+
 /// Whether a stored entry is one of the core's own rather than a mail account: the Allodia grant,
 /// the own endpoint's key, or a Zoom account's grant.
 ///

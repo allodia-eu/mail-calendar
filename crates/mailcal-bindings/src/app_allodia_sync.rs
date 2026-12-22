@@ -144,12 +144,12 @@ mod enabled {
     impl MailcalApp {
         /// One pass, from the token to the report.
         pub(crate) fn run_allodia_pass(&self) -> Result<AllodiaSyncReport, MailcalError> {
-            let token = self.allodia_access_token("the account list")?;
+            let access = self.allodia_access_token("the account list")?;
             // Asked after the token, because minting one is what learns the grant's scopes on an
             // install that had never recorded them, and asked before the first request, because
             // that request cannot succeed and its refusal would read as the service being down.
             if !self.allodia_grant_permits(allodia_license::Feature::ReadAccounts) {
-                self.note_allodia_health(crate::AllodiaGrantHealth::NeedsReauth);
+                self.note_allodia_health_of(access.sign_in, crate::AllodiaGrantHealth::NeedsReauth);
                 return Err(MailcalError::Connect(
                     "this device's Allodia sign-in does not yet include permission to read the \
                      account list"
@@ -163,11 +163,13 @@ mod enabled {
             let pass = Pass {
                 service: &service,
                 transport: &transport,
-                token: &token,
+                token: &access.token,
                 bookkeeping: &bookkeeping,
             };
 
-            let remote = pass.read().map_err(|err| self.report_allodia(err))?;
+            let remote = pass
+                .read()
+                .map_err(|err| self.report_allodia(access.sign_in, err))?;
             let local = local_accounts(&self.registry.stored_configs(), &bookkeeping);
             log::info!(
                 "allodia: syncing {} account(s) against {} held by the service",
@@ -224,13 +226,13 @@ mod enabled {
                 }
                 AllodiaAccountSyncMode::Off => {
                     if let Some(state) = bookkeeping.get(account_id) {
-                        let token = self.allodia_access_token("removing an account")?;
+                        let access = self.allodia_access_token("removing an account")?;
                         let transport = HttpsTransport::new(self.runtime.handle().clone())
                             .map_err(MailcalError::Connect)?;
                         let service = AccountService::new(allodia_license::host());
                         service
-                            .delete_account(&transport, &token, &state.id, state.version)
-                            .map_err(|err| self.report_allodia(err))?;
+                            .delete_account(&transport, &access.token, &state.id, state.version)
+                            .map_err(|err| self.report_allodia(access.sign_in, err))?;
                         // Only once the service has agreed. Forgetting first would leave a record
                         // nothing here knows about, offering the account back at the next pass.
                         bookkeeping
@@ -267,7 +269,7 @@ mod enabled {
             let Some(state) = bookkeeping.get(account_id) else {
                 return;
             };
-            let Ok(token) = self.allodia_access_token("forgetting an account") else {
+            let Ok(access) = self.allodia_access_token("forgetting an account") else {
                 return;
             };
             let Ok(transport) = HttpsTransport::new(self.runtime.handle().clone()) else {
@@ -278,7 +280,7 @@ mod enabled {
                 &Pass {
                     service: &service,
                     transport: &transport,
-                    token: &token,
+                    token: &access.token,
                     bookkeeping: &bookkeeping,
                 },
                 account_id,

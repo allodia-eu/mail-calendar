@@ -8,8 +8,7 @@ use mailcal_account::{
 
 use super::{BindingTokenSink, CredentialWrites};
 use crate::{
-    ConnectedAccount, SharedRegistry, account_registry::AccountRegistry,
-    credential_store::AccountCredentialStore,
+    SharedRegistry, account_registry::AccountRegistry, credential_store::AccountCredentialStore,
 };
 
 /// A host store that records what it was asked to persist.
@@ -57,13 +56,9 @@ fn oauth_jmap_account() -> (AccountId, SharedRegistry) {
     };
     let id = config.account_id().expect("a valid account id");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::jmap(config, None),
     );
     (id, registry)
 }
@@ -90,8 +85,12 @@ async fn a_rotated_jmap_token_reaches_the_host_store_as_the_new_config() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
-        .await;
+    sink.refresh_token_rotated(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        "rotated-refresh",
+    )
+    .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
     let (account_id, toml) = written.first().expect("the store was asked to persist");
@@ -122,8 +121,12 @@ async fn the_registry_and_the_store_advance_together() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
-        .await;
+    sink.refresh_token_rotated(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        "rotated-refresh",
+    )
+    .await;
 
     assert_eq!(
         recorder.0.lock().expect("recorder mutex poisoned").len(),
@@ -176,20 +179,12 @@ async fn a_rotation_keeps_everything_the_config_says_about_the_account() {
         shape,
     };
     let id = microsoft.account_id().expect("a valid account id");
-    let tokens = GraphTokenSource::new(
-        &microsoft,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = GraphTokenSource::new(&microsoft, id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Microsoft {
-            config: microsoft,
-            tokens,
-        },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(microsoft, tokens),
     );
     let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
     let sink = sink(
@@ -197,8 +192,12 @@ async fn a_rotation_keeps_everything_the_config_says_about_the_account() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "original-refresh", "rotated-graph")
-        .await;
+    sink.refresh_token_rotated(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        "rotated-graph",
+    )
+    .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
     let (stored_id, toml) = &written[0];
@@ -249,27 +248,16 @@ async fn every_provider_family_re_persists_through_the_one_host_store() {
     };
     let microsoft_id = microsoft.account_id().expect("a valid account id");
     let google_id = google.account_id().expect("a valid account id");
-    let tokens = GraphTokenSource::new(
-        &microsoft,
-        microsoft_id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = GraphTokenSource::new(&microsoft, microsoft_id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        microsoft_id.as_str().to_owned(),
-        ConnectedAccount::Microsoft {
-            config: microsoft,
-            tokens: Arc::clone(&tokens),
-        },
+    registry.register_stored(
+        microsoft_id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(microsoft, Arc::clone(&tokens)),
     );
-    registry.pre_register(
-        google_id.as_str().to_owned(),
-        ConnectedAccount::Google {
-            config: google,
-            tokens,
-        },
+    registry.register_stored(
+        google_id.as_str(),
+        crate::account_registry::OpenedAccount::google(google, tokens),
     );
     let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
     let sink = sink(
@@ -277,10 +265,18 @@ async fn every_provider_family_re_persists_through_the_one_host_store() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&microsoft_id, "original-refresh", "rotated-graph")
-        .await;
-    sink.refresh_token_rotated(&google_id, "original-refresh", "rotated-google")
-        .await;
+    sink.refresh_token_rotated(
+        &microsoft_id,
+        sink.store.registry().sign_in(microsoft_id.as_str()),
+        "rotated-graph",
+    )
+    .await;
+    sink.refresh_token_rotated(
+        &google_id,
+        sink.store.registry().sign_in(google_id.as_str()),
+        "rotated-google",
+    )
+    .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
     let ids: Vec<&str> = written.iter().map(|(id, _)| id.as_str()).collect();
@@ -317,13 +313,9 @@ async fn a_stored_secret_jmap_account_is_left_untouched() {
     };
     let id = config.account_id().expect("a valid account id");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::jmap(config, None),
     );
     let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
     let sink = sink(
@@ -331,8 +323,12 @@ async fn a_stored_secret_jmap_account_is_left_untouched() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
-        .await;
+    sink.refresh_token_rotated(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        "rotated-refresh",
+    )
+    .await;
 
     assert!(
         recorder

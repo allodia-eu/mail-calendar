@@ -41,13 +41,7 @@ impl<P: Provider> App<P> {
     #[must_use]
     pub fn connectivity(&self) -> ConnectivitySnapshot {
         let offline = !self.is_online();
-        let signin_expired_accounts: Vec<String> = self
-            .signin_expired_accounts
-            .lock()
-            .expect("signin-expired mutex poisoned")
-            .iter()
-            .cloned()
-            .collect();
+        let signin_expired_accounts = self.signin_expired_accounts();
         // While offline the fault is the device's, not any one account's; suppress the
         // per-account badges so they don't double up with the global banner. An account with a
         // dead grant is filtered out too: it has its own, more specific prompt, and "can't reach
@@ -200,66 +194,6 @@ impl<P: Provider> App<P> {
                  ErrorAccessDenied in the error chain); leaving the reconnect-to-send prompt \
                  unchanged; a retry is the remedy",
             );
-        }
-    }
-
-    /// Marks `account`'s stored OAuth grant as **dead**: a sync failed with
-    /// [`FailureClass::Authentication`], i.e. the
-    /// refresh token expired or was revoked and no longer mints an access token (Google
-    /// `invalid_grant`, a Microsoft `AADSTS700082`). Nothing about the account works until the user
-    /// signs in again, so a host shows a "your sign-in expired; reconnect" prompt instead of the
-    /// outage badge. Signals [`Surface::Connectivity`] only on the first raise and logs the cause
-    /// **privacy-safely** (the count and reason, never the address) so a support log shows why
-    /// the prompt appeared. Sibling of `note_mail_reauth_required`.
-    ///
-    /// `pub` because a dead grant is caught at **connect** as often as at sync: the interactive
-    /// app dials every account in the background, so a revoked token surfaces in the bindings'
-    /// reconnect pass (as a typed `AccountError::SigninRejected`) and never reaches the sync-pass
-    /// classifier at all. Mirrors [`clear_signin_expired`](Self::clear_signin_expired) being `pub`.
-    pub fn note_signin_expired(&self, account: &AccountId) {
-        let raised = {
-            let mut set = self
-                .signin_expired_accounts
-                .lock()
-                .expect("signin-expired mutex poisoned");
-            set.insert(account.as_str().to_owned()).then(|| set.len())
-        };
-        if let Some(count) = raised {
-            log::warn!(
-                "mail: an account's stored sign-in was refused by its server (expired, revoked, or \
-                 no longer accepted); raising the reconnect prompt; {count} account(s) now \
-                 awaiting a fresh sign-in",
-            );
-            self.observer.surface_changed(Surface::Connectivity);
-            self.observer.signin_refused(account);
-        }
-    }
-
-    /// Clears `account`'s expired-sign-in flag; after any successful sync (the credential plainly
-    /// works again), after a re-authentication completes, or on account removal. Signals
-    /// [`Surface::Connectivity`] only when the set actually changes, logging the recovery so the
-    /// support trail shows the prompt lifting. `pub` so the bindings can clear it when a
-    /// re-authentication completes, mirroring the calendar and mail paths.
-    pub fn clear_signin_expired(&self, account: &AccountId) {
-        let cleared = self
-            .signin_expired_accounts
-            .lock()
-            .expect("signin-expired mutex poisoned")
-            .remove(account.as_str());
-        if cleared {
-            log::info!("mail: an account's sign-in works again; clearing its reconnect prompt");
-            self.observer.surface_changed(Surface::Connectivity);
-        }
-    }
-
-    /// Applies one sync pass's expired-sign-in verdict: raise the prompt, clear it, or: for the
-    /// `None` the pass reports when it proved nothing either way (every scope busy, or only
-    /// transport failures); leave it exactly as it was.
-    pub(crate) fn apply_signin_expired(&self, account: &AccountId, expired: Option<bool>) {
-        match expired {
-            Some(true) => self.note_signin_expired(account),
-            Some(false) => self.clear_signin_expired(account),
-            None => {}
         }
     }
 

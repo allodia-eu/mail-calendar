@@ -2,7 +2,8 @@ use std::sync::{Arc, mpsc};
 
 use super::{OAuthAccount, PendingConsent, Provider, same_address};
 use crate::{
-    ConnectedAccount, LogLevel, MailcalApp, MailcalError,
+    LogLevel, MailcalApp, MailcalError,
+    account_registry::OpenedAccount,
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
     },
@@ -25,7 +26,7 @@ fn app(name: &str) -> Arc<MailcalApp> {
     .expect("an account-less app boots")
 }
 
-fn microsoft_entry() -> ConnectedAccount {
+fn microsoft_entry() -> OpenedAccount {
     let config = mailcal_account::MicrosoftConfig {
         email: "Alice@Example.com".to_owned(),
         client_id: "client-abc".to_owned(),
@@ -38,14 +39,8 @@ fn microsoft_entry() -> ConnectedAccount {
         shape: mailcal_account::AccountShape::read("capabilities = [\"mail\"]").unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id,
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
-    ConnectedAccount::Microsoft { config, tokens }
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id, None, None).unwrap();
+    OpenedAccount::microsoft(config, tokens)
 }
 
 #[test]
@@ -59,7 +54,7 @@ fn the_same_address_in_another_case_is_the_same_account() {
 
 #[test]
 fn a_microsoft_account_signs_in_again_at_its_own_tenant_for_what_it_is_used_for() {
-    let account = OAuthAccount::of(&microsoft_entry()).expect("a Microsoft account");
+    let account = OAuthAccount::of(&microsoft_entry().stored).expect("a Microsoft account");
     assert_eq!(account.provider, Provider::Microsoft);
     assert_eq!(account.tenant, "organizations");
     assert_eq!(account.email, "Alice@Example.com");
@@ -91,6 +86,7 @@ fn completing_for_a_removed_account_is_refused_before_any_exchange() {
         account_id: "alice@example.com@graph.microsoft.com".to_owned(),
         provider: Provider::Microsoft,
         login: "{}".to_owned(),
+        uses: Vec::new(),
     })
     .unwrap();
     let result =
@@ -113,10 +109,10 @@ fn completing_for_a_removed_account_is_refused_before_any_exchange() {
 async fn signing_in_again_uses_the_token_the_sign_in_minted_rather_than_refreshing() {
     let entry = microsoft_entry();
     let expires_at = time::OffsetDateTime::now_utc() + time::Duration::hours(1);
-    super::use_fresh_token(&entry, "minted".to_owned(), expires_at);
-    let ConnectedAccount::Microsoft { tokens, .. } = &entry else {
-        unreachable!("built as a Microsoft account")
-    };
+    entry
+        .live
+        .seed_access_token("minted".to_owned(), expires_at);
+    let tokens = entry.live.tokens().expect("an account with a grant");
     // A refresh would go to the network with a refresh token no server knows, and fail.
     assert_eq!(tokens.access_token().await.unwrap(), "minted");
 }

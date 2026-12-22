@@ -7,7 +7,7 @@
 
 use mailcal_account::{DavStarts, DavStartsFile};
 
-use super::AccountRegistry;
+use super::{AccountRegistry, opened::OpenedAccount};
 use crate::ConnectedAccount;
 
 impl AccountRegistry {
@@ -17,13 +17,13 @@ impl AccountRegistry {
         *self.dav_starts.lock().expect("dav-starts mutex poisoned") = Some(file);
     }
 
-    /// `entry` with the principals stored for `id` attached, when it is a standards account.
+    /// `opened` with the principals stored for `id` attached, when it is a standards account.
     pub(super) fn with_stored_dav_starts(
         &self,
         id: &str,
-        mut entry: ConnectedAccount,
-    ) -> ConnectedAccount {
-        if let ConnectedAccount::Imap { config, .. } = &mut entry
+        mut opened: OpenedAccount,
+    ) -> OpenedAccount {
+        if let ConnectedAccount::Imap { config, .. } = &mut opened.stored
             && let Some(file) = self
                 .dav_starts
                 .lock()
@@ -32,7 +32,7 @@ impl AccountRegistry {
         {
             config.dav_starts = file.load().remove(id).unwrap_or_default();
         }
-        entry
+        opened
     }
 
     /// Stores the principals a dial of `id` learned, where they differ from what it held.
@@ -41,10 +41,7 @@ impl AccountRegistry {
             return;
         }
         let updated = {
-            let mut entries = self
-                .entries
-                .lock()
-                .expect("account registry mutex poisoned");
+            let mut entries = self.entries();
             let Some(ConnectedAccount::Imap { config, .. }) = entries.get_mut(id) else {
                 return;
             };
@@ -61,12 +58,7 @@ impl AccountRegistry {
     /// Forgets `id`'s principals: its servers changed, or it was removed. Its next connect starts
     /// from the configured servers.
     pub(crate) fn forget_dav_starts(&self, id: &str) {
-        if let Some(ConnectedAccount::Imap { config, .. }) = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get_mut(id)
-        {
+        if let Some(ConnectedAccount::Imap { config, .. }) = self.entries().get_mut(id) {
             config.dav_starts = DavStarts::default();
         }
         self.store_dav_starts(id, &DavStarts::default());

@@ -67,6 +67,7 @@ fn a_sign_out_endpoint_stored_while_the_token_rotates_keeps_the_rotated_one() {
     let app = app("allodia-late-endpoint", &store, Vec::new());
     signed_in(&app, "a0");
     store.race(
+        &app,
         ACCOUNT_ID,
         || app.adopt_discovered_end_session(Some("https://new.example.test/end")),
         vec![Box::new(|| rotate(&app, "a0", "a1"))],
@@ -103,6 +104,7 @@ fn a_new_sign_in_stored_while_the_one_before_rotates_stays_stored() {
     let app = app("allodia-late-new", &store, Vec::new());
     signed_in(&app, "a0");
     store.race(
+        &app,
         ACCOUNT_ID,
         || sign_in(&app, "new"),
         vec![Box::new(|| rotate(&app, "a0", "a1"))],
@@ -119,6 +121,7 @@ fn a_rotation_stored_as_the_account_signs_out_does_not_bring_it_back() {
     let app = app("allodia-late-out", &store, Vec::new());
     signed_in(&app, "a0");
     store.race(
+        &app,
         ACCOUNT_ID,
         || rotate(&app, "a0", "a1"),
         vec![Box::new(|| {
@@ -151,7 +154,8 @@ fn a_token_minted_for_the_sign_in_before_is_not_held_for_the_new_one() {
             })
         })
         .expect("minted");
-    assert_eq!(minted, "old");
+    assert_eq!(minted.token, "old");
+    assert_ne!(minted.sign_in, tokens.sign_in());
     assert_eq!(tokens.held(), None);
 }
 
@@ -162,9 +166,19 @@ fn a_refused_access_token_of_the_sign_in_before_says_nothing_about_the_new_one()
     let store = HeldStore::new();
     let app = app("allodia-late-access", &store, Vec::new());
     signed_in(&app, "a0");
+    let before = app.allodia_tokens.sign_in();
     sign_in(&app, "new");
 
-    let _ = app.report_allodia(allodia_license::Error::Unauthorized);
+    let refused = allodia_license::Error::Unauthorized;
+    let drawn = app.classify_allodia_failure(before, &refused);
+    let _ = app.report_allodia(before, refused);
 
+    assert!(matches!(drawn, crate::AllodiaPurchaseError::Unreachable));
     assert_ne!(app.allodia_health(), AllodiaGrantHealth::SignedOut);
+
+    let _ = app.report_allodia(
+        app.allodia_tokens.sign_in(),
+        allodia_license::Error::Unauthorized,
+    );
+    assert_eq!(app.allodia_health(), AllodiaGrantHealth::SignedOut);
 }

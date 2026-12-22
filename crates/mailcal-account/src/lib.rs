@@ -117,7 +117,7 @@ pub use google::{
     on_gmail_mail_route_change,
 };
 pub use graph::{
-    CredentialOrigin, GraphTokenSource, TokenSink, connect_graph_calendar_provider,
+    GraphTokenSource, SignInCredential, SignInNumber, TokenSink, connect_graph_calendar_provider,
     connect_graph_contact_providers, connect_graph_folder, connect_graph_mail_providers,
     google_affiliation, graph_affiliation,
 };

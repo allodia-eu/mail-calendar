@@ -53,6 +53,9 @@ pub enum ZoomFailure {
 #[derive(Debug, Default)]
 pub(crate) struct ZoomWork {
     inner: Mutex<Inner>,
+    /// Held while an account's meetings are offered or withdrawn, with the look at whether it is
+    /// still signed in: the two in the other order would leave them as the account no longer is.
+    offering: tokio::sync::Mutex<()>,
 }
 
 #[derive(Debug, Default)]
@@ -63,10 +66,6 @@ struct Inner {
     signalled: Option<(u64, u8)>,
     /// The accounts whose stored sign-in Zoom refused, with their addresses.
     ended: BTreeMap<String, String>,
-    /// The sign-in each account has now. An answer to any other changes nothing.
-    current: BTreeMap<String, u64>,
-    /// How many sign-ins have been named.
-    sign_ins: u64,
 }
 
 impl ZoomWork {
@@ -101,27 +100,8 @@ impl ZoomWork {
         self.inner().disconnecting.contains(account)
     }
 
-    /// Names a sign-in that is being connected.
-    pub(crate) fn next_sign_in(&self) -> u64 {
-        let mut inner = self.inner();
-        inner.sign_ins += 1;
-        inner.sign_ins
-    }
-
-    pub(crate) fn set_current(&self, account: &str, sign_in: u64) {
-        self.inner().current.insert(account.to_owned(), sign_in);
-    }
-
-    pub(crate) fn is_current(&self, account: &str, sign_in: u64) -> bool {
-        self.inner().current.get(account) == Some(&sign_in)
-    }
-
-    pub(crate) fn has_current(&self, account: &str) -> bool {
-        self.inner().current.contains_key(account)
-    }
-
-    pub(crate) fn forget_current(&self, account: &str) {
-        self.inner().current.remove(account);
+    pub(crate) async fn offering(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.offering.lock().await
     }
 
     /// Notes whether Zoom refused `account`'s stored sign-in; whether that changed.

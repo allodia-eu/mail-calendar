@@ -71,7 +71,7 @@ fn an_account_removed_while_it_is_added_again_stays_erased_when_the_add_fails() 
     let again = replacing(&app, &mailbox("new"));
 
     app.delete_stored_credential(MAILBOX_ID).expect("erased");
-    app.give_up_registered(&again);
+    drop(again);
 
     assert_eq!(store.stored(MAILBOX_ID), None);
 }
@@ -101,7 +101,7 @@ fn a_first_sign_in_that_fails_leaves_the_one_started_after_it() {
     let first = replacing(&app, &mailbox("one"));
     let second = replacing(&app, &mailbox("two"));
 
-    app.give_up_registered(&first);
+    drop(first);
     assert_eq!(store.stored(MAILBOX_ID), None);
     app.keep_registered(&second).expect("the second is kept");
 
@@ -117,7 +117,7 @@ fn a_first_sign_in_that_works_is_stored_itself_and_not_the_one_after_it() {
 
     app.keep_registered(&first).expect("the first is kept");
     assert_eq!(stored_token(&store), "one");
-    app.give_up_registered(&second);
+    drop(second);
 
     assert_eq!(stored_token(&store), "one");
     assert_eq!(held_token(&app), "one");
@@ -178,4 +178,22 @@ fn a_replacement_that_panicked_leaves_the_account_as_it_was() {
 
     assert_eq!(held_token(&app), "t1");
     assert_eq!(stored_token(&store), "t1");
+}
+
+/// Every way of adding an account ends here, and what it answers is drawn where it was added.
+#[test]
+fn an_account_removed_while_it_connects_is_not_a_failure_of_the_store() {
+    let store = HeldStore::new();
+    let app = app("replaced-removed-connecting", &store, Vec::new());
+    let registered = replacing(&app, &mailbox("new"));
+    app.registry.remove(MAILBOX_ID);
+
+    let kept = app.keep_registered(&registered).expect_err("it is gone");
+    let answered = app.abandon_unstorable_account(MAILBOX_ID, mailcal_app::Protocol::Imap, kept);
+
+    assert!(
+        matches!(&answered, crate::MailcalError::Config(why) if why.contains("removed")),
+        "{answered:?}"
+    );
+    assert_eq!(store.stored(MAILBOX_ID), None);
 }

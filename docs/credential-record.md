@@ -330,37 +330,41 @@ there is no release after which every installation is known to have migrated.
 stored after it was released can be overtaken: a token rotation stores its token in between, and the older document
 goes over it. With the record that would look like a new sign-in and commit a replaced token. So one type in
 `mailcal-bindings`, `CredentialWrites`
-([`credential_store/writes.rs`](../crates/mailcal-bindings/src/credential_store/writes.rs)), owns the store and a lock
-per id, and nothing else calls the port:
+([`credential_store/writes.rs`](../crates/mailcal-bindings/src/credential_store/writes.rs)), owns the store, and
+nothing else calls the port. The locks and the accounts they guard are the data directory's, not the core's (see
+"Several cores in one process" below):
 
 - **Its write takes an account id, never a TOML string.** Under the id's lock it reads the entry in memory,
-  serialises it and persists it. Storing comes before the change in memory in one case, a new Zoom or Allodia
-  sign-in: the document is that sign-in's own, and the closure that takes it into memory runs under the same lock.
-- **Lock order.** Change memory under its own lock (the registry's, the `allodia` mutex, `ZoomSink.config`), release
-  it, then store each changed account in turn. Never hold two id locks, never take an id lock while holding a memory
-  lock, await no request and signal nothing to the host under either. `set_link`, `unlink` and `clear_links_to`
-  change several accounts, so they return ids. Every write reads memory after its own change, so the last one stores
-  them all.
+  serialises it and persists it. Storing comes before the change in memory for a sign-in that takes the place of
+  another: the document is that sign-in's own, and what takes it into memory runs under the same lock.
+- **Lock order.** The id's lock, then a memory lock (the accounts', the Zoom grants', the `allodia` mutex), and never
+  the other way round. Never hold two id locks; await no request and signal nothing to the host under either kind.
+  A change to several accounts (`set_link`, `unlink`, `clear_links_to`) is made in memory first and returns their
+  ids, which are then stored in turn. Every write reads memory after its own change, so the last one stores them
+  all.
 - **Erasing** takes the id's lock, and a write that finds no entry writes nothing, so a late rotation cannot bring a
-  removed account back. A mail account leaves the registry before its erase takes the lock; one that was added again
-  by then is left alone. A Zoom or Allodia account leaves memory under it.
-- **An answer changes only the sign-in it was asked for.** A rotation, refusal or set of scopes that arrives after a
-  new sign-in belongs to the old one. `TokenSink` is therefore also given a refresh token, and an entry is changed
-  only if it holds that token. It is **the token that sink was last told of, not the one presented**: two cores in
-  one process (the app and its background worker) share one credential, so the other core may have rotated it, and
-  each sink's registry still holds the token it last heard. Whether an account is a personal one is an answer about
-  the account and not about a sign-in, so that one goes to whatever entry there is. `allodia_tokens.rs` has one
-  source for its grant and compares with the token it presented.
-- **While a replacement is being tried**, the sign-in before it is the one known to work. A write by id stores that
-  one, and a rotation goes to whichever of the two holds the token. Keeping the replacement stores it and lets go of
-  the earlier one, both under the id's lock.
-- **Zoom has no registry entry**: each `ZoomSink` owns its config, so after a disconnect or a new sign-in an old
-  sink still finds one. Every sign-in has a number, and one map holds the number of the current one of each account.
-  A disconnect removes it, a new sign-in replaces it, and a sink whose number is not the one in the map writes
-  nothing and raises no notice.
-- **Undoing a change in memory stores the account again**, when a replacement does not connect or a write is
-  refused: another write may have stored the undone state meanwhile. A replacement given up leaves the settings that
-  were changed while it was tried.
+  removed account back. A mail account leaves the registry before its erase takes the lock. One that was added again
+  *and stored* by then is left alone; one still being tried has stored nothing yet, so the erase goes ahead. A Zoom
+  or Allodia account leaves memory under the lock, and a disconnect erases only the sign-in there was when it was
+  asked for.
+- **An answer changes only the sign-in it was asked for.** Every mail and Zoom sign-in gets a number that no other
+  in the process has, first registrations included, and its token source hands that number to `TokenSink` with every
+  rotation, refusal and set of scopes. An entry is changed only while it has that number. A token would not do: a
+  grant can be registered twice, and two holders of one grant can have heard of different tokens. Whether an account
+  is a personal one is an answer about the account and not about a sign-in, so that one goes to whatever entry there
+  is. The Allodia grant has one source per core; its rotations compare the token presented, and what the service
+  says of an *access* token counts only while no other sign-in has replaced the one it was issued to.
+- **So does the prompt to sign in again.** A pass can outlive the sign-in it runs on. It notes which sign-ins there
+  were before it takes hold of the accounts, and what it learns neither raises nor clears the prompt of an account
+  that was signed in again since (`mailcal-app`, `signin_expired.rs`). A dial that ends after such a sign-in installs
+  nothing.
+- **While a replacement is being tried**, the sign-in before it is the one known to work, and a write by id stores
+  that one. A rotation goes to the sign-in with its number, tried or stored; only the stored one's is written. A
+  replacement that uses the account's own grant shares its number and its token source, so either way the token last
+  issued is the one stored. A setting changed meanwhile is stored at once, in the document there is, and is kept when
+  the replacement is: only what the replacement was started to change is taken from it.
+- **A replacement that is not kept**, because it did not connect, was refused by the store or panicked, leaves the
+  account as it is by then. A first sign-in that is not kept leaves nothing, in memory or stored.
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
 
@@ -381,6 +385,52 @@ functions live in `mailcal-account`, and `mailcal-bindings` only exports them:
 
 `AccountCredentialStore` keeps taking the TOML document until the shared crate refreshes. `persist` of a whole
 document must go then: it carries a token that the crate may since have replaced.
+
+### Several cores in one process
+
+A process can hold more than one core over the same data directory: the app's, and that of a background pass which
+found none to reuse ([`background-sync.md`](background-sync.md)). They share the stored accounts, the Zoom grants,
+the id locks and the numbers above (`StoredAccounts`, one per data directory). Each has its own connections. A second
+core takes an account from the ones held, not from the document its host read, and the held ones leave memory with the
+last core that uses them. Two data directories (the debug namespaces) share nothing.
+
+**A host reads its store before it builds the core**, so a core that is dropped in between can have stored something
+the document does not have: a new token, a setting, an erase. The process therefore keeps, per data directory:
+
+- the **text of a document** that was stored since the host last handed that account in, **until** the host hands in
+  that same document, or the account is erased. It is not let go when a core adopts it, because a second host read
+  may be older than the first adoption;
+- **that an account was erased**, until it is stored again;
+- a keyed **hash** of each document handed in or stored, for the life of the process. It recognises an older
+  document; one that has never been seen here was stored by somebody else and is taken as it is.
+
+Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
+Allodia grant. A background core drops that grant when it opens
+([`entitlement.md`](../allodia_license/entitlement.md)).
+
+### Several processes
+
+None of the above reaches another process. `persist` carries no expected token, so a process that kept an older one
+stores it over a newer one, and to the store that looks like a new sign-in. What keeps it from happening today:
+
+| | A second process over the same store | What protects the record then |
+|---|---|---|
+| **Windows** | The same package: no, a second launch is handed to the first (`Program.cs`). The Store package beside the direct one: yes | Nothing today; from the reading release, the lock of section 3 keeps each value whole. Neither prevents a stale token |
+| **macOS** | Launch Services activates the running app, but `open -n` or a second copy starts another | Each Keychain item is replaced whole. Nothing prevents a stale token |
+| **Linux** | The application is unique on the session bus, so a second launch is handed to the first; without a session bus it is not | As its keyring does (section 5). Nothing prevents a stale token |
+| **iOS, iPadOS, Android** | No: the app and its background pass are one process, and the share extension opens no core | Not needed |
+
+### What the core leaves to a store
+
+For whoever writes the Windows store, on top of section 3:
+
+- **An unchanged document is persisted again.** The core does not compare; a store that wants to save the write does.
+- **Different ids are persisted and erased at the same time**, from different threads: the core's lock is per id. The
+  index is shared by all of them, so the store's own lock has to cover it.
+- **Ids are compared exactly, case included**, while Credential Manager's target names ignore case. Two ids that
+  differ in case alone are two accounts to the core, under two locks, and would be one entry in the store.
+- **`persist` does not say what it expects to find.** A document with another refresh token is a rotation or a new
+  sign-in, and the store cannot tell which: it raises `generation` either way, by section 1.
 
 ### Going back, and two packages
 
@@ -462,7 +512,10 @@ tear, or refuse any call.
     change held between memory and the store while a token rotates leaves the rotated token stored; a rotation after
     a removal or disconnect stores nothing; one of an old sign-in after a new one leaves the new one stored. Two
     link changes over the same accounts in opposite order both finish. A replacement that does not connect leaves
-    the earlier sign-in stored, with a rotation that arrived meanwhile.
+    the earlier sign-in stored, with a rotation that arrived meanwhile. The second step of each race starts to wait
+    for the first before that one is let go, so no case passes by timing.
+    The same between two cores of one data directory, and for a core opened from a document read before another
+    core stored or erased the account and was dropped.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.

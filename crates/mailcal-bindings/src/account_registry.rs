@@ -21,8 +21,14 @@
 //! - **It hands back a [`Registered`] token, and [`AccountDial`] can only be obtained from the
 //!   registry.** So "the account is registered before anything dials it" is not a rule a reader has
 //!   to know: an unregistered account has no dial to run.
-//! - **Nothing writes a whole entry after a connect.** Keeping it leaves the pre-registered entry
-//!   in place; token rotation can update only its grant.
+//! - **Nothing writes a whole entry after a connect.** Keeping it takes the pre-registered entry as
+//!   it is by then; token rotation can update only its grant.
+//!
+//! # What cores of one process share
+//!
+//! What is stored of an account is one entry, whichever core of the process changes it
+//! ([`stored_accounts`]). A registry is one core's: its view of those entries, with the token
+//! source and the connections it opened for each ([`opened::Live`]).
 //!
 //! # The store gets what the registry holds, never what the caller passed in
 //!
@@ -33,7 +39,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, atomic::AtomicU64},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use mailcal_account::{AccountConfig, GraphTokenSource, ImapConnections, Secret};
@@ -57,20 +63,27 @@ mod dav_starts;
 mod dial;
 mod dial_parts;
 mod dial_run;
+mod documents;
 mod endpoints;
 mod links;
+mod merged;
 mod nextcloud;
+mod opened;
 mod registered;
 mod set_up;
 mod shared;
 mod sign_in;
+mod stored_accounts;
 mod uses;
 mod widened;
 
 pub(crate) use dial::{AccountDial, ConnectFailure, MAX_CONCURRENT_DIALS, dial_all};
+pub(crate) use documents::Documents;
 pub(crate) use nextcloud::issued as nextcloud_issued;
-pub(crate) use registered::{Registered, SignIn};
+pub(crate) use opened::{Live, OpenedAccount, SignIn};
+pub(crate) use registered::{Answered, Gone, Registered};
 pub(crate) use sign_in::SignInConfig;
+pub(crate) use stored_accounts::{StoredAccounts, ZoomGrant};
 pub(crate) use uses::{Toggle, UseChange};
 
 /// An account's config as the host's store takes it, or why it could not be encoded.
@@ -82,11 +95,10 @@ pub(crate) type Encoded = Result<String, String>;
 /// See the module header for what the open `HashMap` this replaced cost.
 #[derive(Debug, Default)]
 pub(crate) struct AccountRegistry {
-    entries: Mutex<HashMap<String, ConnectedAccount>>,
-    /// The entry each replacement still being tried displaced, the earliest first.
-    replaced: Mutex<HashMap<String, Vec<registered::Replaced>>>,
-    /// Names each replacement.
-    replacements: AtomicU64,
+    /// What is stored of each account, which every core over the same data directory shares.
+    accounts: Arc<StoredAccounts>,
+    /// What this core opened for each account it uses.
+    live: Mutex<HashMap<String, Live>>,
     /// What each account's calendar server said it schedules as: `None` while it is being asked.
     calendar_users: Mutex<HashMap<String, Option<Vec<String>>>>,
     /// The issuer each password account's provider names for it in its own autoconfig, once the
@@ -104,22 +116,40 @@ pub(crate) struct AccountRegistry {
 }
 
 impl AccountRegistry {
-    /// An empty registry, shared.
+    /// An empty registry over accounts no other core has.
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self::default())
     }
 
-    fn entries(&self) -> MutexGuard<'_, HashMap<String, ConnectedAccount>> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+    /// An empty registry over the accounts of a data directory.
+    pub(crate) fn over(accounts: Arc<StoredAccounts>) -> Arc<Self> {
+        Arc::new(Self {
+            accounts,
+            ..Self::default()
+        })
+    }
+
+    /// Has this registry let go of what this core opened once the answer is dropped.
+    ///
+    /// A token source reports to a sink that writes what this registry holds, so the two keep each
+    /// other: without this, a core that is gone would hold its accounts for the process's life. A
+    /// refresh still under way holds its own source and is stored all the same.
+    pub(crate) fn in_use(self: &Arc<Self>) -> InUse {
+        InUse(Arc::clone(self))
+    }
+
+    /// What this registry shares with the other cores of its data directory.
+    pub(crate) const fn accounts(&self) -> &Arc<StoredAccounts> {
+        &self.accounts
+    }
+
+    fn entries(&self) -> stored_accounts::MemoryGuard<'_, stored_accounts::Entries> {
+        self.accounts.entries()
     }
 
     /// Taken after [`Self::entries`] wherever both are.
-    fn replaced(&self) -> MutexGuard<'_, HashMap<String, Vec<registered::Replaced>>> {
-        self.replaced
-            .lock()
-            .expect("replaced accounts mutex poisoned")
+    fn live(&self) -> MutexGuard<'_, HashMap<String, Live>> {
+        self.live.lock().expect("opened accounts mutex poisoned")
     }
 
     /// How to dial `id`, or `None` if it is not registered.
@@ -131,14 +161,21 @@ impl AccountRegistry {
     ///
     /// The dial is a *snapshot* (configs cloned, token sources `Arc`-shared) so the caller holds no
     /// lock across the network round trip.
+    ///
+    /// `None` as well for an account another core has signed in again since this one opened it.
     pub(crate) fn dial(&self, id: &str) -> Option<AccountDial> {
         let own = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(|entry| AccountDial::from_entry(entry).named_by(&self.gmail_naming));
+            .dial_own(id)
+            .map(|dial| dial.named_by(&self.gmail_naming));
         own.or_else(|| self.dial_shared(id))
+    }
+
+    fn dial_own(&self, id: &str) -> Option<AccountDial> {
+        let entries = self.entries();
+        let live = self.live();
+        let (entry, live) = (entries.get(id)?, live.get(id)?);
+        live.opens(entries.sign_ins.get(id)?)
+            .then(|| AccountDial::of(entry, live))?
     }
 
     /// Whether the Gmail accounts this registry dials name the drafted-reply keyword.
@@ -148,11 +185,7 @@ impl AccountRegistry {
 
     /// What `id` stores beside its kind's own section, or `None` if it is not registered.
     pub(crate) fn shape(&self, id: &str) -> Option<mailcal_account::AccountShape> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(|entry| entry.shape().clone())
+        self.entries().get(id).map(|entry| entry.shape().clone())
     }
 
     /// What signing `id` in again at Microsoft or Google needs, or `None` if it is not registered
@@ -161,9 +194,7 @@ impl AccountRegistry {
         &self,
         id: &str,
     ) -> Option<crate::app_accounts_consent::OAuthAccount> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(id)
             .and_then(crate::app_accounts_consent::OAuthAccount::of)
     }
@@ -171,68 +202,57 @@ impl AccountRegistry {
     /// Whether `id` is still registered, asked after a slow dial, in case the user removed the
     /// account while it ran.
     pub(crate) fn contains(&self, id: &str) -> bool {
-        let own = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .contains_key(id);
+        let own = self.entries().contains_key(id) && self.live().contains_key(id);
         own || self.shared_parent(id).is_some()
     }
 
     /// The provider family of `id` (`imap` / `graph` / `google` / `jmap`), safe for a diagnostic
     /// log because it names only the protocol.
     pub(crate) fn account_type(&self, id: &str) -> &'static str {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(id)
             .map_or("unknown", ConnectedAccount::account_type)
     }
 
     /// Which kind of sign-in `id` was connected with, for the host's reconnect prompt.
     pub(crate) fn provider(&self, id: &str) -> Option<AccountProvider> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(ConnectedAccount::provider)
+        self.entries().get(id).map(ConnectedAccount::provider)
     }
 
     /// Every account's `(id, protocol)`, for the analytics account mix. The ids stay on this side
     /// of the boundary: an id embeds an address.
     pub(crate) fn protocols(&self) -> std::collections::BTreeMap<String, mailcal_app::Protocol> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .iter()
             .map(|(id, account)| (id.clone(), account.protocol()))
             .collect()
     }
 
     /// `id`'s IMAP config, connections and (for an OAuth account) token source, or `None` for an
-    /// account with no IMAP half: the filter a standing `IDLE` watch needs, since Graph and Google
-    /// poll instead.
+    /// account with no mail over IMAP: the filter a standing `IDLE` watch needs, since Graph and
+    /// Google poll instead.
     pub(crate) fn imap(&self, id: &str) -> Option<ImapEntry> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        let entries = self.entries();
+        let live = self.live();
+        let live = live
             .get(id)
-            .and_then(ConnectedAccount::imap)
-            .map(|(config, connections, tokens)| {
-                (config.clone(), Arc::clone(connections), tokens.cloned())
-            })
+            .filter(|live| entries.sign_ins.get(id).is_some_and(|now| live.opens(now)))?;
+        let config = entries.get(id)?.imap_mail()?;
+        Some((
+            config.clone(),
+            Arc::clone(live.connections.as_ref()?),
+            live.tokens.clone(),
+        ))
     }
 
     /// Drops every IMAP account's resting connections, for a device that has just come back
     /// online: the sockets from before look open and are not, and finding that out one call at a
     /// time costs a failed call each.
     pub(crate) fn invalidate_imap_connections(&self) {
-        for (_, connections, _) in self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        for connections in self
+            .live()
             .values()
-            .filter_map(ConnectedAccount::imap)
+            .filter_map(|live| live.connections.as_ref())
         {
             connections.invalidate();
         }
@@ -249,12 +269,7 @@ impl AccountRegistry {
         &self,
         id: &str,
     ) -> Result<mailcal_account::JmapAccountConfig, JmapLookup> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-        {
+        match self.entries().get(id) {
             Some(ConnectedAccount::Jmap { config, .. }) => Ok(config.clone()),
             Some(_) => Err(JmapLookup::NotJmap),
             None => Err(JmapLookup::Unknown),
@@ -268,12 +283,7 @@ impl AccountRegistry {
         if secret.is_empty() {
             return Err("the replacement credential is empty".to_owned());
         }
-        match self
-            .entries
-            .lock()
-            .map_err(|_| "the account registry is unavailable".to_owned())?
-            .get(id)
-        {
+        match self.entries().get(id) {
             // An OAuth IMAP account is repaired by signing in again, not by a typed secret:
             // `with_password` would be a silent no-op, so refuse plainly instead.
             Some(ConnectedAccount::Imap { config, .. }) if config.is_oauth() => {
@@ -309,10 +319,7 @@ impl AccountRegistry {
     /// account that stops syncing with nothing to read about why.
     #[cfg(feature = "allodia-license")]
     pub(crate) fn stored_configs(&self) -> std::collections::BTreeMap<String, String> {
-        let entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let entries = self.entries();
         let mut configs = std::collections::BTreeMap::new();
         for (id, entry) in entries.iter() {
             match entry.to_toml() {
@@ -329,6 +336,18 @@ impl AccountRegistry {
     }
 }
 
+/// A core that is using its registry; see [`AccountRegistry::in_use`].
+#[must_use]
+pub(crate) struct InUse(Arc<AccountRegistry>);
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        let opened = std::mem::take(&mut *self.0.live());
+        // Outside the lock: a token source may be the last to hold what it reports to.
+        drop(opened);
+    }
+}
+
 /// Why [`AccountRegistry::jmap_config`] found no JMAP account.
 #[derive(Debug)]
 pub(crate) enum JmapLookup {
@@ -338,6 +357,9 @@ pub(crate) enum JmapLookup {
     Unknown,
 }
 
+#[cfg(test)]
+#[path = "account_registry/test_support.rs"]
+mod test_support;
 #[cfg(test)]
 #[path = "account_registry/tests.rs"]
 mod tests;

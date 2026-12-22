@@ -14,9 +14,7 @@ type Changed = Vec<String>;
 impl AccountRegistry {
     /// Every registered account's facts, in no particular order.
     pub(crate) fn facts(&self) -> Vec<AccountFacts> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .iter()
             .map(|(id, entry)| entry.facts(id))
             .collect()
@@ -24,11 +22,7 @@ impl AccountRegistry {
 
     /// `id`'s facts; `None` for one not registered.
     pub(crate) fn account_facts(&self, id: &str) -> Option<AccountFacts> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(|entry| entry.facts(id))
+        self.entries().get(id).map(|entry| entry.facts(id))
     }
 
     /// `id`'s servers and login as stored, for an account Settings can edit them on: one that
@@ -49,9 +43,7 @@ impl AccountRegistry {
         id: &str,
         read: fn(&mailcal_account::AccountConfig) -> mailcal_account::EndpointEdit,
     ) -> Option<crate::AccountEndpoints> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(id)
             .and_then(crate::connected_account::ConnectedAccount::editable_servers)
             .map(|config| read(config).into())
@@ -59,11 +51,7 @@ impl AccountRegistry {
 
     /// `id`'s address, as Settings lists it; `None` for one not registered.
     pub(crate) fn address(&self, id: &str) -> Option<String> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(|entry| entry.identity().email)
+        self.entries().get(id).map(|entry| entry.identity().email)
     }
 
     /// `id`'s config as the host's store holds it; `None` for one not registered or one that
@@ -73,9 +61,7 @@ impl AccountRegistry {
         expect(dead_code, reason = "only a build that can sign in shares an account")
     )]
     pub(crate) fn stored_config(&self, id: &str) -> Option<String> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(id)
             .and_then(|entry| entry.to_toml().ok())
     }
@@ -104,10 +90,7 @@ impl AccountRegistry {
     /// Every stored link to it goes, not only the ones that currently hold: an account added
     /// again later under the same id must not be picked up by a link nobody made to it.
     pub(crate) fn clear_links_to(&self, removed: &str) -> Changed {
-        let mut entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let mut entries = self.entries();
         let mut changed = Vec::new();
         for (id, entry) in entries.iter_mut() {
             let links = &mut entry.shape_mut().links;
@@ -134,10 +117,7 @@ impl AccountRegistry {
     /// does; from one, it sends through that one without naming it. Returns each account it
     /// changed.
     pub(crate) fn unlink(&self, id: &str, from: &str) -> Changed {
-        let mut entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let mut entries = self.entries();
         let named = |target: &Option<AccountId>, who: &str| {
             target.as_ref().is_some_and(|target| target.as_str() == who)
         };
@@ -189,10 +169,7 @@ impl AccountRegistry {
         target: Option<&str>,
     ) -> Result<Changed, MailcalError> {
         let refused = |reason: &str| MailcalError::Config(reason.to_owned());
-        let mut entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let mut entries = self.entries();
         let facts: Vec<AccountFacts> = entries.iter().map(|(id, entry)| entry.facts(id)).collect();
         let from = facts
             .iter()

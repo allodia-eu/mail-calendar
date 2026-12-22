@@ -36,7 +36,7 @@ use mailcal_account::{
     JmapAccountConfig,
 };
 
-use super::shared::SharedDial;
+use super::{opened::Live, shared::SharedDial};
 use crate::{BoxedAccount, ConnectedAccount};
 
 /// The most accounts dialed at once, shared by every path that dials more than one.
@@ -322,50 +322,42 @@ pub(crate) enum AccountDial {
 }
 
 impl AccountDial {
-    /// Snapshots the dial from a registry entry. `pub(super)` on purpose: the registry is the only
-    /// thing that may build one.
-    pub(super) fn from_entry(entry: &ConnectedAccount) -> Self {
-        match entry {
-            ConnectedAccount::Imap {
-                config,
-                connections,
-                tokens,
-                talk,
-            } => Self::Imap {
+    /// Snapshots the dial of an account from what is stored of it and what this core opened for
+    /// it; `None` where the two are of different kinds. `pub(super)` on purpose: the registry is
+    /// the only thing that may build one.
+    pub(super) fn of(stored: &ConnectedAccount, live: &Live) -> Option<Self> {
+        Some(match stored {
+            ConnectedAccount::Imap { config, talk } => Self::Imap {
                 config: config.clone(),
-                connections: Arc::clone(connections),
-                tokens: tokens.clone(),
+                connections: Arc::clone(live.connections.as_ref()?),
+                tokens: live.tokens.clone(),
                 capabilities: config.capabilities(),
                 talk: talk.clone(),
                 shared: None,
             },
-            ConnectedAccount::Microsoft { config, tokens } => Self::Microsoft {
-                tokens: Arc::clone(tokens),
+            ConnectedAccount::Microsoft { config } => Self::Microsoft {
+                tokens: live.tokens.clone()?,
                 identity: config.identity(),
-                capabilities: entry.opened_capabilities(),
+                capabilities: stored.opened_capabilities(),
                 withheld: config.withheld_capabilities(),
                 affiliation_unknown: config.affiliation.is_none(),
                 shared: None,
             },
-            ConnectedAccount::Google { config, tokens } => Self::Google {
-                tokens: Arc::clone(tokens),
+            ConnectedAccount::Google { config } => Self::Google {
+                tokens: live.tokens.clone()?,
                 identity: config.identity(),
-                capabilities: entry.opened_capabilities(),
+                capabilities: stored.opened_capabilities(),
                 affiliation_unknown: config.affiliation.is_none() && config.can_ask_affiliation(),
                 naming: mailcal_account::GmailKeywordNaming::default(),
             },
-            ConnectedAccount::Jmap {
-                config,
-                tokens,
-                session,
-            } => Self::Jmap {
+            ConnectedAccount::Jmap { config, session } => Self::Jmap {
                 config: config.clone(),
-                tokens: tokens.clone(),
+                tokens: live.tokens.clone(),
                 capabilities: config.capabilities(),
                 session: session.clone(),
                 shared: None,
             },
-        }
+        })
     }
 
     /// The dial with the install's Gmail keyword naming, which every Gmail provider shares.

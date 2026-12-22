@@ -46,25 +46,23 @@ pub(super) fn mailbox_with_calendar(token: &str) -> String {
     format!("{}\n{own}", mailbox(token))
 }
 
-/// The server's answer to a refresh of the sign-in that held `held`: its token is now `new`.
+/// The server's answer to a refresh of the sign-in that holds `held`, or that did before it was let
+/// go of: its token is now `new`.
 pub(super) fn rotate(app: &MailcalApp, held: &str, new: &str) {
     let sink = crate::token_sink::token_sink(&app.credential_store);
     let id = AccountId::try_from(MAILBOX_ID).unwrap();
+    let sign_in = app.registry.sign_in_holding(MAILBOX_ID, held);
     app.runtime
-        .block_on(|| async { sink.refresh_token_rotated(&id, held, new).await });
+        .block_on(|| async { sink.refresh_token_rotated(&id, sign_in, new).await });
 }
 
 /// Registers `config` over the account there is, as a replacement does before it connects.
 pub(super) fn replacing(app: &MailcalApp, config: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(
-        config,
-        &sink,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a well-formed config prepares");
+    let prepared = crate::boot::prepare_stored_account(config, &sink, None)
+        .expect("a well-formed config prepares");
     app.registry
-        .pre_register(MAILBOX_ID.to_owned(), prepared.connected)
+        .pre_register(MAILBOX_ID.to_owned(), prepared.opened)
 }
 
 pub(super) fn stored(store: &HeldStore) -> mailcal_account::AccountConfig {
@@ -88,6 +86,7 @@ fn a_link_set_while_the_token_rotates_twice_keeps_the_last_token() {
     let store = HeldStore::new();
     let app = app("late-link", &store, vec![mailbox("t0"), CLOUD.to_owned()]);
     store.race(
+        &app,
         MAILBOX_ID,
         || {
             app.set_account_link(
@@ -113,6 +112,7 @@ fn a_use_switched_while_the_token_rotates_twice_keeps_the_last_token() {
     let store = HeldStore::new();
     let app = app("late-use", &store, vec![mailbox_with_calendar("t0")]);
     store.race(
+        &app,
         MAILBOX_ID,
         || {
             app.set_account_capability(MAILBOX_ID.to_owned(), AccountCapability::Calendar, false)
@@ -136,6 +136,7 @@ fn a_refused_choice_a_rotation_stored_is_undone_in_the_store_too() {
     let store = HeldStore::new();
     let app = app("late-refused", &store, vec![mailbox_with_calendar("t0")]);
     store.race(
+        &app,
         MAILBOX_ID,
         || {
             app.set_account_capability(MAILBOX_ID.to_owned(), AccountCapability::Calendar, false)
@@ -155,6 +156,7 @@ fn a_new_sign_in_stored_while_its_token_rotates_keeps_the_rotated_one() {
     let app = app("late-install", &store, vec![mailbox("t0")]);
     let registered = replacing(&app, &mailbox("new"));
     store.race(
+        &app,
         MAILBOX_ID,
         || app.keep_registered(&registered).expect("stored"),
         vec![Box::new(|| rotate(&app, "new", "new-1"))],
@@ -186,7 +188,7 @@ fn a_replacement_that_fails_leaves_the_sign_in_before_with_its_last_token() {
     rotate(&app, "t0", "t1");
     rotate(&app, "new", "new-1");
 
-    app.give_up_registered(&registered);
+    drop(registered);
 
     assert_eq!(held_token(&app), "t1");
     assert_eq!(stored_token(&store), "t1");
@@ -209,7 +211,7 @@ fn a_replacement_that_fails_leaves_the_settings_changed_meanwhile() {
     )
     .expect("linked");
 
-    app.give_up_registered(&registered);
+    drop(registered);
 
     assert_eq!(held_token(&app), "t0");
     let stored = stored(&store);
@@ -224,6 +226,7 @@ fn a_replacement_the_store_refuses_leaves_the_sign_in_before_stored() {
     let app = app("late-refused-install", &store, vec![mailbox("t0")]);
     let registered = replacing(&app, &mailbox("new"));
     store.race(
+        &app,
         MAILBOX_ID,
         || {
             app.keep_registered(&registered)
@@ -241,6 +244,7 @@ fn a_rotation_stored_as_its_account_is_removed_does_not_bring_it_back() {
     let store = HeldStore::new();
     let app = app("late-removed", &store, vec![mailbox("t0")]);
     store.race(
+        &app,
         MAILBOX_ID,
         || rotate(&app, "t0", "t1"),
         vec![Box::new(|| {
@@ -259,7 +263,7 @@ fn a_replacement_that_fails_does_not_bring_a_removed_account_back() {
     let registered = replacing(&app, &mailbox("new"));
     app.remove_account(MAILBOX_ID.to_owned()).expect("removed");
 
-    app.give_up_registered(&registered);
+    drop(registered);
 
     assert!(!app.registry.contains(MAILBOX_ID));
     assert_eq!(store.stored(MAILBOX_ID), None);
@@ -279,6 +283,7 @@ fn two_changes_that_store_two_accounts_in_opposite_order_both_finish() {
     let (raced, linked) = (Arc::clone(&store), Arc::clone(&app));
     std::thread::spawn(move || {
         raced.race(
+            &linked,
             CLOUD_ID,
             || {
                 linked

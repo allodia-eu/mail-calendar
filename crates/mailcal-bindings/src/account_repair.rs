@@ -2,9 +2,13 @@
 
 use std::sync::Arc;
 
-use mailcal_account::{Capability, CredentialOrigin};
+use engine_api::AccountId;
+use mailcal_account::{AccountShape, Capability};
 
-use crate::{MailcalApp, MailcalError, account_sign_in::Replacement, boot, connection_log};
+use crate::{
+    MailcalApp, MailcalError, account_registry::Registered, account_sign_in::Replacement, boot,
+    connection_log,
+};
 
 impl MailcalApp {
     /// Replaces the password or pasted JMAP secret of `account_id`, after proving it connects.
@@ -32,8 +36,7 @@ impl MailcalApp {
             .replacement_secret_toml(&account_id, &secret)
             .map_err(MailcalError::Config)?;
         let sink = crate::token_sink::token_sink(&self.credential_store);
-        let prepared =
-            boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
+        let prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
         self.install_repaired_account(&account_id, prepared, "stored credential")
     }
 }
@@ -47,7 +50,26 @@ impl MailcalApp {
         prepared: boot::PreparedAccount,
         family: &'static str,
     ) -> Result<(), MailcalError> {
-        self.install_replacement(account_id, prepared, family, &[], None, &[])
+        let registered = self.try_replacement(account_id, prepared)?;
+        self.install_replacement(registered, family, &[], None, &[])
+    }
+
+    /// Registers `prepared`, a replacement for `account_id`, to be tried.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MailcalError::DifferentAccount`] when it is another account.
+    pub(crate) fn try_replacement(
+        &self,
+        account_id: &str,
+        prepared: boot::PreparedAccount,
+    ) -> Result<Registered, MailcalError> {
+        if prepared.account.id.as_str() != account_id {
+            return Err(MailcalError::DifferentAccount);
+        }
+        Ok(self
+            .registry
+            .pre_register(account_id.to_owned(), prepared.opened))
     }
 
     /// [`Self::install_repaired_account`] for a grant a browser sign-in just issued, which must
@@ -61,31 +83,25 @@ impl MailcalApp {
         family: &'static str,
         address: &str,
     ) -> Result<(), MailcalError> {
-        self.install_replacement(account_id, prepared, family, &[], Some(address), &[])
+        let registered = self.try_replacement(account_id, prepared)?;
+        self.install_replacement(registered, family, &[], Some(address), &[])
     }
 
     /// [`Self::install_repaired_account`], forgetting `forget` once the replacement has connected
     /// and been stored and before it syncs: the domains whose server it moved to another host.
     /// Each use in `must_connect` has to connect beside the account, or nothing is stored.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn install_replacement(
         &self,
-        account_id: &str,
-        prepared: boot::PreparedAccount,
+        registered: Registered,
         family: &'static str,
         forget: &[engine_api::SearchDomain],
         mailbox: Option<&str>,
         must_connect: &[Capability],
     ) -> Result<(), MailcalError> {
-        let id = prepared.account.id.clone();
-        if id.as_str() != account_id {
-            return Err(MailcalError::DifferentAccount);
-        }
-        let registered = self
-            .registry
-            .pre_register(account_id.to_owned(), prepared.connected);
-        let Some(dial) = self.registry.dial(account_id) else {
-            self.give_up_registered(&registered);
+        let account_id = registered.id();
+        let id =
+            AccountId::try_from(account_id).map_err(|err| MailcalError::Config(err.to_string()))?;
+        let Some(dial) = self.registry.dial_registered(&registered) else {
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -96,7 +112,6 @@ impl MailcalApp {
         {
             Ok(outcome) => outcome,
             Err(error) => {
-                self.give_up_registered(&registered);
                 log::warn!(
                     "credential repair: [{}] the {family} replacement did not connect ({error}); \
                      the account and its stored credential are unchanged",
@@ -108,7 +123,6 @@ impl MailcalApp {
         if let Some(address) = mailbox
             && self.opens_another_mailbox(&id, &outcome.account, address)
         {
-            self.give_up_registered(&registered);
             log::warn!(
                 "credential repair: [{}] the sign-in opened another mailbox; discarding it",
                 mailcal_account::account_log_handle(account_id),
@@ -116,7 +130,6 @@ impl MailcalApp {
             return Err(MailcalError::DifferentAccount);
         }
         if let Some(error) = unconnected(outcome.use_problems, must_connect) {
-            self.give_up_registered(&registered);
             log::warn!(
                 "credential repair: [{}] a use the {family} replacement moved did not connect; \
                  the account is unchanged",
@@ -211,11 +224,13 @@ pub(crate) fn unconnected(
 impl MailcalApp {
     /// Connects `account_id` with `replacement`, then stores it and installs it in place of the
     /// account's registry entry, deleting what the device holds of each of `forget`; on any
-    /// failure the account keeps what it had.
+    /// failure the account keeps what it had. `since` is the settings `replacement` was made from
+    /// when it changes any of them ([`OpenedAccount::since`](crate::account_registry::OpenedAccount)).
     pub(crate) fn install_credential(
         &self,
         account_id: &str,
         replacement: Replacement,
+        since: Option<AccountShape>,
         forget: &[engine_api::SearchDomain],
     ) -> Result<(), MailcalError> {
         let (config_toml, grant, address) = match &replacement {
@@ -230,15 +245,13 @@ impl MailcalApp {
         };
         let config_toml = config_toml.map_err(|err| MailcalError::Config(err.to_string()))?;
         let sink = crate::token_sink::token_sink(&self.credential_store);
-        let prepared =
-            boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
+        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        prepared.opened.since = since;
+        let registered = self.try_replacement(account_id, prepared)?;
         // A grant must open this account's own mailbox: a browser sign-in lets a person pick
         // another.
-        if grant {
-            self.install_replacement(account_id, prepared, "sign-in", forget, Some(&address), &[])?;
-        } else {
-            self.install_replacement(account_id, prepared, "sign-in", forget, None, &[])?;
-        }
+        let mailbox = grant.then_some(address.as_str());
+        self.install_replacement(registered, "sign-in", forget, mailbox, &[])?;
         self.app.accounts_changed();
         log::info!(
             "sign-in: [{}] now signs in {}",

@@ -14,7 +14,8 @@ use mailcal_app::{Account, App, Intent as AppIntent, Telemetry, TimeZoneInit};
 use mailcal_viewmodel::SignatureSlotKind;
 
 use crate::{
-    ConnectedAccount, LogLevel, Logger, MailcalApp, Observer,
+    LogLevel, Logger, MailcalApp, Observer,
+    account_registry::OpenedAccount,
     background::BackgroundManager,
     demo::DemoProvider,
     device_zone, logging,
@@ -64,6 +65,7 @@ pub(crate) fn build_demo(
     let runtime = runtime();
     let app = Arc::new(app);
     let registry = crate::account_registry::AccountRegistry::new();
+    let in_use = registry.in_use();
     let credential_store = no_stored_credentials(&registry);
     app.set_links_source(registry.links_source());
     // The demo has no real accounts to push/poll, so the manager is built but never started.
@@ -82,6 +84,7 @@ pub(crate) fn build_demo(
         account_connect_errors: Mutex::new(Vec::new()),
         notice_book: Mutex::default(),
         registry,
+        _in_use: in_use,
         background,
         mcp,
         mcp_host: Mutex::new(None),
@@ -301,7 +304,7 @@ pub(crate) fn build_showcase_with(
 /// secret only once one has stopped working. The entry is never dialled; the account's providers
 /// are the seeded ones, and a change the page asks for is refused by the showcase's credential
 /// store, which keeps none.
-fn listed(id: &str, uses: impl IntoIterator<Item = Capability>) -> (String, ConnectedAccount) {
+fn listed(id: &str, uses: impl IntoIterator<Item = Capability>) -> (String, OpenedAccount) {
     let config = JmapAccountConfig {
         email: id.to_owned(),
         base_url: "https://mail.example.com".to_owned(),
@@ -314,14 +317,7 @@ fn listed(id: &str, uses: impl IntoIterator<Item = Capability>) -> (String, Conn
             ..AccountShape::default()
         },
     };
-    (
-        id.to_owned(),
-        ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
-    )
+    (id.to_owned(), OpenedAccount::jmap(config, None))
 }
 
 /// The store of an app whose accounts are bundled fixtures.
@@ -339,12 +335,13 @@ fn finish_showcase(
     app: Arc<App<Box<dyn Provider>>>,
     runtime: FfiRuntime,
     device_tz: TimeZoneId,
-    registered: impl IntoIterator<Item = (String, ConnectedAccount)>,
+    registered: impl IntoIterator<Item = (String, OpenedAccount)>,
 ) -> Arc<MailcalApp> {
     let registered: Vec<_> = registered.into_iter().collect();
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     let first = registered.first().map(|(id, _)| id.clone());
     let registry = crate::account_registry::AccountRegistry::new();
+    let in_use = registry.in_use();
     let credential_store = no_stored_credentials(&registry);
     for (id, entry) in registered {
         registry.register_stored(&id, entry);
@@ -365,6 +362,7 @@ fn finish_showcase(
         account_connect_errors: Mutex::new(Vec::new()),
         notice_book: Mutex::default(),
         registry,
+        _in_use: in_use,
         background,
         mcp,
         mcp_host: Mutex::new(None),

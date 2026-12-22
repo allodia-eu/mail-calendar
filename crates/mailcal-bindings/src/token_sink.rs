@@ -34,10 +34,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use engine_api::AccountId;
-use mailcal_account::TokenSink;
+use mailcal_account::{SignInNumber, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
-use crate::{MailcalError, account_registry::SignIn, credential_store::CredentialWrites};
+use crate::{MailcalError, account_registry::Answered, credential_store::CredentialWrites};
 
 /// The bindings' [`TokenSink`]: on a refresh-token rotation it advances the registry entry **and**
 /// re-persists the account's config through the host's OS-secure-store writer, so the stored token
@@ -54,44 +54,35 @@ impl TokenSink for BindingTokenSink {
     async fn refresh_token_rotated(
         &self,
         account: &AccountId,
-        held: &str,
+        sign_in: SignInNumber,
         new_refresh_token: &str,
     ) {
         let handle = mailcal_account::account_log_handle(account.as_str());
         let registry = self.store.registry();
-        let family = match registry.rotate_refresh_token(account, held, new_refresh_token) {
-            SignIn::Changed(family) => family,
+        let family = match registry.rotate_refresh_token(account, sign_in, new_refresh_token) {
+            Answered::Changed(family) => family,
             // The account was signed in again while this answer was on its way, or has a password
             // now: the token belongs to a sign-in nobody uses.
-            SignIn::Superseded => {
+            Answered::Superseded => {
                 log::info!(
                     "oauth: [{handle}] the server renewed a sign-in this account no longer uses; \
                      nothing was changed",
                 );
                 return;
             }
-            // No entry at all: the rotation is lost. Every path that dials an account now has to go
-            // through the registry to get a dial at all (see `AccountRegistry`), so this should be
-            // unreachable, which is exactly why it shouts.
-            //
-            // It used to be a `warn!` claiming the credential "stays one generation behind until
-            // the next rotation". Both halves were wrong, and the wording is what let
-            // this sit in a production log for two days without anyone reading
-            // consequence into it. On a ratcheting server there is no next rotation:
-            // the stored token is the one the server has already moved past, so the
-            // next launch presents a replay and the grant is revoked outright.
-            SignIn::Unregistered => {
-                log::error!(
-                    "oauth: [{handle}] the server renewed this account's sign-in, but the app was \
-                     not ready to save it, so the renewal was LOST. Mail keeps working until the \
-                     app is restarted; after that this account will ask to be signed in again. This \
-                     is a fault in the app, not a problem with the network or the mail server",
+            // Every token source is one of a registered account, so the account was removed, or
+            // was new and is not being added any more.
+            Answered::Unregistered => {
+                log::info!(
+                    "oauth: [{handle}] the server renewed a sign-in of an account that is not set \
+                     up any more; nothing was stored",
                 );
                 return;
             }
         };
-        match self.store.store_account(account.as_str()) {
-            Ok(_) => {
+        match self.store.store_sign_in(account.as_str(), sign_in) {
+            Ok(false) => log::info!("{}", not_stored_line(&handle, family)),
+            Ok(true) => {
                 log::info!(
                     "oauth: [{handle}] the {family} server renewed this account's sign-in; the new \
                      one is saved to this device's secure store"
@@ -118,14 +109,20 @@ impl TokenSink for BindingTokenSink {
 
     /// Stores what the provider now grants, when it moved. Losing this write costs less than
     /// losing a rotation: the next refresh names the scopes again, and nothing is spent.
-    async fn scopes_granted(&self, account: &AccountId, held: &str, granted: &GrantedScopes) {
+    async fn scopes_granted(
+        &self,
+        account: &AccountId,
+        sign_in: SignInNumber,
+        granted: &GrantedScopes,
+    ) {
         let registry = self.store.registry();
-        let Some(family) = registry.record_granted_scopes(account, held, granted) else {
+        let Some(family) = registry.record_granted_scopes(account, sign_in, granted) else {
             return;
         };
         let handle = mailcal_account::account_log_handle(account.as_str());
-        match self.store.store_account(account.as_str()) {
-            Ok(_) => log::info!(
+        match self.store.store_sign_in(account.as_str(), sign_in) {
+            Ok(false) => log::info!("{}", not_stored_line(&handle, family)),
+            Ok(true) => log::info!(
                 "oauth: [{handle}] the {family} server now grants this account {} permission(s); \
                  saved to this device's secure store",
                 granted.as_slice().len(),
@@ -150,7 +147,9 @@ impl TokenSink for BindingTokenSink {
         };
         let handle = mailcal_account::account_log_handle(account.as_str());
         match self.store.store_account(account.as_str()) {
-            Ok(_) => {
+            // Kept with the account once that is stored itself.
+            Ok(false) => {}
+            Ok(true) => {
                 log::info!("{family}: [{handle}] saved whether the account is a personal one")
             }
             Err(err) => log::warn!(
@@ -159,6 +158,15 @@ impl TokenSink for BindingTokenSink {
             ),
         }
     }
+}
+
+/// For a renewal of a sign-in the account does not have (yet): one still being tried is stored with
+/// the account once it has connected.
+fn not_stored_line(handle: &str, family: &str) -> String {
+    format!(
+        "oauth: [{handle}] the {family} server renewed a sign-in this account is still being \
+         connected with; it is stored once the account has connected",
+    )
 }
 
 /// Builds the shared [`TokenSink`] over the accounts and the host's one credential store.

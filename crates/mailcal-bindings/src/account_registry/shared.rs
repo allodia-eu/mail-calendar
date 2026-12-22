@@ -179,23 +179,17 @@ impl AccountRegistry {
     /// The account whose sign-in opens the shared store listed as `id`, with what is stored
     /// about it; `None` when `id` is no shared store.
     pub(crate) fn shared_parent(&self, id: &str) -> Option<(String, SharedChild)> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .iter()
-            .find_map(|(parent, entry)| {
-                children(parent, entry)
-                    .into_iter()
-                    .find(|child| child.id.as_str() == id)
-                    .map(|child| (parent.clone(), child))
-            })
+        self.entries().iter().find_map(|(parent, entry)| {
+            children(parent, entry)
+                .into_iter()
+                .find(|child| child.id.as_str() == id)
+                .map(|child| (parent.clone(), child))
+        })
     }
 
     /// Every store `parent` is used for besides its own, in the order chosen.
     pub(crate) fn shared_children(&self, parent: &str) -> Vec<SharedChild> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .get(parent)
             .map_or_default(|entry| children(parent, entry))
     }
@@ -218,14 +212,14 @@ impl AccountRegistry {
     /// `id`'s JMAP config and (for an OAuth account) token source, or `None` for an account that
     /// is not JMAP.
     fn jmap(&self, id: &str) -> Option<(JmapAccountConfig, Option<Arc<GraphTokenSource>>)> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        let entries = self.entries();
+        let live = self.live();
+        let live = live
             .get(id)
-        {
-            Some(ConnectedAccount::Jmap { config, tokens, .. }) => {
-                Some((config.clone(), tokens.clone()))
+            .filter(|live| entries.sign_ins.get(id).is_some_and(|now| live.opens(now)))?;
+        match entries.get(id) {
+            Some(ConnectedAccount::Jmap { config, .. }) => {
+                Some((config.clone(), live.tokens.clone()))
             }
             _ => None,
         }
@@ -285,22 +279,14 @@ impl AccountRegistry {
     /// How to dial the shared store listed as `id`, from its parent's entry as it is now.
     pub(super) fn dial_shared(&self, id: &str) -> Option<AccountDial> {
         let (parent, child) = self.shared_parent(id)?;
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(&parent)
-            .map(|entry| AccountDial::from_entry(entry).named_by(&self.gmail_naming))?
+        self.dial_own(&parent)?
+            .named_by(&self.gmail_naming)
             .for_shared(&child.choice)
     }
 
     /// Puts back the stores `parent` is used for as they were, after storing a change failed.
     pub(crate) fn restore_shared_stores(&self, parent: &str, stores: Vec<SharedStoreChoice>) {
-        if let Some(entry) = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get_mut(parent)
-        {
+        if let Some(entry) = self.entries().get_mut(parent) {
             entry.shape_mut().shared_stores = stores;
         }
     }
@@ -314,10 +300,7 @@ impl AccountRegistry {
         choice: SharedStoreChoice,
         on: bool,
     ) -> bool {
-        let mut entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let mut entries = self.entries();
         let Some(entry) = entries.get_mut(parent) else {
             return false;
         };

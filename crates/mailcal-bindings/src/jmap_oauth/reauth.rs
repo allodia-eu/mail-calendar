@@ -115,20 +115,12 @@ impl MailcalApp {
             .map_err(|err| MailcalError::Config(err.to_string()))?;
         // Register the NEW grant before dialing with it, exactly as `add_account` does: the dial's
         // first act is to mint an access token, and a server that rotates hands back a replacement
-        // right there. Without an entry carrying this grant, that rotation would land on the *old*
-        // config; with one, it lands where the persist below reads from.
+        // right there, which must land where the persist below reads from.
         //
-        // The displaced entry is kept, which matters here more than anywhere: this is the
-        // re-authentication path, so there is always a live account underneath, and a failure must
-        // give it back untouched rather than delete it.
+        // The account keeps the sign-in it has until the new one is stored, so a failure leaves it
+        // untouched.
         let sink = crate::token_sink::token_sink(&self.credential_store);
-        // FreshSignIn: the grant this account had is dead, so any token state this process still
-        // holds for it describes a credential that no longer exists.
-        let prepared = boot::prepare_stored_account(
-            &config_toml,
-            &sink,
-            mailcal_account::CredentialOrigin::FreshSignIn,
-        )?;
+        let prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
         self.install_signed_in_account(&account_id, prepared, "jmap oauth", &stored.email)?;
         log::info!("jmap oauth: re-authentication complete: the account is connected again");
         Ok(())
@@ -202,7 +194,7 @@ mod tests {
     use mailcal_account::{OAuthGrant, Secret};
 
     use super::{JmapAccountConfig, reconnected, same_account};
-    use crate::{AccountProvider, ConnectedAccount, MailcalError};
+    use crate::{AccountProvider, MailcalError};
 
     fn grant() -> OAuthGrant {
         OAuthGrant {
@@ -236,19 +228,21 @@ mod tests {
     /// whether there is a sign-in to re-run at all, and a JMAP account can be either kind.
     #[test]
     fn an_oauth_jmap_account_reports_a_different_provider_than_a_secret_one() {
-        let signed_in = ConnectedAccount::Jmap {
-            config: config("alice@example.com", Some(grant())),
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        };
-        let pasted_secret = ConnectedAccount::Jmap {
-            config: config("alice@example.com", None),
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        };
+        let signed_in = crate::account_registry::OpenedAccount::jmap(
+            config("alice@example.com", Some(grant())),
+            None,
+        );
+        let pasted_secret =
+            crate::account_registry::OpenedAccount::jmap(config("alice@example.com", None), None);
 
-        assert!(matches!(signed_in.provider(), AccountProvider::JmapOauth,));
-        assert!(matches!(pasted_secret.provider(), AccountProvider::Jmap));
+        assert!(matches!(
+            signed_in.stored.provider(),
+            AccountProvider::JmapOauth,
+        ));
+        assert!(matches!(
+            pasted_secret.stored.provider(),
+            AccountProvider::Jmap
+        ));
     }
 
     #[test]

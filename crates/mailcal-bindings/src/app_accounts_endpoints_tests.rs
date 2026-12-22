@@ -112,8 +112,10 @@ fn servers_that_do_not_connect_leave_the_account_as_it_was() {
         Some("127.0.0.1:1"),
         "the old servers are still the account's"
     );
-    let stored = store.last(ALICE_ID);
-    assert!(stored.contains("127.0.0.1:1") && !stored.contains("127.0.0.1:2"));
+    assert!(
+        store.persisted.lock().unwrap().is_empty(),
+        "nothing is stored over them"
+    );
 }
 
 #[test]
@@ -250,6 +252,6 @@ fn a_mailbox_s_page_offers_the_calendar_and_address_book_servers_it_has_none_of(
         app.update_account_endpoints(bob.to_owned(), typed).is_err(),
         "nothing listens there"
     );
-    assert!(!store.last(bob).contains("caldav"));
+    assert!(store.persisted.lock().unwrap().is_empty());
     assert_eq!(app.registry.endpoints(bob).unwrap().caldav_url, None);
 }

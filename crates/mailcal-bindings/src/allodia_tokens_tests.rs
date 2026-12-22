@@ -127,7 +127,7 @@ fn forgetting_the_grant_forgets_the_token_minted_from_it() {
     let now = time::OffsetDateTime::now_utc();
     *tokens.access.lock().unwrap() = Some(held(45));
     assert_eq!(
-        tokens.live(now).as_deref(),
+        tokens.live(now).map(|access| access.token).as_deref(),
         Some("AT"),
         "a live token is served from the cache, which is the whole reason a stale one is a bug"
     );
@@ -190,6 +190,7 @@ fn many_callers_at_once_cost_one_refresh() {
                     })
                     .await
                     .expect("a token")
+                    .token
             }));
         }
         let mut served = Vec::new();

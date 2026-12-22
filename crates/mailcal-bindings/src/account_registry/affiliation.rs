@@ -6,7 +6,7 @@ use super::AccountRegistry;
 use crate::ConnectedAccount;
 
 impl AccountRegistry {
-    /// Records `affiliation` on `id`, whichever of its sign-ins asked, and answers with the
+    /// Records `affiliation` on `id` and on what is being tried in its place, and answers with the
     /// provider family it signs in at (`graph`, `google`) for the log.
     ///
     /// `None` when there is nothing to store: the account is gone, is neither a Microsoft nor a
@@ -17,11 +17,8 @@ impl AccountRegistry {
         affiliation: &Affiliation,
     ) -> Option<&'static str> {
         let mut entries = self.entries();
-        let mut replaced = self.replaced();
-        let entry = entries.get_mut(id.as_str())?;
-        let before = replaced.get_mut(id.as_str()).into_iter().flatten();
         let mut family = None;
-        for entry in std::iter::once(entry).chain(before.map(|one| &mut one.entry)) {
+        for entry in entries.every_one_of(id.as_str()) {
             let kind = entry.account_type();
             let stored = match entry {
                 ConnectedAccount::Microsoft { config, .. } => &mut config.affiliation,

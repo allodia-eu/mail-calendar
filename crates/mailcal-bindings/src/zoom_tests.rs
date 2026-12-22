@@ -9,7 +9,7 @@ use std::{
 };
 
 use engine_api::AccountId;
-use mailcal_account::{Secret, TokenSink, ZoomConfig};
+use mailcal_account::{Secret, SignInNumber, TokenSink, ZoomConfig};
 
 use super::{SIGN_IN, ZoomSink, take_stored, zoom_redirect};
 use crate::{
@@ -265,25 +265,23 @@ fn connect_zoom_is_offered_only_where_the_build_carries_a_zoom_client() {
     assert_eq!(began.redirect_uri.as_deref(), Some(REDIRECT));
 }
 
-/// The sink of the sign-in `who` has.
-fn sink_of(app: &MailcalApp, who: &str) -> (ZoomSink, AccountId) {
+/// `who`'s Zoom account, connected, with the sink it reports to and its sign-in.
+fn connected(app: &MailcalApp, who: &str) -> (ZoomSink, AccountId, SignInNumber) {
     let config = grant(who);
     let id = config.account_id().unwrap();
-    let sink = app.zoom_sink(config);
-    app.account_work.zoom.set_current(id.as_str(), sink.sign_in);
-    (sink, id)
+    app.connect_stored_zoom(config).unwrap();
+    let sign_in = app.zoom_sign_in(id.as_str()).expect("connected");
+    (app.zoom_sink(), id, sign_in)
 }
 
 /// A rotation reaches the host's store at once: the token it replaces no longer refreshes.
 #[test]
 fn a_rotated_refresh_token_is_stored_over_the_old_one() {
     let (app, store) = booted("zoom-rotated", Vec::new());
-    let (sink, id) = sink_of(&app, "alice");
+    let (sink, id, sign_in) = connected(&app, "alice");
     app.runtime.block_on(|| async {
-        sink.refresh_token_rotated(&id, "alice-refresh", "rotated-1")
-            .await;
-        sink.refresh_token_rotated(&id, "rotated-1", "rotated-2")
-            .await;
+        sink.refresh_token_rotated(&id, sign_in, "rotated-1").await;
+        sink.refresh_token_rotated(&id, sign_in, "rotated-2").await;
     });
 
     let persisted = store.persisted.lock().unwrap();
@@ -298,9 +296,9 @@ fn a_rotated_refresh_token_is_stored_over_the_old_one() {
 #[test]
 fn a_refused_grant_is_stored_as_ended() {
     let (app, store) = booted("zoom-refused-grant", Vec::new());
-    let (sink, id) = sink_of(&app, "alice");
+    let (sink, id, sign_in) = connected(&app, "alice");
     app.runtime
-        .block_on(|| async { sink.sign_in_refused(&id, "alice-refresh").await });
+        .block_on(|| async { sink.sign_in_refused(&id, sign_in).await });
 
     let persisted = store.persisted.lock().unwrap();
     let stored = mailcal_account::load_zoom_str(&persisted[0].1).unwrap();

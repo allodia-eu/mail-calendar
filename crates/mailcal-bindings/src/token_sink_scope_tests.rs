@@ -8,9 +8,7 @@ use mailcal_account::{GoogleConfig, Secret, TokenSink};
 use mailcal_oauth::GrantedScopes;
 
 use super::{BindingTokenSink, CredentialWrites};
-use crate::{
-    ConnectedAccount, account_registry::AccountRegistry, credential_store::AccountCredentialStore,
-};
+use crate::{account_registry::AccountRegistry, credential_store::AccountCredentialStore};
 
 /// A host store that records what it was asked to persist.
 #[derive(Default)]
@@ -56,17 +54,12 @@ fn google_account(stored: Option<&[&str]>) -> (AccountId, BindingTokenSink, Arc<
         shape: mailcal_account::AccountShape::default(),
     };
     let id = config.account_id().expect("a valid account id");
-    let tokens = mailcal_account::google_token_source(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::Stored,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = mailcal_account::google_token_source(&config, id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Google { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::google(config, tokens),
     );
     let store = Arc::new(Store::default());
     let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
@@ -109,7 +102,7 @@ async fn a_narrower_grant_replaces_the_stored_one() {
 
     sink.scopes_granted(
         &id,
-        "original-refresh",
+        sink.store.registry().sign_in(id.as_str()),
         &granted(&["https://mail.google.com/"]),
     )
     .await;
@@ -131,7 +124,7 @@ async fn an_account_stored_without_granted_scopes_records_the_first_it_is_told()
 
     sink.scopes_granted(
         &id,
-        "original-refresh",
+        sink.store.registry().sign_in(id.as_str()),
         &granted(&["https://mail.google.com/"]),
     )
     .await;
@@ -152,8 +145,12 @@ async fn an_account_stored_without_granted_scopes_records_the_first_it_is_told()
 async fn an_unchanged_grant_is_not_written_in_any_order() {
     let (id, sink, store) = google_account(Some(&["a", "b"]));
 
-    sink.scopes_granted(&id, "original-refresh", &granted(&["b", "a"]))
-        .await;
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["b", "a"]),
+    )
+    .await;
 
     assert!(stored_scopes(&store).is_empty());
 }
@@ -168,9 +165,13 @@ async fn an_unchanged_grant_is_not_written_in_any_order() {
 async fn a_later_rotation_keeps_the_recorded_grant() {
     let (id, sink, store) = google_account(Some(&["a", "b"]));
 
-    sink.scopes_granted(&id, "original-refresh", &granted(&["a"]))
-        .await;
-    sink.refresh_token_rotated(&id, "original-refresh", "rotated")
+    sink.scopes_granted(
+        &id,
+        sink.store.registry().sign_in(id.as_str()),
+        &granted(&["a"]),
+    )
+    .await;
+    sink.refresh_token_rotated(&id, sink.store.registry().sign_in(id.as_str()), "rotated")
         .await;
 
     assert_eq!(
@@ -203,7 +204,7 @@ async fn a_refresh_that_opens_a_withheld_use_has_it_dialled_again() {
 
     sink.scopes_granted(
         &id,
-        "original-refresh",
+        sink.store.registry().sign_in(id.as_str()),
         &granted(&[
             "https://mail.google.com/",
             "https://www.googleapis.com/auth/calendar",
@@ -237,7 +238,7 @@ async fn a_refresh_that_opens_nothing_dials_nothing() {
     let reopens = count_reopens(&sink);
     sink.scopes_granted(
         &narrowed,
-        "original-refresh",
+        sink.store.registry().sign_in(narrowed.as_str()),
         &granted(&["https://mail.google.com/"]),
     )
     .await;
@@ -247,7 +248,11 @@ async fn a_refresh_that_opens_nothing_dials_nothing() {
     let mut more = both.to_vec();
     more.push("https://www.googleapis.com/auth/unrelated");
     wider
-        .scopes_granted(&widened, "original-refresh", &granted(&more))
+        .scopes_granted(
+            &widened,
+            sink.store.registry().sign_in(widened.as_str()),
+            &granted(&more),
+        )
         .await;
 
     assert!(sink.store.registry().take_widened().is_empty());

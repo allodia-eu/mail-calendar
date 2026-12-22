@@ -131,7 +131,7 @@ mod wake {
     use mailcal_account::{JmapAccountConfig, Secret, SharedStoreChoice, SharedUse, SharedUses};
 
     use super::*;
-    use crate::ConnectedAccount;
+    use crate::account_registry::OpenedAccount;
 
     fn shared_store(handle: &str, holds: SharedUses) -> SharedStoreChoice {
         SharedStoreChoice {
@@ -142,8 +142,8 @@ mod wake {
         }
     }
 
-    fn registered(registry: &SharedRegistry, entry: ConnectedAccount, id: &str) {
-        std::mem::forget(registry.pre_register(id.to_owned(), entry));
+    fn registered(registry: &SharedRegistry, entry: OpenedAccount, id: &str) {
+        registry.register_stored(id, entry);
     }
 
     /// Runs one wake and returns what it refreshed: `pass:<account>` and `folder:<key>`.
@@ -182,11 +182,7 @@ mod wake {
             shape: mailcal_account::AccountShape::default(),
         };
         let parent = config.account_id().unwrap().as_str().to_owned();
-        let entry = ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        };
+        let entry = OpenedAccount::jmap(config, None);
         registered(&registry, entry, &parent);
         registry.set_shared_store(
             &parent,
@@ -221,7 +217,7 @@ mod wake {
         )
         .unwrap();
         let id = config.account_id().unwrap().as_str().to_owned();
-        let entry = ConnectedAccount::imap_account(config, None);
+        let entry = OpenedAccount::imap(config, None);
         registered(&registry, entry, &id);
         let inbox = WatchTarget::Folder("INBOX".to_owned());
         assert_eq!(wake(&registry, &id, &inbox).await, ["folder:INBOX"]);

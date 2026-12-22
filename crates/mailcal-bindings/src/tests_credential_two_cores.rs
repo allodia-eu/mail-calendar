@@ -5,6 +5,7 @@
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::Ordering, mpsc},
+    time::Duration,
 };
 
 use mailcal_account::{AccountConfig, GraphTokenSource};
@@ -15,7 +16,7 @@ use crate::{
     MailcalError, Observer,
     account_registry::Registered,
     credential_store::held_store::HeldStore,
-    tests::{ChannelObserver, NullLogger, temp_data_dir},
+    tests::{ChannelObserver, NullLogger, temp_data_dir, wait_until},
 };
 
 type Boot = fn(
@@ -89,11 +90,11 @@ fn with_token(config: &str, token: &str) -> String {
 /// Registers `config` over the account there is, as a replacement does before it connects.
 fn replacing(core: &MailcalApp, config: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&core.credential_store);
-    let origin = mailcal_account::CredentialOrigin::FreshSignIn;
+    let origin = None;
     let prepared =
         crate::boot::prepare_stored_account(config, &sink, origin).expect("a well-formed config");
     core.registry
-        .pre_register(prepared.account.id.as_str().to_owned(), prepared.connected)
+        .pre_register(prepared.account.id.as_str().to_owned(), prepared.opened)
 }
 
 /// An account with a calendar, whose provider at `endpoint` renews its token at every refresh.
@@ -107,6 +108,14 @@ fn account(who: &str, endpoint: String) -> (String, String) {
     });
     let config = config.to_toml().expect("a config that serialises");
     (config, id.as_str().to_owned())
+}
+
+/// Drops `core` and waits until what it held of its accounts is gone with it.
+fn gone(core: Arc<MailcalApp>) {
+    let accounts = Arc::downgrade(core.registry.accounts());
+    drop(core);
+    let gone = wait_until(Duration::from_secs(10), || accounts.strong_count() == 0);
+    assert!(gone, "a core that was dropped still holds its accounts");
 }
 
 fn switch_calendar_off(core: &MailcalApp, id: &str) {
@@ -214,7 +223,7 @@ fn a_replacement_given_up_in_the_app_keeps_the_token_the_worker_was_given_meanwh
     refresh(&worker, &id);
     assert_eq!(device.stored_token(&id), "rotated-2");
 
-    app.give_up_registered(&registered);
+    drop(registered);
 
     assert_eq!(device.stored_token(&id), "rotated-2");
 }
@@ -228,7 +237,7 @@ fn a_core_opened_after_a_failed_replacement_shares_the_sign_in_there_was() {
     let app = device.app(&config);
     refresh(&app, &id);
     let registered = replacing(&app, &with_token(&config, "new"));
-    app.give_up_registered(&registered);
+    drop(registered);
     let before = refreshes.load(Ordering::SeqCst);
 
     let _worker = device.worker(&config);
@@ -245,7 +254,7 @@ fn a_core_opened_after_the_other_is_gone_takes_what_that_one_stored() {
     let device = Device::new("two-cores-gone");
     let worker = device.worker(&config);
     switch_calendar_off(&worker, &id);
-    drop(worker);
+    gone(worker);
 
     let app = device.app(&config);
     app.store_account(&id).expect("stored");
@@ -260,7 +269,7 @@ fn a_core_opened_on_an_account_nobody_here_stored_takes_it_as_it_is() {
     let (endpoint, _) = rotating_token_endpoint("original-refresh");
     let (config, id) = account("two-cores-foreign", endpoint);
     let device = Device::new("two-cores-foreign");
-    drop(device.worker(&config));
+    gone(device.worker(&config));
 
     let app = device.app(&with_token(&config, "elsewhere"));
     app.store_account(&id).expect("stored");
@@ -276,7 +285,7 @@ fn a_core_opened_after_the_other_erased_an_account_does_not_bring_it_back() {
     let device = Device::new("two-cores-erased");
     let worker = device.worker(&config);
     worker.remove_account_here(&id).expect("removed");
-    drop(worker);
+    gone(worker);
 
     let app = device.app(&config);
 

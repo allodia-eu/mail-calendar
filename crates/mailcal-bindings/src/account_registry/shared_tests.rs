@@ -6,10 +6,12 @@ use mailcal_account::{
     Capability, JmapAccountConfig, Secret, SharedStoreChoice, SharedUse, SharedUses,
 };
 
-use super::{AccountDial, AccountRegistry};
-use crate::ConnectedAccount;
+use crate::{
+    ConnectedAccount,
+    account_registry::{AccountDial, AccountRegistry, OpenedAccount},
+};
 
-fn jmap(email: &str) -> (String, ConnectedAccount) {
+fn jmap(email: &str) -> (String, OpenedAccount) {
     let config = JmapAccountConfig {
         email: email.to_owned(),
         base_url: "https://mail.example.org".to_owned(),
@@ -19,14 +21,7 @@ fn jmap(email: &str) -> (String, ConnectedAccount) {
         shape: mailcal_account::AccountShape::default(),
     };
     let id = config.account_id().unwrap().as_str().to_owned();
-    (
-        id,
-        ConnectedAccount::Jmap {
-            config,
-            tokens: None,
-            session: crate::jmap_session::JmapSession::default(),
-        },
-    )
+    (id, OpenedAccount::jmap(config, None))
 }
 
 fn store(address: Option<&str>, holds: SharedUses) -> SharedStoreChoice {
@@ -59,7 +54,7 @@ fn chosen(registry: &AccountRegistry, parent: &str) -> Vec<engine_api::AccountId
 fn a_chosen_shared_mailbox_dials_through_its_parent_with_mail_alone_and_its_own_address() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     assert!(registry.set_shared_store(&parent, support(Some("support@example.org")), true));
 
     let [child] = chosen(&registry, &parent).try_into().unwrap();
@@ -99,7 +94,7 @@ fn a_chosen_shared_mailbox_dials_through_its_parent_with_mail_alone_and_its_own_
 fn a_shared_mailbox_without_an_address_sends_as_its_parent() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, support(None), true);
     let [placeholder] = registry.shared_placeholders(&parent).try_into().unwrap();
     assert_eq!(placeholder.identity.email, "alice@example.org");
@@ -109,7 +104,7 @@ fn a_shared_mailbox_without_an_address_sends_as_its_parent() {
 fn choosing_a_shared_mailbox_pins_its_parents_id_and_choosing_it_twice_changes_nothing() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     assert!(registry.set_shared_store(&parent, support(None), true));
     assert!(!registry.set_shared_store(&parent, support(None), true));
     let shape = registry.shape(&parent).unwrap();
@@ -129,7 +124,7 @@ fn choosing_a_shared_mailbox_pins_its_parents_id_and_choosing_it_twice_changes_n
 fn removing_the_parent_takes_its_shared_mailboxes_out_of_the_registry() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, support(None), true);
     let [child] = chosen(&registry, &parent).try_into().unwrap();
     registry.remove(&parent);
@@ -141,7 +136,7 @@ fn removing_the_parent_takes_its_shared_mailboxes_out_of_the_registry() {
 fn a_store_holding_mail_and_calendars_is_one_account_opening_both() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, store(Some("support@example.org"), group()), true);
 
     let [child] = chosen(&registry, &parent).try_into().unwrap();
@@ -159,7 +154,7 @@ fn a_store_holding_mail_and_calendars_is_one_account_opening_both() {
 fn a_store_holding_calendars_alone_is_in_no_mail_surface() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     let dave = store(
         Some("dave@example.org"),
         SharedUses::of(SharedUse::Calendar),
@@ -182,7 +177,7 @@ fn a_store_holding_calendars_alone_is_in_no_mail_surface() {
 fn a_jmap_account_and_its_shared_mailbox_are_watched_through_the_one_sign_in() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, support(None), true);
     let [child] = chosen(&registry, &parent).try_into().unwrap();
 
@@ -209,7 +204,7 @@ fn a_jmap_account_and_its_shared_mailbox_are_watched_through_the_one_sign_in() {
 fn choosing_a_store_again_gains_what_it_holds_now_and_never_loses_any() {
     let registry = AccountRegistry::new();
     let (parent, entry) = jmap("alice@example.org");
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, support(None), true);
     assert!(registry.set_shared_store(&parent, store(None, group()), true));
     assert!(!registry.set_shared_store(&parent, support(None), true));
@@ -221,10 +216,10 @@ fn choosing_a_store_again_gains_what_it_holds_now_and_never_loses_any() {
 fn a_store_opens_only_what_its_parent_is_used_for() {
     let registry = AccountRegistry::new();
     let (parent, mut entry) = jmap("alice@example.org");
-    if let ConnectedAccount::Jmap { config, .. } = &mut entry {
+    if let ConnectedAccount::Jmap { config, .. } = &mut entry.stored {
         config.shape.capabilities = Some([Capability::Calendar].into_iter().collect());
     }
-    let _registered = registry.pre_register(parent.clone(), entry);
+    registry.register_stored(&parent, entry);
     registry.set_shared_store(&parent, store(None, group()), true);
     registry.set_shared_store(
         &parent,
@@ -257,13 +252,8 @@ fn an_imap_account_without_caldav_opens_no_shared_calendar() {
     )
     .unwrap();
     let id = config.account_id().unwrap().as_str().to_owned();
-    let entry = ConnectedAccount::Imap {
-        connections: mailcal_account::ImapConnections::new(),
-        config,
-        tokens: None,
-        talk: crate::talk_offer::TalkOffer::default(),
-    };
-    let _registered = registry.pre_register(id.clone(), entry);
+    let entry = OpenedAccount::imap(config, None);
+    registry.register_stored(&id, entry);
     registry.set_shared_store(&id, store(None, SharedUses::of(SharedUse::Calendar)), true);
     let [child] = chosen(&registry, &id).try_into().unwrap();
     assert!(registry.dial(child.as_str()).is_none());
@@ -284,17 +274,11 @@ fn a_microsoft_account_opens_what_a_store_holds_beside_its_own_uses_while_used_f
             shape: mailcal_account::AccountShape::read(&format!("capabilities = {uses}")).unwrap(),
         };
         let id = config.account_id().unwrap();
-        let tokens = mailcal_account::GraphTokenSource::new(
-            &config,
-            id.clone(),
-            None,
-            mailcal_account::CredentialOrigin::FreshSignIn,
-        )
-        .unwrap();
+        let tokens =
+            mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None).unwrap();
         let registry = AccountRegistry::new();
         let id = id.as_str().to_owned();
-        let _registered =
-            registry.pre_register(id.clone(), ConnectedAccount::Microsoft { config, tokens });
+        registry.register_stored(&id, OpenedAccount::microsoft(config, tokens));
         let rooms = SharedStoreChoice {
             handle: SharedAccountId::try_from("rooms@work.example").unwrap(),
             name: "Rooms".to_owned(),

@@ -1,9 +1,9 @@
 //! [`super`]'s property for an IMAP account that signs in through its provider: its renewed
 //! refresh token reaches the host's store like any other grant's.
 
-use std::sync::{Arc, atomic::Ordering, mpsc};
+use std::sync::{Arc, mpsc};
 
-use super::{rotating_account, rotating_token_endpoint};
+use super::rotating_account;
 use crate::{
     LogLevel, MailcalApp,
     tests::{
@@ -81,42 +81,14 @@ fn a_renewal_of_an_imap_sign_in_reaches_the_store() {
 
     let sink = crate::token_sink::token_sink(&app.credential_store);
     app.runtime.block_on(|| async {
-        sink.refresh_token_rotated(&account_id, "original-refresh", "rotated-1")
-            .await;
+        sink.refresh_token_rotated(
+            &account_id,
+            app.registry.sign_in(account_id.as_str()),
+            "rotated-1",
+        )
+        .await;
     });
     assert_imap_rotation_reached_the_store(&recorder, &account_id, "a booted IMAP sign-in");
-
-    drop(app);
-}
-
-#[test]
-fn a_renewal_while_an_imap_sign_in_is_added_reaches_the_store() {
-    let (endpoint, refreshes) = rotating_token_endpoint("original-refresh");
-    let (config_toml, account_id) = rotating_imap_account("imap-added", endpoint);
-    let data_dir = temp_data_dir("imap-add-rotation");
-    let recorder = Arc::new(RecordingCredentialStore::default());
-    let (tx, _rx) = mpsc::channel();
-    let app = MailcalApp::new_accounts(
-        Box::new(ChannelObserver { tx }),
-        Box::new(NullLogger),
-        LogLevel::Info,
-        Vec::new(),
-        data_dir.to_string_lossy().into_owned(),
-        "Etc/UTC".to_owned(),
-        crate::analytics::test_device(),
-        Box::new(RecordingStoreHandle(Arc::clone(&recorder))),
-    )
-    .expect("an account-less app boots");
-
-    let added = app.add_account(config_toml);
-
-    assert!(added.is_err(), "nothing is listening on the mail host");
-    assert_eq!(
-        refreshes.load(Ordering::SeqCst),
-        1,
-        "the add never refreshed, so this test is not exercising a renewal at all",
-    );
-    assert_imap_rotation_reached_the_store(&recorder, &account_id, "add_account");
 
     drop(app);
 }

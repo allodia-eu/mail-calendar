@@ -128,7 +128,9 @@ mod pass {
     use allodia_license::{AccountService, Error, Feature, LinkOutcome, Settled, StorePurchase};
 
     use super::{AllodiaPurchaseError, AllodiaPurchaseReport, AllodiaStorePurchase};
-    use crate::{AllodiaGrantHealth, MailcalApp, allodia_transport::HttpsTransport};
+    use crate::{
+        AllodiaGrantHealth, MailcalApp, allodia_tokens::Access, allodia_transport::HttpsTransport,
+    };
 
     impl MailcalApp {
         /// One redemption pass: bring the ledger into step with the store, attempt what is due,
@@ -137,14 +139,14 @@ mod pass {
             &self,
             purchases: &[AllodiaStorePurchase],
         ) -> Result<AllodiaPurchaseReport, AllodiaPurchaseError> {
-            let token = self
+            let access = self
                 .allodia_access_token("a purchase")
                 .map_err(|_| self.allodia_mint_failure())?;
             // Asked after the token, because minting one is what learns the grant's scopes on an
             // install that never recorded them, and before the first request, because that request
             // cannot succeed and its refusal would read as the service being down.
             if !self.allodia_grant_permits(Feature::WriteSubscription) {
-                self.note_allodia_health(AllodiaGrantHealth::NeedsReauth);
+                self.note_allodia_health_of(access.sign_in, AllodiaGrantHealth::NeedsReauth);
                 return Err(AllodiaPurchaseError::NeedsReauth);
             }
             let transport = HttpsTransport::new(self.runtime.handle().clone())
@@ -171,7 +173,7 @@ mod pass {
                 let Some(purchase) = owned.iter().find(|owned| owned.purchase == id) else {
                     continue;
                 };
-                let attempt = self.attempt_link(&service, &transport, &token, purchase);
+                let attempt = self.attempt_link(&service, &transport, &access, purchase);
                 let outcome = match attempt {
                     Attempt::Answered(outcome) => outcome,
                     Attempt::TokenRefused => LinkOutcome::Deferred,
@@ -232,16 +234,16 @@ mod pass {
             &self,
             service: &AccountService,
             transport: &HttpsTransport,
-            token: &str,
+            access: &Access,
             purchase: &StorePurchase,
         ) -> Attempt {
-            match service.link_store_purchase(transport, token, purchase) {
+            match service.link_store_purchase(transport, &access.token, purchase) {
                 Ok(outcome) => {
-                    self.note_allodia_health(AllodiaGrantHealth::Ok);
+                    self.note_allodia_health_of(access.sign_in, AllodiaGrantHealth::Ok);
                     Attempt::Answered(outcome)
                 }
                 Err(Error::Unauthorized) => {
-                    self.note_allodia_health(AllodiaGrantHealth::SignedOut);
+                    self.note_allodia_health_of(access.sign_in, AllodiaGrantHealth::SignedOut);
                     Attempt::TokenRefused
                 }
                 Err(_) => Attempt::Answered(LinkOutcome::Deferred),

@@ -16,7 +16,7 @@ use mailcal_app::{App, TimeZoneInit};
 
 use crate::{
     BoxedAccount, DeviceInfo, LogLevel, Logger, MailcalApp, MailcalError, Observer,
-    account_registry::AccountRegistry,
+    account_registry::{AccountRegistry, StoredAccounts},
     analytics,
     background::BackgroundManager,
     connection_log,
@@ -136,6 +136,8 @@ pub(crate) fn build_accounts(
         );
     }
 
+    let stored = StoredAccounts::of(&base);
+    crate::ai_host::bring_up_to_date(&mut configs, stored.documents());
     // One entry in the host's store is not a mail account: the Allodia grant. Take it out before
     // anything below tries to read it as a mailbox: a build with no Allodia sign-in does this too,
     // and simply drops what it takes, because the alternative is reporting an intact grant as a
@@ -148,7 +150,8 @@ pub(crate) fn build_accounts(
     // And each Zoom account's grant (`docs/conferencing.md` rule 17).
     let zoom = crate::zoom::take_stored(&mut configs);
 
-    let registry = AccountRegistry::new();
+    let registry = AccountRegistry::over(stored);
+    let in_use = registry.in_use();
     // Before any Gmail account is dialed, so a launch on an install the writing assistant has
     // reached builds every one with the keyword's names (`docs/ai.md` rule 25).
     if mailcal_account::load_preferences(&prefs_path)
@@ -354,6 +357,7 @@ pub(crate) fn build_accounts(
         account_connect_errors: Mutex::new(account_errors),
         notice_book: Mutex::default(),
         registry,
+        _in_use: in_use,
         background,
         mcp,
         mcp_host: Mutex::new(None),

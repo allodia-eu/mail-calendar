@@ -112,8 +112,8 @@ fn a_password_that_does_not_connect_leaves_the_account_signed_in_through_its_pro
     assert!(switched.is_err(), "nothing answers on the mail server");
     assert!(signs_in_through_its_provider(&app, &id));
     assert!(
-        recorder.last(&id).contains("[oauth]"),
-        "what is stored is still the provider's sign-in"
+        recorder.persisted.lock().unwrap().is_empty(),
+        "nothing is stored over the provider's sign-in"
     );
 }
 
@@ -182,7 +182,7 @@ fn a_calendar_set_up_again_offers_its_password_to_the_calendar_already_there() {
         ),
         "the password is tried against the server, not refused as missing: {used:?}"
     );
-    assert!(recorder.last(&id).contains("\"stored\""));
+    assert!(recorder.persisted.lock().unwrap().is_empty());
 }
 
 #[test]

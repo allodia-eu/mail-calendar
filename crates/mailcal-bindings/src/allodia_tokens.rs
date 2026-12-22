@@ -58,15 +58,43 @@ pub(crate) struct Tokens {
     replaced: AtomicUsize,
 }
 
+/// An access token, and which sign-in it is of. It outlives that sign-in by up to an hour, and the
+/// service refuses it from the moment another replaces it.
+pub(crate) struct Access {
+    pub(crate) token: String,
+    pub(crate) sign_in: SignInCount,
+}
+
+/// How often the sign-in had been replaced or ended when this one was made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SignInCount(usize);
+
 impl Tokens {
     /// The token in hand, if it will still be live when it arrives.
-    fn live(&self, now: OffsetDateTime) -> Option<String> {
-        self.access
-            .lock()
-            .expect("allodia token lock")
+    fn live(&self, now: OffsetDateTime) -> Option<Access> {
+        let access = self.access.lock().expect("allodia token lock");
+        access
             .as_ref()
             .filter(|tokens| !tokens.is_expired(now, REFRESH_SKEW))
-            .map(|tokens| tokens.access_token.expose().to_owned())
+            .map(|tokens| Access {
+                token: tokens.access_token.expose().to_owned(),
+                sign_in: self.sign_in(),
+            })
+    }
+
+    /// The sign-in there is now.
+    pub(crate) fn sign_in(&self) -> SignInCount {
+        SignInCount(self.replaced.load(Ordering::SeqCst))
+    }
+
+    /// Runs `note` if `sign_in` is still the one there is, and has none replace it meanwhile.
+    fn while_current(&self, sign_in: SignInCount, note: impl FnOnce()) -> bool {
+        let _access = self.access.lock().expect("allodia token lock");
+        let current = self.sign_in() == sign_in;
+        if current {
+            note();
+        }
+        current
     }
 
     /// Holds `tokens` as if they had been minted, for a test that must not reach the service.
@@ -79,6 +107,7 @@ impl Tokens {
     #[cfg(test)]
     pub(crate) fn held(&self) -> Option<String> {
         self.live(OffsetDateTime::now_utc())
+            .map(|access| access.token)
     }
 
     /// Note that a caller has entered the refresh path, and how many are now in it.
@@ -98,24 +127,24 @@ impl Tokens {
     /// device that has just signed in being told, a fraction of a second later, that it is signed
     /// out: signing in is what reaches this, because storing the new grant drops the held token and
     /// every subsystem asks for one at the same instant.
-    async fn minted<F, Fut>(&self, reason: &str, refresh: F) -> Result<String, MailcalError>
+    async fn minted<F, Fut>(&self, reason: &str, refresh: F) -> Result<Access, MailcalError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<TokenSet, MailcalError>>,
     {
         let _gate = self.refreshing.lock().await;
-        if let Some(token) = self.live(OffsetDateTime::now_utc()) {
+        if let Some(access) = self.live(OffsetDateTime::now_utc()) {
             log::info!("allodia: {reason} waited for another caller's refresh");
-            return Ok(token);
+            return Ok(access);
         }
-        let sign_in = self.replaced.load(Ordering::SeqCst);
+        let sign_in = self.sign_in();
         let minted = refresh().await?;
         let token = minted.access_token.expose().to_owned();
         let mut access = self.access.lock().expect("allodia token lock");
-        if self.replaced.load(Ordering::SeqCst) == sign_in {
+        if self.sign_in() == sign_in {
             *access = Some(minted);
         }
-        Ok(token)
+        Ok(Access { token, sign_in })
     }
 
     /// Drop what is held, because the service refused it.
@@ -156,10 +185,10 @@ impl MailcalApp {
     ///
     /// `reason` names what the token is for, in the words the person would use for it, and appears
     /// in the log beside the number of callers asking at once.
-    pub(crate) fn allodia_access_token(&self, reason: &str) -> Result<String, MailcalError> {
+    pub(crate) fn allodia_access_token(&self, reason: &str) -> Result<Access, MailcalError> {
         let now = OffsetDateTime::now_utc();
-        if let Some(token) = self.allodia_tokens.live(now) {
-            return Ok(token);
+        if let Some(access) = self.allodia_tokens.live(now) {
+            return Ok(access);
         }
         let (_asking, asking) = self.allodia_tokens.asking();
         // Built outside the gate: discovery has a `OnceCell` of its own, and holding the refresh
@@ -290,6 +319,21 @@ impl MailcalApp {
     pub(crate) fn note_allodia_health(&self, health: AllodiaGrantHealth) {
         let banner_moved = self.hold_allodia_health(health);
         self.allodia_banner_moved(banner_moved);
+    }
+
+    /// [`Self::note_allodia_health`] for what an answer to `sign_in` says; `false`, and nothing
+    /// recorded, when another sign-in has replaced it since.
+    pub(crate) fn note_allodia_health_of(
+        &self,
+        sign_in: SignInCount,
+        health: AllodiaGrantHealth,
+    ) -> bool {
+        let mut banner_moved = false;
+        let current = self.allodia_tokens.while_current(sign_in, || {
+            banner_moved = self.hold_allodia_health(health);
+        });
+        self.allodia_banner_moved(banner_moved);
+        current
     }
 
     /// Records that the service refused the sign-in that presented `presented`, unless another

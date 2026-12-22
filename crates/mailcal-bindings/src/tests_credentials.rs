@@ -19,14 +19,10 @@ use crate::{
 /// the entry, and hands back the token, so a test can drive the ordering without a network.
 fn register_jmap(app: &MailcalApp, config_toml: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(
-        config_toml,
-        &sink,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("a well-formed config prepares");
+    let prepared = crate::boot::prepare_stored_account(config_toml, &sink, None)
+        .expect("a well-formed config prepares");
     app.registry
-        .pre_register(prepared.account.id.as_str().to_owned(), prepared.connected)
+        .pre_register(prepared.account.id.as_str().to_owned(), prepared.opened)
 }
 
 /// The host's credential store is wired into the token sink **by the constructor**, so a
@@ -89,8 +85,12 @@ fn the_constructors_credential_store_is_live_before_the_first_refresh_can_be() {
     // way to.
     let sink = crate::token_sink::token_sink(&app.credential_store);
     app.runtime.block_on(|| async {
-        sink.refresh_token_rotated(&account_id, "original-refresh", "rotated-refresh")
-            .await;
+        sink.refresh_token_rotated(
+            &account_id,
+            app.registry.sign_in(account_id.as_str()),
+            "rotated-refresh",
+        )
+        .await;
     });
 
     let written = recorder.persisted.lock().expect("recorder mutex poisoned");
@@ -209,15 +209,10 @@ fn a_rejected_replacement_keeps_the_registered_and_stored_password() {
     })
     .expect("valid account config");
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(
-        &config_toml,
-        &sink,
-        mailcal_account::CredentialOrigin::Stored,
-    )
-    .expect("stored account prepares");
+    let prepared = crate::boot::prepare_stored_account(&config_toml, &sink, None)
+        .expect("stored account prepares");
     let account_id = prepared.account.id.as_str().to_owned();
-    app.registry
-        .register_stored(&account_id, prepared.connected);
+    app.registry.register_stored(&account_id, prepared.opened);
 
     let result = app.replace_account_secret(account_id.clone(), "mistyped-password".to_owned());
 
@@ -268,8 +263,13 @@ fn the_stored_credential_is_the_registrys_config_not_the_callers() {
     // A rotation lands mid-connect, exactly as it does on a real dial.
     let sink = crate::token_sink::token_sink(&app.credential_store);
     app.runtime.block_on(|| async {
-        sink.refresh_token_rotated(&account_id, "original-refresh", "rotated-mid-connect")
-            .await;
+        sink.refresh_token_rotated(
+            &account_id,
+            app.registry
+                .sign_in_holding(account_id.as_str(), "original-refresh"),
+            "rotated-mid-connect",
+        )
+        .await;
     });
     recorder
         .persisted
@@ -410,18 +410,10 @@ server = \"https://cloud.example.net\"
 address = \"shown@example.net\"
 ";
     let sink = crate::token_sink::token_sink(&app.credential_store);
-    let prepared = crate::boot::prepare_stored_account(
-        config_toml,
-        &sink,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .expect("the stored account prepares");
-    let crate::connected_account::ConnectedAccount::Imap {
-        config,
-        tokens: Some(tokens),
-        ..
-    } = prepared.connected
-    else {
+    let prepared = crate::boot::prepare_stored_account(config_toml, &sink, None)
+        .expect("the stored account prepares");
+    let opened = prepared.opened;
+    let (Some(config), Some(tokens)) = (opened.stored.imap_mail(), opened.live.tokens()) else {
         panic!("an OAuth IMAP account with its token source");
     };
     assert_eq!(config.address(), "shown@example.net");

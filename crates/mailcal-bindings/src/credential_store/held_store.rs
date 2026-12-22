@@ -12,9 +12,6 @@ use crate::{
     tests::{ChannelObserver, NullLogger, temp_data_dir},
 };
 
-/// How long a write that is not held back gets to land. A write waiting for its turn takes all of
-/// it, so it is kept short.
-const SETTLE: Duration = Duration::from_millis(250);
 /// How long a held write waits before the test is broken rather than slow.
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -51,24 +48,32 @@ impl HeldStore {
         self.state.lock().unwrap().stored.get(id).cloned()
     }
 
-    /// Runs `change` and holds its write of `id`; runs each of `during` while a write of `id` is
-    /// held, and holds the next one. The held write is refused at the end if `refuse` says so.
+    /// Runs `change` and holds its write of `id`; runs each of `during` until its own write of
+    /// `id` waits for the held one, lets that go and holds the next. The held write is refused at
+    /// the end if `refuse` says so. `app` is one the change or a step runs in.
     pub(crate) fn race(
         &self,
+        app: &MailcalApp,
         id: &str,
         change: impl FnOnce() + Send,
         during: Vec<Box<dyn FnOnce() + Send + '_>>,
         refuse: bool,
     ) {
+        let accounts = app.registry.accounts();
         std::thread::scope(|scope| {
             self.arm(id);
             let change = scope.spawn(change);
             let mut waiting = Vec::new();
             for step in during {
                 assert!(self.wait_for_a_held_write(), "no write of {id} was held");
+                let waited = accounts.waited(id);
                 let step = scope.spawn(step);
-                let settled = Instant::now() + SETTLE;
-                while !step.is_finished() && Instant::now() < settled {
+                let limit = Instant::now() + LIMIT;
+                while accounts.waited(id) == waited {
+                    assert!(
+                        Instant::now() < limit,
+                        "a write of {id} did not wait its turn"
+                    );
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 waiting.push(step);

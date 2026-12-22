@@ -1,6 +1,6 @@
 use mailcal_account::{DavStarts, DavStartsFile};
 
-use crate::{ConnectedAccount, account_registry::AccountRegistry};
+use crate::account_registry::{AccountRegistry, OpenedAccount};
 
 const CONFIG: &str = r#"
 [caldav]
@@ -9,8 +9,8 @@ username = "alice"
 password = "pw"
 "#;
 
-fn entry() -> ConnectedAccount {
-    ConnectedAccount::imap_account(mailcal_account::load_str(CONFIG).unwrap(), None)
+fn entry() -> OpenedAccount {
+    OpenedAccount::imap(mailcal_account::load_str(CONFIG).unwrap(), None)
 }
 
 fn file(name: &str) -> DavStartsFile {
@@ -45,7 +45,7 @@ fn a_learned_principal_is_dialled_from_and_survives_a_relaunch() {
     let file = file("dav-starts-learn");
     let registry = AccountRegistry::new();
     registry.keep_dav_starts_in(file.clone());
-    registry.pre_register("alice".to_owned(), entry());
+    registry.register_stored("alice", entry());
 
     registry.learn_dav_starts("alice", &learned("https://dav.example.net/alice/"));
     assert_eq!(
@@ -56,7 +56,7 @@ fn a_learned_principal_is_dialled_from_and_survives_a_relaunch() {
     // The next launch registers the same account from its stored config.
     let relaunched = AccountRegistry::new();
     relaunched.keep_dav_starts_in(file);
-    relaunched.pre_register("alice".to_owned(), entry());
+    relaunched.register_stored("alice", entry());
     assert_eq!(
         stored(&relaunched, "alice"),
         principal("https://dav.example.net/alice/")
@@ -68,7 +68,7 @@ fn removing_the_account_forgets_its_principals() {
     let file = file("dav-starts-remove");
     let registry = AccountRegistry::new();
     registry.keep_dav_starts_in(file.clone());
-    registry.pre_register("alice".to_owned(), entry());
+    registry.register_stored("alice", entry());
     registry.learn_dav_starts("alice", &learned("https://dav.example.net/alice/"));
 
     registry.remove("alice");
@@ -81,7 +81,7 @@ fn a_dial_that_learned_nothing_keeps_what_was_stored() {
     let file = file("dav-starts-nothing");
     let registry = AccountRegistry::new();
     registry.keep_dav_starts_in(file);
-    registry.pre_register("alice".to_owned(), entry());
+    registry.register_stored("alice", entry());
     registry.learn_dav_starts("alice", &learned("https://dav.example.net/alice/"));
 
     registry.learn_dav_starts("alice", &mailcal_account::DavLearned::default());

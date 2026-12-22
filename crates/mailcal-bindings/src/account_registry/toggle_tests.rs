@@ -28,17 +28,11 @@ fn microsoft(granted: &[&str], uses: &str) -> Arc<AccountRegistry> {
         shape: mailcal_account::AccountShape::read(&format!("capabilities = {uses}")).unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None).unwrap();
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        crate::ConnectedAccount::Microsoft { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(config, tokens),
     );
     registry
 }
@@ -56,9 +50,9 @@ password = "pw"
     )
     .unwrap();
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        IMAP_ID.to_owned(),
-        crate::ConnectedAccount::imap_account(config, None),
+    registry.register_stored(
+        IMAP_ID,
+        crate::account_registry::OpenedAccount::imap(config, None),
     );
     registry
 }

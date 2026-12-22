@@ -178,17 +178,11 @@ fn a_use_the_grant_does_not_hold_needs_consent_and_one_it_holds_does_not() {
         shape: mailcal_account::AccountShape::read("capabilities = [\"mail\"]").unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None).unwrap();
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        crate::ConnectedAccount::Microsoft { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(config, tokens),
     );
 
     let calendar = registry.set_use(
@@ -222,17 +216,11 @@ fn a_personal_microsoft_account_offers_no_colleagues_to_switch_on() {
         shape: mailcal_account::AccountShape::read("capabilities = [\"contacts\"]").unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None).unwrap();
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        crate::ConnectedAccount::Microsoft { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(config, tokens),
     );
 
     // Refused, not "needs consent": no sign-in would ever grant it.

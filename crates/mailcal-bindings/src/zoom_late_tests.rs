@@ -4,9 +4,8 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_account::{Secret, TokenSink, ZoomConfig};
+use mailcal_account::{Secret, SignInNumber, TokenSink, ZoomConfig};
 
-use super::ZoomSink;
 use crate::{
     MailcalApp, NoticeKind,
     credential_store::held_store::{HeldStore, app},
@@ -24,23 +23,25 @@ fn grant(token: &str) -> ZoomConfig {
     }
 }
 
-/// The sink of a sign-in whose token is `token`, the account's until another is connected.
-fn sink(app: &MailcalApp, token: &str) -> ZoomSink {
-    let sink = app.zoom_sink(grant(token));
-    app.account_work.zoom.set_current(ID, sink.sign_in);
-    sink
+/// Connects a sign-in whose token is `token`, and has the number it was given.
+fn connected(app: &MailcalApp, token: &str) -> SignInNumber {
+    app.connect_stored_zoom(grant(token)).unwrap();
+    app.zoom_sign_in(ID).expect("connected")
 }
 
-fn rotate(app: &MailcalApp, sink: &ZoomSink, held: &str, new: &str) {
+fn rotate(app: &MailcalApp, sign_in: SignInNumber, new: &str) {
     let id = AccountId::try_from(ID).unwrap();
-    app.runtime
-        .block_on(|| async { sink.refresh_token_rotated(&id, held, new).await });
+    app.runtime.block_on(|| async {
+        app.zoom_sink()
+            .refresh_token_rotated(&id, sign_in, new)
+            .await
+    });
 }
 
-fn refuse(app: &MailcalApp, sink: &ZoomSink, held: &str) {
+fn refuse(app: &MailcalApp, sign_in: SignInNumber) {
     let id = AccountId::try_from(ID).unwrap();
     app.runtime
-        .block_on(|| async { sink.sign_in_refused(&id, held).await });
+        .block_on(|| async { app.zoom_sink().sign_in_refused(&id, sign_in).await });
 }
 
 /// Keeps a sign-in that just completed.
@@ -63,11 +64,12 @@ fn says_it_ended(app: &MailcalApp) -> bool {
 fn a_refusal_stored_while_the_token_rotates_keeps_the_rotated_one() {
     let store = HeldStore::new();
     let app = app("zoom-late-refusal", &store, Vec::new());
-    let sink = sink(&app, "z0");
+    let sign_in = connected(&app, "z0");
     store.race(
+        &app,
         ID,
-        || refuse(&app, &sink, "z0"),
-        vec![Box::new(|| rotate(&app, &sink, "z0", "z1"))],
+        || refuse(&app, sign_in),
+        vec![Box::new(|| rotate(&app, sign_in, "z1"))],
         false,
     );
     assert_eq!(stored(&store).refresh_token.expose(), "z1");
@@ -77,11 +79,11 @@ fn a_refusal_stored_while_the_token_rotates_keeps_the_rotated_one() {
 fn an_answer_to_the_sign_in_before_changes_nothing() {
     let store = HeldStore::new();
     let app = app("zoom-late-old", &store, Vec::new());
-    let before = sink(&app, "z0");
+    let before = connected(&app, "z0");
     sign_in(&app, "new");
 
-    rotate(&app, &before, "z0", "z1");
-    refuse(&app, &before, "z1");
+    rotate(&app, before, "z1");
+    refuse(&app, before);
 
     let stored = stored(&store);
     assert_eq!(stored.refresh_token.expose(), "new");
@@ -93,14 +95,15 @@ fn an_answer_to_the_sign_in_before_changes_nothing() {
 fn a_new_sign_in_stored_while_the_one_before_rotates_stays_stored() {
     let store = HeldStore::new();
     let app = app("zoom-late-new", &store, Vec::new());
-    let before = sink(&app, "z0");
+    let before = connected(&app, "z0");
     store.race(
+        &app,
         ID,
         || sign_in(&app, "new"),
-        vec![Box::new(|| rotate(&app, &before, "z0", "z1"))],
+        vec![Box::new(|| rotate(&app, before, "z1"))],
         false,
     );
-    rotate(&app, &before, "z1", "z2");
+    rotate(&app, before, "z2");
     assert_eq!(stored(&store).refresh_token.expose(), "new");
 }
 
@@ -108,11 +111,11 @@ fn a_new_sign_in_stored_while_the_one_before_rotates_stays_stored() {
 fn a_rotation_stored_as_the_account_is_disconnected_does_not_bring_it_back() {
     let store = HeldStore::new();
     let app = app("zoom-late-gone", &store, Vec::new());
-    app.connect_stored_zoom(&grant("z0")).unwrap();
-    let sink = sink(&app, "z0");
+    let sign_in = connected(&app, "z0");
     store.race(
+        &app,
         ID,
-        || rotate(&app, &sink, "z0", "z1"),
+        || rotate(&app, sign_in, "z1"),
         vec![Box::new(|| {
             Arc::clone(&app).disconnect_zoom(ID.to_owned());
             crate::tests::wait_until(std::time::Duration::from_secs(10), || {
@@ -121,8 +124,8 @@ fn a_rotation_stored_as_the_account_is_disconnected_does_not_bring_it_back() {
         })],
         false,
     );
-    rotate(&app, &sink, "z1", "z2");
-    refuse(&app, &sink, "z2");
+    rotate(&app, sign_in, "z2");
+    refuse(&app, sign_in);
     assert_eq!(store.stored(ID), None);
     assert!(!says_it_ended(&app));
 }
@@ -145,6 +148,7 @@ fn a_sign_in_that_completes_as_the_one_before_is_disconnected_stays_connected() 
     let app = app("zoom-late-press", &store, Vec::new());
     sign_in(&app, "z0");
     store.race(
+        &app,
         ID,
         || sign_in(&app, "new"),
         vec![Box::new(|| Arc::clone(&app).disconnect_zoom(ID.to_owned()))],

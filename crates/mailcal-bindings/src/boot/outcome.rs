@@ -96,7 +96,7 @@ pub(super) async fn dial_registered(
         // asked rather than assumed, because asking is what makes an unregistered account
         // undialable instead of merely undocumented.
         let Some(dial) = registry.dial(id.as_str()) else {
-            log::error!("boot: account[{index}] vanished from the registry before its dial");
+            log::info!("boot: account[{index}] was removed or signed in again before its dial");
             return (placeholder, None);
         };
         let label = dial.label();

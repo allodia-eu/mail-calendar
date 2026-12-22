@@ -1,0 +1,141 @@
+//! Whether a stored config the host hands a new core is the last one this process stored.
+//!
+//! A host reads its store and then builds the core. Whatever another core of the process stores
+//! between the two is missing from what the new one is handed: a grant with a spent token, a
+//! setting undone, an account that was removed. While the other core lives the new one takes the
+//! account from it; this is for when it is gone by then.
+//!
+//! **What is kept in memory, and until when**: for an account whose stored document changed in
+//! this process since the host last handed it in, the document as last stored, until the host
+//! hands in that one, or the account is erased. Of every other document, a keyed hash.
+
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{BuildHasher, RandomState},
+    sync::{Mutex, MutexGuard, PoisonError},
+};
+
+/// The documents of one data directory's accounts.
+#[derive(Default)]
+pub(crate) struct Documents {
+    hasher: RandomState,
+    accounts: Mutex<HashMap<String, Known>>,
+}
+
+#[derive(Default)]
+struct Known {
+    /// Each document handed in or stored for the account.
+    seen: HashSet<u64>,
+    /// `None` when the host has handed in the last one.
+    latest: Option<Latest>,
+}
+
+enum Latest {
+    Stored(String),
+    Erased,
+}
+
+impl Documents {
+    /// The document to use where the host hands in `document`; `None` when the account it is of
+    /// was erased.
+    pub(crate) fn newest(&self, document: &str) -> Option<String> {
+        let hash = self.hash(document);
+        let accounts = self.accounts();
+        let latest = accounts
+            .values()
+            .find(|known| known.seen.contains(&hash))
+            .and_then(|known| known.latest.as_ref());
+        match latest {
+            None => Some(document.to_owned()),
+            Some(Latest::Stored(latest)) => Some(latest.clone()),
+            Some(Latest::Erased) => None,
+        }
+    }
+
+    /// Notes that `document` is what the host handed in for `id`: when that is the last one, its
+    /// store is up to date and the text is let go.
+    pub(crate) fn read(&self, id: &str, document: &str) {
+        let hash = self.hash(document);
+        let mut accounts = self.accounts();
+        let known = accounts.entry(id.to_owned()).or_default();
+        known.seen.insert(hash);
+        if matches!(&known.latest, Some(Latest::Stored(latest)) if latest == document) {
+            known.latest = None;
+        }
+    }
+
+    /// Notes that `document` is what `id` has to be opened from now on.
+    pub(crate) fn stored(&self, id: &str, document: &str) {
+        let hash = self.hash(document);
+        let mut accounts = self.accounts();
+        let known = accounts.entry(id.to_owned()).or_default();
+        known.seen.insert(hash);
+        known.latest = Some(Latest::Stored(document.to_owned()));
+    }
+
+    /// Notes that `id` was erased from the host's store.
+    pub(crate) fn erased(&self, id: &str) {
+        if let Some(known) = self.accounts().get_mut(id) {
+            known.latest = Some(Latest::Erased);
+        }
+    }
+
+    fn hash(&self, document: &str) -> u64 {
+        self.hasher.hash_one(document)
+    }
+
+    fn accounts(&self) -> MutexGuard<'_, HashMap<String, Known>> {
+        self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_document_nobody_here_stored_is_used_as_it_is() {
+        let documents = Documents::default();
+        documents.read("a", "one");
+        assert_eq!(documents.newest("one").as_deref(), Some("one"));
+        assert_eq!(documents.newest("other").as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn an_older_document_gives_the_last_one_until_the_host_hands_that_in() {
+        let documents = Documents::default();
+        documents.read("a", "one");
+        documents.stored("a", "two");
+        documents.stored("a", "three");
+        for older in ["one", "two", "one"] {
+            assert_eq!(documents.newest(older).as_deref(), Some("three"));
+            documents.read("a", older);
+        }
+
+        documents.read("a", "three");
+
+        let accounts = documents.accounts();
+        assert!(accounts["a"].latest.is_none(), "the text is still held");
+    }
+
+    #[test]
+    fn an_erased_account_stays_erased_until_it_is_stored_again() {
+        let documents = Documents::default();
+        documents.read("a", "one");
+        documents.erased("a");
+        assert_eq!(documents.newest("one"), None);
+
+        documents.stored("a", "one");
+        assert_eq!(documents.newest("one").as_deref(), Some("one"));
+    }
+
+    /// Another process of the same user stored it after the last one stored here.
+    #[test]
+    fn a_document_never_seen_here_is_the_newest() {
+        let documents = Documents::default();
+        documents.read("a", "one");
+        documents.stored("a", "two");
+        let theirs = documents.newest("somebody else's");
+        assert_eq!(theirs.as_deref(), Some("somebody else's"));
+    }
+}

@@ -47,15 +47,6 @@ pub(crate) struct RecordingCredentialStore {
     pub(crate) refuse_delete: std::sync::atomic::AtomicBool,
 }
 
-impl RecordingCredentialStore {
-    /// What was stored last for `id`.
-    pub(crate) fn last(&self, id: &str) -> String {
-        let persisted = self.persisted.lock().expect("recorder mutex poisoned");
-        let last = persisted.iter().rev().find(|(stored, _)| stored == id);
-        last.expect("the account was stored").1.clone()
-    }
-}
-
 impl AccountCredentialStore for RecordingCredentialStore {
     fn persist(
         &self,

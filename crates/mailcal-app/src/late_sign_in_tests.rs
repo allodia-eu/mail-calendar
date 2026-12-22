@@ -8,9 +8,18 @@ use fakes::{FakeProvider, account, app};
 
 use crate::{Intent, tests_fakes as fakes};
 
+/// How the account is signed in again.
+#[derive(PartialEq)]
+enum Again {
+    /// On its own page.
+    Repaired,
+    /// By setting it up once more.
+    Added,
+}
+
 /// Runs a refresh over `before`, held in its sync until the account has `after`'s connection and
 /// its sign-in is the new one. Whether the prompt to sign in again stands at the end.
-async fn signed_in_again_during_a_refresh(raised_since: bool) -> bool {
+async fn signed_in_again_during_a_refresh(again: Again, raised_since: bool) -> bool {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let (before, started, release) = FakeProvider::blocking(Vec::new());
     let before = if raised_since {
@@ -26,9 +35,13 @@ async fn signed_in_again_during_a_refresh(raised_since: bool) -> bool {
         async move { app.dispatch(Intent::RefreshMail).await }
     });
     started.notified().await;
-    app.add_account_deferred(account("b", FakeProvider::new()))
-        .await;
-    app.clear_signin_expired(&id);
+    let after = account("b", FakeProvider::new());
+    if again == Again::Repaired {
+        app.add_account_deferred(after).await;
+        app.clear_signin_expired(&id);
+    } else {
+        app.add_new_account_deferred(after).await;
+    }
     if raised_since {
         app.note_signin_expired(&id);
     }
@@ -39,12 +52,14 @@ async fn signed_in_again_during_a_refresh(raised_since: bool) -> bool {
 
 #[tokio::test]
 async fn a_refusal_of_the_sign_in_before_does_not_ask_for_the_new_one_again() {
-    assert!(!signed_in_again_during_a_refresh(false).await);
+    assert!(!signed_in_again_during_a_refresh(Again::Repaired, false).await);
+    assert!(!signed_in_again_during_a_refresh(Again::Added, false).await);
 }
 
 /// The same the other way round: what the old connections still reached is no proof that the new
 /// sign-in works.
 #[tokio::test]
 async fn an_answer_to_the_sign_in_before_does_not_retract_the_new_ones_prompt() {
-    assert!(signed_in_again_during_a_refresh(true).await);
+    assert!(signed_in_again_during_a_refresh(Again::Repaired, true).await);
+    assert!(signed_in_again_during_a_refresh(Again::Added, true).await);
 }

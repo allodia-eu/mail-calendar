@@ -8,6 +8,7 @@ use crate::{
     App, CalendarWriteStatus,
     accounts::Account,
     calendar_unexpandable::unexpandable_line,
+    signin_expired::SignInsSeen,
     sync_account::{reach_of, reach_of_api, reachability, signin_expired},
     use_problems::refresh::RefreshedUse,
 };
@@ -63,12 +64,13 @@ impl<P: Provider> App<P> {
         };
         let zone = self.active_zone();
         let sync_start = Instant::now();
+        let seen = self.sign_ins_seen();
         let accounts = self.account_handles().await;
         // Accounts are independent servers, so they sync at once rather than in turn.
         let passes =
             futures::future::join_all(accounts.iter().enumerate().map(|(acct, account)| {
                 let sync = only.is_none_or(|ids| ids.contains(&account.id));
-                self.refresh_account_calendar(acct, account, sync, horizon, &zone)
+                self.refresh_account_calendar(acct, account, seen, sync, horizon, &zone)
             }))
             .await;
         // A Microsoft or Google calendar is fetched inside a window, and the rolling horizon moves
@@ -126,6 +128,7 @@ impl<P: Provider> App<P> {
         &self,
         acct: usize,
         account: &Account<P>,
+        seen: SignInsSeen,
         sync: bool,
         horizon: Horizon,
         zone: &TimeZoneId,
@@ -206,7 +209,7 @@ impl<P: Provider> App<P> {
                 if let Some(reachable) = verdict {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(&account.id, signin_expired(list, reaches.into_iter()));
+                self.apply_signin_expired(&account.id, seen, signin_expired(list, reaches.into_iter()));
             }
         }
         pass

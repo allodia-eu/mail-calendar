@@ -307,10 +307,9 @@ mod tests {
             OAuthClient::new(provider).unwrap(),
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
-            "refresh".to_owned(),
+            crate::SignInCredential::new("refresh".to_owned()),
             None,
             "google",
-            crate::CredentialOrigin::FreshSignIn,
         )
     }
 

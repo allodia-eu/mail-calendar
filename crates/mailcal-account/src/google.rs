@@ -54,6 +54,9 @@ use crate::{
 /// endpoints; `sink` (optional) receives a rotated refresh token for re-persistence (rare for
 /// Google, which does not rotate on a refresh grant).
 ///
+/// `credential` is the sign-in's when another source already refreshes it, which this one then
+/// shares; `None` makes one from the stored grant.
+///
 /// # Errors
 ///
 /// Returns [`AccountError::Google`] if the OAuth HTTP client cannot be built.
@@ -61,7 +64,7 @@ pub fn google_token_source(
     config: &GoogleConfig,
     account: AccountId,
     sink: Option<Arc<dyn TokenSink>>,
-    origin: crate::CredentialOrigin,
+    credential: Option<crate::SignInCredential>,
 ) -> Result<Arc<GraphTokenSource>, AccountError> {
     let oauth = OAuthClient::new(config.provider_config())
         .map_err(|err| AccountError::Google(err.to_string()))?;
@@ -69,10 +72,11 @@ pub fn google_token_source(
         oauth,
         account,
         &config.email,
-        config.refresh_token.expose().to_owned(),
+        credential.unwrap_or_else(|| {
+            crate::SignInCredential::new(config.refresh_token.expose().to_owned())
+        }),
         sink,
         "google",
-        origin,
     ))
 }
 
@@ -404,10 +408,9 @@ mod tests {
             OAuthClient::new(provider).unwrap(),
             AccountId::try_from("alice@gmail.com@mail.google.com").unwrap(),
             "alice@gmail.com",
-            "refresh".to_owned(),
+            crate::SignInCredential::new("refresh".to_owned()),
             None,
             "google",
-            crate::CredentialOrigin::FreshSignIn,
         )
     }
 
