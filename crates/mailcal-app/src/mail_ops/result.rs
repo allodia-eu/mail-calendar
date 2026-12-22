@@ -25,7 +25,7 @@ use engine_api::{
     AccountId, EmailAddress, LabelId, MailEdit, MailboxRole, Provider, ReportVerdict,
 };
 
-use super::WriteRefresh;
+use super::{WriteEnd, WriteRefresh, send::SendOutcome};
 use crate::{App, reference::MessageRef};
 
 /// The shortest interval between two account-wide re-syncs driven by the **agent** write path.
@@ -34,6 +34,27 @@ use crate::{App, reference::MessageRef};
 /// and the list is re-projected locally instead. So a scripted "archive these fifty" costs one
 /// sync rather than fifty, while a lone action still syncs immediately and adds no latency.
 const COALESCE_WINDOW: Duration = Duration::from_secs(2);
+
+/// What an action that was not refused came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionOutcome {
+    /// Done, or recorded and made as soon as the server answers.
+    Done,
+    /// The server may have done it and did not say so. It is not repeated: a caller that asks
+    /// again could undo what changed since. The next sync shows what the server holds.
+    Unconfirmed,
+}
+
+impl WriteEnd {
+    /// The end of a write as an action reports it.
+    pub(super) fn reported(self) -> Result<ActionOutcome, MailActionError> {
+        match self {
+            Self::Lands => Ok(ActionOutcome::Done),
+            Self::Unconfirmed => Ok(ActionOutcome::Unconfirmed),
+            Self::Refused => Err(MailActionError::Rejected),
+        }
+    }
+}
 
 /// Why a mail action did not happen.
 ///
@@ -58,6 +79,19 @@ pub enum MailActionError {
     Rejected,
 }
 
+/// What a direct send that was not refused came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendActionOutcome {
+    /// The message was delivered.
+    Sent,
+    /// It waits in the Outbox and goes out as soon as the server answers. Sending it again would
+    /// deliver it twice.
+    Queued,
+    /// It may have been delivered and the server did not say so. It is in the Outbox, where the
+    /// person says whether it arrived; it is never sent again on its own.
+    Unconfirmed,
+}
+
 /// Why a direct send did not happen. Separate from [`MailActionError`] because a send fails in
 /// its own ways (no recipient, an unbuildable draft) that a mailbox mutation cannot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +103,7 @@ pub enum SendActionError {
     NoRecipients,
     /// The draft could not be assembled (a malformed generated `Message-ID`).
     DraftFailed,
-    /// The submission itself failed: no provider, a refused scope, or an SMTP/API error.
+    /// The message was refused: no provider, a missing scope, or the server's own no.
     Rejected,
 }
 
@@ -83,7 +117,7 @@ impl<P: Provider> App<P> {
         &self,
         message: &MessageRef,
         read: bool,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.act_keyworded(message, |target| MailEdit::mark_seen(target, read))
             .await
     }
@@ -97,7 +131,7 @@ impl<P: Provider> App<P> {
         &self,
         message: &MessageRef,
         flagged: bool,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.act_keyworded(message, |target| MailEdit::set_flagged(target, flagged))
             .await
     }
@@ -114,7 +148,7 @@ impl<P: Provider> App<P> {
         message: &MessageRef,
         add: &[LabelId],
         remove: &[LabelId],
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.precheck(message).await?;
         let (add, remove) = (
             add.iter().cloned().collect(),
@@ -123,15 +157,11 @@ impl<P: Provider> App<P> {
         let Some((add, remove)) = self.applicable(&message.account, &add, &remove).await else {
             return Err(MailActionError::NoLabels);
         };
-        let applied = self
+        let end = self
             .set_message_labels(message.clone(), &add, &remove, WriteRefresh::Deferred)
             .await;
         self.settle_after_write(&message.account).await;
-        if applied {
-            Ok(())
-        } else {
-            Err(MailActionError::Rejected)
-        }
+        end.reported()
     }
 
     /// Archives `message` into its account's Archive folder and reports the outcome.
@@ -139,7 +169,10 @@ impl<P: Provider> App<P> {
     /// # Errors
     ///
     /// See [`MailActionError`].
-    pub async fn act_archive(&self, message: &MessageRef) -> Result<(), MailActionError> {
+    pub async fn act_archive(
+        &self,
+        message: &MessageRef,
+    ) -> Result<ActionOutcome, MailActionError> {
         self.act_move(message, MailboxRole::Archive).await
     }
 
@@ -148,7 +181,7 @@ impl<P: Provider> App<P> {
     /// # Errors
     ///
     /// See [`MailActionError`].
-    pub async fn act_trash(&self, message: &MessageRef) -> Result<(), MailActionError> {
+    pub async fn act_trash(&self, message: &MessageRef) -> Result<ActionOutcome, MailActionError> {
         self.act_move(message, MailboxRole::Trash).await
     }
 
@@ -158,7 +191,7 @@ impl<P: Provider> App<P> {
     /// # Errors
     ///
     /// See [`MailActionError`].
-    pub async fn act_spam(&self, message: &MessageRef) -> Result<(), MailActionError> {
+    pub async fn act_spam(&self, message: &MessageRef) -> Result<ActionOutcome, MailActionError> {
         self.act_report(message, ReportVerdict::Junk).await
     }
 
@@ -168,7 +201,10 @@ impl<P: Provider> App<P> {
     /// # Errors
     ///
     /// See [`MailActionError`].
-    pub async fn act_not_spam(&self, message: &MessageRef) -> Result<(), MailActionError> {
+    pub async fn act_not_spam(
+        &self,
+        message: &MessageRef,
+    ) -> Result<ActionOutcome, MailActionError> {
         self.act_report(message, ReportVerdict::NotJunk).await
     }
 
@@ -192,7 +228,7 @@ impl<P: Provider> App<P> {
         bcc: &[String],
         subject: String,
         body: String,
-    ) -> Result<(), SendActionError> {
+    ) -> Result<SendActionOutcome, SendActionError> {
         let account = match from {
             Some(account) => account.clone(),
             None => self
@@ -212,10 +248,11 @@ impl<P: Provider> App<P> {
             .ok_or(SendActionError::DraftFailed)?
             .with_cc(cc)
             .with_bcc(bcc);
-        if self.send_draft_result(&account, &draft, None).await {
-            Ok(())
-        } else {
-            Err(SendActionError::Rejected)
+        match self.send_draft_result(&account, &draft, None).await {
+            SendOutcome::Sent | SendOutcome::SentNotFiled => Ok(SendActionOutcome::Sent),
+            SendOutcome::Queued => Ok(SendActionOutcome::Queued),
+            SendOutcome::Unconfirmed => Ok(SendActionOutcome::Unconfirmed),
+            SendOutcome::NotSent | SendOutcome::Failed => Err(SendActionError::Rejected),
         }
     }
 
@@ -225,17 +262,14 @@ impl<P: Provider> App<P> {
         &self,
         message: &MessageRef,
         build: impl FnOnce(engine_api::ProviderKey) -> MailEdit,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.precheck(message).await?;
-        let applied = self
-            .edit_keyworded(message.clone(), WriteRefresh::Deferred, build)
+        let edit = build(message.key.clone());
+        let end = self
+            .apply_edit(&message.account, edit, WriteRefresh::Deferred)
             .await;
         self.settle_after_write(&message.account).await;
-        if applied {
-            Ok(())
-        } else {
-            Err(MailActionError::Rejected)
-        }
+        end.reported()
     }
 
     /// The shared shape of the two reports (spam, not-spam): the report twin of
@@ -244,7 +278,7 @@ impl<P: Provider> App<P> {
         &self,
         message: &MessageRef,
         verdict: ReportVerdict,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.precheck(message).await?;
         let outcome = self
             .report(message.clone(), verdict, WriteRefresh::Deferred)
@@ -258,7 +292,7 @@ impl<P: Provider> App<P> {
         &self,
         message: &MessageRef,
         role: MailboxRole,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         self.precheck(message).await?;
         let outcome = self
             .move_to_role(message.clone(), role, WriteRefresh::Deferred)

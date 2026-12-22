@@ -14,7 +14,7 @@ use engine_api::{
 use mailcal_viewmodel::{LabelPicker, NewLabel, label_picker, labels_page::LabelsResult};
 
 use super::{
-    WriteRefresh,
+    WriteEnd, WriteRefresh,
     bulk::{by_account, deduplicated},
 };
 use crate::{
@@ -54,24 +54,24 @@ impl<P: Provider> App<P> {
     }
 
     /// Labels on one message, for the agent adapter: applied without the account-wide re-sync
-    /// when `refresh` defers it. Returns whether every edit applied.
+    /// when `refresh` defers it.
     pub(crate) async fn set_message_labels(
         &self,
         message: MessageRef,
         add: &BTreeSet<LabelId>,
         remove: &BTreeSet<LabelId>,
         refresh: WriteRefresh,
-    ) -> bool {
+    ) -> WriteEnd {
         let Some((add, remove)) = self.applicable(&message.account, add, remove).await else {
-            return false;
+            return WriteEnd::Refused;
         };
-        let mut applied = true;
+        let mut end = WriteEnd::Lands;
         for edit in MailEdit::set_labels(&message.key, &add, &remove) {
-            applied &= self.apply_edit(&message.account, edit, refresh).await;
+            end = end.and(self.apply_edit(&message.account, edit, refresh).await);
         }
         self.refresh_open_labels(&message.account, std::slice::from_ref(&message.key))
             .await;
-        applied
+        end
     }
 
     /// `add` and `remove` narrowed to the labels `account` keeps. `None` where the account offers

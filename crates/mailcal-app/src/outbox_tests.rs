@@ -18,6 +18,9 @@ use mailcal_viewmodel::{QueuedRow, QueuedState};
 use super::{SubmitProvider, app_over, dispatch_until, plain_send};
 use crate::{App, Intent, OutboxIntent, QueuedRef, SendStatus};
 
+#[path = "outbox_reported_tests.rs"]
+mod reported;
+
 /// Waits until the Outbox holds `count` message(s), and answers with them.
 ///
 /// The send status is set **before** the rebuild that reads the queue back, so reaching

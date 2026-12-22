@@ -14,7 +14,10 @@
 use engine_api::{MailboxRole, MessageReport, Provider, ReportVerdict};
 use mailcal_viewmodel::move_target;
 
-use super::{MailWrite, WriteRefresh, result::MailActionError};
+use super::{
+    MailWrite, WriteEnd, WriteRefresh,
+    result::{ActionOutcome, MailActionError},
+};
 use crate::{App, helpers::generated_idempotency, reference::MessageRef};
 
 impl<P: Provider> App<P> {
@@ -33,7 +36,7 @@ impl<P: Provider> App<P> {
         message: MessageRef,
         verdict: ReportVerdict,
         refresh: WriteRefresh,
-    ) -> Result<(), MailActionError> {
+    ) -> Result<ActionOutcome, MailActionError> {
         let role = if verdict.files_as_junk() {
             MailboxRole::Junk
         } else {
@@ -59,14 +62,9 @@ impl<P: Provider> App<P> {
             return Err(MailActionError::NoTargetFolder);
         };
         let report = MessageReport::new(message.key.clone(), verdict, destination.id.clone());
-        if self
-            .remove_optimistically(message, MailWrite::Report(report), refresh)
+        self.remove_optimistically(message, MailWrite::Report(report), refresh)
             .await
-        {
-            Ok(())
-        } else {
-            Err(MailActionError::Rejected)
-        }
+            .reported()
     }
 
     /// Sends `report` to the account's provider without touching the list: the report twin of
@@ -77,7 +75,7 @@ impl<P: Provider> App<P> {
         &self,
         account: &engine_api::AccountId,
         report: &MessageReport,
-    ) -> bool {
+    ) -> WriteEnd {
         // Clone the account handle, then report with the read guard released: the round-trip
         // must not hold the lock.
         if let Some(acct) = self.account_handle(account).await
@@ -90,17 +88,12 @@ impl<P: Provider> App<P> {
             {
                 Ok(_) => {
                     self.clear_mail_reauth_required(account);
-                    true
+                    WriteEnd::Lands
                 }
-                Err(err) => {
-                    // A class + protocol detail, never the message or its addresses.
-                    log::warn!("report: mail report failed: {err}");
-                    self.note_mail_write_error(account, &err);
-                    false
-                }
+                Err(err) => self.end_of_failure(account, "spam report", &err),
             };
         }
-        false
+        WriteEnd::Refused
     }
 
     /// Whether this account's first mail provider can express `verdict`.

@@ -152,7 +152,7 @@ pub use draft_ops::{ComposeOrigin, ComposePrefill, DRAFT_AUTOSAVE_IDLE, importan
 pub use helpers::{export_file_name, forward_subject, reply_subject};
 pub use invitations_fallback::ReplyPrompt;
 pub use invitations_rsvp::InvitationResponse;
-pub use mail_ops::result::{MailActionError, SendActionError};
+pub use mail_ops::result::{ActionOutcome, MailActionError, SendActionError, SendActionOutcome};
 pub use mailcal_account::EventDetail;
 use mcp_settings::McpSettingsState;
 pub use prefetch::default_prefetch_size_limit;

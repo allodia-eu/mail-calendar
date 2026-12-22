@@ -155,9 +155,9 @@ impl<P: Provider> App<P> {
     }
 
     /// Lands one account's pass: whether it reached the server (an indeterminate `None` leaves
-    /// the badge as it is), its sign-in and throttle states, and its cache, dropped so the
-    /// rebuild reloads only what changed. `elapsed_ms` reports the pass to the usage statistics,
-    /// which hear only a pass that counted.
+    /// the badge as it is), the rows whose move was never confirmed, its sign-in and throttle
+    /// states, and its cache, dropped so the rebuild reloads only what changed. `elapsed_ms`
+    /// reports the pass to the usage statistics, which hear only a pass that counted.
     fn apply_pass_outcome(
         &self,
         id: &AccountId,
@@ -171,6 +171,11 @@ impl<P: Provider> App<P> {
             if let Some(elapsed_ms) = elapsed_ms.filter(|_| counted) {
                 self.track_sync(id, reachable, elapsed_ms);
             }
+        }
+        // Reached, not complete: a folder that fails on every pass must not hide a message in
+        // another one for good.
+        if outcome.reachable == Some(true) {
+            self.settle_doubted_rows(id, clock.began());
         }
         self.apply_signin_expired(id, outcome.signin_expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);

@@ -112,15 +112,23 @@ async fn an_account_with_no_junk_folder_says_so_rather_than_reporting_nowhere() 
 #[tokio::test]
 async fn a_refused_report_surfaces_as_rejected_not_as_silent_success() {
     let provider = FakeProvider::with(vec![message("m1", "a", "Cheap watches")]).with_junk_folder();
-    let down = provider.failure_switch();
+    let refusing = provider.refusal_switch();
+    let unanswered = provider.unanswered_switch();
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(vec![account("acct-1", provider)], &surfaces);
     app.dispatch(crate::Intent::RefreshMail).await;
-    down.store(true, Ordering::SeqCst);
+    refusing.store(true, Ordering::SeqCst);
 
     assert_eq!(
         app.act_spam(&msg("acct-1", "m1")).await,
         Err(MailActionError::Rejected),
+    );
+
+    unanswered.store(true, Ordering::SeqCst);
+    assert_eq!(
+        app.act_spam(&msg("acct-1", "m1")).await,
+        Ok(crate::ActionOutcome::Unconfirmed),
+        "a report whose answer was lost was not refused",
     );
 }
 

@@ -302,14 +302,8 @@ impl<P: Provider> App<P> {
             None => keys.iter().cloned().map(MailEdit::delete).collect(),
         };
         for (key, edit) in keys.iter().zip(&edits) {
-            if !self.edit_only(account, edit).await {
-                log::warn!(
-                    "selection: write rejected for key {} on account {}; restoring the row",
-                    key.as_str(),
-                    account.as_str(),
-                );
-                self.restore_row(account, key);
-            }
+            let end = self.edit_only(account, edit).await;
+            self.settle_removal(account, key, end);
         }
         self.refresh_after_write(account).await;
     }

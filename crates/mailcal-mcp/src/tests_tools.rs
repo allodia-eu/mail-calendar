@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use mailcal_app::MailActionError;
+use mailcal_app::{ActionOutcome, MailActionError, SendActionOutcome};
 use serde_json::{Value, json};
 
 use crate::{
@@ -189,6 +189,54 @@ async fn a_silent_no_op_becomes_something_the_model_can_report() {
         message.contains("offline") || message.contains("does not support"),
         "and the reason is specific enough to act on: {message}",
     );
+}
+
+#[tokio::test]
+async fn a_change_the_server_never_confirmed_is_not_reported_as_done_or_as_failed() {
+    let backend = Arc::new(FakeBackend {
+        write_outcome: ActionOutcome::Unconfirmed,
+        ..FakeBackend::default()
+    });
+    let ctx = ctx_with(backend, exposing_work());
+
+    let result = call(
+        &ctx,
+        "move_to_trash",
+        json!({"account": "work", "key": "m1"}),
+    )
+    .await
+    .expect("it may have been made, so it is no failure to try again");
+    let outcome = result["outcome"].as_str().unwrap();
+    assert!(outcome.starts_with("not confirmed"), "{outcome}");
+    assert!(outcome.contains("do not repeat it"), "{outcome}");
+}
+
+#[tokio::test]
+async fn a_send_that_waits_or_was_never_confirmed_is_not_to_be_sent_again() {
+    for end in [SendActionOutcome::Queued, SendActionOutcome::Unconfirmed] {
+        let backend = Arc::new(FakeBackend {
+            send_outcome: end,
+            ..FakeBackend::default()
+        });
+        let config = McpConfig {
+            allow_direct_send: true,
+            require_known_recipient: false,
+            ..exposing_work()
+        };
+        let result = call(
+            &ctx_with(backend, config),
+            "send_message",
+            json!({"account": "work", "to": ["a@b.example"], "subject": "Hi", "body_text": "Hello"}),
+        )
+        .await
+        .expect("the Outbox holds it, so it is no failure");
+        let outcome = result["outcome"].as_str().unwrap();
+        assert!(
+            outcome.contains("do not send it again"),
+            "{end:?}: {outcome}"
+        );
+        assert_ne!(outcome, "sent", "{end:?}");
+    }
 }
 
 #[tokio::test]

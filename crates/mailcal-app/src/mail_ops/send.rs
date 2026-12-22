@@ -10,14 +10,14 @@ use engine_api::{AccountId, Draft, PendingOpState, Provider};
 use super::AUTO_CLEAR_DELAY;
 use crate::{App, CompositionId, SendStatus};
 
-/// How a submission ended, in the three states a caller can act on differently.
+/// How a submission ended, in the states a caller can act on differently.
 ///
-/// The middle one is the reason this is not a `bool`. A message can go out and still leave
+/// The second one is a reason this is not a `bool`. A message can go out and still leave
 /// the sender without a copy of it, and the two facts have to travel together: collapsing
 /// them into "sent" loses the copy silently, and collapsing them into "failed" invites a
 /// re-send of mail the recipients already have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SendOutcome {
+pub(crate) enum SendOutcome {
     /// Delivered, and the copy is in the account's Sent folder.
     Sent,
     /// Delivered, but the copy could not be filed in Sent.
@@ -39,13 +39,6 @@ enum SendOutcome {
     Failed,
 }
 
-impl SendOutcome {
-    /// Whether the message reached its recipients; true for both delivered outcomes.
-    fn went_out(self) -> bool {
-        matches!(self, Self::Sent | Self::SentNotFiled)
-    }
-}
-
 impl<P: Provider> App<P> {
     /// Submits a built draft from `account` through the durable outbox, surfacing the send
     /// status as a `Sending` → terminal hint (a host's "sending…" → "sent" UI), then
@@ -63,16 +56,15 @@ impl<P: Provider> App<P> {
         let _ = self.send_draft_result(account, draft, composition).await;
     }
 
-    /// The body of [`send_draft`](Self::send_draft), returning **whether the draft went out**.
-    /// Split so the agent adapter can report a failed send to its caller instead of leaving the
-    /// outcome only in the host-visible `Failed` hint (which an assistant cannot see). The
-    /// interactive path wraps it and discards the bool, so its behaviour is byte-identical.
+    /// The body of [`send_draft`](Self::send_draft), returning **how the send ended**. Split so
+    /// the agent adapter can report it to its caller instead of leaving it only in the
+    /// host-visible hint (which an assistant cannot see). The interactive path discards it.
     pub(crate) async fn send_draft_result(
         &self,
         account: &AccountId,
         draft: &Draft,
         composition: Option<&CompositionId>,
-    ) -> bool {
+    ) -> SendOutcome {
         self.set_send_status(SendStatus::Sending);
         let outcome = self.submit_through_outbox(account, draft).await;
         let generation = self.set_send_status(match outcome {
@@ -110,7 +102,7 @@ impl<P: Provider> App<P> {
         }
         self.refresh_after_write(account).await;
         self.clear_send_status_after_delay(generation).await;
-        outcome.went_out()
+        outcome
     }
 
     /// Submits `draft` through `account`'s first provider (the outbox owns durability) and
@@ -162,14 +154,23 @@ impl<P: Provider> App<P> {
                 // rather than re-derived from the error's class here, which would be a second
                 // copy of a rule the engine already owns.
                 match self.queued_state(account, draft).await {
-                    Some((op, PendingOpState::Pending | PendingOpState::InFlight)) => {
+                    Some((op, PendingOpState::Pending | PendingOpState::InFlight))
+                        if !err.may_have_applied() =>
+                    {
                         log::info!(
                             "send[a{acct}]: not sent yet; it is in the Outbox as queued send \
                              {op}: {err}"
                         );
                         SendOutcome::Queued
                     }
-                    Some((op, PendingOpState::NeedsConfirmation)) => {
+                    // A server that took the message, when only the note of it was lost, leaves the
+                    // row as the attempt had it.
+                    Some((
+                        op,
+                        PendingOpState::NeedsConfirmation
+                        | PendingOpState::Pending
+                        | PendingOpState::InFlight,
+                    )) => {
                         log::warn!(
                             "send[a{acct}]: the server may have accepted the message but did not \
                              confirm it; it is in the Outbox as queued send {op}, waiting for an \
