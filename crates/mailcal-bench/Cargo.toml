@@ -1,0 +1,38 @@
+# Times the mail list headlessly: the same program on every machine, driven by
+# `scripts/dev/list-baseline.py`. A crate of its own, and outside `default-members`, because it is
+# development tooling: it must not join the default build, and nothing that ships may link it.
+[package]
+name = "mailcal-bench"
+description = "Times the mail list of the product core over seeded mailboxes, without a client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Counts every allocation of the process. A binary built with it is for counting only: the counter
+# is in the path of every allocation, so its timings are marked and never compared.
+count-allocations = ["dep:stats_alloc"]
+
+[dependencies]
+# Only the public surface a host drives, so one source can time any version of the core.
+mailcal-app = { workspace = true }
+mailcal-viewmodel = { workspace = true }
+engine-api = { workspace = true }
+# The provider port and the domain types it speaks: the bench is the server behind it.
+engine-core = { workspace = true }
+engine-provider = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+stats_alloc = { version = "0.1.10", optional = true }
+
+[dev-dependencies]
+time = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
