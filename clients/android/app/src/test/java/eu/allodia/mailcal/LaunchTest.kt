@@ -9,14 +9,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-
-private const val RESERVED = "reserved"
 
 @RunWith(RobolectricTestRunner::class)
 class LaunchTest {
@@ -78,6 +77,7 @@ class LaunchTest {
         launch.start()
         work()
 
+        assertFalse("no retry has failed yet", launch.retryFailed)
         launch.retry()
         launch.retry()
         assertTrue(launch.retrying)
@@ -85,10 +85,12 @@ class LaunchTest {
         assertEquals("one attempt at a time", 1, background.size)
         work()
         assertFalse(launch.retrying)
+        assertTrue(launch.retryFailed)
         assertEquals(LaunchFailure.AccountsUnreadable, launch.failure)
 
         read = { listOf("config-a", "config-b") }
         launch.retry()
+        assertTrue("it stays while another attempt runs", launch.retryFailed)
         work()
         assertNull(launch.failure)
         assertFalse(launch.retrying)
@@ -111,11 +113,11 @@ class LaunchTest {
     }
 
     @Test
-    fun aStoreWithNoMailAccountIsAFirstRunAndADamagedAccountIsNot() {
+    fun aStoreWithNoMailAccountIsAFirstRunAndOneDamagedAmongOthersIsNot() {
         for ((configs, firstRun) in listOf(
             emptyList<String>() to true,
             listOf(RESERVED) to true,
-            listOf("") to false,
+            listOf("", "config-a") to false,
         )) {
             setup.clear()
             read = { configs }
@@ -123,6 +125,37 @@ class LaunchTest {
             work()
             assertEquals("$configs", listOf(firstRun), setup)
         }
+    }
+
+    /** Opened on nothing but what it could not read, the app would be an empty mailbox. */
+    @Test
+    fun aDamagedMailAccountOffersRetryAndADamagedReservedEntrySetup() {
+        var stored = listOf(StoredAccount("a", ""), StoredAccount(RESERVED, RESERVED))
+        read = { stored.also(RESERVED_ENTRIES::requireMailAccount).map { it.config } }
+        launch.start()
+        work()
+        assertEquals(LaunchFailure.AccountsUnreadable, launch.failure)
+        assertTrue(setup.isEmpty())
+        assertTrue(opened.isEmpty())
+
+        stored = listOf(StoredAccount(RESERVED, ""))
+        launch.retry()
+        work()
+        assertNull(launch.failure)
+        assertEquals(listOf(true), setup)
+        assertEquals(listOf(listOf("")), opened)
+    }
+
+    /** Another attempt would open a second core over the same store. */
+    @Test
+    fun aCoreThatCouldNotBeMadeReadyIsClosed() {
+        var closed = 0
+        val core = AutoCloseable { closed++ }
+
+        core.readiedBy { }
+        assertEquals(0, closed)
+        assertThrows(IllegalStateException::class.java) { core.readiedBy { error("no resolver") } }
+        assertEquals(1, closed)
     }
 
     /** The real store over a Keystore that fails once: the accounts are there at Retry. */

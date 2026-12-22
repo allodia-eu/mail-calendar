@@ -135,14 +135,37 @@ fn nothing_stored_is_an_empty_list() {
     assert!(!stored.keeps_unread);
 }
 
-/// The core purges what it holds for an account it is not given, so the index, which may name
-/// fewer accounts than there are, never answers for the list.
+/// The core purges what it holds for an account it is not given, unless it is told that one could
+/// not be read. The index may name fewer accounts than there are, so one is always told of.
 #[test]
-fn a_keyring_that_cannot_list_its_accounts_is_an_error_whatever_the_index_says() {
+fn a_keyring_that_cannot_list_its_accounts_gives_those_the_index_names_and_one_unread() {
     let (items, store) = three();
     items.refuse(&[Call::List]);
+    let stored = store.load().expect("the accounts themselves can be read");
+    assert_eq!(stored.configs, ["config-a", "config-b", "config-c", ""]);
+    assert!(stored.keeps_unread);
+    assert_eq!(stored.problems.len(), 1, "the log says what happened");
+
+    // The refused one is the reason the list failed, and is told of once.
+    items.refuse(&[Call::List, Call::ReadAccount("b")]);
+    let stored = store.load().expect("the others can be read");
+    assert_eq!(stored.configs, ["config-a", "", "config-c"]);
+}
+
+#[test]
+fn a_keyring_that_cannot_list_its_accounts_and_gives_none_is_an_error() {
+    let (items, store) = three();
+    items.refuse(&[Call::List, Call::ReadIndex]);
     assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    items.refuse(&[Call::List]);
     items.lose(ItemName::Index);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+
+    // What is not listed may be a mail account, so what the core keeps for itself is no answer.
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
+    store.save("allodia-account", GRANT).expect("save");
+    items.refuse(&[Call::List]);
     assert_eq!(store.load().expect_err("not an answer"), LOCKED);
 }
 
@@ -206,11 +229,7 @@ fn a_rotation_while_the_index_cannot_be_read_keeps_the_token_and_every_account()
 #[test]
 fn an_account_whose_index_entry_cannot_be_written_is_stored_all_the_same() {
     let (items, store) = three();
-    for (refused, id) in [
-        (Call::ReadIndex, "d"),
-        (Call::WriteIndex, "e"),
-        (Call::List, "f"),
-    ] {
+    for (refused, id) in [(Call::ReadIndex, "d"), (Call::WriteIndex, "e")] {
         items.refuse(&[refused]);
         store.save(id, id).expect("the account is stored");
         items.refuse(&[]);
@@ -222,8 +241,19 @@ fn an_account_whose_index_entry_cannot_be_written_is_stored_all_the_same() {
     }
     assert_eq!(
         store.configs().expect("configs"),
-        ["config-a", "config-b", "config-c", "d", "e", "f"]
+        ["config-a", "config-b", "config-c", "d", "e"]
     );
+}
+
+/// While the keyring cannot list them, an account the index does not name is not found.
+#[test]
+fn an_account_added_while_the_keyring_cannot_list_them_is_named_in_the_index() {
+    let (items, store) = three();
+    items.refuse(&[Call::List]);
+    store.save("d", "config-d").expect("the account is stored");
+    assert_eq!(items.index(), ["a", "b", "c", "d"]);
+    store.remove("a").expect("the account is gone");
+    assert_eq!(items.index(), ["b", "c", "d"]);
 }
 
 #[test]
@@ -275,8 +305,18 @@ fn a_keyring_that_gives_up_no_mail_account_is_an_error() {
 
 #[test]
 fn a_store_holding_no_mail_account_is_a_first_run() {
-    let store = SecretStore::over(FakeItems::default());
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
     store.save("allodia-account", GRANT).expect("save");
+    assert!(!store.load().expect("load").keeps_unread);
+
+    // Nor does the core's own entry stop the launch by staying refused, or by being damaged.
+    items.refuse(&[Call::ReadAccount("allodia-account")]);
+    let stored = store.load().expect("no mail account was refused");
+    assert_eq!(stored.configs, [""]);
+    assert!(!stored.keeps_unread);
+    items.refuse(&[]);
+    items.put(ItemName::Account("allodia-account"), b"base64:not base64!");
     assert!(!store.load().expect("load").keeps_unread);
 }
 

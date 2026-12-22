@@ -1,9 +1,9 @@
 //! The keyring under [`crate::secrets::SecretStore`]: one item per account and one for their order.
 //! What an item means, and which failure matters, is decided there.
 
-use std::{collections::HashMap, future::Future, time::Duration};
+use std::{collections::HashMap, future::Future, io::ErrorKind, path::PathBuf, time::Duration};
 
-use oo7::{Item, Keyring};
+use oo7::{Item, Keyring, dbus, zbus};
 use tokio::runtime::Runtime;
 
 use crate::host_runtime;
@@ -40,6 +40,65 @@ pub(crate) trait SecretItems: Send + Sync {
     fn account_ids(&self) -> Result<Vec<String>, String>;
 }
 
+/// Why the keyring could not be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OpenFailure {
+    pub(crate) reason: String,
+    /// Whether accounts are stored in it, or may be. Not when no keyring service is running, nor
+    /// when there is no keyring yet or it answered that it holds none.
+    pub(crate) may_hold_accounts: bool,
+}
+
+impl OpenFailure {
+    fn unexplained(reason: String) -> Self {
+        Self {
+            reason,
+            may_hold_accounts: true,
+        }
+    }
+}
+
+impl std::fmt::Display for OpenFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.reason)
+    }
+}
+
+/// The file this app's keyring is kept in inside a sandbox, where `oo7` puts it; `None` when there
+/// is none, as outside one, where the desktop's keyring is used.
+pub(crate) fn keyring_file() -> Option<PathBuf> {
+    let file = gtk::glib::user_data_dir().join("keyrings/default.keyring");
+    (ashpd::is_sandboxed() && file.exists()).then_some(file)
+}
+
+/// Whether `error`, from [`Keyring::new`], says there is no keyring to read: no session bus, no
+/// Secret Service on it, or none made yet. The one prompt that call can raise asks to make one.
+fn is_no_keyring(error: &oo7::Error) -> bool {
+    const ABSENT: [&str; 2] = [
+        "org.freedesktop.DBus.Error.ServiceUnknown",
+        "org.freedesktop.DBus.Error.NameHasNoOwner",
+    ];
+    let bus = match error {
+        oo7::Error::DBus(dbus::Error::Dismissed) => return true,
+        oo7::Error::DBus(
+            dbus::Error::ZBus(bus) | dbus::Error::Service(dbus::ServiceError::ZBus(bus)),
+        ) => bus,
+        _ => return false,
+    };
+    match bus {
+        zbus::Error::FDO(error) => matches!(
+            **error,
+            zbus::fdo::Error::ServiceUnknown(_) | zbus::fdo::Error::NameHasNoOwner(_)
+        ),
+        zbus::Error::MethodError(name, ..) => ABSENT.contains(&name.as_str()),
+        zbus::Error::InputOutput(error) => matches!(
+            error.kind(),
+            ErrorKind::NotFound | ErrorKind::ConnectionRefused
+        ),
+        _ => false,
+    }
+}
+
 /// Secret Service, or oo7's file backend inside a sandbox.
 pub(crate) struct KeyringItems {
     /// Borrowed, never owned: inside a sandbox `oo7` fetches the keyring key through the portal,
@@ -59,22 +118,40 @@ pub(crate) struct KeyringItems {
 
 impl KeyringItems {
     /// Opens and unlocks the native keyring.
-    pub(crate) fn open(namespace: Option<String>) -> Result<Self, String> {
-        let runtime = host_runtime::shared()
-            .ok_or_else(|| "no host runtime to open the keyring on".to_owned())?;
-        let keyring =
-            block_on_runtime(runtime, Keyring::new())?.map_err(|error| error.to_string())?;
+    pub(crate) fn open(namespace: Option<String>) -> Result<Self, OpenFailure> {
+        let runtime = host_runtime::shared().ok_or_else(|| {
+            OpenFailure::unexplained("no host runtime to open the keyring on".to_owned())
+        })?;
+        let keyring = block_on_runtime(runtime, Keyring::new())
+            .map_err(OpenFailure::unexplained)?
+            .map_err(|error| OpenFailure {
+                reason: error.to_string(),
+                may_hold_accounts: !is_no_keyring(&error),
+            })?;
+        let items = Self {
+            runtime,
+            keyring,
+            namespace,
+        };
         // `oo7` never unlocks on its own. A locked collection still answers `search_items`, but
         // every `GetSecret` on the items it returns fails: so an app started into a session
         // whose login keyring is locked (autologin, a separate keyring password, an idle lock)
         // could not read its own accounts. Unlocking here hands the ask to the desktop's keyring
         // agent instead.
-        block_on_runtime(runtime, keyring.unlock())?.map_err(|error| error.to_string())?;
-        Ok(Self {
-            runtime,
-            keyring,
-            namespace,
-        })
+        items
+            .run(items.keyring.unlock())
+            .map_err(|reason| OpenFailure {
+                reason,
+                may_hold_accounts: items.may_hold_accounts(),
+            })?;
+        Ok(items)
+    }
+
+    /// Whether a keyring that stayed locked holds an account, or does not say: the search is
+    /// answered all the same.
+    fn may_hold_accounts(&self) -> bool {
+        self.run(self.keyring.search_items(&self.of_kind(ACCOUNT_KIND)))
+            .map_or(true, |found| !found.is_empty())
     }
 
     /// This store's attributes for one item.
@@ -160,13 +237,15 @@ impl SecretItems for KeyringItems {
         self.run(self.keyring.delete(&attributes))
     }
 
-    /// Reads attributes and no secret, so an item whose secret cannot be read is listed too.
+    /// Over D-Bus this reads attributes and no secret, so an item whose secret cannot be read is
+    /// listed too. The file backend opens every item it finds, so there one that is damaged fails
+    /// the list. When an item was made only orders it.
     fn account_ids(&self) -> Result<Vec<String>, String> {
         let mut found: Vec<(Duration, String)> = self.run(async {
             let mut found = Vec::new();
             for (item, mut carried) in self.matching(&self.of_kind(ACCOUNT_KIND)).await? {
                 if let Some(id) = carried.remove("account") {
-                    found.push((item.created().await?, id));
+                    found.push((item.created().await.unwrap_or_default(), id));
                 }
             }
             Ok(found)

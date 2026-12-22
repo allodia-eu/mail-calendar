@@ -11,8 +11,7 @@
 // - `doFinal` throws `AEADBadTagException`: the Keystore ran the key over the data and the two do
 //   not belong together.
 //
-// A value too short to hold anything is the second case without asking. A write that was cut off
-// leaves none: the platform keeps the previous file until the new one is whole.
+// A value too short to hold anything is the second case without asking.
 //
 // Everything else is thrown on as it came and costs nothing: a Keystore service that is not
 // running (`IllegalStateException`), one that failed (`UnrecoverableKeyException`,

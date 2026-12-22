@@ -6,7 +6,7 @@ use mailcal_bindings::{AccountCredentialStore, CredentialStoreError};
 
 use crate::{
     secret_encoding,
-    secret_items::{ItemName, KeyringItems, SecretItems},
+    secret_items::{ItemName, KeyringItems, OpenFailure, SecretItems},
 };
 
 /// What [`SecretStore::load`] read.
@@ -26,9 +26,9 @@ pub(crate) struct StoredAccounts {
 /// One secure item per account plus an ordered account-id index.
 ///
 /// **The items are the accounts; the index is only their order.** Only an item that is not there
-/// means nothing is stored. A keyring that does not answer is an error: no index is written from
-/// one, and an index never stands in for the list of items, since the core purges what it holds
-/// for an account it is not given (`docs/boot-sequence.md`).
+/// means nothing is stored. A keyring that does not answer is an error, and an index never stands
+/// in for the list of items, since the core purges what it holds for an account it is not given
+/// (`docs/boot-sequence.md`).
 pub(crate) struct SecretStore {
     items: Box<dyn SecretItems>,
     /// See [`Self::lock_index`].
@@ -76,7 +76,7 @@ impl SecretStore {
     ///
     /// A failure is surfaced because falling back to plaintext would violate the account-storage
     /// contract.
-    pub(crate) fn open() -> Result<Self, String> {
+    pub(crate) fn open() -> Result<Self, OpenFailure> {
         KeyringItems::open(None).map(Self::over)
     }
 
@@ -86,7 +86,7 @@ impl SecretStore {
     /// see each other in either direction: a harness sign-in is kept across launches, and the
     /// developer's own accounts are neither read nor written by a run that connects a fixture.
     #[cfg(debug_assertions)]
-    pub(crate) fn open_dev(namespace: &str) -> Result<Self, String> {
+    pub(crate) fn open_dev(namespace: &str) -> Result<Self, OpenFailure> {
         KeyringItems::open(Some(namespace.to_owned())).map(Self::over)
     }
 
@@ -104,14 +104,25 @@ impl SecretStore {
 
     /// Every stored config in index order, and the ids of those a plain-text keyring cut short.
     ///
-    /// An error is a keyring that cannot say what is stored, or that refused an account and gave up
-    /// no other mail account. Beside one that can be read, a refused or damaged one is handed on as
-    /// it is or empty: the core leaves out and logs that one account. An id whose item is gone is
-    /// skipped.
+    /// An error is a keyring that cannot say what is stored, or that refused what may be a mail
+    /// account and gave up none. Beside one that can be read, a refused or damaged one is handed on
+    /// as it is or empty: the core leaves out and logs that one account. An entry of the core's own
+    /// that is refused stops nothing. An id whose item is gone is skipped.
+    ///
+    /// One item that cannot be opened can fail the whole list. The accounts the index names are
+    /// then read one by one, and one is handed on as refused whatever they give: the index may name
+    /// fewer than there are, and the core purges nothing beside an account it could not read.
     pub(crate) fn load(&self) -> Result<StoredAccounts, String> {
-        let listed = self.items.account_ids()?;
         let mut stored = StoredAccounts::default();
         let mut refused = None;
+        let listed = self.items.account_ids().unwrap_or_else(|error| {
+            stored
+                .problems
+                .push(format!("the stored accounts could not be listed ({error})"));
+            refused = Some(error);
+            Vec::new()
+        });
+        let unlisted = refused.is_some();
         let order = self.index(&mut stored.problems).unwrap_or_else(|error| {
             stored.problems.push(format!(
                 "the order of the accounts could not be read ({error})"
@@ -126,9 +137,11 @@ impl SecretStore {
                     stored
                         .problems
                         .push(format!("a stored account could not be read ({error})"));
-                    stored.keeps_unread = true;
                     stored.configs.push(String::new());
-                    refused = Some(error);
+                    if !mailcal_bindings::is_reserved_id(&id) {
+                        stored.keeps_unread = true;
+                        refused = Some(error);
+                    }
                     continue;
                 }
             };
@@ -138,11 +151,19 @@ impl SecretStore {
                 // Removed only when the core itself would leave it out, not on the bytes alone.
                 if cut_short {
                     stored.cut_short.push(id);
-                } else if !mailcal_bindings::is_reserved_config(config.clone()) {
+                } else if !mailcal_bindings::is_reserved_config(config.clone())
+                    && !mailcal_bindings::is_reserved_id(&id)
+                {
                     stored.keeps_unread = true;
                 }
             }
             stored.configs.push(config);
+        }
+        if unlisted {
+            stored.keeps_unread = true;
+            if !stored.configs.iter().any(String::is_empty) {
+                stored.configs.push(String::new());
+            }
         }
         let reads_a_mail_account = stored.configs.iter().any(|config| {
             !config.is_empty() && !mailcal_bindings::is_reserved_config(config.clone())
@@ -184,11 +205,16 @@ impl SecretStore {
             .items
             .account_ids()
             .is_ok_and(|stored| stored.iter().any(|id| id == account_id));
+        let name = |ids: &mut Vec<String>| {
+            if !ids.iter().any(|id| id == account_id) {
+                ids.push(account_id.to_owned());
+            }
+        };
         self.items.write(
             ItemName::Account(account_id),
             &secret_encoding::encode(config.as_bytes()),
         )?;
-        if !known && let Err(error) = self.rewrite_index(|_| ()) {
+        if !known && let Err(error) = self.rewrite_index(name) {
             log::warn!("secrets: an account was stored but not its place in the order ({error})");
         }
         Ok(())
@@ -218,9 +244,10 @@ impl SecretStore {
         }))
     }
 
-    /// Writes the index anew from the items and the order it had, with `change` made to it.
+    /// Writes the index anew from the items and the order it had, with `change` made to it. Items
+    /// that cannot be listed add nothing to it, and one that cannot be read is left as it is.
     fn rewrite_index(&self, change: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
-        let listed = self.items.account_ids()?;
+        let listed = self.items.account_ids().unwrap_or_default();
         let mut problems = Vec::new();
         let mut ids = ordered(self.index(&mut problems)?, listed);
         for problem in problems {

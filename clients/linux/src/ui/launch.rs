@@ -5,16 +5,17 @@
 //! there is no [`AppModel`] at all: every other input is held, and handed over in the order it
 //! arrived once the model exists.
 
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use adw::prelude::*;
-use mailcal_bindings::ControlState;
+use mailcal_bindings::{ControlState, HelpPage, help_page_url};
 
 use super::{AppInput, AppModel, controls, icons, shell::AppWidgets};
 use crate::{
     boot::{self, LaunchFailure},
     l10n, logger,
     observer::SurfaceObserver,
+    secret_items::keyring_file,
 };
 
 /// The component behind the main window.
@@ -33,6 +34,8 @@ pub(crate) struct Opening {
     failure: Option<LaunchFailure>,
     /// Retry was pressed and its attempt is running.
     retrying: bool,
+    /// An attempt Retry started has failed too, so another may not help either.
+    retry_failed: bool,
     /// The core's own signals raised while it was being built, and a mail link or share the
     /// launch was handed. The model takes them, in arrival order, the moment it exists.
     held: Vec<AppInput>,
@@ -48,6 +51,8 @@ impl Opening {
                     }
                     LaunchFailure::CoreFailed(reason) => l10n::status_connect_failed(reason),
                 },
+                way_out: (self.retry_failed && *failure == LaunchFailure::AccountsUnreadable)
+                    .then(|| way_out(keyring_file().as_deref())),
                 retrying: self.retrying,
             },
             None if self.status_due => LaunchView::Status,
@@ -58,6 +63,7 @@ impl Opening {
     /// The attempt ended without a core. Its page stays until an attempt succeeds.
     pub(super) fn failed(&mut self, failure: LaunchFailure) {
         self.failure = Some(failure);
+        self.retry_failed |= self.retrying;
         self.retrying = false;
     }
 
@@ -89,8 +95,23 @@ pub(crate) enum LaunchView {
     Blank,
     /// The open has outlasted the delay.
     Status,
-    /// The open ended without a mailbox: why, and Retry, running while an attempt is.
-    Failed { message: String, retrying: bool },
+    /// The open ended without a mailbox: why, what to do when Retry does not help, and Retry,
+    /// running while an attempt is.
+    Failed {
+        message: String,
+        way_out: Option<String>,
+        retrying: bool,
+    },
+}
+
+/// What a person can do about a keyring that stays unreadable (`docs/boot-sequence.md`). It is
+/// outside the app: nothing on the page clears anything. `file` is the app's own keyring, where it
+/// has one.
+fn way_out(file: Option<&Path>) -> String {
+    file.map_or_else(
+        || l10n::status_accounts_unreadable_step_linux().to_owned(),
+        |file| l10n::status_accounts_unreadable_step_linux_file(&file.to_string_lossy()),
+    )
 }
 
 /// How long the launch page stays blank, as the core exports it.
@@ -213,9 +234,16 @@ impl LaunchPage {
         let child = match view {
             LaunchView::Blank => None,
             LaunchView::Status => Some(opening_status()),
-            LaunchView::Failed { message, retrying } => {
-                Some(failure_page(message, *retrying, &self.input))
-            }
+            LaunchView::Failed {
+                message,
+                way_out,
+                retrying,
+            } => Some(failure_page(
+                message,
+                way_out.as_deref(),
+                *retrying,
+                &self.input,
+            )),
         };
         self.content.set_child(child.as_ref());
         if matches!(
@@ -226,7 +254,10 @@ impl LaunchPage {
             }
         ) {
             // A failed attempt draws Retry anew, and the keyboard was on the one it replaces.
-            self.content.child_focus(gtk::DirectionType::TabForward);
+            // Not on the first thing that takes it, which can be the text or the link to help.
+            if let Some(retry) = child.as_ref().and_then(WidgetExt::last_child) {
+                retry.grab_focus();
+            }
         }
         self.drawn = view.clone();
     }
@@ -251,13 +282,14 @@ fn opening_status() -> gtk::Box {
 
 /// Labels of its own rather than an `AdwStatusPage`, whose description is Pango markup: the reason
 /// can hold any text.
-fn failure_page(message: &str, retrying: bool, input: &relm4::Sender<AppInput>) -> gtk::Box {
+fn failure_page(
+    message: &str,
+    way_out: Option<&str>,
+    retrying: bool,
+    input: &relm4::Sender<AppInput>,
+) -> gtk::Box {
     let warning = gtk::Image::from_icon_name(icons::WARNING);
     warning.set_pixel_size(48);
-    let label = gtk::Label::new(Some(message));
-    label.set_wrap(true);
-    label.set_max_width_chars(48);
-    label.set_justify(gtk::Justification::Center);
     let input = input.clone();
     let retry = controls::button(
         l10n::action_retry(),
@@ -275,24 +307,48 @@ fn failure_page(message: &str, retrying: bool, input: &relm4::Sender<AppInput>) 
     page.set_margin_start(24);
     page.set_margin_end(24);
     page.append(&warning);
-    page.append(&label);
+    page.append(&paragraph(message));
+    if let Some(way_out) = way_out {
+        page.append(&paragraph(l10n::status_accounts_unreadable_kept()));
+        page.append(&paragraph(way_out));
+        let help = gtk::LinkButton::with_label(
+            &help_page_url(HelpPage::StoredAccountsUnreadable),
+            l10n::status_accounts_unreadable_help(),
+        );
+        help.set_halign(gtk::Align::Center);
+        page.append(&help);
+    }
     page.append(&retry);
     page
+}
+
+fn paragraph(text: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.set_wrap(true);
+    label.set_max_width_chars(48);
+    label.set_justify(gtk::Justification::Center);
+    // The way out can name a file to copy.
+    label.set_selectable(true);
+    label
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use adw::prelude::*;
 
-    use super::{AppInput, LaunchFailure, LaunchPage, LaunchView, Opening};
+    use super::{
+        AppInput, HelpPage, LaunchFailure, LaunchPage, LaunchView, Opening, Path, help_page_url,
+        way_out,
+    };
     use crate::{
         l10n,
         ui::{controls::tests::spins, mailbox::tests::rendered_labels},
     };
 
-    fn unreadable(retrying: bool) -> LaunchView {
+    fn unreadable(retrying: bool, retry_failed: bool) -> LaunchView {
         LaunchView::Failed {
             message: l10n::status_accounts_unreadable().to_owned(),
+            way_out: retry_failed.then(|| way_out(None)),
             retrying,
         }
     }
@@ -305,17 +361,24 @@ pub(crate) mod tests {
         assert!(!opening.retry(), "there is nothing to retry yet");
         opening.failed(LaunchFailure::AccountsUnreadable);
         opening.status_due();
-        assert_eq!(opening.view(), unreadable(false));
+        assert_eq!(opening.view(), unreadable(false, false));
 
         assert!(opening.retry());
-        assert_eq!(opening.view(), unreadable(true));
+        assert_eq!(opening.view(), unreadable(true, false));
         assert!(!opening.retry(), "one attempt at a time");
+
+        // Another attempt may not help either, so the page says what else there is to do.
+        opening.failed(LaunchFailure::AccountsUnreadable);
+        assert_eq!(opening.view(), unreadable(false, true));
+        assert!(opening.retry());
+        assert_eq!(opening.view(), unreadable(true, true));
 
         opening.failed(LaunchFailure::CoreFailed("disk full".to_owned()));
         assert_eq!(
             opening.view(),
             LaunchView::Failed {
                 message: l10n::status_connect_failed("disk full"),
+                way_out: None,
                 retrying: false,
             }
         );
@@ -328,6 +391,7 @@ pub(crate) mod tests {
         let reason = "<b>disk</b> & more";
         page.render(&LaunchView::Failed {
             message: reason.to_owned(),
+            way_out: None,
             retrying: false,
         });
         assert_eq!(
@@ -339,10 +403,38 @@ pub(crate) mod tests {
         assert!(matches!(receiver.recv_sync(), Some(AppInput::RetryLaunch)));
         assert!(!spins(&page.content));
 
-        page.render(&unreadable(true));
+        page.render(&unreadable(true, false));
         assert!(spins(&page.content) && !retry_button(&page).is_sensitive());
+        page.render(&unreadable(false, true));
+        assert_eq!(
+            rendered_labels(page.content.upcast_ref()),
+            [
+                l10n::status_accounts_unreadable(),
+                l10n::status_accounts_unreadable_kept(),
+                l10n::status_accounts_unreadable_step_linux(),
+                l10n::status_accounts_unreadable_help(),
+                l10n::action_retry(),
+            ]
+        );
+        let help: gtk::LinkButton = retry_button(&page)
+            .prev_sibling()
+            .and_downcast()
+            .expect("the link to help");
+        assert_eq!(
+            help.uri(),
+            help_page_url(HelpPage::StoredAccountsUnreadable)
+        );
+
         page.render(&LaunchView::Blank);
         assert!(page.content.child().is_none());
+    }
+
+    /// In a sandbox the keyring is a file of the app's own, and nothing else opens it.
+    #[test]
+    fn the_way_out_names_the_apps_own_keyring_file_where_there_is_one() {
+        let file = "/home/a/.var/app/x/data/keyrings/default.keyring";
+        assert!(way_out(Some(Path::new(file))).contains(file));
+        assert_eq!(way_out(None), l10n::status_accounts_unreadable_step_linux());
     }
 
     fn retry_button(page: &LaunchPage) -> gtk::Button {

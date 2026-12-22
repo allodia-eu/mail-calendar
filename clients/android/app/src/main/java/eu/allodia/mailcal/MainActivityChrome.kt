@@ -24,10 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import uniffi.mailcal_bindings.ControlState
+import uniffi.mailcal_bindings.HelpPage
+import uniffi.mailcal_bindings.helpPageUrl
 
 // What the window shows while the core opens the mailbox at launch (docs/boot-sequence.md): a
 // blank page, then, once the open has outlasted `afterMillis` (the core's
@@ -62,10 +65,40 @@ private fun OpeningStatus() {
     }
 }
 
-// Why the launch ended without a mailbox, over Retry. It stays while another attempt runs, with
-// the button running, and the mailbox or setup replaces it once one succeeds.
+// The way out when a retry does not help (docs/boot-sequence.md). It is outside the app: nothing
+// here clears anything.
 @Composable
-internal fun LaunchFailureView(failure: LaunchFailure, retrying: Boolean, onRetry: () -> Unit) {
+private fun UnreadableHelp(helpUrl: (HelpPage) -> String) {
+    val ctx = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    for (line in listOf(
+        L10n.status_accounts_unreadable_kept(ctx),
+        L10n.status_accounts_unreadable_step_android(ctx),
+    )) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+    }
+    TextButton(onClick = { uriHandler.openUri(helpUrl(HelpPage.STORED_ACCOUNTS_UNREADABLE)) }) {
+        Text(L10n.status_accounts_unreadable_help(ctx))
+    }
+}
+
+// Why the launch ended without a mailbox, over Retry. It stays while another attempt runs, with
+// the button running, and the mailbox or setup replaces it once one succeeds. Accounts that stay
+// unreadable at a Retry also get what to do about it, above the button.
+@Composable
+internal fun LaunchFailureView(
+    failure: LaunchFailure,
+    retrying: Boolean,
+    retryFailed: Boolean,
+    helpUrl: (HelpPage) -> String = ::helpPageUrl,
+    onRetry: () -> Unit,
+) {
     val ctx = LocalContext.current
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(
@@ -82,6 +115,7 @@ internal fun LaunchFailureView(failure: LaunchFailure, retrying: Boolean, onRetr
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
+            if (retryFailed && failure == LaunchFailure.AccountsUnreadable) UnreadableHelp(helpUrl)
             Spacer(modifier = Modifier.height(16.dp))
             ControlButton(
                 label = L10n.action_retry(ctx),

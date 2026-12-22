@@ -13,8 +13,9 @@ import org.xmlpull.v1.XmlPullParserException
 internal class PreferencesFile(context: Context, name: String) {
     private val file = File(context.dataDir, "shared_prefs/$name.xml")
 
-    // The whole previous file, there only while a new one is being written. The platform restores
-    // from it, so a write that was cut off never costs what was stored before it.
+    // The whole previous file, there only while a new one is being written, and what the platform
+    // restores after a write that was cut off. It is gone once the platform takes the new one for
+    // written, which some builds do before that has reached the disk.
     private val backup = File("${file.path}.bak")
 
     /** Whether there is one, or this cannot be told: [texts] then says why. */
@@ -22,7 +23,7 @@ internal class PreferencesFile(context: Context, name: String) {
 
     /**
      * Every text in it by its name; none when there is no file. Throws [VaultUnreadable] when it was
-     * read and is not whole, which only the first write to it can leave behind, and `IOException`
+     * read and is not whole, as a write that was cut off can leave it, and `IOException`
      * when it could not be read.
      */
     fun texts(): Map<String, String> {

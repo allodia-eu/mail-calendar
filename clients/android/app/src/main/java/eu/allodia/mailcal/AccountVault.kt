@@ -14,8 +14,38 @@ import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import uniffi.mailcal_bindings.isReservedConfig
+import uniffi.mailcal_bindings.isReservedId
 
+/** One stored entry. An empty [config] is one that was found damaged. */
 internal data class StoredAccount(val id: String, val config: String)
+
+/**
+ * Tells an entry of the core's own (the Allodia sign-in, an endpoint's key) from a mail account:
+ * one that was read by its config, a damaged one by its id. The core answers both, passed in so the
+ * JVM suite, which never loads the cdylib, can reach what is decided from them.
+ */
+internal class ReservedEntries(
+    private val hasConfig: (String) -> Boolean = ::isReservedConfig,
+    private val hasId: (String) -> Boolean = ::isReservedId,
+) {
+    /**
+     * Throws when a damaged entry may be a mail account and no mail account beside it can be read:
+     * the app would open on an empty mailbox (docs/boot-sequence.md).
+     */
+    fun requireMailAccount(accounts: List<StoredAccount>) {
+        val (damaged, read) = accounts.partition { it.config.isEmpty() }
+        if (damaged.any { !hasId(it.id) } && read.all { hasConfig(it.config) }) {
+            throw IOException("every stored mail account is damaged")
+        }
+    }
+
+    /** [accounts], without the damaged ones once no mail account is left beside them. */
+    fun worthKeeping(accounts: List<StoredAccount>): List<StoredAccount> {
+        val (damaged, read) = accounts.partition { it.config.isEmpty() }
+        return if (damaged.isEmpty() || read.any { !hasConfig(it.config) }) accounts else read
+    }
+}
 
 internal interface Sealer {
     fun seal(plaintext: ByteArray, associatedData: ByteArray): ByteArray
@@ -49,29 +79,42 @@ internal class AccountVault(
     private val prefs: SharedPreferences,
     private val sealer: Sealer,
     private val legacy: LegacyAccounts,
-    /** What the file under [prefs] holds, for when [prefs] could not read it. */
+    /** What the file under [prefs] holds. */
     private val onDisk: () -> Map<String, String>,
     private val onDiscard: (reason: String) -> Unit,
     private val onMigrated: (accounts: Int) -> Unit,
+    private val reserved: ReservedEntries = ReservedEntries(),
 ) {
+    /** The configs to open the core over. Throws as [accounts] does, and when it holds no mail account it can give. */
+    fun configs(): List<String> = accounts().also(reserved::requireMailAccount).map { it.config }
+
     /** Every stored account. Throws when it cannot tell what is stored, which is not "nothing". */
     fun accounts(): List<StoredAccount> {
         migrate()
-        val plaintext = try {
-            val stored = stored() ?: return emptyList()
-            val sealed = try {
-                Base64.getDecoder().decode(stored)
-            } catch (_: IllegalArgumentException) {
-                throw VaultUnreadable("it is damaged")
-            }
-            sealer.open(sealed, ASSOCIATED_DATA)
+        return try {
+            stored() ?: emptyList()
         } catch (e: VaultUnreadable) {
             // Nothing can open it again, so keeping it only means failing the same way at every
-            // launch. The user adds their accounts again.
+            // launch. The user adds their accounts again. The reason is written too: without a
+            // change to what it holds in memory SharedPreferences leaves a damaged file as it is.
             onDiscard("the vault can never be opened again: ${e.message}")
-            commit(prefs.edit().remove(KEY_VAULT))
-            return emptyList()
+            commit(prefs.edit().remove(KEY_VAULT).putString(KEY_DISCARDED, e.message))
+            emptyList()
         }
+    }
+
+    // The accounts in the vault's file, or null when it holds none. SharedPreferences is not asked:
+    // it answers a file it could not read as an empty one, and what it failed to write as written.
+    private fun stored(): List<StoredAccount>? {
+        // Waits for it to load, which may put the previous file back first.
+        prefs.contains(KEY_VAULT)
+        val stored = onDisk()[KEY_VAULT] ?: return null
+        val sealed = try {
+            Base64.getDecoder().decode(stored)
+        } catch (_: IllegalArgumentException) {
+            throw VaultUnreadable("it is damaged")
+        }
+        val plaintext = sealer.open(sealed, ASSOCIATED_DATA)
         return try {
             val array = JSONArray(plaintext.toString(Charsets.UTF_8))
             (0 until array.length()).map { i ->
@@ -91,38 +134,39 @@ internal class AccountVault(
         write(if (current.any { it.id == id }) replaced else current + StoredAccount(id, config))
     }
 
+    /**
+     * Removes the account under [id]. With the last mail account go the damaged ones: they are
+     * beyond recovery, and alone they would only fail every launch.
+     */
     fun remove(id: String) {
-        write(accounts().filterNot { it.id == id })
+        write(reserved.worthKeeping(accounts().filterNot { it.id == id }))
     }
 
-    // The vault as stored, or null when there is none. SharedPreferences answers a file it could
-    // not read as an empty one, and the next write would then replace every account in it.
-    private fun stored(): String? = prefs.getString(KEY_VAULT, null) ?: onDisk()[KEY_VAULT]
-
-    // Moves the legacy store's accounts in when the vault has none yet, then deletes it. One that
-    // can never be read again is given up on, as such a vault is. One that could not be read this
-    // time is left alone, and so is the vault: nothing is written from a read that failed.
+    // Moves the legacy store's accounts in when the vault has none yet, and deletes it only once
+    // the vault's file has been opened. One that can never be read again is given up on, as such a
+    // vault is. One that could not be read this time is left alone, and so is the vault: nothing is
+    // written from a read that failed.
     private fun migrate() {
         if (!legacy.exists()) return
-        val vaulted = try {
-            stored() != null
-        } catch (_: VaultUnreadable) {
-            // Cut off in its first write, which is this move: the legacy store is still whole.
-            false
-        }
-        if (!vaulted) {
+        if (!opens()) {
             val accounts = try {
                 legacy.read()
             } catch (e: VaultUnreadable) {
                 onDiscard("the legacy store can never be read again: ${e.message}")
-                null
+                return legacy.delete()
             }
-            if (accounts != null) {
-                write(accounts)
-                onMigrated(accounts.size)
-            }
+            reserved.requireMailAccount(accounts)
+            write(accounts)
+            if (!opens()) throw IOException("the accounts moved into the vault could not be read back")
+            onMigrated(accounts.size)
         }
         legacy.delete()
+    }
+
+    private fun opens(): Boolean = try {
+        stored() != null
+    } catch (_: VaultUnreadable) {
+        false
     }
 
     private fun write(accounts: List<StoredAccount>) {
@@ -132,14 +176,14 @@ internal class AccountVault(
         commit(prefs.edit().putString(KEY_VAULT, Base64.getEncoder().encodeToString(sealed)))
     }
 
-    // `commit`, not `apply`: the caller reports this write to the core as done, and a migration
-    // deletes the legacy store only once the vault is on disk.
+    // `commit`, not `apply`: the caller reports this write to the core as done.
     private fun commit(editor: SharedPreferences.Editor) {
         if (!editor.commit()) throw IOException("the account vault could not be written")
     }
 
     internal companion object {
         const val KEY_VAULT = "vault"
+        private const val KEY_DISCARDED = "discarded"
 
         // Binds the ciphertext to what it is, so a sealed value cannot be passed off as another.
         private val ASSOCIATED_DATA = "mailcal-account-vault/1".toByteArray(Charsets.UTF_8)

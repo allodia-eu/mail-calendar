@@ -4,14 +4,17 @@ use std::sync::Arc;
 
 use mailcal_bindings::{LogLevel, Logger};
 
-use crate::secrets::{SecretStore, StoredAccounts};
+use crate::{
+    secret_items::OpenFailure,
+    secrets::{SecretStore, StoredAccounts},
+};
 
 /// Why the launch stopped before it had a core (`docs/boot-sequence.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LaunchFailure {
     /// The keyring did not answer, so what is stored in it is not known.
     AccountsUnreadable,
-    /// The core did not open, with its reason.
+    /// The core did not open, or there is no keyring for it to use, with the reason.
     CoreFailed(String),
 }
 
@@ -19,15 +22,27 @@ pub(crate) enum LaunchFailure {
 /// empty one.
 ///
 /// Its reason goes straight to `logger`, because the core that installs the log sink is not
-/// opened, and not on screen, where it would mean nothing.
+/// opened, and not on screen, where it would mean nothing. It is shown when there is no sign of a
+/// stored account, which the screen may then not claim.
 pub(super) fn stored_accounts(
-    opened: Result<SecretStore, String>,
+    opened: Result<SecretStore, OpenFailure>,
     logger: &dyn Logger,
 ) -> Result<(Arc<SecretStore>, StoredAccounts), LaunchFailure> {
-    let read = opened.and_then(|secrets| {
-        let stored = secrets.load()?;
-        Ok((Arc::new(secrets), stored))
-    });
+    if let Err(failure) = &opened
+        && !failure.may_hold_accounts
+    {
+        log_directly(
+            logger,
+            format!("there is no keyring to keep accounts in: {failure}"),
+        );
+        return Err(LaunchFailure::CoreFailed(failure.reason.clone()));
+    }
+    let read = opened
+        .map_err(|failure| failure.reason)
+        .and_then(|secrets| {
+            let stored = secrets.load()?;
+            Ok((Arc::new(secrets), stored))
+        });
     read.map_err(|error| {
         log_directly(
             logger,
@@ -92,7 +107,7 @@ mod tests {
 
     use super::{LaunchFailure, stored_accounts};
     use crate::{
-        secret_items::{ItemName, SecretItems},
+        secret_items::{ItemName, OpenFailure, SecretItems},
         secrets::SecretStore,
     };
 
@@ -128,11 +143,28 @@ mod tests {
         }
     }
 
+    fn refused(may_hold_accounts: bool) -> OpenFailure {
+        OpenFailure {
+            reason: REASON.to_owned(),
+            may_hold_accounts,
+        }
+    }
+
+    /// On a first run nothing is stored, so the screen says what is wrong and not that stored
+    /// accounts could not be read.
+    #[test]
+    fn a_launch_without_a_keyring_claims_no_stored_accounts() {
+        let lines = Lines::default();
+        let failure = stored_accounts(Err(refused(false)), &lines).expect_err("no keyring");
+        assert_eq!(failure, LaunchFailure::CoreFailed(REASON.to_owned()));
+        assert_eq!(lines.0.into_inner().expect("lines").len(), 1);
+    }
+
     /// Not an empty list, which would open the app on first-run setup; the log keeps the reason,
     /// which the screen does not show.
     #[test]
     fn a_keyring_that_cannot_be_opened_or_read_ends_the_launch() {
-        for opened in [Err(REASON.to_owned()), Ok(SecretStore::over(Locked))] {
+        for opened in [Err(refused(true)), Ok(SecretStore::over(Locked))] {
             let lines = Lines::default();
             let failure = stored_accounts(opened, &lines).expect_err("no accounts were read");
             assert_eq!(failure, LaunchFailure::AccountsUnreadable);

@@ -132,20 +132,21 @@ private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, dev
         // rotation half a second later was saved came down to whether the main thread got
         // a turn first (docs/provider-oauth.md rule 5).
         if (devMode == DEV_LINKED) DevLinkedCredentialStore else SecureStoreCredentialStore(activity),
-    )
-    // The notifications choice an older install kept on its own, handed to the core before
-    // any pass of this core can announce mail. Only into the real store: a dev account's
-    // isolated one is not where the person's choice belongs.
-    if (dataSubdir == null) NotificationsChoiceImport.run(activity) { connected.setPreference(it) }
-    // The DNS setup uses, so a calendar server found through an SRV record can be looked
-    // for again when it stops answering. Until it is set, the core does not look again.
-    connected.setDnsResolver(AndroidMxResolver(activity))
-    // Where this device remembers what it has synced with the account service, which is
-    // what lets the core run a pass. None in a dev-account launch, whose accounts are
-    // canned harness ones: sending those up would put a harness mailbox on the
-    // developer's own phone.
-    val allodiaSyncAllowed = dataSubdir == null
-    if (allodiaSyncAllowed) activity.installAllodiaSyncStore(connected)
+    ).readiedBy { core ->
+        // The notifications choice an older install kept on its own, handed to the core before
+        // any pass of this core can announce mail. Only into the real store: a dev account's
+        // isolated one is not where the person's choice belongs.
+        if (dataSubdir == null) NotificationsChoiceImport.run(activity) { core.setPreference(it) }
+        // The DNS setup uses, so a calendar server found through an SRV record can be looked
+        // for again when it stops answering. Until it is set, the core does not look again.
+        core.setDnsResolver(AndroidMxResolver(activity))
+        // Where this device remembers what it has synced with the account service, which is
+        // what lets the core run a pass. None in a dev-account launch, whose accounts are
+        // canned harness ones: sending those up would put a harness mailbox on the
+        // developer's own phone.
+        val allodiaSyncAllowed = dataSubdir == null
+        if (allodiaSyncAllowed) activity.installAllodiaSyncStore(core)
+    }
     activity.mainHandler.post {
         activity.app = connected
         // Expose the live core to the background-sync worker so it reuses this instance
@@ -198,7 +199,12 @@ private fun MainActivity.connect(configs: List<String>, dataSubdir: String?, dev
     // Still on the connect thread, which is where this belongs: it talks to the provider.
     // A harness account is injected as a stored config, so the step that asks what to call
     // its sender never runs (MainActivityDevAccount.kt).
-    seedHarnessSenderNames(connected, devMode)
+    try {
+        seedHarnessSenderNames(connected, devMode)
+    } catch (e: Exception) {
+        // The core is on screen by now, so this may not end the launch it belongs to.
+        logUiWarn("harness: no sender name was seeded: ${e.message}")
+    }
 }
 
 // Screenshot only: brings the app up on the in-memory showcase dataset instead of the secure store's

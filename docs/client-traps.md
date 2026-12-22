@@ -80,7 +80,8 @@ that same file.
   absent.** Code that generates a key when it says so (`MasterKeys.getOrCreate`, and Tink's own
   helper) then replaces the key and destroys everything sealed under it. Ask `getKey`: null means
   there is no such key, and every failure throws. `SharedPreferences` has the same shape: a file it
-  could not read is an empty one, for the life of the process.
+  could not read is an empty one, for the life of the process. A `commit` that returned false is
+  still what it answers from then on, and removing a name it does not hold writes nothing.
 
 ### Interaction quality is not testable from a chair
 
@@ -450,6 +451,9 @@ that same file.
 - **On Linux, a keyring search matches items that carry more than was asked for.** One for the real
   accounts finds a debug namespace's too, whose items differ by an attribute more. Compare what each
   item carries (`KeyringItems::matching`).
+- **On Linux, one damaged item fails a search of the keyring file.** In a sandbox `oo7` decrypts
+  every item a search finds, where the Secret Service returns attributes alone. A search that names
+  one account still finds that account (`SecretStore::load`).
 - **On Linux, a passwordless keyring keeps only the first line of a secret.** gnome-keyring stores
   it as plain text, one unescaped `key=value` line per secret, so a multi-line value reads back as
   its first line and the rest appears as unlabelled stray items. Encrypted keyrings are unaffected,

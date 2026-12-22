@@ -307,9 +307,10 @@ internal fun MainActivity.completeOAuthRedirect(data: Uri) {
 }
 
 /**
- * Whether the store holds no mail account: every entry in it, if any, is one of the core's own. The
+ * Whether the store holds no mail account: every entry in it, if any, is one of the core's own. An
+ * empty config is one too: beside no mail account the store hands on no other ([ReservedEntries]). The
  * core routes those out before anything reads them as a mailbox, and this asks it the same
  * question, passed in so the JVM suite, which never loads the cdylib, can reach it.
  */
 internal fun needsMailSetup(configs: List<String>, isReserved: (String) -> Boolean = ::isReservedConfig): Boolean =
-    configs.all(isReserved)
+    configs.all { it.isEmpty() || isReserved(it) }

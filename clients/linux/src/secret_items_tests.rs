@@ -1,10 +1,12 @@
-use std::{fs, path::Path, sync::Arc};
+use std::{fs, io, path::Path, sync::Arc};
 
 use mailcal_bindings::AccountCredentialStore;
-use oo7::{Keyring, Secret};
+use oo7::{Keyring, Secret, dbus, zbus};
 use tokio::runtime::Builder;
 
-use super::{ACCOUNT_KIND, APPLICATION, ItemName, KeyringItems, SecretItems, block_on_runtime};
+use super::{
+    ACCOUNT_KIND, APPLICATION, ItemName, KeyringItems, SecretItems, block_on_runtime, is_no_keyring,
+};
 use crate::secrets::{SecretSink, SecretStore};
 
 /// A keyring path in a directory of the test's own, removed when the returned guard drops.
@@ -172,6 +174,76 @@ fn a_keyring_without_its_index_still_loads_every_account() {
     // The file backend keeps whole seconds, so two accounts of one second have no order.
     configs.sort();
     assert_eq!(configs, ["config-1", "config-2"]);
+}
+
+/// The file backend opens every item it lists, so one it cannot open fails the whole list. The
+/// others still load, and the one is told of.
+#[test]
+fn an_item_damaged_in_the_keyring_file_costs_that_account_alone() {
+    let (_scratch, path) = scratch_keyring();
+    let key = b"damaged-item-key";
+    let long = "x".repeat(4000);
+    let store = file_store(&path, key);
+    store.save("first", "config-1").expect("save");
+    store.save("third", "config-3").expect("save");
+    let before = fs::read(&path).expect("keyring file").len();
+    store.save("second", &long).expect("save");
+    drop(store);
+    let mut bytes = fs::read(&path).expect("keyring file");
+    assert!(bytes.len() > before + 4000);
+    // The longest item holds the middle of the file, wherever the others lie.
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0xff;
+    fs::write(&path, bytes).expect("damage the keyring file");
+
+    file_items(&path, key, None)
+        .account_ids()
+        .expect_err("the list fails as a whole");
+    assert_eq!(
+        file_store(&path, key).configs().expect("configs"),
+        ["config-1", "config-3", ""]
+    );
+}
+
+/// Only an answer that there is no keyring counts, never a keyring that failed to answer.
+#[test]
+fn a_keyring_that_is_not_there_is_told_from_one_that_does_not_open() {
+    let bus = |error: zbus::fdo::Error| dbus::Error::from(error);
+    let io = |kind: io::ErrorKind| {
+        dbus::Error::ZBus(zbus::Error::InputOutput(Arc::new(io::Error::from(kind))))
+    };
+    for absent in [
+        bus(zbus::fdo::Error::ServiceUnknown("no service".to_owned())),
+        bus(zbus::fdo::Error::NameHasNoOwner("no owner".to_owned())),
+        io(io::ErrorKind::NotFound),
+        io(io::ErrorKind::ConnectionRefused),
+        dbus::Error::Dismissed,
+    ] {
+        assert!(is_no_keyring(&oo7::Error::from(absent)));
+    }
+    for silent in [
+        bus(zbus::fdo::Error::TimedOut("too long".to_owned())),
+        bus(zbus::fdo::Error::SpawnFailed("crashed".to_owned())),
+        bus(zbus::fdo::Error::AccessDenied("refused".to_owned())),
+        io(io::ErrorKind::TimedOut),
+        dbus::Error::Service(dbus::ServiceError::IsLocked("locked".to_owned())),
+    ] {
+        assert!(!is_no_keyring(&oo7::Error::from(silent)));
+    }
+    assert!(!is_no_keyring(&oo7::Error::from(
+        oo7::file::Error::IncorrectSecret
+    )));
+}
+
+#[test]
+fn a_keyring_says_whether_it_may_hold_accounts() {
+    let (_scratch, path) = scratch_keyring();
+    let items = file_items(&path, b"empty-key", None);
+    assert!(!items.may_hold_accounts());
+    items
+        .write(ItemName::Account("a"), b"config")
+        .expect("write");
+    assert!(items.may_hold_accounts());
 }
 
 #[test]

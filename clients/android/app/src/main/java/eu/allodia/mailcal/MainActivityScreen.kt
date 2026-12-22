@@ -123,7 +123,12 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                         // The unified Settings screen, swapped in over the mailbox.
                         instance != null && showingSettings && !settingsOverComposer -> SettingsTabContent(instance)
                         instance != null -> MailboxTabContent(instance)
-                        failure != null -> LaunchFailureView(failure, launching.retrying, launching::retry)
+                        failure != null -> LaunchFailureView(
+                            failure = failure,
+                            retrying = launching.retrying,
+                            retryFailed = launching.retryFailed,
+                            onRetry = launching::retry,
+                        )
                         else -> LaunchStatus(launchStatusAfterMs().toLong())
                     }
                     // The composer, over whichever screen raised it: a reply from the reading view,

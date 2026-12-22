@@ -20,6 +20,22 @@ use super::{
 use crate::l10n;
 
 impl AppModel {
+    /// Says how saving, exporting, printing or opening a file ended.
+    pub(super) fn file_outcome(&mut self, outcome: &AppInput) {
+        let words = match outcome {
+            AppInput::AttachmentsSaved(true) => l10n::attachments_saved(),
+            AppInput::AttachmentsSaved(false) => l10n::attachments_save_failed(),
+            AppInput::AttachmentSaved(true) => l10n::attachment_saved(),
+            AppInput::AttachmentSaved(false) => l10n::attachment_save_failed(),
+            AppInput::MessageExported(true) => l10n::message_saved(),
+            AppInput::MessageExported(false) => l10n::message_save_failed(),
+            AppInput::PrintFailed => l10n::message_print_failed(),
+            AppInput::AttachmentOpenFailed => l10n::attachment_open_failed(),
+            _ => return,
+        };
+        self.notice = Some(words.to_owned());
+    }
+
     /// Sends the draft, and clears the composer that was writing it: the pane's, or the window's,
     /// which goes with the draft it was for (`docs/reading-window.md`).
     pub(super) fn submit_composer(&mut self, submission: &ComposerSubmission) {

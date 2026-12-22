@@ -4,9 +4,12 @@
 // ended without a mailbox says why over Retry, which runs while its attempt does.
 package eu.allodia.mailcal
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,17 +17,22 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.mailcal_bindings.HelpPage
 
 private const val AFTER_MS = 500L
 private const val OPENING = "Opening your mailbox…"
 private const val UNREADABLE =
     "Your stored accounts couldn’t be read from this device’s secure storage."
 private const val RETRY = "launch-retry"
+private const val KEPT = "Nothing has been deleted."
+private const val CLEAR = "clear the app’s storage"
+private const val HELP = "Get help"
 
 @RunWith(RobolectricTestRunner::class)
 class LaunchStatusTest {
@@ -48,7 +56,7 @@ class LaunchStatusTest {
         var retrying by mutableStateOf(false)
         var presses = 0
         compose.setContent {
-            LaunchFailureView(failure, retrying) {
+            LaunchFailureView(failure, retrying, retryFailed = false) {
                 presses++
                 retrying = true
             }
@@ -64,5 +72,34 @@ class LaunchStatusTest {
         retrying = false
         compose.onNodeWithText("Couldn't connect: the disk is full").assertIsDisplayed()
         compose.onNodeWithTag(RETRY).assertIsEnabled()
+    }
+
+    @Test
+    fun accounts_unreadable_at_a_retry_too_get_what_to_do_and_a_link_to_help() {
+        var failure by mutableStateOf<LaunchFailure>(LaunchFailure.AccountsUnreadable)
+        var retryFailed by mutableStateOf(false)
+        val opened = mutableListOf<String>()
+        val browser = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides browser) {
+                LaunchFailureView(failure, false, retryFailed, helpUrl = { "help:$it" }) {}
+            }
+        }
+        compose.onNodeWithText(KEPT, substring = true).assertDoesNotExist()
+        compose.onNodeWithText(HELP).assertDoesNotExist()
+
+        retryFailed = true
+        compose.onNodeWithText(KEPT, substring = true).assertExists()
+        compose.onNodeWithText(CLEAR, substring = true).assertExists()
+        compose.onNodeWithText(HELP).performScrollTo().performClick()
+        assertEquals(listOf("help:${HelpPage.STORED_ACCOUNTS_UNREADABLE}"), opened)
+
+        // It speaks of stored accounts, so it goes with the failure that does.
+        failure = LaunchFailure.CoreFailed("the disk is full")
+        compose.onNodeWithText(HELP).assertDoesNotExist()
     }
 }

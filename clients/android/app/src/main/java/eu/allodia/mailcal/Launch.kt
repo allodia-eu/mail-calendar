@@ -38,6 +38,10 @@ internal class Launch(
     var retrying by mutableStateOf(false)
         private set
 
+    /** Whether an attempt asked for with [retry] has failed too, so another may not help either. */
+    var retryFailed by mutableStateOf(false)
+        private set
+
     fun start() = background(::attempt)
 
     /** Starts another attempt, unless one is running. */
@@ -69,6 +73,7 @@ internal class Launch(
 
     private fun end(with: LaunchFailure?) = main {
         failure = with
+        retryFailed = with != null && (retryFailed || retrying)
         retrying = false
     }
 }
@@ -77,3 +82,18 @@ internal class Launch(
 private fun described(error: Throwable): String =
     generateSequence(error) { it.cause }.take(4)
         .joinToString(", caused by ") { "${it.javaClass.simpleName} (${it.message})" }
+
+/**
+ * This core, once [prepare] has made it ready. A failure closes it before it is thrown on: the next
+ * attempt opens another over the same store.
+ */
+internal fun <T : AutoCloseable> T.readiedBy(prepare: (T) -> Unit): T {
+    var ready = false
+    try {
+        prepare(this)
+        ready = true
+    } finally {
+        if (!ready) close()
+    }
+    return this
+}

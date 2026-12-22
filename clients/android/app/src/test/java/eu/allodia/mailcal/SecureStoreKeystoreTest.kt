@@ -11,10 +11,14 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,6 +35,7 @@ private const val VAULT_KEY = "mailcal-account-vault"
 class SecureStoreKeystoreTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val legacyFile = File(context.dataDir, "shared_prefs/$LEGACY_FILE.xml")
+    private val vaultFile = PreferencesFile(context, "mailcal-accounts")
 
     @Before
     fun setUp() = FakeAndroidKeyStore.install()
@@ -73,6 +78,94 @@ class SecureStoreKeystoreTest {
 
         FakeAndroidKeyStore.busy = false
         assertEquals(listOf("config-a é", "config-b é"), SecureStore.configs(context))
+    }
+
+    /** Opening the store with the library that wrote it replaced its key when the Keystore failed. */
+    @Test
+    fun aKeystoreThatFailsWhileTheLegacyStoreIsMovedLeavesItsKeyAsItWas() {
+        storeLegacy("a")
+        val key = FakeAndroidKeyStore.keys.getValue(LEGACY_KEY)
+
+        FakeAndroidKeyStore.busy = true
+        runCatching { SecureStore.configs(context) }
+
+        assertSame(key, FakeAndroidKeyStore.keys[LEGACY_KEY])
+    }
+
+    /** SharedPreferences keeps in memory what it could not write, and answers from it. */
+    @Test
+    fun aMoveThatCouldNotBeWrittenIsMadeAgainInTheSameProcess() {
+        storeLegacy("a", "b")
+        val directory = legacyFile.parentFile!!
+
+        directory.setWritable(false)
+        assertThrows(IOException::class.java) { SecureStore.configs(context) }
+        directory.setWritable(true)
+
+        assertEquals(listOf("config-a é", "config-b é"), SecureStore.configs(context))
+        assertTrue("the vault is only in memory", AccountVault.KEY_VAULT in vaultFile.texts())
+        assertFalse(legacyFile.exists())
+    }
+
+    @Test
+    fun aVaultLeftBesideTheLegacyStoreIsMovedAgainWhenItDoesNotOpen() {
+        storeLegacy("a")
+        val legacy = legacyFile.readBytes()
+        SecureStore.configs(context)
+        legacyFile.writeBytes(legacy)
+        FakeAndroidKeyStore.keys.remove(VAULT_KEY)
+
+        assertEquals(listOf("config-a é"), SecureStore.configs(context))
+        assertFalse(legacyFile.exists())
+    }
+
+    // Rewrites what the legacy file holds beside its keysets.
+    private fun damageLegacy(entry: (name: String, value: String) -> String) {
+        val entries = Regex("""<string name="([^"]+)">([^<]*)</string>""")
+        legacyFile.writeText(
+            entries.replace(legacyFile.readText()) { match ->
+                val (name, value) = match.destructured
+                if ("keyset" in name) match.value else entry(name, value)
+            },
+        )
+    }
+
+    @Test
+    fun aLegacyStoreOfWhichNothingCanBeReadIsKept() {
+        for (damage in listOf<(String, String) -> String>(
+            { name, _ -> """<string name="$name">AAAA</string>""" },
+            { name, value -> """<string name="AAAA${name.drop(4)}">$value</string>""" },
+        )) {
+            storeLegacy("a", "b")
+            damageLegacy(damage)
+            assertThrows(IOException::class.java) { SecureStore.configs(context, RESERVED_ENTRIES) }
+            assertTrue("the legacy store was deleted", legacyFile.exists())
+            context.deleteSharedPreferences(LEGACY_FILE)
+        }
+    }
+
+    @Test
+    fun aDamagedLegacyAccountIsHandedOnAsUnreadable() {
+        storeLegacy("a", "b", "c")
+        var entries = 0
+        damageLegacy { name, value ->
+            // Two of the index and the three accounts, whichever come first.
+            """<string name="$name">${if (entries++ < 2) "AAAA" else value}</string>"""
+        }
+        val configs = SecureStore.configs(context, RESERVED_ENTRIES)
+        assertEquals(3, configs.size)
+        assertTrue("$configs", "" in configs && configs.any(String::isNotEmpty))
+    }
+
+    /** Running out of memory, or a class missing from the build, says nothing about the data. */
+    @Test
+    fun onlyTheDatasOwnFailuresAreTakenForDamage() {
+        for (failure in listOf(IOException(), GeneralSecurityException(), IllegalArgumentException())) {
+            assertNull(unlessDamaged { throw failure })
+        }
+        for (failure in listOf(OutOfMemoryError(), NoClassDefFoundError(), IllegalAccessException())) {
+            assertThrows(failure.javaClass) { unlessDamaged { throw failure } }
+        }
     }
 
     @Test

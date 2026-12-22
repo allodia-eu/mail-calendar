@@ -6,6 +6,7 @@ package eu.allodia.mailcal
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.io.File
 import java.io.IOException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,6 +21,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
+internal const val RESERVED = "reserved"
+
+/** The core's answers, for a suite that never loads it. */
+internal val RESERVED_ENTRIES = ReservedEntries({ it == RESERVED }, { it == RESERVED })
+
 @RunWith(RobolectricTestRunner::class)
 class AccountVaultTest {
     private lateinit var prefs: SharedPreferences
@@ -27,7 +33,8 @@ class AccountVaultTest {
     private val legacy = FakeLegacy()
     private val discarded = mutableListOf<String>()
     private val migrated = mutableListOf<Int>()
-    private var onDisk: () -> Map<String, String> = { emptyMap() }
+    private var onDisk: () -> Map<String, String> =
+        PreferencesFile(RuntimeEnvironment.getApplication(), "account-vault-test")::texts
 
     @Before
     fun setUp() {
@@ -36,8 +43,15 @@ class AccountVaultTest {
         prefs.edit().clear().commit()
     }
 
-    private fun vault(sealer: Sealer = this.sealer) =
-        AccountVault(prefs, sealer, legacy, { onDisk() }, onDiscard = { discarded += it }, onMigrated = { migrated += it })
+    private fun vault(sealer: Sealer = this.sealer) = AccountVault(
+        prefs,
+        sealer,
+        legacy,
+        { onDisk() },
+        onDiscard = { discarded += it },
+        onMigrated = { migrated += it },
+        reserved = RESERVED_ENTRIES,
+    )
 
     @Test
     fun anEmptyVaultHoldsNoAccounts() {
@@ -132,7 +146,8 @@ class AccountVaultTest {
     @Test
     fun aVaultThePreferencesDoNotShowIsReadFromItsFile() {
         vault().save("a", "config-a")
-        val file = mapOf(AccountVault.KEY_VAULT to prefs.getString(AccountVault.KEY_VAULT, null)!!)
+        val file = onDisk
+        val written = file()
         prefs.edit().clear().commit()
 
         onDisk = { throw IOException("no file descriptors left") }
@@ -140,18 +155,40 @@ class AccountVaultTest {
         assertThrows(IOException::class.java) { vault().save("b", "config-b") }
         assertTrue(prefs.all.isEmpty())
 
-        onDisk = { file }
+        onDisk = { file() + written }
         vault().save("b", "config-b")
+        onDisk = file
         assertEquals(listOf("a", "b"), vault().accounts().map { it.id })
     }
 
     @Test
     fun aMoveCutOffInItsWriteIsMadeAgain() {
         legacy.accounts = listOf(StoredAccount("a", "config-a"))
-        onDisk = { throw VaultUnreadable("its file is not whole") }
+        tornFile()
 
         assertEquals(listOf("a"), vault().accounts().map { it.id })
         assertTrue(discarded.isEmpty())
+    }
+
+    // The vault's file as a first write that was cut off leaves it, under a name not loaded yet.
+    private fun tornFile() {
+        val app = RuntimeEnvironment.getApplication()
+        File(app.dataDir, "shared_prefs/torn.xml").apply {
+            parentFile!!.mkdirs()
+            writeText("""<map><string name="vault">c2Vh""")
+        }
+        prefs = app.getSharedPreferences("torn", Context.MODE_PRIVATE)
+        onDisk = PreferencesFile(app, "torn")::texts
+    }
+
+    @Test
+    fun aVaultCutOffInItsFirstWriteIsDiscardedOnce() {
+        tornFile()
+
+        repeat(2) { assertEquals(emptyList<StoredAccount>(), vault().accounts()) }
+        assertEquals(1, discarded.size)
+        vault().save("a", "config-a")
+        assertEquals(listOf("a"), vault().accounts().map { it.id })
     }
 
     @Test
@@ -160,6 +197,54 @@ class AccountVaultTest {
 
         assertEquals(emptyList<StoredAccount>(), vault().accounts())
         assertEquals(1, discarded.size)
+    }
+
+    /** What was refused is told to the core as not stored, so it may not come back as if it were. */
+    @Test
+    fun aSaveThatCouldNotBeWrittenIsNotReadBack() {
+        vault().save("a", "config-a")
+        val written = onDisk()
+        prefs.edit().putString(AccountVault.KEY_VAULT, "only in memory").commit()
+
+        onDisk = { written }
+        assertEquals(listOf("a"), vault().accounts().map { it.id })
+        assertTrue(discarded.isEmpty())
+    }
+
+    @Test
+    fun damagedAccountsNeverStandInForAMailbox() {
+        val damaged = StoredAccount("a", "")
+        for ((accounts, opens) in listOf(
+            listOf(damaged) to false,
+            listOf(damaged, StoredAccount(RESERVED, RESERVED)) to false,
+            listOf(damaged, StoredAccount("b", "config-b")) to true,
+            listOf(StoredAccount(RESERVED, "")) to true,
+        )) {
+            legacy.accounts = accounts
+            if (opens) {
+                assertEquals(accounts.map { it.config }, vault().configs())
+            } else {
+                assertThrows("$accounts", IOException::class.java) { vault().configs() }
+                assertTrue("the legacy store was deleted", legacy.exists())
+                assertFalse("the vault was written", AccountVault.KEY_VAULT in onDisk())
+            }
+            prefs.edit().clear().commit()
+        }
+    }
+
+    /** Alone they would fail every launch after this one, with nothing left to protect. */
+    @Test
+    fun theLastMailAccountTakesTheDamagedOnesWithIt() {
+        legacy.accounts = listOf(
+            StoredAccount("a", ""),
+            StoredAccount("b", "config-b"),
+            StoredAccount("c", "config-c"),
+            StoredAccount(RESERVED, RESERVED),
+        )
+        vault().remove("b")
+        assertEquals(listOf("a", "c", RESERVED), vault().accounts().map { it.id })
+        vault().remove("c")
+        assertEquals(listOf(RESERVED), vault().configs())
     }
 
     @Test

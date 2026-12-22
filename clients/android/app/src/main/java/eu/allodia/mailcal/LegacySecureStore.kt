@@ -17,9 +17,12 @@ import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.daead.DeterministicAeadConfig
 import com.google.crypto.tink.subtle.Hex
+import java.io.IOException
 import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
 import java.util.Base64
 import org.json.JSONArray
+import org.json.JSONException
 
 internal class LegacySecureStore(
     context: Context,
@@ -36,10 +39,12 @@ internal class LegacySecureStore(
     override fun read(): List<StoredAccount> {
         val entries = entries()
         val stored = entries.keys.filter { it.startsWith(ACCOUNT_PREFIX) }.map { it.removePrefix(ACCOUNT_PREFIX) }
-        val index = runCatching {
+        val index = try {
             val array = JSONArray(entries["account-index"].orEmpty())
             (0 until array.length()).map { array.getString(it) }
-        }.getOrDefault(emptyList())
+        } catch (_: JSONException) {
+            emptyList()
+        }
         return (index.filter { it in stored } + stored.sorted()).distinct()
             .map { StoredAccount(it, entries[ACCOUNT_PREFIX + it].orEmpty()) }
     }
@@ -50,37 +55,41 @@ internal class LegacySecureStore(
     }
 
     // Every entry by its name, a value that is damaged as null. The Keystore is asked only for the
-    // two keysets; what follows runs in this process, where a failure is the data's and is final.
+    // two keysets; what follows runs in this process, where [unlessDamaged] tells the data's own
+    // failures, which are final, from the rest.
     private fun entries(): Map<String, String?> {
         DeterministicAeadConfig.register()
         AeadConfig.register()
         val sealed = file.texts()
         val names = primitive(sealed[NAMES_KEYSET], DeterministicAead::class.java)
         val values = primitive(sealed[VALUES_KEYSET], Aead::class.java)
-        return (sealed - NAMES_KEYSET - VALUES_KEYSET).entries.mapNotNull { (sealedName, sealedValue) ->
-            val name = runCatching {
+        val stored = sealed - NAMES_KEYSET - VALUES_KEYSET
+        val entries = stored.entries.mapNotNull { (sealedName, sealedValue) ->
+            val name = unlessDamaged {
                 names.decryptDeterministically(decode(sealedName), PREFS_FILE.toByteArray()).decodeToString()
-            }.getOrNull() ?: return@mapNotNull null
-            val value = runCatching {
-                text(values.decrypt(decode(sealedValue), sealedName.toByteArray()))
-            }.getOrNull()
-            name to value
+            } ?: return@mapNotNull null
+            name to unlessDamaged { text(values.decrypt(decode(sealedValue), sealedName.toByteArray())) }
         }.toMap()
+        if (stored.isNotEmpty() && entries.isEmpty()) throw IOException("no entry of the legacy store has a readable name")
+        if (entries.size < stored.size) {
+            logUiWarn("secure store: ${stored.size - entries.size} damaged name(s) in the legacy store, whose entries are lost")
+        }
+        return entries
     }
 
     // A keyset is sealed under the Keystore's master key. Tink kept one as it is on a device whose
     // Keystore did not work when the store was made, so that is tried before giving up.
     private fun <P : Any> primitive(stored: String?, kind: Class<P>): P {
         if (stored == null) throw VaultUnreadable("it holds no keyset")
-        val keyset = runCatching {
+        val keyset = unlessDamaged {
             Hex.decode(stored).also { BinaryKeysetReader.withBytes(it).readEncrypted() }
-        }.getOrNull() ?: throw VaultUnreadable("its keyset is damaged")
+        } ?: throw VaultUnreadable("its keyset is damaged")
         return try {
             KeysetHandle.read(BinaryKeysetReader.withBytes(keyset), MasterKeyAead()).getPrimitive(kind)
         } catch (e: Exception) {
-            runCatching {
+            unlessDamaged {
                 CleartextKeysetHandle.read(BinaryKeysetReader.withBytes(keyset)).getPrimitive(kind)
-            }.getOrNull() ?: throw e
+            } ?: throw e
         }
     }
 
@@ -103,9 +112,26 @@ internal class LegacySecureStore(
 
         // A stored text is its type (0), its length in bytes and the bytes.
         fun text(value: ByteArray): String {
+            require(value.size >= 2 * Int.SIZE_BYTES) { "too short for a text" }
             val buffer = ByteBuffer.wrap(value)
-            check(buffer.getInt() == 0) { "not a text" }
-            return ByteArray(buffer.getInt()).also(buffer::get).decodeToString()
+            require(buffer.getInt() == 0) { "not a text" }
+            val length = buffer.getInt()
+            require(length in 0..buffer.remaining()) { "a text of another length" }
+            return ByteArray(length).also(buffer::get).decodeToString()
         }
     }
+}
+
+/**
+ * What [read] gives, or null when the data it reads is damaged. Any other failure, such as running
+ * out of memory or a class missing from the build, says nothing about the data and is thrown on.
+ */
+internal fun <T : Any> unlessDamaged(read: () -> T): T? = try {
+    read()
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: IOException) {
+    null
+} catch (_: GeneralSecurityException) {
+    null
 }
