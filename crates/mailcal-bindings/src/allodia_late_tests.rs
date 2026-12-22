@@ -154,3 +154,17 @@ fn a_token_minted_for_the_sign_in_before_is_not_held_for_the_new_one() {
     assert_eq!(minted, "old");
     assert_eq!(tokens.held(), None);
 }
+
+/// An access token outlives its sign-in by up to an hour, and the service refuses it from the
+/// moment another replaces it.
+#[test]
+fn a_refused_access_token_of_the_sign_in_before_says_nothing_about_the_new_one() {
+    let store = HeldStore::new();
+    let app = app("allodia-late-access", &store, Vec::new());
+    signed_in(&app, "a0");
+    sign_in(&app, "new");
+
+    let _ = app.report_allodia(allodia_license::Error::Unauthorized);
+
+    assert_ne!(app.allodia_health(), AllodiaGrantHealth::SignedOut);
+}

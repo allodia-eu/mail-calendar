@@ -142,3 +142,5 @@ pub(crate) mod held_store;
 
 #[cfg(test)]
 mod late_write_tests;
+#[cfg(test)]
+mod replaced_tests;

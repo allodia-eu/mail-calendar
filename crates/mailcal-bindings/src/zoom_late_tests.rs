@@ -126,3 +126,51 @@ fn a_rotation_stored_as_the_account_is_disconnected_does_not_bring_it_back() {
     assert_eq!(store.stored(ID), None);
     assert!(!says_it_ended(&app));
 }
+
+/// Waits until Disconnect has finished, whatever it came to.
+fn disconnected(app: &Arc<MailcalApp>) {
+    let done = crate::tests::wait_until(std::time::Duration::from_secs(10), || {
+        app.account_work.zoom.disconnect(ID) && {
+            app.account_work.zoom.disconnected(ID, None);
+            true
+        }
+    });
+    assert!(done, "the disconnect never finished");
+}
+
+/// Disconnect is for the sign-in the person saw, not for one completed since.
+#[test]
+fn a_sign_in_that_completes_as_the_one_before_is_disconnected_stays_connected() {
+    let store = HeldStore::new();
+    let app = app("zoom-late-press", &store, Vec::new());
+    sign_in(&app, "z0");
+    store.race(
+        ID,
+        || sign_in(&app, "new"),
+        vec![Box::new(|| Arc::clone(&app).disconnect_zoom(ID.to_owned()))],
+        false,
+    );
+    disconnected(&app);
+    assert_eq!(stored(&store).refresh_token.expose(), "new");
+    assert_eq!(app.app.service_accounts().len(), 1);
+}
+
+/// Whichever of the two is last, the meetings offered are those of the sign-in there is.
+#[test]
+fn meetings_are_offered_exactly_while_a_sign_in_is_stored() {
+    let store = HeldStore::new();
+    let app = app("zoom-late-both", &store, Vec::new());
+    for round in 0..400 {
+        sign_in(&app, "z0");
+        std::thread::scope(|scope| {
+            scope.spawn(|| Arc::clone(&app).disconnect_zoom(ID.to_owned()));
+            scope.spawn(|| sign_in(&app, "new"));
+        });
+        disconnected(&app);
+        assert_eq!(
+            store.stored(ID).is_some(),
+            !app.app.service_accounts().is_empty(),
+            "round {round}",
+        );
+    }
+}

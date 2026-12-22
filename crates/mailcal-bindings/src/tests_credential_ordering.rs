@@ -222,7 +222,7 @@ fn a_rotation_during_add_account_reaches_the_store_even_when_the_dial_fails() {
 /// every step where the ordering could go wrong. Returns the URL and the count of refreshes seen,
 /// so a test can tell "the rotation was dropped" from "no refresh ever happened", which look
 /// identical at the store.
-fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+pub(crate) fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
     let refreshes = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&refreshes);
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
@@ -358,7 +358,7 @@ fn two_cores_over_one_account_refresh_once() {
 
 // The same property for an IMAP account signed in through its provider.
 #[path = "tests_credential_ordering_imap.rs"]
-mod imap;
+pub(crate) mod imap;
 
 // Two cores of one process over one store.
 #[path = "tests_credential_two_cores.rs"]

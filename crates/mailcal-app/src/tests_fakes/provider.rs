@@ -261,9 +261,15 @@ impl Provider for FakeProvider {
             None => self.messages.clone(),
         };
         if self.refuses_signin {
-            return Box::pin(futures::stream::iter(vec![Err(
-                ProviderError::authentication("authentication failed"),
-            )]));
+            let gate = self.stream_gate.as_ref();
+            let gate = gate.map(|held| (Arc::clone(&held.after_commit), Arc::clone(&held.finish)));
+            return Box::pin(futures::stream::once(async move {
+                if let Some((reached, finish)) = gate {
+                    reached.notify_one();
+                    finish.notified().await;
+                }
+                Err(ProviderError::authentication("authentication failed"))
+            }));
         }
         if self.fail.load(Ordering::SeqCst) {
             return Box::pin(futures::stream::iter(vec![Err(ProviderError::retryable(

@@ -13,9 +13,9 @@ use super::{imap::rotating_imap_account, rotating_token_endpoint};
 use crate::{
     AccountCapability, AccountCredentialStore, DeviceInfo, LogLevel, Logger, MailcalApp,
     MailcalError, Observer,
-    tests::{
-        ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
-    },
+    account_registry::Registered,
+    credential_store::held_store::HeldStore,
+    tests::{ChannelObserver, NullLogger, temp_data_dir},
 };
 
 type Boot = fn(
@@ -32,14 +32,14 @@ type Boot = fn(
 /// A device: where the app keeps its data, and what its secure store was given.
 struct Device {
     dir: PathBuf,
-    store: Arc<RecordingCredentialStore>,
+    store: Arc<HeldStore>,
 }
 
 impl Device {
     fn new(name: &str) -> Self {
         Self {
             dir: temp_data_dir(name),
-            store: Arc::default(),
+            store: HeldStore::new(),
         }
     }
 
@@ -63,19 +63,37 @@ impl Device {
             self.dir.to_string_lossy().into_owned(),
             "Etc/UTC".to_owned(),
             crate::analytics::test_device(),
-            Box::new(RecordingStoreHandle(Arc::clone(&self.store))),
+            Box::new(self.store.handle()),
         )
         .expect("the core boots")
     }
 
     fn stored(&self, id: &str) -> AccountConfig {
-        mailcal_account::load_str(&self.store.last(id)).expect("a valid config")
+        mailcal_account::load_str(&self.store.stored(id).expect("stored")).expect("a valid config")
     }
 
     fn stored_token(&self, id: &str) -> String {
         let grant = self.stored(id).oauth.expect("a grant");
         grant.refresh_token.expose().to_owned()
     }
+}
+
+/// `config` with `token` as its refresh token.
+fn with_token(config: &str, token: &str) -> String {
+    let mut config = mailcal_account::load_str(config).expect("a valid config");
+    let grant = config.oauth.as_mut().expect("a grant");
+    grant.refresh_token = mailcal_account::Secret::new(token.to_owned());
+    config.to_toml().expect("a config that serialises")
+}
+
+/// Registers `config` over the account there is, as a replacement does before it connects.
+fn replacing(core: &MailcalApp, config: &str) -> Registered {
+    let sink = crate::token_sink::token_sink(&core.credential_store);
+    let origin = mailcal_account::CredentialOrigin::FreshSignIn;
+    let prepared =
+        crate::boot::prepare_stored_account(config, &sink, origin).expect("a well-formed config");
+    core.registry
+        .pre_register(prepared.account.id.as_str().to_owned(), prepared.connected)
 }
 
 /// An account with a calendar, whose provider at `endpoint` renews its token at every refresh.
@@ -109,7 +127,12 @@ fn tokens(core: &MailcalApp, id: &str) -> Arc<GraphTokenSource> {
 
 /// Has `core` refresh the account's sign-in, as it does once an access token has run out.
 fn refresh(core: &MailcalApp, id: &str) {
-    let tokens = tokens(core, id);
+    refresh_with(core, &tokens(core, id));
+}
+
+/// The same through a source taken from the core earlier.
+fn refresh_with(core: &MailcalApp, tokens: &Arc<GraphTokenSource>) {
+    let tokens = Arc::clone(tokens);
     tokens.seed_access_token("expired".to_owned(), time::OffsetDateTime::UNIX_EPOCH);
     core.runtime
         .block_on(|| async move { tokens.access_token().await })
@@ -147,4 +170,150 @@ fn a_token_the_worker_is_given_keeps_the_setting_changed_in_the_app() {
 
     assert_eq!(device.stored_token(&id), "rotated-2");
     assert!(!uses_calendar(&device.stored(&id)));
+}
+
+#[test]
+fn an_account_removed_in_the_app_is_not_brought_back_by_the_worker() {
+    let (endpoint, _) = rotating_token_endpoint("");
+    let (config, id) = account("two-cores-removed", endpoint);
+    let device = Device::new("two-cores-removed");
+    let worker = device.worker(&config);
+    let app = device.app(&config);
+    let tokens = tokens(&worker, &id);
+    app.remove_account(id.clone()).expect("removed");
+
+    refresh_with(&worker, &tokens);
+
+    assert_eq!(device.store.stored(&id), None);
+}
+
+#[test]
+fn a_token_of_the_sign_in_before_in_the_worker_does_not_replace_the_new_sign_in() {
+    let (endpoint, _) = rotating_token_endpoint("");
+    let (config, id) = account("two-cores-replaced", endpoint);
+    let device = Device::new("two-cores-replaced");
+    let worker = device.worker(&config);
+    let app = device.app(&config);
+    let before = tokens(&worker, &id);
+    let registered = replacing(&app, &with_token(&config, "new"));
+    app.keep_registered(&registered).expect("kept");
+
+    refresh_with(&worker, &before);
+
+    assert_eq!(device.stored_token(&id), "new");
+}
+
+#[test]
+fn a_replacement_given_up_in_the_app_keeps_the_token_the_worker_was_given_meanwhile() {
+    let (endpoint, _) = rotating_token_endpoint("");
+    let (config, id) = account("two-cores-given-up", endpoint);
+    let device = Device::new("two-cores-given-up");
+    let worker = device.worker(&config);
+    let app = device.app(&config);
+    let registered = replacing(&app, &with_token(&config, "new"));
+    refresh(&worker, &id);
+    assert_eq!(device.stored_token(&id), "rotated-2");
+
+    app.give_up_registered(&registered);
+
+    assert_eq!(device.stored_token(&id), "rotated-2");
+}
+
+/// A sign-in that failed is nobody's: a core opened after it goes on with the one there was.
+#[test]
+fn a_core_opened_after_a_failed_replacement_shares_the_sign_in_there_was() {
+    let (endpoint, refreshes) = rotating_token_endpoint("");
+    let (config, id) = account("two-cores-failed", endpoint);
+    let device = Device::new("two-cores-failed");
+    let app = device.app(&config);
+    refresh(&app, &id);
+    let registered = replacing(&app, &with_token(&config, "new"));
+    app.give_up_registered(&registered);
+    let before = refreshes.load(Ordering::SeqCst);
+
+    let _worker = device.worker(&config);
+
+    assert_eq!(refreshes.load(Ordering::SeqCst), before);
+}
+
+/// The app's accounts were read before the worker stored its own token and setting, and the
+/// worker is gone before the app opens.
+#[test]
+fn a_core_opened_after_the_other_is_gone_takes_what_that_one_stored() {
+    let (endpoint, _) = rotating_token_endpoint("original-refresh");
+    let (config, id) = account("two-cores-gone", endpoint);
+    let device = Device::new("two-cores-gone");
+    let worker = device.worker(&config);
+    switch_calendar_off(&worker, &id);
+    drop(worker);
+
+    let app = device.app(&config);
+    app.store_account(&id).expect("stored");
+
+    assert_eq!(device.stored_token(&id), "rotated-1");
+    assert!(!uses_calendar(&device.stored(&id)));
+}
+
+/// What the store was given by somebody else is newer than anything remembered here.
+#[test]
+fn a_core_opened_on_an_account_nobody_here_stored_takes_it_as_it_is() {
+    let (endpoint, _) = rotating_token_endpoint("original-refresh");
+    let (config, id) = account("two-cores-foreign", endpoint);
+    let device = Device::new("two-cores-foreign");
+    drop(device.worker(&config));
+
+    let app = device.app(&with_token(&config, "elsewhere"));
+    app.store_account(&id).expect("stored");
+
+    assert_eq!(device.stored_token(&id), "elsewhere");
+}
+
+/// The app read its accounts before the worker erased one.
+#[test]
+fn a_core_opened_after_the_other_erased_an_account_does_not_bring_it_back() {
+    let (endpoint, _) = rotating_token_endpoint("original-refresh");
+    let (config, id) = account("two-cores-erased", endpoint);
+    let device = Device::new("two-cores-erased");
+    let worker = device.worker(&config);
+    worker.remove_account_here(&id).expect("removed");
+    drop(worker);
+
+    let app = device.app(&config);
+
+    assert!(!app.registry.contains(&id));
+}
+
+#[test]
+fn a_core_that_is_dropped_takes_nothing_from_the_one_still_open() {
+    let (endpoint, refreshes) = rotating_token_endpoint("original-refresh");
+    let (config, id) = account("two-cores-survivor", endpoint);
+    let device = Device::new("two-cores-survivor");
+    let worker = device.worker(&config);
+    let app = device.app(&config);
+    switch_calendar_off(&app, &id);
+    drop(worker);
+
+    // A third core, over the accounts as they were read before either stored anything.
+    let third = device.worker(&config);
+    third.store_account(&id).expect("stored");
+
+    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(device.stored_token(&id), "rotated-1");
+    assert!(!uses_calendar(&device.stored(&id)));
+}
+
+#[test]
+fn two_data_directories_in_one_process_stay_apart() {
+    let (endpoint, _) = rotating_token_endpoint("");
+    let (config, id) = account("two-directories", endpoint);
+    let (one, other) = (Device::new("directory-one"), Device::new("directory-other"));
+    let first = one.app(&with_token(&config, "first"));
+    let second = other.app(&with_token(&config, "second"));
+    switch_calendar_off(&first, &id);
+    second.store_account(&id).expect("stored");
+
+    assert!(uses_calendar(&other.stored(&id)));
+    assert!(!Arc::ptr_eq(&tokens(&first, &id), &tokens(&second, &id)));
+    first.remove_account(id.clone()).expect("removed");
+    assert!(second.registry.contains(&id));
 }

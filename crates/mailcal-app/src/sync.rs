@@ -405,3 +405,7 @@ pub(crate) fn sync_window(depth: SyncDepth) -> SyncWindow {
     CalendarDate::new(date.year(), u8::from(date.month()), date.day())
         .map_or_else(|_| SyncWindow::full(), SyncWindow::since)
 }
+
+#[cfg(test)]
+#[path = "late_sign_in_tests.rs"]
+mod late_sign_in_tests;

@@ -13,7 +13,7 @@ use crate::{
 
 /// An IMAP account signed in through the provider, whose token endpoint is `endpoint` and whose
 /// mail host refuses.
-pub(super) fn rotating_imap_account(
+pub(crate) fn rotating_imap_account(
     who: &str,
     endpoint: String,
 ) -> (String, engine_api::AccountId) {

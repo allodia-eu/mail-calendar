@@ -10,17 +10,17 @@ use engine_api::AccountId;
 use super::held_store::{HeldStore, app};
 use crate::{AccountCapability, LinkSlot, MailcalApp, account_registry::Registered};
 
-const CLOUD: &str = r#"
+pub(super) const CLOUD: &str = r#"
 [caldav]
 base_url = "http://127.0.0.1:1/dav"
 username = "alice"
 password = "pw"
 "#;
-const CLOUD_ID: &str = "alice@dav:127.0.0.1:1";
-const MAILBOX_ID: &str = "alice@example.org@localhost";
+pub(super) const CLOUD_ID: &str = "alice@dav:127.0.0.1:1";
+pub(super) const MAILBOX_ID: &str = "alice@example.org@localhost";
 
 /// An IMAP account signed in through its provider, whose stored refresh token is `token`.
-fn mailbox(token: &str) -> String {
+pub(super) fn mailbox(token: &str) -> String {
     format!(
         r#"
 [imap]
@@ -41,13 +41,13 @@ scopes = ["offline_access"]
 
 /// [`mailbox`] with a calendar of its own, which can be switched off and leaves no calendar to
 /// link.
-fn mailbox_with_calendar(token: &str) -> String {
+pub(super) fn mailbox_with_calendar(token: &str) -> String {
     let own = "[caldav]\nbase_url = \"http://127.0.0.1:1/own\"\nusername = \"alice@example.org\"\n";
     format!("{}\n{own}", mailbox(token))
 }
 
 /// The server's answer to a refresh of the sign-in that held `held`: its token is now `new`.
-fn rotate(app: &MailcalApp, held: &str, new: &str) {
+pub(super) fn rotate(app: &MailcalApp, held: &str, new: &str) {
     let sink = crate::token_sink::token_sink(&app.credential_store);
     let id = AccountId::try_from(MAILBOX_ID).unwrap();
     app.runtime
@@ -55,7 +55,7 @@ fn rotate(app: &MailcalApp, held: &str, new: &str) {
 }
 
 /// Registers `config` over the account there is, as a replacement does before it connects.
-fn replacing(app: &MailcalApp, config: &str) -> Registered {
+pub(super) fn replacing(app: &MailcalApp, config: &str) -> Registered {
     let sink = crate::token_sink::token_sink(&app.credential_store);
     let prepared = crate::boot::prepare_stored_account(
         config,
@@ -67,17 +67,17 @@ fn replacing(app: &MailcalApp, config: &str) -> Registered {
         .pre_register(MAILBOX_ID.to_owned(), prepared.connected)
 }
 
-fn stored(store: &HeldStore) -> mailcal_account::AccountConfig {
+pub(super) fn stored(store: &HeldStore) -> mailcal_account::AccountConfig {
     let config = store.stored(MAILBOX_ID).expect("the account is stored");
     mailcal_account::load_str(&config).expect("a valid config")
 }
 
-fn stored_token(store: &HeldStore) -> String {
+pub(super) fn stored_token(store: &HeldStore) -> String {
     let grant = stored(store).oauth.expect("a grant");
     grant.refresh_token.expose().to_owned()
 }
 
-fn held_token(app: &MailcalApp) -> String {
+pub(super) fn held_token(app: &MailcalApp) -> String {
     let (held, ..) = app.registry.imap(MAILBOX_ID).expect("registered");
     let grant = held.oauth.expect("a grant");
     grant.refresh_token.expose().to_owned()
