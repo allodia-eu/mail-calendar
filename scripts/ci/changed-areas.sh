@@ -83,6 +83,9 @@ classify() {
         apple=true
         linux=true
         ;;
+      # Run by the Apple build and by its UI suite: the check that the committed editor bundle is
+      # current, and the switch for the simulator's on-screen keyboard.
+      scripts/dev/composer-bundle.sh | scripts/dev/sim-keyboard.swift) apple=true ;;
       # Runs the live suites in the Rust job, and a live test calls it to deliver a message.
       scripts/dev/harness.sh) rust=true ;;
       # The other dev harness scripts are run by hand; nothing here is a *platform build* input, so
@@ -96,6 +99,18 @@ classify() {
       # that trigger a build. Only the art: `branding/*.env` carries the application id, which every
       # client builds against, and falls through to the catch-all that turns on everything.
       branding/*.png) ;;
+      # Files under one area that another area's tests read, before the directories they are in. The
+      # editor's fixtures are read by its own suite, which always runs, and by mailcal-composer and
+      # mailcal-app; they are not in the bundle.
+      clients/composer/tests/fixtures/*) rust=true ;;
+      clients/android/app/src/main/res/xml/data_extraction_rules.xml)
+        rust=true
+        android=true
+        ;;
+      docker/stalwart/seed/mail/04-attachment.eml)
+        rust=true
+        linux=true
+        ;;
       # The Android job runs the client's JVM unit suite (Robolectric + Compose), no emulator.
       clients/android/*) android=true ;;
       clients/apple/*) apple=true ;;
@@ -141,6 +156,9 @@ classify() {
 # shallow. Prints one path per line; a non-zero exit means "cannot tell", and the caller fails open.
 changed_files() {
   local before green
+  # A tag builds everything, a tag that was moved included: its `before` names a commit, and an
+  # earlier green run of the same tag would otherwise leave out the release builds.
+  [[ "${GITHUB_REF:-}" == refs/tags/* ]] && return 1
   case "${GITHUB_EVENT_NAME:-}" in
     pull_request | pull_request_target)
       gh api --paginate \
@@ -158,7 +176,10 @@ changed_files() {
         "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
         --jq '.workflow_runs[0].head_sha // empty') || return 1
       [[ -n "$green" ]] || return 1
-      gh api "repos/$GITHUB_REPOSITORY/compare/$green...$GITHUB_SHA" --jq '.files[]?.filename'
+      # Only a comparison that runs forward lists what this push adds. After a force push, or when
+      # an old run is started again, it lists something else or nothing.
+      gh api "repos/$GITHUB_REPOSITORY/compare/$green...$GITHUB_SHA" \
+        --jq 'if .status == "ahead" then .files[]?.filename else error("not ahead") end'
       ;;
     *) return 1 ;;
   esac

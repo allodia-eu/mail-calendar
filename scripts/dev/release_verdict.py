@@ -20,8 +20,10 @@ import sys
 
 DEFAULT_REPOSITORY = "allodia-eu/mail-calendar"
 
-# The jobs a release rests on, by the start of their names. `CI OK` counts a skipped job as passed,
-# which is right for a pull request and would let a tag through that never ran the suite.
+# Jobs a release rests on that a run could lack without showing it, by the start of their names. What
+# is there must have succeeded, whatever it is: a tag runs every job, and `CI OK` counts a skipped
+# one as passed, which is right for a pull request and would clear a tag whose release was never
+# built.
 REQUIRED = ("CI OK", "iOS simulator")
 
 
@@ -54,13 +56,17 @@ def verdict(tag, repository, api=gh_api):
         raise NotReleasable("CI ended in {}: {}".format(run["conclusion"], run["html_url"]))
     jobs = api("{}/actions/runs/{}/jobs?filter=latest&per_page=100".format(base, run["id"]))["jobs"]
     for name in REQUIRED:
-        results = [job["conclusion"] for job in jobs if job["name"].startswith(name)]
-        if not results or any(result != "success" for result in results):
-            raise NotReleasable(
-                "{} did not run to success ({}): {}".format(
-                    name, ", ".join(map(str, results)) or "absent", run["html_url"]
-                )
-            )
+        if not any(job["name"].startswith(name) for job in jobs):
+            raise NotReleasable("{} was not in the run: {}".format(name, run["html_url"]))
+    unproven = [
+        "{} ({})".format(job["name"], job["conclusion"])
+        for job in jobs
+        if job["conclusion"] != "success"
+    ]
+    if unproven:
+        raise NotReleasable(
+            "not every job succeeded: {}: {}".format(", ".join(unproven), run["html_url"])
+        )
     return run["html_url"]
 
 

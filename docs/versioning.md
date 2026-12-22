@@ -67,7 +67,7 @@ scripts/dev/release_verdict.py v0.3.0     # exits 0 when the tag may be packaged
 the release builds and the iOS simulator suite
 ([`ios-simulator.yml`](../.github/workflows/ios-simulator.yml)) to what every push runs. On `main`
 that suite reports outside `CI OK`, so a commit whose `CI OK` is green can still be broken on an
-iPhone; at a tag it is one of `CI OK`'s jobs, and the script also refuses a run that skipped it. A
+iPhone; at a tag it is one of `CI OK`'s jobs, and the script also refuses a run in which any job was skipped. A
 red job that passes when re-run clears the tag.
 
 **Dev builds carry no suffix.** A build off `main` reports the last released marketing version, and

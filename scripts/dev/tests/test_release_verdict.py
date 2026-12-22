@@ -48,6 +48,9 @@ class Verdict(unittest.TestCase):
             "simulator skipped": {
                 "jobs": [JOBS[0], {"name": "iOS simulator", "conclusion": "skipped"}]
             },
+            "a release build skipped": {
+                "jobs": [*JOBS, {"name": "Linux snap (amd64)", "conclusion": "skipped"}]
+            },
         }.items():
             with self.subTest(reason), self.assertRaises(NotReleasable):
                 ask(**change)
