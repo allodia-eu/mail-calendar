@@ -22,6 +22,7 @@ struct RefusingKeychainTests {
         #expect(try !some.write("a", Data()))
         #expect(throws: FakeKeychain.locked) { try some.names() }
         #expect(throws: FakeKeychain.locked) { try some.delete("a") }
+        #expect(throws: FakeKeychain.locked) { try some.deleteAll() }
         let others = refusing("read,write")
         #expect(throws: FakeKeychain.locked) { try others.read("a") }
         #expect(throws: FakeKeychain.locked) { try others.write("a", Data()) }

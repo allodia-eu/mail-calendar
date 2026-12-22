@@ -30,6 +30,10 @@ extension MailboxModel {
     func connectStoredAccounts() {
         guard !isOpening else { return }
         beginOpening()
+        readStoredAccounts()
+    }
+
+    private func readStoredAccounts() {
         let store = accountStore
         Task {
             let read = await Task.detached { Result { try store.configs() } }.value
@@ -48,6 +52,25 @@ extension MailboxModel {
         guard !isOpening else { return }
         launchRetried = true
         connectStoredAccounts()
+    }
+
+    /// Removes the stored accounts, which a person confirmed, and launches without them.
+    func removeStoredAccounts() {
+        guard !isOpening else { return }
+        beginOpening()
+        let store = accountStore
+        Task {
+            let removed = await Task.detached { Result { try store.removeEverything() } }.value
+            switch removed {
+            case .success:
+                logAppleLifecycle("launch: the stored accounts were removed, as a person confirmed")
+                readStoredAccounts()
+            case .failure(let error):
+                logLaunchFailure("the stored accounts could not be removed: \(error)")
+                openingFailed(.accountsUnreadable)
+                launchRemovalRefused = true
+            }
+        }
     }
 
     private func openStoredAccounts(_ configs: [String]) {
@@ -129,6 +152,7 @@ extension MailboxModel {
 
     private func beginOpening() {
         launchFailure = nil
+        launchRemovalRefused = false
         isOpening = true
         #if os(iOS)
         LiveCore.shared.beginOpening()

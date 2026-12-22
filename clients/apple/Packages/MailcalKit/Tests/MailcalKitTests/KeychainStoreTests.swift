@@ -15,6 +15,7 @@ final class FakeKeychain: KeychainItems {
         case write(String)
         case delete(String)
         case names
+        case deleteAll
     }
 
     struct State {
@@ -81,6 +82,8 @@ final class FakeKeychain: KeychainItems {
     func delete(_ name: String) throws {
         try answer(.delete(name)) { state in state.items.removeAll { $0.name == name } }
     }
+
+    func deleteAll() throws { try answer(.deleteAll) { $0.items = [] } }
 
     func names() throws -> [String] {
         try answer(.names) { state in
@@ -183,6 +186,23 @@ struct KeychainStoreTests {
         try storeThree()
         keychain.refuse([.names], with: errSecDecode)
         #expect(throws: KeychainError(status: errSecDecode)) { try store.configs() }
+    }
+
+    /// The case it is there for: nothing can be read and nothing listed.
+    @Test func everythingIsRemovedWithoutBeingReadOrListed() throws {
+        try storeThree()
+        try store.save(id: "allodia-account", config: "[allodia]")
+        keychain.refuse(everyItem + [.names, .read(KeychainStore.indexName)])
+        try store.removeEverything()
+        #expect(keychain.state.withLock { $0.items.isEmpty })
+    }
+
+    @Test func aRefusedRemovalIsAnErrorAndRemovesNothing() throws {
+        try storeThree()
+        keychain.refuse(.deleteAll)
+        #expect(throws: FakeKeychain.locked) { try store.removeEverything() }
+        keychain.refuse()
+        #expect(try store.configs() == all)
     }
 
     /// The Allodia sign-in shares the store and is no mail account.

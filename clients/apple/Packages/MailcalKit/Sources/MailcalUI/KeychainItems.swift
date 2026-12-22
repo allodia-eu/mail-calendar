@@ -24,6 +24,8 @@ protocol KeychainItems: Sendable {
     func write(_ name: String, _ value: Data) throws -> Bool
     /// Removes `name`. One that was not there is a success: that is the end state asked for.
     func delete(_ name: String) throws
+    /// Removes every item there is, one that cannot be read or listed included.
+    func deleteAll() throws
     /// Every stored item's name, oldest first.
     func names() throws -> [String]
 }
@@ -110,6 +112,13 @@ struct SystemKeychain: KeychainItems {
 
     func delete(_ name: String) throws {
         let status = erase(item(name) as CFDictionary)
+        if status != errSecItemNotFound { try check(status) }
+    }
+
+    /// By the service alone, so no item has to be named. The Mac's file keychain deletes only the
+    /// first match of such a query; no Mac asks for this.
+    func deleteAll() throws {
+        let status = erase(item(nil) as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
 

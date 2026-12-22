@@ -121,6 +121,60 @@ struct LaunchWithoutAccountsTests {
         #expect(try wayOut().count == 2)
     }
 
+    /// Waits for the screen that follows a confirmed removal.
+    private func remove(_ model: MailboxModel) async throws {
+        model.removeStoredAccounts()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.isOpening, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!model.isOpening)
+        #expect(!keychain.state.withLock { $0.askedOnMain }, "the Keychain can hold up the window")
+    }
+
+    @Test func removingTheStoredAccountsIsAFirstRun() async throws {
+        let model = try model(storing: "a", "allodia-account")
+        keychain.refuse(.names, .read(KeychainStore.itemName("a")))
+        try await launch(model)
+        try await launch(model, retry: true)
+        // The list answers again once there is nothing it has to open.
+        keychain.refuse(.read(KeychainStore.itemName("a")))
+        try await remove(model)
+        #expect(model.launchFailure == nil)
+        #expect(model.needsSetup)
+        #expect(keychain.state.withLock { $0.items.isEmpty })
+    }
+
+    @Test func aRefusedRemovalStaysAndSaysSo() async throws {
+        let model = try model(storing: "a")
+        keychain.refuse(.names, .deleteAll)
+        try await launch(model, retry: true)
+        #expect(!model.launchRemovalRefused)
+        try await remove(model)
+        #expect(model.launchFailure == .accountsUnreadable)
+        #expect(model.launchRemovalRefused)
+        #expect(!model.needsSetup)
+
+        try await launch(model, retry: true)
+        #expect(!model.launchRemovalRefused, "said of an attempt that removed nothing")
+        keychain.refuse()
+        try await launch(model, retry: true)
+        #expect(!model.needsSetup, "the account was not kept")
+    }
+
+    @Test func onlyADeviceWithoutKeychainAccessOffersToRemoveThem() {
+        func offers(_ failure: LaunchFailure, retried: Bool) -> Bool {
+            LaunchFailureView.offersRemoval(from: failure, retried: retried)
+        }
+        #if os(macOS)
+        #expect(!offers(.accountsUnreadable, retried: true))
+        #else
+        #expect(offers(.accountsUnreadable, retried: true))
+        #endif
+        #expect(!offers(.accountsUnreadable, retried: false))
+        #expect(!offers(.coreFailed("why"), retried: true))
+    }
+
     @Test func aCoreThatDoesNotOpenHasNoWayOutToState() {
         #expect(LaunchFailureView.wayOut(of: .coreFailed("why"), retried: true) == [])
     }

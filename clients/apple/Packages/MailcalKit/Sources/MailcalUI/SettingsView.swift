@@ -43,9 +43,7 @@ public struct SettingsWindow: View {
             if model.hasLaunched {
                 SettingsView(model: model, requests: requests)
             } else if let failure = model.launchFailure {
-                LaunchFailureView(failure: failure, retried: model.launchRetried) {
-                    model.retryLaunch()
-                }
+                LaunchFailureView(model: model, failure: failure)
             } else {
                 LaunchView()
             }

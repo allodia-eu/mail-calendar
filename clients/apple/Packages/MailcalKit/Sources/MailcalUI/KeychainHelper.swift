@@ -105,6 +105,13 @@ struct KeychainStore {
         }
     }
 
+    /// Removes everything the app keeps in the Keychain: the accounts, their order and the core's own
+    /// entries. For accounts that stay unreadable, where a person cannot reach the items otherwise
+    /// (docs/boot-sequence.md, rule 4). Throws when any of it may still be there.
+    func removeEverything() throws {
+        try items.deleteAll()
+    }
+
     /// The accounts there are items for, oldest first.
     private func storedIds() throws -> [String] {
         try items.names()

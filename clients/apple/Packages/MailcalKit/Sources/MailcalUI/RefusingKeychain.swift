@@ -44,6 +44,11 @@ struct RefusingKeychain: KeychainItems {
         try items.delete(name)
     }
 
+    func deleteAll() throws {
+        try pass(.delete)
+        try items.deleteAll()
+    }
+
     func names() throws -> [String] {
         try pass(.list)
         return try items.names()

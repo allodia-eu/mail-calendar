@@ -256,7 +256,7 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
      on. That store is deleted only once the vault's own file has been opened.
    - **Once a Retry has failed too, the view also says what a person can do.** The client cannot
      tell a failure that never passes from one that does, and what is stored may still be whole, so
-     it clears nothing itself and offers no button that does. Under the message, from the first
+     it clears nothing unasked. Under the message, from the first
      failed Retry of a launch until one succeeds: `status_accounts_unreadable_kept` (nothing was
      deleted), the platform's own step, and `status_accounts_unreadable_help`, a link to
      `help_page_url(StoredAccountsUnreadable)`. The step is one catalog key per platform, which the
@@ -281,11 +281,27 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
        service, under which an entry without a label is listed. Which keychain holds them depends on
        the build: the App Store's is the data protection keychain (*iCloud* or *Local Items*), the
        download's the login keychain. Changes not yet sent may be lost in the same way.
-     - iOS · iPadOS (`…_step_ios`): restart the device and unlock it. A person cannot delete one
-       app's Keychain entries there, and **they survive the app being deleted**, so installing it
-       again loses the changes not yet sent and mends nothing. Only erasing the device removes them,
-       which the text says after telling the person to get help first.
+     - iOS · iPadOS (`…_step_ios`): restart the device and unlock it, then remove the stored accounts
+       with the button below the hint, the one way out that is inside the app (next rule).
      - Windows: **to be written by whoever builds it there**, with its key.
+   - **On an iPhone or iPad the app removes the stored accounts itself, when asked.** A Keychain item
+     survives the app being deleted there, and the system shows it nowhere, so nothing outside the
+     app can remove it. No other client offers this: there the person has a way of their own.
+     - It is offered with the hint and never before it, below it, destructive and secondary to Retry
+       (`action_remove_stored_accounts`).
+     - An alert says what goes and what may be lost before anything does
+       (`remove_stored_accounts_message`). Cancel changes nothing. Neither button is made the default,
+       as Apple's guidelines ask of an alert that destroys something.
+     - Everything under the app's Keychain service goes: the accounts, their order, and the core's own
+       entries (the Allodia sign-in, Zoom accounts, the own endpoint's key). They are deleted by the
+       service alone, so an item that cannot be read or listed goes too. Nothing else is touched.
+     - The launch then starts again, and with nothing stored it shows account setup. A Keychain that
+       refuses the delete leaves the failure on screen with `status_accounts_unreadable_remove_failed`,
+       and Retry.
+     - The core's own rule decides about the mail and the queued changes of the removed accounts. A
+       launch that lists no account purges nothing (`account_gc.rs`), so they stay in the store under
+       their account's id, for an account that is set up again as it was. The first launch that lists
+       an account purges those of every account not set up again by then. Hence "may be lost".
    - **A client that knows of no stored account does not say that stored accounts could not be
      read.** Linux tells this from the keyring's own answer: no Secret Service on the session bus,
      no keyring made yet, or a locked one that lists none of this app's items. In a sandbox it tells
@@ -298,7 +314,7 @@ are development and screenshot tools, and no migration runs on a store they just
 
 | | Thread | Launch view | Stored accounts that cannot be read (rule 4) |
 |---|---|---|---|
-| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `launchRetried`. An item the Keychain cannot decode (`errSecDecode`) is damaged, any other failure is a refusal. Damaged accounts alone open account setup (`holdsNoMailAccount`) |
+| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `launchRetried`. An item the Keychain cannot decode (`errSecDecode`) is damaged, any other failure is a refusal. Damaged accounts alone open account setup (`holdsNoMailAccount`). iOS and iPadOS also offer to remove the stored accounts (`offersRemoval`) |
 | Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` | Not met: a failed read counts as nothing stored, and there is no way out to state |
 | Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set | `SecureStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `Launch.retryFailed`. One vault holds every account, so there is no index; an entry the store of an earlier release held damaged is the one kind that is handed on empty, and alone it opens account setup. A vault that can never be opened again is discarded |
 | Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting, and once it has failed (`LaunchView::Failed`) | `SecretStore::load()` is an error; the launch page with Retry, and the way out once `Opening::retry_failed`. A list that fails twice is replaced by reading the accounts the index names, with one handed on empty. Damaged accounts alone open account setup |

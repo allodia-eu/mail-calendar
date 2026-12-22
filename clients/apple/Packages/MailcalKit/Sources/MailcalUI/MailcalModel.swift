@@ -286,6 +286,8 @@ final class MailboxModel {
     var launchFailure: LaunchFailure?
     /// Whether Retry was pressed, so a failure on screen is one that Retry did not help.
     var launchRetried = false
+    /// Whether the Keychain refused to remove the stored accounts, since the last attempt at anything.
+    var launchRemovalRefused = false
     /// Where the stored accounts are read from at launch.
     @ObservationIgnored var accountStore = KeychainStore.shared
     /// The core's notices, ranked (`Surface::Notices`, docs/notices.md); `nil` until first pulled.
