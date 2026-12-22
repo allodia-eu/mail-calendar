@@ -257,10 +257,9 @@ empty one. With an old entry, migrate it, then write the slots. Without one, wri
 
 **A write the store refuses, or cannot start** because the lock is not had within ten seconds, is reported to the
 core, on whose thread it ran. For a new account the core drops the account and the setup form says why. For a rotated
-token nothing can be undone, since the issuer has replaced the old one: the core logs an error, keeps the new token in
-its registry and presents that one, and **every later write of the account stores it**, because each writes the
-account whole from the registry. If the app closes before there is one, the next launch presents the old token, is
-refused, and asks the person to sign in again.
+token nothing can be undone, since the issuer has replaced the old one: the core logs an error, goes on with the new
+token, and **offers the account to the store again by itself** until it is taken (section 4). If the app closes before
+that, the next launch presents the old token, is refused, and asks the person to sign in again.
 
 A delete that fails before the commit fails the erase, with the value whole; one after it is logged, and the account
 stays erased. A record with a newer `v` can be erased.
@@ -431,7 +430,9 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   issued is the one stored. A setting changed meanwhile is stored at once, in the document there is, and is kept when
   the replacement is: only what the replacement was started to change is taken from it.
 - **A replacement that is not kept**, because it did not connect, was refused by the store or panicked, leaves the
-  account as it is by then. A first sign-in that is not kept leaves nothing stored. When its
+  account as it is by then. A first sign-in that is not kept stores nothing. It erases nothing either, also when the
+  store refused it: the store may hold an entry under that id that the launch could not read, a newer release's among
+  them, and the core was given an empty document in its place, without the id. When its
   server renewed the token meanwhile, the newer one stays in memory beside the one in the config, until an account
   of that id is kept or removed: the same config handed in again goes on with it, because its server takes the one
   in the config no more. No client hands one in twice today; each starts a new sign-in.
@@ -442,8 +443,7 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   (`credential_store/refused.rs`). It ends when a write of the account succeeds, the account is erased (also when
   the store refuses that erase) or another sign-in is stored in its place. A Zoom account whose disconnect the store
   refuses stays connected, so its token is still offered. An error the host throws and the port does not declare
-  counts as a refusal. The refusal is logged once, and once
-  more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
+  counts as a refusal. The refusal is logged once, and once more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
   person was told.
 - **It is offered once more where a core ends**: when a background pass is over, and when the core is released. The
   passes of Android, iOS and iPadOS reach both. No client tells the core that the app closes or leaves the
@@ -488,13 +488,18 @@ the document does not have: a new token, a setting, an erase. The process theref
 
 - the **text of a document** that was stored since the host last handed that account in, **until** the host hands in
   that same document, or the account is erased. A document the store refused is kept on the same terms, and is
-  offered again by whichever core is open, one opened later included. It is not let go when a core adopts it, because a second host read
-  may be older than the first adoption;
-- **that an account was erased**, until it is stored again;
+  offered again by whichever core is open, one opened later included. It is not let go when a core adopts it, because
+  a second host read may be older than the first adoption;
+- **that an account was erased**, until it is stored again, by the core or by a host that removed everything (below);
 - a keyed **hash** of each document handed in or stored, for the life of the process. It recognises an older
   document; one that has never been seen here was stored by somebody else and is taken as it is. When a
   core opens the account from it, the text kept here is let go and offered to the store no more: it is the older one.
   Beside a core that still has the account, that core's stays the last.
+
+**A host that removes everything it stores tells the core so** (`forget_stored_accounts`). An iPhone or iPad does, for
+accounts that stay unreadable ([`boot-sequence.md`](boot-sequence.md), rule 4), and no port can name an entry that
+cannot be read. Without it a background pass still open, or a document the store had refused, would store a removed
+account again. The host removes, tells, and removes once more: a pass can have stored one between the first two.
 
 Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
 Allodia grant. A background core drops that grant when it opens
@@ -507,22 +512,24 @@ stores it over a newer one, and to the store that looks like a new sign-in. What
 
 | | A second process over the same store | What protects the record then |
 |---|---|---|
-| **Windows** | The same package: no, a second launch is handed to the first (`Program.cs`). The Store package beside the direct one: yes | Nothing today; from the reading release, the lock of section 3 keeps each value whole. Neither prevents a stale token |
+| **Windows** | The same package: no, a second launch is handed to the first (`Program.cs`). The Store package beside the direct one: yes | The lock of section 3 keeps each value whole, except beside today's release, which takes no lock. Nothing prevents a stale token |
 | **macOS** | Launch Services activates the running app, but `open -n` or a second copy starts another | Each Keychain item is replaced whole. Nothing prevents a stale token |
 | **Linux** | The application is unique on the session bus, so a second launch is handed to the first; without a session bus it is not | As its keyring does (section 5). Nothing prevents a stale token |
 | **iOS, iPadOS, Android** | No: the app and its background pass are one process, and the share extension opens no core | Not needed |
 
 ### What the core leaves to a store
 
-For whoever writes the Windows store, on top of section 3:
+For every host's store:
 
 - **An unchanged document is persisted again.** The core does not compare; a store that wants to save the write does.
 - **Different ids are persisted and erased at the same time**, from different threads: the core's lock is per id. The
-  index is shared by all of them, so the store's own lock has to cover it.
+  index is shared by all of them. On Windows the lock of section 3 covers it, on Linux `index_lock`, and on Android
+  the one lock of `SecureStore` the whole vault. Apple's store has none and needs none: its index holds only the
+  order, and is completed from the items.
 - **Ids are compared exactly, case included**, while Credential Manager's target names ignore case. Two ids that
-  differ in case alone are two accounts to the core, under two locks, and would be one entry in the store.
+  differ in case alone are two accounts to the core, under two locks, and one entry on Windows.
 - **`persist` does not say what it expects to find.** A document with another refresh token is a rotation or a new
-  sign-in, and the store cannot tell which: it raises `generation` either way, by section 1.
+  sign-in, and the store cannot tell which: a record's `generation` is raised either way, by section 1.
 
 ### Going back, and two packages
 
@@ -615,6 +622,8 @@ store in memory can stop at, tear, or refuse any call.
     core stored or erased the account and was dropped.
     A store that refuses a number of times: the token is stored without another change, the newest one is, and not
     after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
+    Once the host has removed everything it stores, neither a core still open nor a refused token brings an account
+    back. A new sign-in the store refuses leaves an entry the launch could not read.
     A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed
     in twice stays the one that is used. A config tried again after its token was renewed presents the newer one, for
     an account being added and one being replaced. Every test fails on a log line written under a lock.

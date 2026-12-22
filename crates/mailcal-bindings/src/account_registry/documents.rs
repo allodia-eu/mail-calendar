@@ -14,7 +14,7 @@
 //! ([`CredentialWrites`](crate::credential_store::CredentialWrites)).
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     hash::{BuildHasher, RandomState},
     sync::{Mutex, MutexGuard, PoisonError},
 };
@@ -108,6 +108,11 @@ impl Documents {
             known.latest = Some(Latest::Erased);
             known.refused = 0;
         }
+    }
+
+    /// Every account a document was handed in or stored for.
+    pub(crate) fn every_account(&self) -> BTreeSet<String> {
+        self.accounts().keys().cloned().collect()
     }
 
     /// Notes that the store refused the last document of `id`.

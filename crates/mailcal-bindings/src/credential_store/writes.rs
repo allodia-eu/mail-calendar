@@ -121,15 +121,9 @@ impl CredentialWrites {
                 .map_err(|err| KeepError::Store(MailcalError::Config(err)))?;
             if let Err(err) = self.write(id, &document) {
                 // What this write left behind is not known, so the store is told again what the
-                // account goes back to. The refusal above is the one reported.
-                match self.registry.to_store(id) {
-                    Some(before) => {
-                        let _ = self.persist(id, Some(before));
-                    }
-                    None => {
-                        let _ = self.delete(id);
-                    }
-                }
+                // account goes back to. The refusal above is the one reported. With no account to
+                // go back to nothing is erased: the store may hold one the launch could not read.
+                let _ = self.persist(id, self.registry.to_store(id));
                 return Err(KeepError::Store(err));
             }
             self.documents().stored(id, &document);

@@ -107,8 +107,9 @@ capturing the redirect), because that is inherently platform-specific.
      the surface the user is still looking at. An account that works until the next launch and
      is then silently absent is the worse outcome; an orphaned OAuth grant costs nothing.
    - **A rotation**: nothing can be rolled back, because the token it replaced is already spent.
-     The session continues from the token in memory and the failure is logged at `error!`, saying
-     what will happen at the next launch rather than what just did.
+     The session continues from the token in memory, which is offered to the store again until it
+     is taken ([`credential-record.md`](credential-record.md) section 4). The failure is logged at
+     `error!`, saying what happens if the app closes before that.
    - **Removing an account**: the account is gone from the runtime either way, so the error is
      returned rather than the removal being reverted. What survives an undeleted entry is a
      *zombie account*: it reappears at the next launch with nothing to explain it.

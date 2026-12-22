@@ -305,6 +305,9 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
      - Everything under the app's Keychain service goes: the accounts, their order, and the core's own
        entries (the Allodia sign-in, Zoom accounts, the own endpoint's key). They are deleted by the
        service alone, so an item that cannot be read or listed goes too. Nothing else is touched.
+     - The core is told (`forget_stored_accounts`), and the items are deleted once more: a background
+       pass still open, or a renewed sign-in the Keychain had refused, would otherwise store an account
+       again ([`credential-record.md`](credential-record.md), "Several cores in one process").
      - The launch then starts again, and with nothing stored it shows account setup. A Keychain that
        refuses the delete leaves the failure on screen with `status_accounts_unreadable_remove_failed`,
        and Retry.

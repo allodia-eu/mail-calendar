@@ -143,6 +143,8 @@ struct LaunchWithoutAccountsTests {
         #expect(model.launchFailure == nil)
         #expect(model.needsSetup)
         #expect(keychain.state.withLock { $0.items.isEmpty })
+        // A background pass may store one before the core has let go of the accounts.
+        #expect(keychain.state.withLock { $0.removals } == 2)
     }
 
     @Test func aRefusedRemovalStaysAndSaysSo() async throws {

@@ -238,7 +238,7 @@ pub use composer_page::*;
 pub(crate) use connected_account::ConnectedAccount;
 pub(crate) use connectivity_facts::{ConnectivitySnapshot, UseOutage};
 pub use core_object::MailcalApp;
-pub use credential_store::{AccountCredentialStore, CredentialStoreError};
+pub use credential_store::{AccountCredentialStore, CredentialStoreError, forget_stored_accounts};
 // Re-exported, not merely `#[uniffi::export]`ed: the Linux client links this crate as Rust and
 // names the module, which no generated language does (`AGENTS.md`).
 pub use drafts::{DraftStatus, draft_autosave_idle_seconds};

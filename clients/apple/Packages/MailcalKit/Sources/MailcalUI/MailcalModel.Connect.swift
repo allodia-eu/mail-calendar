@@ -59,8 +59,18 @@ extension MailboxModel {
         guard !isOpening else { return }
         beginOpening()
         let store = accountStore
+        let dataDir = DevNamespace.storeDirectory()
         Task {
-            let removed = await Task.detached { Result { try store.removeEverything() } }.value
+            let removed = await Task.detached {
+                Result<Void, any Error> {
+                    try store.removeEverything()
+                    // A background pass can still hold these accounts, and the core offers a
+                    // renewed sign-in the Keychain refused again. Neither stores one after this;
+                    // what was stored in between goes with the second removal.
+                    forgetStoredAccounts(dataDir: dataDir)
+                    try store.removeEverything()
+                }
+            }.value
             switch removed {
             case .success:
                 logAppleLifecycle("launch: the stored accounts were removed, as a person confirmed")

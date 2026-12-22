@@ -104,6 +104,18 @@ impl HeldStore {
         self.state.lock().unwrap().stored.get(id).cloned()
     }
 
+    /// Has `document` stored for `id` without the core having had it, as one is that a launch could
+    /// not read.
+    pub(crate) fn put(&self, id: &str, document: &str) {
+        let mut state = self.state.lock().unwrap();
+        state.stored.insert(id.to_owned(), document.to_owned());
+    }
+
+    /// Removes everything, past the core, as a host does for a person who asked for it.
+    pub(crate) fn remove_everything(&self) {
+        self.state.lock().unwrap().stored.clear();
+    }
+
     /// Runs `change` and holds its write of `id`; runs each of `during` until its own write of
     /// `id` waits for the held one, lets that go and holds the next. The held write is refused at
     /// the end if `refuse` says so. `app` is one the change or a step runs in.
@@ -226,13 +238,22 @@ impl AccountCredentialStore for HeldStoreHandle {
 
 /// The app, booted from `configs` over `store`, with its [`Clock`] stopped.
 pub(crate) fn app(name: &str, store: &Arc<HeldStore>, configs: Vec<String>) -> Arc<MailcalApp> {
+    app_in(&temp_data_dir(name), store, configs)
+}
+
+/// [`app`] over a data directory of the test's choice.
+pub(crate) fn app_in(
+    data_dir: &std::path::Path,
+    store: &Arc<HeldStore>,
+    configs: Vec<String>,
+) -> Arc<MailcalApp> {
     let (tx, _rx) = mpsc::channel();
     let app = MailcalApp::new_accounts(
         Box::new(ChannelObserver { tx }),
         Box::new(NullLogger),
         LogLevel::Info,
         configs,
-        temp_data_dir(name).to_string_lossy().into_owned(),
+        data_dir.to_string_lossy().into_owned(),
         "Etc/UTC".to_owned(),
         crate::analytics::test_device(),
         Box::new(store.handle()),

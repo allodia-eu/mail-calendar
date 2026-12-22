@@ -14,7 +14,7 @@
 
 use std::{
     cell::Cell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
@@ -221,6 +221,20 @@ impl StoredAccounts {
 
     pub(crate) fn documents(&self) -> &Documents {
         &self.documents
+    }
+
+    /// Lets go of every account, each under its write lock, as one that was erased.
+    pub(crate) fn forget_every_one(&self) {
+        let mut ids: BTreeSet<String> = self.documents.every_account();
+        ids.extend(self.entries().every_one().map(|(id, _)| id.clone()));
+        ids.extend(self.zoom().keys().cloned());
+        for id in ids {
+            self.writing(&id, || {
+                self.entries().forget(&id);
+                self.zoom().remove(&id);
+                self.documents.erased(&id);
+            });
+        }
     }
 
     /// Runs `write` under `id`'s write lock, which every core of the process takes. A write that

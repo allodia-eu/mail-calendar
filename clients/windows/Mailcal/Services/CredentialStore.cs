@@ -57,7 +57,7 @@ internal static class CredentialStore
     /// <summary>
     /// Stores <paramref name="config"/> for account <paramref name="id"/>, replacing what is stored for it.
     /// Returns whether it landed: the core decides what a refused write means, rolling an add back, or
-    /// reporting a rotation it cannot recover from.
+    /// offering a renewed token again.
     /// </summary>
     public static bool Save(string id, string config) => Did("stored", id, () => _vault.Value.Save(id, config));
 

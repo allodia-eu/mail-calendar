@@ -49,7 +49,8 @@
 //! - **A rotation**, nothing can be rolled back. The old refresh token is already spent, and the
 //!   new one is the only one the server will accept; there is no earlier state to return to. So the
 //!   session carries on from the token in memory and the failure is logged at `error!`, which is
-//!   the honest description of an account that will fail to authenticate at next launch.
+//!   the honest description of an account that will fail to authenticate at next launch. The store
+//!   is offered it again until it takes it.
 //! - **Removing an account**: the account is gone from the runtime either way, so the error is
 //!   returned for the host to surface rather than reverting a removal the user asked for. An
 //!   undeleted entry is a *zombie account*: it comes back at the next launch with no explanation.
@@ -80,7 +81,8 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for CredentialStoreError {
 }
 
 /// The host's OS-secure-store writer for account credentials, and the **only** path by which an
-/// account's stored credential is created, replaced or erased.
+/// account's stored credential is created, replaced or erased, but for a host that removes all of
+/// them ([`forget_stored_accounts`]).
 ///
 /// The core calls this when it adds an account, when a provider **rotates** an account's refresh
 /// token, and when an account is removed; all three through the same platform store (Keychain,
@@ -142,7 +144,9 @@ impl AccountCredentialStore for NoStoredCredentials {
 }
 
 mod refused;
+mod removed;
 mod writes;
+pub use removed::forget_stored_accounts;
 pub(crate) use writes::{CredentialWrites, KeepError};
 
 #[cfg(test)]
@@ -154,3 +158,5 @@ mod late_write_tests;
 mod refused_tests;
 #[cfg(test)]
 mod replaced_tests;
+#[cfg(test)]
+mod unread_tests;

@@ -24,6 +24,7 @@ final class FakeKeychain: KeychainItems {
         var refusal = locked
         var askedOnMain = false
         var listings = 0
+        var removals = 0
     }
 
     static let locked = KeychainError(status: errSecInteractionNotAllowed)
@@ -83,7 +84,12 @@ final class FakeKeychain: KeychainItems {
         try answer(.delete(name)) { state in state.items.removeAll { $0.name == name } }
     }
 
-    func deleteAll() throws { try answer(.deleteAll) { $0.items = [] } }
+    func deleteAll() throws {
+        try answer(.deleteAll) { state in
+            state.items = []
+            state.removals += 1
+        }
+    }
 
     func names() throws -> [String] {
         try answer(.names) { state in
