@@ -71,6 +71,10 @@ concurrency:
   # Superseded PR pushes are wasted spend, so cancel them. Never cancel a run on main: main's run
   # is what refreshes the shared caches every branch restores from, and a cancelled run never
   # reaches its cache-save step — back-to-back merges would leave the caches permanently stale.
+  #
+  # One run waits at most: a newer push takes the waiting one's place, so the newest commit starts
+  # within one run's length however many arrive. What it replaced is not lost, because on `main` the
+  # change set is everything since the last green push (scripts/ci/changed-areas.sh).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Debug info used to be trimmed here, with `CARGO_PROFILE_DEV_DEBUG: line-tables-only`. It now
@@ -131,6 +135,11 @@ jobs:
     name: Detect changed areas
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      # A push asks for the last green run on `main`.
+      actions: read
     outputs:
       rust: ${{ steps.detect.outputs.rust }}
       apple: ${{ steps.detect.outputs.apple }}

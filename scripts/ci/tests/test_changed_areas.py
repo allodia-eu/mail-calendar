@@ -42,20 +42,26 @@ def classify(path: str) -> set[str]:
     return set(re.findall(r"^  (\w+)\s+true$", result.stdout, re.MULTILINE))
 
 
-def run(event: dict[str, object], event_name: str = "push") -> dict[str, str]:
-    """Run the script against a synthetic event payload; return its `GITHUB_OUTPUT` map."""
+def run(event: dict[str, object], gh: str = "exit 1") -> dict[str, str]:
+    """Run the script on a push event, with `gh` as the body of a stand-in for the GitHub CLI;
+    return its `GITHUB_OUTPUT` map."""
     with tempfile.TemporaryDirectory() as tmp:
         event_path = Path(tmp) / "event.json"
         event_path.write_text(json.dumps(event), encoding="utf-8")
         output_path = Path(tmp) / "output.txt"
         output_path.touch()
+        fake = Path(tmp) / "gh"
+        fake.write_text(f"#!/usr/bin/env bash\n{gh}\n", encoding="utf-8")
+        fake.chmod(0o755)
         subprocess.run(
             bash_argv(str(SCRIPT)),
             check=True,
             capture_output=True,
             env={
                 **os.environ,
-                "GITHUB_EVENT_NAME": event_name,
+                "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_REF_NAME": "main",
                 "GITHUB_EVENT_PATH": str(event_path),
                 "GITHUB_REPOSITORY": "example-org/example-repo",
                 "GITHUB_SHA": "deadbeef",
@@ -79,6 +85,23 @@ class ChangedAreas(unittest.TestCase):
                 "true",
                 f"a tag push must build {area}; the release builds are gated on it",
             )
+
+    @unittest.skipIf(sys.platform == "win32", "PATH does not find the stand-in for gh")
+    def test_a_push_covers_everything_since_the_last_green_one(self) -> None:
+        """Two pushes ago is where this one starts, when the one between was replaced or failed."""
+        answers = """case "$2" in
+  */runs\\?branch=main\\&event=push\\&status=success*) echo green ;;
+  */compare/green...deadbeef) printf 'clients/windows/a.cs\\ndocs/b.md\\n' ;;
+  *) exit 1 ;;
+esac"""
+        areas = run({"before": "1" * 40}, answers)
+        self.assertEqual({area for area in AREAS if areas[area] == "true"}, {"windows"})
+
+    def test_a_push_with_no_green_run_to_start_from_builds_everything(self) -> None:
+        for answer in ("exit 0", "exit 1"):
+            with self.subTest(answer=answer):
+                areas = run({"before": "1" * 40}, answer)
+                self.assertEqual({areas[area] for area in AREAS}, {"true"})
 
     def test_forced_areas_still_win(self) -> None:
         """The manual-dispatch escape hatch bypasses detection entirely."""

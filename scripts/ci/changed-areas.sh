@@ -140,7 +140,7 @@ classify() {
 # Resolve the change set from the event payload rather than from git, so the checkout can stay
 # shallow. Prints one path per line; a non-zero exit means "cannot tell", and the caller fails open.
 changed_files() {
-  local before
+  local before green
   case "${GITHUB_EVENT_NAME:-}" in
     pull_request | pull_request_target)
       gh api --paginate \
@@ -151,7 +151,14 @@ changed_files() {
       before=$(jq -r '.before' "$GITHUB_EVENT_PATH")
       # An all-zero `before` means the branch was just created; there is no diff base.
       [[ "$before" =~ ^0+$ ]] && return 1
-      gh api "repos/$GITHUB_REPOSITORY/compare/$before...$GITHUB_SHA" --jq '.files[]?.filename'
+      # Everything since the last push that ended green, not since the last push. A run waiting
+      # behind another is replaced when a newer push arrives, and a failed one has proved nothing,
+      # so either's changes are still untested and are this run's to test.
+      green=$(gh api \
+        "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+        --jq '.workflow_runs[0].head_sha // empty') || return 1
+      [[ -n "$green" ]] || return 1
+      gh api "repos/$GITHUB_REPOSITORY/compare/$green...$GITHUB_SHA" --jq '.files[]?.filename'
       ;;
     *) return 1 ;;
   esac
