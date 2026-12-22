@@ -9,6 +9,7 @@ enum Call {
     ReadIndex,
     ReadAccount(&'static str),
     WriteIndex,
+    WriteAccount,
     List,
 }
 
@@ -87,7 +88,10 @@ impl SecretItems for FakeItems {
     }
 
     fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
-        self.answers(|call| *call == Call::WriteIndex && name == ItemName::Index)?;
+        self.answers(|call| match name {
+            ItemName::Index => *call == Call::WriteIndex,
+            ItemName::Account(_) => *call == Call::WriteAccount,
+        })?;
         self.put(name, value);
         Ok(())
     }
@@ -120,6 +124,7 @@ fn three() -> (FakeItems, SecretStore) {
 
 const ALL: [&str; 3] = ["config-a", "config-b", "config-c"];
 const NONE: [String; 0] = [];
+const GRANT: &str = "[allodia]\nemail = \"a@example.test\"\nrefresh_token = \"t\"\n";
 
 #[test]
 fn nothing_stored_is_an_empty_list() {
@@ -130,11 +135,24 @@ fn nothing_stored_is_an_empty_list() {
     assert!(!stored.keeps_unread);
 }
 
+/// The core purges what it holds for an account it is not given, so the index, which may name
+/// fewer accounts than there are, never answers for the list.
 #[test]
-fn a_keyring_that_does_not_answer_is_an_error_and_not_an_empty_list() {
+fn a_keyring_that_cannot_list_its_accounts_is_an_error_whatever_the_index_says() {
+    let (items, store) = three();
+    items.refuse(&[Call::List]);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    items.lose(ItemName::Index);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+}
+
+#[test]
+fn an_index_that_cannot_be_read_costs_the_order_and_no_account() {
     let (items, store) = three();
     items.refuse(&[Call::ReadIndex]);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    let stored = store.load().expect("the accounts are all there");
+    assert_eq!(stored.configs, ALL);
+    assert_eq!(stored.problems.len(), 1, "the log says what happened");
 }
 
 #[test]
@@ -169,22 +187,6 @@ fn an_index_cut_short_is_completed_from_the_items() {
     );
 }
 
-/// With no index and no list of items, "nothing stored" and "everything lost" look the same.
-#[test]
-fn a_lost_index_whose_items_cannot_be_listed_is_an_error() {
-    let (items, store) = three();
-    items.lose(ItemName::Index);
-    items.refuse(&[Call::List]);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
-}
-
-#[test]
-fn a_readable_index_does_not_need_the_items_listed() {
-    let (items, store) = three();
-    items.refuse(&[Call::List]);
-    assert_eq!(store.configs().expect("configs"), ALL);
-}
-
 /// A rotated token must land whatever the index does: the one it replaces is already spent.
 #[test]
 fn a_rotation_while_the_index_cannot_be_read_keeps_the_token_and_every_account() {
@@ -202,15 +204,34 @@ fn a_rotation_while_the_index_cannot_be_read_keeps_the_token_and_every_account()
 }
 
 #[test]
-fn a_refused_add_leaves_nothing_behind() {
+fn an_account_whose_index_entry_cannot_be_written_is_stored_all_the_same() {
     let (items, store) = three();
-    for refused in [Call::ReadIndex, Call::WriteIndex, Call::List] {
+    for (refused, id) in [
+        (Call::ReadIndex, "d"),
+        (Call::WriteIndex, "e"),
+        (Call::List, "f"),
+    ] {
         items.refuse(&[refused]);
-        assert_eq!(store.save("d", "config-d").expect_err("refused"), LOCKED);
+        store.save(id, id).expect("the account is stored");
         items.refuse(&[]);
-        assert_eq!(items.index(), ["a", "b", "c"]);
-        assert_eq!(store.configs().expect("configs"), ALL);
+        assert_eq!(
+            items.index(),
+            ["a", "b", "c"],
+            "an index was written from a read that failed"
+        );
     }
+    assert_eq!(
+        store.configs().expect("configs"),
+        ["config-a", "config-b", "config-c", "d", "e", "f"]
+    );
+}
+
+#[test]
+fn an_add_whose_item_is_refused_is_an_error() {
+    let (items, store) = three();
+    items.refuse(&[Call::WriteAccount]);
+    assert_eq!(store.save("d", "config-d").expect_err("refused"), LOCKED);
+    assert_eq!(store.configs().expect("configs"), ALL);
 }
 
 #[test]
@@ -242,9 +263,12 @@ fn one_account_that_cannot_be_read_is_handed_on_as_unreadable() {
     );
 }
 
+/// An app opened on nothing but the account it could not read would be an empty mailbox. What the
+/// core keeps under a reserved id is no mail account.
 #[test]
-fn a_keyring_that_gives_up_no_account_is_an_error() {
+fn a_keyring_that_gives_up_no_mail_account_is_an_error() {
     let (items, store) = three();
+    store.save("allodia-account", GRANT).expect("save");
     items.refuse(&["a", "b", "c"].map(Call::ReadAccount));
     assert_eq!(store.load().expect_err("not an answer"), LOCKED);
 }
@@ -252,12 +276,7 @@ fn a_keyring_that_gives_up_no_account_is_an_error() {
 #[test]
 fn a_store_holding_no_mail_account_is_a_first_run() {
     let store = SecretStore::over(FakeItems::default());
-    store
-        .save(
-            "allodia-account",
-            "[allodia]\nemail = \"a@example.test\"\nrefresh_token = \"t\"\n",
-        )
-        .expect("save");
+    store.save("allodia-account", GRANT).expect("save");
     assert!(!store.load().expect("load").keeps_unread);
 }
 

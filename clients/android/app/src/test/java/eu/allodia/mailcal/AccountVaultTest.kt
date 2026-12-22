@@ -27,7 +27,7 @@ class AccountVaultTest {
     private val legacy = FakeLegacy()
     private val discarded = mutableListOf<String>()
     private val migrated = mutableListOf<Int>()
-    private var onDisk = false
+    private var onDisk: () -> Map<String, String> = { emptyMap() }
 
     @Before
     fun setUp() {
@@ -37,7 +37,7 @@ class AccountVaultTest {
     }
 
     private fun vault(sealer: Sealer = this.sealer) =
-        AccountVault(prefs, sealer, legacy, { onDisk }, onDiscard = { discarded += it }, onMigrated = { migrated += it })
+        AccountVault(prefs, sealer, legacy, { onDisk() }, onDiscard = { discarded += it }, onMigrated = { migrated += it })
 
     @Test
     fun anEmptyVaultHoldsNoAccounts() {
@@ -130,12 +130,28 @@ class AccountVaultTest {
 
     /** SharedPreferences answers a file it failed to read as an empty one. */
     @Test
-    fun aVaultOnDiskThatIsNotInThePreferencesIsNotAnEmptyOne() {
-        onDisk = true
+    fun aVaultThePreferencesDoNotShowIsReadFromItsFile() {
+        vault().save("a", "config-a")
+        val file = mapOf(AccountVault.KEY_VAULT to prefs.getString(AccountVault.KEY_VAULT, null)!!)
+        prefs.edit().clear().commit()
 
+        onDisk = { throw IOException("no file descriptors left") }
         assertThrows(IOException::class.java) { vault().accounts() }
-        assertThrows(IOException::class.java) { vault().save("a", "config-a") }
+        assertThrows(IOException::class.java) { vault().save("b", "config-b") }
         assertTrue(prefs.all.isEmpty())
+
+        onDisk = { file }
+        vault().save("b", "config-b")
+        assertEquals(listOf("a", "b"), vault().accounts().map { it.id })
+    }
+
+    @Test
+    fun aMoveCutOffInItsWriteIsMadeAgain() {
+        legacy.accounts = listOf(StoredAccount("a", "config-a"))
+        onDisk = { throw VaultUnreadable("its file is not whole") }
+
+        assertEquals(listOf("a"), vault().accounts().map { it.id })
+        assertTrue(discarded.isEmpty())
     }
 
     @Test

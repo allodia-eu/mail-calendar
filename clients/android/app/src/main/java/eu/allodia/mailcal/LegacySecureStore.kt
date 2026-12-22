@@ -17,8 +17,6 @@ import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.daead.DeterministicAeadConfig
 import com.google.crypto.tink.subtle.Hex
-import java.io.File
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Base64
 import org.json.JSONArray
@@ -29,9 +27,9 @@ internal class LegacySecureStore(
 ) : LegacyAccounts {
     private val appContext = context.applicationContext
 
-    // Checked on disk: opening it through SharedPreferences would cache it in the process, and
-    // the cached copy outlives the delete below.
-    override fun exists(): Boolean = files().any(File::exists)
+    private val file = PreferencesFile(appContext, PREFS_FILE)
+
+    override fun exists(): Boolean = file.exists()
 
     // One entry per account under "account:<id>"; the JSON id array under "account-index" is only
     // their order, so an account it does not name comes after those it does.
@@ -51,15 +49,12 @@ internal class LegacySecureStore(
         appContext.deleteSharedPreferences(PREFS_FILE)
     }
 
-    // The file, and the copy the platform keeps of it while it writes and restores from.
-    private fun files() = listOf("xml", "xml.bak").map { File(appContext.dataDir, "shared_prefs/$PREFS_FILE.$it") }
-
     // Every entry by its name, a value that is damaged as null. The Keystore is asked only for the
     // two keysets; what follows runs in this process, where a failure is the data's and is final.
     private fun entries(): Map<String, String?> {
         DeterministicAeadConfig.register()
         AeadConfig.register()
-        val sealed = appContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).all
+        val sealed = file.texts()
         val names = primitive(sealed[NAMES_KEYSET], DeterministicAead::class.java)
         val values = primitive(sealed[VALUES_KEYSET], Aead::class.java)
         return (sealed - NAMES_KEYSET - VALUES_KEYSET).entries.mapNotNull { (sealedName, sealedValue) ->
@@ -67,7 +62,7 @@ internal class LegacySecureStore(
                 names.decryptDeterministically(decode(sealedName), PREFS_FILE.toByteArray()).decodeToString()
             }.getOrNull() ?: return@mapNotNull null
             val value = runCatching {
-                text(values.decrypt(decode(sealedValue as String), sealedName.toByteArray()))
+                text(values.decrypt(decode(sealedValue), sealedName.toByteArray()))
             }.getOrNull()
             name to value
         }.toMap()
@@ -75,14 +70,8 @@ internal class LegacySecureStore(
 
     // A keyset is sealed under the Keystore's master key. Tink kept one as it is on a device whose
     // Keystore did not work when the store was made, so that is tried before giving up.
-    private fun <P : Any> primitive(stored: Any?, kind: Class<P>): P {
-        if (stored !is String) {
-            // A file SharedPreferences could not read looks like one with nothing in it.
-            if (files().any { it.exists() && KEYSETS in it.readText() }) {
-                throw IOException("the legacy store's file could not be read")
-            }
-            throw VaultUnreadable("it holds no keyset")
-        }
+    private fun <P : Any> primitive(stored: String?, kind: Class<P>): P {
+        if (stored == null) throw VaultUnreadable("it holds no keyset")
         val keyset = runCatching {
             Hex.decode(stored).also { BinaryKeysetReader.withBytes(it).readEncrypted() }
         }.getOrNull() ?: throw VaultUnreadable("its keyset is damaged")
@@ -107,9 +96,8 @@ internal class LegacySecureStore(
         const val PREFS_FILE = "mailcal-secure"
         const val ACCOUNT_PREFIX = "account:"
         const val MASTER_KEY_ALIAS = "_androidx_security_master_key_"
-        const val KEYSETS = "__androidx_security_crypto_encrypted_prefs_"
-        const val NAMES_KEYSET = "${KEYSETS}key_keyset__"
-        const val VALUES_KEYSET = "${KEYSETS}value_keyset__"
+        const val NAMES_KEYSET = "__androidx_security_crypto_encrypted_prefs_key_keyset__"
+        const val VALUES_KEYSET = "__androidx_security_crypto_encrypted_prefs_value_keyset__"
 
         fun decode(text: String): ByteArray = Base64.getDecoder().decode(text)
 

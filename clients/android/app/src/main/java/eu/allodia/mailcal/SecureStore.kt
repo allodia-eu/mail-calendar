@@ -10,7 +10,6 @@
 package eu.allodia.mailcal
 
 import android.content.Context
-import java.io.File
 
 // Synchronised because the core persists a rotated token from its own threads while the activity
 // or the background worker may be reading, and every write is a read, a change and a write back.
@@ -39,10 +38,7 @@ internal object SecureStore {
         prefs = context.getSharedPreferences(VAULT_FILE, Context.MODE_PRIVATE),
         sealer = KeystoreSealer(KeystoreSealer.VAULT_ALIAS),
         legacy = LegacySecureStore(context),
-        onDisk = {
-            val file = File(context.dataDir, "shared_prefs/$VAULT_FILE.xml")
-            file.exists() && "\"${AccountVault.KEY_VAULT}\"" in file.readText()
-        },
+        onDisk = PreferencesFile(context, VAULT_FILE)::texts,
         onDiscard = { reason ->
             logUiWarn("secure store: discarded stored accounts: $reason")
         },

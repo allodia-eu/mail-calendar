@@ -51,7 +51,7 @@ internal class Launch(
         val configs = try {
             read()
         } catch (e: Exception) {
-            logUiWarn("launch: the stored accounts could not be read, so none was opened: ${described(e)}")
+            logUiError("launch: the stored accounts could not be read, so none was opened: ${described(e)}")
             return end(LaunchFailure.AccountsUnreadable)
         }
         logUiInfo("boot loaded ${configs.size} account config(s)")
@@ -61,7 +61,7 @@ internal class Launch(
             open(configs)
         } catch (e: Exception) {
             val reason = coreErrorText(e)
-            logUiWarn("launch: the core could not be opened: ${reason ?: e.javaClass.simpleName}")
+            logUiError("launch: the core could not be opened: ${reason ?: e.javaClass.simpleName}")
             return end(LaunchFailure.CoreFailed(reason))
         }
         end(null)

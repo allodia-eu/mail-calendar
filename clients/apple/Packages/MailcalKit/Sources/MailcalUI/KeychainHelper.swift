@@ -19,14 +19,21 @@ import MailcalBindings
 /// others.
 ///
 /// **The items are the accounts; the index is only their order.** Only "not found" means nothing is
-/// stored. Any other failed read (a locked Keychain, one that may not ask in the background) is an
-/// error, and no index is ever written from one: that would drop every account it did not name.
+/// stored. Any other failure (a locked Keychain, one that may not ask in the background) is not an
+/// answer: no index is written from one, and an index never stands in for the list of items, since
+/// the core purges what it holds for an account it is not given.
 struct KeychainStore {
-    static let shared = KeychainStore(
+    static let shared: KeychainStore = {
         // Production, or, in a DEBUG build, the isolated dev namespace that replaces it. The
         // decision (and the reasoning) lives in `DevNamespace`, shared with the engine store
         // directory and the preference domain so the three cannot drift apart.
-        items: SystemKeychain(service: DevNamespace.currentKeychainService))
+        let system = SystemKeychain(service: DevNamespace.currentKeychainService)
+        #if DEBUG
+        return KeychainStore(items: RefusingKeychain.ifRequested(over: system))
+        #else
+        return KeychainStore(items: system)
+        #endif
+    }()
 
     /// The ordered list of account ids; each account's config lives under `itemName(id)`.
     static let indexName = "account-index"
@@ -39,35 +46,48 @@ struct KeychainStore {
     /// Every stored account's config TOML, in the order they were added (empty on first run).
     /// The host passes these to `MailcalApp.newAccounts`, which re-derives each id.
     ///
-    /// Throws when it cannot tell what is stored. An account whose own item cannot be read is
+    /// Throws when it cannot tell what is stored, and when it can read no mail account of those
+    /// that are: the app would open on an empty mailbox. When some can be read, one that cannot is
     /// handed on as an empty config: the core leaves it out and says that it did
-    /// (docs/notices.md, `AccountsSkipped`), and the others still load. An id whose item is gone is
-    /// skipped.
+    /// (docs/notices.md, `AccountsSkipped`). An id whose item is gone is skipped.
     func configs() throws -> [String] {
-        try ids().compactMap { id in
+        let stored = try storedIds()
+        var order: [String] = []
+        var indexRefusal: (any Error)?
+        do {
+            order = try index()
+        } catch {
+            logStoreWarning("the order of the accounts could not be read: \(error)")
+            indexRefusal = error
+        }
+        var accountRefusal: (any Error)?
+        let configs: [String] = Self.ordered(stored, by: order).compactMap { id in
             do {
                 return try items.read(Self.itemName(id)).map { String(decoding: $0, as: UTF8.self) }
             } catch {
                 logStoreWarning("a stored account could not be read: \(error)")
+                accountRefusal = error
                 return ""
             }
         }
+        let read = configs.filter { !$0.isEmpty }
+        if let indexRefusal, read.isEmpty { throw indexRefusal }
+        if let accountRefusal, holdsNoMailAccount(read) { throw accountRefusal }
+        return configs
     }
 
     /// Stores `config` under account `id` in its own item, replacing that account's entry (a
-    /// reconnect / rotated token), and appends a new id to the ordered index, so the switcher
-    /// stays stable.
+    /// reconnect / rotated token), and adds a new id at the end of the ordered index, so the
+    /// switcher stays stable. Throws when the item itself is not stored.
     ///
-    /// Replacing an entry never touches the index, so a rotated token is kept whatever state the
-    /// index is in. A new account whose index entry cannot be written is taken back out, because
-    /// the core tells the person that a refused add stored nothing.
+    /// Replacing an entry never touches the index. A new one the index cannot name is found from
+    /// its item, after the accounts it does name, so that is no failure to report.
     func save(id: String, config: String) throws {
         guard try items.write(Self.itemName(id), Data(config.utf8)) else { return }
         do {
-            try writeIndex(try ids().filter { $0 != id } + [id])
+            try writeIndex(Self.ordered(storedIds(), by: index()))
         } catch {
-            try? items.delete(Self.itemName(id))
-            throw error
+            logStoreWarning("a new account was stored but not its place in the order: \(error)")
         }
     }
 
@@ -81,29 +101,29 @@ struct KeychainStore {
     func remove(id: String) throws {
         try items.delete(Self.itemName(id))
         do {
-            try writeIndex(try ids().filter { $0 != id })
+            try writeIndex(Self.ordered(storedIds(), by: index()).filter { $0 != id })
         } catch {
-            logStoreWarning("a removed account is still in the list of accounts: \(error)")
+            logStoreWarning("an account was removed but not its place in the order: \(error)")
         }
     }
 
-    /// Every stored account's id: the index's, in its order, then any item it does not name, oldest
-    /// first, so an index that is lost, damaged or short loses no account.
-    private func ids() throws -> [String] {
-        let index = try items.read(Self.indexName)
-            .flatMap { try? JSONDecoder().decode([String].self, from: $0) }
-        do {
-            let stored = try items.names()
-                .filter { $0.hasPrefix(Self.itemPrefix) }
-                .map { String($0.dropFirst(Self.itemPrefix.count)) }
-            let ordered = index ?? []
-            return ordered + stored.filter { !ordered.contains($0) }
-        } catch {
-            // With no index either, nothing stored and everything lost look the same.
-            guard let index else { throw error }
-            logStoreWarning("the stored accounts could not be listed: \(error)")
-            return index
-        }
+    /// The accounts there are items for, oldest first.
+    private func storedIds() throws -> [String] {
+        try items.names()
+            .filter { $0.hasPrefix(Self.itemPrefix) }
+            .map { String($0.dropFirst(Self.itemPrefix.count)) }
+    }
+
+    /// The ids in the order they were added; empty when there is no index, or a damaged one.
+    private func index() throws -> [String] {
+        try items.read(Self.indexName)
+            .flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+    }
+
+    /// `index`, then every stored id it does not name, so an index that is lost, damaged or short
+    /// loses no account.
+    private static func ordered(_ stored: [String], by index: [String]) -> [String] {
+        index + stored.filter { !index.contains($0) }
     }
 
     private func writeIndex(_ ids: [String]) throws {

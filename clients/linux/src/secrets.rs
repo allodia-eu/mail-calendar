@@ -26,8 +26,9 @@ pub(crate) struct StoredAccounts {
 /// One secure item per account plus an ordered account-id index.
 ///
 /// **The items are the accounts; the index is only their order.** Only an item that is not there
-/// means nothing is stored. A keyring that does not answer is an error, and no index is ever
-/// written from a failed read: that would drop every account it did not name.
+/// means nothing is stored. A keyring that does not answer is an error: no index is written from
+/// one, and an index never stands in for the list of items, since the core purges what it holds
+/// for an account it is not given (`docs/boot-sequence.md`).
 pub(crate) struct SecretStore {
     items: Box<dyn SecretItems>,
     /// See [`Self::lock_index`].
@@ -103,20 +104,23 @@ impl SecretStore {
 
     /// Every stored config in index order, and the ids of those a plain-text keyring cut short.
     ///
-    /// An error is a keyring that cannot say what is stored, or that gives up none of it. An item
-    /// that cannot be read or decoded beside one that can is handed on as an empty config: the core
-    /// leaves out and logs that one account, and the rest still load. An id whose item is gone is
+    /// An error is a keyring that cannot say what is stored, or that refused an account and gave up
+    /// no other mail account. Beside one that can be read, a refused or damaged one is handed on as
+    /// it is or empty: the core leaves out and logs that one account. An id whose item is gone is
     /// skipped.
     pub(crate) fn load(&self) -> Result<StoredAccounts, String> {
+        let listed = self.items.account_ids()?;
         let mut stored = StoredAccounts::default();
         let mut refused = None;
-        let mut answered = false;
-        for id in self.ids(&mut stored.problems)? {
+        let order = self.index(&mut stored.problems).unwrap_or_else(|error| {
+            stored.problems.push(format!(
+                "the order of the accounts could not be read ({error})"
+            ));
+            Vec::new()
+        });
+        for id in ordered(order, listed) {
             let raw = match self.items.read(ItemName::Account(&id)) {
-                Ok(Some(raw)) => {
-                    answered = true;
-                    raw
-                }
+                Ok(Some(raw)) => raw,
                 Ok(None) => continue,
                 Err(error) => {
                     stored
@@ -140,8 +144,11 @@ impl SecretStore {
             }
             stored.configs.push(config);
         }
+        let reads_a_mail_account = stored.configs.iter().any(|config| {
+            !config.is_empty() && !mailcal_bindings::is_reserved_config(config.clone())
+        });
         match refused {
-            Some(error) if !answered => Err(error),
+            Some(error) if !reads_a_mail_account => Err(error),
             _ => Ok(stored),
         }
     }
@@ -166,36 +173,25 @@ impl SecretStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Stores `config` under `account_id`, in place of the one there.
+    /// Stores `config` under `account_id`, in place of the one there. An error is an item that was
+    /// not stored.
     ///
-    /// Replacing an account's config never touches the index, so a rotated token is kept whatever
-    /// state the index is in. A new account whose index entry cannot be written is taken back out,
-    /// because the core tells the person that a refused add stored nothing.
+    /// Replacing an account's config never touches the index. A new account the index cannot name
+    /// is found from its item, after those it does name, so that is no failure to report.
     pub(crate) fn save(&self, account_id: &str, config: &str) -> Result<(), String> {
         let _index = self.lock_index();
-        let item = ItemName::Account(account_id);
-        let known = match self.items.account_ids() {
-            Ok(stored) => stored.iter().any(|id| id == account_id),
-            // Listing is not the only way to know it: the index names every account it can.
-            Err(error) => match self.items.read(ItemName::Index)?.map(decode_index) {
-                Some(Ok(index)) if index.iter().any(|id| id == account_id) => true,
-                _ => return Err(error),
-            },
-        };
-        self.items
-            .write(item, &secret_encoding::encode(config.as_bytes()))?;
-        if known {
-            return Ok(());
+        let known = self
+            .items
+            .account_ids()
+            .is_ok_and(|stored| stored.iter().any(|id| id == account_id));
+        self.items.write(
+            ItemName::Account(account_id),
+            &secret_encoding::encode(config.as_bytes()),
+        )?;
+        if !known && let Err(error) = self.rewrite_index(|_| ()) {
+            log::warn!("secrets: an account was stored but not its place in the order ({error})");
         }
-        let indexed = self.rewrite_index(|ids| {
-            ids.retain(|id| id != account_id);
-            ids.push(account_id.to_owned());
-        });
-        if indexed.is_err() {
-            // The add is reported as failed either way, with the reason that failed it.
-            let _ = self.items.delete(item);
-        }
-        indexed
+        Ok(())
     }
 
     /// Removes account `account_id`, and its id from the index.
@@ -206,53 +202,46 @@ impl SecretStore {
         let _index = self.lock_index();
         self.items.delete(ItemName::Account(account_id))?;
         if let Err(error) = self.rewrite_index(|ids| ids.retain(|id| id != account_id)) {
-            log::warn!("secrets: a removed account is still in the list of accounts ({error})");
+            log::warn!("secrets: an account was removed but not its place in the order ({error})");
         }
         Ok(())
     }
 
-    /// Every stored account's id: the index's, in its order, then any item it does not name, oldest
-    /// first, so an index that is lost, damaged or short loses no account.
-    fn ids(&self, problems: &mut Vec<String>) -> Result<Vec<String>, String> {
-        let index = match self.items.read(ItemName::Index)?.map(decode_index) {
-            Some(Ok(index)) => Some(index),
-            Some(Err(error)) => {
-                problems.push(format!("the list of accounts is damaged ({error})"));
-                None
-            }
-            None => None,
+    /// The ids in the order they were added; empty when there is no index, or a damaged one.
+    fn index(&self, problems: &mut Vec<String>) -> Result<Vec<String>, String> {
+        let Some(raw) = self.items.read(ItemName::Index)? else {
+            return Ok(Vec::new());
         };
-        match (self.items.account_ids(), index) {
-            (Ok(stored), index) => {
-                let mut ids = index.unwrap_or_default();
-                for id in stored {
-                    if !ids.contains(&id) {
-                        ids.push(id);
-                    }
-                }
-                Ok(ids)
-            }
-            (Err(error), Some(index)) => {
-                problems.push(format!("the stored accounts could not be listed ({error})"));
-                Ok(index)
-            }
-            // With no index either, nothing stored and everything lost look the same.
-            (Err(error), None) => Err(error),
-        }
+        Ok(decode_index(raw).unwrap_or_else(|error| {
+            problems.push(format!("the order of the accounts is damaged ({error})"));
+            Vec::new()
+        }))
     }
 
+    /// Writes the index anew from the items and the order it had, with `change` made to it.
     fn rewrite_index(&self, change: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+        let listed = self.items.account_ids()?;
         let mut problems = Vec::new();
-        let ids = self.ids(&mut problems);
+        let mut ids = ordered(self.index(&mut problems)?, listed);
         for problem in problems {
             log::warn!("secrets: {problem}");
         }
-        let mut ids = ids?;
         change(&mut ids);
         let raw = serde_json::to_vec(&ids).map_err(|error| error.to_string())?;
         self.items
             .write(ItemName::Index, &secret_encoding::encode(&raw))
     }
+}
+
+/// `index`, then every listed id it does not name, oldest first, so an index that is lost, damaged
+/// or short loses no account.
+fn ordered(mut index: Vec<String>, listed: Vec<String>) -> Vec<String> {
+    for id in listed {
+        if !index.contains(&id) {
+            index.push(id);
+        }
+    }
+    index
 }
 
 fn decode_index(raw: Vec<u8>) -> Result<Vec<String>, String> {

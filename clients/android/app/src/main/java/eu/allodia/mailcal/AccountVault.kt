@@ -49,16 +49,16 @@ internal class AccountVault(
     private val prefs: SharedPreferences,
     private val sealer: Sealer,
     private val legacy: LegacyAccounts,
-    /** Whether the file under [prefs] holds a vault, whatever [prefs] says. */
-    private val onDisk: () -> Boolean,
+    /** What the file under [prefs] holds, for when [prefs] could not read it. */
+    private val onDisk: () -> Map<String, String>,
     private val onDiscard: (reason: String) -> Unit,
     private val onMigrated: (accounts: Int) -> Unit,
 ) {
     /** Every stored account. Throws when it cannot tell what is stored, which is not "nothing". */
     fun accounts(): List<StoredAccount> {
         migrate()
-        val stored = sealed() ?: return emptyList()
         val plaintext = try {
+            val stored = stored() ?: return emptyList()
             val sealed = try {
                 Base64.getDecoder().decode(stored)
             } catch (_: IllegalArgumentException) {
@@ -97,15 +97,20 @@ internal class AccountVault(
 
     // The vault as stored, or null when there is none. SharedPreferences answers a file it could
     // not read as an empty one, and the next write would then replace every account in it.
-    private fun sealed(): String? = prefs.getString(KEY_VAULT, null)
-        ?: if (onDisk()) throw IOException("the account vault's file could not be read") else null
+    private fun stored(): String? = prefs.getString(KEY_VAULT, null) ?: onDisk()[KEY_VAULT]
 
     // Moves the legacy store's accounts in when the vault has none yet, then deletes it. One that
     // can never be read again is given up on, as such a vault is. One that could not be read this
     // time is left alone, and so is the vault: nothing is written from a read that failed.
     private fun migrate() {
         if (!legacy.exists()) return
-        if (sealed() == null) {
+        val vaulted = try {
+            stored() != null
+        } catch (_: VaultUnreadable) {
+            // Cut off in its first write, which is this move: the legacy store is still whole.
+            false
+        }
+        if (!vaulted) {
             val accounts = try {
                 legacy.read()
             } catch (e: VaultUnreadable) {

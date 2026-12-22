@@ -194,36 +194,46 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
 4. **A credential store that cannot be read is not an empty one.** Only the store's own "not
    found" means nothing is stored. After any other failure (a locked keychain, a refused prompt)
    the client opens no core, writes nothing derived from the failed read, and never shows the
-   welcome screen or account setup, which would read as every account having gone. A single
-   account's entry that cannot be read does not stop the launch: it is handed on as an empty
-   config, which the core leaves out and reports ([`notices.md`](notices.md), `AccountsSkipped`).
-   Apple, Android and Linux show `status_accounts_unreadable` with a Retry, in the same view as a
-   failed constructor. An iPhone or iPad also tries again when the app becomes active, because its
-   Keychain answers nobody between a restart and the first unlock. On Android and Linux the view
-   stays up while Retry runs, with the button showing that it does ([`waiting.md`](waiting.md)),
-   and the reason goes to the diagnostic log.
-
-   **One exception, on Android: a store that can never be opened again is discarded, and setup
-   follows.** The Keystore is not part of a backup, so a restored device holds the sealed accounts
-   without their key, and no retry brings it back. Only two answers count: the Keystore says there
-   is no such key (`getKey` returns null), or it ran the key over the data and the two do not match
-   (`AEADBadTagException`). A stored value that is not one the app writes counts too. Every other
-   failure keeps the store and shows Retry (`KeystoreSealer`). The same line decides whether the
-   store of an earlier release, moved in at the first launch, may be deleted.
-
-   **Where accounts are separate items with an index beside them (Apple, Linux), the index is
-   only their order.** One that is lost, damaged or short is completed from the stored items, and
-   replacing an account's config never touches it.
+   welcome screen or account setup, which would read as every account having gone. It says so
+   (`status_accounts_unreadable`) with a way to try again, in the same view as a failed
+   constructor.
+   - **The store's own list of its entries decides which accounts there are.** An index of ids kept
+     beside them is their order and nothing more: one that cannot be read, or cannot be written
+     after an add, is logged and stops nothing, and one that can be read never stands in for a list
+     that failed. The core purges what it holds for an account it is not given
+     (`boot_purge.rs`), its queued changes included, so a short list costs more than a launch that
+     stopped.
+   - **One account's entry that cannot be read does not stop the launch.** It is handed on as an
+     empty config, which the core leaves out and reports ([`notices.md`](notices.md),
+     `AccountsSkipped`). When no mail account can be read, nothing is left to open and the read has
+     failed.
+   - **The read runs off the UI thread, behind the launch view,** as the constructor does: a store
+     may hold the call while it asks for a password, and a retry must be seen to be working
+     ([`waiting.md`](waiting.md)).
+   - **Settings is not offered until the launch has succeeded,** because its Add account is account
+     setup by another way in.
+   - An iPhone or iPad also tries again when the app becomes active, because its Keychain answers
+     nobody between a restart and the first unlock. The Mac does not: a cancelled password prompt
+     makes the app active, which would raise it again.
+   - **The one exception is a store that can never be opened again.** Android's vault is sealed
+     under a key the device never backs up, so on a restored device the key is missing or does not
+     match, and no retry can mend it. The client discards that vault, logs that it did, and shows
+     account setup. Only an answer counts, never a failure to answer: the Keystore holds no such key
+     (`getKey` returns null), it ran the key over the vault and the two do not match
+     (`AEADBadTagException`), or the stored value was read and is not one the app writes. A write
+     that was cut off is not among them: the platform keeps the previous file until the new one is
+     whole. The same line decides whether the store of an earlier release, moved in at the first
+     launch, may be given up on.
 
 The demo and showcase constructors open a store of their own and may stay on the UI thread: they
 are development and screenshot tools, and no migration runs on a store they just created.
 
-| | Thread | Launch view |
-|---|---|---|
-| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed |
-| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` |
-| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set; `Launch` reads the store on that thread too |
-| Linux | a worker thread, which reads the keyring too; the result arrives as `AppInput::Booted` | the window's launch page while booting, with the reason and Retry once it has failed (`LaunchFailure`) |
+| | Thread | Launch view | Stored accounts that cannot be read (rule 4) |
+|---|---|---|---|
+| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry |
+| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` | Not met: a failed read counts as nothing stored |
+| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set | `SecureStore.configs()` throws; `LaunchFailureView` with Retry. One vault holds every account, so there is no index and no single entry to refuse. A vault that can never be opened again is discarded |
+| Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting, and once it has failed (`LaunchView::Failed`) | `SecretStore::load()` is an error; the launch page with Retry |
 
 ---
 

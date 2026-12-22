@@ -278,7 +278,8 @@ final class MailboxModel {
     /// so the Connect button shows a spinner and is disabled, an impatient user can't fire it
     /// twice or dismiss the form mid-connect.
     var isConnecting = false
-    /// The core is being opened at launch (`connect`); the root view shows `LaunchView` meanwhile.
+    /// The stored accounts are being read, or the core opened, at launch (`connectStoredAccounts`);
+    /// the root view shows `LaunchView` meanwhile.
     var isOpening = false
     /// Why the launch stopped before it had a core, in the person's language; the root view shows
     /// it with a Retry (docs/boot-sequence.md).

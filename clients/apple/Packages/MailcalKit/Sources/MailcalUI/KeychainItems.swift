@@ -27,10 +27,13 @@ protocol KeychainItems: Sendable {
 /// The device's own Keychain.
 struct SystemKeychain: KeychainItems {
     let service: String
-    /// The OS call every read goes through, so a test can answer with a status of its own.
+    // The OS calls, so a test can answer each with a status of its own.
     var search: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = {
         SecItemCopyMatching($0, $1)
     }
+    var update: @Sendable (CFDictionary, CFDictionary) -> OSStatus = { SecItemUpdate($0, $1) }
+    var add: @Sendable (CFDictionary) -> OSStatus = { SecItemAdd($0, nil) }
+    var erase: @Sendable (CFDictionary) -> OSStatus = { SecItemDelete($0) }
 
     // macOS has two keychains: the ACL-scoped file (login) keychain and the iOS-style,
     // access-group-scoped DATA-PROTECTION keychain. Use the data-protection keychain whenever this
@@ -56,32 +59,21 @@ struct SystemKeychain: KeychainItems {
     #endif
 
     func read(_ name: String) throws -> Data? {
-        #if DEBUG
-        // Verification only: the Keychain as a locked device answers it (docs/debugging.md).
-        if ProcessInfo.processInfo.environment["MAILCAL_KEYCHAIN_FAILS"] == "1" {
-            throw KeychainError(status: errSecInteractionNotAllowed)
-        }
-        #endif
         var query = item(name)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        return try copyMatching(query) as? Data
+        return try copyMatching(query, as: Data.self)
     }
 
     func write(_ name: String, _ value: Data) throws -> Bool {
         // Update in place when the item already exists. Delete-then-add changes the item's
         // Keychain ACL owner to the current code signature, which is hostile to local dev builds:
         // the app can start prompting for the Keychain password again after every rebuild.
-        let update: [String: Any] = [kSecValueData as String: value]
-        let status = SecItemUpdate(item(name) as CFDictionary, update as CFDictionary)
-        if status != errSecItemNotFound {
-            try check(status)
-            return false
-        }
+        if try replace(name, value) { return false }
 
-        var add = item(name)
-        add[kSecValueData as String] = value
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        var new = item(name)
+        new[kSecValueData as String] = value
+        new[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         // No custom `kSecAttrAccess` here, deliberately. An "any application" ACL (a nil
         // trusted-application list, as `security add-generic-password -A` writes) looks like it
         // would stop a rebuilt dev build re-prompting, but it does NOT: since Sierra the file
@@ -91,22 +83,34 @@ struct SystemKeychain: KeychainItems {
         // `-A` itself. What actually fixes it is signing the dev build with a persistent
         // certificate, which makes the partition `teamid:` and the ACL entry cert-based, both
         // stable across rebuilds; `Scripts/build-and-run.sh` does that.
-        try check(SecItemAdd(add as CFDictionary, nil))
+        let status = add(new as CFDictionary)
+        // Another first save of this name was in between, and the value in hand is the later one.
+        if status == errSecDuplicateItem, try replace(name, value) { return false }
+        try check(status)
+        return true
+    }
+
+    /// Puts `value` in the item called `name`; `false` when there is none.
+    private func replace(_ name: String, _ value: Data) throws -> Bool {
+        let changes = [kSecValueData as String: value] as CFDictionary
+        let status = update(item(name) as CFDictionary, changes)
+        if status == errSecItemNotFound { return false }
+        try check(status)
         return true
     }
 
     func delete(_ name: String) throws {
-        let status = SecItemDelete(item(name) as CFDictionary)
+        let status = erase(item(name) as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
 
-    /// Reads attributes and no value, so it asks for no item's own access grant and prompts for
-    /// none on the Mac's file keychain.
+    /// Reads attributes and no value, so it asks for no item's own access grant: the Mac's file
+    /// keychain answers it without a prompt, locked or not.
     func names() throws -> [String] {
         var query = item(nil)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
-        let found = try copyMatching(query) as? [[String: Any]] ?? []
+        let found = try copyMatching(query, as: [[String: Any]].self) ?? []
         func created(_ item: [String: Any]) -> Date {
             item[kSecAttrCreationDate as String] as? Date ?? .distantPast
         }
@@ -124,13 +128,15 @@ struct SystemKeychain: KeychainItems {
         return query
     }
 
-    /// What `query` matches, or `nil` when nothing does.
-    private func copyMatching(_ query: [String: Any]) throws -> CFTypeRef? {
+    /// What `query` matches, or `nil` when nothing does. A success without a `Value` is an error:
+    /// it does not say that nothing is stored.
+    private func copyMatching<Value>(_ query: [String: Any], as _: Value.Type) throws -> Value? {
         var found: CFTypeRef?
         let status = search(query as CFDictionary, &found)
         if status == errSecItemNotFound { return nil }
         try check(status)
-        return found
+        guard let value = found as? Value else { throw KeychainError(status: errSecDecode) }
+        return value
     }
 
     private func check(_ status: OSStatus) throws {

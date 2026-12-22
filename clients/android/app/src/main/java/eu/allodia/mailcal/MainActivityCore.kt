@@ -36,6 +36,12 @@ internal fun logUiWarn(message: String) {
     FileLog.append("WARN", "android-ui", message)
 }
 
+// What stopped the launch: the app has nothing to show until it is dealt with.
+internal fun logUiError(message: String) {
+    Log.e(TAG, message)
+    FileLog.append("ERROR", "android-ui", message)
+}
+
 // The OS secure store, as the core sees it: the *only* way an account's credential is written or
 // erased on this device. The core calls it when an account is added, when a refresh token rotates,
 // when a grant is re-authorised, and when an account is removed. Uses the application context so

@@ -36,8 +36,11 @@ public struct MailcalCommands: Commands {
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
+    private let model: MailboxModel
 
-    public init() {}
+    public init(session: AppSession) {
+        model = session.model
+    }
 
     public var body: some Commands {
         #if os(macOS)
@@ -46,6 +49,7 @@ public struct MailcalCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button(L10n.menu_settings()) { openWindow(id: DesktopWindow.settings) }
                 .keyboardShortcut(",")
+                .disabled(!model.hasLaunched)
         }
         #endif
         // In place of File ▸ New Window, which would open a second main window and with it a
