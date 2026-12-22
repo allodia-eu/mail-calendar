@@ -37,6 +37,25 @@ public sealed class SettingsWindowTests(ShowcaseApp showcase)
         Assert.True(IsWindowEnabled((nint)app.Mailbox.Hwnd), "the mailbox is not disabled while Settings is open");
     });
 
+    // The title is drawn through a template that reads its text by name, which a native build answers
+    // with nothing when the type is not marked for it.
+    [OfflineFact]
+    public void EveryPageIsTitledAsItsCategoryAndASubPageByWhatItShows() => Case(nameof(EveryPageIsTitledAsItsCategoryAndASubPageByWhatItShows), (app, settings) =>
+    {
+        string? Title(string id) => app.Agent.Find(new Filter { Id = id, Under = settings.Settings() })?.Name;
+        foreach (var tag in settings.Categories())
+        {
+            var dialog = settings.OpenCategory(tag);
+            var label = app.Agent.Find(new Filter { Id = $"SettingsCategory_{tag}", Under = dialog })?.Name;
+            Assert.False(string.IsNullOrEmpty(label), $"the category {tag} has a name");
+            Assert.True(App.Eventually(() => Title("SettingsPageTitle") == label, TimeSpan.FromSeconds(5)),
+                $"the page of {tag} is titled '{label}'; it reads '{Title("SettingsPageTitle")}'");
+        }
+        OpenAccountPage(app, settings);
+        Assert.True(App.Eventually(() => Title("AccountPageTitle")?.Contains('@') == true, TimeSpan.FromSeconds(5)),
+            $"an account's page is titled by its address; it reads '{Title("AccountPageTitle")}'");
+    });
+
     [OfflineFact]
     public void AnAccountRowIsOneButtonTheKeyboardReachesNamesAndOpens() => Case(nameof(AnAccountRowIsOneButtonTheKeyboardReachesNamesAndOpens), (app, settings) =>
     {
@@ -47,9 +66,9 @@ public sealed class SettingsWindowTests(ShowcaseApp showcase)
         // Away from the row and back with the Tab key, so the row is a stop of its own.
         Input.Chord(Input.Tab, Input.Shift);
         Input.Press(Input.Tab);
-        var focused = app.Agent.Focused() ?? throw new InvalidOperationException("nothing has the keyboard focus");
-        Assert.Equal(row.Name, focused.Name);
-        Assert.Equal("Button", focused.Type);
+        // Waited for: a key press returns before the app has handled it.
+        Assert.True(App.Eventually(() => app.Agent.Focused() is { Type: "Button" } focused && focused.Name == row.Name, TimeSpan.FromSeconds(5)),
+            $"Tab comes back to the row's button; the focus is on '{app.Agent.Focused()?.Name}'");
         Input.Press(Input.Enter);
         Assert.True(OnAccountPage(app, dialog, wait: true), "Enter on the focused row opens the account's page");
     });

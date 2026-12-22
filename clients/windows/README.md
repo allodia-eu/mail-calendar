@@ -222,7 +222,8 @@ carries no .NET runtime and nothing is compiled while the app starts. Four rules
   `-Native` optimises a Debug build too.
 - **Nothing is reached by name alone.** JSON goes through `AppJson`, and a type a `{Binding}` or a
   `DisplayMemberPath` reads carries `GeneratedBindableCustomProperty`. The analysers run in every
-  configuration.
+  configuration, but none sees a `{Binding}`: on an unmarked type it draws nothing and logs nothing,
+  so a UI case reads the text it draws.
 - **The package is checked, not assumed.** The packaging targets can leave the native step out and
   say nothing, so `package.ps1` opens what it built (`native-app.ps1`).
 
