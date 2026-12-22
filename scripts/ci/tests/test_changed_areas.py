@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,20 @@ SCRIPT = Path(__file__).resolve().parents[1] / "changed-areas.sh"
 
 AREAS = ("rust", "apple", "windows", "android", "linux")
 ZERO_SHA = "0" * 40
+ROOT = SCRIPT.parents[2]
+
+
+def classify(path: str) -> set[str]:
+    """The areas a change to one path turns on."""
+    result = subprocess.run(
+        bash_argv(str(SCRIPT), "--files", "-"),
+        check=True,
+        capture_output=True,
+        text=True,
+        input=f"{path}\n",
+        env={**os.environ, "FORCE_AREAS": ""},
+    )
+    return set(re.findall(r"^  (\w+)\s+true$", result.stdout, re.MULTILINE))
 
 
 def run(event: dict[str, object], event_name: str = "push") -> dict[str, str]:
@@ -133,28 +148,35 @@ class ChangedAreas(unittest.TestCase):
             if area != "rust":
                 self.assertRegex(result.stdout, rf"{area}\s+false")
 
-    def test_the_headless_session_builds_the_linux_client_it_starts(self) -> None:
-        """The Linux job's widget tests run on the compositor these start; another dev script runs
-        no client build."""
-        for path, linux in (
-            ("scripts/dev/linux_session.sh", "true"),
-            ("scripts/dev/with-headless-session.sh", "true"),
-            ("scripts/dev/lib.sh", "true"),
-            ("scripts/dev/showcase.sh", "false"),
+    def test_a_file_a_job_reads_builds_what_reads_it(self) -> None:
+        """Paths whose directory builds nothing, or not enough, but which one job runs or reads."""
+        for path, expected in (
+            ("scripts/dev/linux_session.sh", {"linux"}),
+            ("scripts/dev/with-headless-session.sh", {"linux"}),
+            ("scripts/dev/lib.sh", {"rust", "apple", "linux"}),
+            ("scripts/dev/brand.sh", {"rust", "apple", "linux"}),
+            ("scripts/dev/harness.sh", {"rust"}),
+            ("scripts/dev/showcase.sh", set()),
+            ("docs/provider-oauth.md", {"rust"}),
+            ("docs/mail-oauth.md", set()),
+            ("messages/en.json", set(AREAS)),
         ):
             with self.subTest(path=path):
-                result = subprocess.run(
-                    bash_argv(str(SCRIPT), "--files", "-"),
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    input=f"{path}\n",
-                    env={**os.environ, "FORCE_AREAS": ""},
-                )
-                self.assertRegex(result.stdout, rf"linux\s+{linux}")
-                for area in AREAS:
-                    if area != "linux":
-                        self.assertRegex(result.stdout, rf"{area}\s+false")
+                self.assertEqual(classify(path), expected)
+
+    def test_a_file_a_crate_includes_builds_that_crate(self) -> None:
+        """`include_str!` reaches out of a crate into directories no Rust job is named for."""
+        found = 0
+        for source in [*ROOT.glob("crates/**/*.rs"), *ROOT.glob("clients/linux/**/*.rs")]:
+            for relative in re.findall(
+                r'include_(?:str|bytes)!\("(\.\./[^"]+)"\)', source.read_text(encoding="utf-8")
+            ):
+                included = (source.parent / relative).resolve().relative_to(ROOT).as_posix()
+                area = "rust" if source.is_relative_to(ROOT / "crates") else "linux"
+                found += 1
+                with self.subTest(source=source.name, included=included):
+                    self.assertIn(area, classify(included))
+        self.assertGreater(found, 0)
 
     def test_the_dotnet_settings_build_only_windows(self) -> None:
         """Only the Windows job runs dotnet, so the SDK's settings need no other client's build."""

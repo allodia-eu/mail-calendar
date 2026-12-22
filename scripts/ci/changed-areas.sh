@@ -65,17 +65,26 @@ classify() {
   while IFS= read -r path; do
     [[ -n "$path" ]] || continue
     case "$path" in
+      # Prose that a test reads: mailcal-oauth holds the scopes this contract lists to the ones it
+      # asks for.
+      docs/provider-oauth.md) rust=true ;;
       # Prose, agent guidance, submodule pointers: nothing is compiled from these.
       *.md | .gitignore | .gitmodules | docs/* | .agents/* | .claude/*) ;;
       # Renovate's own config decides when dependency PRs are opened; nothing builds from it. The
       # PRs it opens are classified by the manifests they touch, like any other change.
       renovate.json) ;;
       # The headless compositor the Linux job's widget tests run on: the job starts it through
-      # these (and the `lib.sh` helpers they source), so a change to them is a change to that job,
-      # not to a script run by hand.
-      scripts/dev/with-headless-session.sh | scripts/dev/linux_session.sh | scripts/dev/lib.sh)
+      # these, so a change to them is a change to that job, not to a script run by hand.
+      scripts/dev/with-headless-session.sh | scripts/dev/linux_session.sh) linux=true ;;
+      # What those two source, and so do the Apple job with its build scripts, and the Rust jobs'
+      # live and native-fault suites. lib.sh sources brand.sh in turn.
+      scripts/dev/lib.sh | scripts/dev/brand.sh)
+        rust=true
+        apple=true
         linux=true
         ;;
+      # Runs the live suites in the Rust job, and a live test calls it to deliver a message.
+      scripts/dev/harness.sh) rust=true ;;
       # The other dev harness scripts are run by hand; nothing here is a *platform build* input, so
       # no area is turned on. Their own unit tests are not skipped by that: the `dev-scripts` job is
       # ungated and runs on every push, precisely because this arm would otherwise mean a change
@@ -100,13 +109,9 @@ classify() {
         android=true
         linux=true
         ;;
-      # Every native client generates its localised strings from the shared inlang catalog.
-      messages/* | project.inlang/*)
-        apple=true
-        windows=true
-        android=true
-        linux=true
-        ;;
+      # Every native client generates its localised strings from the shared inlang catalog, and
+      # tests in mailcal-bindings and mailcal-l10n read it.
+      messages/* | project.inlang/*) enable_all ;;
       # The seeded Stalwart server the gated JMAP live test runs against.
       docker/*) rust=true ;;
       # The nightly rustfmt pin. Its only readers are the `lint` job's fmt step and
