@@ -63,7 +63,7 @@ extension MailboxModel {
         Task {
             let removed = await Task.detached {
                 Result<Void, any Error> {
-                    try store.removeEverything()
+                    try AccountRemovals.shared.removing { try store.removeEverything() }
                     // A background pass can still hold these accounts, and the core offers a
                     // renewed sign-in the Keychain refused again. Neither stores one after this;
                     // what was stored in between goes with the second removal.

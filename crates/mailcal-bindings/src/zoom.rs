@@ -198,8 +198,9 @@ impl TokenSink for ZoomSink {
             Err(_) if self.store.refused_before(account.as_str()) => {}
             Err(err) => log::error!(
                 "zoom: [{handle}] Zoom renewed this account's sign-in, but the new one could not \
-                 be saved ({err}). Saving it is tried again by itself; if the app closes before \
-                 that works, the account has to be connected again",
+                 be saved ({err}). {}; if the app closes before that works, the account has to be \
+                 connected again",
+                self.store.tried_again(account.as_str()),
             ),
         }
     }

@@ -14,6 +14,9 @@ struct KeychainError: Error, Equatable, CustomStringConvertible {
     /// Whether the Keychain had the item and could not decode it. Asking again gives the same; every
     /// other status is a refusal, which may pass.
     var isDamage: Bool { status == errSecDecode }
+
+    /// Whether a person was asked and dismissed the question, as the Mac's file keychain can ask.
+    var isDeclined: Bool { status == errSecUserCanceled }
 }
 
 /// The named items `KeychainStore` keeps, so a test can put a failing Keychain under it.

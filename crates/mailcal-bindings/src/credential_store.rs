@@ -61,14 +61,24 @@ pub use record::*;
 
 /// Why a write to the platform's secure store did not happen.
 ///
-/// One variant carrying the host's own message: the core never branches on the reason (there is
-/// nothing it could do differently for a locked Keychain versus a full one), it only needs to
-/// know that the write did not land and to be able to say why in the log.
+/// Each variant carries the host's own message, for the log. The core branches on one thing alone:
+/// whether a person said no. For a locked Keychain and a full one it does the same.
 #[derive(Debug, uniffi::Error, thiserror::Error)]
 pub enum CredentialStoreError {
     /// The platform store refused the write or the delete.
     #[error("credential store: {0}")]
     Store(String),
+    /// A person was asked and said no, or dismissed the question. The core does not have them asked
+    /// again by itself: the next change to the account is what offers it to the store again.
+    #[error("credential store, declined: {0}")]
+    Declined(String),
+}
+
+impl CredentialStoreError {
+    /// Whether a person said no.
+    pub(crate) const fn is_declined(&self) -> bool {
+        matches!(self, Self::Declined(_))
+    }
 }
 
 /// What a host threw that the port does not declare. It is a refusal like any other: without this
@@ -143,14 +153,19 @@ impl AccountCredentialStore for NoStoredCredentials {
     }
 }
 
+mod closing;
 mod refused;
 mod removed;
 mod writes;
+pub(crate) use closing::LONGEST_WAIT;
 pub use removed::forget_stored_accounts;
 pub(crate) use writes::{CredentialWrites, KeepError};
 
 #[cfg(test)]
 pub(crate) mod held_store;
+
+#[cfg(test)]
+mod closing_tests;
 
 #[cfg(test)]
 mod late_write_tests;

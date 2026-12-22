@@ -368,7 +368,7 @@ fn a_zoom_grant_somebody_else_stored_stays_the_newest() {
     let documents = |core: &MailcalApp| {
         let documents = core.registry.accounts().documents();
         documents.supersede(id.as_str(), &zoom("z1"));
-        documents.refuse(id.as_str());
+        documents.refuse(id.as_str(), false);
     };
     core.credential_store.clock.stop();
     documents(&core);

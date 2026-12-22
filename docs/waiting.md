@@ -39,9 +39,11 @@ before the work does.
    ([`folder-pane.md`](folder-pane.md)). A preference is applied by the core before `dispatch`
    returns and saved behind it, so a client keeps no copy of its own: the next read is the new
    value. A client calls `finish_saving_settings` as the app closes, and on a phone as the app
-   leaves the screen, where the system may end the process without asking. It is the one call
-   that waits on the disk on the host's thread, for at most a second, because what follows it may
-   be the process ending.
+   leaves the screen, where the system may end the process without asking. It waits on the disk on
+   the host's thread, for at most a second, because what follows it may be the process ending.
+   `store_unsaved_sign_ins` follows it there, and waits for the secure store for at most two seconds
+   as a desktop app closes ([`credential-record.md`](credential-record.md) section 4). No other
+   call waits on a host's own thread.
 8. **Quick work draws nothing disabled.** A control held while other work runs is refused at once,
    but is *drawn* held only once that work has run longer than `held_look_after_ms()`, the
    threshold the core decides (the reading view's loading indicator waits the same). Work that

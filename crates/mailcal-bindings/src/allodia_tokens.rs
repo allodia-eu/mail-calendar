@@ -461,8 +461,9 @@ impl MailcalApp {
             Ok(_) => log::info!("allodia: the rotated grant is stored"),
             Err(_) if self.credential_store.refused_before(ACCOUNT_ID) => {}
             Err(error) => log::error!(
-                "allodia: the renewed sign-in could not be stored ({error}); storing it is tried \
-                 again, and if the app closes before that works, signing in again is needed"
+                "allodia: the renewed sign-in could not be stored ({error}). {}; if the app closes \
+                 before that works, signing in again is needed",
+                self.credential_store.tried_again(ACCOUNT_ID),
             ),
         }
     }

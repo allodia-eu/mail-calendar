@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use mailcal_account::SignInNumber;
 
-use super::AccountCredentialStore;
+use super::{AccountCredentialStore, CredentialStoreError, closing::Attempt};
 use crate::{
     MailcalError, SharedRegistry,
     account_registry::{Documents, Encoded, Gone, Registered},
@@ -25,6 +25,7 @@ use crate::{
 pub(crate) struct CredentialWrites {
     store: Arc<dyn AccountCredentialStore>,
     registry: SharedRegistry,
+    pub(super) attempt: Attempt,
     #[cfg(test)]
     pub(crate) clock: super::held_store::Clock,
 }
@@ -37,6 +38,7 @@ impl CredentialWrites {
         Arc::new(Self {
             store,
             registry: Arc::clone(registry),
+            attempt: Attempt::default(),
             #[cfg(test)]
             clock: super::held_store::Clock::default(),
         })
@@ -99,7 +101,7 @@ impl CredentialWrites {
         adopt: impl FnOnce() -> T,
     ) -> Result<T, MailcalError> {
         self.writing(id, || {
-            self.write(id, &document)?;
+            self.write(id, &document).map_err(not_stored)?;
             self.documents().stored(id, &document);
             Ok(adopt())
         })
@@ -123,8 +125,11 @@ impl CredentialWrites {
                 // What this write left behind is not known, so the store is told again what the
                 // account goes back to. The refusal above is the one reported. With no account to
                 // go back to nothing is erased: the store may hold one the launch could not read.
-                let _ = self.persist(id, self.registry.to_store(id));
-                return Err(KeepError::Store(err));
+                // One a person declined left nothing, and telling the store would ask them again.
+                if !err.is_declined() {
+                    let _ = self.persist(id, self.registry.to_store(id));
+                }
+                return Err(KeepError::Store(not_stored(err)));
             }
             self.documents().stored(id, &document);
             self.registry.keep(registered);
@@ -194,17 +199,15 @@ impl CredentialWrites {
         let document = document.map_err(MailcalError::Config)?;
         self.documents().supersede(id, &document);
         if let Err(err) = self.write(id, &document) {
-            self.documents().refuse(id);
-            return Err(err);
+            self.documents().refuse(id, err.is_declined());
+            return Err(not_stored(err));
         }
         self.documents().settle(id);
         Ok(true)
     }
 
-    pub(super) fn write(&self, id: &str, document: &str) -> Result<(), MailcalError> {
-        self.store
-            .persist(id.to_owned(), document.to_owned())
-            .map_err(|err| MailcalError::Connect(err.to_string()))
+    pub(super) fn write(&self, id: &str, document: &str) -> Result<(), CredentialStoreError> {
+        self.store.persist(id.to_owned(), document.to_owned())
     }
 
     fn delete(&self, id: &str) -> Result<(), MailcalError> {
@@ -214,9 +217,7 @@ impl CredentialWrites {
     }
 
     fn delete_stored(&self, id: &str) -> Result<(), MailcalError> {
-        self.store
-            .delete(id.to_owned())
-            .map_err(|err| MailcalError::Connect(err.to_string()))?;
+        self.store.delete(id.to_owned()).map_err(not_stored)?;
         self.documents().erased(id);
         Ok(())
     }
@@ -228,6 +229,11 @@ impl CredentialWrites {
     pub(super) fn writing<T>(&self, id: &str, write: impl FnOnce() -> T) -> T {
         self.registry.accounts().writing(id, write)
     }
+}
+
+#[expect(clippy::needless_pass_by_value, reason = "it is used as a function")]
+fn not_stored(err: CredentialStoreError) -> MailcalError {
+    MailcalError::Connect(err.to_string())
 }
 
 /// Why an account that connected was not kept.

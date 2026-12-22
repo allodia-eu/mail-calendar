@@ -446,13 +446,34 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   counts as a refusal. The refusal is logged once, and once more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
   person was told.
 - **It is offered once more where a core ends**: when a background pass is over, and when the core is released. The
-  passes of Android, iOS and iPadOS reach both. No client tells the core that the app closes or leaves the
-  foreground, so there the attempts simply stop with the process.
-- ⚠️ **On Linux an attempt may ask the person again.** The Secret Service can answer a write with a prompt, which the
-  keyring library shows by itself. A prompt that is dismissed reaches the core as a refusal like any other, so the
-  next attempt can bring it back, after one, two, four seconds and so on, and the id's lock is held while it is on
-  screen. The port's error cannot say that a person declined. Whether a desktop does this in practice has not been
-  tried on one.
+  passes of Android, iOS and iPadOS reach both.
+- **It is offered once more as the app closes or leaves the screen**, because the process may end there. The host asks
+  for it with `store_unsaved_sign_ins()`, right after `finish_saving_settings()`:
+
+  | Host | Where | On which thread |
+  |---|---|---|
+  | macOS | `NSApplication.willTerminateNotification` | the main thread: nothing started there would run to its end |
+  | iOS, iPadOS | the scene enters the background | off the main thread, in a `beginBackgroundTask` that ends with the answer |
+  | Android | the activity's `onStop` | off the main thread; nobody waits for it |
+  | Linux | the component's `shutdown` | the main thread, as on macOS |
+  | Windows | the main window's `Closed` | the UI thread, as on macOS |
+
+  It returns at once, and does not ask the store, while nothing is unsaved. Otherwise it waits for two seconds at
+  most. It asks no server, may be called twice, also at the same time, and leaves the core fit to be dropped or to go
+  on being used. It answers whether every sign-in is stored, for the host's log alone.
+- **A store that does not answer holds nobody up.** A call of the host cannot be broken off, so every attempt of this
+  kind runs on a thread of its own. Closing the app, the end of a pass and the release of a core each wait for it for
+  two seconds at most, and what is left then goes with the process.
+- **What a person declined is not offered again by itself.** A host whose store can ask a person answers
+  `CredentialStoreError::Declined` when they said no or dismissed the question, and `Store` for every other refusal.
+  The document stays unsaved, and the next write of the account offers it: a changed setting, a renewed token, a new
+  sign-in. So a store that asks can still ask once for each renewed token. A declined erase is a refused erase.
+
+  | Host | Declined is |
+  |---|---|
+  | macOS | `errSecUserCanceled`. A Keychain that is locked and did not ask is `Store` |
+  | Linux | a Secret Service prompt that was dismissed. ⚠️ Until the client says so it is a refusal like any other, and the next attempt can bring the prompt back after one, two, four seconds and so on |
+  | iOS, iPadOS, Android, Windows | never: nobody is asked |
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
 
@@ -500,6 +521,8 @@ the document does not have: a new token, a setting, an erase. The process theref
 accounts that stay unreadable ([`boot-sequence.md`](boot-sequence.md), rule 4), and no port can name an entry that
 cannot be read. Without it a background pass still open, or a document the store had refused, would store a removed
 account again. The host removes, tells, and removes once more: a pass can have stored one between the first two.
+A background pass that has read the accounts and has no core yet is not known to the core. The Apple client keeps count
+of the removals (`AccountRemovals`): such a pass stores nothing after one that worked, and stops once its core is open.
 
 Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
 Allodia grant. A background core drops that grant when it opens
@@ -622,6 +645,8 @@ store in memory can stop at, tear, or refuse any call.
     core stored or erased the account and was dropped.
     A store that refuses a number of times: the token is stored without another change, the newest one is, and not
     after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
+    As the app closes, what is unsaved is offered once, nothing is asked while all is stored, and a store that does not
+    answer holds up neither that nor the end of a core. What a person declined is stored with the next change, not before.
     Once the host has removed everything it stores, neither a core still open nor a refused token brings an account
     back. A new sign-in the store refuses leaves an entry the launch could not read.
     A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed

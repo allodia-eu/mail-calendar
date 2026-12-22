@@ -3,7 +3,8 @@
 //! A renewed token is the only one its server still accepts, so an account whose last document was
 //! refused works until the app closes and asks to be signed in again after that. A store refuses
 //! for reasons that pass (a locked keychain, a full disk), so the document is offered again after
-//! a growing wait, and once more where a core ends.
+//! a growing wait, and once more where the app closes or a core ends ([`super::closing`]). Not one
+//! a person declined: that waits for the next write of its account.
 
 use std::{sync::Arc, time::Duration};
 
@@ -20,7 +21,7 @@ impl CredentialWrites {
         let mut refusals = self.documents().refusals();
         loop {
             let mut wait = FIRST_WAIT;
-            while !self.documents().every_refused().is_empty() {
+            while !self.documents().every_to_offer().is_empty() {
                 tokio::select! {
                     // A refusal that came in time starts the waits again, however late it is seen.
                     biased;
@@ -29,7 +30,11 @@ impl CredentialWrites {
                         Err(_) => return,
                     },
                     () = self.pause(wait) => {
-                        self.store_refused();
+                        // Not here: a store that does not answer would hold up the end of the
+                        // runtime, and with it whoever closes the app.
+                        let (under_way, ended) = tokio::sync::oneshot::channel::<()>();
+                        self.store_refused_apart(under_way);
+                        let _ = ended.await;
                         wait = LONGEST_WAIT.min(wait * 2);
                     }
                 }
@@ -51,14 +56,16 @@ impl CredentialWrites {
     /// Offers the store each refused document once. Under the account's lock, and it is the last
     /// document there is by then, so it never goes over a newer one.
     pub(crate) fn store_refused(&self) {
-        for id in self.documents().every_refused() {
+        for id in self.documents().every_to_offer() {
             let taken = self.writing(&id, || {
                 let document = self.documents().to_store_again(&id)?;
-                if self.write(&id, &document).is_ok() {
-                    return Some(self.documents().settle(&id));
+                match self.write(&id, &document) {
+                    Ok(()) => Some(self.documents().settle(&id)),
+                    Err(err) => {
+                        self.documents().count_refusal(&id, err.is_declined());
+                        None
+                    }
                 }
-                self.documents().count_refusal(&id);
-                None
             });
             if let Some(times) = taken {
                 log::info!(
@@ -67,6 +74,20 @@ impl CredentialWrites {
                     mailcal_account::account_log_handle(&id),
                 );
             }
+        }
+    }
+
+    /// What becomes of `id`, which could not be stored just now, for the log.
+    pub(crate) fn tried_again(&self, id: &str) -> &'static str {
+        if self
+            .documents()
+            .every_to_offer()
+            .iter()
+            .any(|one| one == id)
+        {
+            "Saving it is tried again by itself"
+        } else {
+            "It is saved with the next change to this account"
         }
     }
 

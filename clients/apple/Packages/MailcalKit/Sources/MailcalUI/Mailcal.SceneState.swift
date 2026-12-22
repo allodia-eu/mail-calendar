@@ -125,7 +125,10 @@ extension ContentView {
             // (docs/background-sync.md); iOS decides when to actually run it.
             scheduleBackgroundRefresh()
             // The system may end a phone app it has put in the background without asking.
-            model.app?.finishSavingSettings()
+            if let app = model.app {
+                app.finishSavingSettings()
+                storeUnsavedSignInsInBackground(app)
+            }
             #endif
         case .inactive:
             logAppleLifecycle("scene inactive")

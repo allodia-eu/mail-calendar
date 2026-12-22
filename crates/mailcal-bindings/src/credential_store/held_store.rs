@@ -82,6 +82,10 @@ struct State {
     refuse: bool,
     /// How many writes and erases to come are refused.
     refusals: usize,
+    /// How many of those a person declines.
+    declines: usize,
+    /// How many writes there have been, refused ones included.
+    writes: usize,
 }
 
 impl HeldStore {
@@ -97,6 +101,23 @@ impl HeldStore {
     /// Refuses the next `times` writes and erases.
     pub(crate) fn refuse_next(&self, times: usize) {
         self.state.lock().unwrap().refusals = times;
+    }
+
+    /// Has a person decline the next `times` writes and erases.
+    pub(crate) fn decline_next(&self, times: usize) {
+        let mut state = self.state.lock().unwrap();
+        state.refusals = times;
+        state.declines = times;
+    }
+
+    /// How often the store was asked to store something.
+    pub(crate) fn writes(&self) -> usize {
+        self.state.lock().unwrap().writes
+    }
+
+    /// Whether a write is held now.
+    pub(crate) fn holds_a_write(&self) -> bool {
+        self.state.lock().unwrap().holding
     }
 
     /// What the next launch would read for `id`.
@@ -162,11 +183,13 @@ impl HeldStore {
         });
     }
 
-    fn arm(&self, id: &str) {
+    /// Has the next write of `id` wait until it is let go.
+    pub(crate) fn arm(&self, id: &str) {
         self.state.lock().unwrap().armed = Some(id.to_owned());
     }
 
-    fn release(&self, refuse: bool) {
+    /// Lets the held write go, refused if `refuse` says so.
+    pub(crate) fn release(&self, refuse: bool) {
         let mut state = self.state.lock().unwrap();
         state.holding = false;
         state.refuse = refuse;
@@ -189,6 +212,10 @@ impl State {
             return Ok(());
         }
         self.refusals -= 1;
+        if self.declines > 0 {
+            self.declines -= 1;
+            return Err(CredentialStoreError::Declined("cancelled".to_owned()));
+        }
         Err(CredentialStoreError::Store("locked".to_owned()))
     }
 }
@@ -196,6 +223,7 @@ impl State {
 impl AccountCredentialStore for HeldStore {
     fn persist(&self, id: String, config_toml: String) -> Result<(), CredentialStoreError> {
         let mut state = self.state.lock().unwrap();
+        state.writes += 1;
         state.refused()?;
         if state.armed.as_deref() == Some(id.as_str()) {
             state.armed = None;

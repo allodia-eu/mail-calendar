@@ -126,6 +126,7 @@ pub struct MailcalApp {
 impl Drop for MailcalApp {
     /// What the host's store refused is offered once more: nothing does so after this.
     fn drop(&mut self) {
-        self.credential_store.store_refused();
+        self.credential_store
+            .store_refused_within(credential_store::LONGEST_WAIT);
     }
 }

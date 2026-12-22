@@ -16,13 +16,6 @@ public let backgroundRefreshTaskId = "\(Brand.appID).refresh"
 /// and reports before the OS reclaims it. The core clamps this into a sane band regardless.
 private let backgroundBudgetSeconds: UInt32 = 25
 
-/// The engine store + preferences dir on iOS (Application Support/<Brand.dataDirName>), the same dir the
-/// foreground app uses, so a background pass reads the same store and Keychain accounts.
-private func backgroundDataDir() -> String {
-    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent(Brand.dataDirName).path
-}
-
 /// Submits the next app-refresh request (~15 min out). Best-effort, iOS decides the real cadence
 /// from usage, and duplicate submits coalesce by identifier. Call at launch and whenever the app
 /// enters the background.
@@ -47,7 +40,8 @@ public func scheduleBackgroundRefresh() {
 public func handleBackgroundRefresh() async {
     // Line up the next run first, so a throw below never ends the chain.
     scheduleBackgroundRefresh()
-    let dataDir = backgroundDataDir()
+    // The one the foreground app opens, so both cores of the process share the stored accounts.
+    let dataDir = DevNamespace.storeDirectory()
     // Read here rather than in the pass below: the idiom is main-actor state, and the pass runs
     // off the cooperative pool. One hop, before any of the blocking work starts.
     let deviceInfo = await DeviceFacts.current()
@@ -69,6 +63,7 @@ public func handleBackgroundRefresh() async {
         // Cold process (app was terminated): build a headless core just for this pass; ARC frees it
         // when the closure returns.
         do {
+            let readAt = AccountRemovals.shared.count
             let configs = try KeychainStore.shared.configs()
             guard !configs.isEmpty else { return nil }
             let core = try MailcalApp.newBackgroundWorker(
@@ -86,8 +81,12 @@ public func handleBackgroundRefresh() async {
                 // with nowhere to go is lost, and against a server that detects a replayed
                 // refresh token (Fastmail's ratchet) presenting the superseded one later revokes
                 // the whole grant, which is how a real JMAP account died.
-                credentialStore: KeychainCredentialStore()
+                credentialStore: KeychainCredentialStore(readAt: readAt)
             )
+            guard AccountRemovals.shared.count == readAt else {
+                logAppleLifecycle("background: the accounts were removed meanwhile, nothing was synced")
+                return nil
+            }
             NotificationChoiceImport.run(on: core)
             return BackgroundPass(running: core)
         } catch {

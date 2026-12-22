@@ -227,6 +227,7 @@ impl StoredAccounts {
     pub(crate) fn forget_every_one(&self) {
         let mut ids: BTreeSet<String> = self.documents.every_account();
         ids.extend(self.entries().every_one().map(|(id, _)| id.clone()));
+        ids.extend(self.entries().given_up.keys().cloned());
         ids.extend(self.zoom().keys().cloned());
         for id in ids {
             self.writing(&id, || {
@@ -315,6 +316,20 @@ impl Drop for Noted {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Also an account of which nothing else is known: its sign-in was tried and never stored.
+    #[test]
+    fn letting_go_of_every_account_lets_go_of_the_sign_ins_given_up_on() {
+        let accounts = StoredAccounts::default();
+        let token = |text: &str| Secret::new(text.to_owned());
+        let (given, now) = (token("t0"), token("t1"));
+        let given_up = GivenUp { given, now };
+        accounts.entries().given_up.insert("a".to_owned(), given_up);
+
+        accounts.forget_every_one();
+
+        assert!(accounts.entries().given_up.is_empty());
+    }
 
     #[test]
     fn a_data_directory_has_one_set_of_accounts_for_as_long_as_a_core_uses_it() {

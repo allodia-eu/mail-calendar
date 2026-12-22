@@ -98,14 +98,14 @@ impl TokenSink for BindingTokenSink {
             // return to and no honest way to fail the refresh. The session keeps
             // working from the token in memory; the *next* launch is the one that
             // breaks, which is why this says what will happen rather than what just
-            // did. It is offered to the store again until that takes it; a store that goes on
-            // refusing is reported once.
+            // did. It is offered to the store again until that takes it or a person declines it; a
+            // store that goes on refusing is reported once.
             Err(_) if self.store.refused_before(account.as_str()) => {}
             Err(err) => log::error!(
                 "oauth: [{handle}] the {family} server renewed this account's sign-in, but this \
-                 device's secure store refused to save it ({err}). Saving it is tried again by \
-                 itself; if the app closes before that works, this account will ask to be signed in \
-                 again",
+                 device's secure store refused to save it ({err}). {}; if the app closes before that \
+                 works, this account will ask to be signed in again",
+                self.store.tried_again(account.as_str()),
             ),
         }
     }

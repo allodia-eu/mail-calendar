@@ -39,6 +39,8 @@ struct Known {
     /// How often the store has refused the last document, or one it replaced, since it last took
     /// one; none while nothing is to be stored again.
     refused: u32,
+    /// Whether a person declined it the last time: it is not offered again by itself.
+    declined: bool,
 }
 
 enum Latest {
@@ -115,15 +117,18 @@ impl Documents {
         self.accounts().keys().cloned().collect()
     }
 
-    /// Notes that the store refused the last document of `id`.
-    pub(crate) fn refuse(&self, id: &str) {
-        self.count_refusal(id);
+    /// Notes that the store refused the last document of `id`, or that a person `declined` it.
+    pub(crate) fn refuse(&self, id: &str, declined: bool) {
+        self.count_refusal(id, declined);
         self.refusals.send_replace(());
     }
 
     /// Notes that the store refused it again when it was offered again, which nobody has to hear.
-    pub(crate) fn count_refusal(&self, id: &str) {
-        self.accounts().entry(id.to_owned()).or_default().refused += 1;
+    pub(crate) fn count_refusal(&self, id: &str, declined: bool) {
+        let mut accounts = self.accounts();
+        let known = accounts.entry(id.to_owned()).or_default();
+        known.refused += 1;
+        known.declined = declined;
     }
 
     /// Notes that nothing of `id` is to be offered to the store again. Answers how often it had
@@ -141,19 +146,29 @@ impl Documents {
 
     /// The accounts whose last document the store has refused.
     pub(crate) fn every_refused(&self) -> Vec<String> {
+        self.every(|known| known.refused > 0)
+    }
+
+    /// Those of [`Self::every_refused`] to offer the store again without being asked.
+    pub(crate) fn every_to_offer(&self) -> Vec<String> {
+        self.every(|known| known.refused > 0 && !known.declined)
+    }
+
+    fn every(&self, of: impl Fn(&Known) -> bool) -> Vec<String> {
         self.accounts()
             .iter()
-            .filter(|(_, known)| known.refused > 0)
+            .filter(|(_, known)| of(known))
             .map(|(id, _)| id.clone())
             .collect()
     }
 
-    /// The last document of `id`, while the store has refused it.
+    /// The last document of `id`, while it is to be offered to the store again.
     pub(crate) fn to_store_again(&self, id: &str) -> Option<String> {
         match self.accounts().get(id) {
             Some(Known {
                 latest: Some(Latest::Document(document)),
                 refused: 1..,
+                declined: false,
                 ..
             }) => Some(document.clone()),
             _ => None,
@@ -220,7 +235,7 @@ mod tests {
         let documents = Documents::default();
         documents.read("a", "one");
         documents.stored("a", "two");
-        documents.refuse("a");
+        documents.refuse("a", false);
         for _ in 0..2 {
             let theirs = documents.newest("somebody else's");
             assert_eq!(theirs.as_deref(), Some("somebody else's"));
