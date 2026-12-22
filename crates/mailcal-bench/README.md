@@ -27,12 +27,15 @@ that is less, is not the first list yet.
 | `page-5` | the same, 5 pages held: the store is read again, for more messages | the same | the same | the same |
 | `land` | the inbox open, 5 pages held | before a refresh that brings 25 messages: 17 new, 8 changed | the first showing the newest of them | the refresh is over, new bodies fetched and the list built again |
 | `reach-client` | the inbox open | not timed | | paged while the list says it has more, as a client does |
-| `reach-all` | the inbox open | not timed | | paged until a page adds no rows, whatever the list says |
+| `reach-all` | the inbox open | not timed | | paged until ten pages in a row add no rows, whatever the list says |
 
 A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
 Where `reach-client` stops short of the conversations the folder holds, which the runner prints
-beside it, a person cannot scroll to the rest. `reach-all` can stop short as well: a page may add
-nothing where one after it would.
+beside it, a person cannot scroll to the rest. `reach-all` is how far the core itself can go. One
+page that adds nothing is not the end: the app reads four messages for each row it may show, rounded
+up to a multiple of 2,000, so only one page in five reads further. Ten pages are two such reads. The
+run fails if the list still grows after 500 pages, and records the pages up to the last that added
+rows.
 
 `open` comes from another folder because an account's inbox and the unified inbox of one account
 are the same rows, already in memory.

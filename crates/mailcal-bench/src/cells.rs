@@ -34,7 +34,7 @@ pub(crate) enum Cell {
     Land,
     /// Paging while the list says there is more, as a client does. Not timed.
     ReachClient,
-    /// Paging until a page adds nothing, whatever the list says. Not timed.
+    /// Paging until [`PATIENCE`] pages in a row add nothing, whatever the list says. Not timed.
     ReachAll,
 }
 
@@ -62,6 +62,15 @@ impl Cell {
 /// Rows in a page.
 pub(crate) const PAGE: usize = 100;
 
+/// Pages in a row that add nothing before the list is taken to have ended. The app reads four
+/// messages for each row it may show and rounds that up to a multiple of 2,000, so it reads further
+/// once in five pages: ten pages are two such reads, in case all the first one brings belongs to
+/// conversations already listed.
+const PATIENCE: usize = 10;
+
+/// Pages after which a list that still grows is a failure: more than any mailbox paged here holds.
+const MOST_STEPS: usize = 500;
+
 /// Pages a change lands on.
 const LAND_PAGES: usize = 5;
 
@@ -83,6 +92,9 @@ pub(crate) struct Run {
     pub(crate) server_calls: usize,
     /// Rows in the list.
     pub(crate) rows: usize,
+    /// Pages asked for up to the last that added rows; `None` where the cell does not page to an
+    /// end.
+    pub(crate) steps: Option<usize>,
     /// Rows the list says there are.
     pub(crate) total: usize,
     /// A digest of what the rows are, to tell two lists apart.
@@ -195,20 +207,30 @@ impl Running {
         Ok(())
     }
 
-    /// Pages through the inbox while `more` says so and pages add rows.
-    async fn reach(&self, more: impl Fn(&MailboxListSnapshot) -> bool) -> Result<Run, Failure> {
+    /// Pages through the inbox while `more` says so, until `patience` steps in a row add no rows.
+    async fn reach(
+        &self,
+        patience: usize,
+        more: impl Fn(&MailboxListSnapshot) -> bool,
+    ) -> Result<Run, Failure> {
         self.hold(1).await?;
-        loop {
-            let list = self.app.mailbox_list();
-            if !more(&list) {
-                break;
+        let mut rows = self.app.mailbox_list().rows.len();
+        let (mut asked, mut steps) = (0, 0);
+        while asked - steps < patience && more(&self.app.mailbox_list()) {
+            if asked == MOST_STEPS {
+                return Err(format!("the list still grew after {asked} pages").into());
             }
             self.app.dispatch(Intent::ShowMore).await;
-            if self.app.mailbox_list().rows.len() <= list.rows.len() {
-                break;
+            asked += 1;
+            let now = self.app.mailbox_list().rows.len();
+            if now > rows {
+                (rows, steps) = (now, asked);
             }
         }
-        Ok(self.shown())
+        Ok(Run {
+            steps: Some(steps),
+            ..self.shown()
+        })
     }
 
     /// Forgets the lists pulled so far and starts the clock.
@@ -254,6 +276,7 @@ impl Running {
             settled_allocations: None,
             server_calls: 0,
             rows: list.rows.len(),
+            steps: None,
             total: list.total,
             digest: digest(&list),
             memory,
@@ -318,8 +341,8 @@ pub(crate) async fn run(
                 pull.arrived && pull.rows >= end.min(before)
             })
         }
-        Cell::ReachClient => return running.reach(|list| list.rows.len() < list.total).await,
-        Cell::ReachAll => return running.reach(|_| true).await,
+        Cell::ReachClient => return running.reach(1, |list| list.rows.len() < list.total).await,
+        Cell::ReachAll => return running.reach(PATIENCE, |_| true).await,
     };
     if done.first_rows.is_none() {
         let pulls = running.client.pulls.lock().expect("pulls").len();

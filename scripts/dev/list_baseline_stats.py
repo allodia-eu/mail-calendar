@@ -32,7 +32,7 @@ OK, BREACH, UNDECIDED, NOTED = "ok", "BREACH", "undecided", "noted"
 EXIT_UNDECIDED = 3
 
 # What does not vary between two runs of one program.
-EXACT = ("rows", "total", "first_rows", "digest", "server_calls")
+EXACT = ("rows", "total", "first_rows", "steps", "digest", "server_calls")
 
 # metric: unit, divisor for printing, absolute allowance. Which are judged: [`is_judged`].
 METRICS = {
@@ -151,6 +151,9 @@ def compare_exact(cell: str, old: dict, new: dict) -> list[Line]:
         if before is not None or after is not None:
             shown = ["no more rows" if n is None else str(n) for n in (before, after)]
             parts.append(f"{name} {shown[0]} -> {shown[1]}")
+    if old["steps"] != new["steps"]:
+        differs = True
+        parts.append(f"pages {old['steps']} -> {new['steps']}")
     verdict = BREACH if worse else NOTED if differs else OK
     return [*lines, Line(cell, "rows shown", verdict, ", ".join(parts))]
 
@@ -239,6 +242,7 @@ def summary(result: dict) -> str:
         parts = [f"{exact['rows']} of {exact['total']} rows"]
         mailbox, name = cell.rsplit("/", 1)
         if name.startswith("reach"):
+            parts.append(f"after {exact['steps']} pages")
             parts.append(f"the folder holds {result['seeded'][mailbox]['inbox_conversations']}")
         elif exact["first_rows"] is None:
             parts.append("no more rows")

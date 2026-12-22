@@ -41,7 +41,8 @@ OPEN = "2013/reported/open"
 
 def result(first_us: list[int], name: str = OPEN, **exact: object) -> dict:
     """A result of one cell."""
-    shown = {"rows": 100, "total": 264, "first_rows": 100, "digest": "a", "server_calls": 0} | exact
+    shown = {"rows": 100, "total": 264, "first_rows": 100, "digest": "a", "server_calls": 0}
+    shown |= {"steps": None} | exact
     held = {
         "first_us": first_us,
         "settled_us": [n + 1_000 for n in first_us],
@@ -209,6 +210,7 @@ class CoverageTests(unittest.TestCase):
     def test_every_metric_a_campaign_records_is_one_the_comparison_knows(self):
         counted = {"count": 1, "bytes": 2}
         answer = {"rows": 1, "total": 1, "first_rows": 1, "digest": "a", "server_calls": 0}
+        answer["steps"] = None
         answer |= {key: 1 for key in campaign.SAMPLES}
         answer |= {"first_allocations": counted, "settled_allocations": counted}
         cells: dict = {}
@@ -270,6 +272,7 @@ class CampaignTests(unittest.TestCase):
 
     def test_runs_that_show_different_lists_stop_the_campaign(self):
         answer = {"rows": 1, "total": 1, "first_rows": None, "digest": "a", "server_calls": 0}
+        answer["steps"] = None
         answer["settled_us"] = None
         cells: dict = {}
         campaign.record(cells, "a", "timing", answer)

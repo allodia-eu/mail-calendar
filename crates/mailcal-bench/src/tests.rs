@@ -148,6 +148,12 @@ async fn every_cell_answers_over_long_conversations() {
         {
             assert!(run.settled_us.is_some(), "{name}");
         }
+        if cell == Cell::ReachAll {
+            // Past the pages that add nothing before the app next reads further.
+            let held = go(dir, Cell::Page(5), &change).await;
+            assert!(run.rows >= held.rows, "{} of {}", run.rows, held.rows);
+            assert!(run.steps > Some(5));
+        }
         if cell == Cell::Land {
             restore(dir, &change).await.expect("a restore");
         }
