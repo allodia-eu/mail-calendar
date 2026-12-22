@@ -7,6 +7,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Allodia.Mailcal.UiTests.Driver;
 
@@ -15,9 +16,33 @@ internal static class StoredAccounts
     private const uint CredTypeGeneric = 1;
     private const uint CredPersistLocalMachine = 2;
     private const int MostChunks = 64;
+    private const int ErrorNotFound = 1168;
 
-    /// <summary>The id the core stores the Allodia sign-in under.</summary>
-    internal const string AllodiaSignIn = "allodia-account";
+    // What a suite stores by hand to be no account of anyone's, and an account of the harness: one of its
+    // people, on a server of this machine.
+    private static readonly Regex Seeded = new(
+        @"^(ui-suite-.*|[^@]+@test\.local@(jmap:)?(127\.0\.0\.1|localhost)(:\d+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex Entry = new(
+        @"^(account:(?<id>.+?)(:\d{1,2})?|record:[ab]:\d+:(?<id>.+))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The ids stored in <paramref name="space"/> that no suite put there: a sign-in made by hand,
+    /// which a launch would present to a server outside this machine.</summary>
+    internal static IReadOnlyList<string> Strangers(string space)
+    {
+        var stem = Target(space, string.Empty);
+        return [.. Targets(stem)
+            .Select(target => target[stem.Length..])
+            .Where(name => Entry.IsMatch(name) && !IsSeeded(name))
+            .Select(name => Entry.Match(name).Groups["id"].Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal)];
+    }
+
+    // An id can end as a chunk's number does, so an old entry is read both ways.
+    private static bool IsSeeded(string name) =>
+        Seeded.IsMatch(Entry.Match(name).Groups["id"].Value)
+        || (name.StartsWith("account:", StringComparison.OrdinalIgnoreCase) && Seeded.IsMatch(name["account:".Length..]));
 
     /// <summary>Adds <paramref name="id"/> holding <paramref name="config"/> to the end of
     /// <paramref name="space"/>'s index.</summary>
@@ -74,6 +99,26 @@ internal static class StoredAccounts
         Read(Target(space, "account-index")) is { } json
             ? JsonSerializer.Deserialize<List<string>>(json) ?? []
             : [];
+
+    private static List<string> Targets(string stem)
+    {
+        if (!CredEnumerateW(stem + "*", 0, out var count, out var list))
+        {
+            var error = Marshal.GetLastWin32Error();
+            return error == ErrorNotFound ? [] : throw new InvalidOperationException($"the credentials under {stem} could not be listed ({error})");
+        }
+        try
+        {
+            return [.. Enumerable.Range(0, (int)count)
+                .Select(at => Marshal.PtrToStructure<Credential>(Marshal.ReadIntPtr(list, at * IntPtr.Size)).TargetName)
+                .Select(name => Marshal.PtrToStringUni(name) ?? string.Empty)
+                .Where(target => target.StartsWith(stem, StringComparison.OrdinalIgnoreCase))];
+        }
+        finally
+        {
+            CredFree(list);
+        }
+    }
 
     private static string? Read(string target)
     {
@@ -141,6 +186,9 @@ internal static class StoredAccounts
         public IntPtr TargetAlias;
         public IntPtr UserName;
     }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredEnumerateW(string filter, uint flags, out uint count, out IntPtr credentials);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CredReadW(string target, uint type, uint flags, out IntPtr credential);

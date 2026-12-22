@@ -12,7 +12,7 @@ internal sealed partial class CredentialVault
     // Credential Manager would not give it, so it may be whole.
     private sealed record Index(IReadOnlyList<string> Ids, bool IsStored, bool IsUnreadable, bool IsRefused = false);
 
-    private sealed record Listing(IReadOnlyList<string> Ids, IReadOnlyList<string> WithOldEntry, Index OldIndex);
+    private sealed record Listing(IReadOnlyList<string> Ids, IReadOnlyList<string> WithOldEntry, Index NewIndex, Index OldIndex);
 
     private string OldIndexTarget => prefix + "account-index";
 
@@ -40,7 +40,7 @@ internal sealed partial class CredentialVault
         var ids = Ordered(inSlots.Union(withOldEntry, StringComparer.OrdinalIgnoreCase), index.Ids, oldIndex.Ids)
             .Where(HoldsSomething)
             .ToList();
-        return new(ids, [.. ids.Where(id => withOldEntry.Contains(id, StringComparer.OrdinalIgnoreCase))], oldIndex);
+        return new(ids, [.. ids.Where(id => withOldEntry.Contains(id, StringComparer.OrdinalIgnoreCase))], index, oldIndex);
     }
 
     private static IEnumerable<string> Ordered(
@@ -121,23 +121,22 @@ internal sealed partial class CredentialVault
     private IEnumerable<string> NamesUnder(string stem) => manager.List(stem).Select(target => target[stem.Length..]);
 
     // At launch: the release before this one finds an account in the old index only, and the core then
-    // clears the mail of every account it is not given. An index that was refused may be whole.
-    private void RepairIndexes()
-    {
-        if (!ReadOldIndex().IsRefused)
-        {
-            UpdateIndexes();
-        }
-    }
+    // clears the mail of every account it is not given. An index that was refused to the listing may be
+    // whole, and the listing lacks its order, so it is left alone even if it could be read by now.
+    private void RepairIndexes() => UpdateIndexes(keepsRefused: true);
 
     // Rewrites both indexes from the listing. The accounts do not depend on it, so a refusal is only
     // logged: what the operation stored or erased stands.
-    private void UpdateIndexes()
+    private void UpdateIndexes(bool keepsRefused = false)
     {
         try
         {
             var listing = List();
-            var stored = WriteIndex(listing.Ids);
+            if (keepsRefused && listing.OldIndex.IsRefused)
+            {
+                return;
+            }
+            var stored = keepsRefused && listing.NewIndex.IsRefused ? IndexWrite.Refused : WriteIndex(listing.Ids);
             if (listing.WithOldEntry.Count > 0 || stored == IndexWrite.NotKept)
             {
                 WriteOldIndex(listing.WithOldEntry, listing.OldIndex);

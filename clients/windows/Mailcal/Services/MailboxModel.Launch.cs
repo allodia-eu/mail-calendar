@@ -30,7 +30,7 @@ public sealed partial class MailboxModel
 
     /// <summary>The step of <see cref="LaunchWayOutVisibility"/>, which is outside the app: nothing on this
     /// view deletes anything. Every credential's name starts with the app's id.</summary>
-    public static string LaunchWayOut => L10n.StatusAccountsUnreadableStepWindows(Brand.AppId);
+    public static string LaunchWayOut => L10n.StatusAccountsUnreadableStepWindows(CredentialStore.Prefix);
 
     /// <summary>False while the launch runs and once it has failed. Settings is not offered until then:
     /// its Add account is account setup by another way in.</summary>

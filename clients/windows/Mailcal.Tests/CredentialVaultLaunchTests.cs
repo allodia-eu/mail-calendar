@@ -110,6 +110,30 @@ public sealed class CredentialVaultLaunchTests
         Assert.Same(before, _stored[Prefix + "account-index"]);
     }
 
+    // Refused once, whenever in the launch, and read the next time: the order it holds stands.
+    [Theory]
+    [InlineData("account-index", CredentialRelease.Reading)]
+    [InlineData("record-index:a:0", CredentialRelease.Reading)]
+    [InlineData("record-index:a:0", CredentialRelease.Writing)]
+    public void ARefusalThatPassesCostsNoOrder(string index, object release)
+    {
+        ThreeOldAccounts();
+        if (index != "account-index")
+        {
+            Writing.Configs();
+        }
+        for (var refused = 1; refused <= 6; refused++)
+        {
+            var reads = 0;
+            var stored = _stored.Copy();
+            stored.CannotRead = target => target == Prefix + index && ++reads == refused;
+            Vault(stored, (CredentialRelease)release).Configs();
+
+            stored.CannotRead = _ => false;
+            Assert.Equal(Three, Vault(stored, (CredentialRelease)release).Configs());
+        }
+    }
+
     // An add of the release before this one that was killed, or refused, between two chunks.
     [Fact]
     public void AnAddTheReleaseBeforeAbandonedIsNoAccount()

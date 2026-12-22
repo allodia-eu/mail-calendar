@@ -24,6 +24,9 @@ internal static class CredentialStore
 
     private static Lazy<CredentialVault> _vault = Under(ProdPrefix);
 
+    /// <summary>What the name of every credential of this installation starts with.</summary>
+    public static string Prefix { get; private set; } = ProdPrefix;
+
     /// <summary>
     /// Switches the store to an isolated, throwaway <em>dev</em> namespace for the rest of the
     /// process, keyed to the harness account's store subdir, so a <c>stalwart</c> (JMAP) run and a
@@ -31,7 +34,11 @@ internal static class CredentialStore
     /// Call once at startup, before any read or write. Debug-only in practice, the only caller is
     /// under <c>#if DEBUG</c>.
     /// </summary>
-    public static void UseDevNamespace(string tag) => _vault = Under($"{ProdPrefix}{tag}:");
+    public static void UseDevNamespace(string tag)
+    {
+        Prefix = $"{ProdPrefix}{tag}:";
+        _vault = Under(Prefix);
+    }
 
     /// <summary>
     /// Every stored account's config TOML, in the order they were added (empty on first run). An

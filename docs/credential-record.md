@@ -276,7 +276,8 @@ An old entry has no second copy, so a write overwrites it. What can be kept whol
 3. **If a call is refused**, write back every chunk that was there, delete every one that was not, the lowest first,
    and report the failure. If one of those calls is refused too, the account may be damaged, and that is logged.
 
-A kill between two calls of an add leaves nothing stored; one while a value is replaced can damage that account.
+A kill between two calls of an add leaves nothing stored; one while a value is replaced can damage that account or
+leave a token that is refused: old and new chunks can still be a document, one with a token made of both.
 
 **An add that never finished.** Today's release writes chunk 0 first and the index last, so an add of its own that was
 killed or refused can leave a shortened entry. An old entry is taken for one, and is not listed, when **all** of this
@@ -304,7 +305,8 @@ replaces it. This cannot hide an account that a launch has opened:
 - A missing, damaged or short index costs the order and no account. It is written again, from the listing, **at every
   launch** and at each change to the set of accounts, and not written when it is right already. Today's release finds
   an account nowhere else, and clears the mail of the ones it does not find. At a launch, an index that Credential
-  Manager would not give is left alone, since it may be whole. A listing that fails is an error, never "no accounts".
+  Manager would not give to the listing is left alone, since it may be whole and the listing lacks its order. A
+  listing that fails is an error, never "no accounts".
 - Adding writes the record, then the index. Removing erases the record, then writes the index. A refused index write,
   or a listing that fails at that point, is logged and the operation succeeds: the account is stored, or gone. A new
   index that was refused keeps the old one from being deleted, not from being written.
@@ -377,8 +379,8 @@ Two releases, in this order; the second ships only once the first is the release
 
 **What each release cures.** The reading release cures the loss of accounts through the index, because it no longer
 needs the index to find them, and repairs it for a person who goes back. It still writes old entries in place, so a
-kill while one is replaced can damage that one account, as today; a refused write puts it back. **Only the writing
-release makes a write of an account safe against a kill**, and only for accounts in slots.
+kill while one is replaced can damage that one account or leave it a refused token, as today; a refused write puts it
+back. **Only the writing release makes a write of an account safe against a kill**, and only for accounts in slots.
 
 The reading release contains the whole slot writer, because a value in a slot is never written back to the old
 format: a kill inside that write would leave a damaged old entry that wins over the slot. In the writing release,

@@ -84,9 +84,9 @@ internal sealed partial class App
     /// The app reopens where it was closed, so a window left maximised by one launch, a case or the
     /// developer would size every later one, and a case that needs a narrow reading pane cannot
     /// reach it in a full-screen window.</item>
-    /// <item>An Allodia sign-in left there by hand is removed: every launch would present it to the
-    /// real account service, and nothing a suite sends may leave the machine.</item>
     /// </list>
+    /// Refuses where the store holds a sign-in no suite made: a launch would present it to its server,
+    /// and nothing a suite sends may leave the machine. It is a person's, so they clear it.
     /// </summary>
     internal static void PrepareStore(Dictionary<string, string?> environment, string? language = "en")
     {
@@ -95,7 +95,13 @@ internal sealed partial class App
             return;
         }
         var store = DataDir.Store(devAccount);
-        StoredAccounts.Remove(Path.GetFileName(store), StoredAccounts.AllodiaSignIn);
+        var space = Path.GetFileName(store);
+        if (StoredAccounts.Strangers(space) is { Count: > 0 } strangers)
+        {
+            throw new InvalidOperationException(
+                $"nothing was launched: {space} holds sign-ins no suite made, and a launch would use them: {string.Join(", ", strangers)}. "
+                + $"To delete every credential of {space}, and nothing else: pwsh clients/windows/clear-dev-namespace.ps1 -Namespace {space} -CredentialsOnly");
+        }
         Directory.CreateDirectory(store);
         var languageFile = Path.Combine(store, "language.txt");
         if (language is null)

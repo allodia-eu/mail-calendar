@@ -68,7 +68,7 @@ public sealed class LaunchFailureTests
             AssertSaid(app, "after a Retry that failed too");
             Assert.Equal(Catalog.English("status_accounts_unreadable_kept"), app.Agent.Find(Kept)?.Name);
             Assert.Equal(
-                Catalog.English("status_accounts_unreadable_step_windows").Replace("{entries}", Brand.AppId, StringComparison.Ordinal),
+                Catalog.English("status_accounts_unreadable_step_windows").Replace("{entries}", $"{Brand.AppId}:dev-first-run:", StringComparison.Ordinal),
                 app.Agent.Find(WayOut)?.Name);
             Assert.True(app.Agent.Find(Retry) is not null, "the way out took the place of Retry");
 
@@ -79,6 +79,33 @@ public sealed class LaunchFailureTests
                 TimeSpan.FromSeconds(10)), "Get help did not ask for the page on stored accounts");
         }, reset: false);
     }
+
+    /// <summary>The way out is long, German's most of all: a short window scrolls it, link included.</summary>
+    [OfflineFact]
+    public void AShortWindowScrollsToTheHelp()
+    {
+        using var failing = new FailingApp("unlisted", _ => File.WriteAllText(Path.Combine(DataDir.Store("first-run"), "language.txt"), "de"));
+        failing.Case(nameof(AShortWindowScrollsToTheHelp), app =>
+        {
+            using var sized = Desktop.Resized(app.Mailbox.Hwnd, 520, 380);
+            Assert.True(app.Agent.Wait(Retry, TimeSpan.FromSeconds(20)) is not null, "the launch did not fail");
+            PressRetry(app);
+            var help = app.Agent.Wait(Filter.ById("LaunchHelpLink"), TimeSpan.FromSeconds(20));
+            Assert.True(help is not null, "a Retry failed and there is no link to the help");
+            var view = app.Agent.Find(Filter.ById("LaunchFailureScroller"));
+            Assert.True(view is not null, "the failure view does not scroll");
+            foreach (var (part, percent) in new[] { ("LaunchHelpLink", 100), ("LaunchFailureText", 0) })
+            {
+                // Again at each look: the way out is laid out a moment after it is shown.
+                Assert.True(App.Eventually(() => app.Agent.ScrollTo(view, percent) && IsInside(app, part), TimeSpan.FromSeconds(5)), $"#{part} cannot be scrolled into the window");
+            }
+        }, reset: false);
+    }
+
+    private static bool IsInside(App app, string part) =>
+        app.Agent.Find(Filter.ById(part)) is { Rendered: true } drawn
+        && Desktop.Bounds(app.Mailbox.Hwnd) is var window
+        && drawn.Y >= window.Y && drawn.Y + drawn.Height <= window.Y + window.Height;
 
     /// <summary>An account a newer release stored is whole, and an update opens it.</summary>
     [OfflineFact]

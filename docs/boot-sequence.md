@@ -284,7 +284,9 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
      - macOS · iOS: **to be written by whoever builds it there**, with its key.
      - Windows (`…_step_windows`): restart the computer, which ends another copy of the app that holds
        the store and restarts Credential Manager, then remove this app's generic credentials there.
-       The text names what their names start with. Installing the app again does not help, since
+       The text names exactly what their names start with, the namespace of a dev build included. What
+       else goes with them, the Allodia sign-in, video meeting accounts and an AI key of one's own, is
+       for the help page to say. Installing the app again does not help, since
        credentials outlive it. Changes not yet sent may be lost in the same way as on Linux.
    - **A client that knows of no stored account does not say that stored accounts could not be
      read.** Linux tells this from the keyring's own answer: no Secret Service on the session bus,
