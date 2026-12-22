@@ -145,12 +145,13 @@ internal sealed partial class App : IDisposable
     internal void HandOver(string argument) => StartAnother(argument).Dispose();
 
     /// <summary>Starts another copy of the exe with <paramref name="argument"/>, in this launch's
-    /// environment without its agent, and returns its process.</summary>
-    internal Process StartAnother(string argument)
+    /// environment without its agent, and returns its process. With <paramref name="readErrors"/>
+    /// its standard error is the caller's to read, for a launch the caller sees end.</summary>
+    internal Process StartAnother(string argument, bool readErrors = false)
     {
         var environment = new Dictionary<string, string?>(_environment) { ["MAILCAL_TEST_AGENT"] = null };
         Process? started = null;
-        WithEnvironment(environment, () => started = Process.Start(new ProcessStartInfo(Exe(), argument) { UseShellExecute = true }));
+        WithEnvironment(environment, () => started = Process.Start(new ProcessStartInfo(Exe(), argument) { UseShellExecute = !readErrors, RedirectStandardError = readErrors }));
         return started ?? throw new InvalidOperationException($"the exe did not start with {argument}");
     }
 

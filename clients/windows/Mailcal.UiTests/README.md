@@ -17,8 +17,9 @@ and `-trait "Dataset=showcase"` select cases, and `-?` lists the rest. `dotnet t
 [`run-ui-tests.ps1`](../uitests/run-ui-tests.ps1) runs them by the dataset each suite declares
 (`[Trait("Dataset", …)]`), with `-Filter` (`Drafts*` selects `DraftsTests`), `-Dataset` and
 `-RequireHarness`, and summarises what passed, failed, skipped and was not selected. CI runs it with
-`-Dataset showcase,first-run`; the harness suites run on a developer's machine, before a mail write
-is pushed.
+`-Dataset showcase,first-run`, once against the ordinary Debug build and once against the app
+compiled to native code (`build-and-run.ps1 -Native`), which is what ships; the harness suites run on
+a developer's machine, before a mail write is pushed.
 
 A case **skips**, naming why, when the harness is down or there is no Debug build. Set
 `MAILCAL_UITESTS_REQUIRE_HARNESS=1` and it fails instead, so a host meant to have both cannot pass

@@ -16,6 +16,7 @@ NordSecurity's [`uniffi-bindgen-cs`](https://github.com/NordSecurity/uniffi-bind
 ./build-and-run.ps1 -Arch x64       # cross-build the x64 client (see the warning below)
 ./build-and-run.ps1 -Configuration Release -NoRun
 ./build-and-run.ps1 -SelfContained  # bundle the Windows App SDK, for a machine without its runtime
+./build-and-run.ps1 -Native -NoRun  # the Debug app as native code, for the UI suites
 ./uitests/run-ui-tests.ps1          # UI suites: assertions against the RUNNING app
 ```
 
@@ -211,10 +212,14 @@ Before the **first** upload, two things must be real:
    that cannot run off Windows, so a rebrand done elsewhere leaves these on the previous art.
 
 A Release build is **compiled to native code** (`PublishAot` in `Mailcal.csproj`), so the package
-carries no .NET runtime and nothing is compiled while the app starts. Three rules follow:
+carries no .NET runtime and nothing is compiled while the app starts. Four rules follow:
 
-- **Never publish a native Debug build.** Without optimisation the runtime deadlocks in its first
-  garbage collections ([dotnet/runtime#132034](https://github.com/dotnet/runtime/issues/132034)).
+- **Run the UI suites against the native app as well**: `build-and-run.ps1 -Native -NoRun`, then
+  `run-ui-tests.ps1`. The compiler accepts calls the native runtime refuses, and code that trimming
+  removed is missed only when something asks for it. CI runs the suites on both builds.
+- **Never build a native app without optimisation.** The runtime deadlocks in its first garbage
+  collections ([dotnet/runtime#132034](https://github.com/dotnet/runtime/issues/132034)), so
+  `-Native` optimises a Debug build too.
 - **Nothing is reached by name alone.** JSON goes through `AppJson`, and a type a `{Binding}` or a
   `DisplayMemberPath` reads carries `GeneratedBindableCustomProperty`. The analysers run in every
   configuration.

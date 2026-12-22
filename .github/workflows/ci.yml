@@ -768,13 +768,22 @@ jobs:
     # add about 170s. On a warm cache that leaves this job at 373s against the Apple job's 506s, so
     # it stays off the critical path; on a cache cold enough to spend 420s in the build alone it
     # becomes the longest job in the run, at 716s. And a Windows-ONLY change skips every other job,
-    # so there this job IS the run, whichever way the cache went. The 20-minute bound has room, but
-    # a minute added here is a minute on every push that touches this client.
-    name: Windows client (x64)
+    # so there this job IS the run, whichever way the cache went. The bound has room, but a minute
+    # added here is a minute on every push that touches this client.
+    #
+    # Twice, side by side: the ordinary Debug build, and the same code compiled to native code, which
+    # is what the package ships. The native runtime refuses some calls the ordinary one allows, and
+    # trimming drops what it cannot see used; neither shows until that code runs, so only the suites
+    # find it.
+    name: ${{ matrix.native && 'Windows client (x64, native code)' || 'Windows client (x64)' }}
     needs: changes
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        native: [false, true]
     defaults:
       run:
         shell: pwsh
@@ -830,7 +839,7 @@ jobs:
       # budget, evicting the Rust caches that actually pay for themselves. Re-add it only with a
       # measurement showing it beats a cold restore.
       - name: Build (x64, Debug) and verify the FFI binding
-        run: ./clients/windows/build-and-run.ps1 -Arch x64 -Configuration Debug -NoRun
+        run: ./clients/windows/build-and-run.ps1 -Arch x64 -Configuration Debug -NoRun -Native:$${{ matrix.native }}
 
       # The app is framework-dependent in both build shapes, so without this it does not start and
       # every UI suite reports a missing window. Installed from the package the build just restored,
@@ -880,7 +889,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-ui-suite-failures
+          name: windows-ui-suite-failures${{ matrix.native && '-native' || '' }}
           path: |
             clients/windows/Mailcal.UiTests/failures/
             ${{ runner.temp }}/mailcal-crash-dumps/
