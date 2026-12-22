@@ -186,12 +186,10 @@ fn a_use_the_grant_does_not_hold_needs_consent_and_one_it_holds_does_not() {
     )
     .unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Microsoft { config, tokens },
-        )
-        .commit();
+    registry.pre_register(
+        id.as_str().to_owned(),
+        crate::ConnectedAccount::Microsoft { config, tokens },
+    );
 
     let calendar = registry.set_use(
         id.as_str(),
@@ -232,12 +230,10 @@ fn a_personal_microsoft_account_offers_no_colleagues_to_switch_on() {
     )
     .unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Microsoft { config, tokens },
-        )
-        .commit();
+    registry.pre_register(
+        id.as_str().to_owned(),
+        crate::ConnectedAccount::Microsoft { config, tokens },
+    );
 
     // Refused, not "needs consent": no sign-in would ever grant it.
     let colleagues = registry.set_use(

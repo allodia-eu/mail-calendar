@@ -8,8 +8,8 @@ use crate::{
     accounts_view::{AccountFacts, candidates, valid_links},
 };
 
-/// Each account a change wrote to, with its config re-serialized for the host's store.
-type Changed = Vec<(String, Result<String, String>)>;
+/// Each account a change wrote to, which the host's store has to hear of.
+type Changed = Vec<String>;
 
 impl AccountRegistry {
     /// Every registered account's facts, in no particular order.
@@ -98,18 +98,8 @@ impl AccountRegistry {
         })
     }
 
-    /// `id`'s config as the registry holds it now, serialized for the host's store, or `None` if it
-    /// is not registered.
-    pub(crate) fn config_toml(&self, id: &str) -> Option<Result<String, String>> {
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-            .map(|entry| entry.to_toml().map_err(|err| err.to_string()))
-    }
-
-    /// Clears every link to `removed` from the accounts that hold one, and returns each changed
-    /// account's id with its config re-serialized for the host's store.
+    /// Clears every link to `removed` from the accounts that hold one, and returns each account it
+    /// changed.
     ///
     /// Every stored link to it goes, not only the ones that currently hold: an account added
     /// again later under the same id must not be picked up by a link nobody made to it.
@@ -132,7 +122,7 @@ impl AccountRegistry {
                 }
             }
             if cleared {
-                changed.push((id.clone(), entry.to_toml().map_err(|err| err.to_string())));
+                changed.push(id.clone());
             }
         }
         changed
@@ -162,10 +152,7 @@ impl AccountRegistry {
                 }
             }
             if cleared {
-                changed.push((
-                    from.to_owned(),
-                    entry.to_toml().map_err(|err| err.to_string()),
-                ));
+                changed.push(from.to_owned());
             }
         }
         let mut senders: Vec<String> = entries
@@ -181,10 +168,7 @@ impl AccountRegistry {
                 [_, _, ..] => AccountId::try_from(senders[0].as_str()).ok(),
                 _ => None,
             };
-            changed.push((
-                id.to_owned(),
-                entry.to_toml().map_err(|err| err.to_string()),
-            ));
+            changed.push(id.to_owned());
         }
         changed
     }
@@ -271,7 +255,7 @@ impl AccountRegistry {
                 LinkSlot::Contacts => links.contacts = value,
                 LinkSlot::Mail => links.mail = value,
             }
-            changed.push((account, entry.to_toml().map_err(|err| err.to_string())));
+            changed.push(account);
         }
         Ok(changed)
     }

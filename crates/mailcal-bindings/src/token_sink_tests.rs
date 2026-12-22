@@ -6,7 +6,7 @@ use mailcal_account::{
     TokenSink,
 };
 
-use super::BindingTokenSink;
+use super::{BindingTokenSink, CredentialWrites};
 use crate::{
     ConnectedAccount, SharedRegistry, account_registry::AccountRegistry,
     credential_store::AccountCredentialStore,
@@ -70,8 +70,7 @@ fn oauth_jmap_account() -> (AccountId, SharedRegistry) {
 
 fn sink(registry: &SharedRegistry, store: Arc<dyn AccountCredentialStore>) -> BindingTokenSink {
     BindingTokenSink {
-        registry: Arc::clone(registry),
-        store,
+        store: CredentialWrites::new(store, registry),
     }
 }
 
@@ -91,7 +90,8 @@ async fn a_rotated_jmap_token_reaches_the_host_store_as_the_new_config() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "rotated-refresh").await;
+    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
+        .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
     let (account_id, toml) = written.first().expect("the store was asked to persist");
@@ -122,7 +122,8 @@ async fn the_registry_and_the_store_advance_together() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "rotated-refresh").await;
+    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
+        .await;
 
     assert_eq!(
         recorder.0.lock().expect("recorder mutex poisoned").len(),
@@ -196,7 +197,8 @@ async fn a_rotation_keeps_everything_the_config_says_about_the_account() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "rotated-graph").await;
+    sink.refresh_token_rotated(&id, "original-refresh", "rotated-graph")
+        .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
     let (stored_id, toml) = &written[0];
@@ -275,9 +277,9 @@ async fn every_provider_family_re_persists_through_the_one_host_store() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&microsoft_id, "rotated-graph")
+    sink.refresh_token_rotated(&microsoft_id, "original-refresh", "rotated-graph")
         .await;
-    sink.refresh_token_rotated(&google_id, "rotated-google")
+    sink.refresh_token_rotated(&google_id, "original-refresh", "rotated-google")
         .await;
 
     let written = recorder.0.lock().expect("recorder mutex poisoned");
@@ -329,7 +331,8 @@ async fn a_stored_secret_jmap_account_is_left_untouched() {
         Arc::clone(&recorder) as Arc<dyn AccountCredentialStore>,
     );
 
-    sink.refresh_token_rotated(&id, "rotated-refresh").await;
+    sink.refresh_token_rotated(&id, "original-refresh", "rotated-refresh")
+        .await;
 
     assert!(
         recorder

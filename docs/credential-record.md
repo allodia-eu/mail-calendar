@@ -326,45 +326,44 @@ there is no release after which every installation is known to have migrated.
 
 ### The core's part, from the reading release on
 
-**One lock per account id around "serialise, then persist".** Today the registry serialises an account under its own
-lock and releases it before `AccountCredentialStore.persist` is called. A token rotation can store its token in
-between, and the older document then goes over it. `persist_config` writes a second time to repair that;
-`persist_registered_grant` does not. With the record this would look like a new sign-in and commit a replaced token.
-So one type in `mailcal-bindings` owns the store and a lock per id, and nothing else calls the port:
+**One lock per account id around "serialise, then persist".** An account serialised under the registry's lock and
+stored after it was released can be overtaken: a token rotation stores its token in between, and the older document
+goes over it. With the record that would look like a new sign-in and commit a replaced token. So one type in
+`mailcal-bindings`, `CredentialWrites`
+([`credential_store/writes.rs`](../crates/mailcal-bindings/src/credential_store/writes.rs)), owns the store and a lock
+per id, and nothing else calls the port:
 
 - **Its write takes an account id, never a TOML string.** Under the id's lock it reads the entry in memory,
-  serialises it and persists it. Where storing comes before the change in memory (a new Zoom or Allodia sign-in, the
-  assistant's key), it takes a closure that it runs under that lock. A caller holds no document, so it cannot hand
-  over a stale one.
+  serialises it and persists it. Storing comes before the change in memory in one case, a new Zoom or Allodia
+  sign-in: the document is that sign-in's own, and the closure that takes it into memory runs under the same lock.
 - **Lock order.** Change memory under its own lock (the registry's, the `allodia` mutex, `ZoomSink.config`), release
   it, then store each changed account in turn. Never hold two id locks, never take an id lock while holding a memory
-  lock, and await no request under either. `set_link`, `unlink` and `clear_links_to` change several accounts, so
-  they return ids. Every write reads memory after its own change, so the last one stores them all.
-- **Erasing** takes the id's lock, and the entry leaves memory before that lock is released. A write that finds no
-  entry writes nothing, so a late rotation cannot bring a removed account back.
+  lock, await no request and signal nothing to the host under either. `set_link`, `unlink` and `clear_links_to`
+  change several accounts, so they return ids. Every write reads memory after its own change, so the last one stores
+  them all.
+- **Erasing** takes the id's lock, and a write that finds no entry writes nothing, so a late rotation cannot bring a
+  removed account back. A mail account leaves the registry before its erase takes the lock; one that was added again
+  by then is left alone. A Zoom or Allodia account leaves memory under it.
 - **An answer changes only the sign-in it was asked for.** A rotation, refusal or set of scopes that arrives after a
-  new sign-in belongs to the old one. `TokenSink` is therefore also given the refresh token that was presented, and
-  `allodia_tokens.rs` compares with the one it presented. An entry is changed only if it holds that token, or the
-  one the same answer brought. This includes the entry `Registered` keeps for a rollback, which takes the rotation
-  if it is the one that holds the token.
+  new sign-in belongs to the old one. `TokenSink` is therefore also given a refresh token, and an entry is changed
+  only if it holds that token. It is **the token that sink was last told of, not the one presented**: two cores in
+  one process (the app and its background worker) share one credential, so the other core may have rotated it, and
+  each sink's registry still holds the token it last heard. Whether an account is a personal one is an answer about
+  the account and not about a sign-in, so that one goes to whatever entry there is. `allodia_tokens.rs` has one
+  source for its grant and compares with the token it presented.
+- **While a replacement is being tried**, the sign-in before it is the one known to work. A write by id stores that
+  one, and a rotation goes to whichever of the two holds the token. Keeping the replacement stores it and lets go of
+  the earlier one, both under the id's lock.
 - **Zoom has no registry entry**: each `ZoomSink` owns its config, so after a disconnect or a new sign-in an old
-  sink still finds one. The current sink of each account is kept in one map. A disconnect removes it, a new sign-in
-  replaces it, and a sink that is not the one in the map writes nothing and raises no notice.
+  sink still finds one. Every sign-in has a number, and one map holds the number of the current one of each account.
+  A disconnect removes it, a new sign-in replaces it, and a sink whose number is not the one in the map writes
+  nothing and raises no notice.
 - **Undoing a change in memory stores the account again**, when a replacement does not connect or a write is
-  refused: another write may have stored the undone state meanwhile.
+  refused: another write may have stored the undone state meanwhile. A replacement given up leaves the settings that
+  were changed while it was tried.
+- **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
+  `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
 
-What changes, all under `crates/mailcal-bindings/src`:
-
-| | Files |
-|---|---|
-| Call the port, and will no longer | `account_registry/credentials.rs`, `token_sink.rs`, `zoom.rs`, `ai_host.rs`, `app_allodia.rs`, `allodia_tokens.rs` |
-| Return a serialised account to be stored, and will return ids | `account_registry.rs`, `account_registry/links.rs`, `account_registry/uses.rs`, `account_registry/affiliation.rs` |
-| Pass one on, and will pass the id | `app_accounts.rs`, `app_accounts_uses.rs`, `app_accounts_view.rs` (whose second write goes), `app_shared_stores.rs`, `account_repair.rs`, `app_accounts_endpoints.rs` |
-| Store by id already, outside a lock | `app_accounts_google.rs`, `app_accounts_microsoft.rs` |
-| Reach the store only through `account_repair.rs` | `app_accounts_consent.rs`, `jmap_oauth/reauth.rs`, `account_sign_in.rs`, `account_split.rs`, `nextcloud_accounts.rs` |
-
-`CredentialPersistence` goes: its `Provided` holds a document, always that of an account without a grant, that was
-serialised before the connect. The replacement is in the registry by then, so both variants become a write by id.
 `replacement_secret_toml` and `account_registry/endpoints.rs` still build a document to connect with, which is never
 stored.
 

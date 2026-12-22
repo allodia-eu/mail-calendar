@@ -6,14 +6,6 @@ use mailcal_account::{Capability, CredentialOrigin};
 
 use crate::{MailcalApp, MailcalError, account_sign_in::Replacement, boot, connection_log};
 
-/// Which bytes a successful repair writes. OAuth can rotate during its validating dial, so its
-/// durable value comes back out of the registry; a password has no rotation and uses the candidate
-/// config assembled from the existing endpoints plus the newly entered secret.
-pub(crate) enum CredentialPersistence {
-    Provided(String),
-    RegisteredGrant,
-}
-
 impl MailcalApp {
     /// Replaces the password or pasted JMAP secret of `account_id`, after proving it connects.
     /// The account keeps its identity, settings, cached mail, and switcher position; the core
@@ -39,15 +31,10 @@ impl MailcalApp {
             .registry
             .replacement_secret_toml(&account_id, &secret)
             .map_err(MailcalError::Config)?;
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let prepared =
             boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
-        self.install_repaired_account(
-            &account_id,
-            prepared,
-            CredentialPersistence::Provided(config_toml),
-            "stored credential",
-        )
+        self.install_repaired_account(&account_id, prepared, "stored credential")
     }
 }
 
@@ -58,10 +45,9 @@ impl MailcalApp {
         &self,
         account_id: &str,
         prepared: boot::PreparedAccount,
-        persistence: CredentialPersistence,
         family: &'static str,
     ) -> Result<(), MailcalError> {
-        self.install_replacement(account_id, prepared, persistence, family, &[], None, &[])
+        self.install_replacement(account_id, prepared, family, &[], None, &[])
     }
 
     /// [`Self::install_repaired_account`] for a grant a browser sign-in just issued, which must
@@ -75,15 +61,7 @@ impl MailcalApp {
         family: &'static str,
         address: &str,
     ) -> Result<(), MailcalError> {
-        self.install_replacement(
-            account_id,
-            prepared,
-            CredentialPersistence::RegisteredGrant,
-            family,
-            &[],
-            Some(address),
-            &[],
-        )
+        self.install_replacement(account_id, prepared, family, &[], Some(address), &[])
     }
 
     /// [`Self::install_repaired_account`], forgetting `forget` once the replacement has connected
@@ -94,7 +72,6 @@ impl MailcalApp {
         &self,
         account_id: &str,
         prepared: boot::PreparedAccount,
-        persistence: CredentialPersistence,
         family: &'static str,
         forget: &[engine_api::SearchDomain],
         mailbox: Option<&str>,
@@ -108,7 +85,7 @@ impl MailcalApp {
             .registry
             .pre_register(account_id.to_owned(), prepared.connected);
         let Some(dial) = self.registry.dial(account_id) else {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -119,7 +96,7 @@ impl MailcalApp {
         {
             Ok(outcome) => outcome,
             Err(error) => {
-                registered.rollback(&self.registry);
+                self.give_up_registered(&registered);
                 log::warn!(
                     "credential repair: [{}] the {family} replacement did not connect ({error}); \
                      the account and its stored credential are unchanged",
@@ -131,7 +108,7 @@ impl MailcalApp {
         if let Some(address) = mailbox
             && self.opens_another_mailbox(&id, &outcome.account, address)
         {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             log::warn!(
                 "credential repair: [{}] the sign-in opened another mailbox; discarding it",
                 mailcal_account::account_log_handle(account_id),
@@ -139,7 +116,7 @@ impl MailcalApp {
             return Err(MailcalError::DifferentAccount);
         }
         if let Some(error) = unconnected(outcome.use_problems, must_connect) {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             log::warn!(
                 "credential repair: [{}] a use the {family} replacement moved did not connect; \
                  the account is unchanged",
@@ -147,17 +124,7 @@ impl MailcalApp {
             );
             return Err(error);
         }
-        let persisted = match persistence {
-            CredentialPersistence::Provided(config_toml) => {
-                self.persist_credential(account_id, config_toml)
-            }
-            CredentialPersistence::RegisteredGrant => self.persist_registered_grant(account_id),
-        };
-        if let Err(error) = persisted {
-            registered.rollback(&self.registry);
-            return Err(error);
-        }
-        registered.commit();
+        self.keep_registered(&registered)?;
         // Which ways in the server takes depends on the way in the account has, which may have
         // just changed: its page asks again.
         self.account_work.sign_in.forget(account_id);
@@ -262,32 +229,15 @@ impl MailcalApp {
             }
         };
         let config_toml = config_toml.map_err(|err| MailcalError::Config(err.to_string()))?;
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let prepared =
             boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
-        // A grant can rotate during the connect, so it is stored from the registry, and it must
-        // open this account's own mailbox; a password cannot rotate, so the bytes built here are
-        // the ones to keep.
+        // A grant must open this account's own mailbox: a browser sign-in lets a person pick
+        // another.
         if grant {
-            self.install_replacement(
-                account_id,
-                prepared,
-                CredentialPersistence::RegisteredGrant,
-                "sign-in",
-                forget,
-                Some(&address),
-                &[],
-            )?;
+            self.install_replacement(account_id, prepared, "sign-in", forget, Some(&address), &[])?;
         } else {
-            self.install_replacement(
-                account_id,
-                prepared,
-                CredentialPersistence::Provided(config_toml),
-                "sign-in",
-                forget,
-                None,
-                &[],
-            )?;
+            self.install_replacement(account_id, prepared, "sign-in", forget, None, &[])?;
         }
         self.app.accounts_changed();
         log::info!(

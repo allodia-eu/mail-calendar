@@ -13,7 +13,7 @@ use mailcal_ai::HttpTransport;
 use mailcal_app::ai::{AiCancel, AiHost, KeyNotStored};
 use serde::{Deserialize, Serialize};
 
-use crate::{ai_transport::AiTransport, credential_store::AccountCredentialStore};
+use crate::{ai_transport::AiTransport, credential_store::CredentialWrites};
 
 /// The secure-store id the key is kept under.
 const KEY_ID: &str = "ai-endpoint";
@@ -67,7 +67,7 @@ pub fn is_reserved_config(config: String) -> bool {
 /// The host the assistant runs on.
 pub(crate) struct BindingsAiHost {
     handle: tokio::runtime::Handle,
-    credential_store: Arc<dyn AccountCredentialStore>,
+    credential_store: Arc<CredentialWrites>,
     /// The transport in place of the network, for an in-memory boot, which reaches nobody.
     offline: Option<fn() -> Box<dyn HttpTransport>>,
 }
@@ -75,7 +75,7 @@ pub(crate) struct BindingsAiHost {
 impl BindingsAiHost {
     pub(crate) fn new(
         handle: tokio::runtime::Handle,
-        credential_store: Arc<dyn AccountCredentialStore>,
+        credential_store: Arc<CredentialWrites>,
     ) -> Self {
         Self {
             handle,
@@ -88,7 +88,7 @@ impl BindingsAiHost {
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     pub(crate) fn offline(
         handle: tokio::runtime::Handle,
-        credential_store: Arc<dyn AccountCredentialStore>,
+        credential_store: Arc<CredentialWrites>,
         transport: fn() -> Box<dyn HttpTransport>,
     ) -> Self {
         Self {
@@ -126,12 +126,12 @@ impl AiHost for BindingsAiHost {
             .map_err(|_| KeyNotStored)
             .and_then(|stored| {
                 self.credential_store
-                    .persist(KEY_ID.to_owned(), stored)
+                    .store_new(KEY_ID, stored, || ())
                     .map_err(|_| KeyNotStored)
             }),
             None => self
                 .credential_store
-                .delete(KEY_ID.to_owned())
+                .erase(KEY_ID, |_| ())
                 .map_err(|_| KeyNotStored),
         };
         if written.is_err() {
@@ -160,7 +160,7 @@ mod tests {
     use mailcal_app::ai::AiHost;
 
     use super::{BindingsAiHost, is_reserved_config, take_stored};
-    use crate::credential_store::{AccountCredentialStore, CredentialStoreError};
+    use crate::credential_store::{AccountCredentialStore, CredentialStoreError, CredentialWrites};
 
     const KEY: &str = "[ai_endpoint]\nkey = \"sk-local\"\n";
 
@@ -205,7 +205,10 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let host = BindingsAiHost::new(
             runtime.handle().clone(),
-            Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+            CredentialWrites::new(
+                Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+                &crate::account_registry::AccountRegistry::new(),
+            ),
         );
         host.store_endpoint_key(Some("sk-new")).unwrap();
         host.store_endpoint_key(None).unwrap();

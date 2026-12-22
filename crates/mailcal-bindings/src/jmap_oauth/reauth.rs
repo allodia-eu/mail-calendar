@@ -121,7 +121,7 @@ impl MailcalApp {
         // The displaced entry is kept, which matters here more than anywhere: this is the
         // re-authentication path, so there is always a live account underneath, and a failure must
         // give it back untouched rather than delete it.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         // FreshSignIn: the grant this account had is dead, so any token state this process still
         // holds for it describes a credential that no longer exists.
         let prepared = boot::prepare_stored_account(

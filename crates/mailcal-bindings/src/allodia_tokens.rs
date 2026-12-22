@@ -53,6 +53,9 @@ pub(crate) struct Tokens {
     /// Async, because it is deliberately held across the network round trip; `access` never
     /// is.
     refreshing: tokio::sync::Mutex<()>,
+    /// How often the sign-in was replaced or ended, changed under `access`: a token minted for an
+    /// earlier one is not held for the next.
+    replaced: AtomicUsize,
 }
 
 impl Tokens {
@@ -105,15 +108,26 @@ impl Tokens {
             log::info!("allodia: {reason} waited for another caller's refresh");
             return Ok(token);
         }
+        let sign_in = self.replaced.load(Ordering::SeqCst);
         let minted = refresh().await?;
         let token = minted.access_token.expose().to_owned();
-        *self.access.lock().expect("allodia token lock") = Some(minted);
+        let mut access = self.access.lock().expect("allodia token lock");
+        if self.replaced.load(Ordering::SeqCst) == sign_in {
+            *access = Some(minted);
+        }
         Ok(token)
     }
 
-    /// Drop what is held, because the grant it was minted from is gone.
+    /// Drop what is held, because the service refused it.
     fn forget(&self) {
         *self.access.lock().expect("allodia token lock") = None;
+    }
+
+    /// Drop what is held and what is being minted, because the grant they come from is gone.
+    pub(crate) fn grant_replaced(&self) {
+        let mut access = self.access.lock().expect("allodia token lock");
+        self.replaced.fetch_add(1, Ordering::SeqCst);
+        *access = None;
     }
 }
 
@@ -177,7 +191,7 @@ impl MailcalApp {
                         if let allodia_license::SignInError::OAuth(oauth) = &error
                             && let Some(health) = AllodiaGrantHealth::from_refusal(oauth.refusal())
                         {
-                            self.note_allodia_health(health);
+                            self.note_refused_allodia_grant(&refresh_token, health);
                         }
                         log::warn!("allodia: the grant could not be refreshed; {error}");
                         MailcalError::Connect(error.to_string())
@@ -188,9 +202,9 @@ impl MailcalApp {
                 // wants: the state a person is in after a scope is added. Both are recorded here
                 // rather than guessed at the point some feature fails. Inside the gate, so the
                 // rotation reaches the store before the next caller can read it.
-                self.record_allodia_grant_scopes(&minted);
+                self.record_allodia_grant_scopes(&refresh_token, &minted);
                 if let Some(rotated) = &minted.refresh_token {
-                    self.store_rotated_allodia_grant(rotated.expose());
+                    self.store_rotated_allodia_grant(&refresh_token, rotated.expose());
                 }
                 Ok(minted)
             })
@@ -258,18 +272,12 @@ impl MailcalApp {
         }
     }
 
-    /// Throw away the access token held for the process, because the grant it came from is gone.
+    /// Throw away the access token held for the process, because the service refused it.
     ///
-    /// **Every path that replaces or erases the stored grant must call this**, and the reason is
-    /// not tidiness. The token is cached until it is near expiry (about an hour) so a sign-in
-    /// that stored a *new* grant and left the old token in place goes on presenting it, and the
-    /// service refuses it: the new authorisation superseded the grant it was minted from. What that
-    /// looks like is a person signing in successfully and being told, a fraction of a second later,
-    /// that they are signed out.
-    ///
-    /// It stayed invisible while the only way to sign in was from a signed-out state, where there
-    /// is no cached token to be stale. Offering "sign in again" to somebody already signed in is
-    /// what reaches it.
+    /// Replacing or ending the sign-in is [`Tokens::grant_replaced`]: the token is cached until it
+    /// is near expiry, about an hour, and the service refuses one whose grant was superseded.
+    /// Presented all the same, it reads as being signed out a fraction of a second after signing
+    /// in.
     pub(crate) fn forget_allodia_access_token(&self) {
         self.allodia_tokens.forget();
     }
@@ -280,9 +288,28 @@ impl MailcalApp {
     /// see when a person's grant stopped being usable, and repeating it every refresh would bury
     /// the moment it happened.
     pub(crate) fn note_allodia_health(&self, health: AllodiaGrantHealth) {
+        let banner_moved = self.hold_allodia_health(health);
+        self.allodia_banner_moved(banner_moved);
+    }
+
+    /// Records that the service refused the sign-in that presented `presented`, unless another
+    /// has replaced it since.
+    fn note_refused_allodia_grant(&self, presented: &str, health: AllodiaGrantHealth) {
+        let banner_moved = {
+            let signed_in = self.allodia.lock().expect("allodia account lock");
+            signed_in
+                .as_ref()
+                .is_some_and(|stored| stored.refresh_token == presented)
+                && self.hold_allodia_health(health)
+        };
+        self.allodia_banner_moved(banner_moved);
+    }
+
+    /// Takes `health` over; whether the banner is raised or taken down by it.
+    fn hold_allodia_health(&self, health: AllodiaGrantHealth) -> bool {
         let mut held = self.allodia_health.lock().expect("allodia health lock");
         if *held == health {
-            return;
+            return false;
         }
         // Never who: a log line describes the user's mail and names no address
         // (`docs/logging.md`).
@@ -300,7 +327,10 @@ impl MailcalApp {
         let banner_moved =
             (*held == AllodiaGrantHealth::SignedOut) != (health == AllodiaGrantHealth::SignedOut);
         *held = health;
-        drop(held);
+        banner_moved
+    }
+
+    fn allodia_banner_moved(&self, banner_moved: bool) {
         // The connectivity snapshot carries the refusal as a banner, so the host is told to read
         // it again whenever it is raised or taken down.
         // The Allodia account's card draws the refusal too, and the writing assistant's relay
@@ -330,18 +360,21 @@ impl MailcalApp {
         *self.allodia_health.lock().expect("allodia health lock")
     }
 
-    /// Store the scope set a refresh named, and read the health off it.
+    /// Store the scope set the refresh of `presented` named, and read the health off it.
     ///
     /// A refresh that names none leaves the stored set as it is (`GrantedScopes::from_refresh`
-    /// holds that rule). Persisting it is what makes the next launch's check local instead of a
-    /// round trip that fails.
-    fn record_allodia_grant_scopes(&self, minted: &TokenSet) {
+    /// holds that rule), and so does one of a sign-in that has been replaced. Persisting it is what
+    /// makes the next launch's check local instead of a round trip that fails.
+    fn record_allodia_grant_scopes(&self, presented: &str, minted: &TokenSet) {
         let Some(granted) = mailcal_oauth::GrantedScopes::from_refresh(&minted.scope) else {
             return;
         };
-        let health = {
+        let (changed, banner_moved) = {
             let mut signed_in = self.allodia.lock().expect("allodia account lock");
-            let Some(stored) = signed_in.as_mut() else {
+            let Some(stored) = signed_in
+                .as_mut()
+                .filter(|stored| stored.refresh_token == presented)
+            else {
                 return;
             };
             let changed = !stored
@@ -350,12 +383,10 @@ impl MailcalApp {
                 .is_some_and(|held| granted.same_as(held));
             stored.granted_scopes = Some(granted.as_slice().to_vec());
             let health = crate::allodia_health::health_from_scopes(stored.granted_scopes.as_ref());
-            (changed, health)
+            let banner_moved = health.is_some_and(|health| self.hold_allodia_health(health));
+            (changed, banner_moved)
         };
-        let (changed, health) = health;
-        if let Some(health) = health {
-            self.note_allodia_health(health);
-        }
+        self.allodia_banner_moved(banner_moved);
         // Written back only when it actually moved. A store write per refresh is a keychain
         // prompt's worth of noise on some hosts, for a value that changes about once a release.
         if changed {
@@ -364,32 +395,27 @@ impl MailcalApp {
         }
     }
 
-    /// Record a rotated refresh token, in memory and in the host's store.
+    /// Record the refresh token that replaces `presented`, in memory and in the host's store.
+    /// Nothing for a sign-in that has ended or been replaced: writing it back would resurrect it.
     ///
     /// Nothing is returned and nothing is rolled back, because there is nothing to roll back
     /// to: the token this replaces is already spent, and the session carries on from the one
     /// in hand. A store that refused is an account that will need signing in again at the next
     /// launch, which is what the `error!` says.
-    fn store_rotated_allodia_grant(&self, rotated: &str) {
-        let config = {
+    fn store_rotated_allodia_grant(&self, presented: &str, rotated: &str) {
+        {
             let mut signed_in = self.allodia.lock().expect("allodia account lock");
-            let Some(stored) = signed_in.as_mut() else {
-                // Signed out while the refresh was in flight. The grant is gone on purpose;
-                // writing it back would resurrect it.
+            let Some(stored) = signed_in
+                .as_mut()
+                .filter(|stored| stored.refresh_token == presented)
+            else {
+                log::info!("allodia: a sign-in no longer used was renewed; nothing was changed");
                 return;
             };
-            stored.refresh_token = rotated.to_owned();
-            stored.to_toml()
-        };
-        let config = match config {
-            Ok(config) => config,
-            Err(error) => {
-                log::error!("allodia: the rotated grant could not be serialized; {error}");
-                return;
-            }
-        };
-        match self.credential_store.persist(ACCOUNT_ID.to_owned(), config) {
-            Ok(()) => log::info!("allodia: the rotated grant is stored"),
+            rotated.clone_into(&mut stored.refresh_token);
+        }
+        match self.store_allodia_grant() {
+            Ok(_) => log::info!("allodia: the rotated grant is stored"),
             Err(error) => log::error!(
                 "allodia: the rotated grant could not be stored ({error}); this install will \
                  need signing in again at the next launch"
@@ -403,26 +429,26 @@ impl MailcalApp {
     /// store that refused costs the next launch a re-read it can survive: the scope set goes back
     /// to not-known, which withholds nothing.
     fn persist_allodia_grant(&self) {
-        let config = {
-            let signed_in = self.allodia.lock().expect("allodia account lock");
-            let Some(stored) = signed_in.as_ref() else {
-                return;
-            };
-            stored.to_toml()
-        };
-        match config {
-            Ok(config) => {
-                if let Err(error) = self.credential_store.persist(ACCOUNT_ID.to_owned(), config) {
-                    log::warn!("allodia: the grant's permissions could not be stored; {error}");
-                }
-            }
-            Err(error) => {
-                log::error!("allodia: the grant could not be serialized; {error}");
-            }
+        if let Err(error) = self.store_allodia_grant() {
+            log::warn!("allodia: the grant's permissions could not be stored; {error}");
         }
+    }
+
+    /// Stores the grant in memory; nothing while nobody is signed in.
+    fn store_allodia_grant(&self) -> Result<bool, MailcalError> {
+        self.credential_store.store(ACCOUNT_ID, || {
+            let signed_in = self.allodia.lock().expect("allodia account lock");
+            signed_in
+                .as_ref()
+                .map(|stored| stored.to_toml().map_err(|err| err.to_string()))
+        })
     }
 }
 
 #[cfg(test)]
 #[path = "allodia_tokens_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "allodia_late_tests.rs"]
+mod late_tests;

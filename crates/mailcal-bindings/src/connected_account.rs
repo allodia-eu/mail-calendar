@@ -130,12 +130,6 @@ impl ConnectedAccount {
         }
     }
 
-    /// Whether the account's config holds a typed password and no grant: the one kind whose
-    /// stored bytes are exactly what the host passed in, since nothing in it can rotate.
-    pub(crate) fn stores_a_password(&self) -> bool {
-        matches!(self, Self::Imap { config, .. } if !config.is_oauth())
-    }
-
     /// The same provider family as the host-facing [`AccountProvider`], which is what a host
     /// needs to know to re-run a sign-in the server has stopped accepting. Like
     /// [`Self::account_type`] it names only the family, never an endpoint or identity.
@@ -206,6 +200,39 @@ impl ConnectedAccount {
         }
     }
 
+    /// The refresh token of its grant; `None` for an account that signs in with a password.
+    pub(crate) fn refresh_token(&self) -> Option<&mailcal_account::Secret> {
+        match self {
+            Self::Imap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+            Self::Microsoft { config, .. } => Some(&config.refresh_token),
+            Self::Google { config, .. } => Some(&config.refresh_token),
+            Self::Jmap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+        }
+    }
+
+    /// The same token, to replace.
+    pub(crate) fn refresh_token_mut(&mut self) -> Option<&mut mailcal_account::Secret> {
+        match self {
+            Self::Imap { config, .. } => {
+                config.oauth.as_mut().map(|grant| &mut grant.refresh_token)
+            }
+            Self::Microsoft { config, .. } => Some(&mut config.refresh_token),
+            Self::Google { config, .. } => Some(&mut config.refresh_token),
+            Self::Jmap { config, .. } => {
+                config.oauth.as_mut().map(|grant| &mut grant.refresh_token)
+            }
+        }
+    }
+
+    /// The uses its provider's grant does not cover, for a kind that says so.
+    pub(crate) fn withheld(&self) -> mailcal_account::Capabilities {
+        match self {
+            Self::Microsoft { config, .. } => config.withheld_capabilities(),
+            Self::Google { config, .. } => config.withheld_capabilities(),
+            Self::Imap { .. } | Self::Jmap { .. } => mailcal_account::Capabilities::default(),
+        }
+    }
+
     /// The config as the host's store keeps it.
     pub(crate) fn to_toml(&self) -> Result<String, mailcal_account::ConfigError> {
         match self {
@@ -246,11 +273,7 @@ impl ConnectedAccount {
             Self::Google { .. } => (crate::AccountKind::Google, false),
             Self::Jmap { .. } => (crate::AccountKind::Jmap, false),
         };
-        let withheld = match self {
-            Self::Microsoft { config, .. } => config.withheld_capabilities(),
-            Self::Google { config, .. } => config.withheld_capabilities(),
-            Self::Imap { .. } | Self::Jmap { .. } => mailcal_account::Capabilities::default(),
-        };
+        let withheld = self.withheld();
         crate::accounts_view::AccountFacts {
             id: id.to_owned(),
             address: self.identity().email,

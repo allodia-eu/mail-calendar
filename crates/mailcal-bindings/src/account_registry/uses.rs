@@ -11,10 +11,8 @@ pub(crate) enum UseChange {
     Unchanged,
     /// The entry now holds the new choice, with its id pinned.
     Changed {
-        /// The entry's config, re-serialized for the host's store.
-        config_toml: String,
         /// What the entry stored before, for [`AccountRegistry::restore_uses`] when the store
-        /// refuses the new config.
+        /// refuses the new choice.
         previous: AccountShape,
     },
     /// The provider has not granted it; nothing changed.
@@ -148,16 +146,7 @@ impl AccountRegistry {
         let previous = shape.clone();
         shape.id = shape.id.take().or(account_id);
         shape.capabilities = Some(next);
-        match entry.to_toml() {
-            Ok(config_toml) => Ok(UseChange::Changed {
-                config_toml,
-                previous,
-            }),
-            Err(err) => {
-                *entry.shape_mut() = previous;
-                Err(MailcalError::Config(err.to_string()))
-            }
-        }
+        Ok(UseChange::Changed { previous })
     }
 
     /// Puts back the uses and id `id` stored before a change the host's store refused. Its links

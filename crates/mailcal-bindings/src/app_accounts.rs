@@ -188,7 +188,7 @@ impl MailcalApp {
         // a socket is opened, and through exactly the code both boot modes use. The kind is
         // detected by parsing rather than passed in, so there is no `is_jmap` flag left to
         // get wrong.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         // The id is the mailbox, not the credential, so an account already set up as it is the
         // same mailbox twice: refused before the fresh token source below replaces the token state
         // this process holds for it, and before registering would replace its credential and
@@ -215,7 +215,6 @@ impl MailcalApp {
         let protocol = prepared.connected.protocol();
         let family = prepared.connected.dialled();
         let account_type = prepared.connected.account_type();
-        let stores_a_password = prepared.connected.stores_a_password();
         // The setup funnel: which protocol was attempted, and did it connect. Paired with
         // `setup_completed` / `setup_failed` below, this answers "how many people never get an
         // account connected, and on which protocol": the churn that happens before first use.
@@ -239,7 +238,7 @@ impl MailcalApp {
             .pre_register_new(&account_id, derived.as_ref(), prepared.connected)
             .map_err(refuse_already_set_up)?;
         let Some(dial) = self.registry.dial(&row.id) else {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -249,7 +248,7 @@ impl MailcalApp {
             Ok(outcome) => outcome,
             Err(err) => {
                 // Put the registry back as it was: remove the entry this added.
-                registered.rollback(&self.registry);
+                self.give_up_registered(&registered);
                 // Counted, not classified: the error's *string* is what carries the host and the
                 // username, and it is not ours to send. See `mailcal_app::Event::SetupFailed`.
                 self.app.track(mailcal_app::Event::SetupFailed { protocol });
@@ -268,22 +267,12 @@ impl MailcalApp {
             }
         };
         let account = outcome.account;
-        // Write the credential. For anything with a grant the bytes come from the **registry**, not
-        // from `config_toml`: a rotation during the dial has already advanced the registered
-        // config, and the caller's string still carries the token it replaced. A password IMAP
-        // account has no grant, so its stored config is exactly what the host passed in.
-        let persisted = if stores_a_password {
-            self.persist_credential(&row.id, config_toml)
-        } else {
-            self.persist_registered_grant(&row.id)
-        };
-        if let Err(err) = persisted {
-            registered.rollback(&self.registry);
+        // Stored from the registry, not from `config_toml`: a rotation during the dial has already
+        // advanced the registered entry, and the caller's string still carries the token it
+        // replaced.
+        if let Err(err) = self.keep_registered(&registered) {
             return Err(self.abandon_unstorable_account(&row.id, protocol, &err));
         }
-        // Nothing is re-inserted here: the registered entry already carries the live token source,
-        // including any rotation the dial reported into it.
-        registered.commit();
         // Only once committed: an account that was not added keeps no principal for the next
         // one set up under its id.
         self.registry

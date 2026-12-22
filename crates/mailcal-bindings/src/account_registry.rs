@@ -21,25 +21,22 @@
 //! - **It hands back a [`Registered`] token, and [`AccountDial`] can only be obtained from the
 //!   registry.** So "the account is registered before anything dials it" is not a rule a reader has
 //!   to know: an unregistered account has no dial to run.
-//! - **Nothing writes a whole entry after a connect.** Committing consumes the rollback token and
-//!   leaves the pre-registered entry in place; token rotation can update only its grant.
+//! - **Nothing writes a whole entry after a connect.** Keeping it leaves the pre-registered entry
+//!   in place; token rotation can update only its grant.
 //!
 //! # The store gets what the registry holds, never what the caller passed in
 //!
-//! [`MailcalApp::persist_registered_grant`] serializes out of the registry rather than re-using the
-//! TOML a caller handed in. A connect refreshes; a refresh can rotate; a rotation advances the
-//! registry's copy through the token sink. The caller's string was parsed before any of that, so
-//! writing it would put the *superseded* refresh token back, which on a replay-detecting server is
-//! worse than never having written anything.
+//! `CredentialWrites` takes an account's id and serialises its entry as it stores it. A connect
+//! refreshes, a refresh can rotate, and a rotation advances the entry through the token sink; a
+//! string a caller had parsed before any of that would put the *superseded* refresh token back,
+//! which on a replay-detecting server is worse than never having written anything.
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, atomic::AtomicU64},
 };
 
-use engine_api::AccountId;
 use mailcal_account::{AccountConfig, GraphTokenSource, ImapConnections, Secret};
-use mailcal_oauth::GrantedScopes;
 
 /// One IMAP account's config, connections and (for an OAuth account) token source, as a watch
 /// needs them.
@@ -52,6 +49,7 @@ pub(crate) type ImapEntry = (
 use crate::{AccountProvider, ConnectedAccount};
 
 mod affiliation;
+mod answers;
 mod calendar_users;
 mod credentials;
 mod dav_fresh;
@@ -71,9 +69,12 @@ mod widened;
 
 pub(crate) use dial::{AccountDial, ConnectFailure, MAX_CONCURRENT_DIALS, dial_all};
 pub(crate) use nextcloud::issued as nextcloud_issued;
-pub(crate) use registered::Registered;
+pub(crate) use registered::{Registered, SignIn};
 pub(crate) use sign_in::SignInConfig;
 pub(crate) use uses::{Toggle, UseChange};
+
+/// An account's config as the host's store takes it, or why it could not be encoded.
+pub(crate) type Encoded = Result<String, String>;
 
 /// Every connected account's re-connection state, keyed by account id, and the gate that makes
 /// "registered before dialed" a property of the code rather than a rule in a document.
@@ -82,6 +83,10 @@ pub(crate) use uses::{Toggle, UseChange};
 #[derive(Debug, Default)]
 pub(crate) struct AccountRegistry {
     entries: Mutex<HashMap<String, ConnectedAccount>>,
+    /// The entry each replacement still being tried displaced, the earliest first.
+    replaced: Mutex<HashMap<String, Vec<registered::Replaced>>>,
+    /// Names each replacement.
+    replacements: AtomicU64,
     /// What each account's calendar server said it schedules as: `None` while it is being asked.
     calendar_users: Mutex<HashMap<String, Option<Vec<String>>>>,
     /// The issuer each password account's provider names for it in its own autoconfig, once the
@@ -98,59 +103,23 @@ pub(crate) struct AccountRegistry {
     gmail_naming: mailcal_account::GmailKeywordNaming,
 }
 
-/// What one rotation did to the registry, for the token sink to report and persist.
-pub(crate) enum Rotation {
-    /// The entry advanced: the provider family (for the log) and the config to store.
-    Advanced {
-        /// `graph` / `google` / `jmap`: the protocol, never an endpoint or an address.
-        family: &'static str,
-        /// The whole config, re-serialized with the new refresh token in place.
-        config_toml: String,
-    },
-    /// The account is registered but has nothing to rotate (an IMAP account, or a JMAP one signed
-    /// in with a stored password), or its config could not be encoded.
-    Nothing {
-        /// Set when the failure is worth reporting; `None` for an account that simply has no
-        /// grant.
-        encode_error: Option<String>,
-        /// The provider family, when known, for the log line.
-        family: &'static str,
-    },
-    /// **No entry.** The rotation cannot be saved and the grant is lost at the next launch. This
-    /// should be unreachable (see the module header) which is exactly why the sink shouts.
-    Unregistered,
-}
-
 impl AccountRegistry {
     /// An empty registry, shared.
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self::default())
     }
 
-    /// Writes `entry` into the registry **before** the connect that may rotate its credential, and
-    /// returns the token that proves it is there.
-    ///
-    /// The only way to add an account. It takes the entry by value and returns nothing borrowed, so
-    /// a caller cannot keep a second copy to write back later.
-    pub(crate) fn pre_register(&self, id: String, entry: ConnectedAccount) -> Registered {
-        self.forget_answers(&id);
-        let entry = self.with_stored_dav_starts(&id, entry);
-        let replaced = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .insert(id.clone(), entry);
-        Registered { id, replaced }
-    }
-
-    /// Forgets `id`: the account has been removed.
-    pub(crate) fn remove(&self, id: &str) {
-        self.forget_answers(id);
-        self.forget_dav_starts(id);
+    fn entries(&self) -> MutexGuard<'_, HashMap<String, ConnectedAccount>> {
         self.entries
             .lock()
             .expect("account registry mutex poisoned")
-            .remove(id);
+    }
+
+    /// Taken after [`Self::entries`] wherever both are.
+    fn replaced(&self) -> MutexGuard<'_, HashMap<String, Vec<registered::Replaced>>> {
+        self.replaced
+            .lock()
+            .expect("replaced accounts mutex poisoned")
     }
 
     /// How to dial `id`, or `None` if it is not registered.
@@ -334,11 +303,10 @@ impl AccountRegistry {
 
     /// Every account's config, re-serialized, keyed by account id.
     ///
-    /// Out of the registry rather than out of the host's stored strings, for the same reason
-    /// [`MailcalApp::persist_registered_grant`] is: a connect refreshes and a refresh can rotate,
-    /// so the caller's original string is the *superseded* one. An account whose config will not
-    /// serialize is left out and named, because a silent gap here is an account that stops syncing
-    /// with nothing to read about why.
+    /// Out of the registry rather than out of the host's stored strings: a connect refreshes and a
+    /// refresh can rotate, so the caller's original string is the *superseded* one. An account
+    /// whose config will not serialize is left out and named, because a silent gap here is an
+    /// account that stops syncing with nothing to read about why.
     #[cfg(feature = "allodia-license")]
     pub(crate) fn stored_configs(&self) -> std::collections::BTreeMap<String, String> {
         let entries = self
@@ -358,130 +326,6 @@ impl AccountRegistry {
             }
         }
         configs
-    }
-
-    /// `id`'s registered OAuth config, re-serialized: the bytes
-    /// [`MailcalApp::persist_registered_grant`] writes to the host's store.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message naming why when `id` is not a registered OAuth account, or its config
-    /// cannot be serialized. Named rather than silently skipped: a no-op here would look exactly
-    /// like a successful write.
-    pub(crate) fn oauth_config_toml(&self, id: &str) -> Result<String, String> {
-        let entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
-        let serialized = match entries.get(id) {
-            Some(ConnectedAccount::Microsoft { config, .. }) => config.to_toml(),
-            Some(ConnectedAccount::Google { config, .. }) => config.to_toml(),
-            Some(ConnectedAccount::Jmap { config, .. }) => config.to_toml(),
-            Some(ConnectedAccount::Imap { config, .. }) if config.is_oauth() => config.to_toml(),
-            Some(ConnectedAccount::Imap { .. }) | None => {
-                return Err(format!(
-                    "no registered OAuth account to persist for id {id}"
-                ));
-            }
-        };
-        serialized.map_err(|err| err.to_string())
-    }
-
-    /// Advances `id`'s stored refresh token to `new_refresh_token` and re-serializes its config,
-    /// under one lock and never across the foreign store write that follows.
-    ///
-    /// The registry is the only holder of the durable half of a credential, so this is the only
-    /// place a rotation is recorded, and it returns what it did rather than logging, so the sink
-    /// owns the wording that reaches a user's device.
-    pub(crate) fn rotate_refresh_token(&self, id: &AccountId, new_refresh_token: &str) -> Rotation {
-        let Ok(mut entries) = self.entries.lock() else {
-            return Rotation::Unregistered;
-        };
-        let (family, encoded) = match entries.get_mut(id.as_str()) {
-            Some(ConnectedAccount::Microsoft { config, .. }) => {
-                config.refresh_token = Secret::new(new_refresh_token.to_owned());
-                ("graph", config.to_toml())
-            }
-            Some(ConnectedAccount::Google { config, .. }) => {
-                config.refresh_token = Secret::new(new_refresh_token.to_owned());
-                ("google", config.to_toml())
-            }
-            // An OAuth JMAP account rotates through the same sink; a stored-secret one has no
-            // grant to update.
-            Some(ConnectedAccount::Jmap { config, .. }) => match config.oauth.as_mut() {
-                Some(grant) => {
-                    grant.refresh_token = Secret::new(new_refresh_token.to_owned());
-                    ("jmap", config.to_toml())
-                }
-                None => {
-                    return Rotation::Nothing {
-                        encode_error: None,
-                        family: "jmap",
-                    };
-                }
-            },
-            Some(ConnectedAccount::Imap { config, .. }) => match config.oauth.as_mut() {
-                Some(grant) => {
-                    grant.refresh_token = Secret::new(new_refresh_token.to_owned());
-                    ("imap", config.to_toml())
-                }
-                // A password account has nothing that can rotate.
-                None => {
-                    return Rotation::Nothing {
-                        encode_error: None,
-                        family: "imap",
-                    };
-                }
-            },
-            None => return Rotation::Unregistered,
-        };
-        match encoded {
-            Ok(config_toml) => Rotation::Advanced {
-                family,
-                config_toml,
-            },
-            Err(err) => Rotation::Nothing {
-                encode_error: Some(err.to_string()),
-                family,
-            },
-        }
-    }
-
-    /// Records `granted` as `id`'s granted scopes and re-serializes its config, when it differs
-    /// from what is stored.
-    ///
-    /// `None` when there is nothing to write: the set is unchanged, or the account keeps no
-    /// granted scopes (only Microsoft and Google do). Unchanged is the answer on almost every
-    /// refresh, and a store write per refresh is a keychain prompt on some hosts.
-    pub(crate) fn record_granted_scopes(
-        &self,
-        id: &AccountId,
-        granted: &GrantedScopes,
-    ) -> Option<(&'static str, Result<String, String>)> {
-        let unchanged = |stored: Option<&[String]>| stored.is_some_and(|set| granted.same_as(set));
-        let mut entries = self.entries.lock().ok()?;
-        let (family, encoded) = match entries.get_mut(id.as_str())? {
-            ConnectedAccount::Microsoft { config, .. } => {
-                if unchanged(config.granted_scopes.as_deref()) {
-                    return None;
-                }
-                let before = config.withheld_capabilities();
-                config.granted_scopes = Some(granted.as_slice().to_vec());
-                self.note_widened(id.as_str(), &before, &config.withheld_capabilities());
-                ("graph", config.to_toml())
-            }
-            ConnectedAccount::Google { config, .. } => {
-                if unchanged(config.granted_scopes.as_deref()) {
-                    return None;
-                }
-                let before = config.withheld_capabilities();
-                config.granted_scopes = Some(granted.as_slice().to_vec());
-                self.note_widened(id.as_str(), &before, &config.withheld_capabilities());
-                ("google", config.to_toml())
-            }
-            ConnectedAccount::Jmap { .. } | ConnectedAccount::Imap { .. } => return None,
-        };
-        Some((family, encoded.map_err(|err| err.to_string())))
     }
 }
 

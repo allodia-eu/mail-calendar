@@ -57,7 +57,7 @@ mod tests {
         let registry = AccountRegistry::new();
         let entry =
             ConnectedAccount::imap_account(mailcal_account::load_str(config).unwrap(), None);
-        registry.pre_register("alice".to_owned(), entry).commit();
+        registry.pre_register("alice".to_owned(), entry);
         registry
     }
 

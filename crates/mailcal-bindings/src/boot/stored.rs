@@ -346,7 +346,7 @@ pub(super) fn prepare_accounts(
         match prepare_stored_account(config_toml, sink, CredentialOrigin::Stored) {
             Ok(prepared) => {
                 let id = prepared.account.id.as_str().to_owned();
-                registry.pre_register(id.clone(), prepared.connected);
+                registry.register_stored(&id, prepared.connected);
                 // One account per id. A host that hands one in twice (a dev launch injects its
                 // canned account beside the copy the core stored for it) gets the later config,
                 // which holds what was chosen since, in the first one's place.

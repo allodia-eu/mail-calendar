@@ -12,7 +12,7 @@ use mailcal_account::{
 };
 use provider_imap::ImapError;
 
-use super::{AccountRegistry, JmapLookup, Rotation, dial::ConnectFailure};
+use super::{AccountRegistry, JmapLookup, SignIn, dial::ConnectFailure};
 use crate::ConnectedAccount;
 
 fn jmap_entry(refresh: &str) -> (String, ConnectedAccount) {
@@ -56,6 +56,14 @@ fn account_id(id: &str) -> engine_api::AccountId {
     engine_api::AccountId::try_from(id).expect("a valid account id")
 }
 
+/// What the host's store is given for `id`.
+fn stored(registry: &AccountRegistry, id: &str) -> String {
+    registry
+        .to_store(id)
+        .expect("a registered account")
+        .expect("a config that serialises")
+}
+
 /// The runtime half of the type-level rule: no entry, no dial.
 ///
 /// The compile-time half cannot be written as a test; `AccountDial::from_entry` is `pub(super)`,
@@ -84,22 +92,11 @@ fn a_rotation_advances_the_entry_the_persist_reads_from() {
     let (id, entry) = jmap_entry("original-refresh");
     let _registered = registry.pre_register(id.clone(), entry);
 
-    let rotation = registry.rotate_refresh_token(&account_id(&id), "rotated-refresh");
+    let rotation =
+        registry.rotate_refresh_token(&account_id(&id), "original-refresh", "rotated-refresh");
 
-    let Rotation::Advanced {
-        family,
-        config_toml,
-    } = rotation
-    else {
-        panic!("an OAuth JMAP account's rotation must advance its entry");
-    };
-    assert_eq!(family, "jmap");
-    // What the sink hands the store...
-    assert!(config_toml.contains("rotated-refresh"));
-    // ...is the same thing a later `persist_registered_grant` would read.
-    let from_registry = registry
-        .oauth_config_toml(&id)
-        .expect("a registered OAuth account");
+    assert_eq!(rotation, SignIn::Changed("jmap"));
+    let from_registry = stored(&registry, &id);
     let parsed = mailcal_account::load_jmap_str(&from_registry).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
@@ -120,17 +117,13 @@ fn committing_after_a_dial_cannot_put_a_stale_config_back() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
     let registered = registry.pre_register(id.clone(), entry);
-    registry.rotate_refresh_token(&account_id(&id), "rotated-mid-dial");
+    registry.rotate_refresh_token(&account_id(&id), "original-refresh", "rotated-mid-dial");
 
-    // The successful path consumes only the rollback token; the registered entry is untouched.
-    registered.commit();
+    // Keeping it lets go only of what it displaced; the registered entry is untouched.
+    registry.keep(&registered);
 
-    let parsed = mailcal_account::load_jmap_str(
-        &registry
-            .oauth_config_toml(&id)
-            .expect("a registered OAuth account"),
-    )
-    .expect("valid config TOML");
+    let parsed =
+        mailcal_account::load_jmap_str(&stored(&registry, &id)).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
         "rotated-mid-dial",
@@ -145,10 +138,13 @@ fn committing_after_a_dial_cannot_put_a_stale_config_back() {
 fn a_rotation_with_no_entry_is_reported_as_unregistered() {
     let registry = AccountRegistry::new();
 
-    let rotation =
-        registry.rotate_refresh_token(&account_id("ghost@example.com@api.example.com"), "new");
+    let rotation = registry.rotate_refresh_token(
+        &account_id("ghost@example.com@api.example.com"),
+        "old",
+        "new",
+    );
 
-    assert!(matches!(rotation, Rotation::Unregistered));
+    assert_eq!(rotation, SignIn::Unregistered);
 }
 
 /// A password account has nothing to rotate: silent, not an error, and never confused with a lost
@@ -180,19 +176,9 @@ fn a_password_account_has_nothing_to_rotate() {
     let _registered =
         registry.pre_register(id.clone(), ConnectedAccount::imap_account(config, None));
 
-    let rotation = registry.rotate_refresh_token(&account_id(&id), "new");
+    let rotation = registry.rotate_refresh_token(&account_id(&id), "old", "new");
 
-    assert!(matches!(
-        rotation,
-        Rotation::Nothing {
-            encode_error: None,
-            family: "imap",
-        }
-    ));
-    assert!(
-        registry.oauth_config_toml(&id).is_err(),
-        "a password account is stored as the host supplied it, never re-serialized from here",
-    );
+    assert_eq!(rotation, SignIn::Superseded);
 }
 
 #[test]
@@ -292,14 +278,10 @@ fn a_rollback_restores_the_entry_it_displaced() {
     let (_, replacement) = jmap_entry("the-new-grant");
 
     let registered = registry.pre_register(id.clone(), replacement);
-    registered.rollback(&registry);
+    registry.give_up(&registered);
 
-    let parsed = mailcal_account::load_jmap_str(
-        &registry
-            .oauth_config_toml(&id)
-            .expect("the displaced account is back"),
-    )
-    .expect("valid config TOML");
+    let parsed =
+        mailcal_account::load_jmap_str(&stored(&registry, &id)).expect("valid config TOML");
     assert_eq!(
         parsed.oauth.expect("an oauth grant").refresh_token.expose(),
         "the-live-grant",
@@ -313,7 +295,8 @@ fn a_rollback_of_a_new_account_removes_it() {
     let registry = AccountRegistry::new();
     let (id, entry) = jmap_entry("original-refresh");
 
-    registry.pre_register(id.clone(), entry).rollback(&registry);
+    let registered = registry.pre_register(id.clone(), entry);
+    registry.give_up(&registered);
 
     assert!(!registry.contains(&id));
 }
@@ -369,15 +352,11 @@ fn every_oauth_family_rotates_and_names_itself() {
     );
 
     for (id, expected) in [(&microsoft_id, "graph"), (&google_id, "google")] {
-        let Rotation::Advanced {
-            family,
-            config_toml,
-        } = registry.rotate_refresh_token(id, "rotated")
-        else {
-            panic!("{expected} must rotate");
-        };
-        assert_eq!(family, expected);
-        assert!(config_toml.contains("rotated"));
+        assert_eq!(
+            registry.rotate_refresh_token(id, "original", "rotated"),
+            SignIn::Changed(expected)
+        );
+        assert!(stored(&registry, id.as_str()).contains("rotated"));
     }
     assert_eq!(registry.protocols().len(), 2);
     assert_eq!(registry.account_type(microsoft_id.as_str()), "graph");

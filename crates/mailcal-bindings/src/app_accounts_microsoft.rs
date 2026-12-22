@@ -86,7 +86,7 @@ impl MailcalApp {
         // reads back, so there is one refresher of this credential and not two. Nothing
         // re-inserts the config afterwards: the sink may have advanced it, and writing the
         // parsed-from-TOML copy back over that would restore the superseded token.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let tokens = GraphTokenSource::new(
             &config,
             account_id.clone(),
@@ -107,7 +107,7 @@ impl MailcalApp {
         // One dial, the same one boot and reconnect use; obtainable only from the registry, which
         // is what makes the ordering above unskippable rather than merely documented.
         let Some(dial) = self.registry.dial(account_id.as_str()) else {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -121,7 +121,7 @@ impl MailcalApp {
                 // The sign-in produced a grant but the account never came up. This is also the
                 // re-auth path, so put back whatever entry was there rather than dropping a live
                 // account's re-connection state.
-                registered.rollback(&self.registry);
+                self.give_up_registered(&registered);
                 return Err(MailcalError::Connect(err.to_string()));
             }
         };
@@ -130,8 +130,7 @@ impl MailcalApp {
         // the sink. A refused write puts the registry back: on a re-auth that restores the
         // previous grant, which is still what the store holds and still what the next
         // launch will load.
-        if let Err(err) = self.persist_registered_grant(account_id.as_str()) {
-            registered.rollback(&self.registry);
+        if let Err(err) = self.keep_registered(&registered) {
             return Err(self.abandon_unstorable_account(
                 account_id.as_str(),
                 mailcal_app::Protocol::Graph,

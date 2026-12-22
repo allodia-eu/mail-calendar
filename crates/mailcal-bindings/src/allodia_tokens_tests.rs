@@ -256,7 +256,7 @@ fn a_refresh_that_names_no_scope_leaves_the_stored_grant_alone() {
     let app = app();
     *app.allodia.lock().unwrap() = Some(signed_in_granted(&["openid", "offline_access"]));
 
-    app.record_allodia_grant_scopes(&refreshed_naming(""));
+    app.record_allodia_grant_scopes("RT", &refreshed_naming(""));
 
     assert_eq!(
         stored_scopes(&app),
@@ -274,7 +274,7 @@ fn a_refresh_that_names_a_scope_replaces_the_stored_grant() {
         "mailcal:accounts:read",
     ]));
 
-    app.record_allodia_grant_scopes(&refreshed_naming("openid offline_access"));
+    app.record_allodia_grant_scopes("RT", &refreshed_naming("openid offline_access"));
 
     assert_eq!(
         stored_scopes(&app),

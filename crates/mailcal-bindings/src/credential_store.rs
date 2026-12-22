@@ -133,3 +133,12 @@ impl AccountCredentialStore for NoStoredCredentials {
         Self::refuse("erase", &account_id)
     }
 }
+
+mod writes;
+pub(crate) use writes::CredentialWrites;
+
+#[cfg(test)]
+pub(crate) mod held_store;
+
+#[cfg(test)]
+mod late_write_tests;

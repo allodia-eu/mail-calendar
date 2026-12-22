@@ -81,7 +81,8 @@ fn a_stored_account_without_a_mailbox_boots_as_one() {
     let registry: crate::SharedRegistry = super::super::AccountRegistry::new();
     let store: std::sync::Arc<dyn crate::AccountCredentialStore> =
         std::sync::Arc::new(crate::tests::RecordingCredentialStore::default());
-    let sink = crate::token_sink::token_sink(&registry, &store);
+    let store = crate::credential_store::CredentialWrites::new(store, &registry);
+    let sink = crate::token_sink::token_sink(&store);
     let prepared = crate::boot::prepare_stored_account(
         DAV_ONLY,
         &sink,

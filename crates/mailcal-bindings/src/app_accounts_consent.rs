@@ -11,10 +11,7 @@
 use mailcal_account::{Capabilities, Capability};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    AccountCapability, MailcalApp, MailcalError, account_repair::CredentialPersistence, boot,
-    google, microsoft,
-};
+use crate::{AccountCapability, MailcalApp, MailcalError, boot, google, microsoft};
 
 /// What [`MailcalApp::begin_account_consent`] returns: the authorization URL to open, and an
 /// opaque `pending` handle to pass to [`MailcalApp::complete_account_consent`].
@@ -220,7 +217,7 @@ impl MailcalApp {
                 mailcal_account::account_log_handle(&pending.account_id),
             );
         })?;
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let prepared = boot::prepare_stored_account(
             &config_toml,
             &sink,
@@ -228,12 +225,7 @@ impl MailcalApp {
         )?;
         use_fresh_token(&prepared.connected, access_token, expires_at);
         let id = prepared.account.id.clone();
-        self.install_repaired_account(
-            &pending.account_id,
-            prepared,
-            CredentialPersistence::RegisteredGrant,
-            pending.provider.label(),
-        )?;
+        self.install_repaired_account(&pending.account_id, prepared, pending.provider.label())?;
         // The new grant asks for mail's write and send scopes whenever the account is used for
         // mail; a send it still cannot make raises the prompt again.
         self.app.clear_mail_reauth_required(&id);

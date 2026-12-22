@@ -64,6 +64,7 @@ pub(crate) fn build_demo(
     let runtime = runtime();
     let app = Arc::new(app);
     let registry = crate::account_registry::AccountRegistry::new();
+    let credential_store = no_stored_credentials(&registry);
     app.set_links_source(registry.links_source());
     // The demo has no real accounts to push/poll, so the manager is built but never started.
     let background = Arc::new(BackgroundManager::new(
@@ -96,7 +97,7 @@ pub(crate) fn build_demo(
         allodia_entitlement: crate::allodia_entitlement::EntitlementState::default(),
         allodia_sync: crate::allodia_devices::Devices::default(),
         allodia: Mutex::new(None),
-        credential_store: Arc::new(crate::credential_store::NoStoredCredentials),
+        credential_store,
         // The demo connects no real accounts, so nothing is ever disconnected.
         disconnected: Arc::new(Mutex::new(HashSet::new())),
         redialling: Arc::default(),
@@ -323,6 +324,14 @@ fn listed(id: &str, uses: impl IntoIterator<Item = Capability>) -> (String, Conn
     )
 }
 
+/// The store of an app whose accounts are bundled fixtures.
+fn no_stored_credentials(
+    registry: &crate::SharedRegistry,
+) -> Arc<crate::credential_store::CredentialWrites> {
+    let store = Arc::new(crate::credential_store::NoStoredCredentials);
+    crate::credential_store::CredentialWrites::new(store, registry)
+}
+
 /// Wraps a built showcase [`App`] in the FFI object: the half both showcase boots share,
 /// which is everything that does not depend on whether the dataset seeded any accounts.
 /// `registered` is what Settings → Accounts lists, one entry per seeded account.
@@ -336,9 +345,9 @@ fn finish_showcase(
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     let first = registered.first().map(|(id, _)| id.clone());
     let registry = crate::account_registry::AccountRegistry::new();
+    let credential_store = no_stored_credentials(&registry);
     for (id, entry) in registered {
-        // Nothing dials it, so the proof that it was written first is not needed.
-        let _ = registry.pre_register(id, entry);
+        registry.register_stored(&id, entry);
     }
     app.set_links_source(registry.links_source());
     let background = Arc::new(BackgroundManager::new(
@@ -371,7 +380,7 @@ fn finish_showcase(
         allodia_entitlement: crate::allodia_entitlement::EntitlementState::default(),
         allodia_sync: crate::allodia_devices::Devices::default(),
         allodia: Mutex::new(None),
-        credential_store: Arc::new(crate::credential_store::NoStoredCredentials),
+        credential_store,
         // The showcase connects no real accounts, so nothing is ever disconnected.
         disconnected: Arc::new(Mutex::new(HashSet::new())),
         redialling: Arc::default(),

@@ -16,9 +16,9 @@ struct NoSink;
 
 #[async_trait]
 impl TokenSink for NoSink {
-    async fn refresh_token_rotated(&self, _account: &AccountId, _new_refresh_token: &str) {}
+    async fn refresh_token_rotated(&self, _account: &AccountId, _held: &str, _new: &str) {}
 
-    async fn scopes_granted(&self, _account: &AccountId, _granted: &GrantedScopes) {}
+    async fn scopes_granted(&self, _account: &AccountId, _held: &str, _granted: &GrantedScopes) {}
 }
 
 /// An OAuth JMAP account whose id is pinned, so it differs from the one its settings derive.

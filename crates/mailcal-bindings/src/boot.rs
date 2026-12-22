@@ -21,7 +21,7 @@ use crate::{
     background::BackgroundManager,
     connection_log,
     connector::HostConnector,
-    credential_store::AccountCredentialStore,
+    credential_store::{AccountCredentialStore, CredentialWrites},
     device_zone, logging,
     observer::{DebouncedObserver, ObserverBridge},
     runtime::build_runtime,
@@ -164,7 +164,8 @@ pub(crate) fn build_accounts(
     // is persisted rather than dropped. Neither kind of boot has a later moment to install it:
     // the interactive one starts dialing inside this function, and a headless worker is gone
     // when its pass ends.
-    let sink = token_sink(&registry, &credential_store);
+    let credential_store = CredentialWrites::new(credential_store, &registry);
+    let sink = token_sink(&credential_store);
 
     // Both modes prepare and **register** every stored account first, with no network at all: the
     // config parsed, the id derived, the account's one token source built, the entry written. That

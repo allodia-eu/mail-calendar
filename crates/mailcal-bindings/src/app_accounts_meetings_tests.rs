@@ -34,12 +34,10 @@ fn microsoft(
     )
     .unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Microsoft { config, tokens },
-        )
-        .commit();
+    registry.pre_register(
+        id.as_str().to_owned(),
+        crate::ConnectedAccount::Microsoft { config, tokens },
+    );
     registry
 }
 
@@ -60,12 +58,10 @@ password = "app-password"
     let config = mailcal_account::load_str(&toml).unwrap();
     assert_eq!(config.account_id().unwrap().as_str(), DAV_ID);
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            DAV_ID.to_owned(),
-            crate::ConnectedAccount::imap_account(config, None),
-        )
-        .commit();
+    registry.pre_register(
+        DAV_ID.to_owned(),
+        crate::ConnectedAccount::imap_account(config, None),
+    );
     registry
 }
 
@@ -258,12 +254,10 @@ fn google(granted: &[&str], uses: &str) -> (String, Arc<AccountRegistry>) {
     )
     .unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Google { config, tokens },
-        )
-        .commit();
+    registry.pre_register(
+        id.as_str().to_owned(),
+        crate::ConnectedAccount::Google { config, tokens },
+    );
     (id.as_str().to_owned(), registry)
 }
 

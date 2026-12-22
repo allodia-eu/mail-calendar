@@ -118,7 +118,7 @@ fn choosing_a_shared_mailbox_pins_its_parents_id_and_choosing_it_twice_changes_n
         Some(parent.as_str())
     );
     assert_eq!(shape.shared_stores.len(), 1);
-    let stored = registry.config_toml(&parent).unwrap().unwrap();
+    let stored = registry.to_store(&parent).unwrap().unwrap();
     assert!(stored.contains("[[shared_store]]"), "{stored}");
 
     assert!(registry.set_shared_store(&parent, support(None), false));

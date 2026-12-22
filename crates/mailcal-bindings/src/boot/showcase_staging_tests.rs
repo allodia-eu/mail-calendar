@@ -10,7 +10,7 @@ use mailcal_app::ai::{AiCancel, AiHost as _};
 use crate::{
     LogLevel, MailcalApp, ShowcaseLocale,
     ai_host::BindingsAiHost,
-    credential_store::NoStoredCredentials,
+    credential_store::{CredentialWrites, NoStoredCredentials},
     tests::{ChannelObserver, NullLogger},
 };
 
@@ -69,7 +69,10 @@ fn the_offered_assistant_sends_nothing() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let host = BindingsAiHost::offline(
         runtime.handle().clone(),
-        Arc::new(NoStoredCredentials),
+        CredentialWrites::new(
+            Arc::new(NoStoredCredentials),
+            &crate::account_registry::AccountRegistry::new(),
+        ),
         super::ai::transport,
     );
     let sent = host.transport(AiCancel::default()).post_json(HttpRequest {

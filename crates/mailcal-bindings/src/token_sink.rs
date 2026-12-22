@@ -7,7 +7,7 @@
 //! have to be read past.
 //!
 //! What it does is small and load-bearing: ask the registry to advance the account's stored refresh
-//! token, then hand the re-serialized config to the host's OS-secure-store writer. A rotation that
+//! token, then have the account stored again. A rotation that
 //! does not reach that writer leaves the stored credential **behind the server's**, which a
 //! replay-detecting authorization server answers by revoking the grant outright: so every path out
 //! of here that fails to persist says so in the log.
@@ -37,7 +37,7 @@ use engine_api::AccountId;
 use mailcal_account::TokenSink;
 use mailcal_oauth::GrantedScopes;
 
-use crate::{SharedRegistry, account_registry::Rotation, credential_store::AccountCredentialStore};
+use crate::{MailcalError, account_registry::SignIn, credential_store::CredentialWrites};
 
 /// The bindings' [`TokenSink`]: on a refresh-token rotation it advances the registry entry **and**
 /// re-persists the account's config through the host's OS-secure-store writer, so the stored token
@@ -46,38 +46,28 @@ use crate::{SharedRegistry, account_registry::Rotation, credential_store::Accoun
 /// store. A stored-secret account (IMAP, or a password/token JMAP one) has nothing to rotate and
 /// no-ops.
 pub(crate) struct BindingTokenSink {
-    pub(crate) registry: SharedRegistry,
-    pub(crate) store: Arc<dyn AccountCredentialStore>,
+    pub(crate) store: Arc<CredentialWrites>,
 }
 
 #[async_trait]
 impl TokenSink for BindingTokenSink {
-    async fn refresh_token_rotated(&self, account: &AccountId, new_refresh_token: &str) {
+    async fn refresh_token_rotated(
+        &self,
+        account: &AccountId,
+        held: &str,
+        new_refresh_token: &str,
+    ) {
         let handle = mailcal_account::account_log_handle(account.as_str());
-        let (family, config_toml) = match self
-            .registry
-            .rotate_refresh_token(account, new_refresh_token)
-        {
-            Rotation::Advanced {
-                family,
-                config_toml,
-            } => (family, config_toml),
-            // Registered, but with nothing to write. An account with no grant is silent; it is not
-            // an error for a password account to be handed a rotation it cannot use. A config that
-            // will not encode is the same consequence as a refused write, so it is an `error!`:
-            // severity follows the outcome, never how obscure the cause is.
-            Rotation::Nothing {
-                encode_error,
-                family,
-            } => {
-                if let Some(err) = encode_error {
-                    log::error!(
-                        "oauth: [{handle}] the {family} server renewed this account's sign-in, but \
-                         the new one could not be prepared for storage ({err}). Mail keeps working \
-                         until the app is restarted; after that this account will ask to be signed \
-                         in again",
-                    );
-                }
+        let registry = self.store.registry();
+        let family = match registry.rotate_refresh_token(account, held, new_refresh_token) {
+            SignIn::Changed(family) => family,
+            // The account was signed in again while this answer was on its way, or has a password
+            // now: the token belongs to a sign-in nobody uses.
+            SignIn::Superseded => {
+                log::info!(
+                    "oauth: [{handle}] the server renewed a sign-in this account no longer uses; \
+                     nothing was changed",
+                );
                 return;
             }
             // No entry at all: the rotation is lost. Every path that dials an account now has to go
@@ -90,7 +80,7 @@ impl TokenSink for BindingTokenSink {
             // consequence into it. On a ratcheting server there is no next rotation:
             // the stored token is the one the server has already moved past, so the
             // next launch presents a replay and the grant is revoked outright.
-            Rotation::Unregistered => {
+            SignIn::Unregistered => {
                 log::error!(
                     "oauth: [{handle}] the server renewed this account's sign-in, but the app was \
                      not ready to save it, so the renewal was LOST. Mail keeps working until the \
@@ -100,13 +90,18 @@ impl TokenSink for BindingTokenSink {
                 return;
             }
         };
-        match self.store.persist(account.as_str().to_owned(), config_toml) {
-            Ok(()) => {
+        match self.store.store_account(account.as_str()) {
+            Ok(_) => {
                 log::info!(
                     "oauth: [{handle}] the {family} server renewed this account's sign-in; the new \
                      one is saved to this device's secure store"
                 );
             }
+            Err(MailcalError::Config(err)) => log::error!(
+                "oauth: [{handle}] the {family} server renewed this account's sign-in, but the new \
+                 one could not be prepared for storage ({err}). Mail keeps working until the app is \
+                 restarted; after that this account will ask to be signed in again",
+            ),
             // Nothing to roll back: the token this replaced is already spent, and the new one is
             // the only one the server will accept: so there is no earlier state to
             // return to and no honest way to fail the refresh. The session keeps
@@ -123,18 +118,14 @@ impl TokenSink for BindingTokenSink {
 
     /// Stores what the provider now grants, when it moved. Losing this write costs less than
     /// losing a rotation: the next refresh names the scopes again, and nothing is spent.
-    async fn scopes_granted(&self, account: &AccountId, granted: &GrantedScopes) {
-        let Some((family, encoded)) = self.registry.record_granted_scopes(account, granted) else {
+    async fn scopes_granted(&self, account: &AccountId, held: &str, granted: &GrantedScopes) {
+        let registry = self.store.registry();
+        let Some(family) = registry.record_granted_scopes(account, held, granted) else {
             return;
         };
         let handle = mailcal_account::account_log_handle(account.as_str());
-        let stored = encoded.and_then(|config_toml| {
-            self.store
-                .persist(account.as_str().to_owned(), config_toml)
-                .map_err(|err| err.to_string())
-        });
-        match stored {
-            Ok(()) => log::info!(
+        match self.store.store_account(account.as_str()) {
+            Ok(_) => log::info!(
                 "oauth: [{handle}] the {family} server now grants this account {} permission(s); \
                  saved to this device's secure store",
                 granted.as_slice().len(),
@@ -147,23 +138,19 @@ impl TokenSink for BindingTokenSink {
         }
         // A use the old grant withheld may be open now; its calendar and contacts are dialled
         // again.
-        self.registry.reopen_widened();
+        registry.reopen_widened();
     }
 
     /// Stores whether the account is a personal one. Losing this write costs one more question
     /// at the next connect.
     async fn affiliation_found(&self, account: &AccountId, affiliation: &engine_api::Affiliation) {
-        let Some((family, encoded)) = self.registry.record_affiliation(account, affiliation) else {
+        let registry = self.store.registry();
+        let Some(family) = registry.record_affiliation(account, affiliation) else {
             return;
         };
         let handle = mailcal_account::account_log_handle(account.as_str());
-        let stored = encoded.and_then(|config_toml| {
-            self.store
-                .persist(account.as_str().to_owned(), config_toml)
-                .map_err(|err| err.to_string())
-        });
-        match stored {
-            Ok(()) => {
+        match self.store.store_account(account.as_str()) {
+            Ok(_) => {
                 log::info!("{family}: [{handle}] saved whether the account is a personal one")
             }
             Err(err) => log::warn!(
@@ -174,13 +161,9 @@ impl TokenSink for BindingTokenSink {
     }
 }
 
-/// Builds the shared [`TokenSink`] over the registry + the host's one credential store.
-pub(crate) fn token_sink(
-    registry: &SharedRegistry,
-    store: &Arc<dyn AccountCredentialStore>,
-) -> Arc<dyn TokenSink> {
+/// Builds the shared [`TokenSink`] over the accounts and the host's one credential store.
+pub(crate) fn token_sink(store: &Arc<CredentialWrites>) -> Arc<dyn TokenSink> {
     Arc::new(BindingTokenSink {
-        registry: Arc::clone(registry),
         store: Arc::clone(store),
     })
 }

@@ -74,7 +74,7 @@ impl MailcalApp {
         // parsed copy back over that would restore the superseded token. Google re-issues a
         // refresh token seldom, which is exactly why this path must not depend on noticing
         // when it does.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let tokens = mailcal_account::google_token_source(
             &config,
             account_id.clone(),
@@ -93,7 +93,7 @@ impl MailcalApp {
         log::info!("google: connecting what the account is used for");
         // One dial, the same one boot and reconnect use; obtainable only from the registry.
         let Some(dial) = self.registry.dial(account_id.as_str()) else {
-            registered.rollback(&self.registry);
+            self.give_up_registered(&registered);
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -107,15 +107,14 @@ impl MailcalApp {
                 log::warn!("google: Gmail provider connect failed: {err}");
                 // Put back whatever entry was there (a re-sign-in of an existing account) rather
                 // than dropping a live account's re-connection state.
-                registered.rollback(&self.registry);
+                self.give_up_registered(&registered);
                 return Err(MailcalError::Connect(err.to_string()));
             }
         };
         // The grant works, so store it; from the registry rather than from the config parsed a
         // moment ago. Google re-issues a refresh token seldom, which is exactly why this
         // must not depend on noticing when it does.
-        if let Err(err) = self.persist_registered_grant(account_id.as_str()) {
-            registered.rollback(&self.registry);
+        if let Err(err) = self.keep_registered(&registered) {
             return Err(self.abandon_unstorable_account(
                 account_id.as_str(),
                 mailcal_app::Protocol::Google,

@@ -22,7 +22,8 @@ use time::OffsetDateTime;
 use crate::{
     MailcalApp, MailcalError,
     account_page::browser::{Began, Pending},
-    credential_store::AccountCredentialStore,
+    account_work::AccountWork,
+    credential_store::CredentialWrites,
 };
 
 /// What the browser sign-in out names as its account while it connects a Zoom account: the
@@ -143,63 +144,98 @@ pub(crate) fn is_zoom_config(config: &str) -> bool {
     mailcal_account::load_zoom_str(config).is_ok()
 }
 
-/// What a Zoom grant's sink calls with the account and its address once Zoom refused it.
-type ZoomEnded = Box<dyn Fn(&AccountId, &str) + Send + Sync>;
-
-/// Keeps one Zoom grant current in the host's store: Zoom rotates the refresh token on every
+/// Keeps one Zoom sign-in current in the host's store: Zoom rotates the refresh token on every
 /// refresh, and the superseded one no longer works. A grant Zoom refused is stored as ended, so
 /// its notice stands across launches until the account is connected again.
+///
+/// Each sign-in has a sink of its own, and one the account no longer uses writes nothing and says
+/// nothing ([`ZoomWork::is_current`]).
 struct ZoomSink {
+    /// Names the sign-in among those of the account.
+    sign_in: u64,
     config: Mutex<ZoomConfig>,
-    store: Arc<dyn AccountCredentialStore>,
-    /// Told the account and its address once Zoom refused the grant.
-    ended: ZoomEnded,
+    store: Arc<CredentialWrites>,
+    work: Arc<AccountWork>,
+    /// Has the notices read again, once Zoom refused the grant.
+    notices_moved: Box<dyn Fn() + Send + Sync>,
+}
+
+impl ZoomSink {
+    /// Changes the grant and stores it, under the account's lock; `false` when the account has
+    /// another sign-in, or none, and nothing was done.
+    fn change(
+        &self,
+        account: &AccountId,
+        change: impl FnOnce(&mut ZoomConfig),
+    ) -> Result<bool, MailcalError> {
+        self.store.store(account.as_str(), || {
+            if !self.work.zoom.is_current(account.as_str(), self.sign_in) {
+                return None;
+            }
+            let mut config = self.config.lock().expect("zoom grant poisoned");
+            change(&mut config);
+            Some(config.to_toml().map_err(|err| err.to_string()))
+        })
+    }
 }
 
 #[async_trait]
 impl TokenSink for ZoomSink {
-    async fn refresh_token_rotated(&self, account: &AccountId, new_refresh_token: &str) {
-        let handle = mailcal_account::account_log_handle(account.as_str());
-        let stored = {
-            let mut config = self.config.lock().expect("zoom grant poisoned");
+    async fn refresh_token_rotated(
+        &self,
+        account: &AccountId,
+        _held: &str,
+        new_refresh_token: &str,
+    ) {
+        let written = self.change(account, |config| {
             config.refresh_token = Secret::new(new_refresh_token.to_owned());
-            config.to_toml()
-        };
-        let written = stored.map_err(|err| err.to_string()).and_then(|toml| {
-            self.store
-                .persist(account.as_str().to_owned(), toml)
-                .map_err(|err| err.to_string())
         });
-        if let Err(err) = written {
-            log::error!(
+        let handle = mailcal_account::account_log_handle(account.as_str());
+        match written {
+            Ok(true) => {}
+            Ok(false) => log::info!(
+                "zoom: [{handle}] Zoom renewed a sign-in this account no longer uses; nothing was \
+                 changed",
+            ),
+            Err(err) => log::error!(
                 "zoom: [{handle}] Zoom renewed this account's sign-in, but the new one could not \
                  be saved ({err}). Zoom meetings can be made until the app is restarted; after \
                  that the account has to be connected again",
-            );
+            ),
         }
     }
 
-    async fn scopes_granted(&self, _account: &AccountId, _granted: &GrantedScopes) {}
+    async fn scopes_granted(&self, _account: &AccountId, _held: &str, _granted: &GrantedScopes) {}
 
-    async fn sign_in_refused(&self, account: &AccountId) {
-        let (address, stored) = {
-            let mut config = self.config.lock().expect("zoom grant poisoned");
+    async fn sign_in_refused(&self, account: &AccountId, _held: &str) {
+        let mut moved = false;
+        let written = self.change(account, |config| {
             config.sign_in_ended = true;
-            (config.email.clone(), config.to_toml())
-        };
-        if let Err(err) = stored.map_err(|err| err.to_string()).and_then(|toml| {
-            self.store
-                .persist(account.as_str().to_owned(), toml)
-                .map_err(|err| err.to_string())
-        }) {
+            moved = self
+                .work
+                .zoom
+                .note_ended(account.as_str(), &config.email, true);
+        });
+        if let Err(err) = written {
             log::warn!(
                 "zoom: [{}] Zoom ended this account's sign-in, and that could not be saved \
                  ({err}); its notice returns at the next meeting made through it",
                 mailcal_account::account_log_handle(account.as_str()),
             );
         }
-        (self.ended)(account, &address);
+        if moved {
+            (self.notices_moved)();
+        }
     }
+}
+
+/// A Zoom sign-in ready to be the account's: everything that can fail has been built.
+struct ReadyZoom {
+    id: AccountId,
+    address: String,
+    ended: bool,
+    sign_in: u64,
+    meetings: Arc<dyn engine_api::MeetingService>,
 }
 
 impl MailcalApp {
@@ -216,75 +252,101 @@ impl MailcalApp {
         let authorized = self
             .runtime
             .block_on(|| authorize(pending, callback_url, now))?;
-        let id = authorized
-            .config
-            .account_id()
-            .map_err(|err| MailcalError::Config(err.to_string()))?;
-        let stored = authorized
-            .config
-            .to_toml()
-            .map_err(|err| MailcalError::Config(err.to_string()))?;
-        self.credential_store
-            .persist(id.as_str().to_owned(), stored)
-            .map_err(|err| MailcalError::Connect(err.to_string()))?;
-        log::info!(
-            "zoom: [{}] connected for video meetings",
-            mailcal_account::account_log_handle(id.as_str())
-        );
-        self.connect_zoom(
-            authorized.config,
-            CredentialOrigin::FreshSignIn,
-            Some((authorized.access_token, authorized.expires_at)),
-        )
+        let issued = (authorized.access_token, authorized.expires_at);
+        self.keep_zoom_sign_in(&authorized.config, Some(issued))
     }
 
-    /// Connects the Zoom account `config` is the grant of, refreshing through a token source
-    /// built here; the one for its id from now on.
-    fn connect_zoom(
+    /// Stores the sign-in `config` is the grant of and connects it, in place of the one its
+    /// account had. Nothing is connected when the host's store refused it.
+    fn keep_zoom_sign_in(
         &self,
-        config: ZoomConfig,
-        origin: CredentialOrigin,
+        config: &ZoomConfig,
         issued: Option<(String, OffsetDateTime)>,
     ) -> Result<(), MailcalError> {
+        let ready = self.ready_zoom(config, CredentialOrigin::FreshSignIn, issued)?;
+        let document = config
+            .to_toml()
+            .map_err(|err| MailcalError::Config(err.to_string()))?;
+        let moved = self
+            .credential_store
+            .store_new(ready.id.as_str(), document, || self.adopt_zoom(&ready))?;
+        log::info!(
+            "zoom: [{}] connected for video meetings",
+            mailcal_account::account_log_handle(ready.id.as_str())
+        );
+        self.offer_zoom(ready, moved);
+        Ok(())
+    }
+
+    /// Connects the Zoom account `config` is the stored grant of.
+    fn connect_stored_zoom(&self, config: &ZoomConfig) -> Result<(), MailcalError> {
+        let ready = self.ready_zoom(config, CredentialOrigin::Stored, None)?;
+        let moved = self.adopt_zoom(&ready);
+        self.offer_zoom(ready, moved);
+        Ok(())
+    }
+
+    /// Builds what `config`'s account is used through, refreshing through a token source built
+    /// here. It is not the account's yet: that is [`Self::adopt_zoom`].
+    fn ready_zoom(
+        &self,
+        config: &ZoomConfig,
+        origin: CredentialOrigin,
+        issued: Option<(String, OffsetDateTime)>,
+    ) -> Result<ReadyZoom, MailcalError> {
         let id = config
             .account_id()
             .map_err(|err| MailcalError::Config(err.to_string()))?;
-        let address = config.email.clone();
-        let ended = config.sign_in_ended;
-        let sink = Arc::new(ZoomSink {
-            config: Mutex::new(config.clone()),
-            store: Arc::clone(&self.credential_store),
-            ended: self.note_zoom_ended(),
-        });
-        let tokens = mailcal_account::zoom_token_source(&config, Some(sink), origin)
+        let sink = self.zoom_sink(config.clone());
+        let sign_in = sink.sign_in;
+        let tokens = mailcal_account::zoom_token_source(config, Some(Arc::new(sink)), origin)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
         if let Some((access_token, expires_at)) = issued {
             tokens.seed_access_token(access_token, expires_at);
         }
         let meetings = mailcal_account::zoom_meetings(tokens)
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
-        if self
-            .account_work
-            .zoom
-            .note_ended(id.as_str(), &address, ended)
-        {
-            self.app.signal_notices();
-        }
-        let app = Arc::clone(&self.app);
-        self.runtime
-            .block_on(|| async move { app.connect_meeting_account(id, address, meetings).await });
-        Ok(())
+        Ok(ReadyZoom {
+            id,
+            address: config.email.clone(),
+            ended: config.sign_in_ended,
+            sign_in,
+            meetings,
+        })
     }
 
-    /// What a Zoom grant's sink does once Zoom refused it: raises its notice.
-    fn note_zoom_ended(&self) -> ZoomEnded {
-        let work = Arc::clone(&self.account_work);
+    fn zoom_sink(&self, config: ZoomConfig) -> ZoomSink {
         let app = Arc::clone(&self.app);
-        Box::new(move |account, address| {
-            if work.zoom.note_ended(account.as_str(), address, true) {
-                app.signal_notices();
-            }
-        })
+        ZoomSink {
+            sign_in: self.account_work.zoom.next_sign_in(),
+            config: Mutex::new(config),
+            store: Arc::clone(&self.credential_store),
+            work: Arc::clone(&self.account_work),
+            notices_moved: Box::new(move || app.signal_notices()),
+        }
+    }
+
+    /// Makes `ready` the sign-in its account has; whether the notices moved.
+    fn adopt_zoom(&self, ready: &ReadyZoom) -> bool {
+        let zoom = &self.account_work.zoom;
+        zoom.set_current(ready.id.as_str(), ready.sign_in);
+        zoom.note_ended(ready.id.as_str(), &ready.address, ready.ended)
+    }
+
+    /// Offers `ready`'s meetings, unless its account was disconnected or signed in again since.
+    fn offer_zoom(&self, ready: ReadyZoom, notices_moved: bool) {
+        if notices_moved {
+            self.app.signal_notices();
+        }
+        let zoom = &self.account_work.zoom;
+        if !zoom.is_current(ready.id.as_str(), ready.sign_in) {
+            return;
+        }
+        let app = Arc::clone(&self.app);
+        self.runtime.block_on(|| async move {
+            app.connect_meeting_account(ready.id, ready.address, ready.meetings)
+                .await;
+        });
     }
 
     /// Connects each Zoom account whose grant the host stored. Only an interactive app does: a
@@ -292,7 +354,7 @@ impl MailcalApp {
     /// spend the token the first one holds.
     pub(crate) fn install_zoom(&self, stored: Vec<ZoomConfig>) {
         for config in stored {
-            if let Err(err) = self.connect_zoom(config, CredentialOrigin::Stored, None) {
+            if let Err(err) = self.connect_stored_zoom(&config) {
                 log::warn!("zoom: a stored Zoom account could not be connected ({err})");
             }
         }
@@ -319,14 +381,25 @@ impl MailcalApp {
         }
         self.app.settings_changed();
         std::thread::spawn(move || {
-            let failure = match self.credential_store.delete(account.clone()) {
+            let zoom = &self.account_work.zoom;
+            let mut notices_moved = false;
+            let erased = self.credential_store.erase(&account, |erased| {
+                if erased {
+                    zoom.forget_current(&account);
+                    notices_moved = zoom.note_ended(&account, &address, false);
+                }
+            });
+            if notices_moved {
+                self.app.signal_notices();
+            }
+            let failure = match erased {
                 Ok(()) => {
-                    if self.account_work.zoom.note_ended(&account, &address, false) {
-                        self.app.signal_notices();
+                    // Signed in again meanwhile, its meetings are that sign-in's.
+                    if !zoom.has_current(&account) {
+                        let app = Arc::clone(&self.app);
+                        self.runtime
+                            .block_on(|| async move { app.disconnect_meeting_account(&id).await });
                     }
-                    let app = Arc::clone(&self.app);
-                    self.runtime
-                        .block_on(|| async move { app.disconnect_meeting_account(&id).await });
                     None
                 }
                 Err(err) => {
@@ -334,7 +407,7 @@ impl MailcalApp {
                     Some(ZoomFailure::Disconnect { address })
                 }
             };
-            self.account_work.zoom.disconnected(&account, failure);
+            zoom.disconnected(&account, failure);
             self.app.settings_changed();
         });
     }
@@ -348,3 +421,7 @@ pub use section::{ZoomAccount, ZoomFailure, ZoomSection};
 #[cfg(test)]
 #[path = "zoom_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "zoom_late_tests.rs"]
+mod late_tests;

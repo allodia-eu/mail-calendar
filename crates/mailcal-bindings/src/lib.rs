@@ -427,7 +427,7 @@ pub struct MailcalApp {
     /// sink so a rotated refresh token is re-persisted. One store serves all three OAuth
     /// families; it can never be absent, which is the point; see
     /// [`credential_store`](crate::credential_store) for what an absent one cost.
-    credential_store: Arc<dyn credential_store::AccountCredentialStore>,
+    credential_store: Arc<credential_store::CredentialWrites>,
     /// Ids of accounts that have **no live providers** this session: a boot connect that failed
     /// (kept as a placeholder so it still lists, badged unreachable), or a reconnect that met an
     /// outage. A Refresh or return-to-online drains this and re-runs the full connect for each

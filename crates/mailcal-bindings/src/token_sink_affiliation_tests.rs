@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use engine_api::{AccountId, Affiliation, OrganizationId};
 use mailcal_account::{GoogleConfig, MicrosoftConfig, Secret, TokenSink};
 
-use super::BindingTokenSink;
+use super::{BindingTokenSink, CredentialWrites};
 use crate::{
     ConnectedAccount, account_registry::AccountRegistry, credential_store::AccountCredentialStore,
 };
@@ -60,9 +60,9 @@ fn microsoft_account(stored: Option<Affiliation>) -> (AccountId, BindingTokenSin
         ConnectedAccount::Microsoft { config, tokens },
     );
     let store = Arc::new(Store::default());
+    let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
     let sink = BindingTokenSink {
-        registry,
-        store: Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+        store: CredentialWrites::new(host, &registry),
     };
     (id, sink, store)
 }
@@ -158,9 +158,9 @@ async fn a_google_account_records_its_answer_too() {
         ConnectedAccount::Google { config, tokens },
     );
     let store = Arc::new(Store::default());
+    let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
     let sink = BindingTokenSink {
-        registry,
-        store: Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+        store: CredentialWrites::new(host, &registry),
     };
 
     sink.affiliation_found(&id, &Affiliation::Personal).await;

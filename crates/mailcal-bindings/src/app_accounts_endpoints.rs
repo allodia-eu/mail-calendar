@@ -3,8 +3,8 @@
 use mailcal_account::CredentialOrigin;
 
 use crate::{
-    AccountEndpoints, AccountEndpointsGap, MailcalApp, MailcalError,
-    account_repair::CredentialPersistence, app_accounts_uses::domain_of, boot,
+    AccountEndpoints, AccountEndpointsGap, MailcalApp, MailcalError, app_accounts_uses::domain_of,
+    boot,
 };
 
 #[uniffi::export]
@@ -70,7 +70,7 @@ impl MailcalApp {
             .edited_endpoints(&account_id, &endpoints.into())?;
         // A use switched on by the server just typed for it has nothing to fall back to.
         let must_connect: Vec<_> = must_connect.iter().copied().chain(added.iter()).collect();
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
         let prepared =
             boot::prepare_stored_account(&config_toml, &sink, CredentialOrigin::FreshSignIn)?;
         let forget: Vec<_> = moved.iter().filter_map(domain_of).collect();
@@ -82,7 +82,6 @@ impl MailcalApp {
         self.install_replacement(
             &account_id,
             prepared,
-            CredentialPersistence::Provided(config_toml),
             "edited servers",
             &forget,
             None,

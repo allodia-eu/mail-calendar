@@ -37,21 +37,19 @@ impl MailcalApp {
     ) -> Result<CapabilityChange, MailcalError> {
         let capability = Capability::from(capability);
         let refused = self.refused_uses().remove(&account_id).unwrap_or_default();
-        let (config_toml, previous) =
-            match self
-                .registry
-                .set_use(&account_id, capability, on, &refused)?
-            {
-                UseChange::Unchanged => return Ok(CapabilityChange::Applied),
-                UseChange::NeedsConsent => return Ok(CapabilityChange::NeedsConsent),
-                UseChange::NeedsEndpoint => return Ok(CapabilityChange::NeedsEndpoint),
-                UseChange::Changed {
-                    config_toml,
-                    previous,
-                } => (config_toml, previous),
-            };
-        if let Err(err) = self.persist_config(&account_id, config_toml) {
+        let previous = match self
+            .registry
+            .set_use(&account_id, capability, on, &refused)?
+        {
+            UseChange::Unchanged => return Ok(CapabilityChange::Applied),
+            UseChange::NeedsConsent => return Ok(CapabilityChange::NeedsConsent),
+            UseChange::NeedsEndpoint => return Ok(CapabilityChange::NeedsEndpoint),
+            UseChange::Changed { previous } => previous,
+        };
+        if let Err(err) = self.store_account(&account_id) {
             self.registry.restore_uses(&account_id, previous);
+            // Another write may have stored the choice before it was undone.
+            let _ = self.store_account(&account_id);
             return Err(err);
         }
         let id = AccountId::try_from(account_id.as_str())

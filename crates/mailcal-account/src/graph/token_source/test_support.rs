@@ -155,7 +155,7 @@ pub(crate) async fn imap_dial_without_token(endpoint: String) -> engine_provider
 /// coupling between unrelated tests everywhere else. They all used
 /// `alice@example.com@graph.microsoft.com`, so a failure memo left by one would have leaked into
 /// the next: green or red depending on which order the harness happened to run them in.
-fn unique_account() -> AccountId {
+pub(crate) fn unique_account() -> AccountId {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::SeqCst);
     AccountId::try_from(format!("alice+{n}@example.com@graph.microsoft.com").as_str())
