@@ -69,6 +69,22 @@ public sealed class LaunchFailureTests
         failing.Case(nameof(AnOnlyAccountThatCannotBeReadIsNotAnEmptyMailbox), app => AssertSaid(app, "at launch"), reset: false);
     }
 
+    /// <summary>The own endpoint's key is kept in the same store and is no mail account, so a first run
+    /// it is.</summary>
+    [OfflineFact]
+    public void AnEntryThatIsNoMailAccountAndCannotBeReadIsAFirstRun()
+    {
+        using var opening = new FailingApp(null, space => StoredAccounts.PlantUnreadable(space, "ai-endpoint"));
+        opening.Case(nameof(AnEntryThatIsNoMailAccountAndCannotBeReadIsAFirstRun), app =>
+        {
+            var welcome = app.Agent.Wait(Welcome, TimeSpan.FromSeconds(30));
+            Assert.True(welcome is not null, "the welcome question did not come up");
+            Assert.True(app.Agent.Find(Reason) is null, "the launch says the accounts could not be read");
+            app.Agent.Invoke(welcome!);
+            Assert.True(app.Agent.Wait(Setup, TimeSpan.FromSeconds(30)) is not null, "no account setup behind the welcome question");
+        }, reset: false);
+    }
+
     /// <summary>Settings has an Add account of its own. Its shortcut works again once the app is open,
     /// which is what says the chord reached the window.</summary>
     [OfflineFact]

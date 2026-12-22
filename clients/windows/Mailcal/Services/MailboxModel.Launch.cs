@@ -38,8 +38,11 @@ public sealed partial class MailboxModel
     /// </summary>
     private async Task OpenStoredAccountsAsync()
     {
+        if (!BeginLaunch())
+        {
+            return;
+        }
         _connecting = true;
-        BeginLaunch();
         string[] configs = [];
         string? storeSubdir = null;
 #if DEBUG
@@ -57,10 +60,6 @@ public sealed partial class MailboxModel
 #else
             configs = await Task.Run(CredentialStore.Configs);
 #endif
-            if (LaunchState.NoneReadable(configs, MailcalBindingsMethods.IsReservedConfig))
-            {
-                throw new CredentialStoreException("no stored mail account could be read");
-            }
         }
         catch (Exception error)
         {
@@ -82,7 +81,7 @@ public sealed partial class MailboxModel
             // before adding a mailbox would otherwise be met at the next launch by an empty inbox and
             // no way back to setup. The core routes those entries out before anything reads them as a
             // mailbox; this asks it the same question.
-            NeedsSetup = configs.All(MailcalBindingsMethods.IsReservedConfig);
+            NeedsSetup = CredentialStore.HoldsNoMailAccount(configs);
             Log.Info(configs.Length == 0
                 ? "no stored account, bringing up an account-less app for setup"
                 : $"{configs.Length} stored account(s), connecting");
@@ -91,12 +90,17 @@ public sealed partial class MailboxModel
     }
 
     // On the UI thread, before the stored accounts are read. Until EndLaunch the window is a blank page.
-    private void BeginLaunch()
+    // False while a launch is running, which a second press of Retry must not start again.
+    private bool BeginLaunch()
     {
-        _launch.Begin();
+        if (!_launch.Begin())
+        {
+            return false;
+        }
         _launchDelay = new CancellationTokenSource();
         _ = RevealLaunchStatusAsync(_launchDelay.Token);
         RaiseLaunch();
+        return true;
     }
 
     private async Task RevealLaunchStatusAsync(CancellationToken token)

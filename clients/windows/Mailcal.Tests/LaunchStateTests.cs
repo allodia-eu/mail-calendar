@@ -91,16 +91,15 @@ public class LaunchStateTests
         Assert.False(launch.HoldsWindow);
     }
 
-    // An unreadable account is an empty document. Beside one that can be read, the core counts it; alone,
-    // or beside entries that are not mail accounts, there is nothing to open.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(false, "reserved")]
-    [InlineData(false, "mail")]
-    [InlineData(false, "mail", "")]
-    [InlineData(true, "")]
-    [InlineData(true, "", "")]
-    [InlineData(true, "reserved", "")]
-    public void OnlyAccountsThatCannotAllBeReadStopTheLaunch(bool stops, params string[] configs) =>
-        Assert.Equal(stops, LaunchState.NoneReadable(configs, config => config == "reserved"));
+    [Fact]
+    public void ASecondRetryWhileOneIsRunningStartsNothing()
+    {
+        var launch = new LaunchState();
+        Assert.True(launch.Begin());
+        Assert.False(launch.Begin());
+
+        launch.Failed("the accounts could not be read");
+        Assert.True(launch.Begin());
+        Assert.False(launch.Begin());
+    }
 }

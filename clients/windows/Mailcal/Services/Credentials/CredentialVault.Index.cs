@@ -8,13 +8,10 @@ namespace Allodia.Mailcal.Services;
 
 internal sealed partial class CredentialVault
 {
-    // An index as read. `IsUnreadable`: something is stored and it gives no order. `Refusal`: why, when
-    // it was Credential Manager that would not give it.
-    private sealed record Index(
-        IReadOnlyList<string> Ids, bool IsStored, bool IsUnreadable, CredentialStoreException? Refusal = null);
+    // An index as read. `IsUnreadable`: something is stored and it gives no order.
+    private sealed record Index(IReadOnlyList<string> Ids, bool IsStored, bool IsUnreadable);
 
-    private sealed record Listing(
-        IReadOnlyList<string> Ids, IReadOnlyList<string> WithOldEntry, Index OldIndex, CredentialStoreException? IndexRefusal);
+    private sealed record Listing(IReadOnlyList<string> Ids, IReadOnlyList<string> WithOldEntry, Index OldIndex);
 
     private string OldIndexTarget => prefix + "account-index";
 
@@ -35,15 +32,10 @@ internal sealed partial class CredentialVault
             DeleteOrphans(chunks, withOldEntry, inSlots);
         }
 
-        var index = ReadIndex();
-        var ids = Ordered(inSlots.Union(withOldEntry, StringComparer.OrdinalIgnoreCase), index.Ids, oldIndex.Ids)
+        var ids = Ordered(inSlots.Union(withOldEntry, StringComparer.OrdinalIgnoreCase), ReadIndex().Ids, oldIndex.Ids)
             .Where(HoldsSomething)
             .ToList();
-        return new(
-            ids,
-            [.. ids.Where(id => withOldEntry.Contains(id, StringComparer.OrdinalIgnoreCase))],
-            oldIndex,
-            index.Refusal ?? oldIndex.Refusal);
+        return new(ids, [.. ids.Where(id => withOldEntry.Contains(id, StringComparer.OrdinalIgnoreCase))], oldIndex);
     }
 
     private static IEnumerable<string> Ordered(
@@ -205,7 +197,7 @@ internal sealed partial class CredentialVault
         catch (Exception error) when (error is JsonException or CredentialStoreException)
         {
             Log.Warn("credential store: an account index could not be read; the accounts are listed without its order");
-            return new([], IsStored: true, IsUnreadable: true, error as CredentialStoreException);
+            return new([], IsStored: true, IsUnreadable: true);
         }
     }
 }

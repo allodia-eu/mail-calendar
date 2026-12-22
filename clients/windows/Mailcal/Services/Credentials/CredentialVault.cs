@@ -20,11 +20,14 @@ internal enum CredentialRelease
 internal readonly record struct ConvertedRecord(string? Config, bool IsNewer);
 
 /// <summary>What the store asks of the core. <see cref="ToRecord"/> takes the account's document and the
-/// record stored now, and throws <see cref="CredentialStoreException"/> to refuse the write.</summary>
+/// record stored now, and throws <see cref="CredentialStoreException"/> to refuse the write. The last two
+/// know the core's own entries, which are not mail accounts, by their id and by their document.</summary>
 internal sealed record CredentialConversions(
     Func<string, byte[]?, byte[]> ToRecord,
     Func<byte[], ConvertedRecord> ToConfig,
-    Func<string, string> LogHandle);
+    Func<string, string> LogHandle,
+    Func<string, bool> IsReservedId,
+    Func<string, bool> IsReservedConfig);
 
 /// <summary>Every account's stored credential, under one target prefix.</summary>
 internal sealed partial class CredentialVault(
@@ -62,24 +65,33 @@ internal sealed partial class CredentialVault(
     /// <summary>
     /// Every stored account's document, in the order they were added. One that is newer, damaged or
     /// unreadable is an empty document: the core leaves it out and says so, and what is stored stays.
-    /// Throws when the accounts could not be listed, which is not the same as having none, and when none
-    /// was listed beside an index that could not be asked for.
+    /// Throws when the accounts could not be listed, which is not the same as having none, and when no
+    /// mail account could be read although one may be stored: there is nothing to open.
     /// </summary>
     internal string[] Configs()
     {
         using var held = storeLock.Enter();
-        var listing = List();
-        if (listing is { Ids.Count: 0, IndexRefusal: { } refusal })
+        var ids = List().Ids;
+        var configs = ids.Select(OpenAtLaunch).ToArray();
+        if (HoldsNoMailAccount(configs, core.IsReservedConfig)
+            && ids.Where((id, at) => configs[at].Length == 0 && !core.IsReservedId(id)).Any())
         {
-            throw refusal;
+            throw new CredentialStoreException("no stored mail account could be read");
         }
-        var configs = listing.Ids.Select(OpenAtLaunch).ToArray();
         if (release == CredentialRelease.Writing)
         {
             UpdateIndexes();
         }
         return configs;
     }
+
+    /// <summary>
+    /// Whether <paramref name="configs"/> hold no mail account, which is what a first run is. An empty
+    /// document is an entry that could not be read, and with no mail account beside it
+    /// <see cref="Configs"/> gives one only for an entry of the core's own.
+    /// </summary>
+    internal static bool HoldsNoMailAccount(IEnumerable<string> configs, Func<string, bool> isReservedConfig) =>
+        configs.All(config => config.Length == 0 || isReservedConfig(config));
 
     /// <summary>Stores <paramref name="config"/> as account <paramref name="id"/>'s value, or throws with the
     /// earlier one whole.</summary>

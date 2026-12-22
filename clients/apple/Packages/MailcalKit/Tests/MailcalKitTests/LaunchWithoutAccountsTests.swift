@@ -54,6 +54,34 @@ struct LaunchWithoutAccountsTests {
         #expect(model.needsSetup)
     }
 
+    @Test func aRefusedSignInThatIsNoMailAccountIsAFirstRun() async throws {
+        let model = try model(storing: "allodia-account")
+        keychain.refuse(.read(KeychainStore.itemName("allodia-account")))
+        try await launch(model)
+        #expect(model.launchFailure == nil)
+        #expect(model.needsSetup)
+    }
+
+    @Test func aRefusedIndexAloneIsAFirstRun() async throws {
+        let model = try model()
+        keychain.put(KeychainStore.indexName, "[]")
+        keychain.refuse(.read(KeychainStore.indexName))
+        try await launch(model)
+        #expect(model.launchFailure == nil)
+        #expect(model.needsSetup)
+    }
+
+    /// The Mac shows Retry in two windows, and a second core over the same store is one too many.
+    @Test func aSecondRetryWhileTheAccountsAreReadStartsNothing() async throws {
+        let model = try model(storing: "a")
+        let before = keychain.state.withLock { $0.listings }
+        model.connectStoredAccounts()
+        try await launch(model)
+        // Long enough for a second read that was started to have been seen.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(keychain.state.withLock { $0.listings } == before + 1)
+    }
+
     @Test func accountsThatCanNoneBeReadCanBeTriedAgain() async throws {
         let model = try model(storing: "a")
         keychain.refuse(.read(KeychainStore.itemName("a")))

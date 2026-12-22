@@ -314,10 +314,12 @@ public sealed class CredentialVaultTests
         Today.Save("d", Config("d", 5000));
         _stored.CannotRead = target => target == Old("d") + ":1";
         var before = _stored.Targets.ToDictionary(target => target, target => _stored[target]);
+        // One that can be read, without which there would be nothing to open.
+        Today.Save("e", Config("e"));
 
         foreach (var release in Enum.GetValues<CredentialRelease>())
         {
-            Assert.Equal(["", "", "", ""], Vault(_stored, release).Configs());
+            Assert.Equal(["", "", "", "", Config("e")], Vault(_stored, release).Configs());
         }
         Assert.All(before.Where(it => !it.Key.Contains("index", StringComparison.Ordinal)), it => Assert.Equal(it.Value, _stored[it.Key]));
         Assert.Throws<CredentialStoreException>(() => Reading.Save(A, Config("a2")));
@@ -327,7 +329,7 @@ public sealed class CredentialVaultTests
         // A record that is newer or unreadable can still be erased, and an unreadable one replaced.
         Reading.Remove(A);
         Reading.Save(B, Config("b2"));
-        Assert.Equal([Config("b2"), "", ""], Reading.Configs());
+        Assert.Equal([Config("b2"), "", "", Config("e")], Reading.Configs());
     }
 
     private void Put(string id, string record)
@@ -375,14 +377,46 @@ public sealed class CredentialVaultTests
         Assert.Equal([Config("a2")], Writing.Configs());
     }
 
-    // Something is stored and nothing says what, so it is not a first run.
+    // --- What a launch does with it ---
+
     [Fact]
-    public void ARefusedIndexBesideNoAccountIsNotAnEmptyStore()
+    public void ARefusedMailAccountWithNoneBesideItStopsTheLaunch()
+    {
+        Today.Save(A, Config("a1"));
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(A);
+        Assert.Throws<CredentialStoreException>(() => Reading.Configs());
+
+        _stored.CannotRead = _ => false;
+        Assert.Equal([Config("a1"), Config(Reserved)], Reading.Configs());
+    }
+
+    [Fact]
+    public void ARefusedEntryThatIsNoMailAccountIsAFirstRun()
+    {
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(Reserved);
+
+        var configs = Reading.Configs();
+
+        Assert.Equal([""], configs);
+        Assert.True(CredentialVault.HoldsNoMailAccount(configs, IsReserved));
+    }
+
+    [Fact]
+    public void AMailAccountBesideARefusedEntryIsNoFirstRun()
+    {
+        Today.Save(A, Config("a1"));
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(Reserved);
+        Assert.False(CredentialVault.HoldsNoMailAccount(Reading.Configs(), IsReserved));
+    }
+
+    [Fact]
+    public void ARefusedIndexAloneIsAFirstRun()
     {
         _stored[Prefix + "account-index"] = "[]"u8.ToArray();
-        Assert.Empty(Reading.Configs());
-
         _stored.CannotRead = target => target == Prefix + "account-index";
-        Assert.Throws<CredentialStoreException>(() => Reading.Configs());
+        Assert.Empty(Reading.Configs());
     }
 }

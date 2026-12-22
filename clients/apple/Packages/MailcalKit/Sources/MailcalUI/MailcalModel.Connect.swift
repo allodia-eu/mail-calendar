@@ -17,8 +17,10 @@ extension MailboxModel {
     ///
     /// Read off the main actor, because the Mac's Keychain can hold the call for as long as its
     /// password prompt is up. The root view shows `LaunchView` from here on, so a Retry is seen to
-    /// be working.
+    /// be working. A second Retry pressed before that (the Mac shows it in two windows) starts
+    /// nothing: two cores must not open one store.
     func connectStoredAccounts() {
+        guard !isOpening else { return }
         beginOpening()
         let store = accountStore
         Task {

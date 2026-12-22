@@ -12,10 +12,7 @@ import XCTest
 
 final class DevNamespaceTests: XCTestCase {
     /// Every mode a DEBUG build can run in, including the ones that touch real data.
-    private let allModes: [String?] = [
-        nil, "personal", "demo", "stalwart", "stalwart-multi", "stalwart-imap", "stalwart-linked",
-        "stalwart-stored", "first-run", "unrecognized",
-    ]
+    private let allModes: [String?] = DevAccount.allCases.map(\.rawValue) + [nil, "unrecognized"]
 
     /// No dev mode may resolve to production, not the harness ones, and above all not `personal`,
     /// which is the mode that reads and writes real credentials and real mail.
@@ -48,6 +45,17 @@ final class DevNamespaceTests: XCTestCase {
         XCTAssertEqual(
             Set(services).count, services.count,
             "two dev modes resolve to the same Keychain namespace: \(services)")
+    }
+
+    /// A launch on the harness's accounts must not sync them to the developer's own devices. The
+    /// kinds that do connect the person's own are named here, so a new one is canned until it says
+    /// otherwise in both places.
+    func testOnlyTheKindsOnAPersonsOwnAccountsAreShared() {
+        let own = DevAccount.allCases.filter { !$0.usesCannedAccounts }
+        XCTAssertEqual(own, [.personal, .firstRun])
+        for mode in [nil, "unrecognized"] as [String?] {
+            XCTAssertEqual(DevAccount(environment: mode), .personal)
+        }
     }
 
     /// `personal`, unset, and `demo` are one namespace: none of them is a harness run, and a

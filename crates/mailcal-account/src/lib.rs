@@ -181,7 +181,10 @@ pub use writing_styles::{
     StoredWritingStyle, WritingStyleId, WritingStyles, load_writing_styles, save_writing_styles,
     writing_styles_path,
 };
-pub use zoom::{ZoomConfig, fetch_zoom_address, load_zoom_str, zoom_meetings, zoom_token_source};
+pub use zoom::{
+    ZoomConfig, fetch_zoom_address, is_zoom_account_id, load_zoom_str, zoom_meetings,
+    zoom_token_source,
+};
 
 pub use crate::setup::normalize_caldav_base_url;
 use crate::tls::account_tls;

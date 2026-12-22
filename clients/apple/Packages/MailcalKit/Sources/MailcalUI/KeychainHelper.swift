@@ -47,18 +47,16 @@ struct KeychainStore {
     /// The host passes these to `MailcalApp.newAccounts`, which re-derives each id.
     ///
     /// Throws when it cannot tell what is stored, and when it can read no mail account of those
-    /// that are: the app would open on an empty mailbox. When some can be read, one that cannot is
+    /// that are: the app would open on an empty mailbox. Any other item that cannot be read is
     /// handed on as an empty config: the core leaves it out and says that it did
     /// (docs/notices.md, `AccountsSkipped`). An id whose item is gone is skipped.
     func configs() throws -> [String] {
         let stored = try storedIds()
         var order: [String] = []
-        var indexRefusal: (any Error)?
         do {
             order = try index()
         } catch {
             logStoreWarning("the order of the accounts could not be read: \(error)")
-            indexRefusal = error
         }
         var accountRefusal: (any Error)?
         let configs: [String] = Self.ordered(stored, by: order).compactMap { id in
@@ -66,13 +64,11 @@ struct KeychainStore {
                 return try items.read(Self.itemName(id)).map { String(decoding: $0, as: UTF8.self) }
             } catch {
                 logStoreWarning("a stored account could not be read: \(error)")
-                accountRefusal = error
+                if !isReservedId(accountId: id) { accountRefusal = error }
                 return ""
             }
         }
-        let read = configs.filter { !$0.isEmpty }
-        if let indexRefusal, read.isEmpty { throw indexRefusal }
-        if let accountRefusal, holdsNoMailAccount(read) { throw accountRefusal }
+        if let accountRefusal, holdsNoMailAccount(configs) { throw accountRefusal }
         return configs
     }
 

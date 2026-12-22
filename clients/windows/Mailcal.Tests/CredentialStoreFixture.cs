@@ -119,7 +119,12 @@ internal static class Credentials
 
     internal static CredentialVault Vault(
         ICredentialManager manager, CredentialRelease release, ICredentialStoreLock? storeLock = null, string prefix = Prefix) =>
-        new(manager, storeLock ?? new NoLock(), new(ToRecord, ToConfig, _ => "acct"), release, prefix);
+        new(manager, storeLock ?? new NoLock(), new(ToRecord, ToConfig, _ => "acct", IsReserved, IsReserved), release, prefix);
+
+    /// <summary>The id of an entry that is not a mail account. Its document starts with it too.</summary>
+    internal const string Reserved = "reserved";
+
+    internal static bool IsReserved(string idOrConfig) => idOrConfig.StartsWith(Reserved, StringComparison.Ordinal);
 
     /// <summary>An account's document: its token on the first line, then <paramref name="size"/> bytes.</summary>
     internal static string Config(string token, int size = 40) => $"{token}\n{new string('x', size)}";

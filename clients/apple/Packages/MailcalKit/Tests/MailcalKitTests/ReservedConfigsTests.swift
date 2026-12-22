@@ -31,6 +31,12 @@ private let mailAccount = """
         #expect(holdsNoMailAccount([]))
     }
 
+    /// The store fails the launch when the entry it could not read may be a mail account.
+    @Test func anEntryThatCouldNotBeReadIsNotCounted() {
+        #expect(holdsNoMailAccount([""]))
+        #expect(!holdsNoMailAccount(["", mailAccount]))
+    }
+
     @Test func aDebugLaunchCarriesTheKeyAndTheGrantOverAndNothingElse() {
         #expect(
             reservedConfigs([mailAccount, endpointKey, allodiaGrant])

@@ -36,10 +36,15 @@ internal static class CredentialStore
     /// <summary>
     /// Every stored account's config TOML, in the order they were added (empty on first run). An
     /// account that cannot be read is an empty document, which the core leaves out and counts. Throws
-    /// <see cref="CredentialStoreException"/> when the accounts could not be listed at all. It can wait
-    /// for another run of the app, so never on the UI thread.
+    /// <see cref="CredentialStoreException"/> when the accounts could not be listed, or no mail account
+    /// among them could be read. It can wait for another run of the app, so never on the UI thread.
     /// </summary>
     public static string[] Configs() => _vault.Value.Configs();
+
+    /// <summary>Whether <paramref name="configs"/> hold no mail account: a first run, whatever the core
+    /// keeps here for itself.</summary>
+    public static bool HoldsNoMailAccount(string[] configs) =>
+        CredentialVault.HoldsNoMailAccount(configs, MailcalBindingsMethods.IsReservedConfig);
 
     /// <summary>
     /// Stores <paramref name="config"/> for account <paramref name="id"/>, replacing what is stored for it.
@@ -77,7 +82,12 @@ internal static class CredentialStore
             // itself by rather than a second copy of it (docs/branding.md).
             new WindowsCredentialManager(L10n.AppTitle()),
             new CredentialStoreMutex(prefix),
-            new CredentialConversions(ToRecord, ToConfig, MailcalBindingsMethods.AccountLogHandle),
+            new CredentialConversions(
+                ToRecord,
+                ToConfig,
+                MailcalBindingsMethods.AccountLogHandle,
+                MailcalBindingsMethods.IsReservedId,
+                MailcalBindingsMethods.IsReservedConfig),
             Release,
             prefix),
         LazyThreadSafetyMode.PublicationOnly);

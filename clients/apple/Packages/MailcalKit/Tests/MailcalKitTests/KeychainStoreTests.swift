@@ -21,6 +21,7 @@ final class FakeKeychain: KeychainItems {
         var items: [(name: String, value: Data)] = []
         var refused: Set<Call> = []
         var askedOnMain = false
+        var listings = 0
     }
 
     static let locked = KeychainError(status: errSecInteractionNotAllowed)
@@ -75,7 +76,12 @@ final class FakeKeychain: KeychainItems {
         try answer(.delete(name)) { state in state.items.removeAll { $0.name == name } }
     }
 
-    func names() throws -> [String] { try answer(.names) { $0.items.map(\.name) } }
+    func names() throws -> [String] {
+        try answer(.names) { state in
+            state.listings += 1
+            return state.items.map(\.name)
+        }
+    }
 }
 
 struct KeychainStoreTests {
@@ -140,6 +146,24 @@ struct KeychainStoreTests {
         try storeThree()
         keychain.refuse(everyItem)
         #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    /// What the core keeps for itself is no mail account, so one that stays refused leaves the setup
+    /// that adds the first mail account in reach. It is still handed on as an entry not read.
+    @Test(arguments: ["allodia-account", "ai-endpoint", "alice@example.com@zoom.us"])
+    func aRefusedSignInThatIsNoMailAccountStopsNoLaunch(id: String) throws {
+        try store.save(id: id, config: "unread")
+        keychain.refuse(.read(KeychainStore.itemName(id)))
+        #expect(try store.configs() == [""])
+        try storeThree()
+        #expect(try store.configs() == [""] + all)
+    }
+
+    /// An index names no account that has no item, so a refused one hides nothing.
+    @Test func aRefusedIndexWithNothingStoredIsAnEmptyList() throws {
+        keychain.put(KeychainStore.indexName, "[]")
+        keychain.refuse(.read(KeychainStore.indexName))
+        #expect(try store.configs() == [])
     }
 
     /// A rotated token must land whatever the index does: the one it replaces is already spent.
