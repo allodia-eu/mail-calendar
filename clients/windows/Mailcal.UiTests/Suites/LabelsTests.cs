@@ -143,11 +143,12 @@ public sealed class LabelsTests(HarnessApp harness)
         var name = Marker + "mixed";
         var id = Made(app, labels, page, name);
         Toggle(app, labels, Subject, id, name, on: true);
-        // The message and the one under it: the label is on one of the two.
+        // The message and the one above it: the label is on one of the two. It can be the last row, being
+        // the first the seed files, and is never the first: the seed files others seconds later.
         app.Agent.Invoke(app.RowTitled(Subject));
         app.Agent.Focus(app.RowTitled(Subject));
         Input.BringToFront(app.Mailbox.Hwnd);
-        Input.Chord(Input.Down, Input.Shift);
+        Input.Chord(Input.Up, Input.Shift);
         Assert.True(App.Eventually(() => app.Rows().Count(row => app.Agent.Read(row).Selected == true) == 2, Write), "two rows are selected");
         labels.BarSubmenu();
         var mixed = app.Agent.Read(labels.MenuItem($"LabelsMenu_{id}"));

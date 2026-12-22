@@ -67,7 +67,6 @@ pub(crate) const PLATFORM: &[(&str, &str)] = &[
     ("printerSelector", "the Windows print dialog"),
     ("PrintButton", "the Windows print dialog"),
     ("NoPreviewAvailableText", "the Windows print dialog"),
-    ("PART_TitleText", "the WinUI TitleBar's title"),
     ("FileNameControlHost", "the Windows save dialog"),
     ("1001", "the Windows save dialog's file name box"),
     ("1148", "the Windows open dialog's file name box"),
