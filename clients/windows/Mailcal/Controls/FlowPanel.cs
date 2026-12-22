@@ -15,7 +15,7 @@ using Windows.Foundation;
 namespace Allodia.Mailcal.Controls;
 
 /// <summary>Arranges its children in rows, wrapping when the next child would overflow the width.</summary>
-public sealed class FlowPanel : Panel
+public sealed partial class FlowPanel : Panel
 {
     /// <summary>The gap between children, horizontally and between wrapped rows.</summary>
     public double Spacing { get; set; } = 6;

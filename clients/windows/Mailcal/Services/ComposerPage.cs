@@ -31,7 +31,7 @@ internal static class ComposerPage
     /// </summary>
     internal static string Preload(bool appDark, MessageScheme? page, Func<MessageScheme, string> pagePreload)
     {
-        var chrome = $"window.composerScheme = {JsonSerializer.Serialize(appDark ? "dark" : "light")};";
+        var chrome = $"window.composerScheme = {JsonSerializer.Serialize(appDark ? "dark" : "light", AppJson.Default.String)};";
         return page is { } scheme ? chrome + pagePreload(scheme) : chrome;
     }
 

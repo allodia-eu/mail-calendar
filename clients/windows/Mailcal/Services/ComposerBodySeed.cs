@@ -21,9 +21,11 @@ internal static class ComposerBodySeed
     {
         if (!string.IsNullOrWhiteSpace(storedHtml))
         {
-            var seed = JsonSerializer.Serialize(new { html = storedHtml, text = text ?? "" });
-            return $"window.setComposerBody({JsonSerializer.Serialize(seed)})";
+            var seed = JsonSerializer.Serialize(
+                new Dictionary<string, string> { ["html"] = storedHtml, ["text"] = text ?? "" },
+                AppJson.Default.DictionaryStringString);
+            return $"window.setComposerBody({JsonSerializer.Serialize(seed, AppJson.Default.String)})";
         }
-        return string.IsNullOrEmpty(text) ? null : $"window.setPlainText({JsonSerializer.Serialize(text)})";
+        return string.IsNullOrEmpty(text) ? null : $"window.setPlainText({JsonSerializer.Serialize(text, AppJson.Default.String)})";
     }
 }

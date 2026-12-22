@@ -24,7 +24,7 @@ namespace Allodia.Mailcal.ViewModels;
 /// reckoning and write-once by ours, <see cref="SidebarTree"/> sets them when it mints an entry
 /// and never again, because they are the identity it matches on.
 /// </remarks>
-public sealed class SidebarItem : INotifyPropertyChanged
+public sealed partial class SidebarItem : INotifyPropertyChanged
 {
     /// <summary>
     /// What this entry selects: a sentinel (<c>@all-inboxes</c>, <c>@add-account</c>), an account

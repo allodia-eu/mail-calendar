@@ -97,7 +97,7 @@ internal static class CredentialStore
             return true;
         }
         ids.Add(id);
-        return WriteChunked(IndexTarget, JsonSerializer.Serialize(ids), IndexLabel);
+        return WriteChunked(IndexTarget, JsonSerializer.Serialize(ids, AppJson.Default.ListString), IndexLabel);
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ internal static class CredentialStore
         {
         }
         var ids = ReadIndex();
-        return !ids.Remove(id) || WriteChunked(IndexTarget, JsonSerializer.Serialize(ids), IndexLabel);
+        return !ids.Remove(id) || WriteChunked(IndexTarget, JsonSerializer.Serialize(ids, AppJson.Default.ListString), IndexLabel);
     }
 
     private static List<string> ReadIndex()
@@ -126,7 +126,7 @@ internal static class CredentialStore
         }
         try
         {
-            return JsonSerializer.Deserialize<List<string>>(json) ?? new List<string>();
+            return JsonSerializer.Deserialize(json, AppJson.Default.ListString) ?? new List<string>();
         }
         catch (JsonException)
         {

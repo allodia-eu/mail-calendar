@@ -27,7 +27,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Views;
 
 /// <summary>One already-loaded day of the calendar, as the invitation card's clash picture.</summary>
-internal sealed class InvitationPreviewGrid : UserControl
+internal sealed partial class InvitationPreviewGrid : UserControl
 {
     /// <summary>The hour ruler's column.</summary>
     private const double Gutter = 34;

@@ -190,7 +190,7 @@ internal sealed partial class EditorWebViewHost
     {
         await EnsureAsync();
         var encoded = await Script(script);
-        return JsonSerializer.Deserialize<string>(encoded);
+        return JsonSerializer.Deserialize(encoded, AppJson.Default.String);
     }
 
     /// <summary>Runs <paramref name="script"/> and decodes its result as a number, which is what
@@ -273,7 +273,7 @@ internal sealed partial class EditorWebViewHost
 
     /// <summary>Encodes <paramref name="value"/> as a JavaScript string literal, so host-supplied
     /// text can be passed into a hook without breaking out of the argument.</summary>
-    internal static string Arg(string value) => JsonSerializer.Serialize(value);
+    internal static string Arg(string value) => JsonSerializer.Serialize(value, AppJson.Default.String);
 
     private Task EnsureAsync() => _init ??= InitAsync();
 

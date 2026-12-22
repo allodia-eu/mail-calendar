@@ -213,6 +213,7 @@
     <Compile Include="..\Mailcal\Services\MessageSchemes.cs" Link="Services\MessageSchemes.cs" />
     <!-- The page the shared editor writes its message on, and the order a host hands the core what
          the editor posts. Handed the core's scripts rather than calling them, so no cdylib loads. -->
+    <Compile Include="..\Mailcal\Services\AppJson.cs" Link="Services\AppJson.cs" />
     <Compile Include="..\Mailcal\Services\ComposerPage.cs" Link="Services\ComposerPage.cs" />
     <!-- What the message list's multi-selection means (docs/list-selection.md): which rows a
          menu acts on, and what a conversation row becomes when the batch goes to the core.

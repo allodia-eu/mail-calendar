@@ -60,12 +60,12 @@ internal static class AutomaticRepliesPageRules
     /// (docs/automatic-replies.md rule 8).</summary>
     internal static string LoadScript(AutomaticReplyBody body, string placeholder)
     {
-        var said = JsonSerializer.Serialize(placeholder);
+        var said = JsonSerializer.Serialize(placeholder, AppJson.Default.String);
         return body switch
         {
             AutomaticReplyBody.Text text =>
-                $"window.setSignatureBody(\"\", {said});window.setPlainText({JsonSerializer.Serialize(text.TextValue)});",
-            AutomaticReplyBody.Html html => $"window.setSignatureBody({JsonSerializer.Serialize(html.HtmlValue)}, {said});",
+                $"window.setSignatureBody(\"\", {said});window.setPlainText({JsonSerializer.Serialize(text.TextValue, AppJson.Default.String)});",
+            AutomaticReplyBody.Html html => $"window.setSignatureBody({JsonSerializer.Serialize(html.HtmlValue, AppJson.Default.String)}, {said});",
             _ => $"window.setSignatureBody(\"\", {said});",
         };
     }

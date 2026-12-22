@@ -13,7 +13,7 @@ using Windows.System;
 
 namespace Allodia.Mailcal.Controls;
 
-internal sealed class NavigationCard : SettingsCard
+internal sealed partial class NavigationCard : SettingsCard
 {
     private readonly Action _open;
 
@@ -40,7 +40,7 @@ internal sealed class NavigationCard : SettingsCard
 
     protected override AutomationPeer OnCreateAutomationPeer() => new NavigationCardPeer(this);
 
-    private sealed class NavigationCardPeer(NavigationCard owner) : ButtonBaseAutomationPeer(owner), IInvokeProvider
+    private sealed partial class NavigationCardPeer(NavigationCard owner) : ButtonBaseAutomationPeer(owner), IInvokeProvider
     {
         protected override string GetClassNameCore() => nameof(NavigationCard);
 

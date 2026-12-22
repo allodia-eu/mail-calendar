@@ -28,7 +28,7 @@ using Microsoft.UI.Xaml.Shapes;
 namespace Allodia.Mailcal.Controls;
 
 /// <summary>The avatar circle: a person's photo, else their monogram on their own colour.</summary>
-public sealed class AvatarView : Grid
+public sealed partial class AvatarView : Grid
 {
     // Segoe Fluent Icons "Contact", the platform's own person glyph, for a row that names nobody.
     private const string PersonGlyph = "";

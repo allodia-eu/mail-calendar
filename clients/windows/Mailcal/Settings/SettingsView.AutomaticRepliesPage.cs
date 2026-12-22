@@ -39,7 +39,7 @@ public sealed partial class SettingsView
     private void DrawRepliesForm(RepliesParts parts, string? account, AutomaticReplyForm form, AutomaticRepliesWords words)
     {
         var head = AutomaticRepliesPageRules.Head(form, _model.Use24Hour);
-        if (!PageRules.Same(head, parts.HeadDrawn))
+        if (head != parts.HeadDrawn)
         {
             parts.HeadDrawn = head;
             Redraw(parts.Head, slot => slot.Children.Add(RepliesHead(form, words)));
@@ -58,7 +58,7 @@ public sealed partial class SettingsView
             });
         }
         var actions = AutomaticRepliesPageRules.Actions(form);
-        if (!PageRules.Same(actions, parts.ActionsDrawn))
+        if (actions != parts.ActionsDrawn)
         {
             parts.ActionsDrawn = actions;
             Redraw(parts.Actions, slot => DrawRepliesActions(slot, form, words));

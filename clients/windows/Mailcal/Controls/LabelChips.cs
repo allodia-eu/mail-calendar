@@ -20,7 +20,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Controls;
 
 /// <summary>A row of label chips; pressing one searches for the mail carrying it.</summary>
-public sealed class LabelChips : StackPanel
+public sealed partial class LabelChips : StackPanel
 {
     /// <summary>Identifies the <see cref="Labels"/> property.</summary>
     public static readonly DependencyProperty LabelsProperty = DependencyProperty.Register(

@@ -64,11 +64,11 @@ internal static class ComposerSignatures
     /// </summary>
     internal static string? SeedJson(SignatureBody? body) => body is null
         ? null
-        : JsonSerializer.Serialize(new SignatureSeed(body.BodyHtml, body.BodyPlain));
+        : JsonSerializer.Serialize(new SignatureSeed(body.BodyHtml, body.BodyPlain), AppJson.Default.SignatureSeed);
 
     // The wire shape of the seed. The property names are the Rust field names verbatim, the editor
     // reads `body_html`/`body_plain` and emits the same two back inside the Signature block.
-    private sealed record SignatureSeed(
+    internal sealed record SignatureSeed(
         [property: System.Text.Json.Serialization.JsonPropertyName("body_html")] string BodyHtml,
         [property: System.Text.Json.Serialization.JsonPropertyName("body_plain")] string BodyPlain);
 }

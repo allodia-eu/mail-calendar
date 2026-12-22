@@ -80,5 +80,5 @@ internal static class ComposerLabels
 
     /// <summary>The call the hosts inject once the bundle has parsed. The serializer is what makes
     /// this safe to interpolate: a translation holding a quote or a backslash is escaped by it.</summary>
-    internal static string Script() => $"window.setComposerLabels({JsonSerializer.Serialize(Values())})";
+    internal static string Script() => $"window.setComposerLabels({JsonSerializer.Serialize(Values(), AppJson.Default.IReadOnlyDictionaryStringString)})";
 }

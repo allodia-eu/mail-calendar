@@ -73,7 +73,7 @@ still present and that cargo is being run from inside this workspace.
 }
 
 # The same assert, but against the artifact that actually ships. Asserting the cdylib under target/
-# only covers the file MSBuild copies *from*: a stale bin/, a mis-resolved $(NativeLib), or a
+# only covers the file MSBuild copies *from*: a stale bin/, a mis-resolved $(MailcalCdylib), or a
 # packaging step that picked up a different DLL would all sail past it. This opens the shipped
 # container instead and checks the bytes inside it. .msixupload, .msixbundle and .msix are all Zips,
 # and the first two nest the next one down, so walk them.

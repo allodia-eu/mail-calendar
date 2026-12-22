@@ -298,7 +298,7 @@ if (Get-Command bun -ErrorAction SilentlyContinue) {
 
 # 6. Build the WinUI 3 app for the paired RID, bundling the arch-matched native DLL.
 Write-Host "==> Building the WinUI app ($rid)" -ForegroundColor Cyan
-$appArgs = @("-p:Platform=$platform", "-p:NativeLib=$nativeLib", "-p:McpRelay=$mcpRelay")
+$appArgs = @("-p:Platform=$platform", "-p:MailcalCdylib=$nativeLib", "-p:McpRelay=$mcpRelay")
 if ($SelfContained) {
   Write-Host "==> Self-contained: this build bundles the Windows App SDK rather than using the installed runtime" -ForegroundColor Yellow
   $appArgs += '-p:WindowsAppSDKSelfContained=true'

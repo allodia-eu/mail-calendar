@@ -28,7 +28,7 @@ using uniffi.mailcal_bindings;
 namespace Allodia.Mailcal.Calendar;
 
 /// <summary>The drawn-once month grid: 6×7 cells, "+N more", and the loading pill.</summary>
-internal sealed class MonthGridView : UserControl
+internal sealed partial class MonthGridView : UserControl
 {
     private const int WeekRows = 6; // always six weeks, so the grid does not change height as you page
     private const int Cols = CalendarUnits.DaysInWeek;

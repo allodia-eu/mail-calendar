@@ -168,7 +168,7 @@ public sealed partial class ReadingView
         try
         {
             var json = await _bodyRelease!.Call(Body.CoreWebView2!.ExecuteScriptAsync("[window.scrollX, window.scrollY]"));
-            var point = JsonSerializer.Deserialize<double[]>(json);
+            var point = JsonSerializer.Deserialize(json, AppJson.Default.DoubleArray);
             return point is [var x, var y] && (x != 0 || y != 0) ? (x, y) : null;
         }
         catch (Exception ex)

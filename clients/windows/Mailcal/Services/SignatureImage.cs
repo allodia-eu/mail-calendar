@@ -24,5 +24,5 @@ internal static class SignatureImage
         {
             ["data_url"] = dataUrl,
             ["alt_text"] = altText,
-        });
+        }, AppJson.Default.DictionaryStringString);
 }
