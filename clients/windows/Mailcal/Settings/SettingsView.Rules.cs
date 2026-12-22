@@ -169,7 +169,14 @@ public sealed partial class SettingsView
             ClearDetailBar();
             SetHeader(RulesTag);
             _rulesDrawn = null;
-            _rulesOwedFocus = focus is { Length: > 0 } key ? RuleControlId(key, "Edit") : "RulesNew";
+            _rulesOwedFocus = null;
+        }
+        // Decided on a later read than the one that closed the editor, while the rules it saved are
+        // still being read; until then no control is given the focus.
+        if (focus is not null)
+        {
+            _rulesDrawn = null;
+            _rulesOwedFocus = focus.Length > 0 ? RuleControlId(focus, "Edit") : "RulesNew";
         }
         SayRulesOutcome(page);
         if (_rulesDrawn is not null && RulesPageRules.Same(page, _rulesDrawn)
