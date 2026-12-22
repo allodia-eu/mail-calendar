@@ -28,6 +28,10 @@ internal static class StoredAccounts
         }
     }
 
+    /// <summary>Adds <paramref name="id"/> as a value in the slot layout after this one, which the app
+    /// lists and cannot read.</summary>
+    internal static void PlantUnreadable(string space, string id) => Write(Target(space, $"record:a:0:{id}"), "CRS2");
+
     /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again, from the slots the app
     /// may have moved it to as well. Safe when it is not there.</summary>
     internal static void Remove(string space, string id)

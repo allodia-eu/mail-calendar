@@ -25,6 +25,10 @@ public sealed partial class MailboxModel
     /// <summary>The reason <see cref="LaunchFailureVisibility"/> shows.</summary>
     public string LaunchFailure => _launch.Failure ?? string.Empty;
 
+    /// <summary>False while the launch runs and once it has failed. Settings is not offered until then:
+    /// its Add account is account setup by another way in.</summary>
+    internal bool HasLaunched => !_launch.HoldsWindow;
+
     /// <summary>Starts the launch again, from reading the stored accounts.</summary>
     public void RetryLaunch() => _ = OpenStoredAccountsAsync();
 
@@ -53,11 +57,16 @@ public sealed partial class MailboxModel
 #else
             configs = await Task.Run(CredentialStore.Configs);
 #endif
+            if (LaunchState.NoneReadable(configs, MailcalBindingsMethods.IsReservedConfig))
+            {
+                throw new CredentialStoreException("no stored mail account could be read");
+            }
         }
         catch (Exception error)
         {
-            // Not an empty store: the accounts are there and the system would not list them. So no core
-            // is opened over none of them (docs/boot-sequence.md, "Hosting the constructor", rule 4).
+            // Not an empty store: accounts are there and could not be listed, or not one could be read.
+            // So no core is opened over none of them (docs/boot-sequence.md, "Hosting the constructor",
+            // rule 4).
             Log.Error($"the stored accounts could not be read, so none was opened ({CoreError.Describe(error)})");
             _ui.TryEnqueue(() => FailLaunch(L10n.StatusAccountsUnreadable()));
             return;

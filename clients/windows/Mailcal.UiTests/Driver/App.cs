@@ -55,9 +55,10 @@ internal sealed partial class App : IDisposable
         Launch(env, Dataset.FirstRun, stage: stage);
 
     /// <summary>Launches on the emptied first-run store and returns once the agent answers: for a launch
-    /// that is meant to end on something else than the welcome question.</summary>
-    internal static App LaunchOnFirstRunUnready(IReadOnlyDictionary<string, string> env) =>
-        Launch(env, Dataset.FirstRun, waitReady: false);
+    /// that is meant to end on something else than the welcome question. <paramref name="stage"/> fills
+    /// the emptied namespace it is given first.</summary>
+    internal static App LaunchOnFirstRunUnready(IReadOnlyDictionary<string, string>? env, Action<string>? stage = null) =>
+        Launch(env, Dataset.FirstRun, stage: stage, waitReady: false);
 
     /// <summary>Launches the newest Debug build on the in-memory showcase dataset and waits until it
     /// is showing its screen (App.Showcase.cs).</summary>

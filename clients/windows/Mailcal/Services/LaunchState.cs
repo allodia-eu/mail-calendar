@@ -25,6 +25,14 @@ public sealed class LaunchState
     /// <summary>The launch has the window, so neither account setup nor the mailbox may show.</summary>
     public bool HoldsWindow => Opening || Failure is not null;
 
+    /// <summary>
+    /// Whether accounts are stored and no mail account among them could be read, which leaves nothing to
+    /// open. An account that could not be read is an empty document in <paramref name="configs"/>, and
+    /// <paramref name="isReserved"/> knows the entries that are not mail accounts.
+    /// </summary>
+    public static bool NoneReadable(IReadOnlyCollection<string> configs, Func<string, bool> isReserved) =>
+        configs.Contains(string.Empty) && configs.All(config => config.Length == 0 || isReserved(config));
+
     /// <summary>The launch starts, or is tried again.</summary>
     public void Begin()
     {

@@ -309,7 +309,7 @@ out of that, and **each needed its own fix**:
 Measured, not assumed: a cert-signed binary's item is readable prompt-free by a **different** binary
 with the same identifier and cert, while an ad-hoc one is not, and neither is an item written with
 an "any application" ACL (`security add-generic-password -A`), because the partition check runs
-regardless. That last result is why `writeData` deliberately sets **no** custom `kSecAttrAccess`:
+regardless. That last result is why `SystemKeychain.write` deliberately sets **no** custom `kSecAttrAccess`:
 the permissive-ACL trick does not work, and stable signing makes it unnecessary.
 
 Building straight from Xcode's Run button still produces an ad-hoc app (`project.yml` commits

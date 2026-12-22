@@ -17,11 +17,13 @@ public sealed class LaunchFailureTests
     private static readonly Filter Welcome = Filter.ById("WelcomeGetStarted", "Button") with { OnScreen = true };
     private static readonly Filter Setup = Filter.ById("DetectEmail", "Edit") with { OnScreen = true };
 
+    private const ushort Comma = 0xBC;
+
     /// <summary>A launch of its own per case, since the launch is what is under test.</summary>
-    private sealed class FailingApp(string keystore) : UiApp
+    private sealed class FailingApp(string? keystore, Action<string>? stage = null) : UiApp
     {
-        private protected override App Launch() =>
-            App.LaunchOnFirstRunUnready(new Dictionary<string, string> { ["MAILCAL_FAKE_KEYSTORE"] = keystore });
+        private protected override App Launch() => App.LaunchOnFirstRunUnready(
+            keystore is null ? null : new Dictionary<string, string> { ["MAILCAL_FAKE_KEYSTORE"] = keystore }, stage);
     }
 
     private static void AssertSaid(App app, string when)
@@ -36,6 +38,15 @@ public sealed class LaunchFailureTests
     private static void PressRetry(App app) =>
         app.Agent.Invoke(app.Agent.Find(Retry) ?? throw new InvalidOperationException("the failed launch offers no Retry"));
 
+    // From a control that has the focus, as a person's keys arrive.
+    private static void PressSettingsShortcut(App app, Filter from)
+    {
+        var control = app.Agent.Find(from) ?? throw new InvalidOperationException("the control to press from is gone");
+        app.Agent.Focus(control);
+        Input.BringToFront(control.Window);
+        Input.Chord(Comma, Input.Control);
+    }
+
     [OfflineFact]
     public void AStoreThatCannotBeListedIsNotAFirstRun()
     {
@@ -46,6 +57,36 @@ public sealed class LaunchFailureTests
             PressRetry(app);
             app.Agent.Settle();
             AssertSaid(app, "after a Retry that failed too");
+        }, reset: false);
+    }
+
+    /// <summary>An account that is stored and cannot be read is not a first run either, and an empty
+    /// mailbox would say as little.</summary>
+    [OfflineFact]
+    public void AnOnlyAccountThatCannotBeReadIsNotAnEmptyMailbox()
+    {
+        using var failing = new FailingApp(null, space => StoredAccounts.PlantUnreadable(space, "carol@test.local@localhost"));
+        failing.Case(nameof(AnOnlyAccountThatCannotBeReadIsNotAnEmptyMailbox), app => AssertSaid(app, "at launch"), reset: false);
+    }
+
+    /// <summary>Settings has an Add account of its own. Its shortcut works again once the app is open,
+    /// which is what says the chord reached the window.</summary>
+    [OfflineFact]
+    public void SettingsDoesNotOpenOverAFailedLaunch()
+    {
+        using var failing = new FailingApp("unlisted-once");
+        failing.Case(nameof(SettingsDoesNotOpenOverAFailedLaunch), app =>
+        {
+            AssertSaid(app, "at launch");
+            PressSettingsShortcut(app, Retry);
+            app.Agent.Settle();
+            Assert.True(app.SettingsWindow() is null, "Ctrl+, opened Settings over a launch that failed");
+
+            PressRetry(app);
+            Assert.True(app.Agent.Wait(Welcome, TimeSpan.FromSeconds(30)) is not null, "Retry did not open the app");
+            PressSettingsShortcut(app, Welcome);
+            Assert.True(App.Eventually(() => app.SettingsWindow() is not null, TimeSpan.FromSeconds(10)),
+                "Ctrl+, opens no Settings in the app that opened, so its silence above proves nothing");
         }, reset: false);
     }
 

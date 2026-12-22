@@ -4,7 +4,7 @@
 # sets. This is the dev-account-aware entry point; it adds host-OS gating and (for stalwart) an
 # up-front harness check on top of the plain build-and-run scripts.
 #
-#   scripts/dev/boot.sh <platform> [--account stalwart|stalwart-multi|stalwart-imap|stalwart-linked|personal|demo] [-- <extra build-run args>]
+#   scripts/dev/boot.sh <platform> [--account stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo] [-- <extra build-run args>]
 #
 #   platform : macos | iphone | ipad | android | windows | linux
 #   --account  stalwart (default); the local seeded harness over JMAP (brought up separately; run
@@ -16,6 +16,8 @@
 #              stalwart-linked   ; alice's mailbox for mail alone, beside alice's and bob's calendar
 #                                    and contacts as accounts of their own: what linking accounts
 #                                    is verified against (every client but Android)
+#              stalwart-stored   ; alice's account read from the Keychain, as the shipped app reads
+#                                    its accounts, rather than injected (Apple)
 #              personal          ; the developer's stored accounts (today's behaviour)
 #              demo              ; the in-memory demo provider (Apple)
 #              first-run         ; an EMPTY namespace of its own: no accounts, no consent answered,
@@ -31,7 +33,7 @@
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-[[ $# -ge 1 ]] || die "usage: boot.sh <macos|iphone|ipad|android|windows|linux> [--account stalwart|stalwart-multi|stalwart-imap|stalwart-linked|personal|demo] [-- <extra args>]"
+[[ $# -ge 1 ]] || die "usage: boot.sh <macos|iphone|ipad|android|windows|linux> [--account stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo] [-- <extra args>]"
 platform_raw="$1"; shift
 
 ACCOUNT="stalwart"
@@ -45,8 +47,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$ACCOUNT" in
-  stalwart|stalwart-multi|stalwart-imap|stalwart-linked|personal|demo|first-run) ;;
-  *) die "unknown --account '$ACCOUNT' (stalwart|stalwart-multi|stalwart-imap|stalwart-linked|personal|demo|first-run)" ;;
+  stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run) ;;
+  *) die "unknown --account '$ACCOUNT' (stalwart|stalwart-multi|stalwart-imap|stalwart-linked|stalwart-stored|personal|demo|first-run)" ;;
 esac
 
 platform="$(normalize_platform "$platform_raw")"
@@ -116,6 +118,14 @@ case "$ACCOUNT" in
     extract_harness_ca || die "could not read the harness certificates: run: scripts/dev/harness.sh up"
     deliver_harness_ca
     info "booting $platform against the harness as alice's mailbox beside alice's and bob's calendar and contacts" ;;
+  stalwart-stored)
+    case "$platform" in
+      macos|iphone|ipad) ;;
+      *) die "--account stalwart-stored is for the Apple clients" ;;
+    esac
+    require_harness
+    offer_harness_sign_in
+    info "booting $platform against the harness over JMAP, its account read from the Keychain" ;;
   personal) info "booting $platform against your stored (personal) accounts" ;;
   demo)     info "booting $platform in demo mode (in-memory sample mailbox)" ;;
   first-run)

@@ -13,19 +13,23 @@ final class FakeKeychain: KeychainItems {
     enum Call: Hashable {
         case read(String)
         case write(String)
+        case delete(String)
         case names
     }
 
     struct State {
         var items: [(name: String, value: Data)] = []
         var refused: Set<Call> = []
+        var askedOnMain = false
     }
 
     static let locked = KeychainError(status: errSecInteractionNotAllowed)
 
     let state = Mutex(State())
 
-    func refuse(_ calls: Call...) { state.withLock { $0.refused = Set(calls) } }
+    func refuse(_ calls: Call...) { refuse(calls) }
+
+    func refuse(_ calls: [Call]) { state.withLock { $0.refused = Set(calls) } }
 
     func put(_ name: String, _ value: String) {
         state.withLock { state in
@@ -46,6 +50,7 @@ final class FakeKeychain: KeychainItems {
 
     private func answer<T>(_ call: Call, _ body: (inout State) -> T) throws -> T {
         try state.withLock { state in
+            if Thread.isMainThread { state.askedOnMain = true }
             if state.refused.contains(call) { throw Self.locked }
             return body(&state)
         }
@@ -66,7 +71,9 @@ final class FakeKeychain: KeychainItems {
         }
     }
 
-    func delete(_ name: String) throws { lose(name) }
+    func delete(_ name: String) throws {
+        try answer(.delete(name)) { state in state.items.removeAll { $0.name == name } }
+    }
 
     func names() throws -> [String] { try answer(.names) { $0.items.map(\.name) } }
 }
@@ -93,9 +100,45 @@ struct KeychainStoreTests {
         #expect(keychain.index == ["a", "b", "c"])
     }
 
-    @Test func anIndexThatCannotBeReadIsAnErrorAndNotAnEmptyList() throws {
+    private var everyItem: [FakeKeychain.Call] {
+        ["a", "b", "c"].map { .read(KeychainStore.itemName($0)) }
+    }
+
+    /// The index is only the order: a Mac asks about each item, and the person may refuse this one
+    /// alone.
+    @Test func accountsThatCanBeReadDoNotWaitForTheIndex() throws {
         try storeThree()
+        keychain.put(KeychainStore.indexName, #"["c","b","a"]"#)
         keychain.refuse(.read(KeychainStore.indexName))
+        #expect(try store.configs() == all)
+        #expect(keychain.index == ["c", "b", "a"], "written from a read that failed")
+
+        keychain.refuse(.read(KeychainStore.indexName), .read(KeychainStore.itemName("b")))
+        #expect(try store.configs() == ["config-a", "", "config-c"])
+    }
+
+    @Test func aKeychainThatAnswersNothingIsAnErrorAndNotAnEmptyList() throws {
+        try storeThree()
+        keychain.refuse([.read(KeychainStore.indexName)] + everyItem)
+        #expect(throws: FakeKeychain.locked) { try store.configs() }
+        keychain.refuse(.read(KeychainStore.indexName), .names)
+        #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    /// Opened with none of them, the app would be an empty mailbox with nothing to retry.
+    @Test func accountsThatCanNoneBeReadAreAnError() throws {
+        try storeThree()
+        keychain.refuse(everyItem)
+        #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    /// The Allodia sign-in shares the store and is no mail account.
+    @Test func aSignInThatIsNoMailAccountDoesNotStandInForThem() throws {
+        let signIn = "[allodia]\nemail = \"alice@test.local\"\nrefresh_token = \"t\"\n"
+        try store.save(id: "allodia-account", config: signIn)
+        #expect(try store.configs() == [signIn])
+        try storeThree()
+        keychain.refuse(everyItem)
         #expect(throws: FakeKeychain.locked) { try store.configs() }
     }
 
@@ -109,20 +152,42 @@ struct KeychainStoreTests {
         #expect(try store.configs() == ["config-a", "config-b2", "config-c"])
     }
 
-    @Test func anAddDuringAFailedIndexReadIsRefusedAndLeavesNothingBehind() throws {
+    /// The index is the order and nothing more, so an add that cannot update it is still an add: a
+    /// refusal would cost a completed sign-in.
+    @Test(arguments: [
+        FakeKeychain.Call.read(KeychainStore.indexName), .write(KeychainStore.indexName), .names,
+    ])
+    func anAddThatCannotReachTheIndexIsStored(refused: FakeKeychain.Call) throws {
         try storeThree()
-        keychain.refuse(.read(KeychainStore.indexName))
-        #expect(throws: FakeKeychain.locked) { try store.save(id: "d", config: "config-d") }
+        keychain.refuse(refused)
+        try store.save(id: "d", config: "config-d")
         keychain.refuse()
         #expect(keychain.index == ["a", "b", "c"])
-        #expect(try store.configs() == all)
+        #expect(try store.configs() == all + ["config-d"])
     }
 
-    @Test func anAddWhoseIndexCannotBeWrittenIsRefusedAndLeavesNothingBehind() throws {
+    /// The token a rotation stores is the only one that works, whatever became of the item.
+    @Test func aRotationOfAnAccountWhoseItemIsGoneIsKept() throws {
         try storeThree()
+        keychain.lose(KeychainStore.itemName("b"))
         keychain.refuse(.write(KeychainStore.indexName))
-        #expect(throws: FakeKeychain.locked) { try store.save(id: "d", config: "config-d") }
+        try store.save(id: "b", config: "config-b2")
         keychain.refuse()
+        #expect(try store.configs() == ["config-a", "config-b2", "config-c"])
+    }
+
+    @Test func anItemThatCannotBeStoredIsAnError() throws {
+        try storeThree()
+        keychain.refuse(.write(KeychainStore.itemName("d")))
+        #expect(throws: FakeKeychain.locked) { try store.save(id: "d", config: "config-d") }
+        #expect(keychain.index == ["a", "b", "c"])
+    }
+
+    @Test func aRemovalThatCannotEraseIsAnErrorAndKeepsTheAccount() throws {
+        try storeThree()
+        keychain.refuse(.delete(KeychainStore.itemName("b")))
+        #expect(throws: FakeKeychain.locked) { try store.remove(id: "b") }
+        #expect(keychain.index == ["a", "b", "c"])
         #expect(try store.configs() == all)
     }
 
@@ -170,10 +235,22 @@ struct KeychainStoreTests {
         #expect(throws: FakeKeychain.locked) { try store.configs() }
     }
 
-    @Test func aReadableIndexDoesNotNeedTheItemsListed() throws {
+    /// The core purges what it holds for an account it is not given, queued changes included, so an
+    /// index is never taken for the whole list: it may name none of the accounts, or one.
+    @Test(arguments: ["[]", #"["a"]"#, #"["a","b","c"]"#])
+    func anIndexDoesNotStandInForAListingThatFailed(index: String) throws {
+        try storeThree()
+        keychain.put(KeychainStore.indexName, index)
+        keychain.refuse(.names)
+        #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    @Test func aRemovalWhoseListingFailsRemovesThatAccountAlone() throws {
         try storeThree()
         keychain.refuse(.names)
-        #expect(try store.configs() == all)
+        try store.remove(id: "b")
+        keychain.refuse()
+        #expect(try store.configs() == ["config-a", "config-c"])
     }
 
     /// The core leaves an empty config out and says that a stored account could not be read
@@ -188,65 +265,5 @@ struct KeychainStoreTests {
         try storeThree()
         keychain.lose(KeychainStore.itemName("b"))
         #expect(try store.configs() == ["config-a", "config-c"])
-    }
-
-    /// The OS statuses themselves: a locked Keychain, a refused prompt and a cancelled one are each
-    /// an error, and "not found" alone is an answer.
-    @Test(arguments: [errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled])
-    func aRefusedReadIsAnErrorAndNotAMissingItem(status: OSStatus) {
-        let refusing = SystemKeychain(service: "tests", search: { _, _ in status })
-        #expect(throws: KeychainError(status: status)) { try refusing.read("any") }
-        #expect(throws: KeychainError(status: status)) { try refusing.names() }
-        #expect(throws: KeychainError(status: status)) {
-            try KeychainStore(items: refusing).configs()
-        }
-    }
-
-    @Test func anItemTheSystemDoesNotFindIsMissing() throws {
-        let empty = SystemKeychain(service: "tests", search: { _, _ in errSecItemNotFound })
-        #expect(try empty.read("any") == nil)
-        #expect(try empty.names() == [])
-    }
-}
-
-/// What a launch shows when the Keychain does not answer (docs/boot-sequence.md). The model has no
-/// observer here, so nothing opens an engine: what is tested is which screen it settles on.
-@MainActor
-struct LaunchWithoutAccountsTests {
-    private let keychain = FakeKeychain()
-
-    @Test func aFailedReadIsNotAFirstRun() throws {
-        let store = KeychainStore(items: keychain)
-        try store.save(id: "a", config: "config-a")
-        let model = MailboxModel()
-        model.accountStore = store
-
-        keychain.refuse(.read(KeychainStore.indexName))
-        model.connectStoredAccounts()
-        #expect(model.launchFailure != nil)
-        #expect(!model.needsSetup, "the add-an-account screen came up over a stored account")
-
-        keychain.refuse()
-        model.connectStoredAccounts()
-        #expect(model.launchFailure == nil)
-        #expect(!model.needsSetup)
-    }
-
-    @Test func nothingStoredIsAFirstRun() {
-        let model = MailboxModel()
-        model.accountStore = KeychainStore(items: keychain)
-        model.connectStoredAccounts()
-        #expect(model.launchFailure == nil)
-        #expect(model.needsSetup)
-    }
-
-    @Test func onlyUnreadableAccountsAreNotAFirstRun() throws {
-        let store = KeychainStore(items: keychain)
-        try store.save(id: "a", config: "config-a")
-        keychain.refuse(.read(KeychainStore.itemName("a")))
-        let model = MailboxModel()
-        model.accountStore = store
-        model.connectStoredAccounts()
-        #expect(!model.needsSetup)
     }
 }

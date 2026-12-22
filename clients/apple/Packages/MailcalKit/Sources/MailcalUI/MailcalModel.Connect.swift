@@ -14,19 +14,26 @@ extension MailboxModel {
     ///
     /// A Keychain that cannot be read is not one with nothing stored: nothing is opened, and the
     /// root view says so with a Retry, which runs this again (docs/boot-sequence.md).
+    ///
+    /// Read off the main actor, because the Mac's Keychain can hold the call for as long as its
+    /// password prompt is up. The root view shows `LaunchView` from here on, so a Retry is seen to
+    /// be working.
     func connectStoredAccounts() {
-        let configs: [String]
-        do {
-            configs = try accountStore.configs()
-        } catch {
-            FileLog.shared.append(
-                level: "ERROR",
-                target: "accounts",
-                message: "the stored accounts could not be read, so none was opened: \(error)"
-            )
-            launchFailure = L10n.status_accounts_unreadable()
-            return
+        beginOpening()
+        let store = accountStore
+        Task {
+            let read = await Task.detached { Result { try store.configs() } }.value
+            switch read {
+            case .success(let configs):
+                openStoredAccounts(configs)
+            case .failure(let error):
+                logLaunchFailure("the stored accounts could not be read, so none was opened: \(error)")
+                openingFailed(L10n.status_accounts_unreadable())
+            }
         }
+    }
+
+    private func openStoredAccounts(_ configs: [String]) {
         // Set before connecting, so the setup form is what the opened app shows.
         //
         // The Allodia grant and the own endpoint's key live in this same store under reserved
@@ -47,15 +54,11 @@ extension MailboxModel {
     /// the main actor and the root view shows `LaunchView` while `isOpening` holds
     /// (docs/boot-sequence.md).
     func connect(_ configs: [String], dataDirName: String = DevNamespace.currentDataDirName) {
-        launchFailure = nil
-        guard let observer else { return }
+        beginOpening()
+        guard let observer else { return openingFailed(nil) }
         let dataDir = DevNamespace.storeDirectory(dataDirName)
         // Ensure the store directory exists, a fresh dev store dir won't yet.
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
-        isOpening = true
-        #if os(iOS)
-        LiveCore.shared.beginOpening()
-        #endif
         let logLevel = DiagnosticsPrefs.coreLogLevel
         let deviceTimezone = deviceTimeZone()
         let deviceInfo = DeviceFacts.current()
@@ -88,22 +91,43 @@ extension MailboxModel {
                     return app
                 }
             }.value
-            isOpening = false
             switch opened {
             case .success(let app):
+                isOpening = false
                 // The DNS setup uses, so a calendar server found through an SRV record can be
                 // looked for again when it stops answering. Until it is set, the core does not
                 // look again.
                 app.setDnsResolver(resolver: SystemMxResolver())
                 didOpen(app, dataDir: dataDir, dataDirName: dataDirName)
             case .failure(let error):
-                #if os(iOS)
-                LiveCore.shared.openingFailed()
-                #endif
-                print("[Mailcal] could not open the accounts: \(error)")
-                launchFailure = L10n.status_connect_failed(error: "\(error)")
+                logLaunchFailure("the mailbox could not be opened: \(coreMessage(error))")
+                openingFailed(L10n.status_connect_failed(error: coreMessage(error)))
             }
         }
+    }
+
+    /// `false` until there is a mailbox to open anything over: while the launch runs, and once it
+    /// has failed. Only the Mac's Settings can be asked for then.
+    var hasLaunched: Bool { !isOpening && launchFailure == nil }
+
+    private func beginOpening() {
+        launchFailure = nil
+        isOpening = true
+        #if os(iOS)
+        LiveCore.shared.beginOpening()
+        #endif
+    }
+
+    private func openingFailed(_ reason: String?) {
+        #if os(iOS)
+        LiveCore.shared.openingFailed()
+        #endif
+        isOpening = false
+        launchFailure = reason
+    }
+
+    private func logLaunchFailure(_ message: String) {
+        FileLog.shared.append(level: "ERROR", target: "accounts", message: message)
     }
 
     /// Everything that needs the opened core, on the main actor once `newAccounts` has returned.

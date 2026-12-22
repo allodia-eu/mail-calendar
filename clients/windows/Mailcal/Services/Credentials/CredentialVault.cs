@@ -62,12 +62,18 @@ internal sealed partial class CredentialVault(
     /// <summary>
     /// Every stored account's document, in the order they were added. One that is newer, damaged or
     /// unreadable is an empty document: the core leaves it out and says so, and what is stored stays.
-    /// Throws when the accounts could not be listed, which is not the same as having none.
+    /// Throws when the accounts could not be listed, which is not the same as having none, and when none
+    /// was listed beside an index that could not be asked for.
     /// </summary>
     internal string[] Configs()
     {
         using var held = storeLock.Enter();
-        var configs = List().Ids.Select(OpenAtLaunch).ToArray();
+        var listing = List();
+        if (listing is { Ids.Count: 0, IndexRefusal: { } refusal })
+        {
+            throw refusal;
+        }
+        var configs = listing.Ids.Select(OpenAtLaunch).ToArray();
         if (release == CredentialRelease.Writing)
         {
             UpdateIndexes();

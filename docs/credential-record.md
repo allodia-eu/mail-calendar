@@ -279,9 +279,10 @@ damaged, or whose own read failed, is handed on as an **empty document** and log
 client does (`SecretStore::load`): the core cannot read it, leaves it out and counts it in the `AccountsSkipped`
 notice ([`notices.md`](notices.md)). What is stored is kept, since a later release may read it.
 
-A listing that fails, or a lock that is not had, is thrown, never an empty array. No core is opened then, and the
-window says that the stored accounts could not be read, with a Retry: rule 4 of
-[`boot-sequence.md`](boot-sequence.md), "Hosting the constructor". `Configs()` can wait ten seconds for the lock, so it
+A listing that fails, or a lock that is not had, is thrown, never an empty array. So is an index that Windows refused
+to read when nothing was listed: something is stored, and it is not known what. No core is opened then, nor when
+accounts are stored and every mail account came back as an empty document. The window says that the stored accounts
+could not be read, with a Retry: rule 4 of [`boot-sequence.md`](boot-sequence.md), "Hosting the constructor". `Configs()` can wait ten seconds for the lock, so it
 runs off the UI thread.
 
 ### A kill between every two writes
@@ -489,7 +490,8 @@ store in memory can stop at, tear, or refuse any call.
     three chunks, two processes writing at once, and a payload of exactly 2,048 bytes. Twenty large accounts are a
     case that runs only when asked for (`-explicit only`), because of the allowance in section 3.
 18. **A listing that fails at launch** (`Mailcal.UiTests`, first run): the window says so and offers Retry, never the
-    welcome screen or account setup; Retry says it again while the listing fails, and opens the app once it does not.
+    welcome screen, account setup or Settings; Retry says it again while the listing fails, and opens the app once it
+    does not. The same when the only stored account cannot be read.
 19. **The real conversions, called from C#** (`MailcalVerify`): a document comes back, and a newer record is refused.
 
 `Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which both releases read; its `Remove` must also

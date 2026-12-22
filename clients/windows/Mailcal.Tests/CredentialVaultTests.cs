@@ -374,4 +374,15 @@ public sealed class CredentialVaultTests
         Writing.Save("me@example.org@host", Config("a2"));
         Assert.Equal([Config("a2")], Writing.Configs());
     }
+
+    // Something is stored and nothing says what, so it is not a first run.
+    [Fact]
+    public void ARefusedIndexBesideNoAccountIsNotAnEmptyStore()
+    {
+        _stored[Prefix + "account-index"] = "[]"u8.ToArray();
+        Assert.Empty(Reading.Configs());
+
+        _stored.CannotRead = target => target == Prefix + "account-index";
+        Assert.Throws<CredentialStoreException>(() => Reading.Configs());
+    }
 }

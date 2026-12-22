@@ -7,8 +7,10 @@ Bump: patch
 > taken for an empty index, so the next token rotation or removal wrote an index without the other
 > accounts, and the next launch opened on the add-an-account screen. Now only "not found" is empty,
 > a rotation leaves the index alone, and an index that is lost, damaged or short is completed from
-> the items. Completing it also brings back an account whose item an earlier removal failed to
-> erase.
+> the items. Completing it brings back the accounts a lost index hid, and an account whose add was
+> refused because the index could not be written, although its own item was. An account whose
+> removal could not erase its item was never one of these: it stayed in the index, and so on
+> screen.
 
 **English**
 

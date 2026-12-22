@@ -90,6 +90,7 @@ store of its own:
 | `stalwart-multi` | alice + bob over JMAP; the seeded `shared-*.vcf` card shows as one person "In 2 accounts" | `-multi` |
 | `stalwart-imap` | alice over IMAP, with `[smtp]` and `[caldav]` halves: the split-server shape meeting invitations need ([`invitations.md`](invitations.md)) | `-imap` |
 | `stalwart-linked` | alice's mailbox (IMAP+SMTP, mail only) plus alice's and bob's CalDAV/CardDAV as accounts without a mailbox ([`accounts.md`](accounts.md)); alice's calendar is the one suggested for her mailbox | `-linked` |
+| `stalwart-stored` (Apple) | alice over JMAP, put in the Keychain and read back from it as the shipped app reads its accounts, for what a launch does when that read fails ([`boot-sequence.md`](boot-sequence.md)) | `-stored` |
 | `first-run` (Apple, Windows) | nothing injected: shows analytics consent and the first-account screen ([`onboarding.md`](onboarding.md)) again | `-first-run` |
 | `demo` | in-memory, no credential store | Windows prefs in `dev-demo` |
 | `personal` / unset | the developer's stored accounts | see the macOS table |
@@ -130,11 +131,11 @@ store of its own:
 `DevNamespace` ([`DevNamespace.swift`](../clients/apple/Packages/MailcalKit/Sources/MailcalUI/DevNamespace.swift));
 `DevNamespaceTests` pins that no two modes collide and none resolves to production:
 
-| | shipped app | `personal` / unset / `demo` | `stalwart` | `stalwart-multi` | `stalwart-imap` | `stalwart-linked` |
-|---|---|---|---|---|---|---|
-| Keychain service | `eu.allodia.mailcal` | `…mailcal.dev` | `…dev.stalwart` | `…dev.stalwart-multi` | `…dev.stalwart-imap` | `…dev.stalwart-linked` |
-| Engine store (`~/.local/share/`) | `mailcal` | `mailcal-dev-personal` | `mailcal-dev` | `mailcal-dev-multi` | `mailcal-dev-imap` | `mailcal-dev-linked` |
-| Preferences | `UserDefaults.standard` | suite `…mailcal.dev` | suite `…dev.stalwart` | suite `…dev.stalwart-multi` | suite `…dev.stalwart-imap` | suite `…dev.stalwart-linked` |
+| | shipped app | `personal` / unset / `demo` | `stalwart` | `stalwart-multi` | `stalwart-imap` | `stalwart-linked` | `stalwart-stored` |
+|---|---|---|---|---|---|---|---|
+| Keychain service | `eu.allodia.mailcal` | `…mailcal.dev` | `…dev.stalwart` | `…dev.stalwart-multi` | `…dev.stalwart-imap` | `…dev.stalwart-linked` | `…dev.stalwart-stored` |
+| Engine store (`~/.local/share/`) | `mailcal` | `mailcal-dev-personal` | `mailcal-dev` | `mailcal-dev-multi` | `mailcal-dev-imap` | `mailcal-dev-linked` | `mailcal-dev-stored` |
+| Preferences | `UserDefaults.standard` | suite `…mailcal.dev` | suite `…dev.stalwart` | suite `…dev.stalwart-multi` | suite `…dev.stalwart-imap` | suite `…dev.stalwart-linked` | suite `…dev.stalwart-stored` |
 
 **Known gap:** SwiftUI `@SceneStorage` is written by the framework into the app's saved-state bundle
 and stays shared with the installed app. The `NSSplitView` autosave name is namespaced
@@ -424,8 +425,11 @@ script before trusting a hook there.
 MAILCAL_OPEN_FIRST=1 scripts/dev/boot.sh macos     # open the first message
 MAILCAL_CALENDAR=1   scripts/dev/boot.sh iphone    # start on the calendar
 MAILCAL_OFFLINE=1    scripts/dev/boot.sh iphone    # Apple: reads as offline, banner up
-MAILCAL_KEYCHAIN_FAILS=1 scripts/dev/boot.sh iphone --account first-run  # Apple: a locked Keychain at launch
-MAILCAL_FAKE_KEYSTORE=unlisted scripts/dev/boot.sh windows --account first-run  # Windows: the same; `unlisted-once` lets Retry through
+# Apple: a locked Keychain at launch. Any of read, list, write and delete, separated by commas; with
+# MAILCAL_KEYCHAIN_ANSWERS_ONCE=<path>, only until that file exists, so Retry can then succeed.
+MAILCAL_KEYCHAIN_FAILS=read,list scripts/dev/boot.sh iphone --account stalwart-stored
+# Windows: a Credential Manager that will not list; `unlisted-once` lets Retry through.
+MAILCAL_FAKE_KEYSTORE=unlisted scripts/dev/boot.sh windows --account first-run
 MAILCAL_OPEN_SUBJECT="HTML message with a remote image" scripts/dev/boot.sh linux  # open by exact subject
 
 # Windows: swipe the first row (delete|archive|star) through the gesture's code path. The undo

@@ -39,7 +39,7 @@ enum DevNamespace {
         switch devAccount {
         case let tag?
         where tag == "stalwart" || tag == "stalwart-multi" || tag == "stalwart-imap"
-            || tag == "stalwart-linked" || tag == "first-run":
+            || tag == "stalwart-linked" || tag == "stalwart-stored" || tag == "first-run":
             "\(prodKeychainService).dev.\(tag)"
         default: "\(prodKeychainService).dev"
         }
@@ -57,6 +57,7 @@ enum DevNamespace {
         case "stalwart-multi": "\(prodDataDirName)-dev-multi"
         case "stalwart-imap": "\(prodDataDirName)-dev-imap"
         case "stalwart-linked": "\(prodDataDirName)-dev-linked"
+        case "stalwart-stored": "\(prodDataDirName)-dev-stored"
         case "first-run": "\(prodDataDirName)-dev-first-run"
         default: "\(prodDataDirName)-dev-personal"
         }
