@@ -353,9 +353,13 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `git grep --untracked` in new checks. The one exclusion is the composer
   bundle; add no other.
 - **CI builds only what a change can break**, via [`changed-areas.sh`](scripts/ci/changed-areas.sh),
-  which fails open: add a path to its `case` when you add a directory. Mark only **`CI OK`** required in
-  the ruleset, never individual jobs (a skipped job reports no status). Only `main` writes caches. The `apple` job never links
-  `aarch64-apple-ios`.
+  which fails open: add a path to its `case` when you add a directory, or a file a job reads from
+  one that builds nothing. On `main` the change is everything since the last green push. **`CI OK`**
+  is the one check to mark required in the ruleset, never individual jobs (a skipped job reports no
+  status); while the ruleset does not require it, GitHub merges a red PR, so read it first. Only
+  `main` writes caches. The `apple` job never links `aarch64-apple-ios`.
+- **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
+  package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads
   `proguard-rules.pro`, and a dev fixture leaking from its `cfg` arm is caught only textually
   ([`cargo xtask check-dev-account`](xtask/src/dev_account.rs)). Build a release variant by hand if
