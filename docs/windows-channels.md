@@ -56,10 +56,11 @@ Android and iOS:
 
 - **A fresh install keeps everything in its package's `LocalCache`**: the store, the log, the
   composer's staged files. Uninstalling removes them. Moving from the Store build to the download
-  starts over: the accounts are added again and the mail syncs anew.
-- **The two packages share nothing**, being two package families with two sandboxes.
+  syncs the mail anew, for the accounts that are already there (below).
+- **The two packages share nothing else**, being two package families with two sandboxes.
 - **Credentials are the exception.** They go to the Windows Credential Manager, which is not
-  sandboxed and outlives the package, as an iOS keychain item outlives its app.
+  sandboxed and outlives the package, as an iOS keychain item outlives its app. Both packages use the
+  same names, so the one installed second opens with the accounts of the first.
 - ⚠️ **A machine that already has the real folder shares it.** Any unpackaged run creates it (every
   developer machine has one), and from then on every package writes there in place: one store and
   one log for all of them, two processes on one SQLite database when two are open, and nothing
@@ -68,8 +69,8 @@ Android and iOS:
 
 Windows installs both packages side by side without complaint. What holds the line is that nobody
 is offered both: the Store listing is the Store's, the download page offers the direct build, and
-each says to remove the other first and to add the accounts again. Two smaller consequences of two
-packages are worth knowing before somebody reports them as bugs:
+each says to remove the other first. Two smaller consequences of two packages are worth knowing before
+somebody reports them as bugs:
 
 - **Both packages claim `mailto` and the app's own URI scheme.** With both installed, Windows
   cannot know which should receive a browser sign-in redirect, so it asks. The dev loop already
@@ -116,5 +117,7 @@ too, where the answer is the Store's own updates page rather than a check this a
   so the one-click install from a web page does not work and must not be offered. A download page
   links the `.appinstaller` file directly; the browser saves it and opening it runs App Installer.
 - **Nothing detects the other channel.** The collision above is handled by copy, not by code.
-- **No Store-to-direct handover.** Moving between channels is uninstall, install; the mail survives
-  because the data directory is shared, but nobody is told that by the app.
+- **No Store-to-direct handover.** Moving between channels is uninstall, install. The accounts are
+  there again, since credentials outlive the package. The mail is synced anew, except on a machine
+  whose real data folder existed before the first package ran, where it is still there. Changes that
+  had not reached a server are lost with the sandbox, and nobody is told any of this by the app.

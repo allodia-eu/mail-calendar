@@ -1,6 +1,6 @@
-// A launch whose stored accounts cannot be listed (docs/boot-sequence.md, "Hosting the constructor",
-// rule 4): it says so and offers Retry, and never shows the welcome question or the add-an-account
-// screen, which would read as every account having gone. The refusal is staged where the list is asked
+// A launch that opens nothing (docs/boot-sequence.md, "Hosting the constructor", rule 4): it says why
+// and offers Retry, and never shows the welcome question or the add-an-account screen, which would
+// read as every account having gone. Only accounts that are damaged end there. The refusal is staged where the list is asked
 // for (MAILCAL_FAKE_KEYSTORE); everything after it is real. On the first-run store, which holds no
 // account of anyone's.
 
@@ -26,11 +26,13 @@ public sealed class LaunchFailureTests
             keystore is null ? null : new Dictionary<string, string> { ["MAILCAL_FAKE_KEYSTORE"] = keystore }, stage);
     }
 
-    private static void AssertSaid(App app, string when)
+    private const string Account = "carol@test.local@localhost";
+
+    private static void AssertSaid(App app, string when, string copy = "status_accounts_unreadable")
     {
         var said = app.Agent.Wait(Reason, TimeSpan.FromSeconds(20));
-        Assert.True(said is not null, $"{when}, the window does not say that the accounts could not be read");
-        Assert.Equal(Catalog.English("status_accounts_unreadable"), said!.Name);
+        Assert.True(said is not null, $"{when}, the window does not say why nothing was opened");
+        Assert.Equal(Catalog.English(copy).Replace("{app_name}", Catalog.AppTitle(), StringComparison.Ordinal), said!.Name);
         Assert.True(app.Agent.Find(Welcome) is null, $"{when}, the welcome question came up");
         Assert.True(app.Agent.Find(Setup) is null, $"{when}, the add-an-account screen came up");
     }
@@ -60,13 +62,68 @@ public sealed class LaunchFailureTests
         }, reset: false);
     }
 
-    /// <summary>An account that is stored and cannot be read is not a first run either, and an empty
-    /// mailbox would say as little.</summary>
+    /// <summary>An account a newer release stored is whole, and an update opens it.</summary>
     [OfflineFact]
-    public void AnOnlyAccountThatCannotBeReadIsNotAnEmptyMailbox()
+    public void AnOnlyAccountOfANewerReleaseAsksForAnUpdate()
     {
-        using var failing = new FailingApp(null, space => StoredAccounts.PlantUnreadable(space, "carol@test.local@localhost"));
-        failing.Case(nameof(AnOnlyAccountThatCannotBeReadIsNotAnEmptyMailbox), app => AssertSaid(app, "at launch"), reset: false);
+        using var failing = new FailingApp(null, space => StoredAccounts.PlantNewer(space, Account));
+        failing.Case(nameof(AnOnlyAccountOfANewerReleaseAsksForAnUpdate), app =>
+        {
+            AssertSaid(app, "at launch", "status_accounts_newer");
+            Assert.True(app.Agent.Find(Retry) is not null, "the failed launch offers no Retry");
+        }, reset: false);
+    }
+
+    /// <summary>No Retry mends what is damaged, so the person can sign in again.</summary>
+    [OfflineFact]
+    public void AnOnlyAccountThatIsDamagedEndsOnAccountSetup()
+    {
+        using var opening = new FailingApp(null, space => StoredAccounts.PlantDamaged(space, Account));
+        opening.Case(nameof(AnOnlyAccountThatIsDamagedEndsOnAccountSetup), AssertOpensOnSetup, reset: false);
+    }
+
+    /// <summary>The same in the format without slots.</summary>
+    [OfflineFact]
+    public void AnOnlyAccountThatHoldsNoConfigEndsOnAccountSetup()
+    {
+        using var opening = new FailingApp(null, space => StoredAccounts.Plant(space, Account, "this is not an account config"));
+        opening.Case(nameof(AnOnlyAccountThatHoldsNoConfigEndsOnAccountSetup), AssertOpensOnSetup, reset: false);
+    }
+
+    /// <summary>A launch that stops before the core is asked for leaves the window with the reason, not
+    /// with the opening status for good.</summary>
+    [OfflineFact]
+    public void AStoreFolderThatCannotBeMadeIsSaidAndRetried()
+    {
+        var folder = DataDir.Store("first-run");
+        using var failing = new FailingApp(null, _ =>
+        {
+            Directory.Delete(folder, recursive: true);
+            File.WriteAllText(folder, "in the way");
+        });
+        failing.Case(nameof(AStoreFolderThatCannotBeMadeIsSaidAndRetried), app =>
+        {
+            Assert.True(app.Agent.Wait(Retry, TimeSpan.FromSeconds(20)) is not null, "the launch neither opened nor said why");
+            File.Delete(folder);
+            PressRetry(app);
+            Assert.True(app.Agent.Wait(Welcome, TimeSpan.FromSeconds(30)) is not null, "Retry did not open the app");
+        }, _ =>
+        {
+            // The app that opened has made its folder there.
+            if (File.Exists(folder))
+            {
+                File.Delete(folder);
+            }
+        }, reset: false);
+    }
+
+    private static void AssertOpensOnSetup(App app)
+    {
+        var welcome = app.Agent.Wait(Welcome, TimeSpan.FromSeconds(30));
+        Assert.True(welcome is not null, "the welcome question did not come up");
+        Assert.True(app.Agent.Find(Reason) is null, "the launch says the accounts could not be read");
+        app.Agent.Invoke(welcome!);
+        Assert.True(app.Agent.Wait(Setup, TimeSpan.FromSeconds(30)) is not null, "no account setup behind the welcome question");
     }
 
     /// <summary>The own endpoint's key is kept in the same store and is no mail account, so a first run
@@ -74,15 +131,8 @@ public sealed class LaunchFailureTests
     [OfflineFact]
     public void AnEntryThatIsNoMailAccountAndCannotBeReadIsAFirstRun()
     {
-        using var opening = new FailingApp(null, space => StoredAccounts.PlantUnreadable(space, "ai-endpoint"));
-        opening.Case(nameof(AnEntryThatIsNoMailAccountAndCannotBeReadIsAFirstRun), app =>
-        {
-            var welcome = app.Agent.Wait(Welcome, TimeSpan.FromSeconds(30));
-            Assert.True(welcome is not null, "the welcome question did not come up");
-            Assert.True(app.Agent.Find(Reason) is null, "the launch says the accounts could not be read");
-            app.Agent.Invoke(welcome!);
-            Assert.True(app.Agent.Wait(Setup, TimeSpan.FromSeconds(30)) is not null, "no account setup behind the welcome question");
-        }, reset: false);
+        using var opening = new FailingApp(null, space => StoredAccounts.PlantNewer(space, "ai-endpoint"));
+        opening.Case(nameof(AnEntryThatIsNoMailAccountAndCannotBeReadIsAFirstRun), AssertOpensOnSetup, reset: false);
     }
 
     /// <summary>Settings has an Add account of its own. Its shortcut works again once the app is open,

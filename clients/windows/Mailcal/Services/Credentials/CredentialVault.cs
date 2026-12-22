@@ -20,14 +20,19 @@ internal enum CredentialRelease
 internal readonly record struct ConvertedRecord(string? Config, bool IsNewer);
 
 /// <summary>What the store asks of the core. <see cref="ToRecord"/> takes the account's document and the
-/// record stored now, and throws <see cref="CredentialStoreException"/> to refuse the write. The last two
-/// know the core's own entries, which are not mail accounts, by their id and by their document.</summary>
+/// record stored now, and throws <see cref="CredentialStoreException"/> to refuse the write. The next two
+/// know the core's own entries, which are not mail accounts, by their id and by their document, and the
+/// last whether the core can read a document at all.</summary>
 internal sealed record CredentialConversions(
     Func<string, byte[]?, byte[]> ToRecord,
     Func<byte[], ConvertedRecord> ToConfig,
     Func<string, string> LogHandle,
     Func<string, bool> IsReservedId,
-    Func<string, bool> IsReservedConfig);
+    Func<string, bool> IsReservedConfig,
+    Func<string, bool> IsReadable);
+
+/// <summary>No mail account can be opened, because a newer release of the app stored one.</summary>
+internal sealed class NewerAccountsException() : CredentialStoreException("a newer release stored these accounts");
 
 /// <summary>Every account's stored credential, under one target prefix.</summary>
 internal sealed partial class CredentialVault(
@@ -56,6 +61,17 @@ internal sealed partial class CredentialVault(
         Copied,
     }
 
+    /// <summary>Why an account's document is empty.</summary>
+    private enum Unread
+    {
+        No,
+        /// <summary>Credential Manager would not give it, and may the next time.</summary>
+        Refused,
+        Newer,
+        /// <summary>What is stored is no account's document. A sign-in replaces it.</summary>
+        Damaged,
+    }
+
     private sealed record Account(Place Place, CredentialSlotsRead Slots, byte[]? Old);
 
     private string OldTarget(string id) => $"{prefix}account:{id}";
@@ -66,22 +82,28 @@ internal sealed partial class CredentialVault(
     /// Every stored account's document, in the order they were added. One that is newer, damaged or
     /// unreadable is an empty document: the core leaves it out and says so, and what is stored stays.
     /// Throws when the accounts could not be listed, which is not the same as having none, and when no
-    /// mail account could be read although one may be stored: there is nothing to open.
+    /// mail account could be read and one was refused, or is a newer release's: there is nothing to
+    /// open, and account setup would be the wrong answer. Where they are damaged it is the right one.
     /// </summary>
     internal string[] Configs()
     {
         using var held = storeLock.Enter();
         var ids = List().Ids;
-        var configs = ids.Select(OpenAtLaunch).ToArray();
-        if (HoldsNoMailAccount(configs, core.IsReservedConfig)
-            && ids.Where((id, at) => configs[at].Length == 0 && !core.IsReservedId(id)).Any())
+        var opened = ids.Select(OpenAtLaunch).ToArray();
+        string[] configs = [.. opened.Select(account => account.Config)];
+        if (HoldsNoMailAccount(configs, core.IsReservedConfig))
         {
-            throw new CredentialStoreException("no stored mail account could be read");
+            var why = ids.Zip(opened).Where(it => !core.IsReservedId(it.First)).Select(it => it.Second.Why).ToHashSet();
+            if (why.Contains(Unread.Refused))
+            {
+                throw new CredentialStoreException("no stored mail account could be read");
+            }
+            if (why.Contains(Unread.Newer))
+            {
+                throw new NewerAccountsException();
+            }
         }
-        if (release == CredentialRelease.Writing)
-        {
-            UpdateIndexes();
-        }
+        RepairIndexes();
         return configs;
     }
 
@@ -94,7 +116,7 @@ internal sealed partial class CredentialVault(
         configs.All(config => config.Length == 0 || isReservedConfig(config));
 
     /// <summary>Stores <paramref name="config"/> as account <paramref name="id"/>'s value, or throws with the
-    /// earlier one whole.</summary>
+    /// earlier one whole, as far as <see cref="OldCredentialEntries.Write"/> can.</summary>
     internal void Save(string id, string config)
     {
         using var held = storeLock.Enter();
@@ -103,6 +125,13 @@ internal sealed partial class CredentialVault(
         {
             _slots.FinishErase(SlotNames(id), erased);
             account = Read(id);
+        }
+        var isUnnamed = account.Place == Place.Old && !ReadOldIndex().Ids.Contains(id);
+        if (isUnnamed)
+        {
+            // Named first: an account the index does not name and that a kill then damages would be taken
+            // for an add that never finished.
+            UpdateIndexes();
         }
         switch (account.Place)
         {
@@ -120,7 +149,7 @@ internal sealed partial class CredentialVault(
                 SaveInSlot(id, account.Slots, config);
                 break;
         }
-        if (account.Place == Place.Nothing)
+        if (account.Place == Place.Nothing || isUnnamed)
         {
             UpdateIndexes();
         }
@@ -180,7 +209,7 @@ internal sealed partial class CredentialVault(
 
     // One account's document at launch, its migration finished or, in the writing release, made. An
     // account that does not migrate is read where it is and does not hold up the others.
-    private string OpenAtLaunch(string id)
+    private (string Config, Unread Why) OpenAtLaunch(string id)
     {
         try
         {
@@ -202,32 +231,31 @@ internal sealed partial class CredentialVault(
         catch (CredentialStoreException error)
         {
             Log.Error($"credential store: [{core.LogHandle(id)}] could not be read and is left out ({error.Message})");
-            return string.Empty;
+            return (string.Empty, Unread.Refused);
         }
     }
 
-    private string Document(string id, Account account)
+    private (string Config, Unread Why) Document(string id, Account account)
     {
-        if (account.Place == Place.Old)
+        var converted = account.Place == Place.Old ? new(Encoding.UTF8.GetString(account.Old!), IsNewer: false)
+            : account.Slots.Payload is { } record ? core.ToConfig(record)
+            : default;
+        if (converted.Config is { } config && core.IsReadable(config))
         {
-            return Encoding.UTF8.GetString(account.Old!);
+            return (config, Unread.No);
         }
-        var converted = account.Slots.Payload is { } record ? core.ToConfig(record) : default;
-        if (converted.Config is { } config)
-        {
-            return config;
-        }
-        var why = converted.IsNewer || account.Place == Place.Newer ? "a newer release stored it"
+        var isNewer = converted.IsNewer || account.Place == Place.Newer;
+        var why = isNewer ? "a newer release stored it"
             : account.Place == Place.Damaged ? "what is stored is damaged"
             : "what is stored is not a credential";
         Log.Error($"credential store: [{core.LogHandle(id)}] is left out: {why}");
-        return string.Empty;
+        return (string.Empty, isNewer ? Unread.Newer : Unread.Damaged);
     }
 
     private void SaveInSlot(string id, CredentialSlotsRead slots, string config) =>
         _slots.Write(SlotNames(id), core.ToRecord(config, slots.Payload), CredentialSlots.NoneSuperseded, slots);
 
-    // The old entry goes before the new value is written: today's release would present the token
+    // The old entry goes before the new value is written: a release without slots would present the token
     // that value replaced. Where the entry cannot be deleted, it stays the value and takes the write.
     private void SaveMigrating(string id, Account account, string config)
     {

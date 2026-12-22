@@ -203,6 +203,10 @@ fn well_formed(record: &Map<String, Value>) -> bool {
     integer(record, "generation").is_some_and(|generation| generation >= 1)
         && token(REFRESH_TOKEN)
         && token("access_token")
+        // These two describe the access token, and a refresh is timed by them.
+        && ["obtained_at", "expires_at"]
+            .into_iter()
+            .all(|name| absent(name) == absent("access_token"))
         && (absent("host_data") || text(record, "host_data").is_some())
         && [
             "obtained_at",

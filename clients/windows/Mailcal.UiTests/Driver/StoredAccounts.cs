@@ -1,7 +1,8 @@
 // The accounts a dev namespace keeps in Credential Manager, planted in the format without slots,
 // which every release of the app reads (docs/credential-record.md): an index credential holding the
-// ordered ids as JSON, and one credential per account holding its config. Only what a suite needs to stage a stored account the core cannot read, and only in a
-// `dev` namespace, so the developer's own accounts are out of its reach.
+// ordered ids as JSON, and one credential per account holding its config. Only what a suite needs to
+// stage a stored account the core cannot read, and only in a `dev` namespace, so the developer's own
+// accounts are out of its reach.
 
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,6 +15,9 @@ internal static class StoredAccounts
     private const uint CredTypeGeneric = 1;
     private const uint CredPersistLocalMachine = 2;
     private const int MostChunks = 64;
+
+    /// <summary>The id the core stores the Allodia sign-in under.</summary>
+    internal const string AllodiaSignIn = "allodia-account";
 
     /// <summary>Adds <paramref name="id"/> holding <paramref name="config"/> to the end of
     /// <paramref name="space"/>'s index.</summary>
@@ -28,9 +32,16 @@ internal static class StoredAccounts
         }
     }
 
-    /// <summary>Adds <paramref name="id"/> as a value in the slot layout after this one, which the app
-    /// lists and cannot read.</summary>
-    internal static void PlantUnreadable(string space, string id) => Write(Target(space, $"record:a:0:{id}"), "CRS2");
+    /// <summary>Adds <paramref name="id"/> as a value in the slot layout after this one, as a newer
+    /// release would store it.</summary>
+    internal static void PlantNewer(string space, string id) => Write(Target(space, $"record:a:0:{id}"), "CRS2");
+
+    /// <summary>Adds <paramref name="id"/> as a value of which only the start of slot b is left.</summary>
+    internal static void PlantDamaged(string space, string id) => Write(Target(space, $"record:b:0:{id}"), "CRS1");
+
+    /// <summary>Whether anything is stored for <paramref name="id"/> in the format <see cref="Plant"/>
+    /// writes.</summary>
+    internal static bool Holds(string space, string id) => Read(Target(space, $"account:{id}")) is not null;
 
     /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again, from the slots the app
     /// may have moved it to as well. Safe when it is not there.</summary>
@@ -39,6 +50,7 @@ internal static class StoredAccounts
         CredDeleteW(Target(space, $"account:{id}"), CredTypeGeneric, 0);
         for (var chunk = MostChunks - 1; chunk >= 0; chunk--)
         {
+            CredDeleteW(Target(space, $"account:{id}:{chunk}"), CredTypeGeneric, 0);
             CredDeleteW(Target(space, $"record:a:{chunk}:{id}"), CredTypeGeneric, 0);
             CredDeleteW(Target(space, $"record:b:{chunk}:{id}"), CredTypeGeneric, 0);
         }

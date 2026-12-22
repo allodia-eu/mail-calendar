@@ -63,11 +63,12 @@ public sealed partial class MailboxModel
         }
         catch (Exception error)
         {
-            // Not an empty store: accounts are there and could not be listed, or not one could be read.
+            // Not an empty store: accounts are there and could not be listed, or not one was given up.
             // So no core is opened over none of them (docs/boot-sequence.md, "Hosting the constructor",
             // rule 4).
             Log.Error($"the stored accounts could not be read, so none was opened ({CoreError.Describe(error)})");
-            _ui.TryEnqueue(() => FailLaunch(L10n.StatusAccountsUnreadable()));
+            _ui.TryEnqueue(() => FailLaunch(
+                error is NewerAccountsException ? L10n.StatusAccountsNewer() : L10n.StatusAccountsUnreadable()));
             return;
         }
         _ui.TryEnqueue(() =>

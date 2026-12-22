@@ -128,6 +128,61 @@ public sealed class CredentialVaultKillTests
         EveryRefusal(Start(start), CredentialRelease.Reading, vault => vault.Remove(Id), after: null);
     }
 
+    // The old format is overwritten in place where there is a value already, so that one can only be put
+    // back by the calls that follow: a system that refuses every one of them leaves what a kill does.
+    [Theory]
+    [MemberData(nameof(Replacements))]
+    public void ARefusedWriteOfTheReadingReleaseLeavesTheValueWhole(string start, int size) =>
+        EveryRefusal(
+            Start(start), CredentialRelease.Reading, vault => vault.Save(Id, Config("v2", size)), Config("v2", size),
+            lasting: !start.Contains("old", StringComparison.Ordinal));
+
+    // Between its calls: with no checksum, a blob torn inside one cannot be told from a damaged account.
+    [Theory]
+    [InlineData(40)]
+    [InlineData(5000)]
+    [InlineData(9000)]
+    public void AKilledAddInTheOldFormatLeavesNoPartOfAnAccount(int size) =>
+        EveryKill(
+            Start("nothing"), CredentialRelease.Reading, vault => vault.Save(Id, Config("v2", size)), Config("v2", size), [null]);
+
+    // Wherever the allowance ends inside the write, an add leaves no account and a replacement the
+    // account it had.
+    [Theory]
+    [MemberData(nameof(Erasable))]
+    public void AWriteThatFindsNoAllowanceLeavesTheValueWhole(string start)
+    {
+        foreach (var release in Enum.GetValues<CredentialRelease>())
+        {
+            var before = Start(start);
+            var old = Value(before);
+            for (var left = 0; left < 13000; left += 500)
+            {
+                var full = before.Copy();
+                full.Allowance = full.StoredBytes + left;
+                var refused = Record.Exception(() => Vault(full, release).Save(Id, Config("v2", 9000)));
+                full.Allowance = null;
+                Assert.True(refused is null or CredentialStoreException, refused?.ToString());
+                Assert.Equal(refused is null ? Config("v2", 9000) : old, Value(full));
+                GoesOn(full, Value(full));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Erasable))]
+    public void AnAccountCanBeErasedWithNoAllowanceLeft(string start)
+    {
+        foreach (var release in Enum.GetValues<CredentialRelease>())
+        {
+            var full = Start(start);
+            full.Allowance = full.StoredBytes;
+            Vault(full, release).Remove(Id);
+            Assert.Null(Value(full));
+            Assert.DoesNotContain(full.Targets, target => target.Contains(Id, StringComparison.Ordinal));
+        }
+    }
+
     // At every kill the older store reads the value the newer one reads, or nothing: never a token
     // that has been replaced.
     private static void AssertTodaysReleaseReadsNoEarlierToken(FakeCredentialManager left)
@@ -139,7 +194,8 @@ public sealed class CredentialVaultKillTests
     }
 
     private static void EveryKill(
-        FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation, string? after)
+        FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation, string? after,
+        double?[]? tears = null)
     {
         var old = Value(before);
         var committed = false;
@@ -155,7 +211,7 @@ public sealed class CredentialVaultKillTests
             var isNew = Value(left) == after && old != after;
             Assert.True(isNew || !committed, "the old value came back");
             committed = isNew;
-        });
+        }, tears);
         var whole = before.Copy();
         operation(Vault(whole, release));
         Assert.Equal(after, Value(whole));
@@ -163,10 +219,11 @@ public sealed class CredentialVaultKillTests
     }
 
     private static void EveryRefusal(
-        FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation, string? after)
+        FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation, string? after,
+        bool lasting = true)
     {
         var old = Value(before);
-        foreach (var refusesOn in new[] { false, true })
+        foreach (var refusesOn in lasting ? new[] { false, true } : [false])
         {
             for (var call = 0; ; call++)
             {
@@ -236,9 +293,9 @@ public sealed class CredentialVaultKillTests
 
     private static void ForEachKill(
         FakeCredentialManager before, CredentialRelease release, Action<CredentialVault> operation,
-        Action<FakeCredentialManager> check, Action<FakeCredentialManager>? inOrder = null)
+        Action<FakeCredentialManager> check, Action<FakeCredentialManager>? inOrder = null, double?[]? tears = null)
     {
-        foreach (var torn in Tears)
+        foreach (var torn in tears ?? Tears)
         {
             for (var call = 0; ; call++)
             {

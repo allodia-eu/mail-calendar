@@ -12,33 +12,100 @@ internal sealed class OldCredentialEntries(ICredentialManager manager)
     /// <summary>The value under <paramref name="target"/>, or null when it has no chunk 0.</summary>
     internal byte[]? Read(string target)
     {
-        if (manager.Read(target) is not { } first)
-        {
-            return null;
-        }
-        var value = new List<byte>(first);
-        // An empty chunk ends the value, as it always has.
-        for (var index = 1; manager.Read(Chunk(target, index)) is { Length: > 0 } blob; index++)
-        {
-            value.AddRange(blob);
-        }
-        return value.ToArray();
+        var chunks = Chunks(target);
+        return chunks.Count == 0 ? null : [.. chunks.SelectMany(chunk => chunk)];
     }
 
-    /// <summary>Overwrites the value in place. A process killed inside this leaves a damaged one.</summary>
-    internal void Write(string target, byte[] value)
+    /// <summary>
+    /// Stores <paramref name="value"/>, or throws with what was there still there. A value where there
+    /// was none lands with its last write, so a process killed inside this leaves none. One that is
+    /// there is overwritten in place: a kill leaves it damaged, and so does a system that also refuses
+    /// to have it put back.
+    /// </summary>
+    internal void Write(string target, byte[] value) => Write(target, value, Chunks(target));
+
+    /// <summary>Stores <paramref name="value"/> over one that would not be read, and so could not be put
+    /// back.</summary>
+    internal void WriteOverUnread(string target, byte[] value)
     {
-        var count = (int)CredentialChunk.CountFor(value.Length);
-        for (var index = 0; index < count; index++)
+        foreach (var (index, chunk) in value.Chunk(CredentialChunk.PayloadBytes).Index().Reverse())
         {
-            var offset = index * CredentialChunk.PayloadBytes;
-            var length = Math.Min(CredentialChunk.PayloadBytes, value.Length - offset);
-            manager.Write(Chunk(target, index), value.AsSpan(offset, length).ToArray());
+            manager.Write(Chunk(target, index), chunk);
         }
-        for (var index = count; manager.Read(Chunk(target, index)) is not null; index++)
+    }
+
+    private void Write(string target, byte[] value, List<byte[]> before)
+    {
+        var after = value.Chunk(CredentialChunk.PayloadBytes).DefaultIfEmpty([]).ToArray();
+        if (after.Length >= before.Count && manager.Read(Chunk(target, after.Length)) is not null)
         {
-            manager.Delete(Chunk(target, index));
+            // What an earlier write left past the end, which the new value would run on into.
+            manager.Delete(Chunk(target, after.Length));
         }
+        try
+        {
+            // From the last down: the chunks there were none of, which take the most room, come before
+            // anything is overwritten, and a new value has its chunk 0, which is where every reader
+            // starts, only once it has all the others.
+            for (var index = after.Length - 1; index >= 0; index--)
+            {
+                manager.Write(Chunk(target, index), after[index]);
+            }
+            if (before.Count > after.Length)
+            {
+                manager.Delete(Chunk(target, after.Length));
+            }
+        }
+        catch (CredentialStoreException)
+        {
+            PutBack(target, before, after.Length);
+            throw;
+        }
+        // The value ends before these: a failure here is logged.
+        DeleteRest(Enumerable.Range(0, before.Count).Skip(after.Length + 1).Reverse().Select(index => Chunk(target, index)));
+    }
+
+    // Every chunk is tried, whatever became of the one before it. The first of those that were not there
+    // ends the old value, so it goes first.
+    private void PutBack(string target, List<byte[]> before, int written)
+    {
+        var undone = true;
+        for (var index = 0; index < before.Count; index++)
+        {
+            undone &= Try(() => manager.Write(Chunk(target, index), before[index]));
+        }
+        for (var index = before.Count; index < written; index++)
+        {
+            undone &= Try(() => manager.Delete(Chunk(target, index)));
+        }
+        if (!undone)
+        {
+            Log.Error("credential store: a refused write could not be undone, and may have damaged what it was to replace");
+        }
+    }
+
+    private static bool Try(Action call)
+    {
+        try
+        {
+            call();
+            return true;
+        }
+        catch (CredentialStoreException)
+        {
+            return false;
+        }
+    }
+
+    private List<byte[]> Chunks(string target)
+    {
+        var chunks = new List<byte[]>();
+        // An empty chunk ends the value, as it always has.
+        while (manager.Read(Chunk(target, chunks.Count)) is { } blob && (blob.Length > 0 || chunks.Count == 0))
+        {
+            chunks.Add(blob);
+        }
+        return chunks;
     }
 
     /// <summary>Deletes chunk 0, which is the value's end: every reader starts there.</summary>

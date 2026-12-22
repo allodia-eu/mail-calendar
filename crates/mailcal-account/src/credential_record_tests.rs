@@ -182,6 +182,15 @@ fn a_record_outside_the_format_is_unreadable() {
         config_from_credential_record(whole("").as_bytes()),
         StoredCredential::Config(_)
     ));
+    for more in [
+        r#","access_token":"at","obtained_at":1,"expires_at":2"#,
+        r#","access_token":null,"obtained_at":null"#,
+    ] {
+        assert!(matches!(
+            config_from_credential_record(whole(more).as_bytes()),
+            StoredCredential::Config(_)
+        ));
+    }
     for bytes in [
         "not json".to_owned(),
         "[]".to_owned(),
@@ -203,6 +212,12 @@ fn a_record_outside_the_format_is_unreadable() {
         whole(r#","refresh_token":"""#),
         whole(r#","notice":"yes""#),
         whole(r#","expires_at":-1"#),
+        // An access token without its times, and its times without it.
+        whole(r#","access_token":"at""#),
+        whole(r#","access_token":"at","obtained_at":1"#),
+        whole(r#","access_token":"at","expires_at":2"#),
+        whole(r#","obtained_at":1,"expires_at":2"#),
+        whole(r#","access_token":null,"obtained_at":1"#),
         whole(r#","sending":{"tries":0,"last":1}"#),
         whole(r#","sending":{"tries":1}"#),
         whole(r#","refusals":[1]"#),

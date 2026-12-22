@@ -340,3 +340,53 @@ async fn a_stored_secret_jmap_account_is_left_untouched() {
         "nothing to rotate, so nothing to persist",
     );
 }
+
+/// A host store that refuses its first write, as one does whose lock another process holds.
+struct RefusesOnce(Recorder, std::sync::atomic::AtomicBool);
+
+impl AccountCredentialStore for RefusesOnce {
+    fn persist(&self, id: String, config_toml: String) -> Result<(), crate::CredentialStoreError> {
+        if self.1.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(crate::CredentialStoreError::Store("refused".to_owned()));
+        }
+        self.0.persist(id, config_toml)
+    }
+
+    fn delete(&self, id: String) -> Result<(), crate::CredentialStoreError> {
+        self.0.delete(id)
+    }
+}
+
+/// The registry keeps a token the store refused, so whatever is stored of the account next
+/// carries it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
+)]
+#[tokio::test]
+async fn a_token_the_store_refused_goes_with_the_next_write() {
+    let (id, registry) = oauth_jmap_account();
+    let store = Arc::new(RefusesOnce(
+        Recorder(Mutex::new(Vec::new())),
+        std::sync::atomic::AtomicBool::new(true),
+    ));
+    let sink = sink(
+        &registry,
+        Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+    );
+
+    sink.refresh_token_rotated(&id, "rotated-refresh").await;
+    assert!(
+        store
+            .0
+            .0
+            .lock()
+            .expect("recorder mutex poisoned")
+            .is_empty()
+    );
+
+    let next = registry
+        .oauth_config_toml(id.as_str())
+        .expect("what every later write of the account stores");
+    assert!(next.contains("rotated-refresh"));
+}

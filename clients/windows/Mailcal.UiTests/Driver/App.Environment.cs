@@ -84,15 +84,18 @@ internal sealed partial class App
     /// The app reopens where it was closed, so a window left maximised by one launch, a case or the
     /// developer would size every later one, and a case that needs a narrow reading pane cannot
     /// reach it in a full-screen window.</item>
+    /// <item>An Allodia sign-in left there by hand is removed: every launch would present it to the
+    /// real account service, and nothing a suite sends may leave the machine.</item>
     /// </list>
     /// </summary>
-    private static void PrepareStore(Dictionary<string, string?> environment, string? language = "en")
+    internal static void PrepareStore(Dictionary<string, string?> environment, string? language = "en")
     {
         if (environment["MAILCAL_DEV_ACCOUNT"] is not { } devAccount)
         {
             return;
         }
         var store = DataDir.Store(devAccount);
+        StoredAccounts.Remove(Path.GetFileName(store), StoredAccounts.AllodiaSignIn);
         Directory.CreateDirectory(store);
         var languageFile = Path.Combine(store, "language.txt");
         if (language is null)

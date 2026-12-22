@@ -1,0 +1,216 @@
+// What a launch makes of the stored accounts (docs/credential-record.md, sections 3 and 4): when there is
+// nothing to open and why, and what it leaves for the release before this one.
+
+using System.Text;
+using System.Text.Json;
+using Allodia.Mailcal.Services;
+using Xunit;
+using static Allodia.Mailcal.Tests.Credentials;
+
+namespace Allodia.Mailcal.Tests;
+
+public sealed class CredentialVaultLaunchTests
+{
+    private const string A = "zoe@example.org@host";
+    private const string B = "bob@example.org@host";
+    private const string C = "ann@example.org@host";
+    private static readonly string[] Three = [Config("a"), Config("b"), Config("c")];
+
+    private readonly FakeCredentialManager _stored = new();
+
+    private TodaysStore Today => new(_stored);
+
+    private CredentialVault Reading => Vault(_stored, CredentialRelease.Reading);
+
+    private CredentialVault Writing => Vault(_stored, CredentialRelease.Writing);
+
+    private static string Old(string id) => $"{Prefix}account:{id}";
+
+    private void ThreeOldAccounts()
+    {
+        Today.Save(A, Three[0]);
+        Today.Save(B, Three[1]);
+        Today.Save(C, Three[2]);
+    }
+
+    // --- What a launch does with it ---
+
+    [Fact]
+    public void ARefusedMailAccountWithNoneBesideItStopsTheLaunch()
+    {
+        Today.Save(A, Config("a1"));
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(A);
+        Assert.Throws<CredentialStoreException>(() => Reading.Configs());
+
+        _stored.CannotRead = _ => false;
+        Assert.Equal([Config("a1"), Config(Reserved)], Reading.Configs());
+    }
+
+    [Fact]
+    public void ARefusedEntryThatIsNoMailAccountIsAFirstRun()
+    {
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(Reserved);
+
+        var configs = Reading.Configs();
+
+        Assert.Equal([""], configs);
+        Assert.True(CredentialVault.HoldsNoMailAccount(configs, IsReserved));
+    }
+
+    [Fact]
+    public void AMailAccountBesideARefusedEntryIsNoFirstRun()
+    {
+        Today.Save(A, Config("a1"));
+        Today.Save(Reserved, Config(Reserved));
+        _stored.CannotRead = target => target == Old(Reserved);
+        Assert.False(CredentialVault.HoldsNoMailAccount(Reading.Configs(), IsReserved));
+    }
+
+    [Fact]
+    public void ARefusedIndexAloneIsAFirstRun()
+    {
+        _stored[Prefix + "account-index"] = "[]"u8.ToArray();
+        _stored.CannotRead = target => target == Prefix + "account-index";
+        Assert.Empty(Reading.Configs());
+    }
+
+    // --- What the release before this one finds ---
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("not JSON")]
+    [InlineData("one id short")]
+    public void ALaunchRepairsTheIndexTheReleaseBeforeReads(string damage)
+    {
+        ThreeOldAccounts();
+        var all = Today.Configs();
+        var index = Prefix + "account-index";
+        switch (damage)
+        {
+            case "missing": _stored.Drop(index); break;
+            case "not JSON": _stored[index] = "{"u8.ToArray(); break;
+            default: _stored[index] = JsonSerializer.SerializeToUtf8Bytes(new[] { A, C }); break;
+        }
+        Assert.NotEqual(all.Order(), Today.Configs().Order());
+
+        Reading.Configs();
+
+        Assert.Equal(all.Order(), Today.Configs().Order());
+    }
+
+    [Fact]
+    public void AnIndexThatWouldNotBeReadIsNotReplacedAtLaunch()
+    {
+        ThreeOldAccounts();
+        var before = _stored[Prefix + "account-index"];
+        _stored.CannotRead = target => target == Prefix + "account-index";
+        Reading.Configs();
+        Assert.Same(before, _stored[Prefix + "account-index"]);
+    }
+
+    // An add of the release before this one that was killed, or refused, between two chunks.
+    [Fact]
+    public void AnAddTheReleaseBeforeAbandonedIsNoAccount()
+    {
+        Today.Save(A, Config("a1"));
+        _stored[Old("new@host")] = System.Text.Encoding.UTF8.GetBytes(Config("n1", 5000))[..2048];
+
+        Assert.Equal([Config("a1")], Reading.Configs());
+
+        // Nor once the writing release has moved the account and the old index is gone.
+        Assert.Equal([Config("a1")], Vault(_stored.Copy(), CredentialRelease.Writing).Configs());
+        var moved = _stored.Copy();
+        Vault(moved, CredentialRelease.Writing).Configs();
+        Assert.Equal([Config("a1")], Vault(moved, CredentialRelease.Writing).Configs());
+        Assert.Equal([Config("a1")], Vault(moved, CredentialRelease.Reading).Configs());
+
+        Reading.Save("new@host", Config("n2", 5000));
+        Assert.Equal([Config("a1"), Config("n2", 5000)], Reading.Configs());
+        Assert.Equal([Config("a1"), Config("n2", 5000)], Today.Configs());
+    }
+
+    // Any sign that it was an account, and it is one: named by the index, whole, or with no index to ask.
+    [Theory]
+    [InlineData("named")]
+    [InlineData("whole")]
+    [InlineData("no index")]
+    public void AnAccountIsNeverTakenForAnAbandonedAdd(string sign)
+    {
+        Today.Save(A, Config("a1"));
+        Today.Save(B, Config("b1", 5000));
+        var index = Prefix + "account-index";
+        if (sign != "whole")
+        {
+            _stored.Drop(Old(B) + ":1");
+        }
+        if (sign == "whole")
+        {
+            _stored[index] = JsonSerializer.SerializeToUtf8Bytes(new[] { A });
+        }
+        if (sign == "no index")
+        {
+            _stored.Drop(index);
+        }
+        Assert.Equal(2, Reading.Configs().Length);
+    }
+
+    // --- An only account that cannot be read ---
+
+    [Theory]
+    [InlineData("slot")]
+    [InlineData("old entry")]
+    public void ADamagedOnlyAccountIsHandedOnEmptyAndASignInReplacesIt(string where)
+    {
+        if (where == "slot")
+        {
+            Put(A, "not a record");
+        }
+        else
+        {
+            Today.Save(A, Unreadable);
+        }
+        var configs = Reading.Configs();
+        Assert.Equal([""], configs);
+        Assert.True(CredentialVault.HoldsNoMailAccount(configs, IsReserved));
+
+        Reading.Save(A, Config("a2"));
+        Assert.Equal([Config("a2")], Reading.Configs());
+    }
+
+    // An update opens what a newer release stored, so it is said before anything damaged beside it. A
+    // refusal is said before both: what it hides may be neither.
+    [Theory]
+    [InlineData("record")]
+    [InlineData("slot layout")]
+    public void AnOnlyAccountOfANewerReleaseAsksForAnUpdate(string which)
+    {
+        if (which == "record")
+        {
+            Put(A, """{"v":2}""");
+        }
+        else
+        {
+            _stored[$"{Prefix}record:a:0:{A}"] = "CRS2"u8.ToArray();
+        }
+        Assert.Throws<NewerAccountsException>(() => Reading.Configs());
+
+        Today.Save(B, Unreadable);
+        Assert.Throws<NewerAccountsException>(() => Reading.Configs());
+
+        Today.Save(C, Config("c"));
+        _stored.CannotRead = target => target == Old(C);
+        Assert.Throws<CredentialStoreException>(() => Reading.Configs());
+
+        _stored.CannotRead = _ => false;
+        Assert.Equal(["", "", Config("c")], Reading.Configs().Order());
+    }
+
+    private void Put(string id, string record)
+    {
+        var slots = new CredentialSlots(_stored);
+        var names = new CredentialSlotNames($"{Prefix}record:", $":{id}");
+        slots.Write(names, Encoding.UTF8.GetBytes(record), CredentialSlots.NoneSuperseded, slots.Read(names));
+    }
+}

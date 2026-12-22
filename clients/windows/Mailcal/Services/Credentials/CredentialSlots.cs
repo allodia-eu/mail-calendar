@@ -139,7 +139,25 @@ internal sealed class CredentialSlots(ICredentialManager manager)
             CleanUp(() => DeleteBoth(names));
             return;
         }
-        FinishErase(names, read.Current is { IsErased: true } erased ? erased : Write(names, [], NoneSuperseded, read));
+        CredentialSlot empty;
+        try
+        {
+            empty = read.Current is { IsErased: true } erased ? erased : Write(names, [], NoneSuperseded, read);
+        }
+        catch (CredentialStoreException)
+        {
+            // The empty value can take a credential more, and there may be no room for one. A value that
+            // no other slot stands beside is gone with its chunk 0.
+            var first = "ab".Where(slot => manager.Read(names.Chunk(slot, 0)) is not null).ToList();
+            if (first.Count != 1)
+            {
+                throw;
+            }
+            manager.Delete(names.Chunk(first[0], 0));
+            CleanUp(() => DeleteBoth(names));
+            return;
+        }
+        FinishErase(names, empty);
     }
 
     /// <summary>Deletes what an erase left behind. The empty value goes last, and stays while a chunk of

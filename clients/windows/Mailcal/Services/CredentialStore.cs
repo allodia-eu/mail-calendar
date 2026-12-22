@@ -37,7 +37,8 @@ internal static class CredentialStore
     /// Every stored account's config TOML, in the order they were added (empty on first run). An
     /// account that cannot be read is an empty document, which the core leaves out and counts. Throws
     /// <see cref="CredentialStoreException"/> when the accounts could not be listed, or no mail account
-    /// among them could be read. It can wait for another run of the app, so never on the UI thread.
+    /// among them was given up, and <see cref="NewerAccountsException"/> when only a newer release of the
+    /// app can read them. It can wait for another run of the app, so never on the UI thread.
     /// </summary>
     public static string[] Configs() => _vault.Value.Configs();
 
@@ -87,7 +88,8 @@ internal static class CredentialStore
                 ToConfig,
                 MailcalBindingsMethods.AccountLogHandle,
                 MailcalBindingsMethods.IsReservedId,
-                MailcalBindingsMethods.IsReservedConfig),
+                MailcalBindingsMethods.IsReservedConfig,
+                config => MailcalBindingsMethods.StoredAccountIsReadable(config) || MailcalBindingsMethods.IsReservedConfig(config)),
             Release,
             prefix),
         LazyThreadSafetyMode.PublicationOnly);

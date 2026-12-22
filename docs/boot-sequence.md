@@ -211,6 +211,12 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
      key, a Zoom account's), so one that stays refused never stops a launch: with no mail account
      beside it the client shows account setup. An entry that was read is told by its content
      (`is_reserved_config`), one that was refused by its id (`is_reserved_id`).
+   - **Why no mail account could be read decides what the person sees.** Windows tells three reasons apart, in this
+     order. The store **refused**: the read has failed, as above, and Retry can help. A **newer** release stored them:
+     the same view says so and asks for an update (`status_accounts_newer`), with Retry. They are all **damaged**, or
+     hold no account's document: no Retry can mend them, so the core is opened over the empty configs, which keeps it
+     from purging anything, and the client shows account setup. The entry is kept until a new sign-in to that account
+     replaces it.
    - **The read runs off the UI thread, behind the launch view,** as the constructor does: a store
      may hold the call while it asks for a password, and a retry must be seen to be working
      ([`waiting.md`](waiting.md)). A second retry pressed meanwhile starts nothing: two cores must
@@ -231,7 +237,7 @@ are development and screenshot tools, and no migration runs on a store they just
 | | Thread | Launch view | Stored accounts that cannot be read (rule 4) |
 |---|---|---|---|
 | macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry |
-| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` while the model is opening, `LaunchFailureVisibility` once it has failed | `CredentialStore.Configs()` throws ([`credential-record.md`](credential-record.md)); `LaunchFailureVisibility` with Retry |
+| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` while the model is opening, `LaunchFailureVisibility` once it has failed | `CredentialStore.Configs()` throws when they were refused, and `NewerAccountsException` when a newer release stored them ([`credential-record.md`](credential-record.md)); `LaunchFailureVisibility` with the reason and Retry. Damaged: account setup |
 | Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null and no error is set | Not met: any failure to read the legacy store writes an empty vault and deletes that store, and any other failure ends the launch. A vault that can never be opened again is discarded, as the rule allows |
 | Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting | Not met: `SecretStore::load` takes the index for the list, so a missing one reads as nothing stored and a short one hides accounts; when every entry is refused an empty mailbox opens; and there is no way to try again |
 

@@ -36,6 +36,12 @@ internal sealed class FakeCredentialManager : ICredentialManager
     internal Func<string, bool> CannotRead { get; set; } = _ => false;
     internal bool CannotList { get; set; }
 
+    /// <summary>The user's allowance in bytes: a write that would pass it is refused, as Credential Manager
+    /// does, and one that takes no more than what it replaces is not.</summary>
+    internal int? Allowance { get; set; }
+
+    internal int StoredBytes => _stored.Values.Sum(blob => blob.Length);
+
     internal IReadOnlyCollection<string> Targets => _stored.Keys;
 
     /// <summary>The same credentials, with nothing wrong unless <paramref name="faulty"/> says so.</summary>
@@ -67,6 +73,11 @@ internal sealed class FakeCredentialManager : ICredentialManager
     {
         Call(false);
         Assert.InRange(blob.Length, 0, 2560);
+        var grows = blob.Length - (_stored.GetValueOrDefault(target)?.Length ?? 0);
+        if (grows > 0 && StoredBytes + grows > Allowance)
+        {
+            throw new CredentialStoreException("no allowance left");
+        }
         if (_changes++ == KillAt)
         {
             if (Torn is { } share)
@@ -119,15 +130,18 @@ internal static class Credentials
 
     internal static CredentialVault Vault(
         ICredentialManager manager, CredentialRelease release, ICredentialStoreLock? storeLock = null, string prefix = Prefix) =>
-        new(manager, storeLock ?? new NoLock(), new(ToRecord, ToConfig, _ => "acct", IsReserved, IsReserved), release, prefix);
+        new(manager, storeLock ?? new NoLock(), new(ToRecord, ToConfig, _ => "acct", IsReserved, IsReserved, IsReadable), release, prefix);
 
     /// <summary>The id of an entry that is not a mail account. Its document starts with it too.</summary>
     internal const string Reserved = "reserved";
 
     internal static bool IsReserved(string idOrConfig) => idOrConfig.StartsWith(Reserved, StringComparison.Ordinal);
 
-    /// <summary>An account's document: its token on the first line, then <paramref name="size"/> bytes.</summary>
-    internal static string Config(string token, int size = 40) => $"{token}\n{new string('x', size)}";
+    /// <summary>An account's document: its token on the first line, then <paramref name="size"/> bytes and
+    /// a mark without which the core cannot read it, so a document that was cut short cannot be.</summary>
+    internal static string Config(string token, int size = 40) => $"{token}\n{new string('x', size)}.";
+
+    internal static bool IsReadable(string config) => !config.StartsWith('!') && config.EndsWith('.');
 
     /// <summary>A document the core cannot read.</summary>
     internal const string Unreadable = "!not a config";

@@ -51,8 +51,9 @@ A grant whose refresh has just been sent:
    it, and does not fall back to any older copy: an older copy may hold a token the issuer has already replaced. It
    reports that a newer release stored this sign-in. This comes first: a later version may allow what rule 2 does
    not.
-2. **Not JSON, no `v` or `generation`, a member of the wrong type or with a value the table does not allow, or a name
-   that occurs twice at any depth**: the record is *unreadable*. Nothing is presented. A new sign-in may replace it.
+2. **Not JSON, no `v` or `generation`, a member of the wrong type or with a value the table does not allow, one of
+   `access_token`, `obtained_at` and `expires_at` without the other two, or a name that occurs twice at any depth**:
+   the record is *unreadable*. Nothing is presented. A new sign-in may replace it.
 3. **A member the reader does not know** is ignored.
 
 Stored times are compared with a clock that may have been changed, so:
@@ -250,9 +251,43 @@ empty one. With an old entry, migrate it, then write the slots. Without one, wri
   again. A damaged value is erased the same way: the empty value is the one valid slot. Then delete any chunk of an
   old entry that has lost its chunk 0: it is a piece of a secret, and no listing can tell whose it is once the slots
   are gone.
+- **The empty value is refused**, as it is when the user's allowance is used up, since it can take a credential more:
+  if only one slot has a chunk 0, delete that chunk, **the commit**, then the rest. No other value can come back. If
+  both have one, the erase fails with the value whole.
+
+**A write the store refuses, or cannot start** because the lock is not had within ten seconds, is reported to the
+core, on whose thread it ran. For a new account the core drops the account and the setup form says why. For a rotated
+token nothing can be undone, since the issuer has replaced the old one: the core logs an error, keeps the new token in
+its registry and presents that one, and **every later write of the account stores it**, because each writes the
+account whole from the registry. If the app closes before there is one, the next launch presents the old token, is
+refused, and asks the person to sign in again.
 
 A delete that fails before the commit fails the erase, with the value whole; one after it is logged, and the account
 stays erased. A record with a newer `v` can be erased.
+
+### Writing the old format
+
+An old entry has no second copy, so a write overwrites it. What can be kept whole is kept:
+
+1. Write the chunks from the last down to 0. Where there was no value, chunk 0 is **the commit**: no reader starts
+   anywhere else. Where there was one, the chunks that are new to it, which take the most room, are written before
+   anything is overwritten.
+2. Delete the chunk after the last, if there is one, which ends the value; then the others.
+3. **If a call is refused**, write back every chunk that was there, delete every one that was not, the lowest first,
+   and report the failure. If one of those calls is refused too, the account may be damaged, and that is logged.
+
+A kill between two calls of an add leaves nothing stored; one while a value is replaced can damage that account.
+
+**An add that never finished.** Today's release writes chunk 0 first and the index last, so an add of its own that was
+killed or refused can leave a shortened entry. An old entry is taken for one, and is not listed, when **all** of this
+holds: no slot has its id; at least one index is stored, and both can be read or are absent; neither names it; each
+chunk that is there is full; and the core cannot read what they hold. It is not deleted, and a sign-in to that account
+replaces it. This cannot hide an account that a launch has opened:
+
+- Today's release opens only what its index names, and clears the mail of every other account itself.
+- The reading and writing releases list an account without a line in the index, and write that line at the next
+  launch, and before they overwrite its entry.
+- With no index, or one that cannot be read, nothing says that the entry was an add, so it is listed as damaged.
 
 ### The index holds the order, nothing else
 
@@ -266,8 +301,10 @@ stays erased. A record with a newer `v` can be erased.
   touches the old one.
 - **The old index names every account that has an old entry**, so that today's release finds them. It is deleted,
   chunk 0 first, only when the new index is stored and no old entry is left.
-- A missing, damaged or unreadable index costs the order and no account. It is written again, from the listing, at
-  the next change to the set of accounts. A listing that fails is an error, never "no accounts".
+- A missing, damaged or short index costs the order and no account. It is written again, from the listing, **at every
+  launch** and at each change to the set of accounts, and not written when it is right already. Today's release finds
+  an account nowhere else, and clears the mail of the ones it does not find. At a launch, an index that Credential
+  Manager would not give is left alone, since it may be whole. A listing that fails is an error, never "no accounts".
 - Adding writes the record, then the index. Removing erases the record, then writes the index. A refused index write,
   or a listing that fails at that point, is logged and the operation succeeds: the account is stored, or gone. A new
   index that was refused keeps the old one from being deleted, not from being written.
@@ -279,11 +316,20 @@ damaged, or whose own read failed, is handed on as an **empty document** and log
 client does (`SecretStore::load`): the core cannot read it, leaves it out and counts it in the `AccountsSkipped`
 notice ([`notices.md`](notices.md)). What is stored is kept, since a later release may read it.
 
-A listing that fails, or a lock that is not had, is thrown, never an empty array. So is a list in which no mail account
-could be read and one that could not be may be a mail account, which its id says (`is_reserved_id`). No core is opened
-then, and the window says that the stored accounts could not be read, with a Retry: rule 4 of
-[`boot-sequence.md`](boot-sequence.md), "Hosting the constructor". `Configs()` can wait ten seconds for the lock, so it
-runs off the UI thread.
+An old entry is held to the same: one whose document the core cannot read (`stored_account_is_readable`) is handed on
+empty, not as it is.
+
+A listing that fails, or a lock that is not had, is thrown, never an empty array. When **no mail account** can be handed
+on, the entries that may be one, which their ids say (`is_reserved_id`), decide what the launch does:
+
+| What is wrong with them | The launch |
+|---|---|
+| Credential Manager refused to read at least one | throws: "couldn't be read", with Retry |
+| None was refused, and a newer release stored at least one | throws `NewerAccountsException`: "a newer version stored your accounts", with Retry |
+| All are damaged or unreadable | opens the core with the empty documents and shows account setup. No Retry can mend them. The core clears no mail while a document was empty, and signing in to the account again replaces what is stored |
+
+No core is opened after a throw: rule 4 of [`boot-sequence.md`](boot-sequence.md), "Hosting the constructor".
+`Configs()` can wait ten seconds for the lock, so it runs off the UI thread.
 
 ### A kill between every two writes
 
@@ -322,7 +368,7 @@ Two releases, in this order; the second ships only once the first is the release
 |---|---|---|---|
 | Reads | old entries | old entries and slots, by section 3 | the same |
 | Lists accounts | from the old index | by enumeration, both indexes for the order | the same |
-| At launch | nothing | finishes an interrupted migration or erase | **migrates every account**, then the index |
+| At launch | nothing | finishes an interrupted migration or erase, then repairs the index | **migrates every account**, then repairs the index |
 | Writes an account with an old entry | old entry, in place | **old entry, in place**; if a slot holds its copy, finish that migration, then slot | migrates, then slot |
 | Writes an account with a slot and no old entry | does not see it | slot | slot |
 | Adds an account | old entry | **old entry** | slot |
@@ -330,9 +376,9 @@ Two releases, in this order; the second ships only once the first is the release
 | Erases | old entry | both | both |
 
 **What each release cures.** The reading release cures the loss of accounts through the index, because it no longer
-needs the index to find them. It still writes old entries in place, so a kill inside such a write can damage that
-one account, as today. **Only the writing release makes a write of an account safe against a kill**, and only for
-accounts in slots.
+needs the index to find them, and repairs it for a person who goes back. It still writes old entries in place, so a
+kill while one is replaced can damage that one account, as today; a refused write puts it back. **Only the writing
+release makes a write of an account safe against a kill**, and only for accounts in slots.
 
 The reading release contains the whole slot writer, because a value in a slot is never written back to the old
 format: a kill inside that write would leave a damaged old entry that wins over the slot. In the writing release,
@@ -410,7 +456,7 @@ Each row assumes that the later release renewed the sign-in first.
 |---|---|---|
 | writing | reading | Reads the slot, presents the current token, and writes the next one to the slot. An account it adds gets an old entry and a place in both indexes |
 | later, with refresh in the shared crate | writing or reading | Reads `refresh_token` and `host_data` of the same record; the rest may go out of date (section 1) |
-| reading | today's | Reads every account that has an old entry, through the old index, those just added included |
+| reading | today's | Reads every account that has an old entry, through the old index, those just added included, and those an earlier loss of the index hid |
 | writing | today's | Sees no migrated account, since their old entries are gone, and so presents no replaced token. The accounts return at the next update. ⚠️ If it does see one, because it was added there or did not migrate, its next launch clears the local mail of the others, unsent messages included: it takes them for removed accounts |
 | writing, then today's, where an account is **added again** | reading or writing | The new old entry is no copy of what the slot holds, so it is the value and is migrated. If it is identical to the entry the slot was copied from, both hold the same value |
 | the same, and the account is then **removed** there | reading or writing | **The account returns, with its earlier sign-in, and has to be removed again.** Today's release deletes only what it knows, and what is left looks the same as an account it never touched. Guessing the other way would lose accounts |
@@ -453,7 +499,9 @@ store in memory can stop at, tear, or refuse any call.
    several), first write, migration followed by a new value, and each kind of erase. A new store object reads the
    whole old or the whole new value, and the next write and erase work. An interrupted erase never brings a value
    back. For accounts this is the writing release's test; for the index, both releases'.
-3. **Every call refused**: the operation reports it, or logs it where section 3 says so, and the same reads hold. A
+3. **Every call refused**, writes in the old format included: the operation reports it, or logs it where section 3
+   says so, and the same reads hold. The same with an allowance that ends at any point of a write, and an erase with
+   none left. A
    case of its own: an erase has committed and `a0` cannot be deleted. The empty value stays, the account is not
    listed, a new one can be stored under its id, and the next listing that can delete finishes the erase.
 4. **Chunk 0 of the old entry cannot be deleted**: no other chunk is deleted, the account reads whole, a write goes
@@ -461,7 +509,9 @@ store in memory can stop at, tear, or refuse any call.
 5. **Kill during migration, then today's reading code** (copied into the test): at every call it reads the old value
    or nothing, never an earlier token than the one stored.
 6. **Index** torn, missing, not JSON, or one id short: every account is listed, and the next add keeps them all;
-   also for the old index. A failed listing is an error and writes no index.
+   also for the old index, which a launch of either release repairs, so that today's code lists every account again. A
+   failed listing is an error and writes no index. An add that today's release did not finish is no account, and an
+   entry that is named, whole, or has no index to ask is one.
 7. **The old index's life**: with one password account whose old entry stays, adding another account keeps the old
    index, and today's code still lists the first. It goes with the last old entry.
 8. **Two processes, or threads, on one slot**: the operations run one after the other, both accounts added are
@@ -472,7 +522,8 @@ store in memory can stop at, tear, or refuse any call.
 10. **Going back**: every row of section 4's table, the removal in today's release and the identical password
     document included. A record with every member of section 1 opens in both releases.
 11. **Newer** (`v` of 2, and `CRS2`), **unreadable and damaged**: nothing is presented, each is handed on as an
-    empty document, and its bytes are kept. In Rust: such a list raises `AccountsSkipped` with the right count and
+    empty document, and its bytes are kept. As the only account, each does what the table in section 3 says, an old
+    entry included. In Rust: such a list raises `AccountsSkipped` with the right count and
     does not read as a first run.
 12. **Names**: ids ending in `:8080`, `:443` and `:1` in slots, and as old entries the old index names.
 13. **The conversion** (Rust, `mailcal-account`): for each of the six tables and a password account the document
@@ -491,8 +542,8 @@ store in memory can stop at, tear, or refuse any call.
     case that runs only when asked for (`-explicit only`), because of the allowance in section 3.
 18. **A listing that fails at launch** (`Mailcal.UiTests`, first run): the window says so and offers Retry, never the
     welcome screen, account setup or Settings; Retry says it again while the listing fails, and opens the app once it
-    does not. The same when the only stored account cannot be read. An entry of the core's own that cannot be read
-    is a first run.
+    does not. An only account of a newer release asks for an update, and a damaged one ends on account setup, in either
+    format. An entry of the core's own that cannot be read is a first run.
 19. **The real conversions, called from C#** (`MailcalVerify`): a document comes back, and a newer record is refused.
 
 `Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which both releases read; its `Remove` must also
