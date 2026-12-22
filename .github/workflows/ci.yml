@@ -36,8 +36,8 @@
 #
 # **Every job carries `timeout-minutes`.** They are backstops, not budgets: the slowest job on a
 # push has been the Linux x86_64 leg at ~12 minutes, so 20 leaves room to spare and still catches
-# a stall. Without one a job inherits GitHub's six-hour default, which is what `apt-get update`
-# hanging on an unresponsive mirror actually cost — and a job stuck for hours is indistinguishable
+# a stall. Without one a job inherits GitHub's six-hour default, which is what `apt-get`
+# waiting on an unresponsive mirror actually cost — and a job stuck for hours is indistinguishable
 # from a slow one until someone looks. The `android` and `linux` bounds are expressions rather than
 # numbers because a tag runs a materially bigger job in the same skin (the release builds and the
 # Flatpak bundle, per rule 3 above); a flat push-sized bound there would kill every release build.
@@ -863,7 +863,7 @@ jobs:
 
       - name: Unit tests (JVM)
         working-directory: clients/android
-        run: ./gradlew --no-daemon :app:test
+        run: ../../scripts/ci/gradle-retry.sh --no-daemon :app:test
 
       # Build the release variant so R8 actually runs in CI — minification, strict full-mode keep
       # rules, and resource shrinking. Nothing here loads the cdylib, so the APK packages without
@@ -894,7 +894,7 @@ jobs:
           # crates/mailcal-bindings/build.rs). Deliberately not workflow-level: an ordinary push,
           # and every fork, must keep building without secrets.
           MAILCAL_REQUIRE_INJECTED_CONFIG: 1
-        run: ./gradlew --no-daemon :app:assemblePlayRelease :app:assembleFossRelease
+        run: ../../scripts/ci/gradle-retry.sh --no-daemon :app:assemblePlayRelease :app:assembleFossRelease
 
       # A suite that compiles away to nothing still reports BUILD SUCCESSFUL, and Gradle prints no
       # test count — so a green Android job would prove nothing. Read the JUnit XML and insist the
@@ -1079,14 +1079,11 @@ jobs:
         run: touch .env
 
       - name: Install GTK4 + libadwaita + WebKitGTK development libraries
-        # `apt-get update` reaches a mirror, and a mirror that stops answering hangs the step
-        # rather than failing it — observed twice in one day at 20+ minutes against a normal 1-2.
-        # Five minutes is several times the normal cost and well short of the wait that prompted
-        # this, so a stall is reported as one instead of being mistaken for a slow build.
-        timeout-minutes: 5
+        # Half a minute as a rule. The script bounds each download and tries again, so this limit is
+        # for what it cannot foresee; it leaves room for every try and still ends inside the job's.
+        timeout-minutes: 11
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
+          scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
             at-spi2-core python3-pyatspi sway grim
 
@@ -1181,7 +1178,7 @@ jobs:
           # and every fork, must keep building without secrets.
           MAILCAL_REQUIRE_INJECTED_CONFIG: 1
         run: |
-          sudo apt-get install --yes flatpak flatpak-builder
+          scripts/ci/apt-install.sh flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub \
             https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
@@ -1259,11 +1256,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install GTK4 + libadwaita + WebKitGTK and the metadata validators
-        # The mirror bound the Linux job explains.
-        timeout-minutes: 5
+        # The limit the Linux job explains.
+        timeout-minutes: 11
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
+          scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
             desktop-file-utils appstream
 
