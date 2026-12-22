@@ -211,20 +211,22 @@ class AccountVaultTest {
         assertTrue(discarded.isEmpty())
     }
 
+    /** Its entries may still be whole, and moving them in would let the store be deleted. */
     @Test
-    fun damagedAccountsNeverStandInForAMailbox() {
+    fun aLegacyStoreWithNoMailAccountLeftToReadIsNotMovedIn() {
         val damaged = StoredAccount("a", "")
-        for ((accounts, opens) in listOf(
+        for ((accounts, moves) in listOf(
             listOf(damaged) to false,
             listOf(damaged, StoredAccount(RESERVED, RESERVED)) to false,
             listOf(damaged, StoredAccount("b", "config-b")) to true,
             listOf(StoredAccount(RESERVED, "")) to true,
         )) {
             legacy.accounts = accounts
-            if (opens) {
+            if (moves) {
                 assertEquals(accounts.map { it.config }, vault().configs())
             } else {
                 assertThrows("$accounts", IOException::class.java) { vault().configs() }
+                assertThrows("$accounts", IOException::class.java) { vault().save("b", "config-b") }
                 assertTrue("the legacy store was deleted", legacy.exists())
                 assertFalse("the vault was written", AccountVault.KEY_VAULT in onDisk())
             }
@@ -232,7 +234,17 @@ class AccountVaultTest {
         }
     }
 
-    /** Alone they would fail every launch after this one, with nothing left to protect. */
+    /** Asking again would answer the same, so the app opens on account setup, which replaces it. */
+    @Test
+    fun aVaultHoldingOnlyADamagedAccountIsReadAndSigningInReplacesIt() {
+        vault().save("a", "")
+        assertEquals(listOf(""), vault().configs())
+
+        vault().save("a", "config-a")
+        assertEquals(listOf(StoredAccount("a", "config-a")), vault().accounts())
+    }
+
+    /** Their values are gone for good, so all they would do is raise the notice at every launch. */
     @Test
     fun theLastMailAccountTakesTheDamagedOnesWithIt() {
         legacy.accounts = listOf(

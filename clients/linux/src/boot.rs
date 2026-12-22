@@ -25,9 +25,6 @@ use crate::{
 pub(crate) struct BootedApp {
     pub(crate) app: Arc<MailcalApp>,
     pub(crate) secrets: Option<Arc<SecretStore>>,
-    /// Whether the keyring holds an account the core could not open. With no other account the
-    /// mailbox then opens empty under the notice that says so, and never on first-run setup.
-    pub(crate) keeps_unread: bool,
 }
 
 impl std::fmt::Debug for BootedApp {
@@ -125,14 +122,12 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
             Ok(BootedApp {
                 app,
                 secrets: Some(secrets),
-                keeps_unread: stored.keeps_unread,
             })
         }
         #[cfg(debug_assertions)]
         BootMode::Demo => Ok(BootedApp {
             app: MailcalApp::new_demo(observer, logger, log_level, timezone),
             secrets: None,
-            keeps_unread: false,
         }),
         // In-memory and offline, so it needs neither a data directory nor a credential store,
         // and must not be handed one, because nothing a screenshot run does should reach the
@@ -164,7 +159,6 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                 )
             },
             secrets: None,
-            keeps_unread: false,
         }),
         #[cfg(debug_assertions)]
         BootMode::StalwartJmap => {
@@ -180,11 +174,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp {
-                app,
-                secrets,
-                keeps_unread: false,
-            })
+            Ok(BootedApp { app, secrets })
         }
         // Its own store (`dev-multi`), like every other fixture: two harness accounts sharing the
         // single-account store would leave bob's mail behind in it for the next `stalwart` boot.
@@ -203,11 +193,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp {
-                app,
-                secrets,
-                keeps_unread: false,
-            })
+            Ok(BootedApp { app, secrets })
         }
         #[cfg(debug_assertions)]
         BootMode::StalwartImap => {
@@ -225,11 +211,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp {
-                app,
-                secrets,
-                keeps_unread: false,
-            })
+            Ok(BootedApp { app, secrets })
         }
         #[cfg(debug_assertions)]
         BootMode::StalwartLinked => {
@@ -249,11 +231,7 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailur
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp {
-                app,
-                secrets,
-                keeps_unread: false,
-            })
+            Ok(BootedApp { app, secrets })
         }
     }
 }

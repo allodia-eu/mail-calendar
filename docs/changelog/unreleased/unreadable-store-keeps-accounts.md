@@ -12,41 +12,41 @@ Bump: patch
 **English**
 
 ```
-A device that could not open its secure storage for a moment no longer makes stored accounts disappear. The app says so, lets you try again, and tells you what to do if that keeps failing.
+Stored accounts no longer disappear when a device can’t open its secure storage for a moment: the app says so, lets you try again and explains what to do if that keeps failing.
 ```
 
 **Nederlands**
 
 ```
-Als een apparaat zijn beveiligde opslag even niet kon openen, verdwijnen opgeslagen accounts niet meer. De app meldt het, je kunt het opnieuw proberen, en als dat blijft mislukken lees je wat je kunt doen.
+Opgeslagen accounts verdwijnen niet meer als een apparaat zijn beveiligde opslag even niet kan openen: de app meldt het, laat je het opnieuw proberen en legt uit wat je kunt doen als dat blijft mislukken.
 ```
 
 **Deutsch**
 
 ```
-Konnte ein Gerät seinen sicheren Speicher kurz nicht öffnen, verschwinden gespeicherte Konten nicht mehr. Die App weist darauf hin, Sie können es erneut versuchen, und wenn das immer wieder fehlschlägt, nennt sie die nächsten Schritte.
+Gespeicherte Konten verschwinden nicht mehr, wenn ein Gerät seinen sicheren Speicher kurz nicht öffnen kann: Die App weist darauf hin, lässt Sie es erneut versuchen und erklärt, was Sie tun können, wenn das immer wieder fehlschlägt.
 ```
 
 **Français**
 
 ```
-Si un appareil ne peut momentanément pas ouvrir son stockage sécurisé, les comptes enregistrés ne disparaissent plus. L’application le signale, vous pouvez réessayer et, si l’échec persiste, elle indique quoi faire.
+Les comptes enregistrés ne disparaissent plus lorsqu’un appareil ne peut momentanément pas ouvrir son stockage sécurisé : l’application le signale, vous permet de réessayer et explique quoi faire si l’échec persiste.
 ```
 
 **Español**
 
 ```
-Si un dispositivo no puede abrir por un momento su almacenamiento seguro, las cuentas guardadas ya no desaparecen. La aplicación lo indica, puedes reintentarlo y, si sigue fallando, te dice qué hacer.
+Las cuentas guardadas ya no desaparecen cuando un dispositivo no puede abrir por un momento su almacenamiento seguro: la aplicación lo indica, te deja reintentarlo y te explica qué hacer si sigue fallando.
 ```
 
 **Italiano**
 
 ```
-Se un dispositivo non riesce per un momento ad aprire il proprio archivio sicuro, gli account salvati non scompaiono più. L’app lo segnala, puoi riprovare e, se continua a non riuscire, ti dice cosa fare.
+Gli account salvati non scompaiono più quando un dispositivo non riesce per un momento ad aprire il proprio archivio sicuro: l’app lo segnala, ti fa riprovare e spiega cosa fare se continua a non riuscire.
 ```
 
 **Português**
 
 ```
-Se um dispositivo não conseguir abrir por momentos o seu armazenamento seguro, as contas guardadas já não desaparecem. A aplicação avisa, pode tentar de novo e, se continuar a falhar, indica o que fazer.
+As contas guardadas já não desaparecem quando um dispositivo não consegue abrir por momentos o seu armazenamento seguro: a aplicação avisa, permite tentar de novo e explica o que fazer se continuar a falhar.
 ```

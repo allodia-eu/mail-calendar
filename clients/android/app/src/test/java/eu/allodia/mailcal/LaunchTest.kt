@@ -37,7 +37,7 @@ class LaunchTest {
             refusal?.let { throw it }
             opened += configs
         },
-        isReserved = { it == RESERVED },
+        isMailAccount = { it.startsWith("config-") },
     )
 
     @Before
@@ -113,10 +113,12 @@ class LaunchTest {
     }
 
     @Test
-    fun aStoreWithNoMailAccountIsAFirstRunAndOneDamagedAmongOthersIsNot() {
+    fun aStoreWithNoReadableMailAccountOpensOnSetupAndOneDamagedAmongOthersDoesNot() {
         for ((configs, firstRun) in listOf(
             emptyList<String>() to true,
             listOf(RESERVED) to true,
+            listOf("", RESERVED) to true,
+            listOf("cannot be parsed") to true,
             listOf("", "config-a") to false,
         )) {
             setup.clear()
@@ -125,25 +127,6 @@ class LaunchTest {
             work()
             assertEquals("$configs", listOf(firstRun), setup)
         }
-    }
-
-    /** Opened on nothing but what it could not read, the app would be an empty mailbox. */
-    @Test
-    fun aDamagedMailAccountOffersRetryAndADamagedReservedEntrySetup() {
-        var stored = listOf(StoredAccount("a", ""), StoredAccount(RESERVED, RESERVED))
-        read = { stored.also(RESERVED_ENTRIES::requireMailAccount).map { it.config } }
-        launch.start()
-        work()
-        assertEquals(LaunchFailure.AccountsUnreadable, launch.failure)
-        assertTrue(setup.isEmpty())
-        assertTrue(opened.isEmpty())
-
-        stored = listOf(StoredAccount(RESERVED, ""))
-        launch.retry()
-        work()
-        assertNull(launch.failure)
-        assertEquals(listOf(true), setup)
-        assertEquals(listOf(listOf("")), opened)
     }
 
     /** Another attempt would open a second core over the same store. */

@@ -325,6 +325,8 @@ fn failure_page(
 fn paragraph(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.set_wrap(true);
+    // A file's path has no spaces to break at.
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_max_width_chars(48);
     label.set_justify(gtk::Justification::Center);
     // The way out can name a file to copy.

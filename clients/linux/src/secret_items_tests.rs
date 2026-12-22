@@ -5,7 +5,8 @@ use oo7::{Keyring, Secret, dbus, zbus};
 use tokio::runtime::Builder;
 
 use super::{
-    ACCOUNT_KIND, APPLICATION, ItemName, KeyringItems, SecretItems, block_on_runtime, is_no_keyring,
+    ACCOUNT_KIND, APPLICATION, ItemName, KeyringItems, SecretItems, block_on_runtime,
+    is_no_keyring, may_hold_accounts_after,
 };
 use crate::secrets::{SecretSink, SecretStore};
 
@@ -133,7 +134,7 @@ fn a_debug_namespace_written_first_is_not_taken_for_the_real_accounts() {
         .save("harness", "dev")
         .expect("write the dev entry");
     assert_eq!(
-        file_items(&path, key, None).account_ids().expect("ids"),
+        file_items(&path, key, None).account_ids().expect("ids").ids,
         [] as [String; 0]
     );
     assert_eq!(
@@ -151,7 +152,8 @@ fn a_debug_namespace_written_first_is_not_taken_for_the_real_accounts() {
     assert_eq!(
         file_items(&path, key, Some("dev"))
             .account_ids()
-            .expect("dev ids"),
+            .expect("dev ids")
+            .ids,
         ["harness"]
     );
 }
@@ -176,33 +178,78 @@ fn a_keyring_without_its_index_still_loads_every_account() {
     assert_eq!(configs, ["config-1", "config-2"]);
 }
 
-/// The file backend opens every item it lists, so one it cannot open fails the whole list. The
+/// Stores `accounts` and then `damaged` in the keyring file at `path`, and damages the last.
+fn store_and_damage(path: &Path, key: &[u8], accounts: &[(&str, &str)], damaged: &str) {
+    let store = file_store(path, key);
+    for (id, config) in accounts {
+        store.save(id, config).expect("save");
+    }
+    let before = fs::read(path).map_or(0, |bytes| bytes.len());
+    let long = "x".repeat(4000 + 2 * before);
+    store.save(damaged, &long).expect("save");
+    drop(store);
+    let mut bytes = fs::read(path).expect("keyring file");
+    assert!(bytes.len() > before + long.len());
+    // The longest item by far holds the middle of the file, wherever the others lie.
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0xff;
+    fs::write(path, bytes).expect("damage the keyring file");
+}
+
+/// The file backend opens every item it finds, so one it cannot open fails a whole search. The
 /// others still load, and the one is told of.
 #[test]
 fn an_item_damaged_in_the_keyring_file_costs_that_account_alone() {
     let (_scratch, path) = scratch_keyring();
     let key = b"damaged-item-key";
-    let long = "x".repeat(4000);
-    let store = file_store(&path, key);
-    store.save("first", "config-1").expect("save");
-    store.save("third", "config-3").expect("save");
-    let before = fs::read(&path).expect("keyring file").len();
-    store.save("second", &long).expect("save");
-    drop(store);
-    let mut bytes = fs::read(&path).expect("keyring file");
-    assert!(bytes.len() > before + 4000);
-    // The longest item holds the middle of the file, wherever the others lie.
-    let middle = bytes.len() / 2;
-    bytes[middle] ^= 0xff;
-    fs::write(&path, bytes).expect("damage the keyring file");
-
-    file_items(&path, key, None)
-        .account_ids()
-        .expect_err("the list fails as a whole");
+    let others = [("first", "config-1"), ("third", "config-3")];
+    store_and_damage(&path, key, &others, "second");
     assert_eq!(
         file_store(&path, key).configs().expect("configs"),
         ["config-1", "config-3", ""]
     );
+
+    let store = file_store(&path, key);
+    store.save("second", "again").expect("sign in again");
+    let mut configs = file_store(&path, key).configs().expect("configs");
+    configs.sort();
+    assert_eq!(configs, ["again", "config-1", "config-3"]);
+}
+
+#[test]
+fn an_item_damaged_in_the_keyring_file_can_be_removed() {
+    let (_scratch, path) = scratch_keyring();
+    let key = b"damaged-item-key";
+    store_and_damage(&path, key, &[("first", "config-1")], "second");
+    file_store(&path, key).remove("second").expect("remove");
+    assert_eq!(
+        file_store(&path, key).configs().expect("configs"),
+        ["config-1"]
+    );
+}
+
+/// The core still holds what it kept for the other one, which it purges once nothing tells of it.
+#[test]
+fn replacing_a_damaged_item_leaves_another_damaged_one_reported() {
+    let (_scratch, path) = scratch_keyring();
+    let key = b"damaged-items-key";
+    let others = [("first", "config-1"), ("third", "config-3")];
+    store_and_damage(&path, key, &others, "second");
+    store_and_damage(&path, key, &[], "fourth");
+    file_store(&path, key)
+        .save("second", "again")
+        .expect("save");
+    let configs = file_store(&path, key).configs().expect("configs");
+    assert_eq!(configs, ["config-1", "config-3", "again", ""]);
+}
+
+/// The keyring opened and gave up its content, so asking again mends nothing.
+#[test]
+fn an_only_account_damaged_in_the_keyring_file_is_no_refusal() {
+    let (_scratch, path) = scratch_keyring();
+    let key = b"only-damaged-key";
+    store_and_damage(&path, key, &[], "only");
+    assert_eq!(file_store(&path, key).configs().expect("an answer"), [""]);
 }
 
 /// Only an answer that there is no keyring counts, never a keyring that failed to answer.
@@ -233,6 +280,23 @@ fn a_keyring_that_is_not_there_is_told_from_one_that_does_not_open() {
     assert!(!is_no_keyring(&oo7::Error::from(
         oo7::file::Error::IncorrectSecret
     )));
+}
+
+/// Inside a sandbox the first write makes the file, so it says whether anything was stored,
+/// whatever the desktop answers.
+#[test]
+fn inside_a_sandbox_the_keyring_file_says_whether_accounts_are_stored() {
+    let dismissed = oo7::Error::from(dbus::Error::Dismissed);
+    let no_portal = oo7::Error::from(dbus::Error::from(zbus::fdo::Error::ServiceUnknown(
+        "no service".to_owned(),
+    )));
+    let refused = oo7::Error::from(oo7::file::Error::from(ashpd::Error::NoResponse));
+    for error in [&dismissed, &no_portal, &refused] {
+        assert!(may_hold_accounts_after(error, Some(true)), "{error}");
+        assert!(!may_hold_accounts_after(error, Some(false)), "{error}");
+    }
+    assert!(!may_hold_accounts_after(&no_portal, None));
+    assert!(may_hold_accounts_after(&refused, None));
 }
 
 #[test]

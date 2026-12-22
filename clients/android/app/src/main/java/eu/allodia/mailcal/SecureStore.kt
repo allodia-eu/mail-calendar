@@ -19,9 +19,9 @@ internal object SecureStore {
     // Every stored account's config TOML, in the order they were added (empty on first run), a
     // damaged one as an empty text.
     //
-    // Throws when the store could not be read or gives up no mail account it holds, which is never "nothing stored": the caller shows
-    // no setup and writes nothing (docs/boot-sequence.md). Blocks on the Keystore and the disk, so
-    // it is never called on the main thread. The same goes for a save and a removal.
+    // Throws when the store could not be read, which is never "nothing stored": the caller shows no
+    // setup and writes nothing (docs/boot-sequence.md). Blocks on the Keystore and the disk, so it
+    // is never called on the main thread. The same goes for a save and a removal.
     @Synchronized
     fun configs(context: Context, reserved: ReservedEntries = ReservedEntries()): List<String> =
         vault(context, reserved).configs()

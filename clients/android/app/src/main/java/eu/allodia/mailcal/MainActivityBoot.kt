@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import uniffi.mailcal_bindings.MailtoPrefill
 import uniffi.mailcal_bindings.isReservedConfig
 import uniffi.mailcal_bindings.parseMailtoUri
+import uniffi.mailcal_bindings.storedAccountIsReadable
 import uniffi.mailcal_bindings.storedAppearance
 
 // What onCreate needs after `setContent`, to start the launch: where the account configs come from,
@@ -307,10 +308,13 @@ internal fun MainActivity.completeOAuthRedirect(data: Uri) {
 }
 
 /**
- * Whether the store holds no mail account: every entry in it, if any, is one of the core's own. An
- * empty config is one too: beside no mail account the store hands on no other ([ReservedEntries]). The
- * core routes those out before anything reads them as a mailbox, and this asks it the same
- * question, passed in so the JVM suite, which never loads the cdylib, can reach it.
+ * Whether no config in [configs] is a mail account the core can read, so the app opens on account
+ * setup. One that is damaged does not count: signing in to that account again replaces it
+ * (docs/boot-sequence.md). [isMailAccount] is the core's answer, passed in so the JVM suite, which
+ * never loads the cdylib, can reach this.
  */
-internal fun needsMailSetup(configs: List<String>, isReserved: (String) -> Boolean = ::isReservedConfig): Boolean =
-    configs.all { it.isEmpty() || isReserved(it) }
+internal fun needsMailSetup(configs: List<String>, isMailAccount: (String) -> Boolean = ::isMailAccount): Boolean =
+    configs.none(isMailAccount)
+
+// Not one of the entries the core keeps for itself (the Allodia sign-in, an endpoint's key).
+internal fun isMailAccount(config: String): Boolean = storedAccountIsReadable(config) && !isReservedConfig(config)

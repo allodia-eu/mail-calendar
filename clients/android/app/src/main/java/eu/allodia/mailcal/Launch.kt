@@ -6,7 +6,6 @@ package eu.allodia.mailcal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import uniffi.mailcal_bindings.isReservedConfig
 
 /** Why the launch ended without a mailbox. */
 internal sealed interface LaunchFailure {
@@ -24,11 +23,11 @@ internal class Launch(
     private val main: (() -> Unit) -> Unit,
     /** The configs to open over. Throws when they could not be read. */
     private val read: () -> List<String>,
-    /** On the main thread, before the core opens: whether no mail account is stored. */
+    /** On the main thread, before the core opens: whether the app opens on account setup. */
     private val onRead: (firstRun: Boolean) -> Unit,
     /** Opens the core over the configs, on the background thread, and puts it on screen. */
     private val open: (List<String>) -> Unit,
-    private val isReserved: (String) -> Boolean = ::isReservedConfig,
+    private val isMailAccount: (String) -> Boolean = ::isMailAccount,
 ) {
     /** Why the last attempt ended, until one succeeds. */
     var failure by mutableStateOf<LaunchFailure?>(null)
@@ -59,7 +58,7 @@ internal class Launch(
             return end(LaunchFailure.AccountsUnreadable)
         }
         logUiInfo("boot loaded ${configs.size} account config(s)")
-        val firstRun = needsMailSetup(configs, isReserved)
+        val firstRun = needsMailSetup(configs, isMailAccount)
         main { onRead(firstRun) }
         try {
             open(configs)

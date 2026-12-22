@@ -30,8 +30,8 @@ internal class ReservedEntries(
     private val hasId: (String) -> Boolean = ::isReservedId,
 ) {
     /**
-     * Throws when a damaged entry may be a mail account and no mail account beside it can be read:
-     * the app would open on an empty mailbox (docs/boot-sequence.md).
+     * Throws when a damaged entry may be a mail account and no mail account beside it can be read
+     * (docs/boot-sequence.md).
      */
     fun requireMailAccount(accounts: List<StoredAccount>) {
         val (damaged, read) = accounts.partition { it.config.isEmpty() }
@@ -85,8 +85,8 @@ internal class AccountVault(
     private val onMigrated: (accounts: Int) -> Unit,
     private val reserved: ReservedEntries = ReservedEntries(),
 ) {
-    /** The configs to open the core over. Throws as [accounts] does, and when it holds no mail account it can give. */
-    fun configs(): List<String> = accounts().also(reserved::requireMailAccount).map { it.config }
+    /** The configs to open the core over. Throws as [accounts] does. */
+    fun configs(): List<String> = accounts().map { it.config }
 
     /** Every stored account. Throws when it cannot tell what is stored, which is not "nothing". */
     fun accounts(): List<StoredAccount> {
@@ -135,8 +135,8 @@ internal class AccountVault(
     }
 
     /**
-     * Removes the account under [id]. With the last mail account go the damaged ones: they are
-     * beyond recovery, and alone they would only fail every launch.
+     * Removes the account under [id]. With the last mail account go the damaged ones: their values
+     * are gone for good, and all they would do is raise the notice at every launch.
      */
     fun remove(id: String) {
         write(reserved.worthKeeping(accounts().filterNot { it.id == id }))
@@ -155,6 +155,8 @@ internal class AccountVault(
                 onDiscard("the legacy store can never be read again: ${e.message}")
                 return legacy.delete()
             }
+            // With nothing to open the app shows account setup, whose first save would write the
+            // vault and so have this store, the only copy, deleted at the next launch.
             reserved.requireMailAccount(accounts)
             write(accounts)
             if (!opens()) throw IOException("the accounts moved into the vault could not be read back")

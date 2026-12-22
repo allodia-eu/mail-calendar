@@ -25,27 +25,45 @@ pub(crate) enum ItemName<'a> {
     Account(&'a str),
 }
 
+/// What the keyring gave when asked for an item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Stored {
+    /// There is no such item.
+    Nothing,
+    /// There is one, and the open keyring could not decrypt it: no later attempt will.
+    Damaged,
+    /// The value exactly as the keyring holds it.
+    Value(Vec<u8>),
+}
+
+/// The accounts the keyring lists.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Listed {
+    /// Oldest first.
+    pub(crate) ids: Vec<String>,
+    /// Whether it also holds at least one [`Stored::Damaged`] account, whose id it cannot tell.
+    pub(crate) damaged: bool,
+}
+
 /// The named items the account store keeps, so a test can put a failing keyring under it.
 ///
 /// Every error is a keyring that did not answer; an item that is not there is an answer.
 pub(crate) trait SecretItems: Send + Sync {
-    /// The value stored under `name` exactly as the keyring holds it, or `None` when there is no
-    /// such item.
-    fn read(&self, name: ItemName<'_>) -> Result<Option<Vec<u8>>, String>;
-    /// Stores `value` under `name`, in place of the one there.
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, String>;
+    /// Stores `value` under `name`, in place of the one there, damaged or not.
     fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String>;
-    /// Removes `name`. One that was not there is a success: that is the end state asked for.
+    /// Removes `name`, damaged or not. One that was not there is a success: that is the end state
+    /// asked for.
     fn delete(&self, name: ItemName<'_>) -> Result<(), String>;
-    /// The id of every stored account, oldest first.
-    fn account_ids(&self) -> Result<Vec<String>, String>;
+    fn account_ids(&self) -> Result<Listed, String>;
 }
 
 /// Why the keyring could not be opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenFailure {
     pub(crate) reason: String,
-    /// Whether accounts are stored in it, or may be. Not when no keyring service is running, nor
-    /// when there is no keyring yet or it answered that it holds none.
+    /// Whether accounts are stored in it, or may be: see [`may_hold_accounts_after`], and
+    /// [`KeyringItems::may_hold_accounts`] for a keyring that stayed locked.
     pub(crate) may_hold_accounts: bool,
 }
 
@@ -69,6 +87,15 @@ impl std::fmt::Display for OpenFailure {
 pub(crate) fn keyring_file() -> Option<PathBuf> {
     let file = gtk::glib::user_data_dir().join("keyrings/default.keyring");
     (ashpd::is_sandboxed() && file.exists()).then_some(file)
+}
+
+/// Whether accounts may be stored although [`Keyring::new`] ended in `error`. `keyring_file` is
+/// whether the sandbox's file is there, and `None` outside one.
+///
+/// `oo7` makes that file at the first write, so it answers for itself. Without one, only the
+/// desktop's own answer that there is no keyring means nothing is stored.
+fn may_hold_accounts_after(error: &oo7::Error, keyring_file: Option<bool>) -> bool {
+    keyring_file.unwrap_or_else(|| !is_no_keyring(error))
 }
 
 /// Whether `error`, from [`Keyring::new`], says there is no keyring to read: no session bus, no
@@ -99,6 +126,20 @@ fn is_no_keyring(error: &oo7::Error) -> bool {
     }
 }
 
+/// Whether `error`, from the file backend's keyring once it is open, is about one item in it that
+/// cannot be decrypted.
+fn is_damaged_item(error: &oo7::Error) -> bool {
+    use oo7::file::Error as File;
+    matches!(error, oo7::Error::File(error) if matches!(
+        **error,
+        File::MacError
+            | File::NoData
+            | File::HashedAttributeMac(_)
+            | File::GVariantDeserialization(_)
+            | File::Crypto(_)
+    ))
+}
+
 /// Secret Service, or oo7's file backend inside a sandbox.
 pub(crate) struct KeyringItems {
     /// Borrowed, never owned: inside a sandbox `oo7` fetches the keyring key through the portal,
@@ -126,8 +167,18 @@ impl KeyringItems {
             .map_err(OpenFailure::unexplained)?
             .map_err(|error| OpenFailure {
                 reason: error.to_string(),
-                may_hold_accounts: !is_no_keyring(&error),
+                may_hold_accounts: may_hold_accounts_after(
+                    &error,
+                    ashpd::is_sandboxed().then(|| keyring_file().is_some()),
+                ),
             })?;
+        // Where the desktop has no Secret portal `oo7` opens the desktop's own keyring instead,
+        // which holds nothing of what is in the file.
+        if matches!(keyring, Keyring::DBus(_)) && keyring_file().is_some() {
+            return Err(OpenFailure::unexplained(
+                "the desktop has no Secret portal to open the keyring file with".to_owned(),
+            ));
+        }
         let items = Self {
             runtime,
             keyring,
@@ -199,59 +250,118 @@ impl KeyringItems {
     }
 
     /// The items carrying `attributes` that are this store's, each with all of its attributes.
-    ///
-    /// A search matches an item that carries more than was asked for, so one for the real accounts
-    /// finds a debug namespace's too.
     async fn matching(
         &self,
         attributes: &HashMap<&str, &str>,
     ) -> oo7::Result<Vec<(Item, HashMap<String, String>)>> {
+        self.own(self.keyring.search_items(attributes).await?, attributes)
+            .await
+    }
+
+    /// Those of `items` that carry `attributes` and are this store's.
+    ///
+    /// A search matches an item that carries more than was asked for, so one for the real accounts
+    /// finds a debug namespace's too.
+    async fn own(
+        &self,
+        items: Vec<Item>,
+        attributes: &HashMap<&str, &str>,
+    ) -> oo7::Result<Vec<(Item, HashMap<String, String>)>> {
         let mut found = Vec::new();
-        for item in self.keyring.search_items(attributes).await? {
+        for item in items {
             let carried = item.attributes().await?;
-            if carried.get(NAMESPACE) == self.namespace.as_ref() {
+            let asked_for = attributes
+                .iter()
+                .all(|(name, value)| carried.get(*name).is_some_and(|carried| carried == value));
+            if asked_for && carried.get(NAMESPACE) == self.namespace.as_ref() {
                 found.push((item, carried));
             }
         }
         Ok(found)
     }
+
+    /// Removes the damaged item `attributes` name, which `oo7` neither replaces nor deletes. It is
+    /// found without being decrypted, so every other damaged item stays and is still reported.
+    async fn drop_damaged(&self, attributes: &HashMap<&str, &str>) -> oo7::Result<()> {
+        let Keyring::File(file, _) = &self.keyring else {
+            return Ok(());
+        };
+        if let Some(oo7::file::Keyring::Unlocked(file)) = &*file.read().await
+            && let Some(index) = file.lookup_item_index(attributes).await?
+        {
+            file.delete_item_index(index).await?;
+        }
+        Ok(())
+    }
 }
 
 impl SecretItems for KeyringItems {
-    fn read(&self, name: ItemName<'_>) -> Result<Option<Vec<u8>>, String> {
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, String> {
         self.run(async {
-            match self.matching(&self.attributes(name)).await?.first() {
-                Some((item, _)) => Ok(Some(item.secret().await?.as_bytes().to_vec())),
-                None => Ok(None),
+            match self.matching(&self.attributes(name)).await {
+                Ok(found) => match found.first() {
+                    Some((item, _)) => Ok(Stored::Value(item.secret().await?.as_bytes().to_vec())),
+                    None => Ok(Stored::Nothing),
+                },
+                Err(error) if is_damaged_item(&error) => Ok(Stored::Damaged),
+                Err(error) => Err(error),
             }
         })
     }
 
     fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
         let (label, attributes) = (self.label(name), self.attributes(name));
-        self.run(self.keyring.create_item(&label, &attributes, value, true))
+        let create = || self.keyring.create_item(&label, &attributes, value, true);
+        self.run(async {
+            match create().await {
+                Err(error) if is_damaged_item(&error) => {
+                    self.drop_damaged(&attributes).await?;
+                    create().await
+                }
+                done => done,
+            }
+        })
     }
 
     fn delete(&self, name: ItemName<'_>) -> Result<(), String> {
         let attributes = self.attributes(name);
-        self.run(self.keyring.delete(&attributes))
+        self.run(async {
+            match self.keyring.delete(&attributes).await {
+                Err(error) if is_damaged_item(&error) => {
+                    self.drop_damaged(&attributes).await?;
+                    self.keyring.delete(&attributes).await
+                }
+                done => done,
+            }
+        })
     }
 
     /// Over D-Bus this reads attributes and no secret, so an item whose secret cannot be read is
-    /// listed too. The file backend opens every item it finds, so there one that is damaged fails
-    /// the list. When an item was made only orders it.
-    fn account_ids(&self) -> Result<Vec<String>, String> {
-        let mut found: Vec<(Duration, String)> = self.run(async {
-            let mut found = Vec::new();
-            for (item, mut carried) in self.matching(&self.of_kind(ACCOUNT_KIND)).await? {
+    /// listed too. The file backend decrypts every item it finds and fails over a damaged one, so
+    /// there the others are picked from all it can decrypt. When an item was made only orders it.
+    fn account_ids(&self) -> Result<Listed, String> {
+        self.run(async {
+            let accounts = self.of_kind(ACCOUNT_KIND);
+            let (items, damaged) = match self.matching(&accounts).await {
+                Ok(items) => (items, false),
+                Err(error) if is_damaged_item(&error) => {
+                    let readable = self.keyring.items().await?;
+                    (self.own(readable, &accounts).await?, true)
+                }
+                Err(error) => return Err(error),
+            };
+            let mut found: Vec<(Duration, String)> = Vec::new();
+            for (item, mut carried) in items {
                 if let Some(id) = carried.remove("account") {
                     found.push((item.created().await.unwrap_or_default(), id));
                 }
             }
-            Ok(found)
-        })?;
-        found.sort();
-        Ok(found.into_iter().map(|(_, id)| id).collect())
+            found.sort();
+            Ok(Listed {
+                ids: found.into_iter().map(|(_, id)| id).collect(),
+                damaged,
+            })
+        })
     }
 }
 

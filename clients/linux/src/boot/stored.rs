@@ -107,7 +107,7 @@ mod tests {
 
     use super::{LaunchFailure, stored_accounts};
     use crate::{
-        secret_items::{ItemName, OpenFailure, SecretItems},
+        secret_items::{ItemName, Listed, OpenFailure, SecretItems, Stored},
         secrets::SecretStore,
     };
 
@@ -117,7 +117,7 @@ mod tests {
     struct Locked;
 
     impl SecretItems for Locked {
-        fn read(&self, _: ItemName<'_>) -> Result<Option<Vec<u8>>, String> {
+        fn read(&self, _: ItemName<'_>) -> Result<Stored, String> {
             Err(REASON.to_owned())
         }
 
@@ -129,7 +129,7 @@ mod tests {
             Err(REASON.to_owned())
         }
 
-        fn account_ids(&self) -> Result<Vec<String>, String> {
+        fn account_ids(&self) -> Result<Listed, String> {
             Err(REASON.to_owned())
         }
     }

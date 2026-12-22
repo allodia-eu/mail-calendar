@@ -453,7 +453,8 @@ that same file.
   item carries (`KeyringItems::matching`).
 - **On Linux, one damaged item fails a search of the keyring file.** In a sandbox `oo7` decrypts
   every item a search finds, where the Secret Service returns attributes alone. A search that names
-  one account still finds that account (`SecretStore::load`).
+  one account still finds that account (`SecretStore::load`). `oo7` neither replaces nor deletes a
+  damaged item: it has to be removed by its place in the file first (`KeyringItems::drop_damaged`).
 - **On Linux, a passwordless keyring keeps only the first line of a secret.** gnome-keyring stores
   it as plain text, one unescaped `key=value` line per secret, so a multi-line value reads back as
   its first line and the rest appears as unlabelled stray items. Encrypted keyrings are unaffected,

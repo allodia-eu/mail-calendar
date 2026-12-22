@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use super::{ItemName, SecretItems, SecretStore};
+use super::{ItemName, Listed, SecretItems, SecretStore, Stored};
 use crate::secret_encoding;
 
 /// One call a fake keyring can be made to refuse, as a locked or crashed one does.
@@ -18,6 +18,8 @@ struct State {
     /// In the order they were made, the index as `None`.
     items: Vec<(Option<String>, Vec<u8>)>,
     refused: Vec<Call>,
+    /// Refused the first time it is made, and answered after that.
+    refused_once: Option<Call>,
 }
 
 /// A keyring in memory, shared with the store over it.
@@ -34,6 +36,10 @@ fn key(name: ItemName<'_>) -> Option<String> {
 impl FakeItems {
     fn refuse(&self, calls: &[Call]) {
         self.0.lock().expect("state").refused = calls.to_vec();
+    }
+
+    fn refuse_once(&self, call: Call) {
+        self.0.lock().expect("state").refused_once = Some(call);
     }
 
     fn put(&self, name: ItemName<'_>, value: &[u8]) {
@@ -66,8 +72,9 @@ impl FakeItems {
     }
 
     fn answers(&self, call: impl Fn(&Call) -> bool) -> Result<(), String> {
-        let refused = self.0.lock().expect("state").refused.iter().any(call);
-        if refused {
+        let mut state = self.0.lock().expect("state");
+        let once = state.refused_once.take_if(|refused| call(refused));
+        if once.is_some() || state.refused.iter().any(call) {
             Err(LOCKED.to_owned())
         } else {
             Ok(())
@@ -78,13 +85,13 @@ impl FakeItems {
 const LOCKED: &str = "the keyring is locked";
 
 impl SecretItems for FakeItems {
-    fn read(&self, name: ItemName<'_>) -> Result<Option<Vec<u8>>, String> {
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, String> {
         self.answers(|call| match (call, name) {
             (Call::ReadIndex, ItemName::Index) => true,
             (Call::ReadAccount(refused), ItemName::Account(id)) => *refused == id,
             _ => false,
         })?;
-        Ok(self.raw(name))
+        Ok(self.raw(name).map_or(Stored::Nothing, Stored::Value))
     }
 
     fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
@@ -101,28 +108,46 @@ impl SecretItems for FakeItems {
         Ok(())
     }
 
-    fn account_ids(&self) -> Result<Vec<String>, String> {
+    fn account_ids(&self) -> Result<Listed, String> {
         self.answers(|call| *call == Call::List)?;
         let state = self.0.lock().expect("state");
-        Ok(state
-            .items
-            .iter()
-            .filter_map(|(name, _)| name.clone())
-            .collect())
+        Ok(Listed {
+            ids: state
+                .items
+                .iter()
+                .filter_map(|(name, _)| name.clone())
+                .collect(),
+            damaged: false,
+        })
     }
 }
+
+/// A config the core can read, for the account called `$name`.
+macro_rules! config {
+    ($name:literal) => {
+        concat!(
+            "[jmap]\nemail = \"",
+            $name,
+            "@example.test\"\nbase_url = \"https://jmap.example.test\"\npassword = \"pw\"\n"
+        )
+    };
+}
+
+const A: &str = config!("a");
+const B: &str = config!("b");
+const C: &str = config!("c");
+const ALL: [&str; 3] = [A, B, C];
 
 /// Three accounts, added in the order `a`, `b`, `c`.
 fn three() -> (FakeItems, SecretStore) {
     let items = FakeItems::default();
     let store = SecretStore::over(items.clone());
-    for id in ["a", "b", "c"] {
-        store.save(id, &format!("config-{id}")).expect("save");
+    for (id, config) in ["a", "b", "c"].into_iter().zip(ALL) {
+        store.save(id, config).expect("save");
     }
     (items, store)
 }
 
-const ALL: [&str; 3] = ["config-a", "config-b", "config-c"];
 const NONE: [String; 0] = [];
 const GRANT: &str = "[allodia]\nemail = \"a@example.test\"\nrefresh_token = \"t\"\n";
 
@@ -132,7 +157,6 @@ fn nothing_stored_is_an_empty_list() {
         .load()
         .expect("an empty keyring answers");
     assert_eq!(stored.configs, NONE);
-    assert!(!stored.keeps_unread);
 }
 
 /// The core purges what it holds for an account it is not given, unless it is told that one could
@@ -142,14 +166,22 @@ fn a_keyring_that_cannot_list_its_accounts_gives_those_the_index_names_and_one_u
     let (items, store) = three();
     items.refuse(&[Call::List]);
     let stored = store.load().expect("the accounts themselves can be read");
-    assert_eq!(stored.configs, ["config-a", "config-b", "config-c", ""]);
-    assert!(stored.keeps_unread);
+    assert_eq!(stored.configs, [A, B, C, ""]);
     assert_eq!(stored.problems.len(), 1, "the log says what happened");
 
     // The refused one is the reason the list failed, and is told of once.
     items.refuse(&[Call::List, Call::ReadAccount("b")]);
     let stored = store.load().expect("the others can be read");
-    assert_eq!(stored.configs, ["config-a", "", "config-c"]);
+    assert_eq!(stored.configs, [A, "", C]);
+}
+
+/// The notice is about an account the app opened without, and here there is none.
+#[test]
+fn a_list_that_fails_in_passing_leaves_no_account_out() {
+    let (items, store) = three();
+    items.put(ItemName::Index, br#"["a","b"]"#);
+    items.refuse_once(Call::List);
+    assert_eq!(store.configs().expect("the list is there again"), ALL);
 }
 
 #[test]
@@ -204,10 +236,7 @@ fn a_lost_index_loses_no_account() {
 fn an_index_cut_short_is_completed_from_the_items() {
     let (items, store) = three();
     items.put(ItemName::Index, br#"["c"]"#);
-    assert_eq!(
-        store.configs().expect("configs"),
-        ["config-c", "config-a", "config-b"]
-    );
+    assert_eq!(store.configs().expect("configs"), [C, A, B]);
 }
 
 /// A rotated token must land whatever the index does: the one it replaces is already spent.
@@ -220,10 +249,7 @@ fn a_rotation_while_the_index_cannot_be_read_keeps_the_token_and_every_account()
     store.save("c", "rotated").expect("the token is stored");
     items.refuse(&[]);
     assert_eq!(items.index(), ["a", "b", "c"]);
-    assert_eq!(
-        store.configs().expect("configs"),
-        ["config-a", "rotated", "rotated"]
-    );
+    assert_eq!(store.configs().expect("configs"), [A, "rotated", "rotated"]);
 }
 
 #[test]
@@ -239,10 +265,7 @@ fn an_account_whose_index_entry_cannot_be_written_is_stored_all_the_same() {
             "an index was written from a read that failed"
         );
     }
-    assert_eq!(
-        store.configs().expect("configs"),
-        ["config-a", "config-b", "config-c", "d", "e"]
-    );
+    assert_eq!(store.configs().expect("configs"), [A, B, C, "d", "e"]);
 }
 
 /// While the keyring cannot list them, an account the index does not name is not found.
@@ -275,7 +298,7 @@ fn a_removal_while_the_index_cannot_be_read_removes_that_account_alone() {
         ["a", "b", "c"],
         "an index was written from a read that failed"
     );
-    assert_eq!(store.configs().expect("configs"), ["config-a", "config-c"]);
+    assert_eq!(store.configs().expect("configs"), [A, C]);
 }
 
 /// The core leaves an empty config out and says that a stored account could not be read
@@ -285,12 +308,8 @@ fn one_account_that_cannot_be_read_is_handed_on_as_unreadable() {
     let (items, store) = three();
     items.refuse(&[Call::ReadAccount("b")]);
     let stored = store.load().expect("the others still load");
-    assert_eq!(stored.configs, ["config-a", "", "config-c"]);
+    assert_eq!(stored.configs, [A, "", C]);
     assert_eq!(stored.cut_short, NONE, "it may be read at the next launch");
-    assert!(
-        stored.keeps_unread,
-        "a launch with no other is not a first run"
-    );
 }
 
 /// An app opened on nothing but the account it could not read would be an empty mailbox. What the
@@ -308,16 +327,46 @@ fn a_store_holding_no_mail_account_is_a_first_run() {
     let items = FakeItems::default();
     let store = SecretStore::over(items.clone());
     store.save("allodia-account", GRANT).expect("save");
-    assert!(!store.load().expect("load").keeps_unread);
+    store.load().expect("load");
 
     // Nor does the core's own entry stop the launch by staying refused, or by being damaged.
     items.refuse(&[Call::ReadAccount("allodia-account")]);
     let stored = store.load().expect("no mail account was refused");
     assert_eq!(stored.configs, [""]);
-    assert!(!stored.keeps_unread);
     items.refuse(&[]);
     items.put(ItemName::Account("allodia-account"), b"base64:not base64!");
-    assert!(!store.load().expect("load").keeps_unread);
+    store.load().expect("load");
+}
+
+/// What the keyring gave up cannot be mended by asking again, so account setup is offered, where
+/// signing in replaces it. The empty config keeps the core from purging what it holds.
+#[test]
+fn a_store_whose_only_mail_account_is_damaged_is_set_up_again() {
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
+    store.save("a", A).expect("save");
+    store.save("allodia-account", GRANT).expect("save");
+    items.put(ItemName::Account("a"), b"base64:not base64!");
+
+    let stored = store.load().expect("the keyring answered");
+    assert_eq!(stored.configs, ["", GRANT]);
+    assert!(items.raw(ItemName::Account("a")).is_some(), "it is kept");
+
+    store.save("a", A).expect("sign in again");
+    assert_eq!(store.configs().expect("configs"), [A, GRANT]);
+}
+
+/// The refused one may be whole, and setup would read as every account having gone.
+#[test]
+fn a_damaged_account_never_stands_in_for_a_refused_one() {
+    let (items, store) = three();
+    items.put(ItemName::Account("a"), b"base64:not base64!");
+    items.put(
+        ItemName::Account("b"),
+        &secret_encoding::encode(b"[unknown]\n"),
+    );
+    items.refuse(&[Call::ReadAccount("c")]);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
 }
 
 /// What reaches the keyring is one line, and an item stored before that still loads.
