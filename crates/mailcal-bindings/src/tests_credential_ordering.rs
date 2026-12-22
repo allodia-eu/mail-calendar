@@ -359,3 +359,7 @@ fn two_cores_over_one_account_refresh_once() {
 // The same property for an IMAP account signed in through its provider.
 #[path = "tests_credential_ordering_imap.rs"]
 mod imap;
+
+// Two cores of one process over one store.
+#[path = "tests_credential_two_cores.rs"]
+mod two_cores;

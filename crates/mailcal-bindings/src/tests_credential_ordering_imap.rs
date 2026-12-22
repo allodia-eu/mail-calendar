@@ -13,7 +13,10 @@ use crate::{
 
 /// An IMAP account signed in through the provider, whose token endpoint is `endpoint` and whose
 /// mail host refuses.
-fn rotating_imap_account(who: &str, endpoint: String) -> (String, engine_api::AccountId) {
+pub(super) fn rotating_imap_account(
+    who: &str,
+    endpoint: String,
+) -> (String, engine_api::AccountId) {
     let (jmap, _) = rotating_account(who, endpoint);
     let jmap = mailcal_account::load_jmap_str(&jmap).expect("valid config TOML");
     let config = mailcal_account::AccountConfig {
