@@ -33,11 +33,12 @@ enum SettingsCategories {
         return try app.query(.textLike(name).role("AXButton")).first { $0.label.hasPrefix("\(name), ") }
     }
 
-    /// Swipes the category up until `filter` is on screen, and returns it.
+    /// Scrolls the category until `filter` is on screen, and returns it: a form draws only the rows
+    /// on screen. `back` scrolls towards the top.
     @discardableResult
-    static func reveal(_ filter: Filter, in app: App) throws -> Element {
+    static func reveal(_ filter: Filter, in app: App, back: Bool = false) throws -> Element {
         for _ in 0..<8 where try !app.exists(filter) {
-            app.input.swipeUp()
+            if back { app.input.swipeDown() } else { app.input.swipeUp() }
             try app.settle()
         }
         return try app.wait(filter, "\(filter) is not on the page")
