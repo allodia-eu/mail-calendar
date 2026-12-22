@@ -1,5 +1,5 @@
-"""What `list-baseline.py` asks the machine: what it is, whether it is quiet, and how much memory a
-child process took at its peak. Linux, macOS and Windows.
+"""What `list-baseline.py` asks the machine: what it is, whether other programs are at work, and how
+much memory a child process took. Linux, macOS and Windows.
 """
 
 from __future__ import annotations
@@ -13,10 +13,10 @@ import sys
 import time
 from pathlib import Path
 
-# A load average above this, or on Windows this share of the processors in use, is another program
-# at work.
-QUIET_LOAD = 1.5
-QUIET_SHARE = 0.10
+import list_baseline_stats as stats
+
+# Seconds of processor time the children took, where the system does not add it up (Windows).
+_children_seconds = 0.0
 
 
 class RunFailed(Exception):
@@ -24,30 +24,30 @@ class RunFailed(Exception):
 
 
 def run_json(command: list[str]) -> dict:
-    """Runs `command`, which prints one JSON object, and adds the process's peak memory where it
-    could not tell it itself."""
+    """Runs `command`, which prints one JSON object, and adds what it could not tell of its own
+    memory: on macOS its peak, on Windows its peak and, as the part that is no file's, the most
+    private memory it had committed."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     out = child.stdout.read()
     err = child.stderr.read()
-    peak = None
+    memory = {}
     if sys.platform == "darwin":
         _, status, usage = os.wait4(child.pid, 0)
         child.returncode = os.waitstatus_to_exitcode(status)
-        peak = usage.ru_maxrss // 1024
+        memory = {"peak_kib": usage.ru_maxrss // 1024}
     else:
         child.wait()
         if sys.platform == "win32":
-            peak = _windows_peak_kib(int(child._handle))
+            memory = _windows_usage(int(child._handle))
     if child.returncode != 0:
         raise RunFailed(f"{' '.join(command)}: {err.strip() or child.returncode}")
     answer = json.loads(out)
-    if peak is not None and answer.get("peak_kib", 0) is None:
-        answer["peak_kib"] = peak
-    return answer
+    return answer | {key: value for key, value in memory.items() if key in answer}
 
 
-def _windows_peak_kib(handle: int) -> int:
-    """The peak working set of a process that has ended and whose handle is still open."""
+def _windows_usage(handle: int) -> dict:
+    """The memory of a process that has ended and whose handle is still open. Its processor time is
+    added to the children's."""
 
     class Counters(ctypes.Structure):
         _fields_ = [
@@ -63,28 +63,24 @@ def _windows_peak_kib(handle: int) -> int:
             ("PeakPagefileUsage", ctypes.c_size_t),
         ]
 
+    global _children_seconds
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     counters = Counters()
     counters.cb = ctypes.sizeof(counters)
-    ask = ctypes.WinDLL("kernel32", use_last_error=True).K32GetProcessMemoryInfo
+    ask = kernel32.K32GetProcessMemoryInfo
     ask.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
     if not ask(handle, ctypes.byref(counters), counters.cb):
         raise ctypes.WinError(ctypes.get_last_error())
-    return counters.PeakWorkingSetSize // 1024
-
-
-def _windows_share_in_use(seconds: float) -> float:
-    def times() -> tuple[int, int]:
-        idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
-        ctypes.windll.kernel32.GetSystemTimes(
-            ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
-        )
-        # The kernel's time includes the idle time.
-        return idle.value, kernel.value + user.value
-
-    idle, every = times()
-    time.sleep(seconds)
-    idle_after, every_after = times()
-    return 1 - (idle_after - idle) / max(every_after - every, 1)
+    began, ended, kernel, user = (ctypes.c_ulonglong() for _ in range(4))
+    times = kernel32.GetProcessTimes
+    times.argtypes = [ctypes.c_void_p] * 5
+    if not times(handle, *(ctypes.byref(at) for at in (began, ended, kernel, user))):
+        raise ctypes.WinError(ctypes.get_last_error())
+    _children_seconds += (kernel.value + user.value) / 1e7
+    return {
+        "peak_kib": counters.PeakWorkingSetSize // 1024,
+        "anonymous_kib": counters.PeakPagefileUsage // 1024,
+    }
 
 
 def load_afresh(program: Path) -> None:
@@ -101,23 +97,63 @@ def load_afresh(program: Path) -> None:
             pass
 
 
-def load() -> float:
-    """How busy the machine is: the load average, or on Windows the share of processor time in
-    use over a second."""
+def _busy_seconds() -> float:
+    """Processor time every program on the machine has used, added over the processors."""
     if sys.platform == "win32":
-        return round(_windows_share_in_use(1.0), 3)
-    return round(os.getloadavg()[0], 2)
+        idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
+        ctypes.windll.kernel32.GetSystemTimes(
+            ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
+        )
+        # The kernel's time includes the idle time.
+        return (kernel.value + user.value - idle.value) / 1e7
+    ticks = os.sysconf("SC_CLK_TCK")
+    if sys.platform == "darwin":
+        library = ctypes.CDLL("/usr/lib/libSystem.dylib")
+        library.mach_host_self.restype = ctypes.c_uint
+        # HOST_CPU_LOAD_INFO: ticks in user, system, idle and nice.
+        held, count = (ctypes.c_uint * 4)(), ctypes.c_uint(4)
+        if library.host_statistics(library.mach_host_self(), 3, held, ctypes.byref(count)) != 0:
+            raise RunFailed("macOS did not say how busy its processors are")
+        user, system, _, nice = held
+        return (user + system + nice) / ticks
+    fields = Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:9]
+    user, nice, system, _idle, _waiting, interrupts, soft, stolen = map(int, fields)
+    return (user + nice + system + interrupts + soft + stolen) / ticks
+
+
+def _own_seconds() -> float:
+    """Processor time of this program and the children it has waited for."""
+    # User and system time of this program, then of its children; zero for the latter on Windows.
+    return sum(os.times()[:4]) + _children_seconds
+
+
+class Others:
+    """How many processors other programs keep busy, from now on. The runs' own work is left out, so
+    one limit serves before a campaign and in the middle of it. A load average cannot: it counts the
+    runs."""
+
+    def __init__(self) -> None:
+        self._from = (time.monotonic(), _busy_seconds(), _own_seconds())
+
+    def seconds(self) -> float:
+        return time.monotonic() - self._from[0]
+
+    def processors(self) -> float:
+        at, busy, own = self._from
+        used = (_busy_seconds() - busy) - (_own_seconds() - own)
+        return round(max(used, 0.0) / max(time.monotonic() - at, 0.001), 2)
 
 
 def wait_until_quiet(patience: float) -> tuple[bool, float]:
-    """Gives a build's load time to fall; answers whether the machine is quiet, and its load."""
-    limit = QUIET_SHARE if sys.platform == "win32" else QUIET_LOAD
+    """Gives other programs time to finish; answers whether they did, and how many processors they
+    use now."""
     give_up = time.monotonic() + patience
     while True:
-        now = load()
-        if now <= limit or time.monotonic() >= give_up:
-            return now <= limit, now
-        time.sleep(10)
+        reading = Others()
+        time.sleep(5)
+        others = reading.processors()
+        if others <= stats.OTHERS_LIMIT or time.monotonic() >= give_up:
+            return others <= stats.OTHERS_LIMIT, others
 
 
 def _asked(*command: str) -> str:

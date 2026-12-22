@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use engine_api::Message;
 
 use crate::{
-    cells::{Cell, Run, restore, run},
+    cells::{Cell, PAGE, Run, restore, run},
     change::Change,
     mailbox::{INBOX, Today, conversations, folder_id, messages},
     shape::Shape,
@@ -79,7 +79,7 @@ fn a_change_is_the_same_whether_or_not_the_whole_mailbox_is_built() {
 }
 
 async fn go(dir: &std::path::Path, cell: Cell, change: &Change) -> Run {
-    let run = run(dir, cell, change).await;
+    let run = run(dir, cell, || Ok(change.clone())).await;
     run.unwrap_or_else(|failure| panic!("{cell:?}: {failure}"))
 }
 
@@ -97,14 +97,16 @@ async fn every_cell_waits_for_what_it_names_and_a_restore_undoes_the_change() {
 
     let launch = go(dir, Cell::Launch, &change).await;
     assert_eq!((launch.rows, launch.server_calls), (100, 0));
+    assert_eq!(launch.first_rows, Some(PAGE));
 
     let opened = go(dir, Cell::Open, &change).await;
     assert_eq!((opened.rows, opened.server_calls), (100, 0));
     assert!(opened.first_us <= opened.settled_us);
 
     let paged = go(dir, Cell::Page(1), &change).await;
-    assert_eq!(paged.rows, 200);
+    assert_eq!((paged.rows, paged.first_rows), (200, Some(200)));
     assert_eq!(go(dir, Cell::Page(4), &change).await.rows, 500);
+    assert_eq!(go(dir, Cell::Page(5), &change).await.rows, 600);
 
     let landed = go(dir, Cell::Land, &change).await;
     assert!(landed.first_us < landed.settled_us, "the bodies come after");
@@ -118,7 +120,36 @@ async fn every_cell_waits_for_what_it_names_and_a_restore_undoes_the_change() {
     restore(dir, &change).await.expect("a restore");
     assert_eq!(go(dir, Cell::Open, &change).await.digest, opened.digest);
 
-    let reached = go(dir, Cell::Reach, &change).await;
-    assert!(reached.rows > 500);
+    let reached = go(dir, Cell::ReachAll, &change).await;
+    assert!(reached.rows > 600);
     assert!(reached.rows <= seeded.inbox_conversations);
+    let client = go(dir, Cell::ReachClient, &change).await;
+    assert!(client.rows <= reached.rows);
+}
+
+/// Long conversations fill the window the app reads, so its list is short of rows and further pages
+/// add none. That is an answer of the core under test, never a failure of the run.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_cell_answers_over_long_conversations() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let dir = dir.path();
+    let shape = Shape::named("deep").expect("a shape");
+    let seeded = seed_shape(dir, "deep", shape, true, &day())
+        .await
+        .expect("a seeded store");
+    let change = Change::of(shape, today());
+    for (name, cell) in Cell::ALL {
+        let run = go(dir, cell, &change).await;
+        assert!(run.rows > 0, "{name}");
+        assert!(run.rows <= seeded.inbox_conversations + 5, "{name}");
+        assert_eq!(run.first_rows.is_some(), run.first_us.is_some(), "{name}");
+        if let Cell::Page(_) = cell
+            && run.first_rows.is_none()
+        {
+            assert!(run.settled_us.is_some(), "{name}");
+        }
+        if cell == Cell::Land {
+            restore(dir, &change).await.expect("a restore");
+        }
+    }
 }

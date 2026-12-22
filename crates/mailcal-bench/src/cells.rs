@@ -16,6 +16,7 @@ use crate::{
     allocations::Allocations,
     change::{Change, NEWEST_ARRIVAL},
     mailbox::{INBOX, OWNER, SENT},
+    memory::Memory,
     server::Server,
     store::{ACCOUNT, Failure, account, open},
 };
@@ -31,19 +32,23 @@ pub(crate) enum Cell {
     Page(usize),
     /// A change landing with five pages held.
     Land,
-    /// Paging until the list stops growing. Not timed.
-    Reach,
+    /// Paging while the list says there is more, as a client does. Not timed.
+    ReachClient,
+    /// Paging until a page adds nothing, whatever the list says. Not timed.
+    ReachAll,
 }
 
 impl Cell {
     /// Every cell by name.
-    pub(crate) const ALL: [(&'static str, Self); 6] = [
+    pub(crate) const ALL: [(&'static str, Self); 8] = [
         ("launch", Self::Launch),
         ("open", Self::Open),
         ("page-1", Self::Page(1)),
         ("page-4", Self::Page(4)),
+        ("page-5", Self::Page(5)),
         ("land", Self::Land),
-        ("reach", Self::Reach),
+        ("reach-client", Self::ReachClient),
+        ("reach-all", Self::ReachAll),
     ];
 
     pub(crate) fn named(name: &str) -> Option<Self> {
@@ -54,14 +59,20 @@ impl Cell {
     }
 }
 
+/// Rows in a page.
+pub(crate) const PAGE: usize = 100;
+
 /// Pages a change lands on.
 const LAND_PAGES: usize = 5;
 
 /// What one run measured and what the list showed at its end.
 #[derive(Debug, Serialize)]
 pub(crate) struct Run {
-    /// To the first list that shows what the cell waits for, in microseconds.
+    /// To the first list that shows what the cell waits for, in microseconds; `None` when a page
+    /// added no rows, or nothing was timed.
     pub(crate) first_us: Option<u64>,
+    /// Rows in that first list.
+    pub(crate) first_rows: Option<usize>,
     /// To the end of all the work the cell started, in microseconds.
     pub(crate) settled_us: Option<u64>,
     /// Allocations up to the first list and up to the end; `None` in a build that does not count.
@@ -76,8 +87,9 @@ pub(crate) struct Run {
     pub(crate) total: usize,
     /// A digest of what the rows are, to tell two lists apart.
     pub(crate) digest: String,
-    /// Peak resident memory in KiB, where the system tells a process its own.
-    pub(crate) peak_kib: Option<u64>,
+    /// What the process held at the end.
+    #[serde(flatten)]
+    pub(crate) memory: Memory,
 }
 
 /// A list pulled the moment it was announced, as a client pulls it.
@@ -183,6 +195,22 @@ impl Running {
         Ok(())
     }
 
+    /// Pages through the inbox while `more` says so and pages add rows.
+    async fn reach(&self, more: impl Fn(&MailboxListSnapshot) -> bool) -> Result<Run, Failure> {
+        self.hold(1).await?;
+        loop {
+            let list = self.app.mailbox_list();
+            if !more(&list) {
+                break;
+            }
+            self.app.dispatch(Intent::ShowMore).await;
+            if self.app.mailbox_list().rows.len() <= list.rows.len() {
+                break;
+            }
+        }
+        Ok(self.shown())
+    }
+
     /// Forgets the lists pulled so far and starts the clock.
     fn start(&self) -> Start {
         self.client.pulls.lock().expect("pulls").clear();
@@ -193,33 +221,34 @@ impl Running {
         }
     }
 
-    /// Stops the clock; the first list is the first pulled since `start` that `shows` accepts.
-    fn stop(&self, start: &Start, shows: impl Fn(&Pull) -> bool) -> Result<Run, Failure> {
+    /// Stops the clock. The first list is the first pulled since `start` that `shows` accepts,
+    /// given the rows there are now that the work is over: a list still being filled is not it.
+    fn stop(&self, start: &Start, shows: impl Fn(&Pull, usize) -> bool) -> Run {
         let (at, allocated) = (Instant::now(), Allocations::so_far());
+        let server_calls = self.server.calls() - start.calls;
+        let end = self.shown();
         let pulls = self.client.pulls.lock().expect("pulls");
-        let first = pulls.iter().find(|pull| shows(pull)).ok_or_else(|| {
-            let held = pulls.last().map(|pull| pull.rows);
-            let pulls = pulls.len();
-            format!("none of {pulls} lists showed what the run waited for; rows: {held:?}")
-        })?;
+        let first = pulls.iter().find(|pull| shows(pull, end.rows));
         let counted =
             |reading: Allocations| Allocations::COUNTED.then(|| reading.since(start.allocated));
-        Ok(Run {
-            first_us: Some(micros(start.at, first.at)),
+        Run {
+            first_us: first.map(|pull| micros(start.at, pull.at)),
+            first_rows: first.map(|pull| pull.rows),
             settled_us: Some(micros(start.at, at)),
-            first_allocations: counted(first.allocated),
+            first_allocations: first.and_then(|pull| counted(pull.allocated)),
             settled_allocations: counted(allocated),
-            server_calls: self.server.calls() - start.calls,
-            ..self.shown()
-        })
+            server_calls,
+            ..end
+        }
     }
 
     /// What the list shows now, with nothing timed.
     fn shown(&self) -> Run {
-        let peak_kib = peak_kib();
+        let memory = Memory::now();
         let list = self.app.mailbox_list();
         Run {
             first_us: None,
+            first_rows: None,
             settled_us: None,
             first_allocations: None,
             settled_allocations: None,
@@ -227,58 +256,80 @@ impl Running {
             rows: list.rows.len(),
             total: list.total,
             digest: digest(&list),
-            peak_kib,
+            memory,
         }
     }
 }
 
-/// Runs `cell` once over the store in `dir`; `change` is what [`Cell::Land`] brings.
-pub(crate) async fn run(dir: &Path, cell: Cell, change: &Change) -> Result<Run, Failure> {
-    if cell == Cell::Launch {
-        let (at, allocated) = (Instant::now(), Allocations::so_far());
-        let running = Running::launch(dir).await?;
-        let start = Start {
-            at,
-            allocated,
-            calls: 0,
-        };
-        return running.stop(&start, |pull| pull.rows > 0);
-    }
+/// Whether `pull` holds a full page, or all the rows there are.
+fn full_page(pull: &Pull, end: usize) -> bool {
+    pull.rows > 0 && pull.rows >= end.min(PAGE)
+}
+
+/// Runs `cell` once over the store in `dir`. `change` makes what [`Cell::Land`] brings; no other
+/// cell calls it, as what it builds would count towards the memory of each.
+pub(crate) async fn run(
+    dir: &Path,
+    cell: Cell,
+    change: impl FnOnce() -> Result<Change, Failure>,
+) -> Result<Run, Failure> {
+    let (at, allocated) = (Instant::now(), Allocations::so_far());
     let running = Running::launch(dir).await?;
-    match cell {
-        Cell::Launch => unreachable!("timed above"),
+    let done = match cell {
+        Cell::Launch => {
+            let calls = 0;
+            let start = Start {
+                at,
+                allocated,
+                calls,
+            };
+            running.stop(&start, full_page)
+        }
         Cell::Open => {
             // From another folder: from the unified inbox of one account, the rows are the ones
             // already in memory.
             running.select(SENT).await?;
             let start = running.start();
             running.select(INBOX).await?;
-            running.stop(&start, |pull| pull.rows > 0)
+            running.stop(&start, full_page)
         }
         Cell::Page(held) => {
             running.hold(held).await?;
-            let before = running.shown().rows;
+            let before = running.app.mailbox_list().rows.len();
             let start = running.start();
             running.app.dispatch(Intent::ShowMore).await;
-            running.stop(&start, |pull| pull.rows > before)
+            let run = running.stop(&start, |pull, end| {
+                pull.rows > before && pull.rows >= end.min(before + PAGE)
+            });
+            if run.first_rows.is_none() && run.rows <= before {
+                // No more rows: an answer, and not one to time.
+                return Ok(run);
+            }
+            run
         }
         Cell::Land => {
+            let change = change()?;
             running.hold(LAND_PAGES).await?;
+            let before = running.app.mailbox_list().rows.len();
             running.server.bring(change.delivered(), Vec::new());
             let start = running.start();
             running.app.dispatch(Intent::RefreshMail).await;
-            running.stop(&start, |pull| pull.arrived)
+            running.stop(&start, |pull, end| {
+                pull.arrived && pull.rows >= end.min(before)
+            })
         }
-        Cell::Reach => {
-            running.hold(1).await?;
-            let mut rows = 0;
-            while running.shown().rows > rows {
-                rows = running.shown().rows;
-                running.app.dispatch(Intent::ShowMore).await;
-            }
-            Ok(running.shown())
-        }
+        Cell::ReachClient => return running.reach(|list| list.rows.len() < list.total).await,
+        Cell::ReachAll => return running.reach(|_| true).await,
+    };
+    if done.first_rows.is_none() {
+        let pulls = running.client.pulls.lock().expect("pulls").len();
+        let rows = done.rows;
+        return Err(format!(
+            "none of {pulls} lists showed what the run waited for; rows at the end: {rows}"
+        )
+        .into());
     }
+    Ok(done)
 }
 
 /// Takes `change` back, so the next run starts from the mailbox as it was seeded. By a sync of the
@@ -327,12 +378,4 @@ fn digest(list: &MailboxListSnapshot) -> String {
         });
     }
     format!("{hash:016x}")
-}
-
-/// This process's peak resident memory, on Linux and Android. Elsewhere the runner asks the
-/// system: a parent cannot do that on Linux, where a child's peak starts at its parent's.
-fn peak_kib() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
-    line.trim().strip_suffix("kB")?.trim().parse().ok()
 }

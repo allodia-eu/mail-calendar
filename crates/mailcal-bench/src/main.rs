@@ -11,6 +11,7 @@ mod allocations;
 mod cells;
 mod change;
 mod mailbox;
+mod memory;
 mod server;
 mod shape;
 mod store;
@@ -68,6 +69,7 @@ async fn answer(args: &[String]) -> Result<Value, Failure> {
             "cells": Cell::ALL.map(|(name, _)| name),
             "optimised": !cfg!(debug_assertions),
             "counts_allocations": Allocations::COUNTED,
+            "architecture": std::env::consts::ARCH,
         })),
         ["seed", dir, shape, counts, day] => {
             let dir = PathBuf::from(dir);
@@ -84,9 +86,9 @@ async fn answer(args: &[String]) -> Result<Value, Failure> {
         ["run", dir, cell] => {
             let dir = PathBuf::from(dir);
             let cell = Cell::named(cell).ok_or_else(|| format!("no cell {cell}"))?;
-            let change = Seeded::read(&dir)?.change()?;
+            let seeded = Seeded::read(&dir)?;
             Ok(serde_json::to_value(
-                cells::run(&dir, cell, &change).await?,
+                cells::run(&dir, cell, || seeded.change()).await?,
             )?)
         }
         ["restore", dir] => {

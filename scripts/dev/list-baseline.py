@@ -14,6 +14,8 @@ writes `docs/baselines/<machine>/`. What a cell measures: `crates/mailcal-bench/
 them. A recording from another week also holds what the system and the toolchain did since, which
 is more than the 2 ms the budget turns on.
 
+It then runs the cells it cannot decide again, up to 480 runs of each, before it answers.
+
 Exit codes of `compare` and `judge`: 0 within every budget, 1 past one, 2 refused, 3 undecided.
 
 It needs no server, no account and no network. The machine must be otherwise idle: on power, with
@@ -23,33 +25,21 @@ other programs closed.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import platform
-import random
 import re
 import shutil
 import subprocess
 import sys
-from datetime import date, datetime, timezone
 from pathlib import Path
 
+import list_baseline_campaign as campaign
 import list_baseline_host as host
 import list_baseline_stats as stats
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = "docs/baselines"
-SHAPES = ["2013", "20013", "100013", "many", "deep"]
-COUNTS = ["reported", "absent"]
-# Runs of each cell, the discarded first round not included. `reach` counts rows, so it runs once,
-# and only over mailboxes small enough to page through.
-FIRST_LIST = ["launch", "open"]
-FURTHER = ["page-1", "page-4", "land"]
-REACHED = {"2013", "deep"}
-SAMPLES = ["first_us", "settled_us", "peak_kib"]
-# The app keeps three months of mail and the oldest seeded message is eighty days old.
-KEEP_STORES_DAYS = 7
-EXE = ".exe" if sys.platform == "win32" else ""
+PYTHON = (3, 10)
 
 
 def fail(message: str) -> None:
@@ -62,170 +52,39 @@ def git(*args: str) -> str:
     return done.stdout.strip()
 
 
+def compile_bench(features: list[str]) -> dict:
+    """Builds the bench and answers what cargo says of it: its path, and the profile it used."""
+    command = ["cargo", "build", "--release", "--locked", "-p", "mailcal-bench", *features]
+    command += ["--message-format", "json-render-diagnostics"]
+    done = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True)
+    for line in done.stdout.splitlines():
+        message = json.loads(line)
+        if message.get("executable") and message["target"]["name"] == "mailcal-bench":
+            return message
+    raise host.RunFailed("cargo named no program for mailcal-bench")
+
+
 def build(out: Path) -> Path:
     """Builds both programs of this checkout into `out`, with a note of what they are."""
     out.mkdir(parents=True, exist_ok=True)
-    target = Path(
-        json.loads(
-            subprocess.run(
-                ["cargo", "metadata", "--no-deps", "--format-version", "1"],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout
-        )["target_directory"]
-    )
+    made = {}
     for name, features in (("timing", []), ("counting", ["--features", "count-allocations"])):
-        command = ["cargo", "build", "--release", "--locked", "-p", "mailcal-bench", *features]
-        subprocess.run(command, cwd=ROOT, check=True)
-        shutil.copy2(target / "release" / f"mailcal-bench{EXE}", out / f"{name}{EXE}")
-    engine = re.search(r'^engine-api = .*rev = "([0-9a-f]+)"', (ROOT / "Cargo.toml").read_text(), re.M)
+        made[name] = compile_bench(features)
+        shutil.copy2(made[name]["executable"], out / f"{name}{campaign.EXE}")
+    manifest = (ROOT / "Cargo.toml").read_text()
+    engine = re.search(r'^engine-api = .*rev = "([0-9a-f]+)"', manifest, re.M)
+    profile, kept = made["timing"]["profile"], ("opt_level", "debug_assertions", "overflow_checks")
     note = {
         "sha": git("rev-parse", "HEAD"),
         "engine_sha": engine.group(1) if engine else None,
         "dirty": bool(git("status", "--porcelain", "--", ".", f":!{RECORDS}")),
+        "build": {key: profile[key] for key in kept},
         "rustc": subprocess.run(
             ["rustc", "--version"], cwd=ROOT, capture_output=True, text=True, check=True
         ).stdout.strip(),
     }
     (out / "build.json").write_text(json.dumps(note, indent=2) + "\n", newline="\n")
     return out
-
-
-class Build:
-    """A pair of programs made by [`build`]."""
-
-    def __init__(self, directory: Path):
-        self.note = json.loads((directory / "build.json").read_text())
-        self.timing = directory / f"timing{EXE}"
-        self.counting = directory / f"counting{EXE}"
-        self.about = host.run_json([str(self.timing), "describe"])
-        if not self.about["optimised"] or self.about["counts_allocations"]:
-            fail(f"{self.timing} is not a build to time")
-        self.key = hashlib.sha256(self.timing.read_bytes()).hexdigest()[:12]
-
-
-def seeded(work: Path, by: Build, shape: str, counts: str) -> Path:
-    """The store of one mailbox, seeded by `by` unless a recent one is there."""
-    store = work / "stores" / f"{by.key}-{shape}-{counts}"
-    note = store / "seeded.json"
-    today = datetime.now(timezone.utc).date()
-    if note.exists():
-        day = date.fromisoformat(json.loads(note.read_text())["day"])
-        if (today - day).days <= KEEP_STORES_DAYS:
-            return store
-    shutil.rmtree(store, ignore_errors=True)
-    print(f"seeding {shape}, counts {counts}", flush=True)
-    before = datetime.now()
-    host.run_json([str(by.timing), "seed", str(store), shape, counts, today.isoformat()])
-    print(f"  {(datetime.now() - before).total_seconds():.0f} s", flush=True)
-    return store
-
-
-def plan(args: argparse.Namespace, builds: int) -> list[tuple]:
-    """Every run in order: `(round, build, shape, counts, cell, program)`, shuffled within a round
-    so that no cell and no build always follows the same one. Round 0 warms up."""
-    rng = random.Random(1)
-    wanted = {cell: args.first_runs for cell in FIRST_LIST} | {c: args.further_runs for c in FURTHER}
-    runs = []
-    for number in range(max(args.first_runs, args.further_runs, args.counting_runs) + 1):
-        batch = []
-        for index in range(builds):
-            for shape in args.shapes:
-                for counts in args.counts:
-                    at = (number, index, shape, counts)
-                    batch += [(*at, c, "timing") for c, most in wanted.items() if number <= most]
-                    if 0 < number <= args.counting_runs:
-                        batch += [(*at, cell, "counting") for cell in wanted]
-                    if number == 1 and shape in REACHED:
-                        batch.append((*at, "reach", "timing"))
-        rng.shuffle(batch)
-        runs += batch
-    return runs
-
-
-def record(cells: dict, name: str, program: str, answer: dict) -> None:
-    """Adds one run to its cell, refusing a list that differs from the cell's other runs."""
-    exact = {key: answer[key] for key in ("rows", "total", "digest", "server_calls")}
-    cell = cells.setdefault(name, {"exact": exact, "samples": {}})
-    if cell["exact"] != exact:
-        fail(f"{name}: two runs of one program differ: {cell['exact']} and {exact}")
-    if program == "counting":
-        for part in ("first", "settled"):
-            counted = answer[f"{part}_allocations"]
-            cell["samples"].setdefault(f"{part}_allocations", []).append(counted["count"])
-            cell["samples"].setdefault(f"{part}_allocated_bytes", []).append(counted["bytes"])
-    elif answer["first_us"] is not None:
-        for key in SAMPLES:
-            cell["samples"].setdefault(key, []).append(answer[key])
-
-
-def campaign(args: argparse.Namespace, builds: list[Build]) -> list[dict]:
-    """Seeds, times everything and answers one result per build."""
-    dataset = builds[0].about["dataset"]
-    if any(b.about["dataset"] != dataset for b in builds):
-        fail("the two builds make different mailboxes")
-    copies = args.work / "copies"
-    shutil.rmtree(copies, ignore_errors=True)
-    notes = {}
-    # The first build seeds for both, as a person's store is written by the version they had. Each
-    # build works on a copy of its own: a newer one may move the schema on.
-    for shape in args.shapes:
-        for counts in args.counts:
-            store = seeded(args.work, builds[0], shape, counts)
-            notes[f"{shape}/{counts}"] = json.loads((store / "seeded.json").read_text())
-            for index in range(len(builds)):
-                shutil.copytree(store, copies / str(index) / f"{shape}-{counts}")
-
-    for each in builds:
-        host.load_afresh(each.timing)
-    quiet, before = host.wait_until_quiet(0 if args.force else 300)
-    if not quiet and not args.force:
-        fail(f"the machine is busy (load {before}); close other programs, or --force and lose it")
-    runs = plan(args, len(builds))
-    print(f"{len(runs)} runs, load {before}", flush=True)
-    results = [{} for _ in builds]
-    highest, current = before, 0
-    started = datetime.now(timezone.utc)
-    for number, index, shape, counts, cell, program in runs:
-        if number != current:
-            current = number
-            highest = max(highest, host.load())
-            if number in (1, 2) or number % 25 == 0:
-                spent = (datetime.now(timezone.utc) - started).total_seconds()
-                print(f"round {number} after {spent:.0f} s", flush=True)
-        store = str(copies / str(index) / f"{shape}-{counts}")
-        program_path = str(getattr(builds[index], program))
-        answer = host.run_json([program_path, "run", store, cell])
-        if cell == "land":
-            host.run_json([program_path, "restore", store])
-        if number > 0:
-            record(results[index], f"{shape}/{counts}/{cell}", program, answer)
-    shutil.rmtree(copies, ignore_errors=True)
-    order = {name: at for at, name in enumerate([*FIRST_LIST, *FURTHER, "reach"])}
-    return [
-        {
-            "schema": stats.SCHEMA,
-            "machine": args.machine,
-            **build.note,
-            "recorded_at": started.isoformat(timespec="seconds"),
-            "build": "release",
-            "dataset": dataset,
-            "architecture": platform.machine().lower(),
-            "load": {"before": before, "highest": highest, "after": host.load()},
-            "forced": args.force,
-            "seeded": notes,
-            "cells": {
-                name: cells[name]
-                for name in sorted(
-                    cells,
-                    key=lambda n: (list(notes).index(n.rsplit("/", 1)[0]), order[n.split("/")[-1]]),
-                )
-            },
-        }
-        for build, cells in zip(builds, results)
-    ]
 
 
 def write(path: Path, content: dict) -> Path:
@@ -239,19 +98,21 @@ def write(path: Path, content: dict) -> Path:
 
 def why_not_recorded(args: argparse.Namespace, result: dict) -> str | None:
     """What keeps a campaign out of the repository's records."""
-    if result["dirty"]:
-        return "the checkout has changes that are not committed"
-    if args.force:
-        return "--force was given"
+    if doubts := stats.doubts(result):
+        return doubts[0]
     if any(getattr(args, kind) < fewest for kind, fewest in DEFAULTS.items()):
         return "there were fewer runs than a recording takes"
-    if args.shapes != SHAPES or args.counts != COUNTS:
+    if args.shapes != campaign.SHAPES or args.counts != campaign.COUNTS:
         return "not every mailbox was timed"
     return None
 
 
 def command_run(args: argparse.Namespace) -> int:
-    result = campaign(args, [Build(build(args.work / "build"))])[0]
+    going = campaign.Campaign(args, [campaign.Build(build(args.work / "build"))])
+    going.prepare()
+    going.go(campaign.plan(args, 1))
+    going.finish()
+    result = going.results()[0]
     print(stats.summary(result))
     reason = why_not_recorded(args, result)
     directory = args.work / "results" if reason else ROOT / RECORDS / args.machine
@@ -263,18 +124,27 @@ def command_run(args: argparse.Namespace) -> int:
 
 
 def command_judge(args: argparse.Namespace) -> int:
-    old, new = campaign(args, [Build(args.old), Build(args.new)])
+    going = campaign.Campaign(args, [campaign.Build(args.old), campaign.Build(args.new)])
+    # Before hours of runs, not after them.
+    stats.check_comparable(*going.results())
+    going.prepare()
+    going.go(campaign.plan(args, 2))
+    going.settle()
+    going.finish()
+    old, new = going.results()
     results = args.work / "results"
     print(write(results / "old.json", old), write(results / "new.json", new))
     return report(old, new)
 
 
 def report(old: dict, new: dict) -> int:
-    try:
-        lines = stats.compare(old, new)
-    except stats.Refused as refusal:
-        fail(f"not comparable: {refusal}")
+    lines = stats.compare(old, new)
     print(stats.table(lines))
+    pair = (("old", old), ("new", new))
+    doubts = [f"{which}: {doubt}" for which, result in pair for doubt in stats.doubts(result)]
+    if doubts:
+        print("undecided whatever the lines say; " + "; ".join(doubts))
+        return stats.EXIT_UNDECIDED
     return stats.exit_code(lines)
 
 
@@ -314,10 +184,10 @@ def parser() -> argparse.ArgumentParser:
     commands = top.add_subparsers(required=True)
     timed = argparse.ArgumentParser(add_help=False)
     timed.add_argument("--machine", type=machine_name, required=True)
-    timed.add_argument("--shapes", type=one_of(SHAPES), default=SHAPES, help="comma-separated")
-    timed.add_argument("--counts", type=one_of(COUNTS), default=COUNTS, help="comma-separated")
+    for option, known in (("--shapes", campaign.SHAPES), ("--counts", campaign.COUNTS)):
+        timed.add_argument(option, type=one_of(known), default=known, help="comma-separated")
     timed.add_argument("--first-runs", type=int, help="runs of launch and open")
-    timed.add_argument("--further-runs", type=int, help="runs of page-1, page-4 and land")
+    timed.add_argument("--further-runs", type=int, help="runs of the pages and of land")
     timed.add_argument("--counting-runs", type=int, help="runs that count allocations")
     timed.set_defaults(**DEFAULTS)
     timed.add_argument(
@@ -345,11 +215,16 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    if sys.version_info < PYTHON:
+        needed, found = ".".join(map(str, PYTHON)), platform.python_version()
+        fail(f"this needs Python {needed} or newer, and {sys.executable} is {found}")
     args = parser().parse_args()
     try:
         return args.command(args)
-    except host.RunFailed as failure:
+    except (host.RunFailed, campaign.CampaignFailed) as failure:
         fail(str(failure))
+    except stats.Refused as refusal:
+        fail(f"not comparable: {refusal}")
 
 
 if __name__ == "__main__":

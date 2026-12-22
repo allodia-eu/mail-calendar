@@ -15,27 +15,43 @@ Recordings live in [`docs/baselines`](../../docs/baselines/README.md).
 
 Every run is a process of its own over a seeded store, in the threaded view, which is the default.
 The list is pulled on each signal, as a client pulls it, and a time to the *first list* ends when
-that pull has returned.
+that pull has returned. A list with fewer rows than a full page, or than there are at the end where
+that is less, is not the first list yet.
 
 | Cell | Before the clock starts | Starts | First list | Settled |
 |---|---|---|---|---|
-| `launch` | nothing | before the store is opened | the first with rows: the unified inbox | start-up has built the list |
-| `open` | launched, Sent opened | before the inbox folder is selected | the first with rows | the selection is handled |
-| `page-1` | the inbox open, 1 page held | before the next page is asked for | the first with more rows | the request is handled |
-| `page-4` | the same, 4 pages held | the same | the same | the same |
+| `launch` | nothing | before the store is opened | the first with a full page: the unified inbox | start-up has built the list |
+| `open` | launched, Sent opened | before the inbox folder is selected | the first with a full page | the selection is handled |
+| `page-1` | the inbox open, 1 page held | before the next page is asked for | the first with that page added | the request is handled |
+| `page-4` | the same, 4 pages held: the messages are already in memory | the same | the same | the same |
+| `page-5` | the same, 5 pages held: the store is read again, for more messages | the same | the same | the same |
 | `land` | the inbox open, 5 pages held | before a refresh that brings 25 messages: 17 new, 8 changed | the first showing the newest of them | the refresh is over, new bodies fetched and the list built again |
-| `reach` | the inbox open | not timed | | paged until the list stops growing |
+| `reach-client` | the inbox open | not timed | | paged while the list says it has more, as a client does |
+| `reach-all` | the inbox open | not timed | | paged until a page adds no rows, whatever the list says |
+
+A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
+Where the two reaches stop short of the conversations the folder holds, which the runner prints
+beside them, a person cannot scroll to the rest.
 
 `open` comes from another folder because an account's inbox and the unified inbox of one account
 are the same rows, already in memory.
 
-Beside the times, a run reports its peak memory, the requests the server answered while the clock
-ran, and the rows shown with a digest of them. A build with the `count-allocations` feature reports
+Beside the times, a run reports its memory, the requests the server answered while the clock ran,
+the rows in the first list, and the rows at the end with a digest of them. A build with the `count-allocations` feature reports
 allocations instead; its times mean nothing.
 
-Peak memory is the whole process's, the program's own mapped pages included. On Linux the runner
-reads each program into the page cache anew before a campaign, because two copies of one program
-otherwise differ by several per cent.
+## Memory
+
+| | Linux, Android | Windows | macOS |
+|---|---|---|---|
+| Peak, `peak_kib` | peak resident set | peak working set | peak resident set |
+| Heap and stacks, `anonymous_kib` | resident at the end | peak private commit | not available |
+| Mapped files, `file_kib` | resident at the end | not available | not available |
+
+The budget is on `anonymous_kib`, and on the peak only where that is missing: the peak also counts
+mapped pages of the program file, and how many are mapped depends on how the page cache came to
+hold it. Two copies of one program were 6% apart on Linux, so the runner reads the programs and the
+databases into the cache anew before a campaign.
 
 ## The mailboxes
 
