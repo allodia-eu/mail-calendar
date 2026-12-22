@@ -338,7 +338,8 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   serialises it and persists it. Storing comes before the change in memory for a sign-in that takes the place of
   another: the document is that sign-in's own, and what takes it into memory runs under the same lock.
 - **Lock order.** The id's lock, then a memory lock (the accounts', the Zoom grants', the `allodia` mutex), and never
-  the other way round. Never hold two id locks; await no request and signal nothing to the host under either kind.
+  the other way round. Never hold two id locks; await no request, signal nothing to the host and log
+  nothing under either kind: a log line calls the host too.
   A change to several accounts (`set_link`, `unlink`, `clear_links_to`) is made in memory first and returns their
   ids, which are then stored in turn. Every write reads memory after its own change, so the last one stores them
   all.
@@ -370,12 +371,19 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   would present a spent one at the next launch. It is offered after one second, then after twice as long each time
   up to five minutes, under the id's lock and always as the last document there is by then
   (`credential_store/refused.rs`). It ends when a write of the account succeeds, the account is erased (also when
-  the store refuses that erase) or another sign-in is stored in its place. The refusal is logged once, and once
+  the store refuses that erase) or another sign-in is stored in its place. A Zoom account whose disconnect the store
+  refuses stays connected, so its token is still offered. An error the host throws and the port does not declare
+  counts as a refusal. The refusal is logged once, and once
   more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
   person was told.
 - **It is offered once more where a core ends**: when a background pass is over, and when the core is released. The
   passes of Android, iOS and iPadOS reach both. No client tells the core that the app closes or leaves the
   foreground, so there the attempts simply stop with the process.
+- ⚠️ **On Linux an attempt may ask the person again.** The Secret Service can answer a write with a prompt, which the
+  keyring library shows by itself. A prompt that is dismissed reaches the core as a refusal like any other, so the
+  next attempt can bring it back, after one, two, four seconds and so on, and the id's lock is held while it is on
+  screen. The port's error cannot say that a person declined. Whether a desktop does this in practice has not been
+  tried on one.
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
 
@@ -414,7 +422,9 @@ the document does not have: a new token, a setting, an erase. The process theref
   may be older than the first adoption;
 - **that an account was erased**, until it is stored again;
 - a keyed **hash** of each document handed in or stored, for the life of the process. It recognises an older
-  document; one that has never been seen here was stored by somebody else and is taken as it is.
+  document; one that has never been seen here was stored by somebody else and is taken as it is. When a
+  core opens the account from it, the text kept here is let go and offered to the store no more: it is the older one.
+  Beside a core that still has the account, that core's stays the last.
 
 Two *interactive* cores over one directory are not supported, and no client builds them: each would hold its own
 Allodia grant. A background core drops that grant when it opens
@@ -529,7 +539,9 @@ tear, or refuse any call.
     The same between two cores of one data directory, and for a core opened from a document read before another
     core stored or erased the account and was dropped.
     A store that refuses a number of times: the token is stored without another change, the newest one is, and not
-    after a removal or a new sign-in; also when the core it was refused to is gone.
+    after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
+    A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed
+    in twice stays the one that is used. Every test fails on a log line written under a lock.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.

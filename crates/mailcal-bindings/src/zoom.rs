@@ -339,11 +339,17 @@ impl MailcalApp {
     }
 
     fn zoom_sink(&self) -> ZoomSink {
-        let app = Arc::clone(&self.app);
+        // Weak: the app holds the meetings, their token source holds this, and this holds the
+        // stored accounts, which would then never leave memory.
+        let app = Arc::downgrade(&self.app);
         ZoomSink {
             store: Arc::clone(&self.credential_store),
             work: Arc::clone(&self.account_work),
-            notices_moved: Box::new(move || app.signal_notices()),
+            notices_moved: Box::new(move || {
+                if let Some(app) = app.upgrade() {
+                    app.signal_notices();
+                }
+            }),
         }
     }
 
@@ -419,25 +425,9 @@ impl MailcalApp {
         let pressed = self.zoom_sign_in(&account);
         self.app.settings_changed();
         std::thread::spawn(move || {
-            let zoom = &self.account_work.zoom;
-            let mut notices_moved = false;
-            let still = || self.zoom_sign_in(&account) == pressed;
-            let erased = self.credential_store.erase_if(&account, still, || {
-                self.registry.accounts().zoom().remove(&account);
-                notices_moved = zoom.note_ended(&account, &address, false);
-            });
-            if notices_moved {
-                self.app.signal_notices();
-            }
-            let failure = match erased {
+            let failure = match self.erase_zoom(&account, &address, pressed) {
                 Ok(()) => {
-                    self.runtime.block_on(|| async {
-                        let _offering = zoom.offering().await;
-                        // Signed in again meanwhile, its meetings are that sign-in's.
-                        if self.zoom_sign_in(&account).is_none() {
-                            self.app.disconnect_meeting_account(&id).await;
-                        }
-                    });
+                    self.withdraw_zoom(&id);
                     None
                 }
                 Err(err) => {
@@ -445,8 +435,38 @@ impl MailcalApp {
                     Some(ZoomFailure::Disconnect { address })
                 }
             };
-            zoom.disconnected(&account, failure);
+            self.account_work.zoom.disconnected(&account, failure);
             self.app.settings_changed();
+        });
+    }
+
+    /// Erases `account`'s grant, while its sign-in is still `sign_in`.
+    fn erase_zoom(
+        &self,
+        account: &str,
+        address: &str,
+        sign_in: Option<SignInNumber>,
+    ) -> Result<(), MailcalError> {
+        let mut notices_moved = false;
+        let still = || self.zoom_sign_in(account) == sign_in;
+        let erased = self.credential_store.erase_if(account, still, || {
+            self.registry.accounts().zoom().remove(account);
+            notices_moved = self.account_work.zoom.note_ended(account, address, false);
+        });
+        if notices_moved {
+            self.app.signal_notices();
+        }
+        erased
+    }
+
+    /// Offers the meetings of `id` no more, unless it was signed in again: then they are that
+    /// sign-in's.
+    fn withdraw_zoom(&self, id: &AccountId) {
+        self.runtime.block_on(|| async {
+            let _offering = self.account_work.zoom.offering().await;
+            if self.zoom_sign_in(id.as_str()).is_none() {
+                self.app.disconnect_meeting_account(id).await;
+            }
         });
     }
 }

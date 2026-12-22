@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use super::{
+    CredentialStoreError,
     held_store::{HeldStore, app},
     late_write_tests::{MAILBOX_ID, mailbox, replacing, rotate, stored_token},
 };
@@ -19,12 +20,45 @@ fn token_stored_is(store: &HeldStore, token: &str) -> bool {
 fn a_refused_token_is_stored_by_itself_once_the_store_takes_it() {
     let store = HeldStore::new();
     let app = app("refused-retried", &store, vec![mailbox("t0")]);
-    store.refuse_next(3);
+    let clock = &app.credential_store.clock;
+    let waited = |seconds: &[u64]| {
+        wait_until(SOON, || {
+            clock.asked()
+                == seconds
+                    .iter()
+                    .copied()
+                    .map(Duration::from_secs)
+                    .collect::<Vec<_>>()
+        })
+    };
+    store.refuse_next(4);
 
     rotate(&app, "t0", "t1");
-
+    assert!(waited(&[1]));
+    clock.end_a_wait();
+    assert!(waited(&[1, 2]));
+    clock.end_a_wait();
+    assert!(waited(&[1, 2, 4]));
+    // Another refusal starts them again.
+    rotate(&app, "t1", "t2");
+    assert!(waited(&[1, 2, 4, 1]));
     assert_eq!(store.stored(MAILBOX_ID), None);
-    assert!(wait_until(SOON, || token_stored_is(&store, "t1")));
+    clock.end_a_wait();
+
+    assert!(wait_until(SOON, || token_stored_is(&store, "t2")));
+    assert_nothing_to_store(&app);
+}
+
+/// A host whose code throws what the port does not declare has refused the write, and no more.
+#[test]
+fn an_undeclared_error_of_the_host_is_a_refusal() {
+    use uniffi::{LiftReturn, UnexpectedUniFFICallbackError};
+
+    let thrown = UnexpectedUniFFICallbackError::new("NullPointerException: secret");
+    let answer: Result<(), CredentialStoreError> =
+        LiftReturn::<crate::UniFfiTag>::handle_callback_unexpected_error(thrown);
+    let refusal = answer.expect_err("nothing was stored").to_string();
+    assert!(!refusal.contains("secret"), "{refusal}");
 }
 
 /// A background pass's core is released when the pass ends, long before any wait is over.

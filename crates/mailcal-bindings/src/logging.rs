@@ -121,6 +121,12 @@ impl log::Log for LogBridge {
         if !self.enabled(record.metadata()) {
             return;
         }
+        #[cfg(test)]
+        assert!(
+            std::thread::panicking() || !crate::account_registry::holds_an_account_lock(),
+            "logged to the host under an account's lock: {}",
+            record.args()
+        );
         // A native fault is writing its own record straight to the file, on a descriptor no lock
         // here can reach (`crate::native_fault`). Standing down keeps this line out of the middle
         // of that stack, and lasts only as long as the record does. This covers the core's own

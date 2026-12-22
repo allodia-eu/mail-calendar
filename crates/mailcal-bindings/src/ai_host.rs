@@ -13,7 +13,9 @@ use mailcal_ai::HttpTransport;
 use mailcal_app::ai::{AiCancel, AiHost, KeyNotStored};
 use serde::{Deserialize, Serialize};
 
-use crate::{ai_transport::AiTransport, credential_store::CredentialWrites};
+use crate::{
+    account_registry::StoredAccounts, ai_transport::AiTransport, credential_store::CredentialWrites,
+};
 
 /// The secure-store id the key is kept under.
 const KEY_ID: &str = "ai-endpoint";
@@ -52,10 +54,10 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
 
 /// Puts each of the core's own entries in `configs` as this process last stored it, and leaves out
 /// one it has erased since the host read them. A mail account's is looked at as it is opened.
-pub(crate) fn bring_up_to_date(
-    configs: &mut Vec<String>,
-    documents: &crate::account_registry::Documents,
-) {
+/// Beside another core of this process, that one's stays the last, whatever the host read.
+pub(crate) fn bring_up_to_date(configs: &mut Vec<String>, stored: &Arc<StoredAccounts>) {
+    let documents = stored.documents();
+    let alone = Arc::strong_count(stored) == 1;
     let read = std::mem::take(configs);
     configs.extend(read.into_iter().filter_map(|config| {
         let id = if from_toml(&config).is_some() {
@@ -68,7 +70,9 @@ pub(crate) fn bring_up_to_date(
             return Some(config);
         };
         let newest = documents.newest(&config);
-        documents.read(&id, &config);
+        if documents.read(&id, &config) && alone {
+            documents.overtaken(&id);
+        }
         newest
     }));
 }

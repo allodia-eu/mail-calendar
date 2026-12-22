@@ -137,7 +137,7 @@ pub(crate) fn build_accounts(
     }
 
     let stored = StoredAccounts::of(&base);
-    crate::ai_host::bring_up_to_date(&mut configs, stored.documents());
+    crate::ai_host::bring_up_to_date(&mut configs, &stored);
     // One entry in the host's store is not a mail account: the Allodia grant. Take it out before
     // anything below tries to read it as a mailbox: a build with no Allodia sign-in does this too,
     // and simply drops what it takes, because the alternative is reporting an intact grant as a

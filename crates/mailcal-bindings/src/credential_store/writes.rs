@@ -25,6 +25,8 @@ use crate::{
 pub(crate) struct CredentialWrites {
     store: Arc<dyn AccountCredentialStore>,
     registry: SharedRegistry,
+    #[cfg(test)]
+    pub(crate) clock: super::held_store::Clock,
 }
 
 impl CredentialWrites {
@@ -35,6 +37,8 @@ impl CredentialWrites {
         Arc::new(Self {
             store,
             registry: Arc::clone(registry),
+            #[cfg(test)]
+            clock: super::held_store::Clock::default(),
         })
     }
 
@@ -135,7 +139,8 @@ impl CredentialWrites {
     }
 
     /// Erases what is stored for `id` if `still` says it is what was meant, then runs `after`, all
-    /// under `id`'s lock. `after` is not run when the store refused the delete.
+    /// under `id`'s lock. When the store refused the delete the account stays in use: `after` is
+    /// not run, and what is still to be stored of it stays so.
     ///
     /// # Errors
     ///
@@ -148,7 +153,7 @@ impl CredentialWrites {
     ) -> Result<(), MailcalError> {
         self.writing(id, || {
             if still() {
-                self.delete(id)?;
+                self.delete_stored(id)?;
                 after();
             }
             Ok(())
@@ -211,6 +216,10 @@ impl CredentialWrites {
     fn delete(&self, id: &str) -> Result<(), MailcalError> {
         // Refused or not, the account is gone: what was to be stored of it would bring it back.
         self.documents().settle(id);
+        self.delete_stored(id)
+    }
+
+    fn delete_stored(&self, id: &str) -> Result<(), MailcalError> {
         self.store
             .delete(id.to_owned())
             .map_err(|err| MailcalError::Connect(err.to_string()))?;

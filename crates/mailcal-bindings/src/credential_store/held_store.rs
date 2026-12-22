@@ -2,7 +2,11 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Condvar, Mutex, mpsc},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -11,6 +15,51 @@ use crate::{
     LogLevel, MailcalApp,
     tests::{ChannelObserver, NullLogger, temp_data_dir},
 };
+
+/// The waits of [`CredentialWrites::keep_trying`](super::CredentialWrites::keep_trying): real ones,
+/// until a test stops them and ends each itself.
+pub(crate) struct Clock {
+    stopped: AtomicBool,
+    ended: tokio::sync::Semaphore,
+    asked: Mutex<Vec<Duration>>,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            stopped: AtomicBool::new(false),
+            ended: tokio::sync::Semaphore::new(0),
+            asked: Mutex::default(),
+        }
+    }
+}
+
+impl Clock {
+    /// Has no wait end by itself any more. Before the store first refuses anything.
+    pub(crate) fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+    }
+
+    /// Ends one wait, the one under way or the next.
+    pub(crate) fn end_a_wait(&self) {
+        self.ended.add_permits(1);
+    }
+
+    /// Every wait begun since the clock was stopped.
+    pub(crate) fn asked(&self) -> Vec<Duration> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    /// Waits until the test ends the wait; `false` at once while the clock runs.
+    pub(super) async fn pause(&self, wait: Duration) -> bool {
+        if !self.stopped.load(Ordering::SeqCst) {
+            return false;
+        }
+        self.asked.lock().unwrap().push(wait);
+        self.ended.acquire().await.expect("never closed").forget();
+        true
+    }
+}
 
 /// How long a held write waits before the test is broken rather than slow.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -175,10 +224,10 @@ impl AccountCredentialStore for HeldStoreHandle {
     }
 }
 
-/// The app, booted from `configs` over `store`.
+/// The app, booted from `configs` over `store`, with its [`Clock`] stopped.
 pub(crate) fn app(name: &str, store: &Arc<HeldStore>, configs: Vec<String>) -> Arc<MailcalApp> {
     let (tx, _rx) = mpsc::channel();
-    MailcalApp::new_accounts(
+    let app = MailcalApp::new_accounts(
         Box::new(ChannelObserver { tx }),
         Box::new(NullLogger),
         LogLevel::Info,
@@ -188,5 +237,7 @@ pub(crate) fn app(name: &str, store: &Arc<HeldStore>, configs: Vec<String>) -> A
         crate::analytics::test_device(),
         Box::new(store.handle()),
     )
-    .expect("the app boots")
+    .expect("the app boots");
+    app.credential_store.clock.stop();
+    app
 }

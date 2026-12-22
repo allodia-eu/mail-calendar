@@ -83,6 +83,8 @@ pub(crate) use nextcloud::issued as nextcloud_issued;
 pub(crate) use opened::{Live, OpenedAccount, SignIn};
 pub(crate) use registered::{Answered, Gone, Registered};
 pub(crate) use sign_in::SignInConfig;
+#[cfg(test)]
+pub(crate) use stored_accounts::holds_an_account_lock;
 pub(crate) use stored_accounts::{StoredAccounts, ZoomGrant};
 pub(crate) use uses::{Toggle, UseChange};
 

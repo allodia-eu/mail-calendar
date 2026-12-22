@@ -129,6 +129,12 @@ thread_local! {
     static HELD: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
 }
 
+/// Whether this thread holds a memory lock or a write lock.
+#[cfg(test)]
+pub(crate) fn holds_an_account_lock() -> bool {
+    HELD.get() != (0, 0)
+}
+
 impl StoredAccounts {
     /// Those of `data_dir`, which every core opened over it uses.
     pub(crate) fn of(data_dir: &Path) -> Arc<Self> {

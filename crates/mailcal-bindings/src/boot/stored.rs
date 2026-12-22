@@ -335,10 +335,11 @@ fn open_stored(
 ) -> Result<Option<BoxedAccount>, MailcalError> {
     let read = StoredConfig::parse(config_toml)?;
     let id = read.id().clone();
-    registry.accounts().writing(id.as_str(), || {
+    let (mut held, mut removed) = (false, false);
+    let opened = registry.accounts().writing(id.as_str(), || {
         let documents = registry.accounts().documents();
         let newest = documents.newest(config_toml);
-        documents.read(id.as_str(), config_toml);
+        let unseen = documents.read(id.as_str(), config_toml);
         if shared.contains(&id) {
             return Ok(None);
         }
@@ -346,11 +347,14 @@ fn open_stored(
             let live = open(&id, &stored, sink, Some(sign_in))?;
             registry.share(id.as_str(), live);
             shared.insert(id.clone());
-            log::info!("boot: an account is shared with a sync that is still running");
+            held = true;
             return Ok(Some(placeholder(id.clone(), &stored)));
         }
+        if unseen {
+            documents.overtaken(id.as_str());
+        }
         let Some(newest) = newest else {
-            log::info!("boot: an account removed since the accounts were read was left out");
+            removed = true;
             return Ok(None);
         };
         let config = if newest == config_toml {
@@ -361,5 +365,12 @@ fn open_stored(
         let prepared = config.prepare(sink, None)?;
         registry.register_stored(id.as_str(), prepared.opened);
         Ok(Some(prepared.account))
-    })
+    });
+    if held {
+        log::info!("boot: an account is shared with a sync that is still running");
+    }
+    if removed {
+        log::info!("boot: an account removed since the accounts were read was left out");
+    }
+    opened
 }

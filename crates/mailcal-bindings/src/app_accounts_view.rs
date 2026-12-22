@@ -91,8 +91,8 @@ impl MailcalApp {
     /// # Errors
     ///
     /// Returns [`MailcalError::Config`] for an unknown account or a target the slot may not name,
-    /// and [`MailcalError::Connect`] when the host's store refused a write; the link then holds
-    /// until the app is restarted.
+    /// and [`MailcalError::Connect`] when the host's store refused a write; the link then holds,
+    /// and saving it is tried again by itself.
     pub fn set_account_link(
         &self,
         account_id: String,
@@ -125,8 +125,8 @@ impl MailcalApp {
     /// Clears every link the other accounts hold to `removed`, and stores each account it
     /// changed.
     ///
-    /// A store that refuses is logged and left: the link it kept names an account that no longer
-    /// exists, which reads as no link until the account is changed again.
+    /// A store that refuses is logged, and is offered the account again by itself. Until it takes
+    /// it, the link it kept names an account that no longer exists, which reads as no link.
     pub(crate) fn clear_links_to(&self, removed: &str) {
         for id in self.registry.clear_links_to(removed) {
             if let Err(err) = self.store_account(&id) {

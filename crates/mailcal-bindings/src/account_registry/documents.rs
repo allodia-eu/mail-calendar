@@ -64,13 +64,24 @@ impl Documents {
     }
 
     /// Notes that `document` is what the host handed in for `id`: when that is the last one, its
-    /// store is up to date and the text is let go.
-    pub(crate) fn read(&self, id: &str, document: &str) {
+    /// store is up to date and the text is let go. Answers whether it had never been seen here,
+    /// and so was stored by somebody else.
+    pub(crate) fn read(&self, id: &str, document: &str) -> bool {
         let hash = self.hash(document);
         let mut accounts = self.accounts();
         let known = accounts.entry(id.to_owned()).or_default();
-        known.seen.insert(hash);
+        let unseen = known.seen.insert(hash);
         if matches!(&known.latest, Some(Latest::Document(latest)) if latest == document) {
+            known.latest = None;
+            known.refused = 0;
+        }
+        unseen
+    }
+
+    /// Lets go of the last document of `id`, also when it was still to be stored: a core opens the
+    /// account from one that somebody else stored after it.
+    pub(crate) fn overtaken(&self, id: &str) {
+        if let Some(known) = self.accounts().get_mut(id) {
             known.latest = None;
             known.refused = 0;
         }
@@ -204,7 +215,14 @@ mod tests {
         let documents = Documents::default();
         documents.read("a", "one");
         documents.stored("a", "two");
-        let theirs = documents.newest("somebody else's");
-        assert_eq!(theirs.as_deref(), Some("somebody else's"));
+        documents.refuse("a");
+        for _ in 0..2 {
+            let theirs = documents.newest("somebody else's");
+            assert_eq!(theirs.as_deref(), Some("somebody else's"));
+            if documents.read("a", "somebody else's") {
+                documents.overtaken("a");
+            }
+        }
+        assert_eq!(documents.every_refused(), Vec::<String>::new());
     }
 }

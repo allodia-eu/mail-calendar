@@ -21,10 +21,14 @@ impl CredentialWrites {
         loop {
             let mut wait = FIRST_WAIT;
             while !self.documents().every_refused().is_empty() {
-                match tokio::time::timeout(wait, refusals.changed()).await {
-                    Ok(Ok(())) => wait = FIRST_WAIT,
-                    Ok(Err(_)) => return,
-                    Err(_) => {
+                tokio::select! {
+                    // A refusal that came in time starts the waits again, however late it is seen.
+                    biased;
+                    refusal = refusals.changed() => match refusal {
+                        Ok(()) => wait = FIRST_WAIT,
+                        Err(_) => return,
+                    },
+                    () = self.pause(wait) => {
                         self.store_refused();
                         wait = LONGEST_WAIT.min(wait * 2);
                     }
@@ -36,26 +40,33 @@ impl CredentialWrites {
         }
     }
 
+    async fn pause(&self, wait: Duration) {
+        #[cfg(test)]
+        if self.clock.pause(wait).await {
+            return;
+        }
+        tokio::time::sleep(wait).await;
+    }
+
     /// Offers the store each refused document once. Under the account's lock, and it is the last
     /// document there is by then, so it never goes over a newer one.
     pub(crate) fn store_refused(&self) {
         for id in self.documents().every_refused() {
-            self.writing(&id, || {
-                let Some(document) = self.documents().to_store_again(&id) else {
-                    return;
-                };
+            let taken = self.writing(&id, || {
+                let document = self.documents().to_store_again(&id)?;
                 if self.write(&id, &document).is_ok() {
-                    let times = self.documents().settle(&id);
-                    log::info!(
-                        "credentials: [{}] this device's secure store took this account's \
-                         credential after refusing it {times} time(s); it will still be here at \
-                         the next launch",
-                        mailcal_account::account_log_handle(&id),
-                    );
-                } else {
-                    self.documents().count_refusal(&id);
+                    return Some(self.documents().settle(&id));
                 }
+                self.documents().count_refusal(&id);
+                None
             });
+            if let Some(times) = taken {
+                log::info!(
+                    "credentials: [{}] this device's secure store took this account's credential \
+                     after refusing it {times} time(s); it will still be here at the next launch",
+                    mailcal_account::account_log_handle(&id),
+                );
+            }
         }
     }
 

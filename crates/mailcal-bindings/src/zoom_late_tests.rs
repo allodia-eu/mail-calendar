@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use engine_api::AccountId;
-use mailcal_account::{Secret, SignInNumber, TokenSink, ZoomConfig};
+use mailcal_account::{Secret, SignInCredential, SignInNumber, TokenSink, ZoomConfig};
 
 use crate::{
     MailcalApp, NoticeKind,
@@ -159,22 +159,72 @@ fn a_sign_in_that_completes_as_the_one_before_is_disconnected_stays_connected() 
     assert_eq!(app.app.service_accounts().len(), 1);
 }
 
-/// Whichever of the two is last, the meetings offered are those of the sign-in there is.
+/// Whichever of the two is last, the meetings offered are those of the sign-in there is. Each does
+/// its part under the account's lock and its part with the meetings in turn, and these are the
+/// orders in which the one comes between the other's two.
 #[test]
 fn meetings_are_offered_exactly_while_a_sign_in_is_stored() {
     let store = HeldStore::new();
     let app = app("zoom-late-both", &store, Vec::new());
-    for round in 0..400 {
+    let id = AccountId::try_from(ID).unwrap();
+    let offered = || !app.app.service_accounts().is_empty();
+    let begin = |token: &str| {
+        let config = grant(token);
+        let credential = SignInCredential::new(token.to_owned());
+        let ready = app.ready_zoom(config, credential, None).expect("ready");
+        app.adopt_zoom(&ready);
+        ready
+    };
+    let erase = || {
+        app.erase_zoom(ID, "alice@example.com", app.zoom_sign_in(ID))
+            .expect("erased");
+    };
+
+    // Disconnected before its meetings were offered.
+    let ready = begin("z0");
+    erase();
+    app.withdraw_zoom(&id);
+    app.offer_zoom(ready, false);
+    assert!(!offered());
+
+    // Signed in again before the meetings were withdrawn, and offered after that or before it.
+    for offered_first in [false, true] {
         sign_in(&app, "z0");
-        std::thread::scope(|scope| {
-            scope.spawn(|| Arc::clone(&app).disconnect_zoom(ID.to_owned()));
-            scope.spawn(|| sign_in(&app, "new"));
-        });
+        erase();
+        let mut ready = Some(begin("new"));
+        if offered_first {
+            app.offer_zoom(ready.take().unwrap(), false);
+        }
+        app.withdraw_zoom(&id);
+        if let Some(ready) = ready {
+            app.offer_zoom(ready, false);
+        }
+        assert!(offered(), "offered first: {offered_first}");
+    }
+}
+
+/// An erase the store refuses leaves the account in use, and its renewed token still to be stored.
+#[test]
+fn a_disconnected_account_is_offered_again_only_when_its_erase_was_refused() {
+    for refuses_the_erase in [false, true] {
+        let store = HeldStore::new();
+        let app = app("zoom-refused-gone", &store, Vec::new());
+        sign_in(&app, "z0");
+        let sign_in = app.zoom_sign_in(ID).expect("connected");
+        store.refuse_next(1);
+        rotate(&app, sign_in, "z1");
+        store.refuse_next(usize::from(refuses_the_erase));
+
+        Arc::clone(&app).disconnect_zoom(ID.to_owned());
         disconnected(&app);
+        app.credential_store.store_refused();
+
+        let token = store.stored(ID).map(|_| stored(&store).refresh_token);
+        let token = token.as_ref().map(Secret::expose);
+        assert_eq!(token, refuses_the_erase.then_some("z1"));
         assert_eq!(
-            store.stored(ID).is_some(),
-            !app.app.service_accounts().is_empty(),
-            "round {round}",
+            app.app.service_accounts().len(),
+            usize::from(refuses_the_erase)
         );
     }
 }

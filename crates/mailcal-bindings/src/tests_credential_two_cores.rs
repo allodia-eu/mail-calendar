@@ -46,21 +46,21 @@ impl Device {
 
     /// The app, opened over an account read from the store as `config`.
     fn app(&self, config: &str) -> Arc<MailcalApp> {
-        self.boot(MailcalApp::new_accounts, config)
+        self.boot(MailcalApp::new_accounts, vec![config.to_owned()])
     }
 
     /// A background worker over the same, which connects before this returns.
     fn worker(&self, config: &str) -> Arc<MailcalApp> {
-        self.boot(MailcalApp::new_background_worker, config)
+        self.boot(MailcalApp::new_background_worker, vec![config.to_owned()])
     }
 
-    fn boot(&self, boot: Boot, config: &str) -> Arc<MailcalApp> {
+    fn boot(&self, boot: Boot, configs: Vec<String>) -> Arc<MailcalApp> {
         let (tx, _rx) = mpsc::channel();
         boot(
             Box::new(ChannelObserver { tx }),
             Box::new(NullLogger),
             LogLevel::Info,
-            vec![config.to_owned()],
+            configs,
             self.dir.to_string_lossy().into_owned(),
             "Etc/UTC".to_owned(),
             crate::analytics::test_device(),
@@ -116,6 +116,40 @@ fn gone(core: Arc<MailcalApp>) {
     drop(core);
     let gone = wait_until(Duration::from_secs(10), || accounts.strong_count() == 0);
     assert!(gone, "a core that was dropped still holds its accounts");
+}
+
+/// Drops `core` and waits until it uses its accounts no more; `open` still does.
+fn gone_beside(open: &MailcalApp, core: Arc<MailcalApp>) {
+    let registry = Arc::downgrade(&core.registry);
+    drop(core);
+    assert!(wait_until(Duration::from_secs(10), || registry
+        .strong_count()
+        == 0));
+    assert!(Arc::strong_count(open.registry.accounts()) > 0);
+}
+
+fn zoom_grant(token: &str) -> mailcal_account::ZoomConfig {
+    mailcal_account::ZoomConfig {
+        email: "alice@example.com".to_owned(),
+        client_id: "zoom-client".to_owned(),
+        redirect_uri: "http://127.0.0.1/zoom".to_owned(),
+        refresh_token: mailcal_account::Secret::new(token.to_owned()),
+        sign_in_ended: false,
+    }
+}
+
+/// A Zoom account's token source stores what it is given through the core that built it.
+#[test]
+fn a_core_with_a_zoom_account_lets_go_of_the_stored_accounts() {
+    let (config, _) = account("two-cores-zoom", "http://127.0.0.1:1/token".to_owned());
+    let device = Device::new("two-cores-zoom");
+    let zoom = zoom_grant("z0")
+        .to_toml()
+        .expect("a config that serialises");
+    let core = device.boot(MailcalApp::new_accounts, vec![config, zoom]);
+    assert_eq!(core.registry.accounts().zoom().len(), 1);
+
+    gone(core);
 }
 
 fn switch_calendar_off(core: &MailcalApp, id: &str) {
@@ -275,6 +309,82 @@ fn a_core_opened_on_an_account_nobody_here_stored_takes_it_as_it_is() {
     app.store_account(&id).expect("stored");
 
     assert_eq!(device.stored_token(&id), "elsewhere");
+}
+
+/// The host may hand the same document in again, with nothing stored in between; what this process
+/// still had to store is older than it.
+#[test]
+fn a_document_somebody_else_stored_stays_the_newest() {
+    let (config, id) = account(
+        "two-cores-foreign-twice",
+        "http://127.0.0.1:1/token".to_owned(),
+    );
+    let config = with_token(&config, "t0");
+    let device = Device::new("two-cores-foreign-twice");
+    let core = device.app(&config);
+    renewed_and_refused(&device, core, &id);
+    let theirs = with_token(&config, "elsewhere");
+
+    let core = device.app(&theirs);
+    let owed = core.registry.accounts().documents().every_refused();
+    assert_eq!(owed, Vec::<String>::new());
+    gone(core);
+    let core = device.app(&theirs);
+    core.store_account(&id).expect("stored");
+
+    assert_eq!(device.stored_token(&id), "elsewhere");
+}
+
+/// A core still open goes on from what it has, whatever else was stored.
+#[test]
+fn a_document_somebody_else_stored_is_not_taken_beside_an_open_core() {
+    let (config, id) = account(
+        "two-cores-foreign-open",
+        "http://127.0.0.1:1/token".to_owned(),
+    );
+    let device = Device::new("two-cores-foreign-open");
+    let app = device.app(&with_token(&config, "t0"));
+    app.store_account(&id).expect("stored");
+
+    gone_beside(&app, device.worker(&with_token(&config, "elsewhere")));
+    gone(app);
+    let app = device.app(&with_token(&config, "elsewhere"));
+    app.store_account(&id).expect("stored");
+
+    assert_eq!(device.stored_token(&id), "t0");
+}
+
+/// The same for a grant that is no mail account.
+#[test]
+fn a_zoom_grant_somebody_else_stored_stays_the_newest() {
+    let device = Device::new("two-cores-foreign-zoom");
+    let zoom = |token: &str| {
+        zoom_grant(token)
+            .to_toml()
+            .expect("a config that serialises")
+    };
+    let id = zoom_grant("z0").account_id().expect("an id");
+    let core = device.app(&zoom("z0"));
+    let documents = |core: &MailcalApp| {
+        let documents = core.registry.accounts().documents();
+        documents.supersede(id.as_str(), &zoom("z1"));
+        documents.refuse(id.as_str());
+    };
+    core.credential_store.clock.stop();
+    documents(&core);
+    gone(core);
+
+    let theirs = zoom("elsewhere");
+    gone(device.app(&theirs));
+    let core = device.app(&theirs);
+
+    let zoom = core.registry.accounts().zoom();
+    let token = &zoom
+        .get(id.as_str())
+        .expect("connected")
+        .config
+        .refresh_token;
+    assert_eq!(token.expose(), "elsewhere");
 }
 
 /// The app read its accounts before the worker erased one.
