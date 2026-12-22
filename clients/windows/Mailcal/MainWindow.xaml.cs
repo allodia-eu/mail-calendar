@@ -219,4 +219,6 @@ public sealed partial class MainWindow : Window
 
         Log.Info("window launched");
     }
+
+    private void OnRetryLaunch(object sender, RoutedEventArgs e) => Model.RetryLaunch();
 }

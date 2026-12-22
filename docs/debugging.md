@@ -425,6 +425,7 @@ MAILCAL_OPEN_FIRST=1 scripts/dev/boot.sh macos     # open the first message
 MAILCAL_CALENDAR=1   scripts/dev/boot.sh iphone    # start on the calendar
 MAILCAL_OFFLINE=1    scripts/dev/boot.sh iphone    # Apple: reads as offline, banner up
 MAILCAL_KEYCHAIN_FAILS=1 scripts/dev/boot.sh iphone --account first-run  # Apple: a locked Keychain at launch
+MAILCAL_FAKE_KEYSTORE=unlisted scripts/dev/boot.sh windows --account first-run  # Windows: the same; `unlisted-once` lets Retry through
 MAILCAL_OPEN_SUBJECT="HTML message with a remote image" scripts/dev/boot.sh linux  # open by exact subject
 
 # Windows: swipe the first row (delete|archive|star) through the gesture's code path. The undo

@@ -54,6 +54,11 @@ internal sealed partial class App : IDisposable
     internal static App LaunchOnFirstRunStaged(Action<string> stage, IReadOnlyDictionary<string, string>? env = null) =>
         Launch(env, Dataset.FirstRun, stage: stage);
 
+    /// <summary>Launches on the emptied first-run store and returns once the agent answers: for a launch
+    /// that is meant to end on something else than the welcome question.</summary>
+    internal static App LaunchOnFirstRunUnready(IReadOnlyDictionary<string, string> env) =>
+        Launch(env, Dataset.FirstRun, waitReady: false);
+
     /// <summary>Launches the newest Debug build on the in-memory showcase dataset and waits until it
     /// is showing its screen (App.Showcase.cs).</summary>
     internal static App LaunchOnShowcase(IReadOnlyDictionary<string, string>? env = null) => Launch(env, Dataset.Showcase);
@@ -75,7 +80,7 @@ internal sealed partial class App : IDisposable
 
     private static App Launch(
         IReadOnlyDictionary<string, string>? env, Dataset dataset, bool keepStore = false, string? language = "en",
-        Action<string>? stage = null)
+        Action<string>? stage = null, bool waitReady = true)
     {
         Stop();
         if (dataset == Dataset.FirstRun && !keepStore)
@@ -99,7 +104,7 @@ internal sealed partial class App : IDisposable
         {
             _environment = environment,
         };
-        if (keepStore)
+        if (keepStore || !waitReady)
         {
             return app;
         }

@@ -2,8 +2,8 @@
 
 How a credential is written down, what a host's secure store must promise about it, and how Windows keeps that
 promise. When a credential is created, replaced or erased is the core's decision
-([`provider-oauth.md`](provider-oauth.md) rule 5); this document governs the bytes. No host writes this record yet;
-section 5 says what each stores today.
+([`provider-oauth.md`](provider-oauth.md) rule 5); this document governs the bytes. Windows reads this record, and
+writes one only for an account that already has one; section 5 says what each host stores.
 
 ## 1. The record
 
@@ -49,9 +49,10 @@ A grant whose refresh has just been sent:
 
 1. **`v` is above the reader's own**: the record is *newer*. The reader presents nothing from it, does not replace
    it, and does not fall back to any older copy: an older copy may hold a token the issuer has already replaced. It
-   reports that a newer release stored this sign-in.
-2. **Not JSON, no `v` or `generation`, a member of the wrong type, or a name that occurs twice**: the record is
-   *unreadable*. Nothing is presented. A new sign-in may replace it.
+   reports that a newer release stored this sign-in. This comes first: a later version may allow what rule 2 does
+   not.
+2. **Not JSON, no `v` or `generation`, a member of the wrong type or with a value the table does not allow, or a name
+   that occurs twice at any depth**: the record is *unreadable*. Nothing is presented. A new sign-in may replace it.
 3. **A member the reader does not know** is ignored.
 
 Stored times are compared with a clock that may have been changed, so:
@@ -152,7 +153,14 @@ under the limit. Every chunk but the last carries exactly 2,048.
 
 The payload is a record of section 1; for the index, a JSON array of ids in the order the accounts were added; for
 an erased value, nothing (length 0, one chunk). A value that needs more than 64 chunks is refused before anything is
-written. Test vectors, with `superseded` all zeros:
+written.
+
+⚠️ **Credential Manager gives one user a single allowance for every app together.** On a Windows 11 machine with 84
+other credentials, it took 225 more of 2,132 bytes (about 480 kB) and then refused each write with
+`ERROR_NOT_ENOUGH_MEMORY` (8). Two slots double what an account takes, so a value stays small, and a test stores
+little. A refused write leaves the current slot whole.
+
+Test vectors, with `superseded` all zeros:
 
 | Payload | Sequence | Header bytes 0 to 19 | `check` |
 |---|---|---|---|
@@ -220,9 +228,10 @@ value replaced. So the old entry is **first copied as it is**, then deleted, and
 4. Delete its other chunks, from the highest down to 1. A failure here is logged only.
 
 Where step 3 fails, the account **stays in the old format**: it is read as before, and a write goes to the old entry
-in place, which then differs from its copy and is the value. The next launch tries again. An old entry the core
-cannot read is not copied. It stays until a new sign-in writes that account, whose value then takes the copy's place
-in step 1.
+in place, which then differs from its copy and is the value. The next launch tries again. After five starts the
+migration fails like a refused write. An old entry the core cannot read is not copied. It stays until a new sign-in
+writes that account, whose value then takes the copy's place in step 1. That write has succeeded once the slot holds
+it, also when step 3 fails: the old entry matches the slot's `superseded`, so the slot is read.
 
 ### Writing and erasing an account
 
@@ -238,7 +247,9 @@ empty one. With an old entry, migrate it, then write the slots. Without one, wri
   slots, **the commit**. Delete the other slot, then this one, each from the highest chunk down. **If any chunk of
   the other slot cannot be deleted, stop and keep the empty value**: without it, what is left of the other slot
   could be the only valid value, and the account would return. The next listing finds an unfinished erase and tries
-  again. A damaged value is erased the same way: the empty value is the one valid slot.
+  again. A damaged value is erased the same way: the empty value is the one valid slot. Then delete any chunk of an
+  old entry that has lost its chunk 0: it is a piece of a secret, and no listing can tell whose it is once the slots
+  are gone.
 
 A delete that fails before the commit fails the erase, with the value whole; one after it is logged, and the account
 stays erased. A record with a newer `v` can be erased.
@@ -248,7 +259,7 @@ stays erased. A record with a newer `v` can be erased.
 - **The accounts are the ids found by listing** `<prefix>record:a:0:*`, `<prefix>record:b:0:*` and
   `<prefix>account:*` with `CredEnumerateW`, less those with nothing stored. In the last list a name ending in `:1`
   to `:63` is a chunk, unless the old index names it as an id. A chunk without its chunk 0 is deleted if its id has
-  a slot.
+  a slot, but not while the old index is stored and cannot be read: the name could then be an id.
 - The index sorts them: ids in the new index first, then those only the old index names, then the rest by ordinal
   comparison. An indexed id with nothing stored is skipped, as today.
 - The new index is read and written by the slot rules alone. Its `superseded` is always zeros, and writing it never
@@ -257,8 +268,9 @@ stays erased. A record with a newer `v` can be erased.
   chunk 0 first, only when the new index is stored and no old entry is left.
 - A missing, damaged or unreadable index costs the order and no account. It is written again, from the listing, at
   the next change to the set of accounts. A listing that fails is an error, never "no accounts".
-- Adding writes the record, then the index. Removing erases the record, then writes the index. A refused index write
-  is logged and the operation succeeds.
+- Adding writes the record, then the index. Removing erases the record, then writes the index. A refused index write,
+  or a listing that fails at that point, is logged and the operation succeeds: the account is stored, or gone. A new
+  index that was refused keeps the old one from being deleted, not from being written.
 
 ### What the core is handed
 
@@ -266,6 +278,11 @@ stays erased. A record with a newer `v` can be erased.
 damaged, or whose own read failed, is handed on as an **empty document** and logged by its handle, as the Linux
 client does (`SecretStore::load`): the core cannot read it, leaves it out and counts it in the `AccountsSkipped`
 notice ([`notices.md`](notices.md)). What is stored is kept, since a later release may read it.
+
+A listing that fails, or a lock that is not had, is thrown, never an empty array. No core is opened then, and the
+window says that the stored accounts could not be read, with a Retry: rule 4 of
+[`boot-sequence.md`](boot-sequence.md), "Hosting the constructor". `Configs()` can wait ten seconds for the lock, so it
+runs off the UI thread.
 
 ### A kill between every two writes
 
@@ -375,10 +392,11 @@ functions live in `mailcal-account`, and `mailcal-bindings` only exports them:
 
 - `credential_record_from_config(config_toml, current: Option<bytes>) -> Result<bytes>` applies the writing rules of
   section 1. `current` is the record in the current slot, if any. It fails, and the store refuses the write, when
-  that record is newer. It also fails for a document it could not give back whole: one that is not TOML, or has one
-  of those tables without a token.
-- `config_from_credential_record(bytes) -> Config(toml) | Newer | Unreadable`. A document with one of those tables
-  and no token to put in it is `Unreadable`.
+  that record is newer. It also fails for a document it could not give back whole: one that is not TOML, has one of
+  those tables without a token, or has two of them, since a record holds one refresh token. The error never quotes the
+  document.
+- `config_from_credential_record(bytes) -> Config(toml) | Newer | Unreadable`. A record without `host_data`, a
+  document with one of those tables and no token to put in it, and a token with no table to go in are `Unreadable`.
 
 `AccountCredentialStore` keeps taking the TOML document until the shared crate refreshes. `persist` of a whole
 document must go then: it carries a token that the crate may since have replaced.
@@ -392,7 +410,7 @@ Each row assumes that the later release renewed the sign-in first.
 | writing | reading | Reads the slot, presents the current token, and writes the next one to the slot. An account it adds gets an old entry and a place in both indexes |
 | later, with refresh in the shared crate | writing or reading | Reads `refresh_token` and `host_data` of the same record; the rest may go out of date (section 1) |
 | reading | today's | Reads every account that has an old entry, through the old index, those just added included |
-| writing | today's | Sees no migrated account, since their old entries are gone, and so presents no replaced token. The accounts return at the next update |
+| writing | today's | Sees no migrated account, since their old entries are gone, and so presents no replaced token. The accounts return at the next update. ⚠️ If it does see one, because it was added there or did not migrate, its next launch clears the local mail of the others, unsent messages included: it takes them for removed accounts |
 | writing, then today's, where an account is **added again** | reading or writing | The new old entry is no copy of what the slot holds, so it is the value and is migrated. If it is identical to the entry the slot was copied from, both hold the same value |
 | the same, and the account is then **removed** there | reading or writing | **The account returns, with its earlier sign-in, and has to be removed again.** Today's release deletes only what it knows, and what is left looks the same as an account it never touched. Guessing the other way would lose accounts |
 
@@ -411,7 +429,7 @@ them. What follows:
 
 | | Stored today | Is one write atomic today? | Changes to this record |
 |---|---|---|---|
-| **Windows** (`CredentialStore.cs`) | One TOML document per account in 2,048 byte chunks, plus an index (JSON array of ids), in Credential Manager | **No**: chunks are overwritten in place, for both | **Now**, in the slots of section 3 |
+| **Windows** (`CredentialStore.cs`, `Credentials/`) | One TOML document per account in 2,048 byte chunks, plus an index (JSON array of ids), in Credential Manager; an account found in slots stays there | **No** for the old format: chunks are overwritten in place, for both. Yes in slots | **Reads it now**, in the slots of section 3; the writing release moves every account |
 | **macOS, iOS, iPadOS** (`KeychainHelper.swift`) | One Keychain item per account holding the TOML document, plus an index item | Each item yes: `SecItemUpdate` in place, by Apple's source ([iOS](https://github.com/apple-oss-distributions/Security/blob/main/keychain/securityd/SecItemDb.c), [macOS file keychain](https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_filedb/lib/AtomicFile.cpp)), not its documentation. Record and index are two writes | With the shared crate |
 | **Android** (`AccountVault.kt`, `KeystoreSealer.kt`) | Every account in one JSON array of `{id, config}`, sealed with AES-GCM, in one preference | Yes: one [`commit()`](https://developer.android.com/reference/android/content/SharedPreferences.Editor#commit()), order included | With the shared crate: `config` holds the record |
 | **Linux** (`secrets.rs`, `secret_encoding.rs`) | One Secret Service item per account holding the TOML document as a `base64:` line, plus an index item | Each item yes with [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring/-/blob/main/pkcs11/gkm/gkm-transaction.c) and `oo7`'s file backend, which write aside and rename; other keyrings are unknown. Record and index are two writes | With the shared crate, inside the same `base64:` line |
@@ -424,10 +442,10 @@ them. What follows:
 
 ## 6. Tests
 
-The slot logic is a WinUI-free file linked into `Mailcal.Tests`, which loads no native library. It takes the
-Credential Manager calls and the mutex as interfaces, section 4's two conversions as delegates (the tests pass
-simple ones), and whether it is the reading or the writing release as a parameter. The store in memory can stop at,
-tear, or refuse any call.
+The slot logic is WinUI-free files (`Services/Credentials/`) linked into `Mailcal.Tests`, which loads no native
+library. It takes the Credential Manager calls and the mutex as interfaces, section 4's two conversions as
+delegates (the tests pass simple ones), and whether it is the reading or the writing release as a parameter. The
+store in memory can stop at, tear, or refuse any call.
 
 1. **Vectors** of section 3, encoded and decoded.
 2. **Kill at every call**, and again with that call tearing its blob: replacing (growing, shrinking, one chunk and
@@ -468,7 +486,11 @@ tear, or refuse any call.
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.
 17. **A real Credential Manager**, in a dev namespace: a process killed between and during writes of a record of
-    three chunks, two processes writing at once, and a payload of exactly 2,048 bytes.
+    three chunks, two processes writing at once, and a payload of exactly 2,048 bytes. Twenty large accounts are a
+    case that runs only when asked for (`-explicit only`), because of the allowance in section 3.
+18. **A listing that fails at launch** (`Mailcal.UiTests`, first run): the window says so and offers Retry, never the
+    welcome screen or account setup; Retry says it again while the listing fails, and opens the app once it does not.
+19. **The real conversions, called from C#** (`MailcalVerify`): a document comes back, and a newer record is refused.
 
 `Mailcal.UiTests/Driver/StoredAccounts.cs` plants old entries, which both releases read; its `Remove` must also
 delete slots. `clear-dev-namespace.ps1` deletes by prefix and needs no change.
@@ -478,8 +500,7 @@ delete slots. `clear-dev-namespace.ps1` deletes by prefix and needs no change.
 | Question | Recommendation, as written above |
 |---|---|
 | Listing by enumeration can bring back an account that an earlier index loss hid | Accept it: the person can remove it, and the alternative is losing it for good |
-| How many credentials may one user hold? | Not stated in the documentation cited here. A grant with an access token may take 4 chunks in each of 2 slots. Test 20 such accounts on a real machine before the writing release |
-| What does the window show when the listing fails? | The setup form with an error of its own, as when the core cannot open today: the stored accounts could not be read. An account added there costs the others nothing, since the index holds only the order |
+| How many credentials may one user hold? | Not stated in the documentation cited here. Measured on one machine: twenty accounts of 4 chunks in each of 2 slots fit (160 credentials, 341 kB), and the user's allowance ends near 480 kB beside 84 other credentials. Measure again before a record grows |
 | Should the previous slot be wiped after a commit, since it holds a replaced token? | No. It is as protected as the current one, and is the only copy if the current one is damaged |
 | Is seven days the right age for stored refusals? | Yes, to begin with. Shorter, and somebody who opens the app briefly once a week is never asked to sign in; longer, and an old count lasts longer. The tighter alternative: the host records which release ran last, and a reader clears `refusals` when that one kept no refresh state. It changes the reader only, not the format |
 | [`provider-oauth.md`](provider-oauth.md) rule 4 says access tokens are never stored. Does that stay? | No. The change that first stores one changes that rule with it |

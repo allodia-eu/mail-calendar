@@ -197,7 +197,7 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
    welcome screen or account setup, which would read as every account having gone. A single
    account's entry that cannot be read does not stop the launch: it is handed on as an empty
    config, which the core leaves out and reports ([`notices.md`](notices.md), `AccountsSkipped`).
-   Apple shows `status_accounts_unreadable` with a Retry, in the same view as a failed
+   Apple and Windows show `status_accounts_unreadable` with a Retry, in the same view as a failed
    constructor. An iPhone or iPad also tries again when the app becomes active, because its
    Keychain answers nobody between a restart and the first unlock.
 
@@ -207,7 +207,7 @@ are development and screenshot tools, and no migration runs on a store they just
 | | Thread | Launch view |
 |---|---|---|
 | macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed |
-| Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` |
+| Windows | `Task.Run`, for the constructor and, before it, for reading the stored accounts, which can wait for the store's lock ([`credential-record.md`](credential-record.md)); the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow`, `LaunchFailureVisibility` once it has failed |
 | Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null and no error is set |
 | Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting |
 

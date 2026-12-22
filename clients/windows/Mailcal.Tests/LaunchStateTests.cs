@@ -59,4 +59,35 @@ public class LaunchStateTests
         Assert.False(launch.Opening);
         Assert.False(launch.ShowsStatus);
     }
+
+    // Nothing else may have the window: account setup in place of the reason would read as every
+    // account having gone.
+    [Fact]
+    public void AFailedLaunchKeepsTheWindowAndSaysWhy()
+    {
+        var launch = new LaunchState();
+        launch.Begin();
+        launch.DelayElapsed();
+
+        launch.Failed("the accounts could not be read");
+
+        Assert.True(launch.HoldsWindow);
+        Assert.False(launch.ShowsStatus);
+        Assert.Equal("the accounts could not be read", launch.Failure);
+    }
+
+    [Fact]
+    public void ARetryTakesTheReasonDownAndGivesTheWindowUpOnceItOpens()
+    {
+        var launch = new LaunchState();
+        launch.Begin();
+        launch.Failed("the accounts could not be read");
+
+        launch.Begin();
+        Assert.Null(launch.Failure);
+        Assert.True(launch.HoldsWindow);
+
+        launch.Opened();
+        Assert.False(launch.HoldsWindow);
+    }
 }

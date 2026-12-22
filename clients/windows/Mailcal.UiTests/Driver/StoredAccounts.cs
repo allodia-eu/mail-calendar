@@ -1,6 +1,6 @@
-// The accounts a dev namespace keeps in Credential Manager, as the app's CredentialStore lays them
-// out: an index credential holding the ordered ids as JSON, and one credential per account holding
-// its config. Only what a suite needs to stage a stored account the core cannot read, and only in a
+// The accounts a dev namespace keeps in Credential Manager, planted in the format without slots,
+// which every release of the app reads (docs/credential-record.md): an index credential holding the
+// ordered ids as JSON, and one credential per account holding its config. Only what a suite needs to stage a stored account the core cannot read, and only in a
 // `dev` namespace, so the developer's own accounts are out of its reach.
 
 using System.Runtime.InteropServices;
@@ -13,6 +13,7 @@ internal static class StoredAccounts
 {
     private const uint CredTypeGeneric = 1;
     private const uint CredPersistLocalMachine = 2;
+    private const int MostChunks = 64;
 
     /// <summary>Adds <paramref name="id"/> holding <paramref name="config"/> to the end of
     /// <paramref name="space"/>'s index.</summary>
@@ -27,11 +28,16 @@ internal static class StoredAccounts
         }
     }
 
-    /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again. Safe when it is
-    /// not there.</summary>
+    /// <summary>Takes <paramref name="id"/> out of <paramref name="space"/> again, from the slots the app
+    /// may have moved it to as well. Safe when it is not there.</summary>
     internal static void Remove(string space, string id)
     {
         CredDeleteW(Target(space, $"account:{id}"), CredTypeGeneric, 0);
+        for (var chunk = MostChunks - 1; chunk >= 0; chunk--)
+        {
+            CredDeleteW(Target(space, $"record:a:{chunk}:{id}"), CredTypeGeneric, 0);
+            CredDeleteW(Target(space, $"record:b:{chunk}:{id}"), CredTypeGeneric, 0);
+        }
         var ids = Index(space);
         if (ids.Remove(id))
         {

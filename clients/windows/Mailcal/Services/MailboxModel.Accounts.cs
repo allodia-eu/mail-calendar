@@ -39,30 +39,8 @@ public sealed partial class MailboxModel
             _ = ConnectDemoAsync();
             return;
         }
-        // A debug launch may override the accounts to target the local Stalwart harness instead of
-        // the stored (personal) accounts; both the engine store AND the credential store are then
-        // isolated in a dev namespace, so a form-add during a harness run never touches real
-        // accounts. Null storeSubdir ⇒ a normal stored-accounts launch. See ResolveStartupAccounts.
-        var (configs, storeSubdir) = ResolveStartupAccounts();
-#else
-        var configs = CredentialStore.Configs();
-        string? storeSubdir = null;
 #endif
-        // First run (no MAIL account stored) shows the full-screen form; set this before
-        // connecting so a connect failure's own NeedsSetup is not overwritten, and so a successful
-        // first-run connect (account-less engine) keeps the form up until the user adds an account.
-        //
-        // The core keeps entries of its own in this same store under reserved ids (the Allodia
-        // grant, the own AI endpoint's key), so the length of this array is not the number of mail
-        // accounts. Somebody who signs in on the first-run screen, or saves an endpoint, and quits
-        // before adding a mailbox would otherwise be met at the next launch by an empty inbox and
-        // no way back to setup. The core routes those entries out before anything reads them as a
-        // mailbox; this asks it the same question.
-        NeedsSetup = configs.All(MailcalBindingsMethods.IsReservedConfig);
-        Log.Info(configs.Length == 0
-            ? "no stored account, bringing up an account-less app for setup"
-            : $"{configs.Length} stored account(s), connecting");
-        _ = ConnectAsync(configs, storeSubdir);
+        _ = OpenStoredAccountsAsync();
     }
 
     /// <summary>
@@ -275,10 +253,8 @@ public sealed partial class MailboxModel
     /// A non-null <paramref name="storeSubdir"/> isolates the engine store in that subdirectory
     /// (the dev accounts do this, so harness test data never mixes with real accounts).
     /// </summary>
-    private async Task ConnectAsync(string[] configs, string? storeSubdir = null)
+    private async Task ConnectAsync(string[] configs, string? storeSubdir)
     {
-        _connecting = true;
-        BeginLaunch();
         // Device zone detected in shared Rust (region-aware: the real city, not the
         // Windows-zone primary), so first boot adopts e.g. Europe/Amsterdam, not Berlin.
         var deviceTz = MailcalBindingsMethods.DeviceTimeZone();
@@ -353,16 +329,11 @@ public sealed partial class MailboxModel
         catch (Exception ex)
         {
             // Any failure (the runtime can't start or the engine can't open, a single account's
-            // connect failure is non-fatal and never reaches here) falls back to the setup form
-            // rather than crashing, and leaves the faulted Task fully observed.
+            // connect failure is non-fatal and never reaches here) is said with a Retry rather than
+            // crashing, and leaves the faulted Task fully observed. Not the setup form: without a core
+            // it can add nothing, and accounts may well be stored.
             Log.Error($"connect failed: {CoreError.Describe(ex)}");
-            _ui.TryEnqueue(() =>
-            {
-                _connecting = false;
-                SetupError = CoreErrorCopy.SaidAsConnect(ex);
-                NeedsSetup = true;
-                EndLaunch();
-            });
+            _ui.TryEnqueue(() => FailLaunch(CoreErrorCopy.SaidAsConnect(ex)));
         }
     }
 

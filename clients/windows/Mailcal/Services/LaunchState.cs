@@ -1,6 +1,7 @@
 // What the main window shows while the core's constructor runs (docs/boot-sequence.md, "Hosting
 // the constructor: the launch view"): a blank page until the core's launch-status delay has
-// passed, then the opening status, and neither once the constructor has returned.
+// passed, then the opening status, and neither once the constructor has returned. A launch that
+// stopped before it had an app keeps the window too, with the reason and a way to try again.
 //
 // Pure BCL on purpose: Mailcal.Tests links this file. The delay and the bindings are
 // MailboxModel.Launch.cs.
@@ -18,16 +19,31 @@ public sealed class LaunchState
     /// <summary>Show the progress indicator and "Opening your mailbox…".</summary>
     public bool ShowsStatus => Opening && _delayElapsed;
 
-    /// <summary>The constructor has been called.</summary>
+    /// <summary>Why the launch stopped before it had an app, in the person's language, or null.</summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>The launch has the window, so neither account setup nor the mailbox may show.</summary>
+    public bool HoldsWindow => Opening || Failure is not null;
+
+    /// <summary>The launch starts, or is tried again.</summary>
     public void Begin()
     {
         Opening = true;
+        Failure = null;
         _delayElapsed = false;
     }
 
     /// <summary>The launch-status delay ran out. It changes nothing once the constructor has returned.</summary>
     public void DelayElapsed() => _delayElapsed = true;
 
-    /// <summary>The constructor returned, with an app or with an error.</summary>
+    /// <summary>The constructor returned an app.</summary>
     public void Opened() => Opening = false;
+
+    /// <summary>The launch stopped for <paramref name="reason"/>. Never account setup instead: it would
+    /// read as every account having gone.</summary>
+    public void Failed(string reason)
+    {
+        Opening = false;
+        Failure = reason;
+    }
 }

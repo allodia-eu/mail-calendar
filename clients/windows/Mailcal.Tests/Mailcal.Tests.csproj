@@ -182,6 +182,16 @@
     <!-- The writable-paths resolution, in particular the dev-isolation mapping every preference
          store rides (AppPathsTests), which must agree with the engine-store subdir. WinUI-free. -->
     <Compile Include="..\Mailcal\Services\AppPaths.cs" Link="Services\AppPaths.cs" />
+    <!-- The credential store (docs/credential-record.md), all but the façade that hands it the core's
+         conversions: those load the cdylib, so the tests pass their own. -->
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialChunk.cs" Link="Services\Credentials\CredentialChunk.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialManager.cs" Link="Services\Credentials\CredentialManager.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialSlots.cs" Link="Services\Credentials\CredentialSlots.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialStoreMutex.cs" Link="Services\Credentials\CredentialStoreMutex.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialVault.Index.cs" Link="Services\Credentials\CredentialVault.Index.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\CredentialVault.cs" Link="Services\Credentials\CredentialVault.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\OldCredentialEntries.cs" Link="Services\Credentials\OldCredentialEntries.cs" />
+    <Compile Include="..\Mailcal\Services\Credentials\WindowsCredentialManager.cs" Link="Services\Credentials\WindowsCredentialManager.cs" />
     <!-- Which store a debug launch boots: the demo account is in memory and never the stored
          accounts, which a conformance run would otherwise be pressing controls over. -->
     <Compile Include="..\Mailcal\Services\DevBootRules.cs" Link="Services\DevBootRules.cs" />

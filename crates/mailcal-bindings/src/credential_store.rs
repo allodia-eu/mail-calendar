@@ -54,6 +54,10 @@
 //!   returned for the host to surface rather than reverting a removal the user asked for. An
 //!   undeleted entry is a *zombie account*: it comes back at the next launch with no explanation.
 
+mod record;
+
+pub use record::*;
+
 /// Why a write to the platform's secure store did not happen.
 ///
 /// One variant carrying the host's own message: the core never branches on the reason (there is

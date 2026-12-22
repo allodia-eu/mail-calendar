@@ -232,6 +232,32 @@
             <TextBlock Text="{x:Bind l10n:L10n.StatusOpeningMailbox(), Mode=OneTime}" HorizontalAlignment="Center" />
         </StackPanel>
 
+        <!-- The launch stopped before there was an app to show: the stored accounts could not be read,
+             or the core could not be opened (docs/boot-sequence.md, rule 4 of the launch view). -->
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            MaxWidth="420"
+            Margin="24"
+            Spacing="12"
+            Visibility="{x:Bind Model.LaunchFailureVisibility, Mode=OneWay}">
+            <FontIcon Glyph="&#xE7BA;" FontSize="24" HorizontalAlignment="Center"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock
+                x:Name="LaunchFailureText"
+                Text="{x:Bind Model.LaunchFailure, Mode=OneWay}"
+                AutomationProperties.LiveSetting="Assertive"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <Button
+                x:Name="LaunchRetryButton"
+                Content="{x:Bind l10n:L10n.ActionRetry(), Mode=OneTime}"
+                HorizontalAlignment="Center"
+                Style="{StaticResource AccentButtonStyle}"
+                Click="OnRetryLaunch" />
+        </StackPanel>
+
         <!-- First boot: welcome + the usage-statistics question, ahead of setup and everything
              else. It outranks the setup form (see MailboxModel's three visibility properties), and
              the demo/showcase report the question settled, so no screenshot run ever sees it. -->
