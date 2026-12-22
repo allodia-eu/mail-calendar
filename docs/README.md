@@ -13,6 +13,7 @@ than drifting between clients.
 | Doc | What it governs |
 |---|---|
 | [`architecture.md`](architecture.md) | The onboarding map (diagrams, not a contract): the thin-client / shared-Rust-core / engine layering, the dispatch → snapshot reactive loop, the crate map, the host-service ports each platform implements, and the generated-bindings boundary. |
+| [`baselines/`](baselines/README.md) | Recorded timings of the mail list, one directory per kind of machine, and how a change to the core is judged against its budgets: two builds run alternately, never a stored recording. |
 | [`provider-oauth.md`](provider-oauth.md) | The cross-platform contract for connecting an OAuth mail account (Microsoft 365 first): PKCE public-client sign-in in the system browser, custom-scheme redirect with `state` validation, refresh/rotation, and tokens held only in the OS keystore. |
 | [`jmap.md`](jmap.md) | The cross-platform contract for connecting a JMAP account (RFC 8620/8621): a base URL + one credential (HTTP Basic or a bearer/API token, no on-device OAuth), session autodiscovery, one account-wide provider, sync-depth windowing, and what works today vs. the engine gaps (mail actions, attachments, push). |
 | [`capabilities.md`](capabilities.md) | What each client ships, capability by capability. The at-a-glance truth the whole product is measured against: a store listing, a release note or a README sentence may never claim more than a row here does. Moved out of the README so that document stays readable. |

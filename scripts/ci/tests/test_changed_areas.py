@@ -133,6 +133,25 @@ class ChangedAreas(unittest.TestCase):
             if area != "rust":
                 self.assertRegex(result.stdout, rf"{area}\s+false")
 
+    def test_the_bench_builds_only_rust(self) -> None:
+        """No client links it, so the core's own arm must not claim it first."""
+        for path, others in (
+            ("crates/mailcal-bench/src/cells.rs", "false"),
+            ("crates/mailcal-app/src/lib.rs", "true"),
+        ):
+            result = subprocess.run(
+                bash_argv(str(SCRIPT), "--files", "-"),
+                check=True,
+                capture_output=True,
+                text=True,
+                input=f"{path}\n",
+                env={**os.environ, "FORCE_AREAS": ""},
+            )
+            self.assertRegex(result.stdout, r"rust\s+true")
+            for area in AREAS:
+                if area != "rust":
+                    self.assertRegex(result.stdout, rf"{area}\s+{others}")
+
     def test_the_headless_session_builds_the_linux_client_it_starts(self) -> None:
         """The Linux job's widget tests run on the compositor these start; another dev script runs
         no client build."""

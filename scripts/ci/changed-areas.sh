@@ -119,6 +119,9 @@ classify() {
       # --workspace`, which is where its own suite lives. Without this arm it falls to the
       # catch-all below and turns on six client builds to test a check.
       xtask/*) rust=true ;;
+      # The headless bench. No client links it and `cargo test --workspace` builds it; like the task
+      # runner, it would otherwise turn on every client build.
+      crates/mailcal-bench/*) rust=true ;;
       # The .NET SDK's settings for every `dotnet` command under the repository: the SDK it pins
       # and the test runner the Windows client's two test projects need. Only the Windows job runs
       # dotnet.

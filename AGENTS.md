@@ -110,9 +110,11 @@ Every line of a doc or comment costs the reader attention. Write the fact, not t
 - **A rule is decided once, in the core.** The check that refuses a change and the screen that
   predicts it call the same function; a client only words the answer.
 - **Consume the engine only through its `engine-api` facade.** Never reach into lower engine crates.
-  Two exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in,
-  and `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
-  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`.
+  Three exceptions: `mailcal-account` builds the concrete providers the facade has the host hand in;
+  `mailcal-viewmodel` reads `engine-core` directly, so that the folder projection and the move
+  rules need none of the facade's runtime and build for `wasm32-unknown-unknown`; and
+  `mailcal-bench` is itself the mail server behind the app, so it implements the provider port,
+  whose sync and stream types the facade leaves to adapters.
 - **A missing or incomplete engine API is fixed in the engine, always**: an engine PR,
   product-neutral and under the engine's own `AGENTS.md`, then this repo moves its pin. No
   workaround here (retry loop, parallel path, "the engine does not offer this yet"); the work waits.
