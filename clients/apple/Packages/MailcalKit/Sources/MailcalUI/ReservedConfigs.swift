@@ -5,9 +5,11 @@
 import MailcalBindings
 
 /// Whether `configs` hold no mail account, which is what a first run is: an Allodia sign-in or a
-/// saved endpoint key made before any mailbox was added is not one.
+/// saved endpoint key made before any mailbox was added is not one. Nor is an empty config, which
+/// stands for an entry that could not be read: with no mail account among the rest,
+/// `KeychainStore.configs` hands one on only for the core's own.
 func holdsNoMailAccount(_ configs: [String]) -> Bool {
-    configs.allSatisfy { isReservedConfig(config: $0) }
+    configs.allSatisfy { $0.isEmpty || isReservedConfig(config: $0) }
 }
 
 /// The entries in `configs` that are not mail accounts, which a debug launch connecting a canned

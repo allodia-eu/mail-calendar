@@ -195,7 +195,7 @@ pub use account_page::setup_link_pickers;
 pub use account_sign_in::AccountSignInOptions;
 pub use account_split::UnreachedUses;
 pub use agent_ui::{AgentDraft, AgentHostUi};
-pub use ai_host::is_reserved_config;
+pub use ai_host::{is_reserved_config, is_reserved_id};
 pub use allodia::*;
 pub use allodia_devices::*;
 pub use allodia_health::AllodiaGrantHealth;

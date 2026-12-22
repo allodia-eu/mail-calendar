@@ -45,6 +45,14 @@ struct ZoomDocument {
     zoom: ZoomConfig,
 }
 
+/// Whether `id` is one [`ZoomConfig::account_id`] gives: an address, then `zoom.us`.
+#[must_use]
+pub fn is_zoom_account_id(id: &str) -> bool {
+    id.strip_suffix(ZOOM_ID_HOST)
+        .and_then(|id| id.strip_suffix('@'))
+        .is_some_and(|address| address.contains('@'))
+}
+
 impl ZoomConfig {
     /// The id the account is kept under: its lowercased address and `zoom.us`.
     ///
