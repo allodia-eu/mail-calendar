@@ -10,12 +10,12 @@ use std::sync::{
 use engine_api::{VacationPrecondition, VacationResponse};
 use engine_core::{
     error::FailureClass,
-    ids::{AccountId, MailboxId, MessageIdHeader, SharedAccountId},
+    ids::{AccountId, MailboxId, MessageIdHeader, ProviderKey, SharedAccountId},
     mail::{EmailAddress, MessageMetadata},
     sync::SyncWindow,
 };
 use engine_provider::{
-    Credential, CredentialRequest, CredentialSource, CredentialSubject, Draft, HandOver,
+    Credential, CredentialRequest, CredentialSource, CredentialSubject, Draft, HandOver, MailEdit,
     MailboxEdit, MailboxWrites, Provider, ProviderError, Unrecorded,
 };
 use futures::StreamExt;
@@ -205,9 +205,9 @@ async fn a_source_that_does_not_answer_keeps_the_client() {
     assert_eq!(provider.delegate.generation(), 0, "the client was kept");
 }
 
-/// A send, a saved draft and a new folder may each have been applied before the connection
-/// died, so each is sent once and never again by the wrapper; the dead client is still replaced
-/// for the next request.
+/// Every write may have been applied before the connection died, so each is sent once and is the
+/// outbox's to settle, never the wrapper's to repeat; the dead client is still replaced for the
+/// next request.
 #[tokio::test]
 async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
     let draft = Draft::new(
@@ -220,7 +220,8 @@ async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
         "Body ".repeat(100_000),
     );
     let folder = MailboxEdit::create("Receipts".to_owned(), None);
-    for write in ["send", "draft", "folder"] {
+    let read = MailEdit::mark_seen(ProviderKey::new("m1").unwrap(), true);
+    for write in ["send", "draft", "folder", "edit"] {
         let (tokens, _) = tokens(vec![http_fake::minted(1)]);
         let (base, received) = http_fake::serve(vec![Reply::HangUp, Reply::Json(ME.to_owned())]);
         let provider = provider_at(base, &tokens, MailboxPrincipal::Me);
@@ -234,17 +235,13 @@ async fn a_write_on_a_dead_connection_is_sent_once_and_the_client_replaced() {
                 .put_draft(&account(), &draft, None, &MessageMetadata::default())
                 .await
                 .map(|_| ()),
-            _ => provider.edit_mailbox(&account(), &folder).await.map(|_| ()),
+            "folder" => provider.edit_mailbox(&account(), &folder).await.map(|_| ()),
+            _ => provider.edit_mail(&account(), &read).await.map(|_| ()),
         }
         .unwrap_err();
 
         assert_eq!(received.lock().unwrap().len(), 1, "{write}");
-        if write == "send" {
-            // A send that may have left is the person's to confirm, never to retry blindly.
-            assert!(failed.requires_confirmation(), "{write}: {failed}");
-        } else {
-            assert_eq!(failed.class(), FailureClass::Retryable, "{write}: {failed}");
-        }
+        assert!(failed.requires_confirmation(), "{write}: {failed}");
         assert_eq!(provider.delegate.generation(), 1, "{write}: a new client");
     }
 }

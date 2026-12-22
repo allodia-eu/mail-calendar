@@ -116,9 +116,9 @@ impl ReconnectingImapProvider {
 
     /// Runs `op` on the live delegate; on a failure on a dead socket ([`should_reconnect`]), drops
     /// the session, re-dials, and retries `op` **once** on the fresh session.
-    /// Only idempotent reads/edits use this: a dead socket means the command never reached
-    /// the server, so a single retry is safe. `op` takes an owned `Arc`, so the retry holds
-    /// nothing borrowed across the `.await`.
+    /// A write fails that way only where its command did not leave; one that may have been made
+    /// is answered as it stands, and drops the session for the next call. `op` takes an owned
+    /// `Arc`, so the retry holds nothing borrowed across the `.await`.
     async fn with_reconnect<T, F, Fut>(&self, op: F) -> ProviderResult<T>
     where
         F: Fn(Arc<dyn Provider>) -> Fut + Send,
@@ -131,7 +131,13 @@ impl ReconnectingImapProvider {
                 let provider = self.delegate().await?;
                 op(provider).await
             }
-            result => result,
+            Err(err) => {
+                if lost_its_connection(&err) {
+                    self.invalidate();
+                }
+                Err(err)
+            }
+            answered => answered,
         }
     }
 }
@@ -206,12 +212,9 @@ impl Provider for ReconnectingImapProvider {
         )
     }
 
-    /// A mail write **is** safely auto-retried on a dropped socket: every [`MailEdit`] compiles to
-    /// UID-addressed commands (`UID STORE`, `UID MOVE` per RFC 6851, `UID EXPUNGE`), and a
-    /// non-existent UID is ignored without error (RFC 3501): so re-issuing an edit the server had
-    /// already applied before the drop is a harmless no-op, not a double-apply. (It is also
-    /// outbox-mediated, so even a hard failure is durably retried.) Contrast `submit_email`, which
-    /// is genuinely non-idempotent and is excluded.
+    /// Made again on a fresh session only where the dead one never took the command: an edit whose
+    /// answer was lost comes back as one that may have been made
+    /// ([`with_reconnect`](Self::with_reconnect)).
     async fn edit_mail(
         &self,
         account: &AccountId,

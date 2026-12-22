@@ -136,8 +136,9 @@ impl<C: Clone, P> Delegate<C, P> {
     }
 
     /// Runs `call` on the provider, and once more on a new client when the first attempt failed
-    /// on a dead connection ([`should_reconnect`]). For a request that repeats safely: a read, or
-    /// an edit that lands on the same state however often it is applied.
+    /// on a dead connection ([`should_reconnect`]). For a read, and for an edit, which fails that
+    /// way only where it did not leave: one that may have been made is answered as it stands and
+    /// drops the client ([`lost_its_connection`]), so the next request goes out on a new one.
     pub(crate) async fn retrying<T, F, Fut>(&self, call: F) -> ProviderResult<T>
     where
         F: Fn(Arc<P>) -> Fut,
@@ -149,7 +150,13 @@ impl<C: Clone, P> Delegate<C, P> {
                 self.drop_client(generation);
                 call(self.get()?.1).await
             }
-            result => result,
+            Err(err) => {
+                if lost_its_connection(&err) {
+                    self.drop_client(generation);
+                }
+                Err(err)
+            }
+            answered => answered,
         }
     }
 
@@ -190,10 +197,9 @@ impl<C: Clone, P> Delegate<C, P> {
 /// fails the request or the dial before anything is sent, so a new connection would only ask the
 /// same source again. Tried at most once per call.
 ///
-/// Repeating the request after it is safe for a read and for an edit that lands on the same state
-/// however often it is applied. A send, a create and a folder change are made
-/// [`once`](Delegate::once): a transport failure cannot tell a request lost before the server
-/// from one lost after it, so the outbox, not the wrapper, decides whether to send it again.
+/// A write fails this way only where it did not leave; one that may have been made is a change to
+/// confirm ([`ProviderError::requires_confirmation`]), and the outbox, never the wrapper, decides
+/// what becomes of it.
 pub(crate) fn should_reconnect(err: &ProviderError) -> bool {
     err.class() == FailureClass::Retryable && !err.is_credential_failure()
 }
