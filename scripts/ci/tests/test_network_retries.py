@@ -47,46 +47,75 @@ class Retries(unittest.TestCase):
         )
         return result.returncode, self.calls.read_text(encoding="utf-8").splitlines()
 
-    def apt(self, slow_tries: int) -> tuple[int, list[str], str]:
-        """`apt-get` whose first `slow_tries` downloads never end, over a list of two mirrors."""
+    def apt(
+        self, slow_downloads: int = 0, failed_updates: int = 0, first: str = "azure"
+    ) -> tuple[int, list[str], list[str]]:
+        """`apt-get` whose first downloads never end and whose first updates fail, as they do only
+        when asked to say so, over a list of three mirrors."""
         mirrors = self.dir / "mirrors"
-        mirrors.write_text("http://azure.example/ubuntu\nhttps://other.example/ubuntu\n")
+        mirrors.write_text(
+            f"\nhttp://{first}.example/ubuntu\tpriority:1\n"
+            "https://second.example/ubuntu\tpriority:2\nhttps://third.example/ubuntu\tpriority:3\n"
+        )
         executable(self.dir / "sudo", 'exec "$@"\n')
         executable(
             self.dir / "apt-get",
-            f"""while [[ $1 == -o ]]; do shift 2; done
+            f"""strict=0
+while [[ $1 == -o ]]; do
+  [[ $2 == APT::Update::Error-Mode=any ]] && strict=1
+  shift 2
+done
 echo "$*" >>"{self.calls}"
+if [[ "$1" == update ]] && (( $(grep -c ^update "{self.calls}") <= {failed_updates} )); then
+  exit $((strict * 100))
+fi
 if [[ "$*" == *--download-only* ]] &&
-  (( $(grep -c -- --download-only "{self.calls}") <= {slow_tries} )); then
+  (( $(grep -c -- --download-only "{self.calls}") <= {slow_downloads} )); then
   exec sleep 30
 fi
 """,
         )
         code, calls = self.run_script(
-            "apt-install.sh", "one", "two", APT_TRY_SECONDS="1", APT_MIRRORS=str(mirrors)
+            "apt-install.sh",
+            "one",
+            "two",
+            APT_TRY_SECONDS="1",
+            APT_MIRRORS=str(mirrors),
+            APT_SOURCES=str(self.dir / "absent"),
         )
-        return code, calls, mirrors.read_text()
+        left = [line.split(".")[0].split("/")[-1] for line in mirrors.read_text().split("\n") if line]
+        return code, calls, left
+
+    DOWNLOAD = "install --yes --download-only one two"
+    INSTALL = "install --yes one two"
 
     def test_a_fast_mirror_is_asked_once(self) -> None:
-        code, calls, mirrors = self.apt(slow_tries=0)
-        self.assertEqual(code, 0)
-        self.assertEqual(
-            calls, ["update", "install --yes --download-only one two", "install --yes one two"]
-        )
-        self.assertIn("azure", mirrors)
+        code, calls, mirrors = self.apt()
+        self.assertEqual((code, calls), (0, ["update", self.DOWNLOAD, self.INSTALL]))
+        self.assertEqual(mirrors, ["azure", "second", "third"])
 
-    def test_a_slow_download_is_cut_off_and_goes_to_the_next_mirror(self) -> None:
-        code, calls, mirrors = self.apt(slow_tries=1)
-        self.assertEqual(code, 0)
-        self.assertEqual(calls.count("install --yes --download-only one two"), 2)
-        self.assertEqual(calls[-1], "install --yes one two")
-        self.assertEqual(mirrors, "https://other.example/ubuntu\n")
+    def test_a_slow_download_goes_to_the_next_mirror_whoever_runs_the_first(self) -> None:
+        for first in ("azure", "us-west-2"):
+            with self.subTest(first=first):
+                self.calls.write_text("")
+                code, calls, mirrors = self.apt(slow_downloads=1, first=first)
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    calls, ["update", self.DOWNLOAD, "update", self.DOWNLOAD, self.INSTALL]
+                )
+                self.assertEqual(mirrors, ["second", "third"])
 
-    def test_a_mirror_that_stays_slow_fails_and_installs_nothing(self) -> None:
-        code, calls, _ = self.apt(slow_tries=9)
+    def test_an_index_that_did_not_arrive_is_asked_for_again(self) -> None:
+        code, calls, mirrors = self.apt(failed_updates=1)
+        self.assertEqual((code, calls), (0, ["update", "update", self.DOWNLOAD, self.INSTALL]))
+        self.assertEqual(mirrors, ["second", "third"])
+
+    def test_mirrors_that_stay_slow_fail_and_install_nothing(self) -> None:
+        code, calls, mirrors = self.apt(slow_downloads=9)
         self.assertNotEqual(code, 0)
-        self.assertEqual(calls.count("install --yes --download-only one two"), 3)
-        self.assertNotIn("install --yes one two", calls)
+        self.assertEqual(calls.count(self.DOWNLOAD), 3)
+        self.assertNotIn(self.INSTALL, calls)
+        self.assertEqual(mirrors, ["third"])
 
     def gradle(self, message: str, failures: int) -> tuple[int, list[str]]:
         executable(

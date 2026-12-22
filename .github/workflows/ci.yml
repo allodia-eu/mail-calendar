@@ -1090,7 +1090,7 @@ jobs:
       - name: Install GTK4 + libadwaita + WebKitGTK development libraries
         # Half a minute as a rule. The script bounds each download and tries again, so this limit is
         # for what it cannot foresee; it leaves room for every try and still ends inside the job's.
-        timeout-minutes: 11
+        timeout-minutes: 13
         run: |
           scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
@@ -1266,7 +1266,7 @@ jobs:
 
       - name: Install GTK4 + libadwaita + WebKitGTK and the metadata validators
         # The limit the Linux job explains.
-        timeout-minutes: 11
+        timeout-minutes: 13
         run: |
           scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
