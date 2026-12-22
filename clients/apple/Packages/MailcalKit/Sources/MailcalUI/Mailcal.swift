@@ -145,7 +145,9 @@ public struct ContentView: View {
             if model.isOpening {
                 LaunchView()
             } else if let failure = model.launchFailure {
-                LaunchFailureView(reason: failure) { model.connectStoredAccounts() }
+                LaunchFailureView(failure: failure, retried: model.launchRetried) {
+                    model.retryLaunch()
+                }
             } else if model.analyticsConsent?.asked == false {
                 WelcomeView(
                     payloadPreview: { model.analyticsPayloadPreview() },

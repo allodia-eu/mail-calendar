@@ -20,6 +20,7 @@ final class FakeKeychain: KeychainItems {
     struct State {
         var items: [(name: String, value: Data)] = []
         var refused: Set<Call> = []
+        var refusal = locked
         var askedOnMain = false
         var listings = 0
     }
@@ -30,7 +31,12 @@ final class FakeKeychain: KeychainItems {
 
     func refuse(_ calls: Call...) { refuse(calls) }
 
-    func refuse(_ calls: [Call]) { state.withLock { $0.refused = Set(calls) } }
+    func refuse(_ calls: [Call], with status: OSStatus = locked.status) {
+        state.withLock {
+            $0.refused = Set(calls)
+            $0.refusal = KeychainError(status: status)
+        }
+    }
 
     func put(_ name: String, _ value: String) {
         state.withLock { state in
@@ -52,7 +58,7 @@ final class FakeKeychain: KeychainItems {
     private func answer<T>(_ call: Call, _ body: (inout State) -> T) throws -> T {
         try state.withLock { state in
             if Thread.isMainThread { state.askedOnMain = true }
-            if state.refused.contains(call) { throw Self.locked }
+            if state.refused.contains(call) { throw state.refusal }
             return body(&state)
         }
     }
@@ -84,16 +90,27 @@ final class FakeKeychain: KeychainItems {
     }
 }
 
+/// A mail account the core can read, told apart by `name`.
+func config(_ name: String) -> String {
+    """
+    [imap]
+    addr = "127.0.0.1:12993"
+    server_name = "localhost"
+    username = "\(name)@test.local"
+    password = "unused"
+    """
+}
+
 struct KeychainStoreTests {
     private let keychain = FakeKeychain()
     private var store: KeychainStore { KeychainStore(items: keychain) }
 
     /// Three accounts, added in the order `a`, `b`, `c`.
     private func storeThree() throws {
-        for id in ["a", "b", "c"] { try store.save(id: id, config: "config-\(id)") }
+        for id in ["a", "b", "c"] { try store.save(id: id, config: config(id)) }
     }
 
-    private let all = ["config-a", "config-b", "config-c"]
+    private let all = [config("a"), config("b"), config("c")]
 
     @Test func nothingStoredIsAnEmptyList() throws {
         #expect(try store.configs() == [])
@@ -101,8 +118,8 @@ struct KeychainStoreTests {
 
     @Test func accountsComeBackInTheOrderTheyWereAdded() throws {
         try storeThree()
-        try store.save(id: "a", config: "config-a2")
-        #expect(try store.configs() == ["config-a2", "config-b", "config-c"])
+        try store.save(id: "a", config: config("a2"))
+        #expect(try store.configs() == [config("a2"), config("b"), config("c")])
         #expect(keychain.index == ["a", "b", "c"])
     }
 
@@ -120,7 +137,7 @@ struct KeychainStoreTests {
         #expect(keychain.index == ["c", "b", "a"], "written from a read that failed")
 
         keychain.refuse(.read(KeychainStore.indexName), .read(KeychainStore.itemName("b")))
-        #expect(try store.configs() == ["config-a", "", "config-c"])
+        #expect(try store.configs() == [config("a"), "", config("c")])
     }
 
     @Test func aKeychainThatAnswersNothingIsAnErrorAndNotAnEmptyList() throws {
@@ -136,6 +153,36 @@ struct KeychainStoreTests {
         try storeThree()
         keychain.refuse(everyItem)
         #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    /// Asking again gives the same, so the launch goes on to account setup with the entry kept.
+    @Test(arguments: ["", "not a config", "[imap]\nusername = 3"])
+    func aDamagedAccountAloneIsHandedOnAndKept(value: String) throws {
+        keychain.put(KeychainStore.itemName("a"), value)
+        #expect(try store.configs() == [value])
+        #expect(try keychain.read(KeychainStore.itemName("a")) == Data(value.utf8))
+    }
+
+    /// The Keychain has the item and cannot decode it, which no other attempt changes.
+    @Test func anItemTheKeychainCannotDecodeIsDamagedAndNotRefused() throws {
+        try storeThree()
+        keychain.refuse(everyItem, with: errSecDecode)
+        #expect(try store.configs() == ["", "", ""])
+    }
+
+    /// The refused one may be whole, so the damaged one beside it opens no setup.
+    @Test func aRefusedAccountBesideADamagedOneIsAnError() throws {
+        keychain.put(KeychainStore.itemName("a"), "not a config")
+        try store.save(id: "b", config: config("b"))
+        keychain.refuse(.read(KeychainStore.itemName("b")))
+        #expect(throws: FakeKeychain.locked) { try store.configs() }
+    }
+
+    /// A list that cannot be decoded names no entry to keep or replace.
+    @Test func aListTheKeychainCannotDecodeIsAnError() throws {
+        try storeThree()
+        keychain.refuse([.names], with: errSecDecode)
+        #expect(throws: KeychainError(status: errSecDecode)) { try store.configs() }
     }
 
     /// The Allodia sign-in shares the store and is no mail account.
@@ -170,10 +217,10 @@ struct KeychainStoreTests {
     @Test func aRotationDuringAFailedIndexReadKeepsTheTokenAndEveryAccount() throws {
         try storeThree()
         keychain.refuse(.read(KeychainStore.indexName))
-        try store.save(id: "b", config: "config-b2")
+        try store.save(id: "b", config: config("b2"))
         keychain.refuse()
         #expect(keychain.index == ["a", "b", "c"])
-        #expect(try store.configs() == ["config-a", "config-b2", "config-c"])
+        #expect(try store.configs() == [config("a"), config("b2"), config("c")])
     }
 
     /// The index is the order and nothing more, so an add that cannot update it is still an add: a
@@ -184,10 +231,10 @@ struct KeychainStoreTests {
     func anAddThatCannotReachTheIndexIsStored(refused: FakeKeychain.Call) throws {
         try storeThree()
         keychain.refuse(refused)
-        try store.save(id: "d", config: "config-d")
+        try store.save(id: "d", config: config("d"))
         keychain.refuse()
         #expect(keychain.index == ["a", "b", "c"])
-        #expect(try store.configs() == all + ["config-d"])
+        #expect(try store.configs() == all + [config("d")])
     }
 
     /// The token a rotation stores is the only one that works, whatever became of the item.
@@ -195,15 +242,15 @@ struct KeychainStoreTests {
         try storeThree()
         keychain.lose(KeychainStore.itemName("b"))
         keychain.refuse(.write(KeychainStore.indexName))
-        try store.save(id: "b", config: "config-b2")
+        try store.save(id: "b", config: config("b2"))
         keychain.refuse()
-        #expect(try store.configs() == ["config-a", "config-b2", "config-c"])
+        #expect(try store.configs() == [config("a"), config("b2"), config("c")])
     }
 
     @Test func anItemThatCannotBeStoredIsAnError() throws {
         try storeThree()
         keychain.refuse(.write(KeychainStore.itemName("d")))
-        #expect(throws: FakeKeychain.locked) { try store.save(id: "d", config: "config-d") }
+        #expect(throws: FakeKeychain.locked) { try store.save(id: "d", config: config("d")) }
         #expect(keychain.index == ["a", "b", "c"])
     }
 
@@ -221,14 +268,14 @@ struct KeychainStoreTests {
         try store.remove(id: "b")
         keychain.refuse()
         #expect(keychain.index == ["a", "b", "c"], "written from a read that failed")
-        #expect(try store.configs() == ["config-a", "config-c"])
+        #expect(try store.configs() == [config("a"), config("c")])
     }
 
     @Test func aRemovedAccountLeavesTheIndex() throws {
         try storeThree()
         try store.remove(id: "b")
         #expect(keychain.index == ["a", "c"])
-        #expect(try store.configs() == ["config-a", "config-c"])
+        #expect(try store.configs() == [config("a"), config("c")])
     }
 
     @Test func aLostIndexLosesNoAccount() throws {
@@ -246,8 +293,8 @@ struct KeychainStoreTests {
     @Test func anIndexCutShortIsCompletedFromTheItems() throws {
         try storeThree()
         keychain.put(KeychainStore.indexName, #"["c"]"#)
-        #expect(try store.configs() == ["config-c", "config-a", "config-b"])
-        try store.save(id: "d", config: "config-d")
+        #expect(try store.configs() == [config("c"), config("a"), config("b")])
+        try store.save(id: "d", config: config("d"))
         #expect(keychain.index == ["c", "a", "b", "d"])
     }
 
@@ -274,7 +321,7 @@ struct KeychainStoreTests {
         keychain.refuse(.names)
         try store.remove(id: "b")
         keychain.refuse()
-        #expect(try store.configs() == ["config-a", "config-c"])
+        #expect(try store.configs() == [config("a"), config("c")])
     }
 
     /// The core leaves an empty config out and says that a stored account could not be read
@@ -282,12 +329,12 @@ struct KeychainStoreTests {
     @Test func oneAccountThatCannotBeReadIsHandedOnAsUnreadable() throws {
         try storeThree()
         keychain.refuse(.read(KeychainStore.itemName("b")))
-        #expect(try store.configs() == ["config-a", "", "config-c"])
+        #expect(try store.configs() == [config("a"), "", config("c")])
     }
 
     @Test func anIndexedAccountWithNoItemIsSkipped() throws {
         try storeThree()
         keychain.lose(KeychainStore.itemName("b"))
-        #expect(try store.configs() == ["config-a", "config-c"])
+        #expect(try store.configs() == [config("a"), config("c")])
     }
 }

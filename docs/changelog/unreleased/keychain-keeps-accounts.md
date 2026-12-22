@@ -11,45 +11,48 @@ Bump: patch
 > refused because the index could not be written, although its own item was. An account whose
 > removal could not erase its item was never one of these: it stayed in the index, and so on
 > screen.
+>
+> A stored account the app can no longer read at all, alone, now opens account setup with its entry
+> kept, where it used to open an empty mailbox.
 
 **English**
 
 ```
-A device that could not open its secure storage for a moment no longer makes stored accounts disappear. The app says so and lets you try again, and accounts that had gone missing this way come back.
+A device that could not open its secure storage for a moment no longer makes stored accounts disappear. The app says so, lets you try again and explains what to do if that keeps failing. Accounts that had gone missing this way come back.
 ```
 
 **Nederlands**
 
 ```
-Als een apparaat zijn beveiligde opslag even niet kon openen, verdwijnen opgeslagen accounts niet meer. De app meldt het en je kunt het opnieuw proberen. Accounts die zo waren verdwenen, komen terug.
+Als een apparaat zijn beveiligde opslag even niet kon openen, verdwijnen opgeslagen accounts niet meer. De app meldt het, laat je het opnieuw proberen en legt uit wat je kunt doen als dat blijft mislukken. Accounts die zo waren verdwenen, komen terug.
 ```
 
 **Deutsch**
 
 ```
-Konnte ein Gerät seinen sicheren Speicher kurz nicht öffnen, verschwinden gespeicherte Konten nicht mehr. Die App weist darauf hin, und Sie können es erneut versuchen. So verschwundene Konten sind wieder da.
+Konnte ein Gerät seinen sicheren Speicher kurz nicht öffnen, verschwinden gespeicherte Konten nicht mehr. Die App weist darauf hin, lässt Sie es erneut versuchen und erklärt, was Sie tun können, wenn das immer wieder fehlschlägt. So verschwundene Konten sind wieder da.
 ```
 
 **Français**
 
 ```
-Si un appareil ne peut momentanément pas ouvrir son stockage sécurisé, les comptes enregistrés ne disparaissent plus. L’application le signale et vous pouvez réessayer. Les comptes ainsi disparus reviennent.
+Si un appareil ne peut momentanément pas ouvrir son stockage sécurisé, les comptes enregistrés ne disparaissent plus. L’application le signale, vous permet de réessayer et explique quoi faire si l’échec persiste. Les comptes ainsi disparus reviennent.
 ```
 
 **Español**
 
 ```
-Si un dispositivo no puede abrir por un momento su almacenamiento seguro, las cuentas guardadas ya no desaparecen. La aplicación lo indica y puedes reintentarlo. Las cuentas que habían desaparecido así vuelven.
+Si un dispositivo no puede abrir por un momento su almacenamiento seguro, las cuentas guardadas ya no desaparecen. La aplicación lo indica, te deja reintentarlo y te explica qué hacer si sigue fallando. Las cuentas que habían desaparecido así vuelven.
 ```
 
 **Italiano**
 
 ```
-Se un dispositivo non riesce per un momento ad aprire il proprio archivio sicuro, gli account salvati non scompaiono più. L’app lo segnala e puoi riprovare. Gli account scomparsi in questo modo ritornano.
+Se un dispositivo non riesce per un momento ad aprire il proprio archivio sicuro, gli account salvati non scompaiono più. L’app lo segnala, ti fa riprovare e spiega cosa fare se continua a non riuscire. Gli account scomparsi in questo modo ritornano.
 ```
 
 **Português**
 
 ```
-Se um dispositivo não conseguir abrir por momentos o seu armazenamento seguro, as contas guardadas já não desaparecem. A aplicação avisa e pode tentar de novo. As contas que tinham desaparecido assim voltam.
+Se um dispositivo não conseguir abrir por momentos o seu armazenamento seguro, as contas guardadas já não desaparecem. A aplicação avisa, permite tentar de novo e explica o que fazer se continuar a falhar. As contas que tinham desaparecido assim voltam.
 ```

@@ -276,7 +276,15 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
        file, `keyrings/default.keyring` in its data directory
        (`~/.var/app/<app id>/data` for a Flatpak), which the key the desktop hands out no longer
        opens. The text names the file's full path. Changes not yet sent may be lost in the same way.
-     - macOS · iOS: **to be written by whoever builds it there**, with its key.
+     - macOS (`…_step_macos`): restart and log in, which unlocks the login keychain, then delete
+       this app's entries in Keychain Access. The text names what to search for, the app's Keychain
+       service, under which an entry without a label is listed. Which keychain holds them depends on
+       the build: the App Store's is the data protection keychain (*iCloud* or *Local Items*), the
+       download's the login keychain. Changes not yet sent may be lost in the same way.
+     - iOS · iPadOS (`…_step_ios`): restart the device and unlock it. A person cannot delete one
+       app's Keychain entries there, and **they survive the app being deleted**, so installing it
+       again loses the changes not yet sent and mends nothing. Only erasing the device removes them,
+       which the text says after telling the person to get help first.
      - Windows: **to be written by whoever builds it there**, with its key.
    - **A client that knows of no stored account does not say that stored accounts could not be
      read.** Linux tells this from the keyring's own answer: no Secret Service on the session bus,
@@ -290,7 +298,7 @@ are development and screenshot tools, and no migration runs on a store they just
 
 | | Thread | Launch view | Stored accounts that cannot be read (rule 4) |
 |---|---|---|---|
-| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry. Not met: the way out after a failed Retry, and account setup when the only mail account is one the core cannot read (`holdsNoMailAccount` counts it as an account) |
+| macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed | `KeychainStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `launchRetried`. An item the Keychain cannot decode (`errSecDecode`) is damaged, any other failure is a refusal. Damaged accounts alone open account setup (`holdsNoMailAccount`) |
 | Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` | Not met: a failed read counts as nothing stored, and there is no way out to state |
 | Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set | `SecureStore.configs()` throws; `LaunchFailureView` with Retry, and the way out once `Launch.retryFailed`. One vault holds every account, so there is no index; an entry the store of an earlier release held damaged is the one kind that is handed on empty, and alone it opens account setup. A vault that can never be opened again is discarded |
 | Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting, and once it has failed (`LaunchView::Failed`) | `SecretStore::load()` is an error; the launch page with Retry, and the way out once `Opening::retry_failed`. A list that fails twice is replaced by reading the accounts the index names, with one handed on empty. Damaged accounts alone open account setup |

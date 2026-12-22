@@ -10,6 +10,11 @@ import XCTest
 @MainActor
 final class LaunchFailureTests: XCTestCase {
     private let message = Filter.textLike("Your stored accounts couldn’t be read")
+    /// What a person can do about it, which is said once a Retry has failed too.
+    private let wayOut = [
+        Filter.textLike("Nothing has been deleted"), .textLike("restart your device"),
+        .text("Get help").role("AXLink"),
+    ]
 
     func testAKeychainThatCannotBeReadIsNotAFirstRun() throws {
         try assertRetryRecovers(refusing: "read")
@@ -30,10 +35,14 @@ final class LaunchFailureTests: XCTestCase {
             ], args: [])
         try app.wait(message, "the launch does not say that the accounts could not be read")
         try assertNoSetup(app)
+        for line in wayOut {
+            XCTAssertFalse(try app.exists(line), "\(line) came before Retry was tried")
+        }
 
         try app.press(.button("Retry"))
         try app.settle()
         try app.wait(message, "Retry left the failure although the Keychain still does not answer")
+        for line in wayOut { try app.wait(line, "a failed Retry does not say what to do") }
         try assertNoSetup(app)
 
         XCTAssertTrue(FileManager.default.createFile(atPath: answers.path, contents: nil))

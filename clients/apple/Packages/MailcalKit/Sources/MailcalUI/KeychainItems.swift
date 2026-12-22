@@ -10,6 +10,10 @@ struct KeychainError: Error, Equatable, CustomStringConvertible {
     let status: OSStatus
 
     var description: String { "Keychain status \(status)" }
+
+    /// Whether the Keychain had the item and could not decode it. Asking again gives the same; every
+    /// other status is a refusal, which may pass.
+    var isDamage: Bool { status == errSecDecode }
 }
 
 /// The named items `KeychainStore` keeps, so a test can put a failing Keychain under it.
@@ -95,6 +99,11 @@ struct SystemKeychain: KeychainItems {
         let changes = [kSecValueData as String: value] as CFDictionary
         let status = update(item(name) as CFDictionary, changes)
         if status == errSecItemNotFound { return false }
+        // An update reads the item it changes, so a damaged one is replaced as a whole.
+        if status == errSecDecode {
+            try delete(name)
+            return false
+        }
         try check(status)
         return true
     }

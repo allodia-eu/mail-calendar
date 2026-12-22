@@ -14,11 +14,7 @@ private let allodiaGrant = """
     email = "person@test.local"
     refresh_token = "refresh"
     """
-private let mailAccount = """
-    [imap]
-    host = "imap.test.local"
-    username = "person@test.local"
-    """
+private let mailAccount = config("person")
 
 @Suite struct ReservedConfigsTests {
     @Test func aSavedEndpointKeyIsNotAMailAccount() {
@@ -35,6 +31,13 @@ private let mailAccount = """
     @Test func anEntryThatCouldNotBeReadIsNotCounted() {
         #expect(holdsNoMailAccount([""]))
         #expect(!holdsNoMailAccount(["", mailAccount]))
+    }
+
+    /// The core would leave it out and open an empty mailbox.
+    @Test func aConfigTheCoreCannotReadIsNotCounted() {
+        #expect(holdsNoMailAccount(["not a config"]))
+        #expect(holdsNoMailAccount(["not a config", endpointKey]))
+        #expect(!holdsNoMailAccount(["not a config", mailAccount]))
     }
 
     @Test func aDebugLaunchCarriesTheKeyAndTheGrantOverAndNothingElse() {

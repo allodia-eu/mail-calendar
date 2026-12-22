@@ -2,6 +2,7 @@
 // observer here, so nothing opens an engine: what is tested is which screen it settles on.
 
 import Foundation
+import MailcalBindings
 import Synchronization
 import Testing
 
@@ -14,14 +15,14 @@ struct LaunchWithoutAccountsTests {
     private func model(storing ids: String...) throws -> MailboxModel {
         let model = MailboxModel()
         model.accountStore = KeychainStore(items: keychain)
-        for id in ids { try model.accountStore.save(id: id, config: "config-\(id)") }
+        for id in ids { try model.accountStore.save(id: id, config: config(id)) }
         keychain.state.withLock { $0.askedOnMain = false }
         return model
     }
 
     /// Reads the accounts and waits for the screen that follows.
-    private func launch(_ model: MailboxModel) async throws {
-        model.connectStoredAccounts()
+    private func launch(_ model: MailboxModel, retry: Bool = false) async throws {
+        if retry { model.retryLaunch() } else { model.connectStoredAccounts() }
         #expect(model.isOpening, "nothing shows that the accounts are being read")
         #expect(model.launchFailure == nil, "the last failure stands while it is tried again")
         let deadline = ContinuousClock.now + .seconds(10)
@@ -88,5 +89,45 @@ struct LaunchWithoutAccountsTests {
         try await launch(model)
         #expect(model.launchFailure != nil)
         #expect(!model.needsSetup)
+    }
+
+    @Test func aDamagedAccountAloneIsAFirstRun() async throws {
+        let model = try model()
+        keychain.put(KeychainStore.itemName("a"), "not a config")
+        try await launch(model)
+        #expect(model.launchFailure == nil)
+        #expect(model.needsSetup)
+        #expect(
+            try keychain.read(KeychainStore.itemName("a")) == Data("not a config".utf8),
+            "the entry was not kept")
+    }
+
+    /// What a person can do is said once a Retry has failed too, and until one succeeds.
+    @Test func theWayOutComesWithTheFirstRetryThatFails() async throws {
+        let model = try model(storing: "a")
+        func wayOut() throws -> [String] {
+            LaunchFailureView.wayOut(of: try #require(model.launchFailure), retried: model.launchRetried)
+        }
+        keychain.refuse(.names)
+        try await launch(model)
+        #expect(try wayOut() == [])
+        // As the app does by itself on an iPhone that is unlocked.
+        try await launch(model)
+        #expect(try wayOut() == [])
+        try await launch(model, retry: true)
+        #expect(try wayOut().first == L10n.status_accounts_unreadable_kept())
+        #expect(try wayOut().count == 2)
+        try await launch(model)
+        #expect(try wayOut().count == 2)
+    }
+
+    @Test func aCoreThatDoesNotOpenHasNoWayOutToState() {
+        #expect(LaunchFailureView.wayOut(of: .coreFailed("why"), retried: true) == [])
+    }
+
+    @Test func theHelpLinkOpensThePageTheCoreNames() {
+        #expect(
+            LaunchFailureView.helpPage?.absoluteString
+                == helpPageUrl(page: .storedAccountsUnreadable))
     }
 }

@@ -281,9 +281,11 @@ final class MailboxModel {
     /// The stored accounts are being read, or the core opened, at launch (`connectStoredAccounts`);
     /// the root view shows `LaunchView` meanwhile.
     var isOpening = false
-    /// Why the launch stopped before it had a core, in the person's language; the root view shows
-    /// it with a Retry (docs/boot-sequence.md).
-    var launchFailure: String?
+    /// Why the launch stopped before it had a core; the root view shows it with a Retry
+    /// (docs/boot-sequence.md).
+    var launchFailure: LaunchFailure?
+    /// Whether Retry was pressed, so a failure on screen is one that Retry did not help.
+    var launchRetried = false
     /// Where the stored accounts are read from at launch.
     @ObservationIgnored var accountStore = KeychainStore.shared
     /// The core's notices, ranked (`Surface::Notices`, docs/notices.md); `nil` until first pulled.
