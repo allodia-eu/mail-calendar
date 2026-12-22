@@ -24,6 +24,10 @@ MOST_RUNS = 480
 
 RESAMPLES = 2_000
 
+# How sure the interval is. Each further look at a cell is another chance to be wrong by luck, so a
+# cell that was run again has to be surer.
+CONFIDENCE, CONFIDENCE_AGAIN = 0.95, 0.99
+
 # Processors that programs other than the runs may keep busy. An idle desktop reads 0.3 to 0.5, with
 # or without the runs (Linux, eight threads); one compiler beside it passes 1.
 OTHERS_LIMIT = 1.0
@@ -39,6 +43,7 @@ METRICS = {
     "first_us": ("ms", 1_000, ABSOLUTE_US),
     "settled_us": ("ms", 1_000, ABSOLUTE_US),
     "peak_kib": ("MiB", 1_024, 0),
+    "peak_less_files_kib": ("MiB", 1_024, 0),
     "anonymous_kib": ("MiB", 1_024, 0),
     "file_kib": ("MiB", 1_024, 0),
     "first_allocations": ("allocations", 1, 0),
@@ -58,7 +63,17 @@ def is_judged(cell: str, metric: str, recorded: dict) -> bool:
         # The peak counts the mapped pages of the program and the database, which follow the page
         # cache and not the code.
         return "anonymous_kib" not in recorded
-    return metric in ("first_us", "anonymous_kib")
+    return metric in ("first_us", "peak_less_files_kib", "anonymous_kib")
+
+
+def all_samples(recorded: dict) -> dict:
+    """A cell's samples, with what follows from them: each run's peak less the file pages it held at
+    the end. That is memory taken and given back before the end, which `anonymous_kib` misses."""
+    peaks, files = recorded.get("peak_kib"), recorded.get("file_kib")
+    if not peaks or not files:
+        return recorded
+    less = [peak - file for peak, file in zip(peaks, files, strict=True)]
+    return recorded | {"peak_less_files_kib": less}
 
 
 class Refused(Exception):
@@ -73,6 +88,8 @@ class Line:
     what: str
     verdict: str
     detail: str
+    # More runs could decide it.
+    open: bool = False
 
 
 def quantile(ascending: list[float], share: float) -> float:
@@ -88,9 +105,11 @@ def excess(old: float, new: float, allowance: float) -> float:
     return new - old - max(RELATIVE * old, allowance)
 
 
-def interval(old: list[int], new: list[int], share: float, allowance: float) -> tuple[float, float]:
-    """The 95% bootstrap interval of [`excess`] at the quantile `share`. The same samples always
-    give the same interval."""
+def interval(
+    old: list[int], new: list[int], share: float, allowance: float, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """The bootstrap interval of [`excess`] at the quantile `share`. The same samples always give
+    the same interval."""
     rng = random.Random(len(old) * 1_000_003 + len(new))
     drawn = sorted(
         excess(
@@ -100,19 +119,28 @@ def interval(old: list[int], new: list[int], share: float, allowance: float) -> 
         )
         for _ in range(RESAMPLES)
     )
-    return quantile(drawn, 0.025), quantile(drawn, 0.975)
+    outside = (1 - confidence) / 2
+    return quantile(drawn, outside), quantile(drawn, 1 - outside)
 
 
-def judge(old: list[int], new: list[int], share: float, allowance: float) -> str:
+def judge(
+    old: list[int], new: list[int], share: float, allowance: float, confidence: float = CONFIDENCE
+) -> str:
     """Within the budget, past it, or too close to say."""
-    low, high = interval(old, new, share, allowance)
+    low, high = interval(old, new, share, allowance, confidence)
     if low > 0:
         return BREACH
     return OK if high <= 0 else UNDECIDED
 
 
 def compare_metric(
-    cell: str, metric: str, old: list[int], new: list[int], judged: bool
+    cell: str,
+    metric: str,
+    old: list[int],
+    new: list[int],
+    judged: bool,
+    more_rows: bool = False,
+    confidence: float = CONFIDENCE,
 ) -> list[Line]:
     """The median and the 95th percentile of one metric of one cell."""
     unit, divisor, allowance = METRICS[metric]
@@ -127,17 +155,30 @@ def compare_metric(
         )
         if not judged:
             verdict = NOTED
+        elif more_rows:
+            verdict, detail = UNDECIDED, f"{detail}, the new list shows more rows"
         elif fewest < enough:
             verdict, detail = UNDECIDED, f"{detail}, fewer than {enough}"
         else:
-            verdict = judge(old, new, share, allowance)
-        lines.append(Line(cell, f"{metric} {name}", verdict, detail))
+            verdict = judge(old, new, share, allowance, confidence)
+            detail = f"{detail}, {confidence:.0%} interval"
+        still_open = verdict == UNDECIDED and not more_rows
+        lines.append(Line(cell, f"{metric} {name}", verdict, detail, still_open))
     return lines
+
+
+def shows_more(old: dict, new: dict) -> bool:
+    """Whether the new list has more rows, first or at the end: more work, so its time and memory
+    say nothing about the old one's."""
+    return any((new[key] or 0) > (old[key] or 0) for key in ("first_rows", "rows"))
 
 
 def compare_exact(cell: str, old: dict, new: dict) -> list[Line]:
     """What a run does not vary in: the server's requests and the rows shown. Fewer rows are quicker
-    to show, so fewer is a breach and never a gain."""
+    to show, so fewer is a breach and never a gain.
+
+    A list's total may be no more than what the app has read so far, so a lower one is a breach only
+    where a client has paged as far as the total lets it."""
     calls = (old["server_calls"], new["server_calls"])
     asked = BREACH if calls[1] > calls[0] else OK
     lines = [Line(cell, "server calls", asked, f"{calls[0]} -> {calls[1]}")]
@@ -146,7 +187,8 @@ def compare_exact(cell: str, old: dict, new: dict) -> list[Line]:
     for key, name in (("first_rows", "in the first list"), ("rows", "rows"), ("total", "total")):
         before, after = old[key], new[key]
         # `None` is a page that added no rows.
-        worse |= (after or 0) < (before or 0)
+        if key != "total" or cell.endswith("/reach-client"):
+            worse |= (after or 0) < (before or 0)
         differs |= before != after
         if before is not None or after is not None:
             shown = ["no more rows" if n is None else str(n) for n in (before, after)]
@@ -192,22 +234,28 @@ def compare(old: dict, new: dict) -> list[Line]:
         # A page that added rows on one side only was timed to its first list on that side only.
         added = [side["exact"]["first_rows"] is not None for side in (before, after)]
         one_sided = added[0] != added[1]
+        more_rows = shows_more(before["exact"], after["exact"])
+        again = before.get("run_again") or after.get("run_again")
+        confidence = CONFIDENCE_AGAIN if again else CONFIDENCE
+        old_samples, new_samples = all_samples(before["samples"]), all_samples(after["samples"])
         for metric in METRICS:
-            old_runs, new_runs = before["samples"].get(metric), after["samples"].get(metric)
+            old_runs, new_runs = old_samples.get(metric), new_samples.get(metric)
             if old_runs and new_runs:
-                judged = is_judged(cell, metric, before["samples"])
-                lines.extend(compare_metric(cell, metric, old_runs, new_runs, judged))
+                judged = is_judged(cell, metric, old_samples)
+                lines += compare_metric(
+                    cell, metric, old_runs, new_runs, judged, more_rows, confidence
+                )
             elif (old_runs or new_runs) and not (one_sided and metric.startswith("first_")):
                 raise Refused(f"only one of the two has {metric} for {cell}")
     return lines
 
 
 def runs_wanted(old: dict, new: dict) -> dict[str, int]:
-    """How many more runs of each undecided cell to do: enough for the 95th percentile, then as many
-    again as there are, never past [`MOST_RUNS`]."""
+    """How many more runs to do of each cell that runs can decide: enough for the 95th percentile,
+    then as many again as there are, never past [`MOST_RUNS`]."""
     wanted = {}
     for line in compare(old, new):
-        if line.verdict != UNDECIDED:
+        if not line.open:
             continue
         held = min(len(r["cells"][line.cell]["samples"]["settled_us"]) for r in (old, new))
         more = min(max(held, P95_RUNS - held), MOST_RUNS - held)
@@ -246,7 +294,7 @@ def summary(result: dict) -> str:
             parts.append(f"the folder holds {result['seeded'][mailbox]['inbox_conversations']}")
         elif exact["first_rows"] is None:
             parts.append("no more rows")
-        for metric, samples in held["samples"].items():
+        for metric, samples in all_samples(held["samples"]).items():
             unit, divisor, _ = METRICS[metric]
             ordered = sorted(samples)
             middle, tail = quantile(ordered, 0.5) / divisor, quantile(ordered, 0.95) / divisor

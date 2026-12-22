@@ -11,6 +11,7 @@ import random
 import shutil
 import sys
 from datetime import date, datetime, timezone
+from itertools import groupby
 from pathlib import Path
 
 import list_baseline_host as host
@@ -27,10 +28,12 @@ ORDER = [*FIRST_LIST, *FURTHER, *REACH]
 SAMPLES = ["first_us", "settled_us", "peak_kib", "anonymous_kib", "file_kib"]
 # The app keeps three months of mail and the oldest seeded message is eighty days old.
 KEEP_STORES_DAYS = 7
-# Seconds to wait for other programs to finish, before the first run and between rounds.
+# Seconds to wait for other programs to finish, before the first run and before one is repeated.
 PATIENCE = 300
 # The least time a reading of the load covers: over less, one short task reads as a busy machine.
 READING = 10
+# Times a campaign drops the runs of one reading and does them again.
+MOST_REPEATS = 10
 EXE = ".exe" if sys.platform == "win32" else ""
 
 
@@ -165,6 +168,7 @@ class Campaign:
         self.before = 0.0
         self.round = 0
         self.busiest = 0.0
+        self.repeats = 0
 
     def prepare(self) -> None:
         """Seeds the stores and gives each build a copy of its own: a newer one may move the schema
@@ -189,7 +193,7 @@ class Campaign:
         self.before = self.wait()
 
     def wait(self) -> float:
-        """Waits for a quiet machine, and gives up on one that stays busy."""
+        """Waits for a quiet machine before the first run, and gives up on one that stays busy."""
         quiet, others = host.wait_until_quiet(0 if self.args.force else PATIENCE)
         if not quiet and not self.args.force:
             raise CampaignFailed(
@@ -198,39 +202,57 @@ class Campaign:
             )
         return others
 
-    def read_load(self, reading: host.Others) -> host.Others:
-        """Notes the load since `reading` began, and pauses when it was too high."""
+    def spoilt(self, reading: host.Others) -> bool:
+        """Whether the rounds `reading` covers have to be done again because other programs were at
+        work. Waits for them to finish first. Past [`MOST_REPEATS`] the rounds are kept, and the
+        load with them: the result then settles nothing."""
         others = reading.processors()
-        self.busiest = max(self.busiest, others)
-        if others > stats.OTHERS_LIMIT and not self.args.force:
+        over = others > stats.OTHERS_LIMIT and not self.args.force
+        if over and self.repeats < MOST_REPEATS:
+            self.repeats += 1
             print(
-                f"round {self.round}: other programs kept {others:.1f} processors busy; this "
-                "campaign can no longer be recorded",
+                f"up to round {self.round}: other programs kept {others:.1f} processors busy; "
+                f"these runs are dropped and done again ({self.repeats} of {MOST_REPEATS})",
                 flush=True,
             )
-            self.wait()
-        return host.Others()
+            host.wait_until_quiet(PATIENCE)
+            return True
+        if over and self.busiest <= stats.OTHERS_LIMIT:
+            print("still busy; this campaign can no longer be recorded", flush=True)
+        self.busiest = max(self.busiest, others)
+        return False
+
+    def one(self, run: tuple) -> dict:
+        """Does one run, and takes back what it changed in the store."""
+        _, index, shape, counts, cell, program = run
+        store = str(self.copies / str(index) / f"{shape}-{counts}")
+        path = str(getattr(self.builds[index], program))
+        answer = host.run_json([path, "run", store, cell])
+        if cell == "land":
+            host.run_json([path, "restore", store])
+        return answer
 
     def go(self, runs: list[tuple]) -> None:
-        """Does `runs` in order, reading the load between rounds."""
+        """Does `runs` in order. The load is read between rounds, and runs count only once the
+        reading over them is in."""
         print(f"{len(runs)} runs", flush=True)
-        began, reading = datetime.now(timezone.utc), host.Others()
-        for number, index, shape, counts, cell, program in runs:
-            if number != self.round:
-                self.round = number
-                if reading.seconds() >= READING:
-                    reading = self.read_load(reading)
-                if number in (1, 2) or number % 25 == 0:
+        rounds = [list(batch) for _, batch in groupby(runs, key=lambda run: run[0])]
+        began, done = datetime.now(timezone.utc), 0
+        while done < len(rounds):
+            reading, held, at = host.Others(), [], done
+            while at < len(rounds) and (at == done or reading.seconds() < READING):
+                self.round = rounds[at][0][0]
+                if self.round in (1, 2) or self.round % 25 == 0:
                     spent = (datetime.now(timezone.utc) - began).total_seconds()
-                    print(f"round {number} after {spent:.0f} s", flush=True)
-            store = str(self.copies / str(index) / f"{shape}-{counts}")
-            path = str(getattr(self.builds[index], program))
-            answer = host.run_json([path, "run", store, cell])
-            if cell == "land":
-                host.run_json([path, "restore", store])
-            if number > 0:
-                record(self.cells[index], f"{shape}/{counts}/{cell}", program, answer)
-        self.read_load(reading)
+                    print(f"round {self.round} after {spent:.0f} s", flush=True)
+                held += [(run, self.one(run)) for run in rounds[at]]
+                at += 1
+            if self.spoilt(reading):
+                continue
+            for (number, index, shape, counts, cell, program), answer in held:
+                if number > 0:
+                    record(self.cells[index], f"{shape}/{counts}/{cell}", program, answer)
+            done = at
 
     def settle(self) -> None:
         """Runs the cells the comparison cannot decide again, twice as often each time, until it can
@@ -241,6 +263,9 @@ class Campaign:
                 return
             print(f"undecided, running again: {', '.join(cells)}", flush=True)
             self.go(plan_again(cells, self.round + 1, len(self.builds)))
+            for held in self.cells:
+                for cell in cells:
+                    held[cell]["run_again"] = True
 
     def finish(self) -> None:
         shutil.rmtree(self.copies, ignore_errors=True)
@@ -261,7 +286,11 @@ class Campaign:
                 "recorded_at": self.started.isoformat(timespec="seconds"),
                 "dataset": self.dataset,
                 "architecture": build.about["architecture"],
-                "others": {"before": self.before, "busiest": round(self.busiest, 2)},
+                "others": {
+                    "before": self.before,
+                    "busiest": round(self.busiest, 2),
+                    "repeats": self.repeats,
+                },
                 "forced": self.args.force,
                 "seeded": self.seeds,
                 "cells": {name: cells[name] for name in sorted(cells, key=place)},

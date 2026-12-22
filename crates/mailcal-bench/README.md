@@ -41,8 +41,8 @@ rows.
 are the same rows, already in memory.
 
 Beside the times, a run reports its memory, the requests the server answered while the clock ran,
-the rows in the first list, and the rows at the end with a digest of them. A build with the `count-allocations` feature reports
-allocations instead; its times mean nothing.
+the rows in the first list, and the rows at the end with a digest of them. A build with the
+`count-allocations` feature reports allocations instead; its times mean nothing.
 
 ## Memory
 
@@ -52,9 +52,10 @@ allocations instead; its times mean nothing.
 | Heap and stacks, `anonymous_kib` | resident at the end | peak private commit | not available |
 | Mapped files, `file_kib` | resident at the end | not available | not available |
 
-The budget is on `anonymous_kib`, and on the peak only where that is missing: the peak also counts
-mapped pages of the program file, and how many are mapped depends on how the page cache came to
-hold it. Two copies of one program were 6% apart on Linux, so the runner reads the programs and the
+The budget is on `anonymous_kib` and, where `file_kib` is known, on `peak_kib` less `file_kib`, which
+also sees memory given back before the end. The whole peak is judged only where `anonymous_kib` is
+missing, on macOS, and a verdict of 10% is weak there: the peak also counts mapped pages of the
+program file, and how many are mapped depends on how the page cache came to hold it. Two copies of one program were 6% apart on Linux, so the runner reads the programs and the
 databases into the cache anew before a campaign.
 
 ## The mailboxes

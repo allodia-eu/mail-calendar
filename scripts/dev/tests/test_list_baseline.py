@@ -48,6 +48,7 @@ def result(first_us: list[int], name: str = OPEN, **exact: object) -> dict:
         "settled_us": [n + 1_000 for n in first_us],
         "peak_kib": [40_000] * len(first_us),
         "anonymous_kib": [20_000] * len(first_us),
+        "file_kib": [15_000] * len(first_us),
     }
     return {
         "schema": stats.SCHEMA,
@@ -116,12 +117,26 @@ class VerdictTests(unittest.TestCase):
     def test_the_budget_for_memory_is_on_the_part_that_is_no_files(self):
         old = result(samples(20_000, 100))
         self.assertEqual(code(old, self.held("anonymous_kib", 22_500)), 1)
-        self.assertEqual(code(old, self.held("peak_kib", 60_000)), 0)
+        mapped = self.held("peak_kib", 60_000)
+        mapped["cells"][OPEN]["samples"]["file_kib"] = [35_000] * 150
+        self.assertEqual(code(old, mapped), 0)
+
+    def test_memory_given_back_before_the_end_is_judged(self):
+        old, new = result(samples(20_000, 100)), self.held("peak_kib", 43_000)
+        lines = {ln.what: ln.verdict for ln in stats.compare(old, new)}
+        self.assertEqual(lines["anonymous_kib median"], stats.OK)
+        self.assertEqual(lines["peak_kib median"], stats.NOTED)
+        self.assertEqual(lines["peak_less_files_kib median"], stats.BREACH)
+
+    def test_the_peak_less_files_is_taken_run_by_run(self):
+        held = stats.all_samples({"peak_kib": [50, 90], "file_kib": [10, 60]})
+        self.assertEqual(held["peak_less_files_kib"], [40, 30])
 
     def test_where_that_part_is_not_known_the_budget_is_on_the_peak(self):
         old, new = result(samples(20_000, 100)), self.held("peak_kib", 44_500)
         for each in (old, new):
             del each["cells"][OPEN]["samples"]["anonymous_kib"]
+            del each["cells"][OPEN]["samples"]["file_kib"]
         self.assertEqual(code(old, new), 1)
 
     def test_the_work_behind_a_landed_change_has_a_budget_too(self):
@@ -135,9 +150,15 @@ class RowTests(unittest.TestCase):
 
     def test_a_list_with_fewer_rows_is_a_breach_however_quick(self):
         quick = samples(2_000, 100)
-        for fewer in ({"rows": 99}, {"total": 263}, {"first_rows": 99}):
+        for fewer in ({"rows": 99}, {"first_rows": 99}):
             with self.subTest(fewer):
                 self.assertEqual(code(result(self.RUNS), result(quick, **fewer)), 1)
+
+    def test_a_lower_total_is_a_breach_only_where_a_client_has_paged_to_its_end(self):
+        for cell, verdict in (("open", 0), ("reach-all", 0), ("reach-client", 1)):
+            name = f"2013/reported/{cell}"
+            old, new = result(self.RUNS, name), result(self.RUNS, name, total=101)
+            self.assertEqual(code(old, new), verdict, cell)
 
     def test_a_shorter_reach_is_a_breach(self):
         def reach(rows: int) -> dict:
@@ -148,11 +169,23 @@ class RowTests(unittest.TestCase):
         self.assertEqual(code(reach(17), reach(16)), 1)
         self.assertEqual(code(reach(17), reach(900)), 0)
 
-    def test_more_rows_are_said_and_do_not_fail(self):
-        lines = stats.compare(result(self.RUNS), result(self.RUNS, digest="b", total=840))
-        shown = {ln.what: ln.verdict for ln in lines}
-        self.assertEqual(shown["rows shown"], stats.NOTED)
-        self.assertEqual(stats.exit_code(lines), 0)
+    def test_more_rows_leave_time_and_memory_undecided_and_are_not_run_again(self):
+        old = result(self.RUNS, rows=17, first_rows=17, total=17)
+        for slower in (self.RUNS, samples(40_000, 100)):
+            new = result(slower)
+            new["cells"][OPEN]["samples"]["anonymous_kib"] = [40_000] * 150
+            lines = stats.compare(old, new)
+            judged = {ln.what: ln for ln in lines if ln.verdict not in (stats.NOTED, stats.OK)}
+            self.assertEqual({ln.verdict for ln in judged.values()}, {stats.UNDECIDED})
+            self.assertIn("first_us median", judged)
+            self.assertIn("anonymous_kib p95", judged)
+            self.assertIn("shows more rows", judged["first_us median"].detail)
+            self.assertEqual(stats.exit_code(lines), 3)
+            self.assertEqual(stats.runs_wanted(old, new), {})
+
+    def test_more_rows_do_not_hide_more_requests(self):
+        old = result(self.RUNS, rows=17, first_rows=17)
+        self.assertEqual(code(old, result(self.RUNS, server_calls=1)), 1)
 
     def test_a_page_that_adds_rows_on_one_side_only(self):
         name = "deep/reported/page-4"
@@ -160,7 +193,7 @@ class RowTests(unittest.TestCase):
         none = result(self.RUNS, name, rows=184, first_rows=None)
         del none["cells"][name]["samples"]["first_us"]
         self.assertEqual(code(some, none), 1)
-        self.assertEqual(code(none, some), 0)
+        self.assertEqual(code(none, some), 3)
         self.assertEqual(code(none, none), 0)
 
 
@@ -216,7 +249,7 @@ class CoverageTests(unittest.TestCase):
         cells: dict = {}
         campaign.record(cells, "a", "timing", answer)
         campaign.record(cells, "a", "counting", answer)
-        self.assertEqual(set(cells["a"]["samples"]), set(stats.METRICS))
+        self.assertEqual(set(stats.all_samples(cells["a"]["samples"])), set(stats.METRICS))
 
 
 class RunAgainTests(unittest.TestCase):
@@ -238,6 +271,19 @@ class RunAgainTests(unittest.TestCase):
     def test_the_runs_end_at_the_cap(self):
         self.assertEqual(stats.runs_wanted(*self.pair(300)), {OPEN: stats.MOST_RUNS - 300})
         self.assertEqual(stats.runs_wanted(*self.pair(stats.MOST_RUNS)), {})
+
+    def test_a_cell_that_was_run_again_has_to_be_surer(self):
+        old, new = samples(20_000, 1_000), samples(22_100, 1_000, seed=2)
+        once = stats.interval(old, new, 0.5, 2_000)
+        again = stats.interval(old, new, 0.5, 2_000, stats.CONFIDENCE_AGAIN)
+        self.assertLess(again[0], once[0])
+        self.assertGreater(again[1], once[1])
+        for marked, said in ((False, "95% interval"), (True, "99% interval")):
+            pair = result(old), result(new)
+            for each in pair:
+                each["cells"][OPEN]["run_again"] = marked
+            median = next(ln for ln in stats.compare(*pair) if ln.what == "first_us median")
+            self.assertIn(said, median.detail)
 
     def test_the_two_builds_take_turns_in_the_extra_rounds(self):
         runs = campaign.plan_again({OPEN: 3, "2013/absent/land": 1}, 151, 2)
@@ -299,6 +345,45 @@ class CampaignTests(unittest.TestCase):
             unittest.mock.patch.object(host.time, "monotonic", side_effect=[0.0, 10.0]),
         ):
             self.assertEqual(host.Others().processors(), 0.5)
+
+    def go(self, loads: list[float], *given: str) -> tuple[campaign.Campaign, list[tuple]]:
+        """A campaign of three rounds of one cell, over readings that answer `loads` in turn."""
+        args = runner.parser().parse_args(["run", "--machine", "a-machine", *given])
+        going = campaign.Campaign(args, [unittest.mock.Mock(about={"dataset": 1})])
+        done: list[tuple] = []
+        answer = {"rows": 1, "total": 1, "first_rows": 1, "digest": "a", "server_calls": 0}
+        answer |= {"steps": None} | dict.fromkeys(campaign.SAMPLES, 1)
+
+        def one(run: tuple) -> dict:
+            done.append(run)
+            return answer | {"first_us": len(done)}
+
+        reading = unittest.mock.Mock()
+        reading.seconds.return_value = campaign.READING
+        reading.processors.side_effect = loads
+        with (
+            unittest.mock.patch.object(going, "one", one),
+            unittest.mock.patch.object(host, "Others", return_value=reading),
+            unittest.mock.patch.object(host, "wait_until_quiet", return_value=(False, 3.0)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            going.go([(n, 0, "2013", "reported", "open", "timing") for n in (1, 2, 3)])
+        return going, done
+
+    def test_a_round_beside_other_programs_is_dropped_and_done_again(self):
+        going, done = self.go([0.2, 3.0, 0.2, 0.2])
+        self.assertEqual([run[0] for run in done], [1, 2, 2, 3])
+        self.assertEqual(going.cells[0][OPEN]["samples"]["first_us"], [1, 3, 4])
+        self.assertEqual((going.repeats, going.busiest), (1, 0.2))
+
+    def test_past_the_cap_the_rounds_are_kept_and_the_campaign_is_disturbed(self):
+        going, _ = self.go([0.2, *[3.0] * (campaign.MOST_REPEATS + 1), 0.2])
+        self.assertEqual(len(going.cells[0][OPEN]["samples"]["first_us"]), 3)
+        self.assertEqual((going.repeats, going.busiest), (campaign.MOST_REPEATS, 3.0))
+
+    def test_a_forced_campaign_repeats_nothing(self):
+        going, done = self.go([3.0, 3.0, 3.0], "--force")
+        self.assertEqual((len(done), going.repeats, going.busiest), (3, 0, 3.0))
 
     def test_only_a_full_clean_quiet_campaign_is_recorded(self):
         def reason(*given: str, dirty: bool = False, busiest: float = 0.1) -> str | None:
