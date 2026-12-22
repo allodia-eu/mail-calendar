@@ -167,7 +167,8 @@ section, listing included. A lock inside the process is not enough: the Store pa
 installed together and share these credentials ([`windows-channels.md`](windows-channels.md)), and both can run,
 because the single-instance key in `Program.cs` is scoped to the executable's path. An abandoned mutex counts as
 acquired: its owner was killed, and the reading rules cover what that leaves. A wait of more than ten seconds is a
-failed operation.
+failed operation. It is created with an access rule of its own that gives the user's SID full control
+(`MutexAcl.Create`): by default, a mutex created by an elevated run refuses the same user's normal one.
 
 ### Reading the slots
 
@@ -225,20 +226,22 @@ in step 1.
 
 ### Writing and erasing an account
 
-**Writing.** Finish an interrupted erase first. With an old entry, migrate it, then write the slots. Without one,
-write the slots. A record with a newer `v` refuses the write. (The reading release differs: section 4.)
+**Writing.** Finish an interrupted erase first; if that fails, the write goes ahead, over the slot that is not the
+empty one. With an old entry, migrate it, then write the slots. Without one, write the slots. A record with a newer
+`v` refuses the write. (The reading release differs: section 4.)
 
 **Erasing** commits in one call:
 
 - **An old entry is the value**: delete the slots' chunks, each slot from the highest down, then the old chunk 0,
   **the commit**, then its other chunks.
 - **Otherwise**: finish a migration (steps 3 and 4) if an old entry is left, then write a value of length 0 to the
-  slots, **the commit**. Delete the other slot, then this one, each from the highest chunk down, so that the next
-  listing finds an interrupted erase and finishes it. A damaged value is erased the same way: the empty value is the
-  one valid slot.
+  slots, **the commit**. Delete the other slot, then this one, each from the highest chunk down. **If any chunk of
+  the other slot cannot be deleted, stop and keep the empty value**: without it, what is left of the other slot
+  could be the only valid value, and the account would return. The next listing finds an unfinished erase and tries
+  again. A damaged value is erased the same way: the empty value is the one valid slot.
 
-A delete that fails before the commit fails the erase, with the value whole; one after it is logged. A record with a
-newer `v` can be erased.
+A delete that fails before the commit fails the erase, with the value whole; one after it is logged, and the account
+stays erased. A record with a newer `v` can be erased.
 
 ### The index holds the order, nothing else
 
@@ -275,6 +278,7 @@ notice ([`notices.md`](notices.md)). What is stored is kept, since a later relea
 | | after `b1`, or between deletes of surplus chunks | whole new (`b`, 8): surplus is beyond the count |
 | Erase, no old entry | before the empty value lands in `b` | whole old |
 | | during any delete of `a`, then of `b` | nothing stored: `b` is current and empty, then nothing is left |
+| | when a chunk of `a` cannot be deleted | nothing stored: `b` is kept, current and empty, until a later listing has deleted `a` |
 | Erase, `O` is the value | during any delete of the slots | whole old: `O` matches no `superseded`, or matches the copy of itself |
 | | after `O0`, or after `O1` | nothing stored |
 
@@ -328,12 +332,41 @@ between, and the older document then goes over it. `persist_config` writes a sec
 `persist_registered_grant` does not. With the record this would look like a new sign-in and commit a replaced token.
 So one type in `mailcal-bindings` owns the store and a lock per id, and nothing else calls the port:
 
-- Every write takes the id's lock, changes or reads the in-memory entry, serialises it, and persists it before
-  letting go. It covers `account_registry/credentials.rs`, `token_sink.rs`, `app_accounts_view.rs` (whose second
-  write goes), `account_repair.rs`, `zoom.rs`, `ai_host.rs`, `app_allodia.rs` and `allodia_tokens.rs`.
-- Erasing takes the same lock. A write that then finds no entry in memory writes nothing, so a late rotation cannot
-  bring a removed account back.
-- The registry's lock is only ever taken inside it, never around it, and no request is awaited while holding it.
+- **Its write takes an account id, never a TOML string.** Under the id's lock it reads the entry in memory,
+  serialises it and persists it. Where storing comes before the change in memory (a new Zoom or Allodia sign-in, the
+  assistant's key), it takes a closure that it runs under that lock. A caller holds no document, so it cannot hand
+  over a stale one.
+- **Lock order.** Change memory under its own lock (the registry's, the `allodia` mutex, `ZoomSink.config`), release
+  it, then store each changed account in turn. Never hold two id locks, never take an id lock while holding a memory
+  lock, and await no request under either. `set_link`, `unlink` and `clear_links_to` change several accounts, so
+  they return ids. Every write reads memory after its own change, so the last one stores them all.
+- **Erasing** takes the id's lock, and the entry leaves memory before that lock is released. A write that finds no
+  entry writes nothing, so a late rotation cannot bring a removed account back.
+- **An answer changes only the sign-in it was asked for.** A rotation, refusal or set of scopes that arrives after a
+  new sign-in belongs to the old one. `TokenSink` is therefore also given the refresh token that was presented, and
+  `allodia_tokens.rs` compares with the one it presented. An entry is changed only if it holds that token, or the
+  one the same answer brought. This includes the entry `Registered` keeps for a rollback, which takes the rotation
+  if it is the one that holds the token.
+- **Zoom has no registry entry**: each `ZoomSink` owns its config, so after a disconnect or a new sign-in an old
+  sink still finds one. The current sink of each account is kept in one map. A disconnect removes it, a new sign-in
+  replaces it, and a sink that is not the one in the map writes nothing and raises no notice.
+- **Undoing a change in memory stores the account again**, when a replacement does not connect or a write is
+  refused: another write may have stored the undone state meanwhile.
+
+What changes, all under `crates/mailcal-bindings/src`:
+
+| | Files |
+|---|---|
+| Call the port, and will no longer | `account_registry/credentials.rs`, `token_sink.rs`, `zoom.rs`, `ai_host.rs`, `app_allodia.rs`, `allodia_tokens.rs` |
+| Return a serialised account to be stored, and will return ids | `account_registry.rs`, `account_registry/links.rs`, `account_registry/uses.rs`, `account_registry/affiliation.rs` |
+| Pass one on, and will pass the id | `app_accounts.rs`, `app_accounts_uses.rs`, `app_accounts_view.rs` (whose second write goes), `app_shared_stores.rs`, `account_repair.rs`, `app_accounts_endpoints.rs` |
+| Store by id already, outside a lock | `app_accounts_google.rs`, `app_accounts_microsoft.rs` |
+| Reach the store only through `account_repair.rs` | `app_accounts_consent.rs`, `jmap_oauth/reauth.rs`, `account_sign_in.rs`, `account_split.rs`, `nextcloud_accounts.rs` |
+
+`CredentialPersistence` goes: its `Provided` holds a document, always that of an account without a grant, that was
+serialised before the connect. The replacement is in the registry by then, so both variants become a write by id.
+`replacement_secret_toml` and `account_registry/endpoints.rs` still build a document to connect with, which is never
+stored.
 
 **The conversion is the core's, not the client's.** Today the core hands the host one TOML document per account,
 with the refresh token inside it: `refresh_token` in `[microsoft]`, `[google]`, `[zoom]`, `[allodia]`, `[oauth]` or
@@ -347,7 +380,8 @@ functions live in `mailcal-account`, and `mailcal-bindings` only exports them:
 - `config_from_credential_record(bytes) -> Config(toml) | Newer | Unreadable`. A document with one of those tables
   and no token to put in it is `Unreadable`.
 
-`AccountCredentialStore` keeps taking the TOML document.
+`AccountCredentialStore` keeps taking the TOML document until the shared crate refreshes. `persist` of a whole
+document must go then: it carries a token that the crate may since have replaced.
 
 ### Going back, and two packages
 
@@ -400,7 +434,9 @@ tear, or refuse any call.
    several), first write, migration followed by a new value, and each kind of erase. A new store object reads the
    whole old or the whole new value, and the next write and erase work. An interrupted erase never brings a value
    back. For accounts this is the writing release's test; for the index, both releases'.
-3. **Every call refused**: the operation reports it, or logs it where section 3 says so, and the same reads hold.
+3. **Every call refused**: the operation reports it, or logs it where section 3 says so, and the same reads hold. A
+   case of its own: an erase has committed and `a0` cannot be deleted. The empty value stays, the account is not
+   listed, a new one can be stored under its id, and the next listing that can delete finishes the erase.
 4. **Chunk 0 of the old entry cannot be deleted**: no other chunk is deleted, the account reads whole, a write goes
    to the old entry and is read back, and a later launch migrates it. An erase then fails with the value whole.
 5. **Kill during migration, then today's reading code** (copied into the test): at every call it reads the old value
@@ -423,9 +459,11 @@ tear, or refuse any call.
 13. **The conversion** (Rust, `mailcal-account`): for each of the six tables and a password account the document
     comes back equal and `host_data` holds no refresh token; the writing rules of section 1; a name that occurs
     twice is unreadable.
-14. **A stale document after a rotation** (Rust, `mailcal-bindings`): a link change held between serialising and
-    persisting while a token rotates leaves the rotated token stored, for a mail account, a Zoom account and the
-    Allodia account. A rotation after a removal stores nothing.
+14. **Late writes** (Rust, `mailcal-bindings`), each for a mail account, a Zoom account and the Allodia account: a
+    change held between memory and the store while a token rotates leaves the rotated token stored; a rotation after
+    a removal or disconnect stores nothing; one of an old sign-in after a new one leaves the new one stored. Two
+    link changes over the same accounts in opposite order both finish. A replacement that does not connect leaves
+    the earlier sign-in stored, with a rotation that arrived meanwhile.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.
@@ -443,6 +481,6 @@ delete slots. `clear-dev-namespace.ps1` deletes by prefix and needs no change.
 | How many credentials may one user hold? | Not stated in the documentation cited here. A grant with an access token may take 4 chunks in each of 2 slots. Test 20 such accounts on a real machine before the writing release |
 | What does the window show when the listing fails? | The setup form with an error of its own, as when the core cannot open today: the stored accounts could not be read. An account added there costs the others nothing, since the index holds only the order |
 | Should the previous slot be wiped after a commit, since it holds a replaced token? | No. It is as protected as the current one, and is the only copy if the current one is damaged |
-| Is seven days the right age for stored refusals? | Yes, to begin with. Shorter, and somebody who opens the app briefly once a week is never asked to sign in; longer, and an old count lasts longer |
+| Is seven days the right age for stored refusals? | Yes, to begin with. Shorter, and somebody who opens the app briefly once a week is never asked to sign in; longer, and an old count lasts longer. The tighter alternative: the host records which release ran last, and a reader clears `refusals` when that one kept no refresh state. It changes the reader only, not the format |
 | [`provider-oauth.md`](provider-oauth.md) rule 4 says access tokens are never stored. Does that stay? | No. The change that first stores one changes that rule with it |
 | Are other Linux keyrings (KWallet) atomic for one item? | Unknown. Test before Linux stores refresh state; fall back to section 3's slots if not |
