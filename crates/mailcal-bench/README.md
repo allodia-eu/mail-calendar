@@ -30,8 +30,9 @@ that is less, is not the first list yet.
 | `reach-all` | the inbox open | not timed | | paged until a page adds no rows, whatever the list says |
 
 A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
-Where the two reaches stop short of the conversations the folder holds, which the runner prints
-beside them, a person cannot scroll to the rest.
+Where `reach-client` stops short of the conversations the folder holds, which the runner prints
+beside it, a person cannot scroll to the rest. `reach-all` can stop short as well: a page may add
+nothing where one after it would.
 
 `open` comes from another folder because an account's inbox and the unified inbox of one account
 are the same rows, already in memory.

@@ -24,9 +24,9 @@ MOST_RUNS = 480
 
 RESAMPLES = 2_000
 
-# Processors that programs other than the runs may keep busy. One compiler or one busy browser tab
-# takes a whole one.
-OTHERS_LIMIT = 0.5
+# Processors that programs other than the runs may keep busy. An idle desktop reads 0.3 to 0.5, with
+# or without the runs (Linux, eight threads); one compiler beside it passes 1.
+OTHERS_LIMIT = 1.0
 
 OK, BREACH, UNDECIDED, NOTED = "ok", "BREACH", "undecided", "noted"
 EXIT_UNDECIDED = 3

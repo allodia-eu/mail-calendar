@@ -41,4 +41,4 @@ undecided.
 - **Undecided:** a median of fewer than 20 runs, a 95th percentile of fewer than 60, or a difference
   so close to the limit that the 95% interval lies on both sides of it. Always when a result was
   forced, came from a checkout with changes that were not committed, or shared the machine with other
-  programs that kept more than half a processor busy. Undecided is not a pass.
+  programs that kept more than one processor busy. Undecided is not a pass.
