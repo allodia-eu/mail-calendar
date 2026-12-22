@@ -8,6 +8,10 @@
 //! **What is kept in memory, and until when**: for an account whose stored document changed in
 //! this process since the host last handed it in, the document as last stored, until the host
 //! hands in that one, or the account is erased. Of every other document, a keyed hash.
+//!
+//! A document the store **refused** is the same case: the account goes on from it, so it is the
+//! last one, and it is offered to the store again until that takes it
+//! ([`CredentialWrites`](crate::credential_store::CredentialWrites)).
 
 use std::{
     collections::{HashMap, HashSet},
@@ -15,11 +19,15 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
+use tokio::sync::watch;
+
 /// The documents of one data directory's accounts.
 #[derive(Default)]
 pub(crate) struct Documents {
     hasher: RandomState,
     accounts: Mutex<HashMap<String, Known>>,
+    /// Moves when a store refuses a document.
+    refusals: watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -28,10 +36,13 @@ struct Known {
     seen: HashSet<u64>,
     /// `None` when the host has handed in the last one.
     latest: Option<Latest>,
+    /// How often the store has refused the last document, or one it replaced, since it last took
+    /// one; none while nothing is to be stored again.
+    refused: u32,
 }
 
 enum Latest {
-    Stored(String),
+    Document(String),
     Erased,
 }
 
@@ -47,7 +58,7 @@ impl Documents {
             .and_then(|known| known.latest.as_ref());
         match latest {
             None => Some(document.to_owned()),
-            Some(Latest::Stored(latest)) => Some(latest.clone()),
+            Some(Latest::Document(latest)) => Some(latest.clone()),
             Some(Latest::Erased) => None,
         }
     }
@@ -59,25 +70,83 @@ impl Documents {
         let mut accounts = self.accounts();
         let known = accounts.entry(id.to_owned()).or_default();
         known.seen.insert(hash);
-        if matches!(&known.latest, Some(Latest::Stored(latest)) if latest == document) {
+        if matches!(&known.latest, Some(Latest::Document(latest)) if latest == document) {
             known.latest = None;
+            known.refused = 0;
         }
     }
 
-    /// Notes that `document` is what `id` has to be opened from now on.
+    /// Notes that `document` is stored for `id`.
     pub(crate) fn stored(&self, id: &str, document: &str) {
+        self.supersede(id, document);
+        self.settle(id);
+    }
+
+    /// Notes that `document` is what `id` has to be opened from now on, stored or not.
+    pub(crate) fn supersede(&self, id: &str, document: &str) {
         let hash = self.hash(document);
         let mut accounts = self.accounts();
         let known = accounts.entry(id.to_owned()).or_default();
         known.seen.insert(hash);
-        known.latest = Some(Latest::Stored(document.to_owned()));
+        known.latest = Some(Latest::Document(document.to_owned()));
     }
 
     /// Notes that `id` was erased from the host's store.
     pub(crate) fn erased(&self, id: &str) {
         if let Some(known) = self.accounts().get_mut(id) {
             known.latest = Some(Latest::Erased);
+            known.refused = 0;
         }
+    }
+
+    /// Notes that the store refused the last document of `id`.
+    pub(crate) fn refuse(&self, id: &str) {
+        self.count_refusal(id);
+        self.refusals.send_replace(());
+    }
+
+    /// Notes that the store refused it again when it was offered again, which nobody has to hear.
+    pub(crate) fn count_refusal(&self, id: &str) {
+        self.accounts().entry(id.to_owned()).or_default().refused += 1;
+    }
+
+    /// Notes that nothing of `id` is to be offered to the store again. Answers how often it had
+    /// refused it.
+    pub(crate) fn settle(&self, id: &str) -> u32 {
+        self.accounts()
+            .get_mut(id)
+            .map_or(0, |known| std::mem::take(&mut known.refused))
+    }
+
+    /// How often the store has refused `id` since it last took it.
+    pub(crate) fn refused(&self, id: &str) -> u32 {
+        self.accounts().get(id).map_or(0, |known| known.refused)
+    }
+
+    /// The accounts whose last document the store has refused.
+    pub(crate) fn every_refused(&self) -> Vec<String> {
+        self.accounts()
+            .iter()
+            .filter(|(_, known)| known.refused > 0)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// The last document of `id`, while the store has refused it.
+    pub(crate) fn to_store_again(&self, id: &str) -> Option<String> {
+        match self.accounts().get(id) {
+            Some(Known {
+                latest: Some(Latest::Document(document)),
+                refused: 1..,
+                ..
+            }) => Some(document.clone()),
+            _ => None,
+        }
+    }
+
+    /// Hears of every refusal from now on.
+    pub(crate) fn refusals(&self) -> watch::Receiver<()> {
+        self.refusals.subscribe()
     }
 
     fn hash(&self, document: &str) -> u64 {

@@ -134,6 +134,7 @@ impl AccountCredentialStore for NoStoredCredentials {
     }
 }
 
+mod refused;
 mod writes;
 pub(crate) use writes::{CredentialWrites, KeepError};
 
@@ -142,5 +143,7 @@ pub(crate) mod held_store;
 
 #[cfg(test)]
 mod late_write_tests;
+#[cfg(test)]
+mod refused_tests;
 #[cfg(test)]
 mod replaced_tests;

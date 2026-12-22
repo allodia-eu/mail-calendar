@@ -444,8 +444,7 @@ impl MailcalApp {
     ///
     /// Nothing is returned and nothing is rolled back, because there is nothing to roll back
     /// to: the token this replaces is already spent, and the session carries on from the one
-    /// in hand. A store that refused is an account that will need signing in again at the next
-    /// launch, which is what the `error!` says.
+    /// in hand. A store that refused is offered it again until it takes it.
     fn store_rotated_allodia_grant(&self, presented: &str, rotated: &str) {
         {
             let mut signed_in = self.allodia.lock().expect("allodia account lock");
@@ -460,9 +459,10 @@ impl MailcalApp {
         }
         match self.store_allodia_grant() {
             Ok(_) => log::info!("allodia: the rotated grant is stored"),
+            Err(_) if self.credential_store.refused_before(ACCOUNT_ID) => {}
             Err(error) => log::error!(
-                "allodia: the rotated grant could not be stored ({error}); this install will \
-                 need signing in again at the next launch"
+                "allodia: the renewed sign-in could not be stored ({error}); storing it is tried \
+                 again, and if the app closes before that works, signing in again is needed"
             ),
         }
     }

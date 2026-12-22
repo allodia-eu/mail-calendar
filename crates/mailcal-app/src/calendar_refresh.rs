@@ -209,7 +209,11 @@ impl<P: Provider> App<P> {
                 if let Some(reachable) = verdict {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(&account.id, seen, signin_expired(list, reaches.into_iter()));
+                self.apply_signin_expired(
+                    &account.id,
+                    seen,
+                    signin_expired(list, reaches.into_iter()),
+                );
             }
         }
         pass

@@ -178,3 +178,16 @@ fn meetings_are_offered_exactly_while_a_sign_in_is_stored() {
         );
     }
 }
+
+#[test]
+fn a_token_the_store_refused_is_offered_again() {
+    let store = HeldStore::new();
+    let app = app("zoom-refused", &store, Vec::new());
+    let sign_in = connected(&app, "z0");
+    store.refuse_next(1);
+    rotate(&app, sign_in, "z1");
+
+    app.credential_store.store_refused();
+
+    assert_eq!(stored(&store).refresh_token.expose(), "z1");
+}

@@ -31,6 +31,8 @@ struct State {
     holding: bool,
     /// What the held write is let go with.
     refuse: bool,
+    /// How many writes and erases to come are refused.
+    refusals: usize,
 }
 
 impl HeldStore {
@@ -41,6 +43,11 @@ impl HeldStore {
     /// The same store, for a constructor that takes one of its own.
     pub(crate) fn handle(self: &Arc<Self>) -> HeldStoreHandle {
         HeldStoreHandle(Arc::clone(self))
+    }
+
+    /// Refuses the next `times` writes and erases.
+    pub(crate) fn refuse_next(&self, times: usize) {
+        self.state.lock().unwrap().refusals = times;
     }
 
     /// What the next launch would read for `id`.
@@ -115,9 +122,20 @@ impl HeldStore {
     }
 }
 
+impl State {
+    fn refused(&mut self) -> Result<(), CredentialStoreError> {
+        if self.refusals == 0 {
+            return Ok(());
+        }
+        self.refusals -= 1;
+        Err(CredentialStoreError::Store("locked".to_owned()))
+    }
+}
+
 impl AccountCredentialStore for HeldStore {
     fn persist(&self, id: String, config_toml: String) -> Result<(), CredentialStoreError> {
         let mut state = self.state.lock().unwrap();
+        state.refused()?;
         if state.armed.as_deref() == Some(id.as_str()) {
             state.armed = None;
             state.holding = true;
@@ -137,7 +155,9 @@ impl AccountCredentialStore for HeldStore {
     }
 
     fn delete(&self, id: String) -> Result<(), CredentialStoreError> {
-        self.state.lock().unwrap().stored.remove(&id);
+        let mut state = self.state.lock().unwrap();
+        state.refused()?;
+        state.stored.remove(&id);
         Ok(())
     }
 }

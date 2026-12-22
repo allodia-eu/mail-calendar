@@ -186,24 +186,31 @@ impl CredentialWrites {
     }
 
     /// Stores `document`. It is what the account has to be opened from next whether or not the
-    /// store took it, so it is noted either way.
+    /// store took it, so it is noted either way, and offered again when it was refused
+    /// ([`Self::keep_trying`]).
     fn persist(&self, id: &str, document: Option<Encoded>) -> Result<bool, MailcalError> {
         let Some(document) = document else {
             return Ok(false);
         };
         let document = document.map_err(MailcalError::Config)?;
-        self.documents().stored(id, &document);
-        self.write(id, &document)?;
+        self.documents().supersede(id, &document);
+        if let Err(err) = self.write(id, &document) {
+            self.documents().refuse(id);
+            return Err(err);
+        }
+        self.documents().settle(id);
         Ok(true)
     }
 
-    fn write(&self, id: &str, document: &str) -> Result<(), MailcalError> {
+    pub(super) fn write(&self, id: &str, document: &str) -> Result<(), MailcalError> {
         self.store
             .persist(id.to_owned(), document.to_owned())
             .map_err(|err| MailcalError::Connect(err.to_string()))
     }
 
     fn delete(&self, id: &str) -> Result<(), MailcalError> {
+        // Refused or not, the account is gone: what was to be stored of it would bring it back.
+        self.documents().settle(id);
         self.store
             .delete(id.to_owned())
             .map_err(|err| MailcalError::Connect(err.to_string()))?;
@@ -211,11 +218,11 @@ impl CredentialWrites {
         Ok(())
     }
 
-    fn documents(&self) -> &Documents {
+    pub(super) fn documents(&self) -> &Documents {
         self.registry.accounts().documents()
     }
 
-    fn writing<T>(&self, id: &str, write: impl FnOnce() -> T) -> T {
+    pub(super) fn writing<T>(&self, id: &str, write: impl FnOnce() -> T) -> T {
         self.registry.accounts().writing(id, write)
     }
 }

@@ -326,3 +326,54 @@ fn two_data_directories_in_one_process_stay_apart() {
     first.remove_account(id.clone()).expect("removed");
     assert!(second.registry.contains(&id));
 }
+
+/// Renews the sign-in of `id` while the store refuses it, and goes on refusing until the core that
+/// did is released.
+fn renewed_and_refused(device: &Device, core: Arc<MailcalApp>, id: &str) {
+    let account = engine_api::AccountId::try_from(id).unwrap();
+    let sign_in = core.registry.sign_in_holding(id, "t0");
+    let sink = crate::token_sink::token_sink(&core.credential_store);
+    device.store.refuse_next(usize::MAX);
+    core.runtime
+        .block_on(|| async { sink.refresh_token_rotated(&account, sign_in, "t1").await });
+    drop(sink);
+    let released = Arc::downgrade(&core.registry);
+    drop(core);
+    assert!(wait_until(Duration::from_secs(10), || {
+        released.strong_count() == 0
+    }));
+    assert!(device.store.stored(id).is_none());
+    device.store.refuse_next(0);
+}
+
+fn stores_the_renewed_token(device: &Device, id: &str) -> bool {
+    wait_until(Duration::from_secs(10), || {
+        device.store.stored(id).is_some() && device.stored_token(id) == "t1"
+    })
+}
+
+#[test]
+fn a_token_refused_to_a_core_that_is_gone_is_stored_by_the_one_still_open() {
+    let (config, id) = account("refused-other", "http://127.0.0.1:1/token".to_owned());
+    let config = with_token(&config, "t0");
+    let device = Device::new("two-cores-refused");
+    let _app = device.app(&config);
+    let worker = device.worker(&config);
+
+    renewed_and_refused(&device, worker, &id);
+
+    assert!(stores_the_renewed_token(&device, &id));
+}
+
+#[test]
+fn a_token_refused_to_the_last_core_is_stored_by_the_next() {
+    let (config, id) = account("refused-next", "http://127.0.0.1:1/token".to_owned());
+    let config = with_token(&config, "t0");
+    let device = Device::new("two-cores-refused-next");
+    let core = device.app(&config);
+    renewed_and_refused(&device, core, &id);
+
+    let _next = device.app(&config);
+
+    assert!(stores_the_renewed_token(&device, &id));
+}

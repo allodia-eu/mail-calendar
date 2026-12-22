@@ -190,9 +190,12 @@ impl MailcalApp {
         let budget =
             Duration::from_secs(u64::from(budget_seconds).clamp(MIN_BUDGET_SECS, MAX_BUDGET_SECS));
         let app = Arc::clone(&self.app);
-        self.runtime
-            .block_on(|| async move { app.run_background_sync(budget).await })
-            .into()
+        let outcome = self
+            .runtime
+            .block_on(|| async move { app.run_background_sync(budget).await });
+        // The process may be suspended or ended from here on.
+        self.credential_store.store_refused();
+        outcome.into()
     }
 }
 

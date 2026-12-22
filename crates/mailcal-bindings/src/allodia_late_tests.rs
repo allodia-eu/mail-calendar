@@ -182,3 +182,16 @@ fn a_refused_access_token_of_the_sign_in_before_says_nothing_about_the_new_one()
     );
     assert_eq!(app.allodia_health(), AllodiaGrantHealth::SignedOut);
 }
+
+#[test]
+fn a_token_the_store_refused_is_offered_again() {
+    let store = HeldStore::new();
+    let app = app("allodia-refused", &store, Vec::new());
+    signed_in(&app, "a0");
+    store.refuse_next(1);
+    rotate(&app, "a0", "a1");
+
+    app.credential_store.store_refused();
+
+    assert_eq!(stored(&store).refresh_token, "a1");
+}

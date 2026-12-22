@@ -168,6 +168,7 @@ pub(crate) fn build_accounts(
     // the interactive one starts dialing inside this function, and a headless worker is gone
     // when its pass ends.
     let credential_store = CredentialWrites::new(credential_store, &registry);
+    runtime.spawn(Arc::clone(&credential_store).keep_trying());
     let sink = token_sink(&credential_store);
 
     // Both modes prepare and **register** every stored account first, with no network at all: the

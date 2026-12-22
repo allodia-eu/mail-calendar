@@ -365,6 +365,17 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   the replacement is: only what the replacement was started to change is taken from it.
 - **A replacement that is not kept**, because it did not connect, was refused by the store or panicked, leaves the
   account as it is by then. A first sign-in that is not kept leaves nothing, in memory or stored.
+- **A document the store refuses is offered again by itself.** The account goes on from it whether or not it was
+  stored, and a renewed token is the only one its server still takes, so an app that closes before the next write
+  would present a spent one at the next launch. It is offered after one second, then after twice as long each time
+  up to five minutes, under the id's lock and always as the last document there is by then
+  (`credential_store/refused.rs`). It ends when a write of the account succeeds, the account is erased (also when
+  the store refuses that erase) or another sign-in is stored in its place. The refusal is logged once, and once
+  more when the store has taken it. A new sign-in that is refused is not offered again: nothing uses it, and the
+  person was told.
+- **It is offered once more where a core ends**: when a background pass is over, and when the core is released. The
+  passes of Android, iOS and iPadOS reach both. No client tells the core that the app closes or leaves the
+  foreground, so there the attempts simply stop with the process.
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.
 
@@ -398,7 +409,8 @@ last core that uses them. Two data directories (the debug namespaces) share noth
 the document does not have: a new token, a setting, an erase. The process therefore keeps, per data directory:
 
 - the **text of a document** that was stored since the host last handed that account in, **until** the host hands in
-  that same document, or the account is erased. It is not let go when a core adopts it, because a second host read
+  that same document, or the account is erased. A document the store refused is kept on the same terms, and is
+  offered again by whichever core is open, one opened later included. It is not let go when a core adopts it, because a second host read
   may be older than the first adoption;
 - **that an account was erased**, until it is stored again;
 - a keyed **hash** of each document handed in or stored, for the life of the process. It recognises an older
@@ -516,6 +528,8 @@ tear, or refuse any call.
     for the first before that one is let go, so no case passes by timing.
     The same between two cores of one data directory, and for a core opened from a document read before another
     core stored or erased the account and was dropped.
+    A store that refuses a number of times: the token is stored without another change, the newest one is, and not
+    after a removal or a new sign-in; also when the core it was refused to is gone.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.
