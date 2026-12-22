@@ -335,16 +335,14 @@ are development and screenshot tools, and no migration runs on a store they just
 
 The invariants above are held by the type system where possible, and by tests where not:
 
-- `crates/mailcal-bindings/src/tests_credential_ordering.rs`: the same property on **each of the
-  three paths that open an account**: cold background worker, foreground app, `add_account`. Each
-  drives the real FFI constructor over a live loopback token endpoint that rotates, with a mail host
-  that refuses. All three were watched failing over the old ordering; skipping the registration makes
-  the two boot tests fail with *no dial having happened at all*, which is the type gate doing its job.
-  They are three tests rather than one on purpose: they share a dial now, but "these paths are the
-  same" is exactly what was believed before, and the divergence lived in the path with no test.
+- `crates/mailcal-bindings/src/tests_credential_ordering.rs`: a rotation during the connect is not
+  lost on any of the **three paths that open an account**: cold background worker, foreground app,
+  `add_account`. Each drives the real FFI constructor over a live loopback token endpoint that
+  rotates. They share a dial and are tested apart all the same, since a path that stops sharing it
+  loses a grant.
 - `crates/mailcal-bindings/src/account_registry/tests.rs`: the registry's own rules: no entry means
-  no dial; a rotation advances the entry a later persist reads from; `commit` cannot put a
-  stale config back; a rollback restores what it displaced rather than deleting a live account.
+  no dial; a rotation advances the entry a later persist reads from; keeping an account cannot put
+  a stale config back; a sign-in that is given up leaves the account it would have replaced.
 - `crates/mailcal-bindings/src/tests_credentials.rs`: the store is live before the first refresh can
   be; a failed add leaves no entry; a refusing store fails the add and reports the erase.
 - `crates/mailcal-account/src/graph/token_source/tests.rs`: one refresh per account however many

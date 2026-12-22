@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use engine_provider::Provider;
 use mailcal_account::{
-    CredentialOrigin, GmailKeywordNaming, GmailMailRoute, GraphTokenSource, TokenSink,
+    GmailKeywordNaming, GmailMailRoute, GraphTokenSource, TokenSink,
     connect_google_calendar_provider, connect_google_folder, connect_google_mail_providers,
     gmail_mail_route, google_token_source,
 };
@@ -35,7 +35,7 @@ async fn live_a_google_account_reads_over_imap_and_replaces_a_refused_token_once
                 &config,
                 account.clone(),
                 Some(Arc::clone(sink) as Arc<dyn TokenSink>),
-                CredentialOrigin::Stored,
+                None,
             ),
         )
     };

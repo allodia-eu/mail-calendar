@@ -4,12 +4,12 @@
 //! sign-in is put in the browser by the slot itself.
 
 use std::{
-    sync::{Arc, Mutex, atomic::Ordering, mpsc},
+    sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
 
 use engine_api::AccountId;
-use mailcal_account::{CredentialOrigin, Secret, TokenSink, ZoomConfig};
+use mailcal_account::{Secret, SignInNumber, TokenSink, ZoomConfig};
 
 use super::{SIGN_IN, ZoomSink, take_stored, zoom_redirect};
 use crate::{
@@ -265,22 +265,24 @@ fn connect_zoom_is_offered_only_where_the_build_carries_a_zoom_client() {
     assert_eq!(began.redirect_uri.as_deref(), Some(REDIRECT));
 }
 
+/// `who`'s Zoom account, connected, with the sink it reports to and its sign-in.
+fn connected(app: &MailcalApp, who: &str) -> (ZoomSink, AccountId, SignInNumber) {
+    let config = grant(who);
+    let id = config.account_id().unwrap();
+    app.connect_stored_zoom(config).unwrap();
+    let sign_in = app.zoom_sign_in(id.as_str()).expect("connected");
+    (app.zoom_sink(), id, sign_in)
+}
+
 /// A rotation reaches the host's store at once: the token it replaces no longer refreshes.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
-)]
-#[tokio::test]
-async fn a_rotated_refresh_token_is_stored_over_the_old_one() {
-    let store = Arc::new(RecordingCredentialStore::default());
-    let sink = ZoomSink {
-        config: Mutex::new(grant("alice")),
-        store: Arc::new(RecordingStoreHandle(Arc::clone(&store))),
-        ended: Box::new(|_, _| {}),
-    };
-    let id = AccountId::try_from("alice@example.com@zoom.us").unwrap();
-    sink.refresh_token_rotated(&id, "rotated-1").await;
-    sink.refresh_token_rotated(&id, "rotated-2").await;
+#[test]
+fn a_rotated_refresh_token_is_stored_over_the_old_one() {
+    let (app, store) = booted("zoom-rotated", Vec::new());
+    let (sink, id, sign_in) = connected(&app, "alice");
+    app.runtime.block_on(|| async {
+        sink.refresh_token_rotated(&id, sign_in, "rotated-1").await;
+        sink.refresh_token_rotated(&id, sign_in, "rotated-2").await;
+    });
 
     let persisted = store.persisted.lock().unwrap();
     assert_eq!(persisted.len(), 2);
@@ -290,39 +292,24 @@ async fn a_rotated_refresh_token_is_stored_over_the_old_one() {
     assert_eq!(stored.email, "alice@example.com");
 }
 
-/// A grant Zoom refused is stored as ended, and the app is told whose it is.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tokio's test macro runs the test on a runtime of its own with `block_on`"
-)]
-#[tokio::test]
-async fn a_refused_grant_is_stored_as_ended() {
-    let store = Arc::new(RecordingCredentialStore::default());
-    let told = Arc::new(Mutex::new(Vec::new()));
-    let heard = Arc::clone(&told);
-    let sink = ZoomSink {
-        config: Mutex::new(grant("alice")),
-        store: Arc::new(RecordingStoreHandle(Arc::clone(&store))),
-        ended: Box::new(move |account: &AccountId, address: &str| {
-            heard
-                .lock()
-                .unwrap()
-                .push((account.as_str().to_owned(), address.to_owned()));
-        }),
-    };
-    let id = AccountId::try_from("alice@example.com@zoom.us").unwrap();
-    sink.sign_in_refused(&id).await;
+/// A grant Zoom refused is stored as ended, and its notice says whose it is.
+#[test]
+fn a_refused_grant_is_stored_as_ended() {
+    let (app, store) = booted("zoom-refused-grant", Vec::new());
+    let (sink, id, sign_in) = connected(&app, "alice");
+    app.runtime
+        .block_on(|| async { sink.sign_in_refused(&id, sign_in).await });
 
     let persisted = store.persisted.lock().unwrap();
     let stored = mailcal_account::load_zoom_str(&persisted[0].1).unwrap();
     assert!(stored.sign_in_ended);
     assert_eq!(stored.refresh_token.expose(), "alice-refresh");
+    let [notice] = zoom_notices(&app).try_into().expect("alice's notice");
     assert_eq!(
-        *told.lock().unwrap(),
-        [(
-            "alice@example.com@zoom.us".to_owned(),
-            "alice@example.com".to_owned()
-        )]
+        notice.kind,
+        NoticeKind::ZoomSignInEnded {
+            address: "alice@example.com".to_owned()
+        }
     );
 }
 
@@ -369,8 +356,7 @@ fn a_grant_zoom_refused_is_a_notice_until_the_account_is_connected_again() {
         "it stays listed, with its Disconnect"
     );
 
-    app.connect_zoom(grant("alice"), CredentialOrigin::FreshSignIn, None)
-        .unwrap();
+    app.keep_zoom_sign_in(&grant("alice"), None).unwrap();
     assert!(zoom_notices(&app).is_empty());
     assert_eq!(section(&app).accounts.len(), 2);
 }

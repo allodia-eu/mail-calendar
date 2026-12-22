@@ -30,7 +30,7 @@ use engine_core::ids::AccountId;
 use mailcal_oauth::{AuthStyle, OAuthClient, OAuthProviderConfig};
 use serde::Deserialize;
 
-use crate::{AccountError, CredentialOrigin, GraphTokenSource, Secret, TokenSink};
+use crate::{AccountError, GraphTokenSource, Secret, SignInCredential, TokenSink};
 
 /// The persisted half of an OAuth grant: everything needed to mint a fresh access token at
 /// launch without repeating discovery.
@@ -216,6 +216,9 @@ fn origin_of(url: &str) -> &str {
 /// say whose token it is answers half the question. It is safe to log: it names the protocol
 /// and nothing else.
 ///
+/// `credential` is the sign-in's when another source already refreshes it, which this one then
+/// shares; `None` makes one from the stored grant.
+///
 /// # Errors
 ///
 /// Returns [`AccountError::Jmap`] if the OAuth HTTP client cannot be built.
@@ -224,7 +227,7 @@ pub fn oauth_token_source(
     account: AccountId,
     username: &str,
     sink: Option<Arc<dyn TokenSink>>,
-    origin: CredentialOrigin,
+    credential: Option<SignInCredential>,
     protocol: &'static str,
 ) -> Result<Arc<GraphTokenSource>, AccountError> {
     let oauth = OAuthClient::new(grant.provider_config())
@@ -233,10 +236,10 @@ pub fn oauth_token_source(
         oauth,
         account,
         username,
-        grant.refresh_token.expose().to_owned(),
+        credential
+            .unwrap_or_else(|| SignInCredential::new(grant.refresh_token.expose().to_owned())),
         sink,
         protocol,
-        origin,
     ))
 }
 

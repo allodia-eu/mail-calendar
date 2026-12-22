@@ -5,73 +5,42 @@
 //! knows which protocol a `dyn Provider` actually speaks, which is why the "what kind of account
 //! is this" answers live on it.
 
-use std::sync::Arc;
+use mailcal_account::{AccountConfig, GoogleConfig, JmapAccountConfig, MicrosoftConfig};
 
-use mailcal_account::{
-    AccountConfig, GoogleConfig, GraphTokenSource, ImapConnections, JmapAccountConfig,
-    MicrosoftConfig,
-};
-
-/// An IMAP account's config, connections and (for an OAuth account) token source, borrowed.
-pub(crate) type ImapParts<'a> = (
-    &'a AccountConfig,
-    &'a Arc<ImapConnections>,
-    Option<&'a Arc<GraphTokenSource>>,
-);
-
-/// One connected account's re-connection state, kept so the on-demand [`HostConnector`]
-/// and a sync-depth change can re-open a provider for any of its folders after the fact.
-/// An IMAP account carries its config; a Microsoft account carries its config plus the
-/// shared, self-refreshing [`GraphTokenSource`] every one of its folder providers uses.
-/// Both hold credentials in memory only (never logged; their `Debug` redacts secrets).
+/// What is stored of one connected account, kept so the on-demand [`HostConnector`] and a
+/// sync-depth change can re-open a provider for any of its folders after the fact, and what its
+/// server said it offers. Every core of the process that uses the account shares it; the token
+/// source and the connections each opens are its own
+/// ([`Live`](crate::account_registry::Live)).
+/// Its credentials are held in memory only (never logged; the configs' `Debug` redacts secrets).
 ///
 /// The IMAP variant is the wider one because it carries a whole standards config. Boxing it would
 /// buy nothing: the registry holds one entry per account.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum ConnectedAccount {
-    /// An IMAP/SMTP/CalDAV account and its connections.
+    /// An IMAP/SMTP/CalDAV account.
     Imap {
         /// The persisted config (its refresh token is updated in place on rotation).
         config: AccountConfig,
-        /// The account's IMAP connections, shared by every folder provider and push watch, so
-        /// the account's socket count is the engine's budget however many folders are bound.
-        connections: Arc<ImapConnections>,
-        /// The shared token source every connection, watch and calendar of an **OAuth** account
-        /// mints access tokens from; `None` for a password account, which has nothing to
-        /// refresh.
-        tokens: Option<Arc<GraphTokenSource>>,
         /// Whether its Nextcloud server offered Talk at the last connect.
         talk: crate::talk_offer::TalkOffer,
     },
-    /// A Microsoft 365 (Graph/OAuth) account and its shared token source.
+    /// A Microsoft 365 (Graph/OAuth) account.
     Microsoft {
         /// The persisted config (its refresh token is updated in place on rotation).
         config: MicrosoftConfig,
-        /// The shared token source every folder provider (and on-demand open) refreshes
-        /// through.
-        tokens: Arc<GraphTokenSource>,
     },
-    /// A Google (Gmail + Google Calendar / OAuth) account and its shared token source. Like
-    /// Microsoft it refreshes through the (provider-neutral) [`GraphTokenSource`], but its mail
-    /// provider is account-global (one provider, no per-folder fan-out: the JMAP shape).
+    /// A Google (Gmail + Google Calendar / OAuth) account. Its mail provider is account-global
+    /// (one provider, no per-folder fan-out: the JMAP shape).
     Google {
         /// The persisted config (its refresh token is updated in place on the rare rotation).
         config: GoogleConfig,
-        /// The shared token source the Gmail + calendar providers (and on-demand open) refresh
-        /// through.
-        tokens: Arc<GraphTokenSource>,
     },
-    /// A JMAP account. Carries its config so an on-demand folder open can reconnect a
-    /// provider (there are no per-folder providers; one covers the account), plus, for an
-    /// **OAuth** JMAP account, the shared self-refreshing token source its mail and calendar
-    /// providers mint access tokens from. `tokens` is `None` for a stored-secret account,
-    /// which has nothing to refresh.
+    /// A JMAP account. One provider covers it; there are none per folder.
     Jmap {
         /// The persisted config (its refresh token is updated in place on rotation).
         config: JmapAccountConfig,
-        /// The shared token source, for an OAuth account only.
-        tokens: Option<Arc<GraphTokenSource>>,
         /// What its session offered at the last dial.
         session: crate::jmap_session::JmapSession,
     },
@@ -128,12 +97,6 @@ impl ConnectedAccount {
             Self::Imap { .. } | Self::Jmap { .. } => crate::SignInMethod::Password,
             Self::Microsoft { .. } | Self::Google { .. } => crate::SignInMethod::Provider,
         }
-    }
-
-    /// Whether the account's config holds a typed password and no grant: the one kind whose
-    /// stored bytes are exactly what the host passed in, since nothing in it can rotate.
-    pub(crate) fn stores_a_password(&self) -> bool {
-        matches!(self, Self::Imap { config, .. } if !config.is_oauth())
     }
 
     /// The same provider family as the host-facing [`AccountProvider`], which is what a host
@@ -206,6 +169,40 @@ impl ConnectedAccount {
         }
     }
 
+    /// The refresh token of its grant; `None` for an account that signs in with a secret.
+    pub(crate) fn refresh_token(&self) -> Option<&mailcal_account::Secret> {
+        match self {
+            Self::Imap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+            Self::Microsoft { config, .. } => Some(&config.refresh_token),
+            Self::Google { config, .. } => Some(&config.refresh_token),
+            Self::Jmap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+        }
+    }
+
+    /// The refresh token of its grant, to replace; `None` for an account that signs in with a
+    /// password.
+    pub(crate) fn refresh_token_mut(&mut self) -> Option<&mut mailcal_account::Secret> {
+        match self {
+            Self::Imap { config, .. } => {
+                config.oauth.as_mut().map(|grant| &mut grant.refresh_token)
+            }
+            Self::Microsoft { config, .. } => Some(&mut config.refresh_token),
+            Self::Google { config, .. } => Some(&mut config.refresh_token),
+            Self::Jmap { config, .. } => {
+                config.oauth.as_mut().map(|grant| &mut grant.refresh_token)
+            }
+        }
+    }
+
+    /// The uses its provider's grant does not cover, for a kind that says so.
+    pub(crate) fn withheld(&self) -> mailcal_account::Capabilities {
+        match self {
+            Self::Microsoft { config, .. } => config.withheld_capabilities(),
+            Self::Google { config, .. } => config.withheld_capabilities(),
+            Self::Imap { .. } | Self::Jmap { .. } => mailcal_account::Capabilities::default(),
+        }
+    }
+
     /// The config as the host's store keeps it.
     pub(crate) fn to_toml(&self) -> Result<String, mailcal_account::ConfigError> {
         match self {
@@ -246,11 +243,7 @@ impl ConnectedAccount {
             Self::Google { .. } => (crate::AccountKind::Google, false),
             Self::Jmap { .. } => (crate::AccountKind::Jmap, false),
         };
-        let withheld = match self {
-            Self::Microsoft { config, .. } => config.withheld_capabilities(),
-            Self::Google { config, .. } => config.withheld_capabilities(),
-            Self::Imap { .. } | Self::Jmap { .. } => mailcal_account::Capabilities::default(),
-        };
+        let withheld = self.withheld();
         crate::accounts_view::AccountFacts {
             id: id.to_owned(),
             address: self.identity().email,
@@ -344,41 +337,37 @@ impl ConnectedAccount {
         }
     }
 
-    /// A newly registered IMAP account, with connections of its own: nothing is connected until
-    /// the first dial or watch.
-    pub(crate) fn imap_account(
-        config: AccountConfig,
-        tokens: Option<Arc<GraphTokenSource>>,
-    ) -> Self {
+    /// A standards account whose server has said nothing yet.
+    pub(crate) fn imap_account(config: AccountConfig) -> Self {
         Self::Imap {
             config,
-            connections: ImapConnections::new(),
-            tokens,
             talk: crate::talk_offer::TalkOffer::default(),
         }
     }
 
-    /// The IMAP config, connections and token source, or `None` for a Microsoft/JMAP account and
-    /// for an IMAP account not used for mail: so an IMAP-only path (an `IDLE` watch) can skip
-    /// entries with no mailbox to watch.
-    ///
-    /// They travel together because every IMAP dial needs all three: a watch that took the
-    /// config alone would authenticate an OAuth account with nothing at all.
-    pub(crate) fn imap(&self) -> Option<ImapParts<'_>> {
+    /// A JMAP account whose server has said nothing yet.
+    pub(crate) fn jmap_account(config: JmapAccountConfig) -> Self {
+        Self::Jmap {
+            config,
+            session: crate::jmap_session::JmapSession::default(),
+        }
+    }
+
+    /// The config of an account whose mail is over IMAP, or `None`: so an IMAP-only path (an
+    /// `IDLE` watch) can skip an account with no such mailbox to watch.
+    pub(crate) fn imap_mail(&self) -> Option<&AccountConfig> {
         match self {
-            Self::Imap {
-                config,
-                connections,
-                tokens,
-                ..
-            } if config
-                .capabilities()
-                .contains(mailcal_account::Capability::Mail) =>
+            Self::Imap { config, .. }
+                if config
+                    .capabilities()
+                    .contains(mailcal_account::Capability::Mail) =>
             {
-                Some((config, connections, tokens.as_ref()))
+                Some(config)
             }
-            Self::Imap { .. } => None,
-            Self::Microsoft { .. } | Self::Google { .. } | Self::Jmap { .. } => None,
+            Self::Imap { .. }
+            | Self::Microsoft { .. }
+            | Self::Google { .. }
+            | Self::Jmap { .. } => None,
         }
     }
 }

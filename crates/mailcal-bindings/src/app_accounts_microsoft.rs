@@ -9,7 +9,10 @@ use std::sync::Arc;
 use mailcal_account::GraphTokenSource;
 use time::OffsetDateTime;
 
-use crate::{AccountRow, ConnectedAccount, MailcalApp, MailcalError, connection_log, microsoft};
+use crate::{
+    AccountRow, MailcalApp, MailcalError, account_registry::OpenedAccount, connection_log,
+    microsoft,
+};
 
 #[uniffi::export]
 impl MailcalApp {
@@ -67,10 +70,8 @@ impl MailcalApp {
             .account_id()
             .map_err(|err| MailcalError::Engine(err.to_string()))?;
         // Signing an existing account in again keeps what it stored beside its grant.
-        crate::consent::keep_stored_shape(
-            &mut config.shape,
-            self.registry.shape(account_id.as_str()),
-        );
+        let settings = self.registry.shape(account_id.as_str());
+        crate::consent::keep_stored_shape(&mut config.shape, settings.clone());
         let row = AccountRow {
             id: account_id.as_str().to_owned(),
             email: config.email.clone(),
@@ -86,28 +87,19 @@ impl MailcalApp {
         // reads back, so there is one refresher of this credential and not two. Nothing
         // re-inserts the config afterwards: the sink may have advanced it, and writing the
         // parsed-from-TOML copy back over that would restore the superseded token.
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
-        let tokens = GraphTokenSource::new(
-            &config,
-            account_id.clone(),
-            Some(sink),
-            mailcal_account::CredentialOrigin::FreshSignIn,
-        )
-        .map_err(|err| MailcalError::Connect(err.to_string()))?;
+        let sink = crate::token_sink::token_sink(&self.credential_store);
+        let tokens = GraphTokenSource::new(&config, account_id.clone(), Some(sink), None)
+            .map_err(|err| MailcalError::Connect(err.to_string()))?;
         tokens.seed_access_token(authorized.access_token, authorized.expires_at);
         let shared_before = self.registry.shared_children(account_id.as_str());
         let registered = self.registry.pre_register(
             account_id.as_str().to_owned(),
-            ConnectedAccount::Microsoft {
-                config,
-                tokens: Arc::clone(&tokens),
-            },
+            OpenedAccount::microsoft(config, tokens).changing(settings),
         );
         log::info!("microsoft: connecting what the account is used for");
         // One dial, the same one boot and reconnect use; obtainable only from the registry, which
         // is what makes the ordering above unskippable rather than merely documented.
-        let Some(dial) = self.registry.dial(account_id.as_str()) else {
-            registered.rollback(&self.registry);
+        let Some(dial) = self.registry.dial_registered(&registered) else {
             return Err(MailcalError::Config(
                 "the account could not be registered before connecting".to_owned(),
             ));
@@ -118,24 +110,20 @@ impl MailcalApp {
         {
             Ok(outcome) => outcome,
             Err(err) => {
-                // The sign-in produced a grant but the account never came up. This is also the
-                // re-auth path, so put back whatever entry was there rather than dropping a live
-                // account's re-connection state.
-                registered.rollback(&self.registry);
+                // The sign-in produced a grant but the account never came up. One that was signed
+                // in before keeps that sign-in.
                 return Err(MailcalError::Connect(err.to_string()));
             }
         };
         // The grant works, so store it; from the registry, not from the config parsed a moment
         // ago, because the dial above may already have rotated the refresh token through
-        // the sink. A refused write puts the registry back: on a re-auth that restores the
-        // previous grant, which is still what the store holds and still what the next
-        // launch will load.
-        if let Err(err) = self.persist_registered_grant(account_id.as_str()) {
-            registered.rollback(&self.registry);
+        // the sink. After a refused write an account signed in before still has that sign-in,
+        // which is what the store holds and what the next launch loads.
+        if let Err(err) = self.keep_registered(&registered) {
             return Err(self.abandon_unstorable_account(
                 account_id.as_str(),
                 mailcal_app::Protocol::Graph,
-                &err,
+                err,
             ));
         }
         let calendar_reauth_required = outcome.calendar_reauth_required;

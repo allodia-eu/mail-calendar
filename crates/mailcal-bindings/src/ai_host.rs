@@ -13,7 +13,9 @@ use mailcal_ai::HttpTransport;
 use mailcal_app::ai::{AiCancel, AiHost, KeyNotStored};
 use serde::{Deserialize, Serialize};
 
-use crate::{ai_transport::AiTransport, credential_store::AccountCredentialStore};
+use crate::{
+    account_registry::StoredAccounts, ai_transport::AiTransport, credential_store::CredentialWrites,
+};
 
 /// The secure-store id the key is kept under.
 const KEY_ID: &str = "ai-endpoint";
@@ -50,6 +52,31 @@ pub(crate) fn take_stored(configs: &mut Vec<String>) -> Option<String> {
     found
 }
 
+/// Puts each of the core's own entries in `configs` as this process last stored it, and leaves out
+/// one it has erased since the host read them. A mail account's is looked at as it is opened.
+/// Beside another core of this process, that one's stays the last, whatever the host read.
+pub(crate) fn bring_up_to_date(configs: &mut Vec<String>, stored: &Arc<StoredAccounts>) {
+    let documents = stored.documents();
+    let alone = Arc::strong_count(stored) == 1;
+    let read = std::mem::take(configs);
+    configs.extend(read.into_iter().filter_map(|config| {
+        let id = if from_toml(&config).is_some() {
+            KEY_ID.to_owned()
+        } else if let Ok(zoom) = mailcal_account::load_zoom_str(&config) {
+            zoom.account_id().ok()?.as_str().to_owned()
+        } else if crate::allodia::is_allodia_account_config(config.clone()) {
+            crate::allodia::ACCOUNT_ID.to_owned()
+        } else {
+            return Some(config);
+        };
+        let newest = documents.newest(&config);
+        if documents.read(&id, &config) && alone {
+            documents.overtaken(&id);
+        }
+        newest
+    }));
+}
+
 /// Whether a stored entry is one of the core's own rather than a mail account: the Allodia grant,
 /// the own endpoint's key, or a Zoom account's grant.
 ///
@@ -80,7 +107,7 @@ pub fn is_reserved_id(account_id: &str) -> bool {
 /// The host the assistant runs on.
 pub(crate) struct BindingsAiHost {
     handle: tokio::runtime::Handle,
-    credential_store: Arc<dyn AccountCredentialStore>,
+    credential_store: Arc<CredentialWrites>,
     /// The transport in place of the network, for an in-memory boot, which reaches nobody.
     offline: Option<fn() -> Box<dyn HttpTransport>>,
 }
@@ -88,7 +115,7 @@ pub(crate) struct BindingsAiHost {
 impl BindingsAiHost {
     pub(crate) fn new(
         handle: tokio::runtime::Handle,
-        credential_store: Arc<dyn AccountCredentialStore>,
+        credential_store: Arc<CredentialWrites>,
     ) -> Self {
         Self {
             handle,
@@ -101,7 +128,7 @@ impl BindingsAiHost {
     #[cfg(any(debug_assertions, feature = "dev-harness"))]
     pub(crate) fn offline(
         handle: tokio::runtime::Handle,
-        credential_store: Arc<dyn AccountCredentialStore>,
+        credential_store: Arc<CredentialWrites>,
         transport: fn() -> Box<dyn HttpTransport>,
     ) -> Self {
         Self {
@@ -139,12 +166,12 @@ impl AiHost for BindingsAiHost {
             .map_err(|_| KeyNotStored)
             .and_then(|stored| {
                 self.credential_store
-                    .persist(KEY_ID.to_owned(), stored)
+                    .store_new(KEY_ID, stored, || ())
                     .map_err(|_| KeyNotStored)
             }),
             None => self
                 .credential_store
-                .delete(KEY_ID.to_owned())
+                .erase(KEY_ID, |_| ())
                 .map_err(|_| KeyNotStored),
         };
         if written.is_err() {
@@ -173,7 +200,7 @@ mod tests {
     use mailcal_app::ai::AiHost;
 
     use super::{BindingsAiHost, is_reserved_config, is_reserved_id, take_stored};
-    use crate::credential_store::{AccountCredentialStore, CredentialStoreError};
+    use crate::credential_store::{AccountCredentialStore, CredentialStoreError, CredentialWrites};
 
     const KEY: &str = "[ai_endpoint]\nkey = \"sk-local\"\n";
 
@@ -248,7 +275,10 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let host = BindingsAiHost::new(
             runtime.handle().clone(),
-            Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+            CredentialWrites::new(
+                Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+                &crate::account_registry::AccountRegistry::new(),
+            ),
         );
         host.store_endpoint_key(Some("sk-new")).unwrap();
         host.store_endpoint_key(None).unwrap();

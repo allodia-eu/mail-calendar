@@ -112,6 +112,7 @@ impl MailcalApp {
             return Err(AiError::Unauthorized);
         }
         self.allodia_access_token("the writing assistant")
+            .map(|access| access.token)
             .map_err(|_| match self.allodia_relay_status() {
                 // Nothing was learned about the grant: the service could not be asked.
                 RelayStatus::Ready => AiError::Unreachable,

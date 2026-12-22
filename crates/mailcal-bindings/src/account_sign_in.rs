@@ -183,7 +183,7 @@ impl MailcalApp {
                 ));
             }
         };
-        self.install_credential(&account_id, replacement, &[])
+        self.install_credential(&account_id, replacement, None, &[])
     }
 }
 
@@ -248,7 +248,7 @@ impl MailcalApp {
                 })
             }
         };
-        self.install_credential(&account_id, replacement, &[])
+        self.install_credential(&account_id, replacement, None, &[])
     }
 }
 
@@ -310,7 +310,7 @@ impl MailcalApp {
                 ..*config
             }),
         };
-        self.install_credential(&account_id, replacement, &[])
+        self.install_credential(&account_id, replacement, None, &[])
     }
 
     /// `account_id`'s config, when Settings can switch its sign-in.

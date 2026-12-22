@@ -15,7 +15,7 @@ use provider_zoom::ZoomMeetings;
 use serde::Deserialize;
 
 use crate::{
-    AccountError, ConfigError, CredentialOrigin, GraphTokenSource, Secret, TokenSink, tls::tls_with,
+    AccountError, ConfigError, GraphTokenSource, Secret, SignInCredential, TokenSink, tls::tls_with,
 };
 
 /// After the lowercased address in a Zoom account's id, as `mail.google.com` is for a Google one:
@@ -108,13 +108,16 @@ pub fn load_zoom_str(text: &str) -> Result<ZoomConfig, ConfigError> {
 
 /// The token source a Zoom account refreshes through; each rotation is handed to `sink`.
 ///
+/// `credential` is the sign-in's when another source already refreshes it, which this one then
+/// shares; `None` makes one from the stored grant.
+///
 /// # Errors
 ///
 /// [`AccountError::Zoom`] when the OAuth client cannot be built.
 pub fn zoom_token_source(
     config: &ZoomConfig,
     sink: Option<Arc<dyn TokenSink>>,
-    origin: CredentialOrigin,
+    credential: Option<SignInCredential>,
 ) -> Result<Arc<GraphTokenSource>, AccountError> {
     let account = config
         .account_id()
@@ -125,10 +128,10 @@ pub fn zoom_token_source(
         oauth,
         account,
         &config.email,
-        config.refresh_token.expose().to_owned(),
+        credential
+            .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
         sink,
         "zoom",
-        origin,
     ))
 }
 

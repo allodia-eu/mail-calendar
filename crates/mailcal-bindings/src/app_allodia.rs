@@ -237,33 +237,8 @@ impl MailcalApp {
                 granted_scopes: Some(granted.as_slice().to_vec()),
                 end_session_endpoint: signin.end_session_url(),
             };
-            // Store before reporting success. A grant only this process knows about is one the next
-            // launch has no way to find, and the user would have signed in to nothing.
-            let config = stored
-                .to_toml()
-                .map_err(|err| MailcalError::Config(err.to_string()))?;
-            self.credential_store
-                .persist(ACCOUNT_ID.to_owned(), config)
-                .map_err(|err| {
-                    log::error!("allodia: the grant could not be stored; {err}");
-                    MailcalError::Connect(err.to_string())
-                })?;
             let account = stored.account();
-            let previous = self
-                .allodia
-                .lock()
-                .expect("allodia account lock")
-                .replace(stored)
-                .and_then(|previous| previous.id);
-            // A plan read for another account says nothing about this one.
-            if previous != account.id {
-                self.allodia_entitlement.forget();
-            }
-            // The token held for the process was minted from the grant this one replaces, and the
-            // service refuses it the moment the new authorisation supersedes that grant. Left in
-            // place it is presented for its full hour, so signing in reads as being signed out a
-            // fraction of a second later.
-            self.forget_allodia_access_token();
+            self.keep_allodia_sign_in(stored)?;
             // And this sign-in is the freshest word on what the grant may do, so the screen stops
             // asking now rather than at the next refresh.
             if let Some(health) =
@@ -281,6 +256,36 @@ impl MailcalApp {
             self.request_allodia_pass();
             Ok(account)
         }
+    }
+
+    /// Stores a sign-in that just completed and makes it the one there is. Stored before it is
+    /// reported: a grant only this process knows about is one the next launch has no way to find,
+    /// and the person would have signed in to nothing.
+    #[cfg(feature = "allodia-license")]
+    pub(crate) fn keep_allodia_sign_in(&self, stored: StoredAccount) -> Result<(), MailcalError> {
+        let document = stored
+            .to_toml()
+            .map_err(|err| MailcalError::Config(err.to_string()))?;
+        let id = stored.id.clone();
+        let previous = self
+            .credential_store
+            .store_new(ACCOUNT_ID, document, || {
+                let previous = self
+                    .allodia
+                    .lock()
+                    .expect("allodia account lock")
+                    .replace(stored);
+                // The token held for the process was minted from the grant this one replaces, and
+                // the service refuses it the moment the new authorisation supersedes that grant.
+                self.allodia_tokens.grant_replaced();
+                previous
+            })
+            .inspect_err(|err| log::error!("allodia: the grant could not be stored; {err}"))?;
+        // A plan read for another account says nothing about this one.
+        if previous.and_then(|previous| previous.id) != id {
+            self.allodia_entitlement.forget();
+        }
+        Ok(())
     }
 
     /// Signs out: forgets the account, erases its stored grant, and returns where to send the
@@ -305,21 +310,25 @@ impl MailcalApp {
     /// forgotten in memory either way: an entry that outlives the sign-out comes back at the next
     /// launch with no explanation, so the host is told rather than the removal being reverted.
     pub(crate) fn sign_out_of_allodia(&self) -> Result<Option<String>, MailcalError> {
-        let stored = self.allodia.lock().expect("allodia account lock").take();
-        let Some(stored) = stored else {
+        if self.allodia.lock().expect("allodia account lock").is_none() {
             return Ok(None);
-        };
-        let end_session = stored.end_session_endpoint.clone();
+        }
+        log::info!("allodia: signing out; erasing the stored grant");
+        let mut stored = None;
+        let erased = self.credential_store.erase(ACCOUNT_ID, |_| {
+            stored = self.allodia.lock().expect("allodia account lock").take();
+            // The grant is gone, so nothing minted from it may be presented again: a signed-out
+            // device holding a live token goes on making authenticated requests for as long as the
+            // token lasts.
+            #[cfg(feature = "allodia-license")]
+            self.allodia_tokens.grant_replaced();
+        });
+        let end_session = stored.and_then(|stored| stored.end_session_endpoint);
         // Nothing the other devices said is anybody's here any more, and a pass still running
         // says nothing when it ends.
         self.allodia_sync.new_session();
         self.app.accounts_changed();
         self.app.other_devices_changed();
-        // Same rule as the sign-in above: the grant is gone, so nothing minted from it may be
-        // presented again. A signed-out device holding a live token is one that goes on making
-        // authenticated requests for as long as the token lasts.
-        #[cfg(feature = "allodia-license")]
-        self.forget_allodia_access_token();
         // What the account that is leaving was entitled to describes nobody here any more.
         #[cfg(feature = "allodia-license")]
         self.allodia_entitlement.forget();
@@ -342,13 +351,9 @@ impl MailcalApp {
             // finds, which is the same repair a bookkeeping that will not parse already gets.
             log::warn!("allodia: the sync bookkeeping could not be cleared; {err}");
         }
-        log::info!("allodia: signing out; erasing the stored grant");
-        self.credential_store
-            .delete(ACCOUNT_ID.to_owned())
-            .map_err(|err| {
-                log::error!("allodia: the stored grant could not be erased; {err}");
-                MailcalError::Connect(err.to_string())
-            })?;
+        erased.inspect_err(|err| {
+            log::error!("allodia: the stored grant could not be erased; {err}");
+        })?;
         Ok(end_session)
     }
 }

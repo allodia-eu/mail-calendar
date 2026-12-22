@@ -24,6 +24,15 @@ pub enum UnreachedUses {
     StopUsing,
 }
 
+/// The account a calendar is moved out of.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Mailbox {
+    /// With the sign-in it has, which goes on being renewed while its calendar moves.
+    AsItIs,
+    /// With the grant a sign-in just issued.
+    SignedIn(AccountConfig),
+}
+
 impl MailcalApp {
     /// Moves `uses` (calendar, contacts or both) of `account_id` to an account of their own at the
     /// same servers, signing in as `username` with `password`, and links the two: what a person
@@ -64,7 +73,7 @@ impl MailcalApp {
             .calendar_account_for(&uses)
             .ok_or_else(nothing_to_move)?
             .with_dav_login(username.trim(), &password);
-        self.split_out(&account_id, calendar, *config, &uses)
+        self.split_out(&account_id, calendar, Mailbox::AsItIs, &uses)
     }
 }
 
@@ -87,7 +96,7 @@ impl MailcalApp {
             signed.uses_its_grant_does_not_reach()
         };
         if lost.is_empty() {
-            return self.install_credential(account_id, Replacement::Imap(signed), &[]);
+            return self.install_credential(account_id, Replacement::Imap(signed), None, &[]);
         }
         match choice {
             None => Err(MailcalError::Config(
@@ -103,6 +112,7 @@ impl MailcalApp {
                 self.install_credential(
                     account_id,
                     Replacement::Imap(signed.without_uses(&lost, None)),
+                    Some(signed.shape.clone()),
                     &domains(&lost),
                 )
             }
@@ -110,19 +120,19 @@ impl MailcalApp {
                 let calendar = before
                     .calendar_account_for(&lost)
                     .ok_or_else(nothing_to_move)?;
-                self.split_out(account_id, calendar, signed, &lost)
+                self.split_out(account_id, calendar, Mailbox::SignedIn(signed), &lost)
                     .map(|_| ())
             }
         }
     }
 
-    /// Adds `calendar`, then installs `mailbox` without `uses` and linked to it, removing the
-    /// calendar account again when the mailbox does not install.
+    /// Adds `calendar`, then installs the account as `mailbox` says without `uses` and linked to
+    /// it, removing the calendar account again when the mailbox does not install.
     pub(crate) fn split_out(
         &self,
         account_id: &str,
         calendar: AccountConfig,
-        mailbox: AccountConfig,
+        mailbox: Mailbox,
         uses: &[Capability],
     ) -> Result<String, MailcalError> {
         let toml = calendar
@@ -155,10 +165,23 @@ impl MailcalApp {
         }
         let id = AccountId::try_from(moved_to.as_str())
             .map_err(|err| MailcalError::Config(err.to_string()))?;
-        let mailbox = mailbox.without_uses(uses, Some(&id));
-        if let Err(error) =
-            self.install_credential(account_id, Replacement::Imap(mailbox), &domains(uses))
-        {
+        let installed = match mailbox {
+            Mailbox::AsItIs => self
+                .registry
+                .pre_register_split(account_id, uses, &id)
+                .ok_or_else(|| MailcalError::Config("that account is no longer set up".to_owned()))
+                .and_then(|registered| {
+                    self.install_replacement(registered, "sign-in", &domains(uses), None, &[])
+                })
+                .inspect(|()| self.app.accounts_changed()),
+            Mailbox::SignedIn(signed) => self.install_credential(
+                account_id,
+                Replacement::Imap(signed.without_uses(uses, Some(&id))),
+                Some(signed.shape),
+                &domains(uses),
+            ),
+        };
+        if let Err(error) = installed {
             if added {
                 self.undo_split(&moved_to);
             }

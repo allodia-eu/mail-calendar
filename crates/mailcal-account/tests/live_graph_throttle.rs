@@ -44,9 +44,7 @@ use std::sync::{
 use engine_core::{ids::AccountId, sync::SyncWindow, time::CalendarDate};
 use engine_provider::{PassMode, Provider};
 use futures::StreamExt;
-use mailcal_account::{
-    CredentialOrigin, GraphTokenSource, MicrosoftConfig, Secret, connect_graph_mail_providers,
-};
+use mailcal_account::{GraphTokenSource, MicrosoftConfig, Secret, connect_graph_mail_providers};
 
 /// The engine's own per-account folder fan-out (`engine_sync`'s `MAX_CONCURRENT_FOLDERS`),
 /// restated here because that is the width this test has to reproduce and the engine does not
@@ -155,8 +153,7 @@ async fn live_the_folder_pass_is_not_throttled_on_a_large_mailbox() {
     log::set_max_level(log::LevelFilter::Trace);
 
     let account: AccountId = config.account_id().expect("account id");
-    let tokens = GraphTokenSource::new(&config, account.clone(), None, CredentialOrigin::Stored)
-        .expect("token source");
+    let tokens = GraphTokenSource::new(&config, account.clone(), None, None).expect("token source");
 
     // Exactly what the app connects at startup: one provider per listed folder.
     let providers = connect_graph_mail_providers(&account, Arc::clone(&tokens), None, None)

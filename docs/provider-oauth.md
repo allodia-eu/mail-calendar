@@ -212,13 +212,14 @@ capturing the redirect), because that is inherently platform-specific.
      failure memo, and the single-flight over them, after which the second source finds a valid
      access token and never refreshes at all.
 
-     Which leaves exactly one decision, and `CredentialOrigin` makes every call site state it: a
-     source built from the host's **store** adopts any live state for that account (it is the same
-     credential, possibly already advanced past what was stored), and a source built from a **fresh
-     sign-in** must replace it (the credential the old state describes has just been retired).
-     Adopting on a re-authentication would leave a repaired account refreshing with the dead grant it
-     was repaired from: an hour of working normally, then permanently broken. An enum rather than a
-     "remember to reset first", because forgetting it is silent.
+     That state is a `SignInCredential`, and every core over one data directory takes it from the
+     same place (`StoredAccounts`, [`credential-record.md`](credential-record.md) section 4). Which
+     leaves one decision: a source built from the host's **store** is given the state another core
+     holds for that account (it is the same credential, possibly already advanced past what was
+     stored), and a source built from a **fresh sign-in** gets a new one, with a number of its own
+     (the credential the old state describes has just been retired). Adopting on a
+     re-authentication would leave a repaired account refreshing with the dead grant it was repaired
+     from: an hour of working normally, then permanently broken.
 
      The Android host additionally *skips* an overlapping pass (`PassInFlight`), not as the fix, but
      so the fix is rarely needed: a second pass duplicates every socket and every SQLite handle to

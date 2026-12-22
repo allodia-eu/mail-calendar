@@ -6,6 +6,7 @@
 //! request, counting them, so the assertion is on what the server sees.
 
 use std::{
+    io::Write,
     net::{TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
@@ -63,6 +64,17 @@ impl HoldingServer {
         self.holding.store(true, Ordering::SeqCst);
     }
 
+    /// Answers every connection held with a refusal of the credential it presented.
+    fn refuse(&self) {
+        for stream in self.held.lock().unwrap().iter_mut() {
+            let _ = stream.write_all(
+                b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"mail\"\r\n\
+                  Content-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        }
+        self.release();
+    }
+
     fn release(&self) {
         self.holding.store(false, Ordering::SeqCst);
         self.held.lock().unwrap().clear();
@@ -106,4 +118,31 @@ fn a_dial_asked_for_while_one_is_under_way_follows_it_at_once() {
     wait_for("the dial asked for meanwhile", || {
         server.connections() >= before + 2 * one_dial && settled()
     });
+}
+
+/// The account is signed in again while a dial of the sign-in before waits for the server.
+#[test]
+fn a_dial_refused_after_a_new_sign_in_does_not_ask_for_another() {
+    let server = HoldingServer::start();
+    let (config, id) = account("replaced-mid-dial", &server.url);
+    let app = boot!(new_accounts, "replaced-mid-dial", config);
+    let name = id.as_str().to_owned();
+    let settled = || app.redialling.lock().unwrap().is_empty();
+    wait_for("the launch's outage", || {
+        app.connectivity().unreachable_accounts.contains(&name) && settled()
+    });
+
+    server.hold();
+    let before = server.connections();
+    app.dispatch(Intent::RefreshMail);
+    wait_for("a dial to be under way", || {
+        server.connections() > before && app.redialling.lock().unwrap().contains_key(&name)
+    });
+    app.app.clear_signin_expired(&id);
+    server.refuse();
+    wait_for("the dial to end", settled);
+    assert_eq!(
+        app.connectivity().signin_expired_accounts,
+        Vec::<String>::new()
+    );
 }

@@ -16,12 +16,7 @@ impl AccountRegistry {
     /// `id`'s config, cloned out from under the lock, when its sign-in is one Settings can
     /// switch; `None` for an unknown account and for Microsoft and Google.
     pub(crate) fn sign_in_config(&self, id: &str) -> Option<SignInConfig> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)?
-        {
+        match self.entries().get(id)? {
             ConnectedAccount::Imap { config, .. } => {
                 Some(SignInConfig::Imap(Box::new(config.clone())))
             }

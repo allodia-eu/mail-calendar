@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use engine_api::{AccountId, Provider, TimeZoneId};
 use mailcal_app::{App, UsesReplaced};
 
+use super::Plans;
 use crate::{
     SharedRegistry,
     account_registry::{AccountDial, dial_all},
@@ -27,12 +28,13 @@ pub(crate) async fn reconnect_uses(
     app: Arc<App<Box<dyn Provider>>>,
     registry: SharedRegistry,
     redialling: crate::retry::Redialling,
-    plans: Vec<(AccountId, AccountDial)>,
+    plans: Plans,
     display_zone: TimeZoneId,
 ) -> Vec<String> {
+    let Plans { dials, seen } = plans;
     let unanswered = Arc::new(Mutex::new(Vec::new()));
     let reconnected = Arc::new(Mutex::new(Vec::new()));
-    dial_all(plans, |index, (id, plan): (AccountId, AccountDial)| {
+    dial_all(dials, |index, (id, plan): (AccountId, AccountDial)| {
         let app = Arc::clone(&app);
         let registry = Arc::clone(&registry);
         let redialling = Arc::clone(&redialling);
@@ -43,6 +45,12 @@ pub(crate) async fn reconnect_uses(
             match plan.run_uses(&id, display_zone).await {
                 // Removed during the dial: its plan predates the removal.
                 Ok(_) if !registry.contains(id.as_str()) => {}
+                // Signed in again during the dial: that sign-in has connections of its own.
+                _ if app.signed_in_since(&id, seen) => {
+                    log::info!(
+                        "reconnect: account[{index}] was signed in again mid-dial; discarding"
+                    );
+                }
                 // A use switched on or off during the dial: its plan predates the switch, so the
                 // account is dialled again whole once this pass ends.
                 Ok(_) if crate::retry::asked_again(&redialling, id.as_str()) => {

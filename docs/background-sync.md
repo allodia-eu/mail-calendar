@@ -140,17 +140,18 @@ pass exists precisely to report mail that arrived while nobody was looking.
   runtime (one bounded pass, then quiesce). Either path is safe: `refresh_mail` drops the accounts
   read-guard before any network round-trip, and per-scope contention with a live poll is absorbed as
   a skipped (`Busy`) sync.
-- **A cold core is handed the OS-secure-store writers, as constructor parameters.** A background
+- **A cold core is handed the OS secure store, as a constructor parameter.** A background
   pass refreshes OAuth access tokens exactly like a foreground one, so the server can hand it a
   **rotated refresh token**, and this core is dropped when the pass ends. `new_background_worker`
-  therefore takes the three credential stores (Microsoft · Google · JMAP) as **required
-  arguments**, not setters, so they are installed before its first connect and forgetting them is
-  a compile error. Both mobile hosts *did* forget them: for as long as the cold worker has
-  existed, every rotation in a cold pass was computed and silently discarded, leaving the stored
-  token behind the server's. That is survivable on a provider that keeps the superseded token
-  valid (Microsoft) or never rotates (Google), and **fatal** on one that treats a replay as theft
-  Fastmail answers `invalid_grant — ratchet or client_id mismatch` and revokes the whole grant,
-  which killed a real JMAP account. See [`provider-oauth.md`](provider-oauth.md) rule 5.
+  therefore takes the credential store as a **required argument**, not a setter, so it is installed
+  before its first connect and forgetting it is a compile error. A rotation that is not stored leaves
+  the stored token behind the server's. That is survivable on a provider that keeps the superseded
+  token valid (Microsoft) or never rotates (Google), and **fatal** on one that treats a replay as
+  theft: Fastmail answers `invalid_grant` and revokes the whole grant. See
+  [`provider-oauth.md`](provider-oauth.md) rule 5.
+- **A cold core and one opened while it runs share the stored accounts**, their sign-ins included, so
+  neither presents a token the other has replaced or stores an older copy
+  ([`credential-record.md`](credential-record.md), "Several cores in one process").
 
 ## Per-platform mechanism matrix
 
