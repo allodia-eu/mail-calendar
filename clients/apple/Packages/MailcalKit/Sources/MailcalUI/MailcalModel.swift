@@ -280,6 +280,11 @@ final class MailboxModel {
     var isConnecting = false
     /// The core is being opened at launch (`connect`); the root view shows `LaunchView` meanwhile.
     var isOpening = false
+    /// Why the launch stopped before it had a core, in the person's language; the root view shows
+    /// it with a Retry (docs/boot-sequence.md).
+    var launchFailure: String?
+    /// Where the stored accounts are read from at launch.
+    @ObservationIgnored var accountStore = KeychainStore.shared
     /// The core's notices, ranked (`Surface::Notices`, docs/notices.md); `nil` until first pulled.
     var notices: [Notice]?
     /// Whether the iPad's sidebar column, which carries the notice card, is on screen.
@@ -409,22 +414,7 @@ final class MailboxModel {
         // ships in a release build.
         if startDevAccountIfRequested(observer: observer) { return }
         #endif
-        // Credentials live in the Apple Keychain (the OS secure store), never a plaintext
-        // file: read every stored account's config and connect them all over one engine.
-        // On first run (nothing stored) the app comes up account-less and shows the setup
-        // form, which adds the first account via `addAccount`.
-        let configs = KeychainStore.configs()
-        // First run (no MAIL account stored) shows the full-screen form; set this before
-        // connecting so a connect failure's own `needsSetup` is not overwritten.
-        //
-        // The Allodia grant and the own endpoint's key live in this same store under reserved
-        // ids, so `configs` is not the list of mail accounts and `isEmpty` is not the question.
-        // Somebody who signs in on the first-run screen and quits before adding a mailbox would
-        // otherwise be met at the next launch by an empty inbox and no way back to setup. The
-        // core routes those entries out before anything reads them as a mailbox; this asks it the
-        // same question.
-        needsSetup = holdsNoMailAccount(configs)
-        connect(configs)
+        connectStoredAccounts()
     }
 
     /// Runs the Microsoft 365 sign-in: asks the core for the authorization URL, opens it in

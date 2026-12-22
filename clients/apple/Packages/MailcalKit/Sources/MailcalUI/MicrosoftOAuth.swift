@@ -124,14 +124,18 @@ final class MicrosoftSignIn: NSObject, ASWebAuthenticationPresentationContextPro
 /// return-less port made unavoidable.
 final class KeychainCredentialStore: AccountCredentialStore {
     func persist(accountId: String, configToml: String) throws {
-        guard KeychainStore.save(id: accountId, config: configToml) else {
-            throw CredentialStoreError.Store("the Keychain refused to store this account")
+        do {
+            try KeychainStore.shared.save(id: accountId, config: configToml)
+        } catch {
+            throw CredentialStoreError.Store("the Keychain refused to store this account: \(error)")
         }
     }
 
     func delete(accountId: String) throws {
-        guard KeychainStore.remove(id: accountId) else {
-            throw CredentialStoreError.Store("the Keychain refused to erase this account")
+        do {
+            try KeychainStore.shared.remove(id: accountId)
+        } catch {
+            throw CredentialStoreError.Store("the Keychain refused to erase this account: \(error)")
         }
     }
 }

@@ -47,7 +47,6 @@ public func scheduleBackgroundRefresh() {
 public func handleBackgroundRefresh() async {
     // Line up the next run first, so a throw below never ends the chain.
     scheduleBackgroundRefresh()
-    let configs = KeychainStore.configs()
     let dataDir = backgroundDataDir()
     // Read here rather than in the pass below: the idiom is main-actor state, and the pass runs
     // off the cooperative pool. One hop, before any of the blocking work starts.
@@ -69,8 +68,9 @@ public func handleBackgroundRefresh() async {
         }
         // Cold process (app was terminated): build a headless core just for this pass; ARC frees it
         // when the closure returns.
-        guard !configs.isEmpty else { return nil }
         do {
+            let configs = try KeychainStore.shared.configs()
+            guard !configs.isEmpty else { return nil }
             let core = try MailcalApp.newBackgroundWorker(
                 observer: SurfaceObserver { _ in },
                 logger: CoreLogger(),

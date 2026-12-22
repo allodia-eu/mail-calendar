@@ -101,6 +101,12 @@ extension ContentView {
         switch phase {
         case .active:
             logAppleLifecycle("scene active")
+            #if os(iOS)
+            // The Keychain answers nobody between a restart and the first unlock, and the system
+            // may have launched the app in that time. Not on the Mac, where the read can raise a
+            // password prompt: cancelling it makes the window active, which would raise it again.
+            if model.launchFailure != nil { model.connectStoredAccounts() }
+            #endif
             restoreSceneIfPossible()
             // The icon may not show what the model last wrote: a background pass wrote past it,
             // or the badge permission was granted in Settings after a write the OS ignored.

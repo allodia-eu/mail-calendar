@@ -144,6 +144,8 @@ public struct ContentView: View {
             // so no screenshot run ever sees this.
             if model.isOpening {
                 LaunchView()
+            } else if let failure = model.launchFailure {
+                LaunchFailureView(reason: failure) { model.connectStoredAccounts() }
             } else if model.analyticsConsent?.asked == false {
                 WelcomeView(
                     payloadPreview: { model.analyticsPayloadPreview() },

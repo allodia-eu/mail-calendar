@@ -693,6 +693,7 @@
 
 	"status_connecting": "Verbindung zu Ihrem Konto wird hergestellt…",
 	"status_opening_mailbox": "Ihr Postfach wird geöffnet…",
+	"status_accounts_unreadable": "Ihre gespeicherten Konten konnten nicht aus dem sicheren Speicher dieses Geräts gelesen werden.",
 	"status_connect_failed": "Verbindung fehlgeschlagen: {error}",
 	"accounts_skipped_notice": "Einige Konten konnten sich nicht verbinden und wurden übersprungen: {details}",
 	"error_invalid_config": "Ungültige Kontokonfiguration",

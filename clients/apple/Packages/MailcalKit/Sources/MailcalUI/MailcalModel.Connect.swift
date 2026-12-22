@@ -8,14 +8,46 @@ import MailcalBindings
 import Network
 
 extension MailboxModel {
+    /// Reads every stored account from the Keychain and opens them all over one engine. With
+    /// nothing stored the app comes up account-less and shows the setup form, which adds the first
+    /// account via `addAccount`.
+    ///
+    /// A Keychain that cannot be read is not one with nothing stored: nothing is opened, and the
+    /// root view says so with a Retry, which runs this again (docs/boot-sequence.md).
+    func connectStoredAccounts() {
+        let configs: [String]
+        do {
+            configs = try accountStore.configs()
+        } catch {
+            FileLog.shared.append(
+                level: "ERROR",
+                target: "accounts",
+                message: "the stored accounts could not be read, so none was opened: \(error)"
+            )
+            launchFailure = L10n.status_accounts_unreadable()
+            return
+        }
+        // Set before connecting, so the setup form is what the opened app shows.
+        //
+        // The Allodia grant and the own endpoint's key live in this same store under reserved
+        // ids, so `configs` is not the list of mail accounts and `isEmpty` is not the question.
+        // Somebody who signs in on the first-run screen and quits before adding a mailbox would
+        // otherwise be met at the next launch by an empty inbox and no way back to setup. The
+        // core routes those entries out before anything reads them as a mailbox; this asks it the
+        // same question.
+        needsSetup = holdsNoMailAccount(configs)
+        connect(configs)
+    }
+
     /// Opens the engine over every stored account `configs` and wires the reactive loop. An empty
-    /// `configs` brings up an account-less app for first-run setup. On failure it surfaces the
-    /// error and falls back to the setup form.
+    /// `configs` brings up an account-less app for first-run setup. A failure is `launchFailure`:
+    /// the setup form cannot add an account without a core, and accounts may well be stored.
     ///
     /// The open can run the store's migrations, seconds after an update, so `newAccounts` runs off
     /// the main actor and the root view shows `LaunchView` while `isOpening` holds
     /// (docs/boot-sequence.md).
     func connect(_ configs: [String], dataDirName: String = DevNamespace.currentDataDirName) {
+        launchFailure = nil
         guard let observer else { return }
         let dataDir = DevNamespace.storeDirectory(dataDirName)
         // Ensure the store directory exists, a fresh dev store dir won't yet.
@@ -69,8 +101,7 @@ extension MailboxModel {
                 LiveCore.shared.openingFailed()
                 #endif
                 print("[Mailcal] could not open the accounts: \(error)")
-                setupError = L10n.status_connect_failed(error: "\(error)")
-                needsSetup = true
+                launchFailure = L10n.status_connect_failed(error: "\(error)")
             }
         }
     }

@@ -23,3 +23,20 @@ struct LaunchView: View {
         }
     }
 }
+
+/// What the window shows when the launch stopped before it had a mailbox to open: why, and a way to
+/// try again. Never the setup form, which would read as every account having gone.
+struct LaunchFailureView: View {
+    let reason: String
+    let retry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(reason, systemImage: "exclamationmark.triangle")
+        } actions: {
+            Button(L10n.action_retry(), action: retry)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+        }
+    }
+}

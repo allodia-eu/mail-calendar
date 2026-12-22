@@ -270,7 +270,7 @@ connects/authenticates/downloads under `network.client`, and Keychain items the 
 prompt-free across launches. The container is a **different path** from the direct-distribution
 build, so data does not carry over between the two.
 
-**Keychain, the Store build uses the data-protection keychain (2026-07-19).** `KeychainHelper.swift`
+**Keychain, the Store build uses the data-protection keychain (2026-07-19).** `KeychainItems.swift`
 enables `kSecUseDataProtectionKeychain` whenever the running build carries a `keychain-access-groups`
 entitlement, the Store build (via its Mac App Store profile) and iOS, so the Store build keeps
 credentials in the iOS-style, access-group-scoped **data-protection keychain**, matching iOS
