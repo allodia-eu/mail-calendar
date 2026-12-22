@@ -365,7 +365,10 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   issued is the one stored. A setting changed meanwhile is stored at once, in the document there is, and is kept when
   the replacement is: only what the replacement was started to change is taken from it.
 - **A replacement that is not kept**, because it did not connect, was refused by the store or panicked, leaves the
-  account as it is by then. A first sign-in that is not kept leaves nothing, in memory or stored.
+  account as it is by then. A first sign-in that is not kept leaves nothing stored. When its
+  server renewed the token meanwhile, the newer one stays in memory beside the one in the config, until an account
+  of that id is kept or removed: the same config handed in again goes on with it, because its server takes the one
+  in the config no more. No client hands one in twice today; each starts a new sign-in.
 - **A document the store refuses is offered again by itself.** The account goes on from it whether or not it was
   stored, and a renewed token is the only one its server still takes, so an app that closes before the next write
   would present a spent one at the next launch. It is offered after one second, then after twice as long each time
@@ -541,7 +544,8 @@ tear, or refuse any call.
     A store that refuses a number of times: the token is stored without another change, the newest one is, and not
     after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
     A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed
-    in twice stays the one that is used. Every test fails on a log line written under a lock.
+    in twice stays the one that is used. A config tried again after its token was renewed presents the newer one, for
+    an account being added and one being replaced. Every test fails on a log line written under a lock.
 15. **A settings change during a refresh**: today, the stored document has the new token and the new setting. With
     the shared crate, the change does not wait for the request, and the commit keeps it.
 16. **Clock and age rules** of section 1, one case per row, with the shared crate.

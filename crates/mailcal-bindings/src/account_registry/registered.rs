@@ -39,11 +39,7 @@ impl Registered {
 
 impl Drop for Registered {
     fn drop(&mut self) {
-        let trial = self.trial;
-        self.accounts
-            .entries()
-            .trials
-            .retain(|one| one.number != trial);
+        self.accounts.entries().give_up(self.trial);
     }
 }
 
@@ -88,6 +84,7 @@ impl AccountRegistry {
         let since = entries
             .get(&id)
             .map_or_else(|| stored.shape().clone(), |now| now.shape().clone());
+        let given = entries.take_up(&id, &mut stored, &live.sign_in);
         entries.last_trial += 1;
         let number = entries.last_trial;
         entries.trials.push(Trial {
@@ -95,6 +92,7 @@ impl AccountRegistry {
             id: id.clone(),
             stored,
             sign_in: live.sign_in.clone(),
+            given,
             since,
         });
         Registered {
@@ -218,6 +216,7 @@ impl AccountRegistry {
         let before = entries.sign_ins.get(id).map(SignIn::number);
         let gone = before.filter(|&before| before != sign_in);
         entries.install(id, stored, trial.sign_in);
+        entries.given_up.remove(id);
         entries.trials.retain(|one| {
             one.id != *id || (one.number > registered.trial && Some(one.sign_in.number()) != gone)
         });

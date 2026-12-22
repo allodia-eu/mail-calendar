@@ -20,7 +20,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
-use mailcal_account::{AccountShape, SignInCredential, ZoomConfig};
+use mailcal_account::{AccountShape, Secret, SignInCredential, ZoomConfig};
 
 use super::{documents::Documents, opened::SignIn};
 use crate::ConnectedAccount;
@@ -52,6 +52,14 @@ pub(crate) struct Entries {
     /// The earliest first.
     pub(super) trials: Vec<Trial>,
     pub(super) last_trial: u64,
+    /// By account, the token of the sign-in last tried and not kept, when its server renewed it.
+    pub(crate) given_up: HashMap<String, GivenUp>,
+}
+
+/// A token somebody may still hand in, and the one its server takes instead by now.
+pub(crate) struct GivenUp {
+    pub(super) given: Secret,
+    pub(super) now: Secret,
 }
 
 /// An account being tried: new, or to replace the one of its id.
@@ -60,6 +68,8 @@ pub(super) struct Trial {
     pub(super) id: String,
     pub(super) stored: ConnectedAccount,
     pub(super) sign_in: SignIn,
+    /// The refresh token in the config it was handed in with.
+    pub(super) given: Option<Secret>,
     /// The settings it was given at the start, before the changes it makes on purpose.
     pub(super) since: AccountShape,
 }
@@ -91,6 +101,47 @@ impl Entries {
         self.accounts.remove(id);
         self.sign_ins.remove(id);
         self.trials.retain(|trial| trial.id != id);
+        self.given_up.remove(id);
+    }
+
+    /// Lets go of the trial `number`. When its server renewed the token it was handed in with,
+    /// the newer one is kept for whoever hands in that config again.
+    pub(super) fn give_up(&mut self, number: u64) {
+        let Some(at) = self.trials.iter().position(|one| one.number == number) else {
+            return;
+        };
+        let trial = self.trials.remove(at);
+        // A trial that keeps the account's own sign-in gives up no token: the account has it.
+        let current = self.sign_ins.get(&trial.id).map(SignIn::number);
+        if current == Some(trial.sign_in.number()) {
+            return;
+        }
+        if let (Some(given), Some(now)) = (trial.given, trial.stored.refresh_token())
+            && given.expose() != now.expose()
+        {
+            let now = now.clone();
+            self.given_up.insert(trial.id, GivenUp { given, now });
+        }
+    }
+
+    /// Has `stored` and `sign_in` go on with the token their server gave when this config was
+    /// tried before, and returns the one it was handed in with.
+    pub(super) fn take_up(
+        &self,
+        id: &str,
+        stored: &mut ConnectedAccount,
+        sign_in: &SignIn,
+    ) -> Option<Secret> {
+        let token = stored.refresh_token_mut()?;
+        let given = token.clone();
+        if let Some(before) = self.given_up.get(id)
+            && before.given.expose() == given.expose()
+            && let SignIn::Grant(credential) = sign_in
+        {
+            *token = before.now.clone();
+            credential.present(before.now.expose().to_owned());
+        }
+        Some(given)
     }
 }
 

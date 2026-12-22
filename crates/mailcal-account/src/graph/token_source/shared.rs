@@ -99,6 +99,16 @@ impl SignInCredential {
         }))
     }
 
+    /// Has the next refresh present `refresh_token`: the one the server gave for the token this
+    /// was made with, when that is known to be spent.
+    pub fn present(&self, refresh_token: String) {
+        self.0
+            .state
+            .lock()
+            .expect("token state mutex poisoned")
+            .refresh_token = refresh_token;
+    }
+
     /// Which sign-in this is.
     #[must_use]
     pub fn number(&self) -> SignInNumber {

@@ -261,11 +261,21 @@ fn rotating_calendar(server: &str, endpoint: String) -> (String, engine_api::Acc
 /// so a test can tell "the rotation was dropped" from "no refresh ever happened", which look
 /// identical at the store.
 pub(crate) fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+    token_endpoint(initial, false)
+}
+
+/// [`rotating_token_endpoint`] that takes each token once, as a server does that treats a second
+/// use as theft.
+fn single_use_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize>) {
+    token_endpoint(initial, true)
+}
+
+fn token_endpoint(initial: &str, single_use: bool) -> (String, Arc<AtomicUsize>) {
     let refreshes = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&refreshes);
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
     let addr = listener.local_addr().expect("the bound address");
-    let initial = initial.to_owned();
+    let mut live = initial.to_owned();
     std::thread::spawn(move || {
         let mut generation = 0usize;
         for stream in listener.incoming() {
@@ -273,9 +283,12 @@ pub(crate) fn rotating_token_endpoint(initial: &str) -> (String, Arc<AtomicUsize
             let request = read_request(&mut stream);
             // Only count a request that actually presents the live refresh token, so a malformed
             // one cannot make the assertion above pass for the wrong reason.
-            let body = if request.contains(&format!("refresh_token={initial}")) {
+            let body = if request.contains(&format!("refresh_token={live}")) {
                 seen.fetch_add(1, Ordering::SeqCst);
                 generation += 1;
+                if single_use {
+                    live = format!("rotated-{generation}");
+                }
                 format!(
                     r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"AT-{generation}","refresh_token":"rotated-{generation}"}}"#
                 )
@@ -400,5 +413,7 @@ fn two_cores_over_one_account_refresh_once() {
 pub(crate) mod imap;
 
 // Two cores of one process over one store.
+#[path = "tests_credential_given_up.rs"]
+mod given_up;
 #[path = "tests_credential_two_cores.rs"]
 mod two_cores;

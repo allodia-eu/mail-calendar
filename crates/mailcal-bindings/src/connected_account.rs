@@ -169,6 +169,16 @@ impl ConnectedAccount {
         }
     }
 
+    /// The refresh token of its grant; `None` for an account that signs in with a secret.
+    pub(crate) fn refresh_token(&self) -> Option<&mailcal_account::Secret> {
+        match self {
+            Self::Imap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+            Self::Microsoft { config, .. } => Some(&config.refresh_token),
+            Self::Google { config, .. } => Some(&config.refresh_token),
+            Self::Jmap { config, .. } => config.oauth.as_ref().map(|grant| &grant.refresh_token),
+        }
+    }
+
     /// The refresh token of its grant, to replace; `None` for an account that signs in with a
     /// password.
     pub(crate) fn refresh_token_mut(&mut self) -> Option<&mut mailcal_account::Secret> {
