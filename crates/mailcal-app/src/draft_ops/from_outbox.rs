@@ -14,7 +14,9 @@ use engine_api::{AccountId, Draft, DraftAttachmentDisposition, InlinePart, Pendi
 use mailcal_account::drafted_reply_keyword;
 
 use super::reopen::{Opening, kind_of, threading_of};
-use crate::{App, ComposeOpening, CompositionId, protocol::StagedAttachment};
+use crate::{
+    App, ComposeOpening, CompositionId, helpers::new_message_id, protocol::StagedAttachment,
+};
 
 /// Rising counter for the staged files' names, as for a forward's.
 static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -68,6 +70,20 @@ impl<P: Provider> App<P> {
         else {
             return Err(NotMoved::Save("could not name the composition".to_owned()));
         };
+        // Its own `Message-ID`: the outbox makes the writes of one in order, so a save under the
+        // send's would wait behind the send and could not be made before it is withdrawn.
+        let drafted = draft
+            .sent_copy_metadata
+            .keywords
+            .contains(&drafted_reply_keyword())
+            || self.is_drafted_reply(&draft.message_id);
+        let Some(message_id) = new_message_id() else {
+            return Err(NotMoved::Save("could not name the draft".to_owned()));
+        };
+        let draft = &Draft {
+            message_id,
+            ..draft.clone()
+        };
         let threading = threading_of(draft.in_reply_to.as_ref(), &draft.references);
         let request = self.open_composition(
             &composition,
@@ -93,11 +109,7 @@ impl<P: Provider> App<P> {
                 seeds_signature: false,
                 importance: draft.importance,
                 answering: None,
-                drafted: draft
-                    .sent_copy_metadata
-                    .keywords
-                    .contains(&drafted_reply_keyword())
-                    || self.is_drafted_reply(&draft.message_id),
+                drafted,
             },
         );
         let metadata = self.draft_metadata(&composition);
