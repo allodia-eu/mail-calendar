@@ -46,10 +46,11 @@ struct KeychainStore {
     /// Every stored account's config TOML, in the order they were added (empty on first run).
     /// The host passes these to `MailcalApp.newAccounts`, which re-derives each id.
     ///
-    /// Throws when it cannot tell what is stored, and when it can read no mail account of those
-    /// that are: the app would open on an empty mailbox. Any other item that cannot be read is
-    /// handed on as an empty config: the core leaves it out and says that it did
-    /// (docs/notices.md, `AccountsSkipped`). An id whose item is gone is skipped.
+    /// Throws when it cannot tell what is stored, and when it can read no mail account and was
+    /// refused one, which may be whole: the app would open on an empty mailbox. Any other item that
+    /// cannot be read is handed on as an empty config: the core leaves it out and says that it did
+    /// (docs/notices.md, `AccountsSkipped`). So is a damaged one, which stays where it is until its
+    /// account is signed in to again. An id whose item is gone is skipped.
     func configs() throws -> [String] {
         let stored = try storedIds()
         var order: [String] = []
@@ -64,7 +65,8 @@ struct KeychainStore {
                 return try items.read(Self.itemName(id)).map { String(decoding: $0, as: UTF8.self) }
             } catch {
                 logStoreWarning("a stored account could not be read: \(error)")
-                if !isReservedId(accountId: id) { accountRefusal = error }
+                let damaged = (error as? KeychainError)?.isDamage ?? false
+                if !damaged, !isReservedId(accountId: id) { accountRefusal = error }
                 return ""
             }
         }
@@ -101,6 +103,13 @@ struct KeychainStore {
         } catch {
             logStoreWarning("an account was removed but not its place in the order: \(error)")
         }
+    }
+
+    /// Removes everything the app keeps in the Keychain: the accounts, their order and the core's own
+    /// entries. For accounts that stay unreadable, where a person cannot reach the items otherwise
+    /// (docs/boot-sequence.md, rule 4). Throws when any of it may still be there.
+    func removeEverything() throws {
+        try items.deleteAll()
     }
 
     /// The accounts there are items for, oldest first.

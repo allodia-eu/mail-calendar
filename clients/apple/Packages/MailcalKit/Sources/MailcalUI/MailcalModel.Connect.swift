@@ -7,6 +7,14 @@ import Foundation
 import MailcalBindings
 import Network
 
+/// Why a launch stopped before it had a core.
+enum LaunchFailure: Equatable {
+    /// The Keychain did not say which accounts there are, or gave none of them.
+    case accountsUnreadable
+    /// The core could not open its store, and why.
+    case coreFailed(String)
+}
+
 extension MailboxModel {
     /// Reads every stored account from the Keychain and opens them all over one engine. With
     /// nothing stored the app comes up account-less and shows the setup form, which adds the first
@@ -22,6 +30,10 @@ extension MailboxModel {
     func connectStoredAccounts() {
         guard !isOpening else { return }
         beginOpening()
+        readStoredAccounts()
+    }
+
+    private func readStoredAccounts() {
         let store = accountStore
         Task {
             let read = await Task.detached { Result { try store.configs() } }.value
@@ -30,7 +42,33 @@ extension MailboxModel {
                 openStoredAccounts(configs)
             case .failure(let error):
                 logLaunchFailure("the stored accounts could not be read, so none was opened: \(error)")
-                openingFailed(L10n.status_accounts_unreadable())
+                openingFailed(.accountsUnreadable)
+            }
+        }
+    }
+
+    /// Retry, pressed by a person. The app trying again by itself is not one.
+    func retryLaunch() {
+        guard !isOpening else { return }
+        launchRetried = true
+        connectStoredAccounts()
+    }
+
+    /// Removes the stored accounts, which a person confirmed, and launches without them.
+    func removeStoredAccounts() {
+        guard !isOpening else { return }
+        beginOpening()
+        let store = accountStore
+        Task {
+            let removed = await Task.detached { Result { try store.removeEverything() } }.value
+            switch removed {
+            case .success:
+                logAppleLifecycle("launch: the stored accounts were removed, as a person confirmed")
+                readStoredAccounts()
+            case .failure(let error):
+                logLaunchFailure("the stored accounts could not be removed: \(error)")
+                openingFailed(.accountsUnreadable)
+                launchRemovalRefused = true
             }
         }
     }
@@ -103,7 +141,7 @@ extension MailboxModel {
                 didOpen(app, dataDir: dataDir, dataDirName: dataDirName)
             case .failure(let error):
                 logLaunchFailure("the mailbox could not be opened: \(coreMessage(error))")
-                openingFailed(L10n.status_connect_failed(error: coreMessage(error)))
+                openingFailed(.coreFailed(coreMessage(error)))
             }
         }
     }
@@ -114,18 +152,19 @@ extension MailboxModel {
 
     private func beginOpening() {
         launchFailure = nil
+        launchRemovalRefused = false
         isOpening = true
         #if os(iOS)
         LiveCore.shared.beginOpening()
         #endif
     }
 
-    private func openingFailed(_ reason: String?) {
+    private func openingFailed(_ failure: LaunchFailure?) {
         #if os(iOS)
         LiveCore.shared.openingFailed()
         #endif
         isOpening = false
-        launchFailure = reason
+        launchFailure = failure
     }
 
     private func logLaunchFailure(_ message: String) {

@@ -10,6 +10,10 @@ struct KeychainError: Error, Equatable, CustomStringConvertible {
     let status: OSStatus
 
     var description: String { "Keychain status \(status)" }
+
+    /// Whether the Keychain had the item and could not decode it. Asking again gives the same; every
+    /// other status is a refusal, which may pass.
+    var isDamage: Bool { status == errSecDecode }
 }
 
 /// The named items `KeychainStore` keeps, so a test can put a failing Keychain under it.
@@ -20,6 +24,8 @@ protocol KeychainItems: Sendable {
     func write(_ name: String, _ value: Data) throws -> Bool
     /// Removes `name`. One that was not there is a success: that is the end state asked for.
     func delete(_ name: String) throws
+    /// Removes every item there is, one that cannot be read or listed included.
+    func deleteAll() throws
     /// Every stored item's name, oldest first.
     func names() throws -> [String]
 }
@@ -95,12 +101,24 @@ struct SystemKeychain: KeychainItems {
         let changes = [kSecValueData as String: value] as CFDictionary
         let status = update(item(name) as CFDictionary, changes)
         if status == errSecItemNotFound { return false }
+        // An update reads the item it changes, so a damaged one is replaced as a whole.
+        if status == errSecDecode {
+            try delete(name)
+            return false
+        }
         try check(status)
         return true
     }
 
     func delete(_ name: String) throws {
         let status = erase(item(name) as CFDictionary)
+        if status != errSecItemNotFound { try check(status) }
+    }
+
+    /// By the service alone, so no item has to be named. The Mac's file keychain deletes only the
+    /// first match of such a query; no Mac asks for this.
+    func deleteAll() throws {
+        let status = erase(item(nil) as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
 

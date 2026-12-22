@@ -57,6 +57,47 @@ struct SystemKeychainTests {
         #expect(throws: KeychainError(status: status)) { try delete.delete("any") }
     }
 
+    /// Signing in again replaces a damaged entry, which an update in place cannot.
+    @Test func aWriteOverAnItemThatCannotBeDecodedReplacesIt() throws {
+        let steps = Mutex<[String]>([])
+        let damaged = SystemKeychain(
+            service: "tests", update: { _, _ in errSecDecode },
+            add: { _ in
+                steps.withLock { $0.append("add") }
+                return errSecSuccess
+            },
+            erase: { _ in
+                steps.withLock { $0.append("erase") }
+                return errSecSuccess
+            })
+        _ = try damaged.write("any", Data())
+        #expect(steps.withLock { $0 } == ["erase", "add"])
+    }
+
+    /// By its service alone, so it takes the items whose names cannot be listed too.
+    @Test func everyItemOfTheServiceIsDeletedAtOnce() throws {
+        let asked = Mutex<[[String]]>([])
+        let keychain = SystemKeychain(service: "tests", erase: { query in
+            let query = query as? [String: Any] ?? [:]
+            asked.withLock {
+                $0.append([
+                    query[kSecAttrService as String] as? String ?? "none",
+                    query[kSecAttrAccount as String] as? String ?? "every account",
+                ])
+            }
+            return errSecSuccess
+        })
+        try keychain.deleteAll()
+        #expect(asked.withLock { $0 } == [["tests", "every account"]])
+        try SystemKeychain(service: "tests", erase: { _ in errSecItemNotFound }).deleteAll()
+    }
+
+    @Test(arguments: refusals)
+    func aRefusedDeleteOfEverythingIsAnError(status: OSStatus) {
+        let refusing = SystemKeychain(service: "tests", erase: { _ in status })
+        #expect(throws: KeychainError(status: status)) { try refusing.deleteAll() }
+    }
+
     @Test func aWriteSaysWhetherTheItemIsNew() throws {
         let known = SystemKeychain(service: "tests", update: { _, _ in errSecSuccess })
         #expect(try !known.write("any", Data()))
