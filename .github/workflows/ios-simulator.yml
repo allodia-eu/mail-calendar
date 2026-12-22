@@ -7,7 +7,8 @@
 # build of the core and the app, about six minutes, and a verdict that someone has to look at.
 #
 # Where that verdict counts:
-#   - A pull request that touches the Apple client reports it beside `CI OK`, not in it.
+#   - A pull request that touches the Apple client reports it beside `CI OK`, not in it, once it is
+#     ready for review. A draft skips it: each run holds a macOS runner for 15 to 30 minutes.
 #   - `main` runs it for any change the iOS app is built from. A push that arrives while one runs
 #     waits, and a newer one takes its place: the newest is always tested, and its tree contains
 #     what it replaced.
@@ -21,7 +22,8 @@ on:
     # Everything but what cannot reach the iOS app, so an unlisted path runs the suite, as an
     # unknown path does in scripts/ci/changed-areas.sh. That script cannot do this job: a run it
     # then skips has already replaced the one waiting in the queue. `test_workflows.py` holds every
-    # exclusion here to a path the script gives no Apple build.
+    # exclusion here to a path the script gives no Apple build. GitHub reads only the first 3,000
+    # changed files here, and a match past those starts nothing.
     paths:
       - '**'
       - '!**/*.md'
@@ -40,6 +42,7 @@ on:
   # it breaks on a simulator alone is found on `main`: a simulator on every core change would cost
   # more macOS minutes than the rest of a pull request's run together.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'clients/apple/**'
       - '!**/*.md'
@@ -78,8 +81,11 @@ env:
 jobs:
   ios-simulator:
     name: iOS simulator suite
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: xcode-27
-    # A slow runner takes 29 minutes with the build caches warm; this is half as much again.
+    # Not yet measured on `main`, where it has to be. The slowest tenth of runs took 29 minutes, but
+    # only runs that ended within a 30 minute limit were counted, so how long the rest needed is
+    # unknown.
     timeout-minutes: 45
     steps:
       # The steps down to the core build are `ci.yml`'s Apple job's, for its iOS leg. The reasons are

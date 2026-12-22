@@ -332,7 +332,7 @@ When you change background delivery or new-mail notifications:
      `UNNotificationResponse` cannot be built outside the OS, so the click between the two halves
      is a hand check. The suite runs on the host and, through `test-ui.sh --with-kit`, on an iOS
      simulator in CI (`ios-simulator.yml`), because `swift test` never compiles the phone's branch.
-     A pull request that touches nothing under `clients/apple` only compiles it.
+     A draft, and a pull request that touches nothing under `clients/apple`, only compiles it.
    - **Windows**: `Mailcal.UiTests/Suites/NotificationClickTests.cs` reads the toast the app posted from the
      shell's notification history and calls the app's notification activator with its arguments,
      as the shell does on a click: over the calendar with the app running, over a composer, and

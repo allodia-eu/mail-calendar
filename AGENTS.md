@@ -311,9 +311,9 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `clients/apple/Scripts/build-and-run.sh --macos --no-run` (add `--iphone`).
 - **A build is not the screen.** `clients/apple/Scripts/test-ui.sh` (XCUITest, simulator only) is
   the only Apple gate that drives a gesture. CI runs nine of its classes, in
-  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on a PR that touches `clients/apple`, on
-  `main` and at a tag, outside `CI OK` except at the tag, so read its result yourself. Run it before
-  changing what an Apple screen presents, **on an iPhone and an iPad simulator**
+  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on a PR that touches `clients/apple` and
+  is no draft, on `main` and at a tag, outside `CI OK` except at the tag, so read its result
+  yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
   (`--simulator "iPad Pro 11-inch (M5)"`).
 - **A `#![cfg(unix)]` test file reports `running 0 tests ... ok` on Windows.** Each `cfg` branch
   needs its own test; read the per-file `running N tests` lines.
