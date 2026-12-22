@@ -64,6 +64,19 @@ pub fn is_reserved_config(config: String) -> bool {
         || crate::allodia::is_allodia_account_config(config)
 }
 
+/// Whether an entry stored under `account_id` is one of the core's own, as [`is_reserved_config`]
+/// says of its content.
+///
+/// For an entry the store lists and will not give up: a client that reads no mail account has
+/// failed to open the mailbox only if one of the refused entries may be a mail account.
+#[must_use]
+#[uniffi::export]
+pub fn is_reserved_id(account_id: &str) -> bool {
+    account_id == KEY_ID
+        || account_id == crate::allodia::ACCOUNT_ID
+        || mailcal_account::is_zoom_account_id(account_id)
+}
+
 /// The host the assistant runs on.
 pub(crate) struct BindingsAiHost {
     handle: tokio::runtime::Handle,
@@ -159,7 +172,7 @@ mod tests {
 
     use mailcal_app::ai::AiHost;
 
-    use super::{BindingsAiHost, is_reserved_config, take_stored};
+    use super::{BindingsAiHost, is_reserved_config, is_reserved_id, take_stored};
     use crate::credential_store::{AccountCredentialStore, CredentialStoreError};
 
     const KEY: &str = "[ai_endpoint]\nkey = \"sk-local\"\n";
@@ -196,6 +209,36 @@ mod tests {
         assert!(!is_reserved_config(
             "[ai_endpoint]\nkey = \" \"\n".to_owned()
         ));
+    }
+
+    /// Every id a mail account can have names its login and its server, whichever provider it is.
+    #[test]
+    fn the_ids_the_core_keeps_for_itself_are_recognised_and_a_mail_accounts_is_not() {
+        let zoom = mailcal_account::ZoomConfig {
+            email: "Alice@example.com".to_owned(),
+            client_id: "zoom-client".to_owned(),
+            redirect_uri: "http://127.0.0.1/zoom".to_owned(),
+            refresh_token: mailcal_account::Secret::new("refresh".to_owned()),
+            sign_in_ended: false,
+        };
+        for id in [
+            "ai-endpoint",
+            crate::allodia::ACCOUNT_ID,
+            zoom.account_id().unwrap().as_str(),
+        ] {
+            assert!(is_reserved_id(id), "{id}");
+        }
+        for id in [
+            "alice@example.com@imap.example.com",
+            "alice@example.com@jmap:api.example.com",
+            "alice@example.com@graph.microsoft.com",
+            "alice@dav:cloud.example",
+            "alice@zoom.us@imap.zoom.us",
+            "alice@zoom.us",
+            "",
+        ] {
+            assert!(!is_reserved_id(id), "{id}");
+        }
     }
 
     /// What the host writes is what the next launch takes back out.

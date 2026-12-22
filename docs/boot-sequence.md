@@ -205,11 +205,16 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
      stopped.
    - **One account's entry that cannot be read does not stop the launch.** It is handed on as an
      empty config, which the core leaves out and reports ([`notices.md`](notices.md),
-     `AccountsSkipped`). When no mail account can be read, nothing is left to open and the read has
-     failed.
+     `AccountsSkipped`). When no mail account can be read and one of the refused entries may be a
+     mail account, nothing is left to open and the read has failed.
+   - **An entry of the core's own is not a mail account** (the Allodia sign-in, the own endpoint's
+     key, a Zoom account's), so one that stays refused never stops a launch: with no mail account
+     beside it the client shows account setup. An entry that was read is told by its content
+     (`is_reserved_config`), one that was refused by its id (`is_reserved_id`).
    - **The read runs off the UI thread, behind the launch view,** as the constructor does: a store
      may hold the call while it asks for a password, and a retry must be seen to be working
-     ([`waiting.md`](waiting.md)).
+     ([`waiting.md`](waiting.md)). A second retry pressed meanwhile starts nothing: two cores must
+     not open one store.
    - **Settings is not offered until the launch has succeeded,** because its Add account is account
      setup by another way in.
    - An iPhone or iPad also tries again when the app becomes active, because its Keychain answers
@@ -218,12 +223,7 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
    - **The one exception is a store that can never be opened again.** Android's vault is sealed
      under a key the device never backs up, so on a restored device the key is missing or does not
      match, and no retry can mend it. The client discards that vault, logs that it did, and shows
-     account setup. Only an answer counts, never a failure to answer: the Keystore holds no such key
-     (`getKey` returns null), it ran the key over the vault and the two do not match
-     (`AEADBadTagException`), or the stored value was read and is not one the app writes. A write
-     that was cut off is not among them: the platform keeps the previous file until the new one is
-     whole. The same line decides whether the store of an earlier release, moved in at the first
-     launch, may be given up on.
+     account setup.
 
 The demo and showcase constructors open a store of their own and may stay on the UI thread: they
 are development and screenshot tools, and no migration runs on a store they just created.
