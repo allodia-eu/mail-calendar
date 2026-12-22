@@ -21,7 +21,7 @@ internal static class StoredAccounts
     // What a suite stores by hand to be no account of anyone's, and an account of the harness: one of its
     // people, on a server of this machine.
     private static readonly Regex Seeded = new(
-        @"^(ui-suite-.*|[^@]+@test\.local@(jmap:)?(127\.0\.0\.1|localhost)(:\d+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        @"^(ui-suite-.*|[^@]+@test\.local@([a-z]+:)?(127\.0\.0\.1|localhost)(:\d+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex Entry = new(
         @"^(account:(?<id>.+?)(:\d{1,2})?|record:[ab]:\d+:(?<id>.+))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

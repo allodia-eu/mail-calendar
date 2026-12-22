@@ -18,12 +18,12 @@ public sealed class HarnessStoreTests
 
     private static readonly string[] Strangers =
     [
-        "allodia-account", "ai-endpoint", "person@test.local@zoom.us", "person@test.local@jmap:mail.test.local:443", "person@mail.test@localhost",
+        "allodia-account", "ai-endpoint", "person@test.local@zoom.us", "person@test.local@jmap:mail.test.local:443", "person@test.local@dav:mail.test.local", "person@mail.test@localhost",
     ];
 
     private static readonly string[] Seeded =
     [
-        Harness, "bob@test.local@localhost", "alice@test.local@jmap:localhost:80", "ui-suite-unreadable",
+        Harness, "bob@test.local@localhost", "alice@test.local@jmap:localhost:80", "alice@test.local@dav:127.0.0.1:28080", "ui-suite-unreadable",
     ];
 
     [OfflineFact]
