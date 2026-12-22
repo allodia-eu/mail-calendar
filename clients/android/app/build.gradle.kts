@@ -580,8 +580,10 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
 
     // Read once, by LegacySecureStore, to move accounts stored by an earlier release into the
-    // Keystore-sealed AccountVault. The library is deprecated as a whole; nothing else uses it.
-    implementation("androidx.security:security-crypto:1.1.0")
+    // Keystore-sealed AccountVault. That release wrote them through androidx.security-crypto, which
+    // is deprecated as a whole and can overwrite what it opens; only the tests still use it, to
+    // write the store that is read.
+    implementation("com.google.crypto.tink:tink-android:1.8.0")
 
     // UniFFI's generated Kotlin bindings call into the cdylib through JNA. The @aar
     // variant bundles JNA's own native libraries for Android (libjnidispatch.so per ABI).
@@ -619,6 +621,7 @@ dependencies {
     // are plain Kotlin, and no test touches `MailcalApp` (that surface is covered by the core's own
     // Rust tests). Keeping the suite emulator-free is what lets it gate every PR in CI.
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.security:security-crypto:1.1.0")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")

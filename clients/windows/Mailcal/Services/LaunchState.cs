@@ -12,6 +12,8 @@ namespace Allodia.Mailcal.Services;
 public sealed class LaunchState
 {
     private bool _delayElapsed;
+    private bool _retrying;
+    private bool _isUnreadable;
 
     /// <summary>The constructor is running, so no other top-level surface may show.</summary>
     public bool Opening { get; private set; }
@@ -21,6 +23,14 @@ public sealed class LaunchState
 
     /// <summary>Why the launch stopped before it had an app, in the person's language, or null.</summary>
     public string? Failure { get; private set; }
+
+    /// <summary>A launch started by Retry has failed too, so another may not help either. Until one
+    /// succeeds.</summary>
+    public bool RetryFailed { get; private set; }
+
+    /// <summary>Say under the reason what a person can do when Retry does not help: for stored accounts
+    /// that could not be read, and nothing else.</summary>
+    public bool ShowsWayOut => Failure is not null && _isUnreadable && RetryFailed;
 
     /// <summary>The launch has the window, so neither account setup nor the mailbox may show.</summary>
     public bool HoldsWindow => Opening || Failure is not null;
@@ -34,6 +44,7 @@ public sealed class LaunchState
             return false;
         }
         Opening = true;
+        _retrying = Failure is not null;
         Failure = null;
         _delayElapsed = false;
         return true;
@@ -43,13 +54,20 @@ public sealed class LaunchState
     public void DelayElapsed() => _delayElapsed = true;
 
     /// <summary>The constructor returned an app.</summary>
-    public void Opened() => Opening = false;
+    public void Opened()
+    {
+        Opening = false;
+        RetryFailed = false;
+    }
 
     /// <summary>The launch stopped for <paramref name="reason"/>. Never account setup instead: it would
-    /// read as every account having gone.</summary>
-    public void Failed(string reason)
+    /// read as every account having gone. <paramref name="isUnreadable"/>: because the stored accounts
+    /// could not be read.</summary>
+    public void Failed(string reason, bool isUnreadable = false)
     {
         Opening = false;
         Failure = reason;
+        _isUnreadable = isUnreadable;
+        RetryFailed |= _retrying;
     }
 }

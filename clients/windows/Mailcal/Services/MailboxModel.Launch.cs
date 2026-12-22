@@ -25,6 +25,13 @@ public sealed partial class MailboxModel
     /// <summary>The reason <see cref="LaunchFailureVisibility"/> shows.</summary>
     public string LaunchFailure => _launch.Failure ?? string.Empty;
 
+    /// <summary>What to do when Retry does not help, under the reason.</summary>
+    public Visibility LaunchWayOutVisibility => _launch.ShowsWayOut ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The step of <see cref="LaunchWayOutVisibility"/>, which is outside the app: nothing on this
+    /// view deletes anything. Every credential's name starts with the app's id.</summary>
+    public static string LaunchWayOut => L10n.StatusAccountsUnreadableStepWindows(Brand.AppId);
+
     /// <summary>False while the launch runs and once it has failed. Settings is not offered until then:
     /// its Add account is account setup by another way in.</summary>
     internal bool HasLaunched => !_launch.HoldsWindow;
@@ -67,8 +74,17 @@ public sealed partial class MailboxModel
             // So no core is opened over none of them (docs/boot-sequence.md, "Hosting the constructor",
             // rule 4).
             Log.Error($"the stored accounts could not be read, so none was opened ({CoreError.Describe(error)})");
-            _ui.TryEnqueue(() => FailLaunch(
-                error is NewerAccountsException ? L10n.StatusAccountsNewer() : L10n.StatusAccountsUnreadable()));
+            _ui.TryEnqueue(() =>
+            {
+                if (error is NewerAccountsException)
+                {
+                    FailLaunch(L10n.StatusAccountsNewer());
+                }
+                else
+                {
+                    FailLaunch(L10n.StatusAccountsUnreadable(), isUnreadable: true);
+                }
+            });
             return;
         }
         _ui.TryEnqueue(() =>
@@ -131,11 +147,11 @@ public sealed partial class MailboxModel
     }
 
     // On the UI thread, when there is no app to show: `reason` and a Retry have the window.
-    private void FailLaunch(string reason)
+    private void FailLaunch(string reason, bool isUnreadable = false)
     {
         _connecting = false;
         StopLaunchDelay();
-        _launch.Failed(reason);
+        _launch.Failed(reason, isUnreadable);
         RaiseLaunch();
     }
 
@@ -151,6 +167,7 @@ public sealed partial class MailboxModel
         Raise(nameof(LaunchVisibility));
         Raise(nameof(LaunchFailure));
         Raise(nameof(LaunchFailureVisibility));
+        Raise(nameof(LaunchWayOutVisibility));
         Raise(nameof(SetupVisibility));
         Raise(nameof(MainVisibility));
     }

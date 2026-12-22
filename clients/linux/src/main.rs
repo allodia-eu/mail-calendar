@@ -25,6 +25,7 @@ mod observer;
 mod outside_request;
 mod preferences;
 mod secret_encoding;
+mod secret_items;
 mod secrets;
 mod share;
 mod showcase;

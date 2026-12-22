@@ -221,4 +221,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnRetryLaunch(object sender, RoutedEventArgs e) => Model.RetryLaunch();
+
+    private async void OnLaunchHelp(object sender, RoutedEventArgs e) =>
+        await ExternalLauncher.OpenHelp(uniffi.mailcal_bindings.HelpPage.StoredAccountsUnreadable);
 }

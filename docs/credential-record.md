@@ -541,7 +541,8 @@ store in memory can stop at, tear, or refuse any call.
     three chunks, two processes writing at once, and a payload of exactly 2,048 bytes. Twenty large accounts are a
     case that runs only when asked for (`-explicit only`), because of the allowance in section 3.
 18. **A listing that fails at launch** (`Mailcal.UiTests`, first run): the window says so and offers Retry, never the
-    welcome screen, account setup or Settings; Retry says it again while the listing fails, and opens the app once it
+    welcome screen, account setup or Settings; Retry says it again while the listing fails, then with the way out and
+    its link under it, which are absent before and for a newer release's accounts; and it opens the app once it
     does not. An only account of a newer release asks for an update, and a damaged one ends on account setup, in either
     format. An entry of the core's own that cannot be read is a first run.
 19. **The real conversions, called from C#** (`MailcalVerify`): a document comes back, and a newer record is refused.

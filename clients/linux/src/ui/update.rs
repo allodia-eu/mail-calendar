@@ -289,26 +289,6 @@ impl AppModel {
             } => {
                 self.save_all_attachments(&source, directory, done, sender.input_sender().clone());
             }
-            AppInput::AttachmentsSaved(saved) => {
-                self.notice = Some(
-                    if saved {
-                        l10n::attachments_saved()
-                    } else {
-                        l10n::attachments_save_failed()
-                    }
-                    .to_owned(),
-                );
-            }
-            AppInput::AttachmentSaved(saved) => {
-                self.notice = Some(
-                    if saved {
-                        l10n::attachment_saved()
-                    } else {
-                        l10n::attachment_save_failed()
-                    }
-                    .to_owned(),
-                );
-            }
             AppInput::ExportMessage {
                 source,
                 destination,
@@ -323,31 +303,21 @@ impl AppModel {
                     self.create_rule(&account, &key);
                 }
             }
-            AppInput::MessageExported(saved) => {
-                self.notice = Some(
-                    if saved {
-                        l10n::message_saved()
-                    } else {
-                        l10n::message_save_failed()
-                    }
-                    .to_owned(),
-                );
-            }
-            AppInput::PrintFailed => {
-                self.notice = Some(l10n::message_print_failed().to_owned());
-            }
+            message @ (AppInput::AttachmentsSaved(_)
+            | AppInput::AttachmentSaved(_)
+            | AppInput::MessageExported(_)
+            | AppInput::PrintFailed
+            | AppInput::AttachmentOpenFailed) => self.file_outcome(&message),
             AppInput::AttachmentDecoded(result) => {
                 self.launch_attachment(result, sender.input_sender().clone());
             }
-            AppInput::AttachmentOpenFailed => {
-                self.notice = Some(l10n::attachment_open_failed().to_owned());
-            }
-            // The window answers the launch's two inputs before the model exists. A status timer
+            // The window answers the launch's inputs before the model exists. A status timer
             // that fires after the core opened still arrives here, with nothing left to show.
             AppInput::WebViewReady
             | AppInput::ReadingBodyPainted
             | AppInput::Booted(_)
-            | AppInput::LaunchStatusDue => {}
+            | AppInput::LaunchStatusDue
+            | AppInput::RetryLaunch => {}
             AppInput::WebViewUnavailable => {
                 self.webview_available = false;
                 self.composer_error = self

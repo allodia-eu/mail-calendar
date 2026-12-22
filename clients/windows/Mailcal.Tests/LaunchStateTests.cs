@@ -102,4 +102,39 @@ public class LaunchStateTests
         Assert.True(launch.Begin());
         Assert.False(launch.Begin());
     }
+
+    // A first failure may pass, and then there is nothing to advise.
+    [Fact]
+    public void TheWayOutShowsOnlyOnceARetryHasFailedToo()
+    {
+        var launch = new LaunchState();
+        launch.Begin();
+        launch.Failed("the accounts could not be read", isUnreadable: true);
+        Assert.False(launch.ShowsWayOut);
+
+        launch.Begin();
+        Assert.False(launch.ShowsWayOut);
+        launch.Failed("the accounts could not be read", isUnreadable: true);
+        Assert.True(launch.ShowsWayOut);
+
+        launch.Begin();
+        launch.Opened();
+        Assert.False(launch.RetryFailed);
+    }
+
+    // It would have a person delete accounts that nothing is wrong with.
+    [Fact]
+    public void AnotherReasonHasNoWayOut()
+    {
+        var launch = new LaunchState();
+        launch.Begin();
+        launch.Failed("the core did not open");
+        launch.Begin();
+        launch.Failed("a newer version stored the accounts");
+        Assert.False(launch.ShowsWayOut);
+
+        launch.Begin();
+        launch.Failed("the accounts could not be read", isUnreadable: true);
+        Assert.True(launch.ShowsWayOut);
+    }
 }

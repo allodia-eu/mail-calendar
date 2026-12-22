@@ -17,6 +17,10 @@ public sealed class LaunchFailureTests
     private static readonly Filter Welcome = Filter.ById("WelcomeGetStarted", "Button") with { OnScreen = true };
     private static readonly Filter Setup = Filter.ById("DetectEmail", "Edit") with { OnScreen = true };
 
+    private static readonly Filter Kept = Filter.ById("LaunchKeptText") with { OnScreen = true };
+    private static readonly Filter WayOut = Filter.ById("LaunchWayOutText") with { OnScreen = true };
+    private static readonly Filter Help = Filter.ById("LaunchHelpLink") with { OnScreen = true };
+
     private const ushort Comma = 0xBC;
 
     /// <summary>A launch of its own per case, since the launch is what is under test.</summary>
@@ -52,13 +56,27 @@ public sealed class LaunchFailureTests
     [OfflineFact]
     public void AStoreThatCannotBeListedIsNotAFirstRun()
     {
+        var launched = DateTimeOffset.Now;
         using var failing = new FailingApp("unlisted");
         failing.Case(nameof(AStoreThatCannotBeListedIsNotAFirstRun), app =>
         {
             AssertSaid(app, "at launch");
+            Assert.True(app.Agent.Find(Kept) is null && app.Agent.Find(WayOut) is null && app.Agent.Find(Help) is null,
+                "the way out shows before any Retry has failed");
             PressRetry(app);
-            app.Agent.Settle();
+            Assert.True(app.Agent.Wait(Help, TimeSpan.FromSeconds(20)) is not null, "a Retry failed and there is no link to the help");
             AssertSaid(app, "after a Retry that failed too");
+            Assert.Equal(Catalog.English("status_accounts_unreadable_kept"), app.Agent.Find(Kept)?.Name);
+            Assert.Equal(
+                Catalog.English("status_accounts_unreadable_step_windows").Replace("{entries}", Brand.AppId, StringComparison.Ordinal),
+                app.Agent.Find(WayOut)?.Name);
+            Assert.True(app.Agent.Find(Retry) is not null, "the way out took the place of Retry");
+
+            // Which page it is; the core's own test has its address.
+            app.Agent.Invoke(app.Agent.Find(Help)!);
+            Assert.True(App.Eventually(
+                () => AppLog.Session(launched).Contains("opening the help page StoredAccountsUnreadable", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10)), "Get help did not ask for the page on stored accounts");
         }, reset: false);
     }
 
@@ -70,7 +88,10 @@ public sealed class LaunchFailureTests
         failing.Case(nameof(AnOnlyAccountOfANewerReleaseAsksForAnUpdate), app =>
         {
             AssertSaid(app, "at launch", "status_accounts_newer");
-            Assert.True(app.Agent.Find(Retry) is not null, "the failed launch offers no Retry");
+            PressRetry(app);
+            app.Agent.Settle();
+            AssertSaid(app, "after a Retry", "status_accounts_newer");
+            Assert.True(app.Agent.Find(WayOut) is null, "a person is told to delete accounts an update opens");
         }, reset: false);
     }
 

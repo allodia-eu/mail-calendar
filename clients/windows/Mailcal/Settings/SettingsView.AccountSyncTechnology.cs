@@ -50,10 +50,7 @@ public sealed partial class SettingsView
             TextWrapping = TextWrapping.Wrap,
         });
         var learnMore = new HyperlinkButton { Content = L10n.SettingsAccountSyncTechnologyLearnMore() };
-        // The help page opens in the user's browser: this app's only WebView2 is the locked-down
-        // reading island (docs/rendering-security.md), which is not a browser.
-        learnMore.Click += async (_, _) => await ExternalLauncher.Open(
-            new System.Uri(MailcalBindingsMethods.HelpPageUrl(HelpPage.OptimiseGmailSync)));
+        learnMore.Click += async (_, _) => await ExternalLauncher.OpenHelp(HelpPage.OptimiseGmailSync);
         explanation.Children.Add(learnMore);
 
         var info = new Button
