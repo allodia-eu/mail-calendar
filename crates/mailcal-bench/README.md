@@ -29,6 +29,14 @@ that is less, is not the first list yet.
 | `reach-client` | the inbox open | not timed | | paged while the list says it has more, as a client does |
 | `reach-all` | the inbox open | not timed | | paged until ten pages in a row add no rows, whatever the list says |
 
+The first list has to be right as well as full. Once the clock has stopped, the bench digests it and
+the same number of rows from the top of the settled list. In `launch`, `open` and the pages the two
+must be equal: `run` fails when they are not, and `judge` and `compare` call it a breach. In `land`
+they may differ, because the first list is the change put into the list on screen and what the app
+reads afterwards may still move rows; a difference there is only printed. `reach-client` and
+`reach-all` have no first list. The kept list counts towards the memory of the run, as the one a
+client holds would.
+
 A page that adds no rows is an answer too: it has no first list, and the runner says "no more rows".
 Where `reach-client` stops short of the conversations the folder holds, which the runner prints
 beside it, a person cannot scroll to the rest. `reach-all` is how far the core itself can go. One

@@ -143,6 +143,14 @@ async fn every_cell_answers_over_long_conversations() {
         assert!(run.rows > 0, "{name}");
         assert!(run.rows <= seeded.inbox_conversations + 5, "{name}");
         assert_eq!(run.first_rows.is_some(), run.first_us.is_some(), "{name}");
+        assert_eq!(
+            run.first_rows.is_some(),
+            run.first_digest.is_some(),
+            "{name}"
+        );
+        if cell != Cell::Land {
+            assert_eq!(run.first_digest, run.settled_top_digest, "{name}");
+        }
         if let Cell::Page(_) = cell
             && run.first_rows.is_none()
         {

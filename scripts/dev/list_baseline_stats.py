@@ -9,7 +9,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-SCHEMA = 2
+SCHEMA = 3
 
 # A regression is judged against whichever is larger, 10% of the old value or 2 ms.
 RELATIVE = 0.10
@@ -36,7 +36,16 @@ OK, BREACH, UNDECIDED, NOTED = "ok", "BREACH", "undecided", "noted"
 EXIT_UNDECIDED = 3
 
 # What does not vary between two runs of one program.
-EXACT = ("rows", "total", "first_rows", "steps", "digest", "server_calls")
+EXACT = (
+    "rows",
+    "total",
+    "first_rows",
+    "steps",
+    "digest",
+    "first_digest",
+    "settled_top_digest",
+    "server_calls",
+)
 
 # metric: unit, divisor for printing, absolute allowance. Which are judged: [`is_judged`].
 METRICS = {
@@ -167,6 +176,14 @@ def compare_metric(
     return lines
 
 
+def first_list_is_wrong(cell: str, exact: dict) -> bool:
+    """Whether the clock stopped at a list whose rows were not the ones the app settled on. Not
+    asked of `land`: its first list is the change put into the list on screen, and what the app
+    reads afterwards may still move rows."""
+    differ = exact["first_digest"] != exact["settled_top_digest"]
+    return differ and not cell.endswith("/land")
+
+
 def shows_more(old: dict, new: dict) -> bool:
     """Whether the new list has more rows, first or at the end: more work, so its time and memory
     say nothing about the old one's."""
@@ -193,6 +210,12 @@ def compare_exact(cell: str, old: dict, new: dict) -> list[Line]:
         if before is not None or after is not None:
             shown = ["no more rows" if n is None else str(n) for n in (before, after)]
             parts.append(f"{name} {shown[0]} -> {shown[1]}")
+    if first_list_is_wrong(cell, new):
+        worse = True
+        parts.append("the new build's first list is not the top of its settled one")
+    elif new["first_digest"] != new["settled_top_digest"]:
+        differs = True
+        parts.append("the new build's rows moved after its first list")
     if old["steps"] != new["steps"]:
         differs = True
         parts.append(f"pages {old['steps']} -> {new['steps']}")
@@ -294,6 +317,8 @@ def summary(result: dict) -> str:
             parts.append(f"the folder holds {result['seeded'][mailbox]['inbox_conversations']}")
         elif exact["first_rows"] is None:
             parts.append("no more rows")
+        if exact["first_digest"] != exact["settled_top_digest"]:
+            parts.append("rows moved after the first list")
         for metric, samples in all_samples(held["samples"]).items():
             unit, divisor, _ = METRICS[metric]
             ordered = sorted(samples)

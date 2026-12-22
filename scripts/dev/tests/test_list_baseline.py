@@ -42,7 +42,7 @@ OPEN = "2013/reported/open"
 def result(first_us: list[int], name: str = OPEN, **exact: object) -> dict:
     """A result of one cell."""
     shown = {"rows": 100, "total": 264, "first_rows": 100, "digest": "a", "server_calls": 0}
-    shown |= {"steps": None} | exact
+    shown |= {"steps": None, "first_digest": "top", "settled_top_digest": "top"} | exact
     held = {
         "first_us": first_us,
         "settled_us": [n + 1_000 for n in first_us],
@@ -183,6 +183,13 @@ class RowTests(unittest.TestCase):
             self.assertEqual(stats.exit_code(lines), 3)
             self.assertEqual(stats.runs_wanted(old, new), {})
 
+    def test_a_wrong_first_list_is_a_breach_except_after_a_change(self):
+        for cell, verdict in (("launch", 1), ("open", 1), ("page-5", 1), ("land", 0)):
+            name = f"2013/reported/{cell}"
+            old, new = result(self.RUNS, name), result(self.RUNS, name, first_digest="other")
+            self.assertEqual(code(old, new), verdict, cell)
+            self.assertEqual(code(new, old), 0, cell)
+
     def test_more_rows_do_not_hide_more_requests(self):
         old = result(self.RUNS, rows=17, first_rows=17)
         self.assertEqual(code(old, result(self.RUNS, server_calls=1)), 1)
@@ -243,7 +250,7 @@ class CoverageTests(unittest.TestCase):
     def test_every_metric_a_campaign_records_is_one_the_comparison_knows(self):
         counted = {"count": 1, "bytes": 2}
         answer = {"rows": 1, "total": 1, "first_rows": 1, "digest": "a", "server_calls": 0}
-        answer["steps"] = None
+        answer |= {"steps": None, "first_digest": None, "settled_top_digest": None}
         answer |= {key: 1 for key in campaign.SAMPLES}
         answer |= {"first_allocations": counted, "settled_allocations": counted}
         cells: dict = {}
@@ -318,7 +325,7 @@ class CampaignTests(unittest.TestCase):
 
     def test_runs_that_show_different_lists_stop_the_campaign(self):
         answer = {"rows": 1, "total": 1, "first_rows": None, "digest": "a", "server_calls": 0}
-        answer["steps"] = None
+        answer |= {"steps": None, "first_digest": None, "settled_top_digest": None}
         answer["settled_us"] = None
         cells: dict = {}
         campaign.record(cells, "a", "timing", answer)
@@ -346,13 +353,23 @@ class CampaignTests(unittest.TestCase):
         ):
             self.assertEqual(host.Others().processors(), 0.5)
 
-    def go(self, loads: list[float], *given: str) -> tuple[campaign.Campaign, list[tuple]]:
+    def go(
+        self,
+        loads: list[float],
+        *given: str,
+        settled_top: str = "a",
+        cell: str = "open",
+        builds: int = 1,
+    ) -> tuple[campaign.Campaign, list[tuple]]:
         """A campaign of three rounds of one cell, over readings that answer `loads` in turn."""
         args = runner.parser().parse_args(["run", "--machine", "a-machine", *given])
-        going = campaign.Campaign(args, [unittest.mock.Mock(about={"dataset": 1})])
+        going = campaign.Campaign(
+            args, [unittest.mock.Mock(about={"dataset": 1}) for _ in range(builds)]
+        )
         done: list[tuple] = []
         answer = {"rows": 1, "total": 1, "first_rows": 1, "digest": "a", "server_calls": 0}
-        answer |= {"steps": None} | dict.fromkeys(campaign.SAMPLES, 1)
+        answer |= {"steps": None, "first_digest": "a", "settled_top_digest": settled_top}
+        answer |= dict.fromkeys(campaign.SAMPLES, 1)
 
         def one(run: tuple) -> dict:
             done.append(run)
@@ -367,7 +384,7 @@ class CampaignTests(unittest.TestCase):
             unittest.mock.patch.object(host, "wait_until_quiet", return_value=(False, 3.0)),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            going.go([(n, 0, "2013", "reported", "open", "timing") for n in (1, 2, 3)])
+            going.go([(n, 0, "2013", "reported", cell, "timing") for n in (1, 2, 3)])
         return going, done
 
     def test_a_round_beside_other_programs_is_dropped_and_done_again(self):
@@ -384,6 +401,15 @@ class CampaignTests(unittest.TestCase):
     def test_a_forced_campaign_repeats_nothing(self):
         going, done = self.go([3.0, 3.0, 3.0], "--force")
         self.assertEqual((len(done), going.repeats, going.busiest), (3, 0, 3.0))
+
+    def test_a_wrong_first_list_fails_a_run_but_not_after_a_change(self):
+        quiet = [0.2, 0.2, 0.2]
+        for cell in ("launch", "open", "page-1", "page-4", "page-5"):
+            with self.subTest(cell), self.assertRaisesRegex(campaign.CampaignFailed, cell):
+                self.go(quiet, settled_top="b", cell=cell)
+        self.go(quiet, settled_top="b", cell="land")
+        # Of two builds the comparison says it.
+        self.go(quiet, settled_top="b", builds=2)
 
     def test_only_a_full_clean_quiet_campaign_is_recorded(self):
         def reason(*given: str, dirty: bool = False, busiest: float = 0.1) -> str | None:

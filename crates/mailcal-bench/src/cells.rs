@@ -3,7 +3,10 @@
 
 use std::{
     path::Path,
-    sync::{Arc, Mutex, OnceLock, Weak},
+    sync::{
+        Arc, Mutex, OnceLock, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -99,6 +102,11 @@ pub(crate) struct Run {
     pub(crate) total: usize,
     /// A digest of what the rows are, to tell two lists apart.
     pub(crate) digest: String,
+    /// The same digest of the first list, and of as many rows from the top of the list at the end:
+    /// equal when the first list was already right.
+    pub(crate) first_digest: Option<String>,
+    /// See [`Self::first_digest`].
+    pub(crate) settled_top_digest: Option<String>,
     /// What the process held at the end.
     #[serde(flatten)]
     pub(crate) memory: Memory,
@@ -110,6 +118,9 @@ struct Pull {
     allocated: Allocations,
     rows: usize,
     arrived: bool,
+    /// The list itself, while the clock runs, unless an earlier one is the first list if this one
+    /// is.
+    list: Option<MailboxListSnapshot>,
 }
 
 /// Pulls the list on every signal, on the thread that signals.
@@ -117,6 +128,8 @@ struct Pull {
 struct Client {
     app: OnceLock<Weak<App<Server>>>,
     pulls: Mutex<Vec<Pull>>,
+    /// Whether the clock runs. Lists kept before it would stay in the heap the run reports.
+    timing: AtomicBool,
 }
 
 impl AppObserver for Client {
@@ -129,11 +142,19 @@ impl AppObserver for Client {
         };
         let list = app.mailbox_list();
         let (at, allocated) = (Instant::now(), Allocations::so_far());
-        self.pulls.lock().expect("pulls").push(Pull {
+        let rows = list.rows.len();
+        let arrived = list.rows.iter().any(|row| id_of(row) == NEWEST_ARRIVAL);
+        let mut pulls = self.pulls.lock().expect("pulls");
+        // Keeping every list would charge an app that signals often for memory of the bench's.
+        let passed_over = pulls
+            .iter()
+            .any(|earlier| earlier.rows >= rows && earlier.arrived >= arrived);
+        pulls.push(Pull {
             at,
             allocated,
-            rows: list.rows.len(),
-            arrived: list.rows.iter().any(|row| id_of(row) == NEWEST_ARRIVAL),
+            rows,
+            arrived,
+            list: (self.timing.load(Ordering::SeqCst) && !passed_over).then_some(list),
         });
     }
 }
@@ -154,11 +175,12 @@ struct Start {
 
 impl Running {
     /// What a client's start-up does up to its first list: open the store, put back what the last
-    /// run left unfinished, and build the list from the store.
-    async fn launch(dir: &Path) -> Result<Self, Failure> {
+    /// run left unfinished, and build the list from the store. `timed` when the clock runs already.
+    async fn launch(dir: &Path, timed: bool) -> Result<Self, Failure> {
         let engine = open(dir)?;
         engine.abandon_sync_leases().await?;
         let client = Arc::new(Client::default());
+        client.timing.store(timed, Ordering::SeqCst);
         let server = Server::default();
         let mut identity = EmailAddress::new(OWNER);
         identity.name = Some("Owner".to_owned());
@@ -236,6 +258,7 @@ impl Running {
     /// Forgets the lists pulled so far and starts the clock.
     fn start(&self) -> Start {
         self.client.pulls.lock().expect("pulls").clear();
+        self.client.timing.store(true, Ordering::SeqCst);
         Start {
             calls: self.server.calls(),
             allocated: Allocations::so_far(),
@@ -248,9 +271,11 @@ impl Running {
     fn stop(&self, start: &Start, shows: impl Fn(&Pull, usize) -> bool) -> Run {
         let (at, allocated) = (Instant::now(), Allocations::so_far());
         let server_calls = self.server.calls() - start.calls;
-        let end = self.shown();
+        // The clock has stopped: from here on the bench may take its time.
+        let (end, settled) = self.shown_list();
         let pulls = self.client.pulls.lock().expect("pulls");
         let first = pulls.iter().find(|pull| shows(pull, end.rows));
+        let first_list = first.and_then(|pull| pull.list.as_ref());
         let counted =
             |reading: Allocations| Allocations::COUNTED.then(|| reading.since(start.allocated));
         Run {
@@ -260,15 +285,23 @@ impl Running {
             first_allocations: first.and_then(|pull| counted(pull.allocated)),
             settled_allocations: counted(allocated),
             server_calls,
+            first_digest: first_list.map(|list| digest(&list.rows)),
+            settled_top_digest: first_list
+                .map(|list| digest(&settled.rows[..settled.rows.len().min(list.rows.len())])),
             ..end
         }
     }
 
     /// What the list shows now, with nothing timed.
     fn shown(&self) -> Run {
+        self.shown_list().0
+    }
+
+    /// [`shown`](Self::shown), with the list itself.
+    fn shown_list(&self) -> (Run, MailboxListSnapshot) {
         let memory = Memory::now();
         let list = self.app.mailbox_list();
-        Run {
+        let run = Run {
             first_us: None,
             first_rows: None,
             settled_us: None,
@@ -278,9 +311,12 @@ impl Running {
             rows: list.rows.len(),
             steps: None,
             total: list.total,
-            digest: digest(&list),
+            digest: digest(&list.rows),
+            first_digest: None,
+            settled_top_digest: None,
             memory,
-        }
+        };
+        (run, list)
     }
 }
 
@@ -297,7 +333,7 @@ pub(crate) async fn run(
     change: impl FnOnce() -> Result<Change, Failure>,
 ) -> Result<Run, Failure> {
     let (at, allocated) = (Instant::now(), Allocations::so_far());
-    let running = Running::launch(dir).await?;
+    let running = Running::launch(dir, cell == Cell::Launch).await?;
     let done = match cell {
         Cell::Launch => {
             let calls = 0;
@@ -358,7 +394,7 @@ pub(crate) async fn run(
 /// Takes `change` back, so the next run starts from the mailbox as it was seeded. By a sync of the
 /// app's own, whose window is then the one the store remembers.
 pub(crate) async fn restore(dir: &Path, change: &Change) -> Result<(), Failure> {
-    let running = Running::launch(dir).await?;
+    let running = Running::launch(dir, false).await?;
     let (before, gone) = change.undone();
     running.server.bring(before, gone);
     running.app.dispatch(Intent::RefreshMail).await;
@@ -384,14 +420,14 @@ fn id_of(row: &SnapshotRow) -> &str {
 
 /// FNV-1a over what identifies each row and what a change to it moves. Not the whole row, so a
 /// core that adds a field to one still compares equal.
-fn digest(list: &MailboxListSnapshot) -> String {
+fn digest(rows: &[SnapshotRow]) -> String {
     let mut hash = 0xCBF2_9CE4_8422_2325_u64;
     let mut add = |text: &str| {
         for byte in text.bytes().chain([0]) {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3);
         }
     };
-    for row in &list.rows {
+    for row in rows {
         add(id_of(row));
         add(&match row {
             SnapshotRow::Flat(row) => format!("{} {}", row.unread, row.flagged),
@@ -401,4 +437,35 @@ fn digest(list: &MailboxListSnapshot) -> String {
         });
     }
     format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Client, INBOX, Running, full_page};
+    use crate::{shape::Shape, store::seed_shape};
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_full_page_of_the_wrong_rows_is_told_from_the_settled_list() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let day = time::OffsetDateTime::now_utc().date().to_string();
+        seed_shape(dir.path(), "small", Shape::inbox_of(500), true, &day)
+            .await
+            .expect("a seeded store");
+        let running = Running::launch(dir.path(), false).await.expect("a launch");
+        let start = running.start();
+        running.select(INBOX).await.expect("a folder");
+        let right = running.stop(&start, full_page);
+        assert!(right.first_digest.is_some());
+        assert_eq!(right.first_digest, right.settled_top_digest);
+
+        let spoil = |client: &Client| {
+            let mut pulls = client.pulls.lock().expect("pulls");
+            let list = pulls[0].list.as_mut().expect("the first list is kept");
+            list.rows.swap(0, 1);
+        };
+        spoil(&running.client);
+        let wrong = running.stop(&start, full_page);
+        assert_eq!(wrong.first_rows, right.first_rows);
+        assert_ne!(wrong.first_digest, wrong.settled_top_digest);
+    }
 }

@@ -21,6 +21,7 @@ Budgets, on the median and on the 95th percentile:
   the file pages it held at the end): 10% more. Where a system does not tell files apart, the whole
   peak;
 - the server is not asked more often;
+- the first list shows the rows the app settles on, in every cell but `land`;
 - no fewer rows, in the first list or at the end, and no shorter reach. A lower total is a breach only
   in `reach-client`: elsewhere it may count no more than what the app has read so far.
 

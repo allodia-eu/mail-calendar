@@ -250,8 +250,12 @@ class Campaign:
             if self.spoilt(reading):
                 continue
             for (number, index, shape, counts, cell, program), answer in held:
+                name = f"{shape}/{counts}/{cell}"
+                # Of two builds this is the comparison's to say: one of them is on trial.
+                if len(self.builds) == 1 and stats.first_list_is_wrong(name, answer):
+                    raise CampaignFailed(f"{name}: the first list is not what the app settled on")
                 if number > 0:
-                    record(self.cells[index], f"{shape}/{counts}/{cell}", program, answer)
+                    record(self.cells[index], name, program, answer)
             done = at
 
     def settle(self) -> None:
