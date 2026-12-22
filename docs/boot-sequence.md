@@ -197,9 +197,23 @@ store's migrations, so `new_accounts` can take seconds. These rules bind every c
    welcome screen or account setup, which would read as every account having gone. A single
    account's entry that cannot be read does not stop the launch: it is handed on as an empty
    config, which the core leaves out and reports ([`notices.md`](notices.md), `AccountsSkipped`).
-   Apple shows `status_accounts_unreadable` with a Retry, in the same view as a failed
-   constructor. An iPhone or iPad also tries again when the app becomes active, because its
-   Keychain answers nobody between a restart and the first unlock.
+   Apple, Android and Linux show `status_accounts_unreadable` with a Retry, in the same view as a
+   failed constructor. An iPhone or iPad also tries again when the app becomes active, because its
+   Keychain answers nobody between a restart and the first unlock. On Android and Linux the view
+   stays up while Retry runs, with the button showing that it does ([`waiting.md`](waiting.md)),
+   and the reason goes to the diagnostic log.
+
+   **One exception, on Android: a store that can never be opened again is discarded, and setup
+   follows.** The Keystore is not part of a backup, so a restored device holds the sealed accounts
+   without their key, and no retry brings it back. Only two answers count: the Keystore says there
+   is no such key (`getKey` returns null), or it ran the key over the data and the two do not match
+   (`AEADBadTagException`). A stored value that is not one the app writes counts too. Every other
+   failure keeps the store and shows Retry (`KeystoreSealer`). The same line decides whether the
+   store of an earlier release, moved in at the first launch, may be deleted.
+
+   **Where accounts are separate items with an index beside them (Apple, Linux), the index is
+   only their order.** One that is lost, damaged or short is completed from the stored items, and
+   replacing an account's config never touches it.
 
 The demo and showcase constructors open a store of their own and may stay on the UI thread: they
 are development and screenshot tools, and no migration runs on a store they just created.
@@ -208,8 +222,8 @@ are development and screenshot tools, and no migration runs on a store they just
 |---|---|---|
 | macOS · iOS | a detached task; the result is applied on the main actor | `LaunchView` in the root view while the model is opening, `LaunchFailureView` once it has failed |
 | Windows | `Task.Run`; the result is applied through the dispatcher queue | `LaunchVisibility` in `MainWindow` |
-| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null and no error is set |
-| Linux | a worker thread; the result arrives as `AppInput::Booted` | the window's launch page while booting |
+| Android | the `mailcal-connect` thread; the result is posted to the main handler | `LaunchStatus` in `MainScreen` while `app` is null, `LaunchFailureView` once `Launch.failure` is set; `Launch` reads the store on that thread too |
+| Linux | a worker thread, which reads the keyring too; the result arrives as `AppInput::Booted` | the window's launch page while booting, with the reason and Retry once it has failed (`LaunchFailure`) |
 
 ---
 

@@ -10,6 +10,7 @@
 package eu.allodia.mailcal
 
 import android.content.Context
+import java.io.File
 
 // Synchronised because the core persists a rotated token from its own threads while the activity
 // or the background worker may be reading, and every write is a read, a change and a write back.
@@ -17,6 +18,10 @@ internal object SecureStore {
     private const val VAULT_FILE = "mailcal-accounts"
 
     // Every stored account's config TOML, in the order they were added (empty on first run).
+    //
+    // Throws when the store could not be read, which is never "nothing stored": the caller shows
+    // no setup and writes nothing (docs/boot-sequence.md). Blocks on the Keystore and the disk, so
+    // it is never called on the main thread. The same goes for a save and a removal.
     @Synchronized
     fun configs(context: Context): List<String> = vault(context).accounts().map { it.config }
 
@@ -32,10 +37,14 @@ internal object SecureStore {
 
     private fun vault(context: Context) = AccountVault(
         prefs = context.getSharedPreferences(VAULT_FILE, Context.MODE_PRIVATE),
-        sealer = KeystoreSealer,
+        sealer = KeystoreSealer(KeystoreSealer.VAULT_ALIAS),
         legacy = LegacySecureStore(context),
+        onDisk = {
+            val file = File(context.dataDir, "shared_prefs/$VAULT_FILE.xml")
+            file.exists() && "\"${AccountVault.KEY_VAULT}\"" in file.readText()
+        },
         onDiscard = { reason ->
-            logUiWarn("secure store: discarded stored accounts it cannot read: $reason")
+            logUiWarn("secure store: discarded stored accounts: $reason")
         },
         onMigrated = { count ->
             logUiInfo("secure store: moved $count account(s) out of the legacy store")

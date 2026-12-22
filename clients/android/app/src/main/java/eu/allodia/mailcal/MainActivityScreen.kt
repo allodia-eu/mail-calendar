@@ -76,7 +76,8 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                     val instance = app
                     val opened = openedMessage
                     val messageFile = openedMessageFiles.lastOrNull()
-                    val error = connectError
+                    val launching = launch
+                    val failure = launching?.failure
                     when {
                         // First boot: welcome the user and ask the one question, before setup and
                         // before anything else. The gate is the core's, not the UI's, `asked`
@@ -122,7 +123,7 @@ internal fun MainActivity.MainScreen(showcase: Boolean) {
                         // The unified Settings screen, swapped in over the mailbox.
                         instance != null && showingSettings && !settingsOverComposer -> SettingsTabContent(instance)
                         instance != null -> MailboxTabContent(instance)
-                        error != null -> ConnectionStatus(L10n.status_connect_failed(ctx, error), isError = true)
+                        failure != null -> LaunchFailureView(failure, launching.retrying, launching::retry)
                         else -> LaunchStatus(launchStatusAfterMs().toLong())
                     }
                     // The composer, over whichever screen raised it: a reply from the reading view,

@@ -60,7 +60,13 @@ impl SimpleComponent for AppWindow {
             Self::Open(model) => model.update_message(message, &sender),
             Self::Opening(opening) => match message {
                 AppInput::LaunchStatusDue => opening.status_due(),
-                AppInput::Booted(booted) => {
+                AppInput::Booted(Err(failure)) => opening.failed(failure),
+                AppInput::RetryLaunch => {
+                    if opening.retry() {
+                        launch::open_core(sender.input_sender());
+                    }
+                }
+                AppInput::Booted(Ok(booted)) => {
                     let held = opening.take_held();
                     let mut model = Box::new(AppModel::open(booted, sender.input_sender()));
                     if let Some(app) = &model.app {
@@ -109,15 +115,10 @@ impl SimpleComponent for AppWindow {
 }
 
 impl AppModel {
-    /// The model over what the core's constructor returned: the core, or why it could not open.
-    pub(super) fn open(booted: Result<BootedApp, String>, input: &relm4::Sender<AppInput>) -> Self {
-        let (app, secrets, snapshot, boot_error) = match booted {
-            Ok(booted) => {
-                let snapshot = booted.app.mailbox_list();
-                (Some(booted.app), booted.secrets, snapshot, None)
-            }
-            Err(error) => (None, None, model::empty_mailbox(), Some(error)),
-        };
+    /// The model over the core that opened.
+    pub(super) fn open(booted: BootedApp, input: &relm4::Sender<AppInput>) -> Self {
+        let snapshot = booted.app.mailbox_list();
+        let (app, secrets) = (Some(booted.app), booted.secrets);
         // The core installed the log sink on the way through, so GTK's own warnings and criticals
         // now have somewhere to land (crate::crash).
         crash::capture_toolkit_diagnostics();
@@ -127,8 +128,9 @@ impl AppModel {
         mailcal_bindings::watch_for_native_faults(
             logger::diagnostic_log_path().to_string_lossy().into_owned(),
         );
-        let requires_setup =
-            secrets.is_some() && super::account_settings::no_accounts(app.as_deref());
+        let requires_setup = secrets.is_some()
+            && !booted.keeps_unread
+            && super::account_settings::no_accounts(app.as_deref());
         let flow = welcome::initial_flow(
             secrets.is_some() || welcome::force_in_fixture(),
             requires_setup,
@@ -241,7 +243,6 @@ impl AppModel {
             sync_status,
             sync_bar,
             requested_refresh,
-            boot_error,
             webview_available: true,
             calendar_refresh: calendar_actions::CalendarRefreshGate::default(),
             launcher_badge: launcher_badge::LauncherBadge::default(),

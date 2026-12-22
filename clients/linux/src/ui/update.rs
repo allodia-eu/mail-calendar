@@ -342,12 +342,13 @@ impl AppModel {
             AppInput::AttachmentOpenFailed => {
                 self.notice = Some(l10n::attachment_open_failed().to_owned());
             }
-            // The window answers the launch's two inputs before the model exists. A status timer
+            // The window answers the launch's inputs before the model exists. A status timer
             // that fires after the core opened still arrives here, with nothing left to show.
             AppInput::WebViewReady
             | AppInput::ReadingBodyPainted
             | AppInput::Booted(_)
-            | AppInput::LaunchStatusDue => {}
+            | AppInput::LaunchStatusDue
+            | AppInput::RetryLaunch => {}
             AppInput::WebViewUnavailable => {
                 self.webview_available = false;
                 self.composer_error = self

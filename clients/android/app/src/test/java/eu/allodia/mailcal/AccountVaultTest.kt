@@ -12,6 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +27,7 @@ class AccountVaultTest {
     private val legacy = FakeLegacy()
     private val discarded = mutableListOf<String>()
     private val migrated = mutableListOf<Int>()
+    private var onDisk = false
 
     @Before
     fun setUp() {
@@ -35,7 +37,7 @@ class AccountVaultTest {
     }
 
     private fun vault(sealer: Sealer = this.sealer) =
-        AccountVault(prefs, sealer, legacy, onDiscard = { discarded += it }, onMigrated = { migrated += it })
+        AccountVault(prefs, sealer, legacy, { onDisk }, onDiscard = { discarded += it }, onMigrated = { migrated += it })
 
     @Test
     fun anEmptyVaultHoldsNoAccounts() {
@@ -95,9 +97,9 @@ class AccountVaultTest {
     }
 
     @Test
-    fun aLegacyStoreThatCannotBeReadIsGivenUpOnOnce() {
+    fun aLegacyStoreThatCanNeverBeReadIsGivenUpOnOnce() {
         legacy.accounts = listOf(StoredAccount("a", "config-a"))
-        legacy.failRead = true
+        legacy.failure = VaultUnreadable("its key is missing")
 
         assertEquals(emptyList<StoredAccount>(), vault().accounts())
         assertFalse(legacy.exists())
@@ -107,6 +109,40 @@ class AccountVaultTest {
         // The app starts clean and a new account is stored as on a first run.
         vault().save("b", "config-b")
         assertEquals(listOf("b"), vault().accounts().map { it.id })
+        assertEquals(1, discarded.size)
+    }
+
+    @Test
+    fun aLegacyStoreThatMightBeReadLaterIsKeptAndNothingIsWritten() {
+        legacy.accounts = listOf(StoredAccount("a", "config-a"))
+        legacy.failure = IOException("keystore busy")
+
+        assertThrows(IOException::class.java) { vault().accounts() }
+        assertThrows(IOException::class.java) { vault().save("b", "config-b") }
+        assertThrows(IOException::class.java) { vault().remove("a") }
+        assertTrue(legacy.exists())
+        assertTrue(prefs.all.isEmpty())
+        assertTrue(discarded.isEmpty())
+
+        legacy.failure = null
+        assertEquals(listOf("a"), vault().accounts().map { it.id })
+    }
+
+    /** SharedPreferences answers a file it failed to read as an empty one. */
+    @Test
+    fun aVaultOnDiskThatIsNotInThePreferencesIsNotAnEmptyOne() {
+        onDisk = true
+
+        assertThrows(IOException::class.java) { vault().accounts() }
+        assertThrows(IOException::class.java) { vault().save("a", "config-a") }
+        assertTrue(prefs.all.isEmpty())
+    }
+
+    @Test
+    fun aDamagedVaultIsDiscarded() {
+        prefs.edit().putString(AccountVault.KEY_VAULT, "not base64!").commit()
+
+        assertEquals(emptyList<StoredAccount>(), vault().accounts())
         assertEquals(1, discarded.size)
     }
 
@@ -186,13 +222,13 @@ class AccountVaultTest {
 
     private class FakeLegacy : LegacyAccounts {
         var accounts: List<StoredAccount>? = null
-        var failRead = false
+        var failure: Exception? = null
         var reads = 0
 
         override fun exists() = accounts != null
 
         override fun read(): List<StoredAccount> {
-            if (failRead) throw IOException("keyset unreadable")
+            failure?.let { throw it }
             reads++
             return accounts.orEmpty()
         }

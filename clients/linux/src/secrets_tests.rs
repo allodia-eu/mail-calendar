@@ -1,156 +1,280 @@
-use std::{fs, sync::Arc};
+use std::sync::{Arc, Mutex};
 
-use mailcal_bindings::AccountCredentialStore;
-use oo7::{Keyring, Secret};
-use tokio::runtime::Builder;
+use super::{ItemName, SecretItems, SecretStore};
+use crate::secret_encoding;
 
-use super::{ACCOUNT_KIND, APPLICATION, SecretSink, SecretStore, block_on_runtime};
-
-/// A keyring path in a directory of the test's own, removed when the returned guard drops.
-fn scratch_keyring() -> (tempfile::TempDir, std::path::PathBuf) {
-    let directory = tempfile::tempdir().expect("create secure-store scratch directory");
-    let path = directory.path().join("accounts.keyring");
-    (directory, path)
+/// One call a fake keyring can be made to refuse, as a locked or crashed one does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Call {
+    ReadIndex,
+    ReadAccount(&'static str),
+    WriteIndex,
+    List,
 }
 
-fn file_store(path: &std::path::Path, key: &[u8]) -> SecretStore {
-    namespaced_file_store(path, key, None)
+#[derive(Default)]
+struct State {
+    /// In the order they were made, the index as `None`.
+    items: Vec<(Option<String>, Vec<u8>)>,
+    refused: Vec<Call>,
 }
 
-fn namespaced_file_store(
-    path: &std::path::Path,
-    key: &[u8],
-    namespace: Option<&str>,
-) -> SecretStore {
-    let runtime = crate::host_runtime::shared().expect("a host runtime");
-    let keyring = runtime
-        .block_on(Keyring::sandboxed_with_path(
-            path,
-            Secret::from(key.to_vec()),
-        ))
-        .expect("open encrypted file backend");
-    SecretStore {
-        runtime,
-        keyring,
-        namespace: namespace.map(str::to_owned),
-        index_lock: std::sync::Mutex::default(),
+/// A keyring in memory, shared with the store over it.
+#[derive(Clone, Default)]
+struct FakeItems(Arc<Mutex<State>>);
+
+fn key(name: ItemName<'_>) -> Option<String> {
+    match name {
+        ItemName::Index => None,
+        ItemName::Account(id) => Some(id.to_owned()),
+    }
+}
+
+impl FakeItems {
+    fn refuse(&self, calls: &[Call]) {
+        self.0.lock().expect("state").refused = calls.to_vec();
+    }
+
+    fn put(&self, name: ItemName<'_>, value: &[u8]) {
+        let mut state = self.0.lock().expect("state");
+        let name = key(name);
+        match state.items.iter_mut().find(|(stored, _)| *stored == name) {
+            Some((_, stored)) => *stored = value.to_vec(),
+            None => state.items.push((name, value.to_vec())),
+        }
+    }
+
+    fn lose(&self, name: ItemName<'_>) {
+        let name = key(name);
+        let mut state = self.0.lock().expect("state");
+        state.items.retain(|(stored, _)| *stored != name);
+    }
+
+    fn raw(&self, name: ItemName<'_>) -> Option<Vec<u8>> {
+        let name = key(name);
+        let state = self.0.lock().expect("state");
+        state
+            .items
+            .iter()
+            .find(|(stored, _)| *stored == name)
+            .map(|(_, value)| value.clone())
+    }
+
+    fn index(&self) -> Vec<String> {
+        super::decode_index(self.raw(ItemName::Index).expect("an index")).expect("a list")
+    }
+
+    fn answers(&self, call: impl Fn(&Call) -> bool) -> Result<(), String> {
+        let refused = self.0.lock().expect("state").refused.iter().any(call);
+        if refused {
+            Err(LOCKED.to_owned())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+const LOCKED: &str = "the keyring is locked";
+
+impl SecretItems for FakeItems {
+    fn read(&self, name: ItemName<'_>) -> Result<Option<Vec<u8>>, String> {
+        self.answers(|call| match (call, name) {
+            (Call::ReadIndex, ItemName::Index) => true,
+            (Call::ReadAccount(refused), ItemName::Account(id)) => *refused == id,
+            _ => false,
+        })?;
+        Ok(self.raw(name))
+    }
+
+    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
+        self.answers(|call| *call == Call::WriteIndex && name == ItemName::Index)?;
+        self.put(name, value);
+        Ok(())
+    }
+
+    fn delete(&self, name: ItemName<'_>) -> Result<(), String> {
+        self.lose(name);
+        Ok(())
+    }
+
+    fn account_ids(&self) -> Result<Vec<String>, String> {
+        self.answers(|call| *call == Call::List)?;
+        let state = self.0.lock().expect("state");
+        Ok(state
+            .items
+            .iter()
+            .filter_map(|(name, _)| name.clone())
+            .collect())
+    }
+}
+
+/// Three accounts, added in the order `a`, `b`, `c`.
+fn three() -> (FakeItems, SecretStore) {
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
+    for id in ["a", "b", "c"] {
+        store.save(id, &format!("config-{id}")).expect("save");
+    }
+    (items, store)
+}
+
+const ALL: [&str; 3] = ["config-a", "config-b", "config-c"];
+const NONE: [String; 0] = [];
+
+#[test]
+fn nothing_stored_is_an_empty_list() {
+    let stored = SecretStore::over(FakeItems::default())
+        .load()
+        .expect("an empty keyring answers");
+    assert_eq!(stored.configs, NONE);
+    assert!(!stored.keeps_unread);
+}
+
+#[test]
+fn a_keyring_that_does_not_answer_is_an_error_and_not_an_empty_list() {
+    let (items, store) = three();
+    items.refuse(&[Call::ReadIndex]);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+}
+
+#[test]
+fn a_damaged_index_costs_the_order_and_no_account() {
+    let (items, store) = three();
+    for damaged in [&b"base64:not base64!"[..], b"not json", b"\xff"] {
+        items.put(ItemName::Index, damaged);
+        let stored = store.load().expect("the accounts are all there");
+        assert_eq!(stored.configs, ALL);
+        assert_eq!(stored.problems.len(), 1, "the log says what happened");
     }
 }
 
 #[test]
-fn account_items_are_scoped_by_application_kind_and_id() {
-    let (_scratch, path) = scratch_keyring();
-    let store = file_store(&path, b"attribute-key");
-    let attributes = store.account_attributes("alice@example.test@imap.example.test");
+fn a_lost_index_loses_no_account() {
+    let (items, store) = three();
+    items.lose(ItemName::Index);
+    assert_eq!(store.configs().expect("configs"), ALL);
 
-    assert_eq!(attributes["application"], APPLICATION);
-    assert_eq!(attributes["kind"], ACCOUNT_KIND);
-    assert_eq!(
-        attributes["account"],
-        "alice@example.test@imap.example.test"
-    );
-    assert!(!store.index_attributes().contains_key("account"));
+    // Nor does the next account added, which writes the index anew.
+    store.save("d", "config-d").expect("save");
+    assert_eq!(items.index(), ["a", "b", "c", "d"]);
 }
 
-/// The real store must keep writing and reading exactly the attributes it always has.
-///
-/// Every item already in a developer's or a user's keyring was written without a `namespace`,
-/// so tagging the real store with one: even a default like `"default"`: would match none of
-/// them on the next launch, and every account would appear to have vanished.
 #[test]
-fn the_real_store_tags_nothing_so_it_still_finds_what_is_already_stored() {
-    let (_scratch, path) = scratch_keyring();
-    let store = file_store(&path, b"real-key");
+fn an_index_cut_short_is_completed_from_the_items() {
+    let (items, store) = three();
+    items.put(ItemName::Index, br#"["c"]"#);
+    assert_eq!(
+        store.configs().expect("configs"),
+        ["config-c", "config-a", "config-b"]
+    );
+}
 
+/// With no index and no list of items, "nothing stored" and "everything lost" look the same.
+#[test]
+fn a_lost_index_whose_items_cannot_be_listed_is_an_error() {
+    let (items, store) = three();
+    items.lose(ItemName::Index);
+    items.refuse(&[Call::List]);
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+}
+
+#[test]
+fn a_readable_index_does_not_need_the_items_listed() {
+    let (items, store) = three();
+    items.refuse(&[Call::List]);
+    assert_eq!(store.configs().expect("configs"), ALL);
+}
+
+/// A rotated token must land whatever the index does: the one it replaces is already spent.
+#[test]
+fn a_rotation_while_the_index_cannot_be_read_keeps_the_token_and_every_account() {
+    let (items, store) = three();
+    items.refuse(&[Call::ReadIndex]);
+    store.save("b", "rotated").expect("the token is stored");
+    items.refuse(&[Call::List]);
+    store.save("c", "rotated").expect("the token is stored");
+    items.refuse(&[]);
+    assert_eq!(items.index(), ["a", "b", "c"]);
+    assert_eq!(
+        store.configs().expect("configs"),
+        ["config-a", "rotated", "rotated"]
+    );
+}
+
+#[test]
+fn a_refused_add_leaves_nothing_behind() {
+    let (items, store) = three();
+    for refused in [Call::ReadIndex, Call::WriteIndex, Call::List] {
+        items.refuse(&[refused]);
+        assert_eq!(store.save("d", "config-d").expect_err("refused"), LOCKED);
+        items.refuse(&[]);
+        assert_eq!(items.index(), ["a", "b", "c"]);
+        assert_eq!(store.configs().expect("configs"), ALL);
+    }
+}
+
+#[test]
+fn a_removal_while_the_index_cannot_be_read_removes_that_account_alone() {
+    let (items, store) = three();
+    items.refuse(&[Call::ReadIndex]);
+    store.remove("b").expect("the account is gone");
+    items.refuse(&[]);
+    assert_eq!(
+        items.index(),
+        ["a", "b", "c"],
+        "an index was written from a read that failed"
+    );
+    assert_eq!(store.configs().expect("configs"), ["config-a", "config-c"]);
+}
+
+/// The core leaves an empty config out and says that a stored account could not be read
+/// (docs/notices.md, `AccountsSkipped`), which a missing entry would never raise.
+#[test]
+fn one_account_that_cannot_be_read_is_handed_on_as_unreadable() {
+    let (items, store) = three();
+    items.refuse(&[Call::ReadAccount("b")]);
+    let stored = store.load().expect("the others still load");
+    assert_eq!(stored.configs, ["config-a", "", "config-c"]);
+    assert_eq!(stored.cut_short, NONE, "it may be read at the next launch");
     assert!(
-        !store
-            .account_attributes("someone")
-            .contains_key("namespace")
+        stored.keeps_unread,
+        "a launch with no other is not a first run"
     );
-    assert!(!store.index_attributes().contains_key("namespace"));
 }
 
-/// A debug namespace and the real accounts cannot see each other, in either direction.
-///
-/// This is what lets a harness sign-in survive a relaunch: before it, those launches were
-/// handed a store that refused every write, so signing in while testing never stuck.
-///
-/// Each step reopens the keyring rather than holding two stores at once; the file backend
-/// refuses a write when the file changed under a handle it already had, which is an artefact
-/// of testing without a Secret Service daemon rather than anything the app can hit.
 #[test]
-fn a_dev_namespace_and_the_real_accounts_never_see_each_other() {
-    let (_scratch, path) = scratch_keyring();
-    let key = b"shared-keyring-key";
-    let real = "[allodia]\nemail = \"real@example.test\"\nrefresh_token = \"real\"\n";
-    let harness = "[allodia]\nemail = \"harness@example.test\"\nrefresh_token = \"dev\"\n";
-
-    file_store(&path, key)
-        .save("allodia-account", real)
-        .expect("write the real entry");
-    namespaced_file_store(&path, key, Some("dev"))
-        .save("allodia-account", harness)
-        .expect("write the dev entry");
-
-    // One account id, two items, each store seeing only its own.
-    assert_eq!(
-        file_store(&path, key).configs().expect("real configs"),
-        vec![real.to_owned()]
-    );
-    assert_eq!(
-        namespaced_file_store(&path, key, Some("dev"))
-            .configs()
-            .expect("dev configs"),
-        vec![harness.to_owned()]
-    );
-
-    // And erasing one leaves the other alone, which a shared index would not.
-    namespaced_file_store(&path, key, Some("dev"))
-        .remove("allodia-account")
-        .expect("remove the dev entry");
-    assert_eq!(
-        namespaced_file_store(&path, key, Some("dev"))
-            .configs()
-            .expect("dev configs"),
-        [] as [String; 0]
-    );
-    assert_eq!(
-        file_store(&path, key).configs().expect("real configs"),
-        vec![real.to_owned()],
-        "signing out of the harness must not touch the developer's own accounts"
-    );
+fn a_keyring_that_gives_up_no_account_is_an_error() {
+    let (items, store) = three();
+    items.refuse(&["a", "b", "c"].map(Call::ReadAccount));
+    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
 }
 
-/// Writes an account item exactly as given, the way a build before the encoding did.
-fn store_raw(store: &SecretStore, id: &str, value: &[u8]) {
-    block_on_runtime(
-        store.runtime,
-        store
-            .keyring
-            .create_item(id, &store.account_attributes(id), value, true),
-    )
-    .expect("runtime")
-    .expect("a raw account item");
+#[test]
+fn a_store_holding_no_mail_account_is_a_first_run() {
+    let store = SecretStore::over(FakeItems::default());
+    store
+        .save(
+            "allodia-account",
+            "[allodia]\nemail = \"a@example.test\"\nrefresh_token = \"t\"\n",
+        )
+        .expect("save");
+    assert!(!store.load().expect("load").keeps_unread);
 }
 
 /// What reaches the keyring is one line, and an item stored before that still loads.
 #[test]
 fn a_multi_line_config_reaches_the_keyring_as_one_line() {
-    let (_scratch, path) = scratch_keyring();
     let config = "capabilities = [\"mail\"]\n\n[imap]\nhost = \"imap.example.test\"\n";
     let legacy = "[jmap]\nemail = \"old@example.test\"\n";
-    let store = file_store(&path, b"one-line-key");
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
     store.save("new", config).expect("save");
-    store
-        .write_index(&["legacy".to_owned(), "new".to_owned()])
-        .expect("index");
-    store_raw(&store, "legacy", legacy.as_bytes());
+    items.put(ItemName::Index, br#"["legacy","new"]"#);
+    items.put(ItemName::Account("legacy"), legacy.as_bytes());
 
-    let raw = store
-        .read_raw(&store.account_attributes("new"))
-        .expect("read")
-        .expect("the new item");
+    let raw = items.raw(ItemName::Account("new")).expect("the new item");
     assert!(!raw.contains(&b'\n'), "the stored config spans lines");
+    assert_eq!(raw, secret_encoding::encode(config.as_bytes()));
 
     assert_eq!(
         store.configs().expect("configs"),
@@ -161,12 +285,12 @@ fn a_multi_line_config_reaches_the_keyring_as_one_line() {
 /// One damaged item reaches the core as stored, for it to leave out alone; the rest still load.
 #[test]
 fn one_damaged_account_never_takes_the_others_with_it() {
-    let (_scratch, path) = scratch_keyring();
     let config = "capabilities = [\"mail\"]\n\n[imap]\nhost = \"imap.example.test\"\n";
-    let store = file_store(&path, b"damaged-key");
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
     store.save("damaged", "placeholder\n").expect("save");
     store.save("intact", config).expect("save");
-    store_raw(&store, "damaged", b"base64:not base64!");
+    items.put(ItemName::Account("damaged"), b"base64:not base64!");
 
     let stored = store.load().expect("one damaged item still loads the rest");
 
@@ -180,12 +304,12 @@ fn one_damaged_account_never_takes_the_others_with_it() {
 /// A config the plain-text keyring cut to its first line is reported once and then removed.
 #[test]
 fn an_account_cut_short_is_reported_then_removed_with_its_index_entry() {
-    let (_scratch, path) = scratch_keyring();
     let config = "capabilities = [\"mail\"]\n\n[imap]\nhost = \"imap.example.test\"\n";
-    let store = file_store(&path, b"cut-short-key");
+    let items = FakeItems::default();
+    let store = SecretStore::over(items.clone());
     store.save("cut", "placeholder\n").expect("save");
     store.save("whole", config).expect("save");
-    store_raw(&store, "cut", b"capabilities = [\"mail\"]");
+    items.put(ItemName::Account("cut"), b"capabilities = [\"mail\"]");
 
     let stored = store.load().expect("load");
     assert_eq!(
@@ -199,66 +323,5 @@ fn an_account_cut_short_is_reported_then_removed_with_its_index_entry() {
     let after = store.load().expect("load again");
     assert_eq!(after.configs, [config.to_owned()]);
     assert_eq!(after.cut_short, [] as [String; 0]);
-    assert_eq!(store.read_index().expect("index"), ["whole".to_owned()]);
-}
-
-#[test]
-fn credential_rotation_can_persist_from_inside_the_core_runtime() {
-    let secret_runtime = Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("secret runtime");
-    let core_runtime = Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .expect("core runtime");
-
-    let persisted = core_runtime.block_on(async {
-        block_on_runtime(&secret_runtime, async { "persisted" }).expect("nested block")
-    });
-
-    assert_eq!(persisted, "persisted");
-}
-
-#[test]
-fn encrypted_store_replaces_then_deletes_the_account_credential_and_index() {
-    let (_scratch, path) = scratch_keyring();
-    let key = [0x5a; 64];
-    let store = Arc::new(file_store(&path, &key));
-    let sink = SecretSink::new(Arc::clone(&store));
-
-    sink.persist("first".to_owned(), "secret-v1".to_owned())
-        .expect("save first credential");
-    sink.persist("second".to_owned(), "secret-two".to_owned())
-        .expect("save second credential");
-    sink.persist("first".to_owned(), "secret-v2".to_owned())
-        .expect("replace first credential");
-    assert_eq!(
-        store.configs().expect("read account index"),
-        ["secret-v2", "secret-two"],
-        "replacement keeps one ordered index entry and exposes only the new secret",
-    );
-    let encrypted = fs::read(&path).expect("read encrypted keyring file");
-    assert!(
-        !encrypted
-            .windows("secret-v2".len())
-            .any(|bytes| bytes == b"secret-v2")
-    );
-
-    sink.delete("first".to_owned())
-        .expect("delete first credential");
-    assert_eq!(
-        store.configs().expect("read index after delete"),
-        ["secret-two"]
-    );
-    drop(sink);
-    drop(store);
-
-    let reopened = file_store(&path, &key);
-    assert_eq!(
-        reopened.configs().expect("reopen persisted keyring"),
-        ["secret-two"],
-        "the removed credential does not return on a cold open",
-    );
+    assert_eq!(items.index(), ["whole".to_owned()]);
 }

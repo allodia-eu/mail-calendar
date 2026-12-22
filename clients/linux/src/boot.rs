@@ -2,6 +2,7 @@
 
 #[cfg(debug_assertions)]
 mod dev;
+mod stored;
 
 use std::{fs, path::PathBuf, sync::Arc};
 
@@ -11,6 +12,8 @@ use mailcal_bindings::{
     AccountCredentialStore, Appearance, DeviceClass, DeviceInfo, Intent, LogLevel, MailcalApp,
     Observer, Platform, PreferenceIntent, device_time_zone,
 };
+pub(crate) use stored::LaunchFailure;
+use stored::{core_failed, stored_accounts};
 
 use crate::{
     logger::FileLogger,
@@ -22,6 +25,9 @@ use crate::{
 pub(crate) struct BootedApp {
     pub(crate) app: Arc<MailcalApp>,
     pub(crate) secrets: Option<Arc<SecretStore>>,
+    /// Whether the keyring holds an account the core could not open. With no other account the
+    /// mailbox then opens empty under the notice that says so, and never on first-run setup.
+    pub(crate) keeps_unread: bool,
 }
 
 impl std::fmt::Debug for BootedApp {
@@ -79,7 +85,7 @@ enum BootMode {
 /// the file over, and a developer with shell access already has stderr and the journal, where the
 /// default GLib handler and the default panic hook both still print. It would buy a line nobody
 /// can retrieve, at the cost of a second logger instance over one file.
-pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
+pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, LaunchFailure> {
     let logger = Box::new(FileLogger::new());
     let timezone = device_time_zone();
     let log_level = if preferences::global().diagnostics_debug() {
@@ -87,22 +93,21 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
     } else {
         LogLevel::Info
     };
-    match boot_mode()? {
+    match boot_mode().map_err(LaunchFailure::CoreFailed)? {
         BootMode::Accounts => {
-            let secrets = Arc::new(SecretStore::open()?);
-            let stored = secrets.load()?;
+            let (secrets, mut stored) = stored_accounts(SecretStore::open(), logger.as_ref())?;
             let app = real_app(
                 observer,
                 logger,
                 log_level,
                 timezone,
-                stored.configs,
+                std::mem::take(&mut stored.configs),
                 None,
                 Box::new(SecretSink::new(Arc::clone(&secrets))),
             )?;
             // After the core: it has logged these as left out and raised this launch's notice, and
             // its logger is now in place.
-            forget_cut_short(&secrets, &stored.cut_short);
+            stored::after_the_core(&secrets, &stored);
             // Where this device remembers what it has synced with the account service, beside the
             // engine store; installing it is what lets the core keep the account list in step
             // with the person's other devices. Only here: a dev launch's accounts belong to the
@@ -120,12 +125,14 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
             Ok(BootedApp {
                 app,
                 secrets: Some(secrets),
+                keeps_unread: stored.keeps_unread,
             })
         }
         #[cfg(debug_assertions)]
         BootMode::Demo => Ok(BootedApp {
             app: MailcalApp::new_demo(observer, logger, log_level, timezone),
             secrets: None,
+            keeps_unread: false,
         }),
         // In-memory and offline, so it needs neither a data directory nor a credential store,
         // and must not be handed one, because nothing a screenshot run does should reach the
@@ -157,11 +164,11 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                 )
             },
             secrets: None,
+            keeps_unread: false,
         }),
         #[cfg(debug_assertions)]
         BootMode::StalwartJmap => {
-            let config =
-                crate::dev_account::stalwart_jmap_toml().map_err(|error| error.to_string())?;
+            let config = crate::dev_account::stalwart_jmap_toml().map_err(core_failed)?;
             let secrets = dev_secrets("dev");
             let app = real_app(
                 observer,
@@ -173,16 +180,18 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp { app, secrets })
+            Ok(BootedApp {
+                app,
+                secrets,
+                keeps_unread: false,
+            })
         }
         // Its own store (`dev-multi`), like every other fixture: two harness accounts sharing the
         // single-account store would leave bob's mail behind in it for the next `stalwart` boot.
         #[cfg(debug_assertions)]
         BootMode::StalwartMulti => {
-            let first =
-                crate::dev_account::stalwart_jmap_toml().map_err(|error| error.to_string())?;
-            let second = crate::dev_account::stalwart_jmap_toml_second()
-                .map_err(|error| error.to_string())?;
+            let first = crate::dev_account::stalwart_jmap_toml().map_err(core_failed)?;
+            let second = crate::dev_account::stalwart_jmap_toml_second().map_err(core_failed)?;
             let secrets = dev_secrets("dev-multi");
             let app = real_app(
                 observer,
@@ -194,7 +203,11 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp { app, secrets })
+            Ok(BootedApp {
+                app,
+                secrets,
+                keeps_unread: false,
+            })
         }
         #[cfg(debug_assertions)]
         BootMode::StalwartImap => {
@@ -212,7 +225,11 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp { app, secrets })
+            Ok(BootedApp {
+                app,
+                secrets,
+                keeps_unread: false,
+            })
         }
         #[cfg(debug_assertions)]
         BootMode::StalwartLinked => {
@@ -232,7 +249,11 @@ pub(crate) fn app(observer: Box<dyn Observer>) -> Result<BootedApp, String> {
                 dev_credential_store(secrets.as_ref()),
             )?;
             crate::dev_account::seed_sender_names(&app);
-            Ok(BootedApp { app, secrets })
+            Ok(BootedApp {
+                app,
+                secrets,
+                keeps_unread: false,
+            })
         }
     }
 }
@@ -245,9 +266,9 @@ fn real_app(
     configs: Vec<String>,
     data_subdir: Option<&str>,
     credential_store: Box<dyn AccountCredentialStore>,
-) -> Result<Arc<MailcalApp>, String> {
+) -> Result<Arc<MailcalApp>, LaunchFailure> {
     let data_dir = data_dir(data_subdir);
-    fs::create_dir_all(&data_dir).map_err(|error| error.to_string())?;
+    fs::create_dir_all(&data_dir).map_err(|error| stored::no_data_dir(&error, logger.as_ref()))?;
     let app = MailcalApp::new_accounts(
         observer,
         logger,
@@ -258,7 +279,7 @@ fn real_app(
         device_info(),
         credential_store,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(core_failed)?;
     // A notifications choice this host stored itself goes to the core, which holds it from now
     // on, before the first scan for new mail can run. Only into the person's own store: a dev
     // account's store of its own is not where it belongs.
@@ -271,23 +292,6 @@ fn real_app(
     // for again when it stops answering.
     app.set_dns_resolver(Box::new(crate::ui::dns::NativeResolver));
     Ok(app)
-}
-
-/// Removes the stored accounts a plain-text keyring cut short. A failure leaves them for the
-/// next launch to try again, and never stops this one.
-fn forget_cut_short(secrets: &SecretStore, ids: &[String]) {
-    if ids.is_empty() {
-        return;
-    }
-    match secrets.forget_cut_short(ids) {
-        Ok(()) => log::warn!(
-            "secrets: removed {} stored account(s) the keyring had cut short; each has to be added again",
-            ids.len()
-        ),
-        Err(error) => log::warn!(
-            "secrets: the stored accounts the keyring had cut short could not be removed ({error})"
-        ),
-    }
 }
 
 fn data_dir(subdir: Option<&str>) -> PathBuf {

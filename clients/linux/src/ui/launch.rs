@@ -8,15 +8,20 @@
 use std::time::Duration;
 
 use adw::prelude::*;
+use mailcal_bindings::ControlState;
 
-use super::{AppInput, AppModel, shell::AppWidgets};
-use crate::{boot, l10n, logger, observer::SurfaceObserver};
+use super::{AppInput, AppModel, controls, icons, shell::AppWidgets};
+use crate::{
+    boot::{self, LaunchFailure},
+    l10n, logger,
+    observer::SurfaceObserver,
+};
 
 /// The component behind the main window.
 pub(crate) enum AppWindow {
-    /// The core is opening on its worker thread.
+    /// The core is opening on its worker thread, or failed to and waits for Retry.
     Opening(Opening),
-    /// The core has opened, or failed to, and the model owns the window.
+    /// The core has opened, and the model owns the window.
     Open(Box<AppModel>),
 }
 
@@ -24,18 +29,43 @@ pub(crate) enum AppWindow {
 #[derive(Debug, Default)]
 pub(crate) struct Opening {
     status_due: bool,
+    /// Why the last attempt ended without a core.
+    failure: Option<LaunchFailure>,
+    /// Retry was pressed and its attempt is running.
+    retrying: bool,
     /// The core's own signals raised while it was being built, and a mail link or share the
     /// launch was handed. The model takes them, in arrival order, the moment it exists.
     held: Vec<AppInput>,
 }
 
 impl Opening {
-    pub(super) const fn view(&self) -> LaunchView {
-        if self.status_due {
-            LaunchView::Status
-        } else {
-            LaunchView::Blank
+    pub(super) fn view(&self) -> LaunchView {
+        match &self.failure {
+            Some(failure) => LaunchView::Failed {
+                message: match failure {
+                    LaunchFailure::AccountsUnreadable => {
+                        l10n::status_accounts_unreadable().to_owned()
+                    }
+                    LaunchFailure::CoreFailed(reason) => l10n::status_connect_failed(reason),
+                },
+                retrying: self.retrying,
+            },
+            None if self.status_due => LaunchView::Status,
+            None => LaunchView::Blank,
         }
+    }
+
+    /// The attempt ended without a core. Its page stays until an attempt succeeds.
+    pub(super) fn failed(&mut self, failure: LaunchFailure) {
+        self.failure = Some(failure);
+        self.retrying = false;
+    }
+
+    /// Whether a press of Retry starts an attempt: not while one is running.
+    pub(super) fn retry(&mut self) -> bool {
+        let starts = self.failure.is_some() && !self.retrying;
+        self.retrying |= starts;
+        starts
     }
 
     pub(super) fn status_due(&mut self) {
@@ -52,13 +82,15 @@ impl Opening {
 }
 
 /// What the launch page shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LaunchView {
     /// Inside the delay: a normal open ends here, and a status raised and removed within it
     /// reads as flicker.
     Blank,
     /// The open has outlasted the delay.
     Status,
+    /// The open ended without a mailbox: why, and Retry, running while an attempt is.
+    Failed { message: String, retrying: bool },
 }
 
 /// How long the launch page stays blank, as the core exports it.
@@ -98,7 +130,7 @@ pub(crate) struct WindowWidgets {
 
 impl WindowWidgets {
     pub(super) fn new(root: adw::ApplicationWindow, input: relm4::Sender<AppInput>) -> Self {
-        let launch = LaunchPage::new();
+        let launch = LaunchPage::new(input.clone());
         root.set_content(Some(launch.widget()));
         Self {
             root,
@@ -110,7 +142,7 @@ impl WindowWidgets {
 
     pub(super) fn render(&mut self, window: &AppWindow) {
         match window {
-            AppWindow::Opening(opening) => self.launch.render(opening.view()),
+            AppWindow::Opening(opening) => self.launch.render(&opening.view()),
             AppWindow::Open(model) => {
                 let shell = self.shell.get_or_insert_with(|| {
                     // Takes the window's content, so the launch page goes with it.
@@ -145,44 +177,181 @@ fn announce_on_screen(root: &adw::ApplicationWindow) {
     });
 }
 
-/// The launch page: blank, then a centred spinner over [`l10n::status_opening_mailbox`]. A header
-/// bar with no title keeps the window movable and closable while it waits.
+/// The launch page: blank, then a centred spinner over [`l10n::status_opening_mailbox`], or why
+/// the open failed over a Retry. A header bar with no title keeps the window movable and closable.
 struct LaunchPage {
     page: adw::ToolbarView,
-    status: gtk::Box,
+    content: adw::Bin,
+    input: relm4::Sender<AppInput>,
+    drawn: LaunchView,
 }
 
 impl LaunchPage {
-    fn new() -> Self {
-        let spinner = gtk::Spinner::new();
-        spinner.set_spinning(true);
-        spinner.set_size_request(48, 48);
-        let status = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        status.set_halign(gtk::Align::Center);
-        status.set_valign(gtk::Align::Center);
-        status.append(&spinner);
-        status.append(&gtk::Label::new(Some(l10n::status_opening_mailbox())));
-        status.set_visible(false);
+    fn new(input: relm4::Sender<AppInput>) -> Self {
         let header = adw::HeaderBar::new();
         header.set_show_title(false);
+        let content = adw::Bin::new();
         let page = adw::ToolbarView::new();
         page.add_top_bar(&header);
-        page.set_content(Some(&status));
-        Self { page, status }
+        page.set_content(Some(&content));
+        Self {
+            page,
+            content,
+            input,
+            drawn: LaunchView::Blank,
+        }
     }
 
     const fn widget(&self) -> &adw::ToolbarView {
         &self.page
     }
 
-    fn render(&self, view: LaunchView) {
-        self.status.set_visible(view == LaunchView::Status);
+    fn render(&mut self, view: &LaunchView) {
+        if self.drawn == *view {
+            return;
+        }
+        let child = match view {
+            LaunchView::Blank => None,
+            LaunchView::Status => Some(opening_status()),
+            LaunchView::Failed { message, retrying } => {
+                Some(failure_page(message, *retrying, &self.input))
+            }
+        };
+        self.content.set_child(child.as_ref());
+        if matches!(
+            view,
+            LaunchView::Failed {
+                retrying: false,
+                ..
+            }
+        ) {
+            // A failed attempt draws Retry anew, and the keyboard was on the one it replaces.
+            self.content.child_focus(gtk::DirectionType::TabForward);
+        }
+        self.drawn = view.clone();
     }
 }
 
+fn centred(spacing: i32) -> gtk::Box {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, spacing);
+    column.set_halign(gtk::Align::Center);
+    column.set_valign(gtk::Align::Center);
+    column
+}
+
+fn opening_status() -> gtk::Box {
+    let spinner = gtk::Spinner::new();
+    spinner.set_spinning(true);
+    spinner.set_size_request(48, 48);
+    let status = centred(12);
+    status.append(&spinner);
+    status.append(&gtk::Label::new(Some(l10n::status_opening_mailbox())));
+    status
+}
+
+/// Labels of its own rather than an `AdwStatusPage`, whose description is Pango markup: the reason
+/// can hold any text.
+fn failure_page(message: &str, retrying: bool, input: &relm4::Sender<AppInput>) -> gtk::Box {
+    let warning = gtk::Image::from_icon_name(icons::WARNING);
+    warning.set_pixel_size(48);
+    let label = gtk::Label::new(Some(message));
+    label.set_wrap(true);
+    label.set_max_width_chars(48);
+    label.set_justify(gtk::Justification::Center);
+    let input = input.clone();
+    let retry = controls::button(
+        l10n::action_retry(),
+        ControlState {
+            enabled: !retrying,
+            running: retrying,
+        },
+        false,
+        move || input.emit(AppInput::RetryLaunch),
+    );
+    retry.add_css_class("pill");
+    retry.add_css_class("suggested-action");
+    retry.set_halign(gtk::Align::Center);
+    let page = centred(18);
+    page.set_margin_start(24);
+    page.set_margin_end(24);
+    page.append(&warning);
+    page.append(&label);
+    page.append(&retry);
+    page
+}
+
 #[cfg(test)]
-mod tests {
-    use super::{AppInput, LaunchView, Opening};
+pub(crate) mod tests {
+    use adw::prelude::*;
+
+    use super::{AppInput, LaunchFailure, LaunchPage, LaunchView, Opening};
+    use crate::{
+        l10n,
+        ui::{controls::tests::spins, mailbox::tests::rendered_labels},
+    };
+
+    fn unreadable(retrying: bool) -> LaunchView {
+        LaunchView::Failed {
+            message: l10n::status_accounts_unreadable().to_owned(),
+            retrying,
+        }
+    }
+
+    /// A keyring that cannot be read says so over a Retry that runs while its attempt does, and
+    /// the page stays through an attempt that fails too.
+    #[test]
+    fn a_failed_open_offers_retry_until_an_attempt_succeeds() {
+        let mut opening = Opening::default();
+        assert!(!opening.retry(), "there is nothing to retry yet");
+        opening.failed(LaunchFailure::AccountsUnreadable);
+        opening.status_due();
+        assert_eq!(opening.view(), unreadable(false));
+
+        assert!(opening.retry());
+        assert_eq!(opening.view(), unreadable(true));
+        assert!(!opening.retry(), "one attempt at a time");
+
+        opening.failed(LaunchFailure::CoreFailed("disk full".to_owned()));
+        assert_eq!(
+            opening.view(),
+            LaunchView::Failed {
+                message: l10n::status_connect_failed("disk full"),
+                retrying: false,
+            }
+        );
+    }
+
+    /// The page as drawn. Called from the crate's one widget test.
+    pub(crate) fn a_failed_launch_says_why_and_retry_spins_while_it_runs() {
+        let (sender, receiver) = relm4::channel();
+        let mut page = LaunchPage::new(sender);
+        let reason = "<b>disk</b> & more";
+        page.render(&LaunchView::Failed {
+            message: reason.to_owned(),
+            retrying: false,
+        });
+        assert_eq!(
+            rendered_labels(page.content.upcast_ref()),
+            [reason, l10n::action_retry()],
+            "the reason is drawn as text, never as markup"
+        );
+        retry_button(&page).emit_clicked();
+        assert!(matches!(receiver.recv_sync(), Some(AppInput::RetryLaunch)));
+        assert!(!spins(&page.content));
+
+        page.render(&unreadable(true));
+        assert!(spins(&page.content) && !retry_button(&page).is_sensitive());
+        page.render(&LaunchView::Blank);
+        assert!(page.content.child().is_none());
+    }
+
+    fn retry_button(page: &LaunchPage) -> gtk::Button {
+        page.content
+            .child()
+            .and_then(|column| column.last_child())
+            .and_downcast()
+            .expect("the Retry button")
+    }
 
     #[test]
     fn the_page_is_blank_until_the_delay_has_passed() {

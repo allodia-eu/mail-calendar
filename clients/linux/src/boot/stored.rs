@@ -1,0 +1,146 @@
+//! What the launch takes from the keyring, and why a launch ends before it has a core.
+
+use std::sync::Arc;
+
+use mailcal_bindings::{LogLevel, Logger};
+
+use crate::secrets::{SecretStore, StoredAccounts};
+
+/// Why the launch stopped before it had a core (`docs/boot-sequence.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LaunchFailure {
+    /// The keyring did not answer, so what is stored in it is not known.
+    AccountsUnreadable,
+    /// The core did not open, with its reason.
+    CoreFailed(String),
+}
+
+/// The keyring and what it holds, or the launch's end: a keyring that cannot be read is not an
+/// empty one.
+///
+/// Its reason goes straight to `logger`, because the core that installs the log sink is not
+/// opened, and not on screen, where it would mean nothing.
+pub(super) fn stored_accounts(
+    opened: Result<SecretStore, String>,
+    logger: &dyn Logger,
+) -> Result<(Arc<SecretStore>, StoredAccounts), LaunchFailure> {
+    let read = opened.and_then(|secrets| {
+        let stored = secrets.load()?;
+        Ok((Arc::new(secrets), stored))
+    });
+    read.map_err(|error| {
+        log_directly(
+            logger,
+            format!("the stored accounts could not be read, so none was opened: {error}"),
+        );
+        LaunchFailure::AccountsUnreadable
+    })
+}
+
+/// The directory the core keeps its store in could not be made. Logged like
+/// [`stored_accounts`]'s failure: this too is before the core.
+pub(super) fn no_data_dir(error: &std::io::Error, logger: &dyn Logger) -> LaunchFailure {
+    log_directly(
+        logger,
+        format!("the directory of the mail store could not be created: {error}"),
+    );
+    LaunchFailure::CoreFailed(error.to_string())
+}
+
+fn log_directly(logger: &dyn Logger, message: String) {
+    logger.log(LogLevel::Error, "mailcal_linux::boot".to_owned(), message);
+}
+
+/// A launch the core, or what it needs, ended. The core has installed the log sink by the time its
+/// constructor fails.
+pub(super) fn core_failed(error: impl std::fmt::Display) -> LaunchFailure {
+    log::error!("the core could not be opened: {error}");
+    LaunchFailure::CoreFailed(error.to_string())
+}
+
+/// What is left to do about `stored` once the core has opened: log what went wrong in reading it,
+/// and remove what is beyond recovery.
+pub(super) fn after_the_core(secrets: &SecretStore, stored: &StoredAccounts) {
+    for problem in &stored.problems {
+        log::warn!("secrets: {problem}");
+    }
+    forget_cut_short(secrets, &stored.cut_short);
+}
+
+/// Removes the stored accounts a plain-text keyring cut short. A failure leaves them for the
+/// next launch to try again, and never stops this one.
+fn forget_cut_short(secrets: &SecretStore, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    match secrets.forget_cut_short(ids) {
+        Ok(()) => log::warn!(
+            "secrets: removed {} stored account(s) the keyring had cut short; each has to be added again",
+            ids.len()
+        ),
+        Err(error) => log::warn!(
+            "secrets: the stored accounts the keyring had cut short could not be removed ({error})"
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use mailcal_bindings::{LogLevel, Logger};
+
+    use super::{LaunchFailure, stored_accounts};
+    use crate::{
+        secret_items::{ItemName, SecretItems},
+        secrets::SecretStore,
+    };
+
+    const REASON: &str = "Prompt was dismissed";
+
+    /// A keyring whose unlock was refused.
+    struct Locked;
+
+    impl SecretItems for Locked {
+        fn read(&self, _: ItemName<'_>) -> Result<Option<Vec<u8>>, String> {
+            Err(REASON.to_owned())
+        }
+
+        fn write(&self, _: ItemName<'_>, _: &[u8]) -> Result<(), String> {
+            Err(REASON.to_owned())
+        }
+
+        fn delete(&self, _: ItemName<'_>) -> Result<(), String> {
+            Err(REASON.to_owned())
+        }
+
+        fn account_ids(&self) -> Result<Vec<String>, String> {
+            Err(REASON.to_owned())
+        }
+    }
+
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl Logger for Lines {
+        fn log(&self, _: LogLevel, _: String, message: String) {
+            self.0.lock().expect("lines").push(message);
+        }
+    }
+
+    /// Not an empty list, which would open the app on first-run setup; the log keeps the reason,
+    /// which the screen does not show.
+    #[test]
+    fn a_keyring_that_cannot_be_opened_or_read_ends_the_launch() {
+        for opened in [Err(REASON.to_owned()), Ok(SecretStore::over(Locked))] {
+            let lines = Lines::default();
+            let failure = stored_accounts(opened, &lines).expect_err("no accounts were read");
+            assert_eq!(failure, LaunchFailure::AccountsUnreadable);
+            let logged = lines.0.into_inner().expect("lines");
+            assert!(
+                logged.len() == 1 && logged[0].contains(REASON),
+                "{logged:?}"
+            );
+        }
+    }
+}

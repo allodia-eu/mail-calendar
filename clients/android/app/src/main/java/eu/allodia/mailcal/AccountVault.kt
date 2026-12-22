@@ -12,6 +12,7 @@ import android.content.SharedPreferences
 import java.io.IOException
 import java.util.Base64
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 internal data class StoredAccount(val id: String, val config: String)
@@ -24,8 +25,10 @@ internal interface Sealer {
 }
 
 /**
- * The vault cannot be opened on this device, now or later: its key is gone, as it is on a device
- * restored from a backup (the Keystore is never backed up), or it no longer matches the data.
+ * A store that cannot be opened on this device, now or later: its key is gone, as it is on a device
+ * restored from a backup (the Keystore is never backed up), or does not match the data. It is the
+ * one failure that discards what is stored (docs/boot-sequence.md). Every other one may pass, so it
+ * is thrown to the caller with everything left as it was.
  */
 internal class VaultUnreadable(reason: String) : Exception(reason)
 
@@ -33,6 +36,10 @@ internal class VaultUnreadable(reason: String) : Exception(reason)
 internal interface LegacyAccounts {
     fun exists(): Boolean
 
+    /**
+     * Every account it holds, one that is damaged with an empty config. Throws [VaultUnreadable]
+     * when it can never be read again, anything else when it might.
+     */
     fun read(): List<StoredAccount>
 
     fun delete()
@@ -42,25 +49,38 @@ internal class AccountVault(
     private val prefs: SharedPreferences,
     private val sealer: Sealer,
     private val legacy: LegacyAccounts,
+    /** Whether the file under [prefs] holds a vault, whatever [prefs] says. */
+    private val onDisk: () -> Boolean,
     private val onDiscard: (reason: String) -> Unit,
     private val onMigrated: (accounts: Int) -> Unit,
 ) {
+    /** Every stored account. Throws when it cannot tell what is stored, which is not "nothing". */
     fun accounts(): List<StoredAccount> {
         migrate()
-        val stored = prefs.getString(KEY_VAULT, null) ?: return emptyList()
+        val stored = sealed() ?: return emptyList()
         val plaintext = try {
-            sealer.open(Base64.getDecoder().decode(stored), ASSOCIATED_DATA)
+            val sealed = try {
+                Base64.getDecoder().decode(stored)
+            } catch (_: IllegalArgumentException) {
+                throw VaultUnreadable("it is damaged")
+            }
+            sealer.open(sealed, ASSOCIATED_DATA)
         } catch (e: VaultUnreadable) {
             // Nothing can open it again, so keeping it only means failing the same way at every
             // launch. The user adds their accounts again.
-            onDiscard(e.message ?: "unreadable")
+            onDiscard("the vault can never be opened again: ${e.message}")
             commit(prefs.edit().remove(KEY_VAULT))
             return emptyList()
         }
-        val array = JSONArray(plaintext.toString(Charsets.UTF_8))
-        return (0 until array.length()).map { i ->
-            val entry = array.getJSONObject(i)
-            StoredAccount(entry.getString("id"), entry.getString("config"))
+        return try {
+            val array = JSONArray(plaintext.toString(Charsets.UTF_8))
+            (0 until array.length()).map { i ->
+                val entry = array.getJSONObject(i)
+                StoredAccount(entry.getString("id"), entry.getString("config"))
+            }
+        } catch (_: JSONException) {
+            // Without the cause, whose message quotes the accounts and would reach the log.
+            throw IOException("the account vault does not hold a list of accounts")
         }
     }
 
@@ -75,21 +95,27 @@ internal class AccountVault(
         write(accounts().filterNot { it.id == id })
     }
 
-    // Moves the legacy store's accounts in when the vault has none yet, then deletes it. A legacy
-    // store that cannot be read is given up on, as an unreadable vault is: the likely cause is a
-    // backup restored without its Keystore key, which no retry mends, and keeping it would fail
-    // every launch. The user adds their accounts again.
+    // The vault as stored, or null when there is none. SharedPreferences answers a file it could
+    // not read as an empty one, and the next write would then replace every account in it.
+    private fun sealed(): String? = prefs.getString(KEY_VAULT, null)
+        ?: if (onDisk()) throw IOException("the account vault's file could not be read") else null
+
+    // Moves the legacy store's accounts in when the vault has none yet, then deletes it. One that
+    // can never be read again is given up on, as such a vault is. One that could not be read this
+    // time is left alone, and so is the vault: nothing is written from a read that failed.
     private fun migrate() {
         if (!legacy.exists()) return
-        if (!prefs.contains(KEY_VAULT)) {
+        if (sealed() == null) {
             val accounts = try {
                 legacy.read()
-            } catch (e: Exception) {
-                onDiscard("the legacy store could not be read: ${e.javaClass.simpleName}")
+            } catch (e: VaultUnreadable) {
+                onDiscard("the legacy store can never be read again: ${e.message}")
                 null
             }
-            write(accounts.orEmpty())
-            if (accounts != null) onMigrated(accounts.size)
+            if (accounts != null) {
+                write(accounts)
+                onMigrated(accounts.size)
+            }
         }
         legacy.delete()
     }
@@ -107,10 +133,10 @@ internal class AccountVault(
         if (!editor.commit()) throw IOException("the account vault could not be written")
     }
 
-    private companion object {
+    internal companion object {
         const val KEY_VAULT = "vault"
 
         // Binds the ciphertext to what it is, so a sealed value cannot be passed off as another.
-        val ASSOCIATED_DATA = "mailcal-account-vault/1".toByteArray(Charsets.UTF_8)
+        private val ASSOCIATED_DATA = "mailcal-account-vault/1".toByteArray(Charsets.UTF_8)
     }
 }
