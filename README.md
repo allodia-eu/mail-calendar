@@ -1,6 +1,7 @@
 # Allodia Mail & Calendar
 
 [![CI](https://github.com/allodia-eu/mail-calendar/actions/workflows/ci.yml/badge.svg)](https://github.com/allodia-eu/mail-calendar/actions/workflows/ci.yml)
+[![iOS simulator](https://github.com/allodia-eu/mail-calendar/actions/workflows/ios-simulator.yml/badge.svg?branch=main)](https://github.com/allodia-eu/mail-calendar/actions/workflows/ios-simulator.yml)
 
 Allodia Mail & Calendar is a mail and calendar app for **macOS, iPhone, iPad, Windows, Android
 and Linux**. It is part of the [Allodia](https://allodia.eu) suite. It connects to accounts you

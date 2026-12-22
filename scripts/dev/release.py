@@ -41,7 +41,8 @@ What it does, in order:
    mode, which is the one that refuses a release whose pages still describe the previous one.
 
 **It does not commit and does not tag**, the same deliberate rule as `bump-version.sh`: a `vX.Y.Z`
-tag triggers `windows-release.yml`, so you tag when you mean to release. The assembled note is a
+tag triggers a release build, so you tag when you mean to release. Nothing is packaged from it until
+`release_verdict.py` says its CI run is green, the iOS simulator suite included. The assembled note is a
 **draft**; every word of it is still yours to edit. Deciding what fourteen changes say inside Play's
 500 characters is editorial and no cap can automate it; step 3 is only the machine refusing to
 pretend the arithmetic works.
@@ -471,7 +472,9 @@ def main(argv=None):
         "\nBoth assembled files are DRAFTS. Edit {} until every section fits, and replace the "
         "announcement's lead in {}. Which two or three changes a release is about is a "
         "judgement no generator makes from a fragment list. Then:\n"
-        "    git add -A && git commit -m 'Release {v}' && git tag v{v}".format(
+        "    git add -A && git commit -m 'Release {v}' && git tag v{v}\n"
+        "Push both. Nothing is packaged from the tag until this says it may be:\n"
+        "    scripts/dev/release_verdict.py v{v}".format(
             note_path.relative_to(REPO_ROOT).as_posix(),
             announcement_path.relative_to(REPO_ROOT).as_posix(),
             v=version,
