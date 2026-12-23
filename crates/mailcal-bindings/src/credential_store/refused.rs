@@ -4,9 +4,11 @@
 //! refused works until the app closes and asks to be signed in again after that. A store refuses
 //! for reasons that pass (a locked keychain, a full disk), so the document is offered again after
 //! a growing wait, and once more where the app closes or a core ends ([`super::closing`]). One a
-//! person declined is offered again after the longest wait and as the app closes, so nobody is
-//! asked twice in a row. An erase the store refused is made again in the same way: what is left
-//! there would be an account again at the next launch.
+//! person declined is offered once more after the longest wait, and after that only with the next
+//! write of its account and as the app closes. Once somebody has declined one, no other that was
+//! declined before is offered until the next round, so nobody is asked twice in a row. An erase the
+//! store refused is made again in the same way: what is left there would be an account again at the
+//! next launch.
 
 use std::{sync::Arc, time::Duration};
 
@@ -24,7 +26,7 @@ impl CredentialWrites {
         let mut refusals = self.documents().refusals();
         loop {
             let mut wait = FIRST_WAIT;
-            while !self.documents().every_refused(Offer::Everything).is_empty() {
+            while !self.documents().every_refused(Offer::OnceMore).is_empty() {
                 if self
                     .documents()
                     .every_refused(Offer::NotDeclined)
@@ -46,7 +48,7 @@ impl CredentialWrites {
                         let offer = if wait < LONGEST_WAIT {
                             Offer::NotDeclined
                         } else {
-                            Offer::Everything
+                            Offer::OnceMore
                         };
                         self.store_refused_apart(offer, under_way);
                         let _ = ended.await;
@@ -69,8 +71,9 @@ impl CredentialWrites {
     }
 
     /// Offers the store each refused document and erase of `offer` once. Under the account's lock,
-    /// and it is the last one there is by then, so it never goes over a newer one.
-    pub(crate) fn store_refused(&self, offer: Offer) {
+    /// and it is the last one there is by then, so it never goes over a newer one. After an answer
+    /// that a person declined, those declined before are left for another time.
+    pub(crate) fn store_refused(&self, mut offer: Offer) {
         for id in self.documents().every_refused(offer) {
             let news = self.changing(&id, || {
                 let owed = self.documents().owed(&id, offer)?;
@@ -84,10 +87,14 @@ impl CredentialWrites {
                         self.documents().settle(&id);
                         Some(Ok(taken_line(&owed, times)))
                     }
-                    Err(err) => self
-                        .documents()
-                        .count_refusal(&id, err.is_declined())
-                        .then(|| Err(format!("{err}. {}", self.tried_again(&id)))),
+                    Err(err) => {
+                        let declined = err.is_declined();
+                        let news = self.documents().count_refusal(&id, declined, offer);
+                        if declined {
+                            offer = Offer::NotDeclined;
+                        }
+                        news.then(|| Err(format!("{err}. {}", self.tried_again(&id))))
+                    }
                 }
             });
             let handle = mailcal_account::account_log_handle(&id);
@@ -102,7 +109,8 @@ impl CredentialWrites {
     /// What becomes of `id`, which could not be stored or erased just now, for the log.
     pub(crate) fn tried_again(&self, id: &str) -> &'static str {
         if self.documents().is_declined(id) {
-            "It was declined, so it is tried again only in a few minutes and as the app closes"
+            "It was declined, so it is tried once more in a few minutes, and after that only with the \
+             next change to this account and as the app closes"
         } else {
             "It is tried again by itself"
         }

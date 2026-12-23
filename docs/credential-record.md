@@ -471,13 +471,19 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   each wait for two seconds at most, and what is left then goes with the process. The release waits for the runtime's
   threads within the same two seconds, since a renewal that is being stored holds one. It does not wait at all for a
   store that somebody has already given up on and that has still not answered, so closing the app and releasing its
-  core after that take two seconds together. A pass that renews a token itself does wait for the store.
+  core after that take two seconds together. A pass that renews a token itself does wait for the store. One write that
+  does not return within the two seconds keeps every other account's refused document from its last offer, since the
+  call waits for that write first.
 - **What a person declined is not offered again soon.** A host whose store can ask a person answers
   `CredentialStoreError::Declined` when they said no or dismissed the question, and `Store` for every other refusal.
-  The document stays unsaved. It is offered with the next write of the account (a changed setting, a renewed token, a
-  new sign-in), after five minutes and every five minutes from then on, and once by the closing call. That call waits
-  two seconds, too short to answer a question in: it saves the sign-in where the store does not have to ask any more.
-  One that is still declined goes with the process, and no notice says so. A declined erase is a refused erase.
+  The document stays unsaved. It is offered by itself once more, after five minutes. If it is not taken then and a
+  person declines it again, it is offered only with the next write of the account (a changed setting, a renewed token,
+  a new sign-in), which is a new document with an offer of its own after five minutes, and by the closing call. Within
+  one round, the closing call's included, no other declined document is offered once a person has declined one: the
+  others have their offer five minutes later, one round for each that is declined. The closing call waits two seconds,
+  too short to answer a question in: it saves the sign-in where the store does not have to ask any more. One that is
+  still declined goes with the process, and no notice says so. A declined erase is a refused erase, and the same holds
+  for it.
 
   | Host | Declined is |
   |---|---|
@@ -550,7 +556,8 @@ the grant when it opens
 
 ### Several processes
 
-None of the above reaches another process. `persist` carries no expected token, so a process that kept an older one
+None of the above reaches another process, an erase that is made again included: a process that still has the account
+can store it once more. `persist` carries no expected token, so a process that kept an older one
 stores it over a newer one, and to the store that looks like a new sign-in. What keeps it from happening today:
 
 | | A second process over the same store | What protects the record then |
@@ -666,7 +673,12 @@ store in memory can stop at, tear, or refuse any call.
     A store that refuses a number of times: the token is stored without another change, the newest one is, and not
     after a removal or a new sign-in; also when the core it was refused to is gone. The test ends each wait itself.
     As the app closes, what is unsaved is offered once, nothing is asked while all is stored, and a store that does not
-    answer holds up neither that nor the end of a core. What a person declined is stored with the next change, not before.
+    answer holds up neither that nor the end of a core, a write under way or waiting for its turn included. What a person
+    declined is offered once more after five minutes, then only with the next change and as the app closes, and one
+    declined account at a time (`what_a_person_declined_twice_is_offered_with_the_next_write_and_by_no_timer`,
+    `a_person_is_asked_about_one_declined_account_at_a_time`). A refused erase is made again, unless the account was
+    added again (`an_erase_the_store_refused_is_made_again`,
+    `an_account_added_again_is_not_erased_for_the_one_before`).
     Once the host has removed everything it stores, neither a core still open nor a refused token brings an account
     back. A new sign-in the store refuses leaves an entry the launch could not read.
     A Zoom account whose disconnect was refused keeps its token to be stored. A document of another process handed

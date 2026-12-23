@@ -8,7 +8,7 @@ use std::{
 use super::{
     LONGEST_WAIT,
     held_store::{HeldStore, app},
-    late_write_tests::{MAILBOX_ID, mailbox, replacing, rotate, stored_token},
+    late_write_tests::{CLOUD, CLOUD_ID, MAILBOX_ID, mailbox, replacing, rotate, stored_token},
 };
 use crate::{MailcalApp, account_registry::Offer, tests::wait_until};
 
@@ -235,6 +235,72 @@ fn what_a_person_declined_is_offered_again_after_the_longest_wait() {
     clock.end_a_wait();
 
     assert!(wait_until(SOON, || store.stored(MAILBOX_ID).is_some()));
+    assert_eq!(stored_token(&store), "t1");
+}
+
+/// The timer asks once more and no oftener; a new token is a new document, and is asked about anew.
+#[test]
+fn what_a_person_declined_twice_is_offered_with_the_next_write_and_by_no_timer() {
+    let store = HeldStore::new();
+    let app = app("declined-twice", &store, vec![mailbox("t0")]);
+    let clock = &app.credential_store.clock;
+    let five_minutes = Duration::from_mins(5);
+    store.decline_next(2);
+    rotate(&app, "t0", "t1");
+    let asked = store.writes();
+    clock.end_a_wait();
+    assert!(wait_until(SOON, || store.writes() == asked + 1));
+
+    // Had the timer gone on, there would be another wait before the next one.
+    store.decline_next(1);
+    rotate(&app, "t1", "t2");
+    assert!(wait_until(SOON, || clock.asked().len() == 2));
+    assert_eq!(clock.asked(), [five_minutes; 2]);
+    clock.end_a_wait();
+
+    assert!(wait_until(SOON, || store.stored(MAILBOX_ID).is_some()));
+    assert_eq!(stored_token(&store), "t2");
+}
+
+/// A phone's app is left and come back to: the closing call is not the timer's one offer.
+#[test]
+fn what_was_declined_as_the_app_was_left_is_still_offered_by_the_timer() {
+    let store = HeldStore::new();
+    let app = app("declined-left", &store, vec![mailbox("t0")]);
+    store.decline_next(2);
+    rotate(&app, "t0", "t1");
+    assert!(!app.store_unsaved_sign_ins());
+
+    app.credential_store.store_refused(Offer::OnceMore);
+
+    assert_eq!(stored_token(&store), "t1");
+}
+
+#[test]
+fn a_person_is_asked_about_one_declined_account_at_a_time() {
+    let store = HeldStore::new();
+    let configs = vec![mailbox("t0"), CLOUD.to_owned()];
+    let app = app("declined-both", &store, configs);
+    store.decline_next(9);
+    rotate(&app, "t0", "t1");
+    app.store_account(CLOUD_ID).expect_err("declined");
+    let asked = store.writes();
+    let round = || app.credential_store.store_refused(Offer::OnceMore);
+
+    round();
+    assert_eq!(store.writes(), asked + 1, "both were asked about at once");
+    round();
+    assert_eq!(store.writes(), asked + 2, "the other was not asked about");
+    round();
+    assert_eq!(store.writes(), asked + 2, "one was asked about again");
+
+    assert!(!app.store_unsaved_sign_ins());
+    assert_eq!(store.writes(), asked + 3, "closing asked about both");
+
+    // One that is granted opens the store for the other.
+    store.decline_next(0);
+    assert!(app.store_unsaved_sign_ins());
+    assert!(store.stored(CLOUD_ID).is_some());
     assert_eq!(stored_token(&store), "t1");
 }
 

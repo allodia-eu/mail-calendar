@@ -35,7 +35,8 @@ impl MailcalApp {
     /// Nearly always nothing is unsaved: then it returns at once, and the store is not asked. It
     /// asks no server. A person who declined to have a sign-in stored
     /// ([`CredentialStoreError::Declined`](crate::CredentialStoreError::Declined)) is asked once
-    /// more, by each call.
+    /// more by each call. Once they decline one, no other that was declined is offered in that
+    /// call.
     ///
     /// Safe to call twice, also at the same time. After it returns the core may be dropped or go on
     /// being used, whatever it answered: a store that had not answered yet is waited for by nobody.

@@ -54,6 +54,9 @@ struct Refusal {
     times: u32,
     /// Whether a person declined it the last time.
     declined: bool,
+    /// Whether it had its one [`Offer::OnceMore`] after a person declined it, whatever came of
+    /// that.
+    offered_again: bool,
     /// Whether a person declined any of them.
     ever_declined: bool,
     /// Whether the last one was the first, or the first that a person made.
@@ -65,6 +68,8 @@ struct Refusal {
 pub(crate) enum Offer {
     /// All of them.
     Everything,
+    /// Those no person declined, and those one did that have not been offered as such since.
+    OnceMore,
     /// Those no person declined, who would be asked again.
     NotDeclined,
 }
@@ -82,7 +87,11 @@ enum Latest {
 
 impl Refusal {
     const fn is_in(&self, offer: Offer) -> bool {
-        matches!(offer, Offer::Everything) || !self.declined
+        match offer {
+            Offer::Everything => true,
+            Offer::OnceMore => !(self.declined && self.offered_again),
+            Offer::NotDeclined => !self.declined,
+        }
     }
 }
 
@@ -173,19 +182,29 @@ impl Documents {
     }
 
     /// Notes that the store refused the last document of `id`, or that a person `declined` it.
+    /// Nobody has been asked about that one before.
     pub(crate) fn refuse(&self, id: &str, declined: bool) {
-        self.count_refusal(id, declined);
+        self.count_refusal(id, declined, Offer::Everything);
+        if let Some(refusal) = self
+            .accounts()
+            .get_mut(id)
+            .and_then(|known| known.refusal.as_mut())
+        {
+            refusal.offered_again = false;
+        }
         self.refusals.send_replace(());
     }
 
-    /// Notes that the store refused `id` when it was offered again, which nobody has to hear.
+    /// Notes that the store refused `id` when it was offered again, as one of `offer`, which nobody
+    /// has to hear.
     /// Answers as [`Self::is_news`].
-    pub(crate) fn count_refusal(&self, id: &str, declined: bool) -> bool {
+    pub(crate) fn count_refusal(&self, id: &str, declined: bool, offer: Offer) -> bool {
         let mut accounts = self.accounts();
         let known = accounts.entry(id.to_owned()).or_default();
         let refusal = known.refusal.get_or_insert_default();
         refusal.news = refusal.times == 0 || (declined && !refusal.ever_declined);
         refusal.times += 1;
+        refusal.offered_again |= refusal.declined && offer == Offer::OnceMore;
         refusal.declined = declined;
         refusal.ever_declined |= declined;
         refusal.news

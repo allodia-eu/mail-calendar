@@ -70,7 +70,8 @@ pub enum CredentialStoreError {
     #[error("credential store: {0}")]
     Store(String),
     /// A person was asked and said no, or dismissed the question. The core does not have them asked
-    /// again soon: with the next change to the account, after a few minutes, and as the app closes.
+    /// again soon: once after a few minutes, and with the next change to the account and as the app
+    /// closes.
     #[error("credential store, declined: {0}")]
     Declined(String),
 }
