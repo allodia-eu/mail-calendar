@@ -43,9 +43,8 @@ The ordering (rule 1) and the scope semantics (rules 2–4, 6) live in the core:
 [`view_rows::build_search`](../crates/mailcal-viewmodel/src/view_rows.rs) sorts by), and
 `Intent::SetSearchScope` carries the choice; `search_scope_menu` decides what the menu offers. A
 client that does nothing gets rules 1–3, 5–10, 12 and 14 for free; rules 4, 11 and 13 need UI, and
-only to draw what the core decides. The module builds without the `engine` feature, so a host that has
-no store and asks a server instead (the webmail, in a browser) decides the same scope and order
-with the same code.
+only to draw what the core decides. The module needs no store, so a host that asks a server instead
+(the webmail, in a browser) decides the same scope and order with the same code.
 
 Rule 9 needs no client code either, and for one reason worth stating: the threaded projection
 already reads `AccountMessage::in_scope` as "belongs to the list being built", so a search hands

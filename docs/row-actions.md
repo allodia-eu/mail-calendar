@@ -199,7 +199,7 @@ strip of its other messages.
   menu and the write over one conversation, and
   [`listed_facts_tests.rs`](../crates/mailcal-viewmodel/src/listed_facts_tests.rs) holds the listed
   message and the stored one to the same facts.
-- The view-model's [`row_menu_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_tests.rs)
+- [`row_menu_tests.rs`](../crates/mailcal-rules/src/row_menu_tests.rs)
   holds the three conversations the table was written against (the newest received, sent, or a
   draft); `mailcal-app`'s [`row_menu_tests.rs`](../crates/mailcal-app/src/mail_ops/row_menu_tests.rs)
   asserts what the batch reaches; and
@@ -208,6 +208,6 @@ strip of its other messages.
 - A submenu is `RowSubmenu` in [`row_submenu.rs`](../crates/mailcal-rules/src/row_submenu.rs),
   built where the menu builds the item it hangs from; its tests are
   [`row_submenu_tests.rs`](../crates/mailcal-rules/src/row_submenu_tests.rs) and the last of
-  [`row_menu_labels_tests.rs`](../crates/mailcal-viewmodel/src/row_menu_labels_tests.rs).
+  [`row_menu_labels_tests.rs`](../crates/mailcal-rules/src/row_menu_labels_tests.rs).
 - A new action is a `RowAction` variant, a row in the table above with its reach, and an item on
   every client, or it is none of them. A variant nothing draws is a surface that drifts.

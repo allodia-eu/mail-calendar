@@ -1,8 +1,7 @@
 //! What each folder row lets the user do, how a folder is worded when it is deleted, whether a
 //! name can be given to a folder, and what the pane says when a change is refused.
 //!
-//! Over `engine-core` types only, so it builds for `wasm32-unknown-unknown` without the
-//! `engine` feature. The queued changes the engine's outbox holds are in `folder_changes`.
+//! The queued changes the engine's outbox holds are in `mailcal-viewmodel`'s `folder_changes`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

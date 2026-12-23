@@ -151,7 +151,7 @@ reports its width, with each item in a `GtkRevealer` so it is still measured whi
 - [`command_bar.rs`](../crates/mailcal-rules/src/command_bar.rs) is the bar, and
   `command_bar_over` is it over rows a host built itself, without the engine facade, as
   `row_menu_over` is the menu ([`row-actions.md`](row-actions.md));
-  [`command_bar_tests.rs`](../crates/mailcal-viewmodel/src/command_bar_tests.rs) asserts its order,
+  [`command_bar_tests.rs`](../crates/mailcal-rules/src/command_bar_tests.rs) asserts its order,
   that each action is the row menu's own item over the same rows, and what Delete is in Trash.
 - Which Delete a message in Trash and another folder gets is `row_menu_delete.rs`, asserted in
   `row_menu_delete_tests.rs`; what the write then sends, in `mail_ops/moves_tests.rs`. The menu and

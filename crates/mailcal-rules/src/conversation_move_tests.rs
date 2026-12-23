@@ -1,5 +1,4 @@
-//! What a conversation's move takes and where it goes (`docs/row-actions.md`, rule 4). Runs
-//! without the `engine` feature.
+//! What a conversation's move takes and where it goes (`docs/row-actions.md`, rule 4).
 
 use engine_core::{
     ids::{AccountId, MailboxId, ProviderKey},

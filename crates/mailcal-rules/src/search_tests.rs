@@ -1,4 +1,4 @@
-//! What a search covers and its order. Runs without the `engine` feature.
+//! What a search covers and its order.
 
 use std::cmp::Ordering;
 

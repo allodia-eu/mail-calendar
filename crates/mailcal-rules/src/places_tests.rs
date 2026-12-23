@@ -1,4 +1,4 @@
-//! Which folder a move lands in, and which folders are Sent. Runs without the `engine` feature.
+//! Which folder a move lands in, and which folders are Sent.
 
 use engine_core::{
     ids::{AccountId, MailboxId},

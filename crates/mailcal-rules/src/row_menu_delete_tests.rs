@@ -1,31 +1,20 @@
 //! Which Delete a row offers when a message in Trash is in another folder too.
 
-use std::sync::Arc;
-
 use engine_core::{
     ids::{AccountId, MailboxId},
     mail::{Mailbox, MailboxRole},
 };
-use mailcal_rules::{
-    AccountPlaces, MenuRow, MessageKind, RowAction, RowMenu, RowMenuItem, SearchScope,
-    account_places,
-};
 
-use super::{
-    row_menu,
-    tests::{mail, threaded_in},
+use super::*;
+use crate::{
+    account_places,
+    test_list::{List, Mail, mail, row_menu, threaded_in},
 };
-use crate::{MailboxListSnapshot, SearchHorizon, view::AccountMessage};
 
 /// A received message filed in each of `folders`.
-fn filed(key: &str, folders: &[&str]) -> AccountMessage {
+fn filed(key: &str, folders: &[&str]) -> Mail {
     let mut message = mail(key, folders[0], 1, key, MessageKind::Received);
-    let mut row = (*message.row).clone();
-    row.mailboxes = folders
-        .iter()
-        .map(|folder| MailboxId::try_from(*folder).unwrap())
-        .collect();
-    message.row = Arc::new(row);
+    message.row.folders = folders.iter().copied().map(str::to_owned).collect();
     message
 }
 
@@ -36,7 +25,7 @@ fn row(key: &str) -> MenuRow {
     }
 }
 
-fn menu(snapshot: &MailboxListSnapshot, keys: &[&str]) -> RowMenu {
+fn menu(snapshot: &List, keys: &[&str]) -> RowMenu {
     let rows: Vec<MenuRow> = keys.iter().map(|key| row(key)).collect();
     row_menu(snapshot, &rows, false)
 }
@@ -138,27 +127,5 @@ fn labels_or_an_account_not_connected_promise_nothing_stays() {
     for labels in [Some(true), None] {
         let places = resolved(Some(MailboxRole::Trash), labels);
         assert!(!stays_elsewhere(&["trash", "work"], places), "{labels:?}");
-    }
-}
-
-/// A search from Trash looks through the other folders unless it is narrowed to Trash, so there
-/// Delete takes a message out of the folder it was found in.
-#[test]
-fn a_search_from_trash_is_the_list_of_trash_only_when_narrowed_to_it() {
-    let messages = [filed("m1", &["trash", "work"])];
-    let mut snapshot = threaded_in("trash", &messages);
-    snapshot.search_horizon = Some(SearchHorizon::AllTime);
-    for (scope, expected) in [
-        (SearchScope::CurrentFolder, RowAction::PermanentlyDelete),
-        (SearchScope::Subfolders, RowAction::PermanentlyDelete),
-        (SearchScope::CurrentMailbox, RowAction::Delete),
-        (SearchScope::AllMailboxes, RowAction::Delete),
-    ] {
-        snapshot.search_scopes.chosen = scope;
-        assert_eq!(
-            delete(&menu(&snapshot, &["m1"])).action,
-            expected,
-            "{scope:?}"
-        );
     }
 }

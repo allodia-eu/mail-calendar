@@ -159,3 +159,7 @@ fn pick(menu: &RowMenu, actions: &[RowAction]) -> CommandItem {
             },
         )
 }
+
+#[cfg(test)]
+#[path = "command_bar_tests.rs"]
+mod tests;

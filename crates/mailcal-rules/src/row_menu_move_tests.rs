@@ -5,11 +5,11 @@ use std::collections::BTreeSet;
 
 use engine_core::ids::{MailboxId, ProviderKey};
 
-use super::{
-    ListedRows, find,
-    listed_tests::{ACCOUNT, conversation, message, places},
+use super::{ListedRows, find};
+use crate::{
+    ConversationMessage, MenuRow, MessageKind, SnapshotRow, conversation_moves,
+    test_list::{ACCOUNT, conversation, message, places},
 };
-use crate::{ConversationMessage, MenuRow, MessageKind, SnapshotRow, conversation_moves};
 
 /// A conversation with a member of every kind a move treats apart: received in the Inbox,
 /// received and already archived, received and thrown away, a Sent copy and a draft.
@@ -50,7 +50,7 @@ fn stored(row: &SnapshotRow) -> Vec<ConversationMessage> {
 fn the_menu_and_the_write_take_the_same_members_to_every_destination() {
     let rows = vec![listed()];
     let members = stored(&rows[0]);
-    let places = places();
+    let places = [places()];
     let list = ListedRows {
         rows: &rows,
         places: &places,

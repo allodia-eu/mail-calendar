@@ -1,8 +1,7 @@
 //! The folder **tree**: which row a folder is drawn under, in what order, and how deep.
 //!
-//! Pure over `engine-core` mailboxes, so it runs without the `engine` feature. The ordering of
-//! one flat level and the account switcher beside it are covered by `view_tests`. The rules are
-//! `docs/folder-pane.md`.
+//! The ordering of one flat level and the account switcher beside it are covered by
+//! `mailcal-viewmodel`'s `view_tests`. The rules are `docs/folder-pane.md`.
 
 use engine_core::{
     ids::MailboxId,

@@ -446,3 +446,15 @@ mod move_tests;
 #[cfg(test)]
 #[path = "row_menu_listed_tests.rs"]
 mod listed_tests;
+
+#[cfg(test)]
+#[path = "row_menu_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "row_menu_labels_tests.rs"]
+mod label_tests;
+
+#[cfg(test)]
+#[path = "row_menu_delete_tests.rs"]
+mod delete_tests;

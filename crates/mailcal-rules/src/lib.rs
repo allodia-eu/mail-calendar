@@ -62,6 +62,8 @@ mod signature_library;
 mod signature_rules;
 pub mod signatures;
 pub mod sync_progress;
+#[cfg(test)]
+mod test_list;
 pub mod text;
 pub mod writing_style;
 

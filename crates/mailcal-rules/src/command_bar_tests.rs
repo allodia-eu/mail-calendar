@@ -1,10 +1,9 @@
 //! The command bar, and the one menu decision it was built beside: what Delete does in Trash.
 
-use mailcal_rules::{Command, CommandItem, MessageKind, RowAction, RowMenuItem};
-
-use super::{
-    tests::{mail, threaded_in},
-    *,
+use super::*;
+use crate::{
+    MessageKind, RowMenuItem,
+    test_list::{List, command_bar, mail, row_menu, threaded_in},
 };
 
 fn thread(id: &str) -> MenuRow {
@@ -36,7 +35,7 @@ fn on_bar(bar: &CommandBar, action: RowAction) -> &CommandItem {
         .unwrap_or_else(|| panic!("{action:?} is not on the bar"))
 }
 
-fn menu_items(snapshot: &MailboxListSnapshot, rows: &[MenuRow]) -> Vec<RowMenuItem> {
+fn menu_items(snapshot: &List, rows: &[MenuRow]) -> Vec<RowMenuItem> {
     row_menu(snapshot, rows, true)
         .sections
         .into_iter()
@@ -44,7 +43,7 @@ fn menu_items(snapshot: &MailboxListSnapshot, rows: &[MenuRow]) -> Vec<RowMenuIt
         .collect()
 }
 
-fn inbox() -> MailboxListSnapshot {
+fn inbox() -> List {
     threaded_in(
         "inbox",
         &[
@@ -147,7 +146,7 @@ fn nothing_offers_a_permanent_delete_beside_delete() {
     }
 }
 
-fn trash() -> MailboxListSnapshot {
+fn trash() -> List {
     threaded_in(
         "trash",
         &[

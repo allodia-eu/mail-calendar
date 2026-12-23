@@ -1,72 +1,14 @@
 //! The row menu and the reading pane's next stop over rows a host built itself, without the
 //! engine facade: what a browser asks of the same rules.
 
-use engine_core::{ids::MailboxId, mail::Importance};
-
 use super::*;
 use crate::{
-    Avatar, Command, ThreadRow, command_bar_over, conversation_opens, row_hover,
-    stop_after_removing_from,
+    Command, ThreadRow, command_bar_over, conversation_opens, row_hover, stop_after_removing_from,
+    test_list::{self, ACCOUNT, conversation, message},
 };
 
-pub(super) const ACCOUNT: &str = "a1";
-
-pub(super) fn message(key: &str, kind: MessageKind, unread: bool, folder: &str) -> ThreadMessage {
-    ThreadMessage {
-        account: ACCOUNT.to_owned(),
-        key: key.to_owned(),
-        from: String::new(),
-        from_address: String::new(),
-        avatar: Avatar::default(),
-        date: String::new(),
-        preview: String::new(),
-        unread,
-        flagged: false,
-        kind,
-        has_attachment: false,
-        importance: Importance::Normal,
-        folders: vec![folder.to_owned()],
-        labels: crate::RowLabels::default(),
-    }
-}
-
-/// A conversation row, its messages newest first.
-pub(super) fn conversation(thread_id: &str, messages: Vec<ThreadMessage>) -> SnapshotRow {
-    SnapshotRow::Thread(ThreadRow {
-        account: ACCOUNT.to_owned(),
-        thread_id: thread_id.to_owned(),
-        latest_key: messages.first().map_or_else(String::new, |m| m.key.clone()),
-        subject: String::new(),
-        latest_from: String::new(),
-        latest_from_address: String::new(),
-        avatar: Avatar::default(),
-        latest_date: String::new(),
-        message_count: u32::try_from(messages.len()).unwrap(),
-        unread_count: 0,
-        flagged: false,
-        has_attachment: false,
-        importance: Importance::Normal,
-        preview: String::new(),
-        labels: crate::RowLabels::default(),
-        messages,
-    })
-}
-
-fn folder(key: &str) -> MailboxId {
-    MailboxId::try_from(key).unwrap()
-}
-
-pub(super) fn places() -> Vec<AccountPlaces> {
-    vec![AccountPlaces {
-        account: ACCOUNT.to_owned(),
-        inbox: Some(folder("inbox")),
-        archive: Some(folder("archive")),
-        trash: Some(folder("trash")),
-        junk: Some(folder("junk")),
-        kept: vec![folder("sent")],
-        beside_trash: ["inbox", "archive", "junk", "sent"].map(folder).to_vec(),
-        purge_leaves: Some(folder("trash")),
-    }]
+fn places() -> Vec<AccountPlaces> {
+    vec![test_list::places()]
 }
 
 /// The Inbox: a conversation whose newest message is the owner's reply, filed in Sent, to an

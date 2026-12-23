@@ -1,118 +1,13 @@
 //! The row menu over the three conversations `docs/row-actions.md` is written against: one whose
 //! newest message was received, one whose newest was sent, and one whose newest is a draft.
 
-use std::sync::Arc;
-
-use engine_api::{Keyword, MailListRow, Message, SystemKeyword, ThreadRef};
-use engine_core::{
-    ids::{AccountId, MailboxId, MessageId, ThreadId},
-    membership::Memberships,
-};
-use mailcal_rules::{AccountPlaces, MessageKind, RowAction, RowMenuItem, SnapshotRow};
+use engine_core::mail::{Keyword, SystemKeyword};
 
 use super::*;
-use crate::view::{AccountMessage, ViewMode, build};
+use crate::test_list::{List, Mail, mail, marked, row_menu, row_menu_offering, threaded_in};
 
-/// One message of thread `thread`, filed in `folder`, at minute `minute`, read and unflagged.
-pub(crate) fn mail(
-    key: &str,
-    folder: &str,
-    minute: u8,
-    thread: &str,
-    kind: MessageKind,
-) -> AccountMessage {
-    marked(key, folder, minute, thread, kind, "")
-}
-
-/// [`mail`], with `marks` naming what differs: `u` for unread, `f` for flagged.
-fn marked(
-    key: &str,
-    folder: &str,
-    minute: u8,
-    thread: &str,
-    kind: MessageKind,
-    marks: &str,
-) -> AccountMessage {
-    let mut message = Message::new(
-        MessageId::try_from(key).unwrap(),
-        Memberships::of_one(MailboxId::try_from(folder).unwrap()),
-    );
-    message.envelope.subject = Some("Test thread".to_owned());
-    message.received_at = Some(format!("2026-10-30T09:{minute:02}:00Z").parse().unwrap());
-    message.thread = Some(ThreadRef::provider_assigned(
-        ThreadId::try_from(thread).unwrap(),
-    ));
-    if !marks.contains('u') {
-        message
-            .keywords
-            .insert(Keyword::system(SystemKeyword::Seen));
-    }
-    if marks.contains('f') {
-        message
-            .keywords
-            .insert(Keyword::system(SystemKeyword::Flagged));
-    }
-    if kind == MessageKind::Draft {
-        message
-            .keywords
-            .insert(Keyword::system(SystemKeyword::Draft));
-    }
-    AccountMessage {
-        row: Arc::new(MailListRow::project(
-            &AccountId::try_from("a").unwrap(),
-            &message,
-        )),
-        in_scope: folder == "inbox",
-        outgoing: kind == MessageKind::Sent,
-    }
-}
-
-/// Account `a`'s folders, every one of them present.
-pub(crate) fn places() -> AccountPlaces {
-    AccountPlaces {
-        account: "a".to_owned(),
-        inbox: Some(MailboxId::try_from("inbox").unwrap()),
-        archive: Some(MailboxId::try_from("archive").unwrap()),
-        trash: Some(MailboxId::try_from("trash").unwrap()),
-        junk: Some(MailboxId::try_from("junk").unwrap()),
-        kept: vec![MailboxId::try_from("sent").unwrap()],
-        beside_trash: ["inbox", "archive", "junk", "sent", "work"]
-            .map(|key| MailboxId::try_from(key).unwrap())
-            .to_vec(),
-        purge_leaves: Some(MailboxId::try_from("trash").unwrap()),
-    }
-}
-
-fn threaded(messages: &[AccountMessage]) -> MailboxListSnapshot {
+fn threaded(messages: &[Mail]) -> List {
     threaded_in("inbox", messages)
-}
-
-/// The threaded list of `folder`: a conversation is listed when one of its messages is there.
-pub(crate) fn threaded_in(folder: &str, messages: &[AccountMessage]) -> MailboxListSnapshot {
-    let messages: Vec<AccountMessage> = messages
-        .iter()
-        .cloned()
-        .map(|mut item| {
-            item.in_scope = item
-                .row
-                .mailboxes
-                .iter()
-                .any(|id| id.key().as_str() == folder);
-            item
-        })
-        .collect();
-    let mut snapshot = build(
-        &messages,
-        &[],
-        &[],
-        vec![],
-        Some("a"),
-        Some(folder),
-        ViewMode::Threaded,
-        usize::MAX,
-    );
-    snapshot.places = vec![places()];
-    snapshot
 }
 
 fn thread(id: &str) -> MenuRow {
@@ -157,7 +52,7 @@ fn enabled(menu: &RowMenu, action: RowAction) -> bool {
 }
 
 /// Received, then the owner's reply (filed in Sent), then a received answer, unread.
-fn latest_received() -> Vec<AccountMessage> {
+fn latest_received() -> Vec<Mail> {
     vec![
         mail("r1", "inbox", 0, "t", MessageKind::Received),
         mail("s1", "sent", 10, "t", MessageKind::Sent),
@@ -166,7 +61,7 @@ fn latest_received() -> Vec<AccountMessage> {
 }
 
 /// Received, then the owner's reply, which is the newest.
-fn latest_sent() -> Vec<AccountMessage> {
+fn latest_sent() -> Vec<Mail> {
     vec![
         mail("r1", "inbox", 0, "t", MessageKind::Received),
         mail("s1", "sent", 10, "t", MessageKind::Sent),
@@ -174,7 +69,7 @@ fn latest_sent() -> Vec<AccountMessage> {
 }
 
 /// Received, the owner's reply, and a draft answering it, which is the newest.
-fn latest_draft() -> Vec<AccountMessage> {
+fn latest_draft() -> Vec<Mail> {
     vec![
         mail("r1", "inbox", 0, "t", MessageKind::Received),
         mail("s1", "sent", 10, "t", MessageKind::Sent),
@@ -246,42 +141,6 @@ fn read_follows_the_received_messages_and_acts_on_the_rows() {
     );
     let menu = row_menu(&own, &[thread("t")], false);
     assert!(!enabled(&menu, RowAction::MarkUnread));
-}
-
-#[test]
-fn an_older_flag_makes_the_conversation_offer_unflag_over_the_rows() {
-    let messages = vec![
-        marked("r1", "inbox", 0, "t", MessageKind::Received, "f"),
-        mail("r2", "inbox", 20, "t", MessageKind::Received),
-    ];
-    let snapshot = threaded(&messages);
-    let menu = row_menu(&snapshot, &[thread("t")], false);
-    assert!(enabled(&menu, RowAction::Unflag));
-    assert_eq!(find(&menu, RowAction::Unflag).target, None);
-    assert!(!has(&menu, RowAction::Flag));
-
-    // The row shows the flag the menu offers to clear, though its newest message has none.
-    let SnapshotRow::Thread(row) = &snapshot.rows[0] else {
-        panic!("expected a conversation row");
-    };
-    assert!(row.flagged);
-    assert_eq!(
-        row.messages.iter().map(|m| m.flagged).collect::<Vec<_>>(),
-        [false, true]
-    );
-}
-
-#[test]
-fn an_unflagged_conversation_shows_no_flag_and_offers_flag() {
-    let snapshot = threaded(&latest_received());
-    let SnapshotRow::Thread(row) = &snapshot.rows[0] else {
-        panic!("expected a conversation row");
-    };
-    assert!(!row.flagged);
-    assert!(has(
-        &row_menu(&snapshot, &[thread("t")], false),
-        RowAction::Flag
-    ));
 }
 
 #[test]
@@ -413,35 +272,16 @@ fn a_row_the_list_no_longer_shows_has_no_menu() {
 
 #[test]
 fn a_draft_reads_as_a_draft_even_from_the_owners_address() {
-    let draft = mail("d1", "drafts", 0, "t", MessageKind::Draft);
-    assert_eq!(
-        MessageKind::of(&draft.row.keywords, true),
-        MessageKind::Draft
-    );
+    let draft = Keyword::system(SystemKeyword::Draft);
+    assert_eq!(MessageKind::of(&[draft], true), MessageKind::Draft);
 }
 
-#[test]
-fn an_unread_copy_of_the_owners_own_leaves_the_conversation_read() {
-    // Another client filed the owner's reply without the read mark. Nothing on the row reaches
-    // it, so it must not bold the row either.
-    let snapshot = threaded(&[
-        mail("r1", "inbox", 0, "t", MessageKind::Received),
-        marked("s1", "sent", 10, "t", MessageKind::Sent, "u"),
-    ]);
-    let SnapshotRow::Thread(row) = &snapshot.rows[0] else {
-        panic!("expected a conversation row");
-    };
-    assert_eq!(row.unread_count, 0);
-    let menu = row_menu(&snapshot, &[thread("t")], false);
-    assert!(has(&menu, RowAction::MarkUnread));
-}
-
-fn with_rules(messages: &[AccountMessage], rows: &[MenuRow], offered: bool) -> RowMenu {
+fn with_rules(messages: &[Mail], rows: &[MenuRow], offered: bool) -> RowMenu {
     let offers = AccountOffers {
         rules: &|_| offered,
         labels: &|_| None,
     };
-    row_menu_with_rules_of(&threaded(messages), rows, false, offers)
+    row_menu_offering(&threaded(messages), rows, false, offers)
 }
 
 #[test]

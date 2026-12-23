@@ -70,24 +70,8 @@ pub fn conversation_message(row: &MailListRow) -> ConversationMessage {
 }
 
 #[cfg(test)]
-#[path = "row_menu_tests.rs"]
-pub(crate) mod tests;
-
-#[cfg(test)]
-#[path = "row_menu_labels_tests.rs"]
-mod label_tests;
-
-#[cfg(test)]
-#[path = "row_menu_delete_tests.rs"]
-mod delete_tests;
-
-#[cfg(test)]
-#[path = "command_bar_tests.rs"]
-mod command_bar_tests;
-
-#[cfg(test)]
-#[path = "reading_stop_tests.rs"]
-mod reading_stop_tests;
+#[path = "listed_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "listed_facts_tests.rs"]

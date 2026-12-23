@@ -78,3 +78,7 @@ fn of_member(message: &ThreadMessage) -> MenuMessage {
         kind: message.kind,
     }
 }
+
+#[cfg(test)]
+#[path = "reading_stop_tests.rs"]
+mod tests;

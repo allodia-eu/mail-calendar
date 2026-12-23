@@ -2,8 +2,8 @@
 //! decided over (`docs/row-actions.md`, `docs/reading-actions.md`).
 //!
 //! Plain data over `engine-core` types, so a host without the engine facade (a browser) builds
-//! the same rows and asks the same questions of them. Projecting them from the engine's
-//! messages is `view`'s, behind the `engine` feature.
+//! the same rows and asks the same questions of them. `mailcal-viewmodel` projects them from the
+//! engine's stored messages.
 
 use engine_core::mail::Importance;
 

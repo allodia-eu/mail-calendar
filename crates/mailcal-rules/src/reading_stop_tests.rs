@@ -1,10 +1,9 @@
 //! Where the reading pane lands when the message in it leaves the list.
 
-use mailcal_rules::MessageKind;
-
-use super::{
-    tests::{mail, threaded_in},
-    *,
+use super::*;
+use crate::{
+    MessageKind,
+    test_list::{List, mail, stop_after_removing, threaded_in},
 };
 
 fn landed(stop: Option<MenuMessage>) -> Option<(String, MessageKind)> {
@@ -17,7 +16,7 @@ fn at(key: &str, kind: MessageKind) -> (String, MessageKind) {
 
 /// The Inbox: a message, a conversation whose newest is the owner's unfinished reply, and an
 /// older message below it.
-fn inbox() -> MailboxListSnapshot {
+fn inbox() -> List {
     threaded_in(
         "inbox",
         &[
@@ -97,7 +96,6 @@ fn in_drafts_a_conversation_is_the_draft_its_row_summarises() {
             mail("r2", "inbox", 20, "t", MessageKind::Received),
         ],
     );
-    // Set by the folder's role, which the fixture's folders do not carry.
     snapshot.showing_drafts = true;
     assert_eq!(
         landed(stop_after_removing(&snapshot, "a", "newer-draft", |_| {
