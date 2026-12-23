@@ -1,7 +1,10 @@
 //! Whose grant an account signs in with, and what comes of one the provider refused
 //! (`docs/provider-oauth.md` rule 12).
 
-use std::sync::{Arc, OnceLock};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+};
 
 use engine_api::AccountId;
 use mailcal_account::{RefusedGrant, SignInNumber};
@@ -10,14 +13,27 @@ use mailcal_app::GrantRefusals;
 use super::{AccountRegistry, opened::SignIn};
 use crate::ConnectedAccount;
 
-/// What brings an account back whose grant was renewed after a refusal: set once the app exists.
-type Restore = Box<dyn Fn(String) + Send + Sync>;
+/// What became of an account's grant while no dial and no sync was there to say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GrantNews {
+    /// It was refused often enough: the person is to sign in again.
+    Over,
+    /// It was renewed after a refusal.
+    Renewed,
+}
 
-/// The refusals counted for each grant, and what follows a renewal.
+/// What has the app act on a [`GrantNews`] of an account: set once the app exists.
+type OnNews = Box<dyn Fn(String, GrantNews) + Send + Sync>;
+
+/// The refusals counted for each grant, and who hears what comes of them.
 #[derive(Default)]
 pub(crate) struct Grants {
     refusals: OnceLock<Arc<GrantRefusals>>,
-    restore: OnceLock<Restore>,
+    on_news: OnceLock<OnNews>,
+    /// The accounts whose grant was renewed while they were being dialled.
+    renewed_mid_dial: Mutex<HashSet<String>>,
+    /// The accounts whose server refuses what their grant brings, each to be dialled again later.
+    dialled_later: Mutex<HashSet<String>>,
 }
 
 impl std::fmt::Debug for Grants {
@@ -37,10 +53,19 @@ impl AccountRegistry {
         self.grants.refusals.get_or_init(Arc::default)
     }
 
-    /// Installs what brings an account back whose grant was renewed after a refusal. The first
-    /// call wins.
-    pub(crate) fn on_grant_restored(&self, restore: Restore) {
-        let _ = self.grants.restore.set(restore);
+    /// Installs what acts on the news of a grant. The first call wins.
+    pub(crate) fn on_grant_news(&self, on_news: OnNews) {
+        let _ = self.grants.on_news.set(on_news);
+    }
+
+    /// The accounts whose grant was renewed while they were being dialled.
+    pub(crate) fn renewed_mid_dial(&self) -> MutexGuard<'_, HashSet<String>> {
+        lock(&self.grants.renewed_mid_dial)
+    }
+
+    /// The accounts to be dialled again later because their server refuses what their grant brings.
+    pub(crate) fn dialled_later(&self) -> MutexGuard<'_, HashSet<String>> {
+        lock(&self.grants.dialled_later)
     }
 
     /// The account whose grant `id` signs in with: its own, or for a shared store its parent's.
@@ -58,10 +83,11 @@ impl AccountRegistry {
         has_grant.then_some(owner)
     }
 
-    /// Whether the person is to be asked to sign in to `id` again, now that a server refused its
-    /// sign-in.
-    pub(crate) fn asks_to_sign_in(&self, id: &str) -> bool {
-        self.refusals().ask(self.grant_of(id).as_deref())
+    /// Counts that a server refused the sign-in of `id`, and answers whether the person is to be
+    /// asked to sign in again.
+    pub(crate) fn note_server_refusal(&self, id: &str) -> bool {
+        self.refusals()
+            .refused_by_a_server(self.grant_of(id).as_deref())
     }
 
     /// Counts a refusal of `account`'s grant. Only the sign-in the account has is counted: one
@@ -72,10 +98,26 @@ impl AccountRegistry {
         account: &AccountId,
         sign_in: SignInNumber,
     ) -> RefusedGrant {
+        if !self.signs_in_with(account, sign_in) {
+            return RefusedGrant::NOW;
+        }
+        let refused = self.refusals().refused(account.as_str());
+        // Removed or signed in again as it was counted: the count is about neither.
+        if !self.signs_in_with(account, sign_in) {
+            self.refusals().forget(account.as_str());
+            return RefusedGrant::NOW;
+        }
+        if refused.ask {
+            self.tell(account, GrantNews::Over);
+        }
+        refused
+    }
+
+    /// Has the person asked to sign in to `account` again, as was decided when `sign_in` was last
+    /// refused.
+    pub(crate) fn note_sign_in_needed(&self, account: &AccountId, sign_in: SignInNumber) {
         if self.signs_in_with(account, sign_in) {
-            self.refusals().refused(account.as_str())
-        } else {
-            RefusedGrant::NOW
+            self.tell(account, GrantNews::Over);
         }
     }
 
@@ -90,16 +132,20 @@ impl AccountRegistry {
         if !self.signs_in_with(account, sign_in) {
             return;
         }
-        let counted = self.refusals().forget(account.as_str());
+        let counted = self.refusals().renewed(account.as_str());
         if !(counted || was_refused) {
             return;
         }
         log::info!(
-            "oauth: [{}] the sign-in that was refused works again",
+            "oauth: [{}] the sign-in could not be renewed for a while, and now it is",
             mailcal_account::account_log_handle(account.as_str())
         );
-        if let Some(restore) = self.grants.restore.get() {
-            restore(account.as_str().to_owned());
+        self.tell(account, GrantNews::Renewed);
+    }
+
+    fn tell(&self, account: &AccountId, news: GrantNews) {
+        if let Some(on_news) = self.grants.on_news.get() {
+            on_news(account.as_str().to_owned(), news);
         }
     }
 
@@ -107,4 +153,9 @@ impl AccountRegistry {
         let entries = self.entries();
         entries.sign_ins.get(account.as_str()).map(SignIn::number) == Some(sign_in)
     }
+}
+
+/// Locks a set of ids, poisoned or not: each is only ever added and taken out.
+fn lock(ids: &Mutex<HashSet<String>>) -> MutexGuard<'_, HashSet<String>> {
+    ids.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -65,7 +65,7 @@ mod dial_parts;
 mod dial_run;
 mod documents;
 mod endpoints;
-mod grants;
+pub(crate) mod grants;
 mod links;
 mod merged;
 mod nextcloud;

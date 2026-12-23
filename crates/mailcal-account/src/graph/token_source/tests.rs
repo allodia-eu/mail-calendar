@@ -271,6 +271,7 @@ async fn each_sink_is_told_which_sign_in_was_renewed() {
 
     let access = first.access_token().await.unwrap();
     let access = second.access_token_replacing(&access).await.unwrap();
+    first.backdate_replacement(Duration::minutes(10));
     first.access_token_replacing(&access).await.unwrap();
 
     let told = sinks.map(|sink| {

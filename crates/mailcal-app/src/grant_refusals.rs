@@ -1,8 +1,9 @@
-//! How often each account's stored grant was refused, and the one decision taken from it: whether
-//! the person is asked to sign in again (`docs/provider-oauth.md` rule 12).
+//! How often each account's stored grant was refused, or an access token it had just brought, and
+//! the one decision taken from both: whether the person is asked to sign in again
+//! (`docs/provider-oauth.md` rule 12).
 //!
-//! A refusal is counted as the token endpoint answers it, which on a headless launch is before
-//! there is an [`App`](crate::App), so this stands on its own until the app takes it over
+//! A refusal of the grant is counted as the token endpoint answers it, which on a headless launch
+//! is before there is an [`App`](crate::App), so this stands on its own until the app takes it over
 //! ([`App::count_refusals_in`](crate::App::count_refusals_in)). It is kept in the preferences and
 //! read from there each time: another core of the same process, or a background pass in one of its
 //! own, may have counted since.
@@ -13,7 +14,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use mailcal_account::{RefusedGrant, SignInRefusals, load_preferences};
+use mailcal_account::{Refusals, RefusedGrant, SignInRefusals, load_preferences};
 use time::OffsetDateTime;
 
 use crate::preferences_file::PreferencesFile;
@@ -41,7 +42,7 @@ pub struct GrantRefusals {
 struct Kept {
     file: Option<PreferencesFile>,
     /// What changed since the file was last read, while nothing can write it.
-    unwritten: BTreeMap<String, Option<SignInRefusals>>,
+    unwritten: BTreeMap<String, SignInRefusals>,
 }
 
 impl core::fmt::Debug for GrantRefusals {
@@ -64,47 +65,79 @@ impl GrantRefusals {
     /// Counts one refusal of `account`'s grant, and decides what comes of it.
     pub fn refused(&self, account: &str) -> RefusedGrant {
         let now = (self.clock.0)();
-        let mut kept = self.kept();
-        let refusals = self
-            .read(&kept, account)
-            .unwrap_or_default()
-            .and_another(now);
-        kept.write(account, Some(refusals));
+        let refusals = self.change(account, |refusals| refusals.and_the_grant(now));
         RefusedGrant {
-            ask: refusals.ask(now),
+            ask: refusals.ask(),
             next_try: refusals.next_try(),
         }
     }
 
-    /// Forgets the refusals of `account`'s grant: it was renewed, replaced or removed. Whether
-    /// there were any.
-    pub fn forget(&self, account: &str) -> bool {
-        let mut kept = self.kept();
-        let any = self.read(&kept, account).is_some();
-        if any {
-            kept.write(account, None);
-        }
-        any
-    }
-
-    /// Whether `account`'s grant was refused and not renewed since.
-    #[must_use]
-    pub fn any(&self, account: &str) -> bool {
-        self.read(&self.kept(), account).is_some()
-    }
-
-    /// Whether a refused sign-in is one to ask the person about. `grant` names the account whose
-    /// grant it is: that is asked about once the grant itself was refused often enough, whichever
-    /// server did the refusing, because a new sign-in brings nothing a renewal does not. `None` is
-    /// a password or another secret nothing renews, which only the person can replace.
-    #[must_use]
-    pub fn ask(&self, grant: Option<&str>) -> bool {
+    /// Notes that a server refused a sign-in that its account's token source had something to
+    /// present for, and answers whether the person is asked about it. `grant` names the account
+    /// whose grant it is: the refusal counts as one of an access token, unless enough was counted
+    /// already. `None` is a password or another secret nothing renews, which only the person can
+    /// replace.
+    pub fn refused_by_a_server(&self, grant: Option<&str>) -> bool {
         let Some(account) = grant else {
             return true;
         };
         let now = (self.clock.0)();
-        self.read(&self.kept(), account)
-            .is_some_and(|refusals| refusals.ask(now))
+        let counted = self.change(account, |refusals| {
+            if refusals.ask() {
+                refusals
+            } else {
+                refusals.and_a_token(now)
+            }
+        });
+        counted.ask()
+    }
+
+    /// Notes that the server of an account took an access token of `account`'s grant, which ends
+    /// the refusals of those before it.
+    pub fn accepted_by_a_server(&self, account: &str) {
+        self.change(account, |refusals| SignInRefusals {
+            tokens: Refusals::default(),
+            ..refusals
+        });
+    }
+
+    /// Notes that `account`'s grant was renewed, which ends the refusals of the grant and says
+    /// nothing about what a server makes of the token it brought. Whether there were any.
+    pub fn renewed(&self, account: &str) -> bool {
+        let mut any = false;
+        self.change(account, |refusals| {
+            any = !refusals.grant.is_empty();
+            SignInRefusals {
+                grant: Refusals::default(),
+                ..refusals
+            }
+        });
+        any
+    }
+
+    /// Forgets every refusal of `account`'s sign-in: it was replaced or removed.
+    pub fn forget(&self, account: &str) {
+        self.change(account, |_| SignInRefusals::default());
+    }
+
+    /// Whether `account`'s grant, or the last access token it brought, was refused with nothing
+    /// accepted since.
+    #[must_use]
+    pub fn any(&self, account: &str) -> bool {
+        !self.read(&self.kept(), account).is_empty()
+    }
+
+    /// Whether `account`'s grant itself was refused and not renewed since.
+    #[must_use]
+    pub fn any_of_the_grant(&self, account: &str) -> bool {
+        !self.read(&self.kept(), account).grant.is_empty()
+    }
+
+    /// Whether a refused sign-in is one to ask the person about. `grant` is as in
+    /// [`Self::refused_by_a_server`], which counts first.
+    #[must_use]
+    pub fn ask(&self, grant: Option<&str>) -> bool {
+        grant.is_none_or(|account| self.read(&self.kept(), account).ask())
     }
 
     /// Writes to `file` from now on, with what was counted before.
@@ -119,16 +152,35 @@ impl GrantRefusals {
         }
     }
 
-    fn read(&self, kept: &Kept, account: &str) -> Option<SignInRefusals> {
+    /// Replaces what is counted for `account` by what `change` makes of it, and answers that.
+    fn change(
+        &self,
+        account: &str,
+        change: impl FnOnce(SignInRefusals) -> SignInRefusals,
+    ) -> SignInRefusals {
+        let mut kept = self.kept();
+        let before = self.read(&kept, account);
+        let after = change(before);
+        if after != before {
+            kept.write(account, after);
+        }
+        after
+    }
+
+    fn read(&self, kept: &Kept, account: &str) -> SignInRefusals {
         if let Some(unwritten) = kept.unwritten.get(account) {
             return *unwritten;
         }
         let prefs = match (&kept.file, &self.path) {
             (Some(file), _) => file.load(),
             (None, Some(path)) => load_preferences(path),
-            (None, None) => return None,
+            (None, None) => return SignInRefusals::default(),
         };
-        prefs.sign_in_refusals.get(account).copied()
+        prefs
+            .sign_in_refusals
+            .get(account)
+            .copied()
+            .unwrap_or_default()
     }
 
     fn kept(&self) -> MutexGuard<'_, Kept> {
@@ -137,17 +189,18 @@ impl GrantRefusals {
 }
 
 impl Kept {
-    fn write(&mut self, account: &str, refusals: Option<SignInRefusals>) {
+    fn write(&mut self, account: &str, refusals: SignInRefusals) {
         let account = account.to_owned();
         let Some(file) = &self.file else {
             self.unwritten.insert(account, refusals);
             return;
         };
         file.edit(move |prefs| {
-            match refusals {
-                Some(refusals) => prefs.sign_in_refusals.insert(account.clone(), refusals),
-                None => prefs.sign_in_refusals.remove(&account),
-            };
+            if refusals.is_empty() {
+                prefs.sign_in_refusals.remove(&account);
+            } else {
+                prefs.sign_in_refusals.insert(account.clone(), refusals);
+            }
         });
     }
 }

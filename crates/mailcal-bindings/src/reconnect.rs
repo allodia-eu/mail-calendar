@@ -26,7 +26,7 @@ use crate::{
     SharedRegistry, account_registry::AccountDial, background::BackgroundManager, connection_log,
 };
 
-mod restored;
+mod grants;
 mod schedule;
 mod uses;
 
@@ -41,6 +41,9 @@ pub(crate) struct Reconnected {
     /// The accounts this pass queued for the next retry: those it could not reach, or reached
     /// only over plaintext. Not one whose sign-in was refused, which waits for a new credential.
     pub(crate) requeued: Vec<String>,
+    /// The accounts whose server refused what their grant had just brought, asked about or not:
+    /// only another dial says whether it still does.
+    pub(crate) refused_by_server: Vec<String>,
 }
 
 /// The accounts to dial, each as it was planned, and the sign-ins there were just before that.
@@ -80,10 +83,12 @@ pub(crate) async fn reconnect_all(
     let unanswered = Arc::new(Mutex::new(Vec::new()));
     let connected = Arc::new(Mutex::new(Vec::new()));
     let requeued = Arc::new(Mutex::new(Vec::new()));
+    let refused_by_server = Arc::new(Mutex::new(Vec::new()));
     let dial = |index: usize, (id, plan): (AccountId, AccountDial)| {
         let unanswered = Arc::clone(&unanswered);
         let connected = Arc::clone(&connected);
         let requeued = Arc::clone(&requeued);
+        let refused_by_server = Arc::clone(&refused_by_server);
         let app = Arc::clone(&app);
         let registry = Arc::clone(&registry);
         let disconnected = Arc::clone(&disconnected);
@@ -103,6 +108,15 @@ pub(crate) async fn reconnect_all(
             if app.signed_in_since(&id, seen) {
                 log::info!("reconnect: account[{index}] was signed in again mid-dial; discarding");
                 return None;
+            }
+            // Counted once, before anything is decided from it.
+            let refused = matches!(&dialled, Err(err) if err.signin_expired());
+            let asked = refused && app.note_server_refusal(&id);
+            if refused && app.refused_by_its_server(&id) {
+                refused_by_server
+                    .lock()
+                    .expect("refused-by-server mutex poisoned")
+                    .push(id.as_str().to_owned());
             }
             match dialled {
                 Ok(outcome) => {
@@ -179,9 +193,9 @@ pub(crate) async fn reconnect_all(
                         .push(id.clone());
                     Some(id)
                 }
-                Err(err) if err.signin_expired() && app.asks_to_sign_in(&id) => {
+                Err(err) if asked => {
                     // The server answered; it refused the stored credential, whichever kind the
-                    // account holds, and a grant often enough to ask about it
+                    // account holds, and what a grant brings often enough to ask about it
                     // (`docs/provider-oauth.md` rule 12); until then the account is one that
                     // cannot connect, below. Raise the reconnect prompt and deliberately do NOT
                     // badge the account unreachable: "can't reach this account's server" would be
@@ -297,6 +311,11 @@ pub(crate) async fn reconnect_all(
         unanswered: std::mem::take(&mut *unanswered.lock().expect("unanswered mutex poisoned")),
         connected: ids.iter().map(|id| id.as_str().to_owned()).collect(),
         requeued: std::mem::take(&mut *requeued.lock().expect("requeued mutex poisoned")),
+        refused_by_server: std::mem::take(
+            &mut *refused_by_server
+                .lock()
+                .expect("refused-by-server mutex poisoned"),
+        ),
     }
 }
 

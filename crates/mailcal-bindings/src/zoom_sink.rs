@@ -126,7 +126,13 @@ impl TokenSink for ZoomSink {
         if !self.is_current(account, sign_in) {
             return RefusedGrant::NOW;
         }
-        let refused = self.store.registry().refusals().refused(account.as_str());
+        let refusals = self.store.registry().refusals();
+        let refused = refusals.refused(account.as_str());
+        // Disconnected or connected again as it was counted: the count is about neither.
+        if !self.is_current(account, sign_in) {
+            refusals.forget(account.as_str());
+            return RefusedGrant::NOW;
+        }
         if refused.ask {
             self.set_ended(account, sign_in, true);
         }
@@ -135,7 +141,7 @@ impl TokenSink for ZoomSink {
 
     async fn sign_in_renewed(&self, account: &AccountId, sign_in: SignInNumber, _: bool) {
         if self.is_current(account, sign_in) {
-            self.store.registry().refusals().forget(account.as_str());
+            self.store.registry().refusals().renewed(account.as_str());
             self.set_ended(account, sign_in, false);
         }
     }

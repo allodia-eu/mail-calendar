@@ -187,7 +187,7 @@ impl GraphTokenSource {
             // The one answer that is about the grant itself, and still no proof that it is over:
             // the host counts these and says whether the person is asked. Everything else,
             // a refused scope included, is a refresh that did not work this time.
-            Err(err) if err.is_invalid_grant() => {
+            Err(err) if err.refuses_the_grant() => {
                 let refused = match self.sink.as_ref() {
                     Some(sink) => sink.sign_in_refused(&self.account, self.sign_in()).await,
                     None => RefusedGrant::NOW,
@@ -236,6 +236,10 @@ impl GraphTokenSource {
                     ),
                 }
                 self.note_failure(now, FailureKind::Unanswered(reach), err.to_string());
+                // The server said it takes the token later, so it is offered it later.
+                if err.is_temporary() {
+                    self.try_again_after(MAYBE_PROCESSED_COOLDOWN);
+                }
                 return Err(AccountError::Graph(format!("token refresh: {err}")));
             }
         };

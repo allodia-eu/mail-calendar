@@ -1,4 +1,5 @@
-//! Trying a refused refresh token again, until the server takes it or the account has another.
+//! Trying a refused refresh token again, until the server takes it or the account has another:
+//! one it refused, and one it said it does not take for now.
 //!
 //! Nothing else would for an account that never connected: what it could sync with was never
 //! opened, so nothing asks for its token.
@@ -17,7 +18,7 @@ const MARGIN: Duration = Duration::seconds(1);
 
 impl GraphTokenSource {
     /// Tries the refresh token again once `wait` has passed, and from then on for as long as it
-    /// is refused. One task does so for a source, which ends with it.
+    /// is not taken. One task does so for a source, which ends with it.
     pub(super) fn try_again_after(&self, wait: Duration) {
         self.refused.store(true, Ordering::SeqCst);
         if self.retrying.swap(true, Ordering::SeqCst) {
@@ -40,10 +41,18 @@ impl GraphTokenSource {
             }
             return None;
         }
-        let refused = self
-            .recent_failure(OffsetDateTime::now_utc())
-            .filter(|(kind, ..)| matches!(kind, FailureKind::Refused(_)));
-        Some(refused.map_or(RETRY_EVERY, |(_, _, remaining)| remaining + MARGIN))
+        let Some((FailureKind::Refused(refused), _, remaining)) =
+            self.recent_failure(OffsetDateTime::now_utc())
+        else {
+            return Some(RETRY_EVERY);
+        };
+        // Said here too, since the refusal may be one another source met, for a core of its own.
+        if refused.ask
+            && let Some(sink) = self.sink.as_ref()
+        {
+            sink.sign_in_needed(&self.account, self.sign_in()).await;
+        }
+        Some(remaining + MARGIN)
     }
 
     /// Tells the sink that the sign-in was renewed.

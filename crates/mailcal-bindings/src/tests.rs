@@ -113,10 +113,10 @@ pub(crate) fn temp_data_dir(name: &str) -> std::path::PathBuf {
 pub(crate) fn refused_twice_before(name: &str, id: &str) -> std::path::PathBuf {
     let dir = temp_data_dir(name);
     let mut prefs = mailcal_account::Preferences::default();
-    let refusals = mailcal_account::SignInRefusals {
-        count: 2,
-        first_at: time::OffsetDateTime::now_utc().unix_timestamp() - 2 * 60 * 60,
-    };
+    let before = time::OffsetDateTime::now_utc() - time::Duration::hours(2);
+    let refusals = mailcal_account::SignInRefusals::default()
+        .and_the_grant(before)
+        .and_the_grant(before);
     prefs.sign_in_refusals.insert(id.to_owned(), refusals);
     mailcal_account::save_preferences(mailcal_account::preferences_path(&dir), &prefs)
         .expect("stored");

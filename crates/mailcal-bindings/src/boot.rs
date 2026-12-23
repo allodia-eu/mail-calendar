@@ -205,7 +205,8 @@ pub(crate) fn build_accounts(
         let mut connected = Vec::with_capacity(dialed.len());
         for (account, failure) in dialed {
             let id = account.id.as_str().to_owned();
-            let failure = failure.map(|failure| failure.judged(registry.asks_to_sign_in(&id)));
+            let failure =
+                failure.map(|failure| failure.judged(|| registry.note_server_refusal(&id)));
             record_dial_outcome(
                 account,
                 id,
@@ -403,7 +404,7 @@ pub(crate) fn build_accounts(
     // Only an interactive app reads each account's automatic reply: a background worker's brief
     // pass has no notice to draw. Nor does it stay long enough to bring an account back.
     if start_live_sync {
-        mailcal.restore_renewed_grants();
+        mailcal.act_on_grant_news();
         mailcal.install_automatic_replies();
         mailcal.install_scheduling();
         mailcal.install_zoom(zoom);

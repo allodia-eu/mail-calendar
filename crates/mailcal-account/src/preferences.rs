@@ -50,7 +50,7 @@ pub use mailcal_viewmodel::{
 };
 pub use reply_fallback::ReplyFallback;
 pub use sender_name::{MAX_SENDER_NAME_CHARS, sanitize_sender_name};
-pub use sign_in_refusals::SignInRefusals;
+pub use sign_in_refusals::{Refusals, SignInRefusals};
 pub use sync::{
     AccountSyncSettings, DEFAULT_POLL_INTERVAL, EffectiveSync, MAX_PUSH_FOLDERS,
     MESSAGE_SIZE_LIMITS_MB, MessageSizeLimit, POLL_INTERVALS, SYNC_DEPTHS, SyncDepth, SyncStrategy,

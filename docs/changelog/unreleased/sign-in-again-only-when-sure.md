@@ -6,7 +6,8 @@ Bump: patch
 > A provider can refuse a stored sign-in for a while, or say itself that the refusal is temporary,
 > and one refusal was enough to ask the person to sign in again. It now takes three, the last at
 > least an hour after the first; until then the account waits, tries again by itself and keeps its
-> mail and what is queued. A password is still asked about at once, since nothing renews it.
+> mail and what is queued. A refusal the provider calls temporary never counts, and is tried again
+> by itself too; a mail server that keeps turning down a token just renewed does. A password is still asked about at once, since nothing renews it.
 
 **English**
 

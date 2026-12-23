@@ -37,6 +37,11 @@ pub use sink::{RefusedGrant, TokenSink};
 /// dies mid-request.
 const REFRESH_SKEW: Duration = Duration::minutes(5);
 
+/// How long after a token was minted in place of a refused one the next may be. A server that
+/// refuses the replacement too refuses what the grant brings, and each more costs a refresh, which
+/// a rotating issuer answers with a new refresh token.
+const REPLACE_EVERY: Duration = Duration::minutes(10);
+
 /// A shared, self-refreshing source of Graph access tokens for one account.
 pub struct GraphTokenSource {
     oauth: OAuthClient,
@@ -60,8 +65,8 @@ pub struct GraphTokenSource {
     /// fixed that within one core and left it wide open between two, which a host produces
     /// routinely (see [`shared`]). Sharing the state closes both with the same mechanism.
     credential: SignInCredential,
-    /// Whether this source saw the refresh token refused and has not told the sink of a renewal
-    /// since.
+    /// Whether this source saw the refresh token refused, for good or for now, and has not told
+    /// the sink of a renewal since.
     refused: AtomicBool,
     /// Whether a task is trying a refused refresh token again (`retry`), so there is one.
     retrying: AtomicBool,
@@ -172,13 +177,16 @@ impl GraphTokenSource {
         // A freshly signed-in account must not inherit a cool-down from the credential it
         // replaced.
         state.last_failure = None;
+        state.replaced_at = None;
     }
 
     /// A valid access token other than `refused`, which a server has just turned down.
     ///
     /// The cached token is dropped when it is still the refused one, so this refreshes even
     /// before the token's stated expiry. Callers renewing the same refused token share one
-    /// refresh: the first replaces it, and the rest find the replacement cached.
+    /// refresh: the first replaces it, and the rest find the replacement cached. When `refused` is
+    /// still the current token within `REPLACE_EVERY` of the last replacement, it is answered
+    /// again, unrefreshed.
     ///
     /// # Errors
     ///
@@ -194,10 +202,38 @@ impl GraphTokenSource {
                 .lock()
                 .expect("token state mutex poisoned");
             if state.access_token == refused {
+                let now = OffsetDateTime::now_utc();
+                if state
+                    .replaced_at
+                    .is_some_and(|at| at <= now && now < at + REPLACE_EVERY)
+                {
+                    log::info!(
+                        "oauth: {} [{}]: a server refused an access token that was renewed for \
+                         it less than {} minutes ago; not renewing it again yet",
+                        self.provider,
+                        crate::account_log_handle(self.account.as_str()),
+                        REPLACE_EVERY.whole_minutes(),
+                    );
+                    return Ok(refused.to_owned());
+                }
                 state.access_token.clear();
+                state.replaced_at = Some(now);
             }
         }
         self.access_token().await
+    }
+
+    /// Test-only: backdates the last replacement, so the pause after it can be driven past its end.
+    #[cfg(test)]
+    fn backdate_replacement(&self, by: Duration) {
+        let mut state = self
+            .credential
+            .state()
+            .lock()
+            .expect("token state mutex poisoned");
+        if let Some(at) = state.replaced_at.as_mut() {
+            *at -= by;
+        }
     }
 }
 

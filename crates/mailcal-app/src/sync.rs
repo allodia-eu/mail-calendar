@@ -13,7 +13,9 @@ use futures::future::join_all;
 use mailcal_account::SyncDepth;
 
 use crate::{
-    App, signin_expired::SignInsSeen, sync_account::SyncAccountOutcome,
+    App,
+    signin_expired::{PassVerdict, SignInsSeen},
+    sync_account::SyncAccountOutcome,
     use_problems::refresh::PassClock,
 };
 
@@ -172,8 +174,9 @@ impl<P: Provider> App<P> {
         seen: SignInsSeen,
         elapsed_ms: Option<u64>,
     ) {
-        let (reachable, signin_expired) =
-            self.judge_refusal(id, outcome.reachable, outcome.signin_expired);
+        let PassVerdict {
+            reachable, expired, ..
+        } = self.judge_pass(id, seen, outcome.verdict);
         if let Some(reachable) = reachable {
             let counted = self.note_account_pass(id, acct, reachable, clock);
             if let Some(elapsed_ms) = elapsed_ms.filter(|_| counted) {
@@ -185,7 +188,7 @@ impl<P: Provider> App<P> {
         if reachable == Some(true) {
             self.settle_doubted_rows(id, clock.began());
         }
-        self.apply_signin_expired(id, seen, signin_expired);
+        self.apply_signin_expired(id, seen, expired);
         self.apply_throttle(id, outcome.throttled, outcome.throttled_for);
         self.invalidate_list_cache();
     }
@@ -294,7 +297,7 @@ impl<P: Provider> App<P> {
     pub async fn refresh_reconnected_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
-        self.drain_account(id).await;
+        self.flush_outbox(id).await;
         self.prefetch_account_bodies(id).await;
     }
 
@@ -309,7 +312,7 @@ impl<P: Provider> App<P> {
     pub async fn refresh_repaired_account(&self, id: &AccountId) {
         self.refresh_account_with_busy_retry(id, "reconnect", false)
             .await;
-        self.drain_account(id).await;
+        self.flush_outbox(id).await;
         self.warm_added_account(id).await;
     }
 

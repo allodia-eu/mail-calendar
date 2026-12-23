@@ -475,7 +475,7 @@ mod tests {
             description: None,
             temporary: false,
         };
-        assert!(err.is_invalid_grant());
-        assert!(!OAuthError::Decode("x".to_owned()).is_invalid_grant());
+        assert!(err.refuses_the_grant());
+        assert!(!OAuthError::Decode("x".to_owned()).refuses_the_grant());
     }
 }

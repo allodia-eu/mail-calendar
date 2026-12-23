@@ -9,7 +9,7 @@ use crate::{
     accounts::Account,
     calendar_unexpandable::unexpandable_line,
     signin_expired::SignInsSeen,
-    sync_account::{reach_of, reach_of_api, reachability, signin_expired},
+    sync_account::{pass_verdict, reach_of, reach_of_api, reachability},
     use_problems::refresh::RefreshedUse,
 };
 
@@ -206,12 +206,12 @@ impl<P: Provider> App<P> {
                     );
                 }
             } else {
-                let expired = signin_expired(list, reaches.into_iter());
-                let (verdict, expired) = self.judge_refusal(&account.id, verdict, expired);
-                if let Some(reachable) = verdict {
+                let pass = pass_verdict(list, &reaches);
+                let pass = self.judge_pass(&account.id, seen, pass);
+                if let Some(reachable) = pass.reachable {
                     self.note_account_pass(&account.id, acct, reachable, &clock);
                 }
-                self.apply_signin_expired(&account.id, seen, expired);
+                self.apply_signin_expired(&account.id, seen, pass.expired);
             }
         }
         pass

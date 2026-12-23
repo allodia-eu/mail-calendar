@@ -146,6 +146,11 @@ impl TokenSink for BindingTokenSink {
         self.store.registry().note_grant_refused(account, sign_in)
     }
 
+    /// Has the person asked, in the core this sink reports to.
+    async fn sign_in_needed(&self, account: &AccountId, sign_in: SignInNumber) {
+        self.store.registry().note_sign_in_needed(account, sign_in);
+    }
+
     /// Forgets the refusals before it, and has the account brought back when there were any.
     async fn sign_in_renewed(&self, account: &AccountId, sign_in: SignInNumber, was_refused: bool) {
         self.store

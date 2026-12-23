@@ -71,6 +71,43 @@ async fn a_refused_token_is_replaced_with_a_fresh_one() {
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 }
 
+/// A server that refuses the replacement too refuses what the grant brings, and the next one
+/// would fare no better: each costs a refresh, which a rotating issuer answers with a new refresh
+/// token. So there is one every ten minutes, whichever adapter asks.
+#[tokio::test]
+async fn a_replacement_the_server_refuses_too_is_not_replaced_for_ten_minutes() {
+    let (endpoint, hits) = ratcheting_token_endpoint("initial-refresh");
+    let source = source_at(endpoint, None);
+    let origin = imap();
+    let refused = source.credential(&request(&origin)).await.unwrap();
+    let replacement = source
+        .replace(&refused, &request(&origin))
+        .await
+        .unwrap()
+        .expect("a replacement");
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+
+    for _ in 0..5 {
+        let presented = source.credential(&request(&origin)).await.unwrap();
+        assert_eq!(token(&presented), token(&replacement));
+        let none = source.replace(&presented, &request(&origin)).await.unwrap();
+        assert!(none.is_none(), "a replacement of the replacement");
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 2, "refreshed for nothing");
+
+    // Whoever still holds the token before it is answered the one there is.
+    let late = source.replace(&refused, &request(&origin)).await.unwrap();
+    assert_eq!(late.as_ref().map(token), Some(token(&replacement)));
+
+    source.backdate_replacement(time::Duration::minutes(10));
+    let next = source
+        .replace(&replacement, &request(&origin))
+        .await
+        .unwrap()
+        .expect("a replacement, ten minutes on");
+    assert_eq!(token(&next), "AT-3");
+}
+
 /// A token endpoint may answer a refresh with the token it issued last; handing that back would
 /// only have the server refuse it a second time.
 #[tokio::test]

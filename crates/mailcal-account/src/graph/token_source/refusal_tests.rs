@@ -11,7 +11,9 @@ use mailcal_oauth::GrantedScopes;
 
 use super::{
     failure::{FailureKind, MAYBE_PROCESSED_COOLDOWN},
-    test_support::{dead_grant_token_endpoint, source_at, token_endpoint},
+    test_support::{
+        dead_grant_token_endpoint, source_at, source_sharing, token_endpoint, unique_account,
+    },
     *,
 };
 use crate::http_fake::Reply;
@@ -26,6 +28,7 @@ const WAITS: RefusedGrant = RefusedGrant {
 struct Host {
     answer: RefusedGrant,
     refused: AtomicUsize,
+    needed: AtomicUsize,
     renewed: Mutex<Vec<bool>>,
 }
 
@@ -34,6 +37,7 @@ impl Host {
         Arc::new(Self {
             answer,
             refused: AtomicUsize::new(0),
+            needed: AtomicUsize::new(0),
             renewed: Mutex::default(),
         })
     }
@@ -52,6 +56,10 @@ impl TokenSink for Host {
     async fn sign_in_refused(&self, _: &AccountId, _: SignInNumber) -> RefusedGrant {
         self.refused.fetch_add(1, Ordering::SeqCst);
         self.answer
+    }
+
+    async fn sign_in_needed(&self, _: &AccountId, _: SignInNumber) {
+        self.needed.fetch_add(1, Ordering::SeqCst);
     }
 
     async fn sign_in_renewed(&self, _: &AccountId, _: SignInNumber, was_refused: bool) {
@@ -128,37 +136,107 @@ async fn a_refusal_nobody_counts_is_said_at_once() {
     assert!(matches!(err, AccountError::SigninRejected(_)), "{err:?}");
 }
 
-/// The refused token is tried again with nobody asking for it, and the renewal is told.
-#[tokio::test]
-async fn a_refused_token_is_tried_again_by_itself_and_its_renewal_is_told() {
-    let host = Host::answering(RefusedGrant {
-        ask: false,
-        next_try: Duration::ZERO,
+/// Lets `wait` pass, for the pause after a failure and for the task that tries again after it.
+async fn pass(source: &GraphTokenSource, wait: Duration) {
+    // The task has to be asleep before the clock is moved past its wait.
+    tokio::task::yield_now().await;
+    source.backdate_failure(wait);
+    tokio::time::pause();
+    tokio::time::advance(wait.unsigned_abs() + std::time::Duration::from_secs(2)).await;
+    tokio::time::resume();
+}
+
+/// Waits for `done`, which the task that tries again brings about over the network.
+async fn eventually(done: impl Fn() -> bool, what: &str) {
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while !done() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
     });
+    waited.await.unwrap_or_else(|_| panic!("{what}"));
+}
+
+/// A token endpoint answering `400` with `body` the first `times` and a token after that.
+fn refusing_for(times: usize, body: &'static str) -> (String, Arc<AtomicUsize>) {
     let mut asked = 0;
-    let (endpoint, _hits) = token_endpoint(move |_| {
+    token_endpoint(move |_| {
         asked += 1;
-        if asked == 1 {
-            Reply::Status("400 Bad Request", r#"{"error":"invalid_grant"}"#.to_owned())
+        if asked <= times {
+            Reply::Status("400 Bad Request", body.to_owned())
         } else {
             Reply::Json(
                 r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#.to_owned(),
             )
         }
-    });
-    let source = source_at(endpoint, Some(host.sink()));
-    assert!(source.access_token().await.is_err());
+    })
+}
 
-    let told = tokio::time::timeout(std::time::Duration::from_secs(20), async {
-        while host.renewed.lock().unwrap().is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    });
-    told.await.expect("the token was never tried again");
+/// The refused token is tried again with nobody asking for it, and the renewal is told. One the
+/// server refused for now is too, a minute later: that is the refusal it expects to take back.
+#[tokio::test]
+async fn a_refused_token_is_tried_again_by_itself_and_its_renewal_is_told() {
+    for (body, wait) in [
+        (r#"{"error":"invalid_grant"}"#, WAITS.next_try),
+        (
+            r#"{"error":"invalid_grant","temporary":true}"#,
+            MAYBE_PROCESSED_COOLDOWN,
+        ),
+    ] {
+        let host = Host::answering(WAITS);
+        let (endpoint, hits) = refusing_for(1, body);
+        let source = source_at(endpoint, Some(host.sink()));
+        assert!(source.access_token().await.is_err());
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "{body}");
 
-    assert_eq!(*host.renewed.lock().unwrap(), [true]);
-    assert_eq!(source.access_token().await.unwrap(), "AT");
-    assert!(source.last_failure().is_none());
+        pass(&source, wait).await;
+        eventually(
+            || !host.renewed.lock().unwrap().is_empty(),
+            "the token was never tried again",
+        )
+        .await;
+
+        assert_eq!(*host.renewed.lock().unwrap(), [true], "{body}");
+        assert_eq!(source.access_token().await.unwrap(), "AT");
+        assert!(source.last_failure().is_none());
+    }
+}
+
+/// Two cores of one process share a sign-in, and the refusal that is one too many answers a
+/// request of only one of them. The other hears that the person is asked at its own next try, or
+/// it would go on showing an account that waits.
+#[tokio::test]
+async fn a_core_hears_of_the_question_another_ones_refusal_raised() {
+    let (endpoint, hits) = refusing_with(r#"{"error":"invalid_grant"}"#);
+    let credential = SignInCredential::new("initial-refresh".to_owned());
+    let account = unique_account();
+    let [waiting, asking] = [
+        Host::answering(WAITS),
+        Host::answering(RefusedGrant {
+            ask: true,
+            next_try: Duration::minutes(10),
+        }),
+    ];
+    let [first, second] = [&waiting, &asking].map(|host| {
+        source_sharing(
+            credential.clone(),
+            account.clone(),
+            endpoint.clone(),
+            Some(host.sink()),
+        )
+    });
+    assert!(first.access_token().await.is_err());
+    first.backdate_failure(WAITS.next_try);
+    assert!(second.access_token().await.is_err());
+    assert_eq!(asking.refused.load(Ordering::SeqCst), 1);
+
+    pass(&first, Duration::seconds(60)).await;
+    eventually(
+        || waiting.needed.load(Ordering::SeqCst) == 1,
+        "the first core was never told",
+    )
+    .await;
+    assert_eq!(hits.load(Ordering::SeqCst), 2, "the pause was not kept");
+    assert_eq!(waiting.refused.load(Ordering::SeqCst), 1, "counted twice");
 }
 
 /// Every refresh that works is told, so what the host counted before it can go; one that follows

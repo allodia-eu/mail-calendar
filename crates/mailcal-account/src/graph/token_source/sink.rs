@@ -61,9 +61,14 @@ pub trait TokenSink: Send + Sync {
         RefusedGrant::NOW
     }
 
+    /// Reports that the person has to sign in to `account` again, as the host decided: once each
+    /// time the source tries the refused token by itself, so a host is told that heard of the
+    /// refusal from no request of its own.
+    async fn sign_in_needed(&self, _account: &AccountId, _sign_in: SignInNumber) {}
+
     /// Reports that `account`'s sign-in was renewed, on every refresh that worked and after what
     /// else that refresh brought. `was_refused` says whether this source had seen it refused
-    /// since the last one.
+    /// since the last one, or told that it is not taken for now.
     async fn sign_in_renewed(
         &self,
         _account: &AccountId,

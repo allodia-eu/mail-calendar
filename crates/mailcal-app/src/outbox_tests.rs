@@ -13,6 +13,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use engine_api::AccountId;
 use mailcal_viewmodel::{QueuedRow, QueuedState};
 
 use super::{SubmitProvider, app_over, dispatch_until, plain_send};
@@ -65,8 +66,9 @@ async fn a_send_the_server_refused_is_kept_in_the_outbox() {
     task.await.unwrap();
 }
 
-/// While the account's grant is refused nothing that is queued is tried, since each try would count
-/// towards giving a change up; once it is renewed, what waited goes out.
+/// While the account's grant is refused nothing that is queued is tried, "Send now" included,
+/// since each try would count towards giving a change up; the account's notice says why it stands
+/// still. Once the grant is renewed and the account connected, what waited goes out.
 #[tokio::test(start_paused = true)]
 async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
     let app = app_over(SubmitProvider::offline_for(1));
@@ -76,17 +78,49 @@ async fn what_is_queued_waits_untried_until_a_refused_grant_is_renewed() {
         .await
         .await
         .unwrap();
-    outbox_holding(&app, 1).await;
+    let queued = outbox_holding(&app, 1).await[0].clone();
+    assert_eq!(app.connectivity().unreachable_accounts, [""; 0]);
 
     refusals.refused("acct-1");
-    for _ in 0..10 {
-        app.flush_outboxes().await;
-    }
-    app.rebuild_snapshot().await;
-    assert_eq!(app.mailbox_list().outbox[0].attempts, 1);
-
-    refusals.forget("acct-1");
+    app.dispatch(Intent::ReportNetworkReachable(false)).await;
     app.flush_outboxes().await;
+    assert!(
+        !app.unreachable_accounts
+            .lock()
+            .unwrap()
+            .contains_key("acct-1"),
+        "offline, it is the device that keeps the queue waiting"
+    );
+    app.dispatch(Intent::ReportNetworkReachable(true)).await;
+    for _ in 0..10 {
+        app.dispatch(Intent::Outbox(OutboxIntent::SendNow(
+            QueuedRef::from_parts(&queued.account, queued.op).unwrap(),
+        )))
+        .await;
+    }
+    let row = &app.mailbox_list().outbox[0];
+    assert_eq!((row.attempts, row.state), (1, QueuedState::Waiting));
+    assert_eq!(app.connectivity().unreachable_accounts, ["acct-1"]);
+
+    refusals.renewed("acct-1");
+    let account = AccountId::try_from("acct-1").unwrap();
+    app.refresh_reconnected_account(&account).await;
+    outbox_holding(&app, 0).await;
+}
+
+/// An account connected again sends what waited for it at once: the wait the last failure earned
+/// was for the outage that is now over.
+#[tokio::test(start_paused = true)]
+async fn what_is_queued_goes_out_as_the_account_is_connected_again() {
+    let app = app_over(SubmitProvider::offline_for(1));
+    dispatch_until(&app, plain_send(), SendStatus::Queued)
+        .await
+        .await
+        .unwrap();
+    outbox_holding(&app, 1).await;
+
+    let account = AccountId::try_from("acct-1").unwrap();
+    app.refresh_reconnected_account(&account).await;
     outbox_holding(&app, 0).await;
 }
 

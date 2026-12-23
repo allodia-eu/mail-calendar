@@ -79,9 +79,10 @@ pub(crate) enum DialFailure {
 }
 
 impl DialFailure {
-    /// The same failure once it is known whether the person is asked (`asked`) about a refused
-    /// sign-in. When they are not, the account waits to connect as an unreachable one does.
-    pub(super) fn judged(self, asked: bool) -> Self {
+    /// The same failure once it is decided whether the person is asked (`asked`) about a refused
+    /// sign-in, which is asked of no other failure. When they are not, the account waits to connect
+    /// as an unreachable one does.
+    pub(super) fn judged(self, asked: impl FnOnce() -> bool) -> Self {
         let Self::MailFailed {
             detail,
             signin_rejected,
@@ -89,7 +90,7 @@ impl DialFailure {
         } = self;
         Self::MailFailed {
             detail,
-            signin_rejected: signin_rejected && asked,
+            signin_rejected: signin_rejected && asked(),
             insecure,
         }
     }

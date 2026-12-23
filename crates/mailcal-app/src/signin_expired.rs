@@ -25,10 +25,26 @@ use crate::{App, GrantRefusals, Surface};
 /// of the account that opens it. `None` for one that signs in with a secret nothing renews.
 type GrantOf = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// What a pass learned of its account ([`reachability`](crate::sync_account::reachability),
+/// [`pass_verdict`](crate::sync_account::pass_verdict)).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PassVerdict {
+    /// Whether it reached the server; `None` when it met nothing that says so.
+    pub(crate) reachable: Option<bool>,
+    /// Whether the sign-in was refused with nothing else working (`Some(true)`), worked with
+    /// nothing refused (`Some(false)`), or neither.
+    pub(crate) expired: Option<bool>,
+    /// Whether the server took the sign-in for anything the pass asked.
+    pub(crate) accepted: bool,
+}
+
 /// The state behind [`App::note_signin_expired`].
 #[derive(Default)]
 pub(crate) struct Expired {
     accounts: BTreeSet<String>,
+    /// The accounts whose own server refused what their grant last brought, asked about or not.
+    /// Not the ones that only share that grant: their server may well take it.
+    refused_by_server: BTreeSet<String>,
     /// How many sign-ins were replaced or removed.
     renewals: u64,
     /// The renewal each account's last one was.
@@ -63,28 +79,54 @@ impl<P: Provider> App<P> {
         self.expired().grants = Some((refusals, Arc::new(grant_of)));
     }
 
-    /// Whether the person is asked to sign in to `account` again now that a server refused its
-    /// sign-in. When they are not, the account waits to connect like any it cannot reach.
+    /// Whether the person is asked to sign in to `account` again, from the refusals counted so
+    /// far. When they are not, the account waits to connect like any it cannot reach.
     #[must_use]
     pub fn asks_to_sign_in(&self, account: &AccountId) -> bool {
         self.grants()
             .is_none_or(|(refusals, grant_of)| refusals.ask(grant_of(account.as_str()).as_deref()))
     }
 
-    /// Whether the grant `account` signs in with was refused and not renewed since, so that
-    /// nothing sent now would get through.
-    pub(crate) fn waits_for_its_grant(&self, account: &AccountId) -> bool {
-        self.grants().is_some_and(|(refusals, grant_of)| {
-            grant_of(account.as_str()).is_some_and(|grant| refusals.any(&grant))
+    /// Notes that a server refused what `account` signs in with, and answers whether the person is
+    /// asked to sign in again. Called once for each dial or pass that says so.
+    pub fn note_server_refusal(&self, account: &AccountId) -> bool {
+        self.grants().is_none_or(|(refusals, grant_of)| {
+            let grant = grant_of(account.as_str());
+            if grant.is_some() {
+                let mut expired = self.expired();
+                expired
+                    .refused_by_server
+                    .insert(account.as_str().to_owned());
+            }
+            refusals.refused_by_a_server(grant.as_deref())
         })
+    }
+
+    /// Whether the server of `account` refused the last access token its grant brought, so that
+    /// only connecting it again says whether it still does.
+    pub fn refused_by_its_server(&self, account: &AccountId) -> bool {
+        self.expired().refused_by_server.contains(account.as_str())
+    }
+
+    /// Whether the grant `account` signs in with was refused, or its server refuses what that
+    /// brings, and nothing worked since, so that nothing sent now would get through.
+    pub(crate) fn waits_for_its_grant(&self, account: &AccountId) -> bool {
+        self.refused_by_its_server(account)
+            || self.grants().is_some_and(|(refusals, grant_of)| {
+                grant_of(account.as_str()).is_some_and(|grant| refusals.any_of_the_grant(&grant))
+            })
     }
 
     /// Notes that the grant of `account` was renewed after all: nobody it signs in is asked to
     /// sign in again any more. Whether anybody was.
     pub fn note_grant_renewed(&self, account: &AccountId) -> bool {
-        let Some((_, grant_of)) = self.grants() else {
+        let Some((refusals, grant_of)) = self.grants() else {
             return false;
         };
+        // A server may still refuse what the grant brings, often enough to ask about.
+        if refusals.ask(Some(account.as_str())) {
+            return false;
+        }
         let mut asked = false;
         for waiting in self.signin_expired_accounts() {
             if grant_of(&waiting).as_deref() == Some(account.as_str()) {
@@ -108,19 +150,37 @@ impl<P: Provider> App<P> {
         self.expired().grants.clone()
     }
 
-    /// What a pass that met a refusal says of `account`: that it was reached and its sign-in
-    /// refused, or, when nobody is to be asked about that, that it could not be reached.
-    pub(crate) fn judge_refusal(
+    /// What a pass that began at `seen` says of `account`, once what its server made of the sign-in
+    /// is counted: of a refused one, that the account was reached and its sign-in refused, or, when
+    /// nobody is to be asked about that, that it could not be reached.
+    pub(crate) fn judge_pass(
         &self,
         account: &AccountId,
-        reachable: Option<bool>,
-        expired: Option<bool>,
-    ) -> (Option<bool>, Option<bool>) {
-        if expired == Some(true) && !self.asks_to_sign_in(account) {
-            (Some(false), None)
-        } else {
-            (reachable, expired)
+        seen: SignInsSeen,
+        pass: PassVerdict,
+    ) -> PassVerdict {
+        if self.signed_in_since(account, seen) {
+            return pass;
         }
+        if pass.accepted
+            && let Some((refusals, grant_of)) = self.grants()
+            && let Some(grant) = grant_of(account.as_str())
+        {
+            refusals.accepted_by_a_server(&grant);
+            self.expired().refused_by_server.remove(account.as_str());
+        }
+        if pass.expired == Some(true) && !self.note_server_refusal(account) {
+            // Removed or signed in again as it was counted: the count is about neither.
+            if self.signed_in_since(account, seen) {
+                self.forget_refusals(account);
+            }
+            return PassVerdict {
+                reachable: Some(false),
+                expired: None,
+                ..pass
+            };
+        }
+        pass
     }
 
     /// The sign-ins there are now, to judge later what a pass learned. Taken before the pass takes
@@ -182,9 +242,7 @@ impl<P: Provider> App<P> {
     /// account's connections are the new sign-in's. The refusals counted for the sign-in before go
     /// with it.
     pub fn clear_signin_expired(&self, account: &AccountId) {
-        if let Some((refusals, _)) = self.grants() {
-            refusals.forget(account.as_str());
-        }
+        self.forget_refusals(account);
         let cleared = {
             let mut expired = self.expired();
             expired.renewals += 1;
@@ -193,6 +251,13 @@ impl<P: Provider> App<P> {
             expired.accounts.remove(account.as_str())
         };
         self.signin_works_again(cleared);
+    }
+
+    fn forget_refusals(&self, account: &AccountId) {
+        if let Some((refusals, _)) = self.grants() {
+            refusals.forget(account.as_str());
+        }
+        self.expired().refused_by_server.remove(account.as_str());
     }
 
     /// Applies one sync pass's expired-sign-in verdict: raise the prompt, clear it, or: for the

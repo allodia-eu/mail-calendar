@@ -360,8 +360,8 @@ fn a_shared_store_follows_its_parents_grant_and_a_password_is_asked_about_at_onc
     assert_eq!(registry.grant_of(parent).as_deref(), Some(parent));
     assert_eq!(registry.grant_of(store.as_str()).as_deref(), Some(parent));
     registry.refusals().refused(parent);
-    assert!(!registry.asks_to_sign_in(parent));
-    assert!(!registry.asks_to_sign_in(store.as_str()));
+    assert!(!registry.note_server_refusal(parent));
+    assert!(!registry.note_server_refusal(store.as_str()));
 
     let config = JmapAccountConfig {
         email: "bob@example.com".to_owned(),
@@ -377,7 +377,7 @@ fn a_shared_store_follows_its_parents_grant_and_a_password_is_asked_about_at_onc
         crate::account_registry::OpenedAccount::jmap(config, None),
     );
     assert_eq!(registry.grant_of(bob.as_str()), None);
-    assert!(registry.asks_to_sign_in(bob.as_str()));
+    assert!(registry.note_server_refusal(bob.as_str()));
 }
 
 /// What becomes of a sign-in the account does not have, one being tried or one replaced since,

@@ -179,13 +179,50 @@ fn the_third_refusal_in_over_an_hour_asks_whichever_launch_it_falls_in() {
         .sign_in_refusals
         .get_mut(id.as_str())
         .expect("stored refusals");
-    assert_eq!(refusals.count, 2);
-    refusals.first_at -= 2 * 60 * 60;
+    assert_eq!(refusals.grant.count, 2);
+    refusals.grant.first_at -= 2 * 60 * 60;
     mailcal_account::save_preferences(&stored, &prefs).expect("stored");
 
     let app = launch(&dir, config, false);
     assert!(asks_after_launch(&app, id.as_str()), "the third asks");
     assert_eq!(endpoint.asked(), 3);
+}
+
+/// The refusal that is one too many can come while the app is open, from the token source trying
+/// again by itself: no dial and no sync is there to say it, so it is said as it is answered.
+#[test]
+fn the_last_refusal_needed_asks_in_the_session_it_falls_in() {
+    let endpoint = TokenEndpoint::answering(REFUSED);
+    let (config, id) = rotating_account("refused-meanwhile", endpoint.url.clone());
+    let dir = refused_twice_before("refused-meanwhile", id.as_str());
+    let stored = mailcal_account::preferences_path(&dir);
+    let mut prefs = mailcal_account::load_preferences(&stored);
+    let refusals = prefs.sign_in_refusals.get_mut(id.as_str()).unwrap();
+    refusals.grant.count = 1;
+    mailcal_account::save_preferences(&stored, &prefs).expect("stored");
+
+    let app = launch(&dir, config, false);
+    let account = id;
+    let id = account.as_str().to_owned();
+    assert!(!asks_after_launch(&app, &id), "the second does not ask");
+    wait_for("the account to wait for a retry", || {
+        app.disconnected.lock().unwrap().contains(&id)
+    });
+
+    let sign_in = app.registry.sign_in(&id);
+    let sink = crate::token_sink::token_sink(&app.credential_store);
+    let refused = app
+        .runtime
+        .block_on(|| async { sink.sign_in_refused(&account, sign_in).await });
+    assert!(refused.ask);
+    wait_for("the person to be asked", || {
+        app.connectivity().signin_expired_accounts == [id.clone()]
+    });
+    assert!(app.connectivity().unreachable_accounts.is_empty());
+    assert!(
+        !app.disconnected.lock().unwrap().contains(&id),
+        "a Refresh presents the refused grant for nothing"
+    );
 }
 
 /// Any successful renewal forgets the refusals before it.
@@ -199,7 +236,7 @@ fn a_renewal_forgets_the_refusals_before_it() {
         mailcal_account::load_preferences(mailcal_account::preferences_path(&dir))
             .sign_in_refusals
             .get(id.as_str())
-            .map(|refusals| refusals.count)
+            .map(|refusals| refusals.grant.count)
     };
     let app = launch(&dir, config.clone(), true);
     assert_eq!(refusals_after(app), Some(1));
@@ -241,10 +278,12 @@ fn a_grant_renewed_after_all_withdraws_the_question() {
     });
 }
 
-/// A server that turns down a token its own issuer has just minted has not refused the grant: the
-/// account cannot connect, and a new sign-in would bring it the same token.
+/// A server can turn down a token its own issuer has just minted, which once is no proof either:
+/// the account waits, and is dialled again by itself. When it keeps doing so a new consent may
+/// grant what the old one lacks, so the person is asked, and the dials go on, since the server
+/// may take the next token yet.
 #[test]
-fn a_server_refusing_a_token_just_minted_asks_nobody_to_sign_in_again() {
+fn a_server_that_keeps_refusing_tokens_just_minted_is_asked_about_in_the_end() {
     let endpoint = TokenEndpoint::answering((
         "200 OK",
         r#"{"token_type":"Bearer","expires_in":3600,"access_token":"AT"}"#,
@@ -255,8 +294,40 @@ fn a_server_refusing_a_token_just_minted_asks_nobody_to_sign_in_again() {
     config.base_url = server;
     let id = config.account_id().expect("a valid id");
     let config = config.to_toml().expect("serializable");
-    let app = launch(&temp_data_dir("token-refused"), config, false);
+    let dir = temp_data_dir("token-refused");
     let id = id.as_str().to_owned();
+    let idle = |app: &MailcalApp| {
+        app.redialling.lock().unwrap().is_empty() && app.registry.dialled_later().contains(&id)
+    };
+
+    let app = launch(&dir, config.clone(), false);
     assert!(!asks_after_launch(&app, &id));
     assert!(requests.load(Ordering::SeqCst) > 0, "the server was asked");
+    wait_for("a later dial to be planned", || idle(&app));
+    quit(app);
+
+    // One more refusal, both of them put back past the hour.
+    let stored = mailcal_account::preferences_path(&dir);
+    let mut prefs = mailcal_account::load_preferences(&stored);
+    let refusals = prefs.sign_in_refusals.get_mut(&id).unwrap();
+    assert_eq!((refusals.tokens.count, refusals.grant.count), (1, 0));
+    refusals.tokens.count = 2;
+    refusals.tokens.first_at -= 60 * 60;
+    refusals.tokens.last_at -= 30 * 60;
+    mailcal_account::save_preferences(&stored, &prefs).expect("stored");
+
+    let app = launch(&dir, config, false);
+    assert!(asks_after_launch(&app, &id), "the third asks");
+    wait_for("a later dial to be planned", || idle(&app));
+    assert!(!app.disconnected.lock().unwrap().contains(&id));
+
+    let before = requests.load(Ordering::SeqCst);
+    app.dial_refused_again(&id);
+    wait_for("the account to be dialled again", || {
+        requests.load(Ordering::SeqCst) > before && idle(&app)
+    });
+    assert_eq!(
+        app.connectivity().signin_expired_accounts,
+        std::slice::from_ref(&id)
+    );
 }
