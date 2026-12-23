@@ -22,6 +22,18 @@ const CRATE: &str = "mailcal-rules";
 /// The repository the engine's crates come from, as the lockfile's `source` names it.
 const ENGINE: &str = "allodia-eu/email-calendar-sync-engine";
 
+/// What the crate may name in its manifest, for any target and in its tests. Whatever else it is
+/// given is a finding until it is judged here: a build for wasm32 leaves out a dependency kept to
+/// other targets, and accepts one that reaches the network through the browser.
+const DIRECT: &[&str] = &[
+    "base64",
+    "engine-core",
+    "engine-html",
+    "engine-recurrence",
+    "serde",
+    "serde_json",
+];
+
 /// The only crates of this workspace and of the engine the rules may reach. Any other one is a
 /// finding, so a new engine crate is refused until it is judged here.
 const ALLOWED: &[&str] = &[
@@ -35,14 +47,15 @@ const ALLOWED: &[&str] = &[
 
 /// Crates the rules may reach through the one crate named beside them and no other.
 ///
-/// `engine-recurrence` names one type of `engine-store`, the row an occurrence is stored as. That
-/// crate is the store's contract, types and traits with no database behind them, and it is still
-/// a store: nothing else here may lean on it, and an entry the lockfile no longer needs is a
-/// finding too, so it goes with the edge.
+/// `engine-recurrence` names two types of `engine-store`: the row an occurrence is stored as, and
+/// the tz database version the row carries. That crate is the store's contract, types and traits
+/// with no database behind them, and it is still a store: nothing else here may lean on it, and an
+/// entry the lockfile no longer needs is a finding too, so it goes with the edge.
 const THROUGH: &[(&str, &str)] = &[("engine-store", "engine-recurrence")];
 
-/// Crates from elsewhere that bring a runtime, a store or the network. The list names what these
-/// repositories use or could; the wasm32 build is what refuses the rest.
+/// Crates from elsewhere that bring a runtime, a store or the network, refused at any depth. The
+/// list names what these repositories use or could, so it is no proof about a crate it does not
+/// name: that is judged when the direct dependency bringing it is added to [`DIRECT`].
 const REFUSED: &[&str] = &[
     "async-std",
     "hyper",
@@ -115,7 +128,8 @@ fn findings(
             path.push(name);
             let ours = packages.get(name).is_some_and(|package| package.ours);
             let allowed = ALLOWED.contains(&name) || through.contains(&(name, from));
-            if REFUSED.contains(&name) || (ours && !allowed) {
+            let unjudged = from == CRATE && !DIRECT.contains(&name);
+            if unjudged || REFUSED.contains(&name) || (ours && !allowed) {
                 report.note(path.join(" -> "));
             } else if seen.insert(name) {
                 queue.push_back(path);
@@ -213,6 +227,32 @@ mod tests {
             ("engine-html", ENGINE, &["engine-core"]),
             ("serde", REGISTRY, &[]),
         ])));
+    }
+
+    #[test]
+    fn a_direct_dependency_nobody_judged_fails() {
+        // `web-sys` reaches the network through the browser and builds for wasm32.
+        for name in ["web-sys", "log"] {
+            assert!(
+                failed(&lock(&[
+                    ("mailcal-rules", "", &["engine-core", name]),
+                    ("engine-core", ENGINE, &[]),
+                    (name, REGISTRY, &[]),
+                ])),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dependency_kept_to_other_targets_fails() {
+        // As cargo writes the lockfile for a manifest with `ureq` under
+        // `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`: one list, no target.
+        let lock = "version = 4\n\n[[package]]\nname = \"mailcal-rules\"\nversion = \"0.1.0\"\n\
+                    dependencies = [\n \"serde\",\n \"ureq\",\n]\n\n[[package]]\n\
+                    name = \"serde\"\nversion = \"1.0.0\"\n\n[[package]]\n\
+                    name = \"ureq\"\nversion = \"3.0.0\"\n";
+        assert!(failed(lock));
     }
 
     #[test]

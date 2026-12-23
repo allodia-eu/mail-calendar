@@ -142,21 +142,20 @@ Reading the map:
   behaviour "happens". Everything it exposes is a snapshot; everything it accepts is an `Intent`.
 - **`mailcal-rules`** holds the product's rules as pure functions: folder order, what a row, a
   selection and the command bar offer, what a move takes and where it lands, the reading pane and
-  its next stop, search scope and order, the calendar's agenda, grids and steps, invitations and
-  who answered them, contacts and their address books, labels, what a signature may hold, and the
-  settings with their bounds. It is given facts and returns an answer, with no store,
-  no runtime, no clock and no engine facade beneath it, so a host without any of those calls the
-  same function the native app does: it builds for `wasm32-unknown-unknown`, and
-  `cargo xtask check-rules-crate` holds its dependency tree to the engine's I/O-free crates, but
-  for `engine-store`'s contract types, which `engine-recurrence` names one row of. It
-  reads those directly rather than through `engine-api`, which brings the store and the runtime. A
-  host stores what a rule validates its own way (`mailcal-account` in files, a web host in its own
-  store). A new rule starts here; it goes in a crate above only when it cannot be stated without
-  what that crate has.
+  its next stop, search scope and order, the calendar's agenda, grids and steps, invitations and who
+  answered them, contacts and their address books, labels, what a signature may hold, and the
+  settings with their bounds. It is given facts and returns an answer, with no store, no runtime, no
+  clock and no engine facade beneath it, so a host without any of those calls the same function the
+  native app does: it builds for `wasm32-unknown-unknown`, and `cargo xtask check-rules-crate` holds
+  its dependency tree to the engine's I/O-free crates, but for `engine-store`'s contract types, two
+  of which `engine-recurrence` names. It reads those directly rather than through `engine-api`,
+  which brings the store and the runtime. A host stores what a rule validates its own way
+  (`mailcal-account` in files, a web host in its own store). A new rule starts here; it goes in a
+  crate above only when it cannot be stated without what that crate has.
 - **`mailcal-viewmodel`** is pure projection of what the engine's store returns: the mailbox list
-  over stored rows, the outbox and the folder changes still queued, and the scheduling
-  assistant over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through `engine-api`, and asks
-  `mailcal-rules` for every decision.
+  over stored rows, the outbox and the folder changes still queued, and the scheduling assistant
+  over the busy times a provider answered. It has no runtime and no FFI, consumes the engine through
+  `engine-api`, and asks `mailcal-rules` for every decision.
 - **`mailcal-account`** deliberately reaches the concrete `provider-*` crates: the engine's facade
   design has the *host* construct providers and hand them in.
 - **`mailcal-runtime`** is what a core written as plain state runs on: declared reads, declared
