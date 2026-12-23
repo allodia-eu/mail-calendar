@@ -40,7 +40,7 @@ pub(super) fn stored_accounts(
     let read = opened
         .map_err(|failure| failure.reason)
         .and_then(|secrets| {
-            let stored = secrets.load()?;
+            let stored = secrets.load().map_err(|error| error.to_string())?;
             Ok((Arc::new(secrets), stored))
         });
     read.map_err(|error| {
@@ -107,7 +107,7 @@ mod tests {
 
     use super::{LaunchFailure, stored_accounts};
     use crate::{
-        secret_items::{ItemName, Listed, OpenFailure, SecretItems, Stored},
+        secret_items::{ItemName, KeyringError, Listed, OpenFailure, SecretItems, Stored},
         secrets::SecretStore,
     };
 
@@ -117,20 +117,20 @@ mod tests {
     struct Locked;
 
     impl SecretItems for Locked {
-        fn read(&self, _: ItemName<'_>) -> Result<Stored, String> {
-            Err(REASON.to_owned())
+        fn read(&self, _: ItemName<'_>) -> Result<Stored, KeyringError> {
+            Err(KeyringError::Declined(REASON.to_owned()))
         }
 
-        fn write(&self, _: ItemName<'_>, _: &[u8]) -> Result<(), String> {
-            Err(REASON.to_owned())
+        fn write(&self, _: ItemName<'_>, _: &[u8]) -> Result<(), KeyringError> {
+            Err(KeyringError::Declined(REASON.to_owned()))
         }
 
-        fn delete(&self, _: ItemName<'_>) -> Result<(), String> {
-            Err(REASON.to_owned())
+        fn delete(&self, _: ItemName<'_>) -> Result<(), KeyringError> {
+            Err(KeyringError::Declined(REASON.to_owned()))
         }
 
-        fn account_ids(&self) -> Result<Listed, String> {
-            Err(REASON.to_owned())
+        fn account_ids(&self) -> Result<Listed, KeyringError> {
+            Err(KeyringError::Declined(REASON.to_owned()))
         }
     }
 

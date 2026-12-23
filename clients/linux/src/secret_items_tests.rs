@@ -5,7 +5,7 @@ use oo7::{Keyring, Secret, dbus, zbus};
 use tokio::runtime::Builder;
 
 use super::{
-    ACCOUNT_KIND, APPLICATION, ItemName, KeyringItems, SecretItems, block_on_runtime,
+    ACCOUNT_KIND, APPLICATION, ItemName, KeyringError, KeyringItems, SecretItems, block_on_runtime,
     is_no_keyring, may_hold_accounts_after,
 };
 use crate::secrets::{SecretSink, SecretStore};
@@ -280,6 +280,29 @@ fn a_keyring_that_is_not_there_is_told_from_one_that_does_not_open() {
     assert!(!is_no_keyring(&oo7::Error::from(
         oo7::file::Error::IncorrectSecret
     )));
+}
+
+/// The keyring's prompt is one answer of `oo7`'s; a locked keyring that raised none, one that is
+/// not there and the portal's own refusals are others.
+#[test]
+fn only_a_dismissed_prompt_is_a_person_who_declined() {
+    let dismissed = KeyringError::from(oo7::Error::from(dbus::Error::Dismissed));
+    assert!(matches!(dismissed, KeyringError::Declined(reason) if reason.contains("dismissed")));
+
+    let cancelled = ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled);
+    for other in [
+        dbus::Error::Service(dbus::ServiceError::IsLocked("locked".to_owned())).into(),
+        dbus::Error::from(zbus::fdo::Error::ServiceUnknown("no service".to_owned())).into(),
+        dbus::Error::from(zbus::fdo::Error::AccessDenied("refused".to_owned())).into(),
+        dbus::Error::Deleted.into(),
+        dbus::Error::NotFound("login".to_owned()).into(),
+        oo7::file::Error::Locked.into(),
+        oo7::file::Error::from(cancelled).into(),
+    ] {
+        let other: oo7::Error = other;
+        let words = other.to_string();
+        assert_eq!(KeyringError::from(other), KeyringError::Failed(words));
+    }
 }
 
 /// Inside a sandbox the first write makes the file, so it says whether anything was stored,

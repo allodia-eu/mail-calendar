@@ -472,7 +472,7 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   | Host | Declined is |
   |---|---|
   | macOS | `errSecUserCanceled`. A Keychain that is locked and did not ask is `Store` |
-  | Linux | a Secret Service prompt that was dismissed. ⚠️ Until the client says so it is a refusal like any other, and the next attempt can bring the prompt back after one, two, four seconds and so on |
+  | Linux | a Secret Service prompt that was dismissed (`oo7`'s `Dismissed`). A keyring that is locked and did not ask is `Store`. The keyring file of a sandbox asks nobody once it is open |
   | iOS, iPadOS, Android, Windows | never: nobody is asked |
 - **The assistant's key** has no document in memory to go stale: a change to it carries the key, and
   `mailcal-app` runs those changes one at a time. It goes through the same type for the lock alone.

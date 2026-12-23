@@ -6,7 +6,9 @@ use mailcal_bindings::{AccountCredentialStore, CredentialStoreError};
 
 use crate::{
     secret_encoding,
-    secret_items::{ItemName, KeyringItems, Listed, OpenFailure, SecretItems, Stored},
+    secret_items::{
+        ItemName, KeyringError, KeyringItems, Listed, OpenFailure, SecretItems, Stored,
+    },
 };
 
 /// What [`SecretStore::load`] read.
@@ -45,18 +47,27 @@ impl SecretSink {
     }
 }
 
+impl From<KeyringError> for CredentialStoreError {
+    fn from(error: KeyringError) -> Self {
+        match error {
+            KeyringError::Declined(reason) => Self::Declined(reason),
+            KeyringError::Failed(reason) => Self::Store(reason),
+        }
+    }
+}
+
 impl AccountCredentialStore for SecretSink {
     fn persist(&self, account_id: String, config_toml: String) -> Result<(), CredentialStoreError> {
         // The message carries the store's reason, never the config or the token itself.
         self.store
             .save(&account_id, &config_toml)
-            .map_err(CredentialStoreError::Store)
+            .map_err(CredentialStoreError::from)
     }
 
     fn delete(&self, account_id: String) -> Result<(), CredentialStoreError> {
         self.store
             .remove(&account_id)
-            .map_err(CredentialStoreError::Store)
+            .map_err(CredentialStoreError::from)
     }
 }
 
@@ -95,7 +106,7 @@ impl SecretStore {
     }
 
     #[cfg(any(test, debug_assertions))]
-    pub(crate) fn configs(&self) -> Result<Vec<String>, String> {
+    pub(crate) fn configs(&self) -> Result<Vec<String>, KeyringError> {
         self.load().map(|stored| stored.configs)
     }
 
@@ -109,7 +120,7 @@ impl SecretStore {
     ///
     /// When the accounts cannot be listed, those the index names are read one by one, and one is
     /// handed on as refused whatever they give: the index may name fewer than there are.
-    pub(crate) fn load(&self) -> Result<StoredAccounts, String> {
+    pub(crate) fn load(&self) -> Result<StoredAccounts, KeyringError> {
         let mut stored = StoredAccounts::default();
         let mut refused = None;
         // Asked twice, so that a failure in passing leaves no account out.
@@ -177,7 +188,7 @@ impl SecretStore {
     ///
     /// Their rest is gone for good, so keeping them would only report the same loss at every
     /// launch.
-    pub(crate) fn forget_cut_short(&self, ids: &[String]) -> Result<(), String> {
+    pub(crate) fn forget_cut_short(&self, ids: &[String]) -> Result<(), KeyringError> {
         let _index = self.lock_index();
         for id in ids {
             self.items.delete(ItemName::Account(id))?;
@@ -198,7 +209,7 @@ impl SecretStore {
     ///
     /// Replacing an account's config never touches the index. A new account the index cannot name
     /// is found from its item, after those it does name, so that is no failure to report.
-    pub(crate) fn save(&self, account_id: &str, config: &str) -> Result<(), String> {
+    pub(crate) fn save(&self, account_id: &str, config: &str) -> Result<(), KeyringError> {
         let _index = self.lock_index();
         let known = self
             .items
@@ -223,7 +234,7 @@ impl SecretStore {
     ///
     /// An index that cannot be read or written then keeps an id with no item, which
     /// [`Self::load`] skips: the account is gone all the same, so that is no failure to report.
-    pub(crate) fn remove(&self, account_id: &str) -> Result<(), String> {
+    pub(crate) fn remove(&self, account_id: &str) -> Result<(), KeyringError> {
         let _index = self.lock_index();
         self.items.delete(ItemName::Account(account_id))?;
         if let Err(error) = self.rewrite_index(|ids| ids.retain(|id| id != account_id)) {
@@ -233,7 +244,7 @@ impl SecretStore {
     }
 
     /// The ids in the order they were added; empty when there is no index, or a damaged one.
-    fn index(&self, problems: &mut Vec<String>) -> Result<Vec<String>, String> {
+    fn index(&self, problems: &mut Vec<String>) -> Result<Vec<String>, KeyringError> {
         let read = match self.items.read(ItemName::Index)? {
             Stored::Nothing => return Ok(Vec::new()),
             Stored::Damaged => Err("it could not be decrypted".to_owned()),
@@ -247,7 +258,7 @@ impl SecretStore {
 
     /// Writes the index anew from the items and the order it had, with `change` made to it. Items
     /// that cannot be listed add nothing to it, and one that cannot be read is left as it is.
-    fn rewrite_index(&self, change: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+    fn rewrite_index(&self, change: impl FnOnce(&mut Vec<String>)) -> Result<(), KeyringError> {
         let listed = self.items.account_ids().unwrap_or_default().ids;
         let mut problems = Vec::new();
         let mut ids = ordered(self.index(&mut problems)?, listed);
@@ -255,7 +266,8 @@ impl SecretStore {
             log::warn!("secrets: {problem}");
         }
         change(&mut ids);
-        let raw = serde_json::to_vec(&ids).map_err(|error| error.to_string())?;
+        let raw =
+            serde_json::to_vec(&ids).map_err(|error| KeyringError::Failed(error.to_string()))?;
         self.items
             .write(ItemName::Index, &secret_encoding::encode(&raw))
     }

@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use super::{ItemName, Listed, SecretItems, SecretStore, Stored};
+use mailcal_bindings::{AccountCredentialStore, CredentialStoreError};
+
+use super::{ItemName, KeyringError, Listed, SecretItems, SecretSink, SecretStore, Stored};
 use crate::secret_encoding;
 
 /// One call a fake keyring can be made to refuse, as a locked or crashed one does.
@@ -10,6 +12,7 @@ enum Call {
     ReadAccount(&'static str),
     WriteIndex,
     WriteAccount,
+    DeleteAccount,
     List,
 }
 
@@ -20,6 +23,8 @@ struct State {
     refused: Vec<Call>,
     /// Refused the first time it is made, and answered after that.
     refused_once: Option<Call>,
+    /// Whether what is refused is so because a person dismissed the keyring's question.
+    declined: bool,
 }
 
 /// A keyring in memory, shared with the store over it.
@@ -40,6 +45,11 @@ impl FakeItems {
 
     fn refuse_once(&self, call: Call) {
         self.0.lock().expect("state").refused_once = Some(call);
+    }
+
+    fn decline(&self, calls: &[Call]) {
+        self.refuse(calls);
+        self.0.lock().expect("state").declined = true;
     }
 
     fn put(&self, name: ItemName<'_>, value: &[u8]) {
@@ -71,11 +81,15 @@ impl FakeItems {
         super::decode_index(self.raw(ItemName::Index).expect("an index")).expect("a list")
     }
 
-    fn answers(&self, call: impl Fn(&Call) -> bool) -> Result<(), String> {
+    fn answers(&self, call: impl Fn(&Call) -> bool) -> Result<(), KeyringError> {
         let mut state = self.0.lock().expect("state");
         let once = state.refused_once.take_if(|refused| call(refused));
         if once.is_some() || state.refused.iter().any(call) {
-            Err(LOCKED.to_owned())
+            Err(if state.declined {
+                KeyringError::Declined(LOCKED.to_owned())
+            } else {
+                KeyringError::Failed(LOCKED.to_owned())
+            })
         } else {
             Ok(())
         }
@@ -85,7 +99,7 @@ impl FakeItems {
 const LOCKED: &str = "the keyring is locked";
 
 impl SecretItems for FakeItems {
-    fn read(&self, name: ItemName<'_>) -> Result<Stored, String> {
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, KeyringError> {
         self.answers(|call| match (call, name) {
             (Call::ReadIndex, ItemName::Index) => true,
             (Call::ReadAccount(refused), ItemName::Account(id)) => *refused == id,
@@ -94,7 +108,7 @@ impl SecretItems for FakeItems {
         Ok(self.raw(name).map_or(Stored::Nothing, Stored::Value))
     }
 
-    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
+    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), KeyringError> {
         self.answers(|call| match name {
             ItemName::Index => *call == Call::WriteIndex,
             ItemName::Account(_) => *call == Call::WriteAccount,
@@ -103,12 +117,13 @@ impl SecretItems for FakeItems {
         Ok(())
     }
 
-    fn delete(&self, name: ItemName<'_>) -> Result<(), String> {
+    fn delete(&self, name: ItemName<'_>) -> Result<(), KeyringError> {
+        self.answers(|call| name != ItemName::Index && *call == Call::DeleteAccount)?;
         self.lose(name);
         Ok(())
     }
 
-    fn account_ids(&self) -> Result<Listed, String> {
+    fn account_ids(&self) -> Result<Listed, KeyringError> {
         self.answers(|call| *call == Call::List)?;
         let state = self.0.lock().expect("state");
         Ok(Listed {
@@ -188,17 +203,17 @@ fn a_list_that_fails_in_passing_leaves_no_account_out() {
 fn a_keyring_that_cannot_list_its_accounts_and_gives_none_is_an_error() {
     let (items, store) = three();
     items.refuse(&[Call::List, Call::ReadIndex]);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    assert_eq!(store.load().expect_err("not an answer").to_string(), LOCKED);
     items.refuse(&[Call::List]);
     items.lose(ItemName::Index);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    assert_eq!(store.load().expect_err("not an answer").to_string(), LOCKED);
 
     // What is not listed may be a mail account, so what the core keeps for itself is no answer.
     let items = FakeItems::default();
     let store = SecretStore::over(items.clone());
     store.save("allodia-account", GRANT).expect("save");
     items.refuse(&[Call::List]);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    assert_eq!(store.load().expect_err("not an answer").to_string(), LOCKED);
 }
 
 #[test]
@@ -283,7 +298,13 @@ fn an_account_added_while_the_keyring_cannot_list_them_is_named_in_the_index() {
 fn an_add_whose_item_is_refused_is_an_error() {
     let (items, store) = three();
     items.refuse(&[Call::WriteAccount]);
-    assert_eq!(store.save("d", "config-d").expect_err("refused"), LOCKED);
+    assert_eq!(
+        store
+            .save("d", "config-d")
+            .expect_err("refused")
+            .to_string(),
+        LOCKED
+    );
     assert_eq!(store.configs().expect("configs"), ALL);
 }
 
@@ -319,7 +340,7 @@ fn a_keyring_that_gives_up_no_mail_account_is_an_error() {
     let (items, store) = three();
     store.save("allodia-account", GRANT).expect("save");
     items.refuse(&["a", "b", "c"].map(Call::ReadAccount));
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    assert_eq!(store.load().expect_err("not an answer").to_string(), LOCKED);
 }
 
 #[test]
@@ -366,7 +387,7 @@ fn a_damaged_account_never_stands_in_for_a_refused_one() {
         &secret_encoding::encode(b"[unknown]\n"),
     );
     items.refuse(&[Call::ReadAccount("c")]);
-    assert_eq!(store.load().expect_err("not an answer"), LOCKED);
+    assert_eq!(store.load().expect_err("not an answer").to_string(), LOCKED);
 }
 
 /// What reaches the keyring is one line, and an item stored before that still loads.
@@ -432,4 +453,28 @@ fn an_account_cut_short_is_reported_then_removed_with_its_index_entry() {
     assert_eq!(after.configs, [config.to_owned()]);
     assert_eq!(after.cut_short, [] as [String; 0]);
     assert_eq!(items.index(), ["whole".to_owned()]);
+}
+
+/// The core has a person asked again only by the account's next change, and offers what the keyring
+/// refused for any other reason again by itself.
+#[test]
+fn a_dismissed_question_reaches_the_core_as_declined_and_any_other_refusal_does_not() {
+    let (items, store) = three();
+    let sink = SecretSink::new(Arc::new(store));
+    let answers = || {
+        [
+            sink.persist("a".to_owned(), "rotated".to_owned()),
+            sink.delete("a".to_owned()),
+        ]
+        .map(|answer| answer.expect_err("refused"))
+    };
+
+    items.refuse(&[Call::WriteAccount, Call::DeleteAccount]);
+    for answer in answers() {
+        assert!(matches!(answer, CredentialStoreError::Store(reason) if reason == LOCKED));
+    }
+    items.decline(&[Call::WriteAccount, Call::DeleteAccount]);
+    for answer in answers() {
+        assert!(matches!(answer, CredentialStoreError::Declined(reason) if reason == LOCKED));
+    }
 }

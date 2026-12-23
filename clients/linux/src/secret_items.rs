@@ -45,17 +45,45 @@ pub(crate) struct Listed {
     pub(crate) damaged: bool,
 }
 
+/// Why the keyring did not do what it was asked, in its own words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KeyringError {
+    /// It asked a person, who dismissed the question.
+    Declined(String),
+    /// Everything else, a keyring that is locked and did not ask included.
+    Failed(String),
+}
+
+impl std::fmt::Display for KeyringError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Declined(reason) | Self::Failed(reason)) = self;
+        formatter.write_str(reason)
+    }
+}
+
+/// `oo7` has one error for a dismissed prompt, whether it was to unlock a keyring, to make one or
+/// to write to it. Only the Secret Service prompts: the file backend asks nobody once it is open.
+impl From<oo7::Error> for KeyringError {
+    fn from(error: oo7::Error) -> Self {
+        let reason = error.to_string();
+        match error {
+            oo7::Error::DBus(dbus::Error::Dismissed) => Self::Declined(reason),
+            _ => Self::Failed(reason),
+        }
+    }
+}
+
 /// The named items the account store keeps, so a test can put a failing keyring under it.
 ///
 /// Every error is a keyring that did not answer; an item that is not there is an answer.
 pub(crate) trait SecretItems: Send + Sync {
-    fn read(&self, name: ItemName<'_>) -> Result<Stored, String>;
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, KeyringError>;
     /// Stores `value` under `name`, in place of the one there, damaged or not.
-    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String>;
+    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), KeyringError>;
     /// Removes `name`, damaged or not. One that was not there is a success: that is the end state
     /// asked for.
-    fn delete(&self, name: ItemName<'_>) -> Result<(), String>;
-    fn account_ids(&self) -> Result<Listed, String>;
+    fn delete(&self, name: ItemName<'_>) -> Result<(), KeyringError>;
+    fn account_ids(&self) -> Result<Listed, KeyringError>;
 }
 
 /// Why the keyring could not be opened.
@@ -191,8 +219,8 @@ impl KeyringItems {
         // agent instead.
         items
             .run(items.keyring.unlock())
-            .map_err(|reason| OpenFailure {
-                reason,
+            .map_err(|error| OpenFailure {
+                reason: error.to_string(),
                 may_hold_accounts: items.may_hold_accounts(),
             })?;
         Ok(items)
@@ -241,12 +269,14 @@ impl KeyringItems {
         }
     }
 
-    fn run<F, T>(&self, future: F) -> Result<T, String>
+    fn run<F, T>(&self, future: F) -> Result<T, KeyringError>
     where
         F: Future<Output = oo7::Result<T>> + Send,
         T: Send,
     {
-        block_on_runtime(self.runtime, future)?.map_err(|error| error.to_string())
+        block_on_runtime(self.runtime, future)
+            .map_err(KeyringError::Failed)?
+            .map_err(KeyringError::from)
     }
 
     /// The items carrying `attributes` that are this store's, each with all of its attributes.
@@ -296,7 +326,7 @@ impl KeyringItems {
 }
 
 impl SecretItems for KeyringItems {
-    fn read(&self, name: ItemName<'_>) -> Result<Stored, String> {
+    fn read(&self, name: ItemName<'_>) -> Result<Stored, KeyringError> {
         self.run(async {
             match self.matching(&self.attributes(name)).await {
                 Ok(found) => match found.first() {
@@ -309,7 +339,7 @@ impl SecretItems for KeyringItems {
         })
     }
 
-    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), String> {
+    fn write(&self, name: ItemName<'_>, value: &[u8]) -> Result<(), KeyringError> {
         let (label, attributes) = (self.label(name), self.attributes(name));
         let create = || self.keyring.create_item(&label, &attributes, value, true);
         self.run(async {
@@ -323,7 +353,7 @@ impl SecretItems for KeyringItems {
         })
     }
 
-    fn delete(&self, name: ItemName<'_>) -> Result<(), String> {
+    fn delete(&self, name: ItemName<'_>) -> Result<(), KeyringError> {
         let attributes = self.attributes(name);
         self.run(async {
             match self.keyring.delete(&attributes).await {
@@ -339,7 +369,7 @@ impl SecretItems for KeyringItems {
     /// Over D-Bus this reads attributes and no secret, so an item whose secret cannot be read is
     /// listed too. The file backend decrypts every item it finds and fails over a damaged one, so
     /// there the others are picked from all it can decrypt. When an item was made only orders it.
-    fn account_ids(&self) -> Result<Listed, String> {
+    fn account_ids(&self) -> Result<Listed, KeyringError> {
         self.run(async {
             let accounts = self.of_kind(ACCOUNT_KIND);
             let (items, damaged) = match self.matching(&accounts).await {
