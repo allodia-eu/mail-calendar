@@ -43,9 +43,32 @@ struct PaneBeforeClick {
 #endif
 
 /// Where the list ends now, and whether the core holds more: a change of either asks again.
-private struct ListEnd: Equatable {
+struct ListEnd: Equatable {
     let lastRow: String?
     let hasMore: Bool
+}
+
+/// Asks for the next page when `row` is the list's last row. `end` is a value because
+/// `MailboxModel.hasMore` observes the whole list: a row reading it is drawn again on every snapshot.
+struct AsksForMore: ViewModifier {
+    let row: String
+    let end: ListEnd
+    let ask: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { askAtEnd() }
+            // The total can pass the rows while the last one is already on screen, and the list can
+            // end at a row that is.
+            .onChange(of: end) { askAtEnd() }
+    }
+
+    /// Deferred to the next main-actor hop so the list is not grown from inside the table's layout
+    /// pass (the NSTableView "reentrant operation" warning).
+    private func askAtEnd() {
+        guard row == end.lastRow else { return }
+        Task { @MainActor in ask() }
+    }
 }
 
 extension ContentView {
@@ -70,31 +93,16 @@ extension ContentView {
         }
     }
 
-    /// Asks for the next page when `entry` is the list's last row; the model ignores it when
-    /// there is nothing more.
-    private func askForMore(at entry: MessageListEntry, lastRow: String?) {
-        guard case .row(let row) = entry, row.rowID == lastRow else { return }
-        Task { @MainActor in model.showMore() }
-    }
-
     /// The list, with the selection behaviour every shell shares. Each shell adds its own style
     /// and the surfaces around it.
     var messageRows: some View {
-        let rows = visibleRows
+        let end = ListEnd(lastRow: visibleRows.last?.rowID, hasMore: model.hasMore)
         let list = List(selection: $selection.keys) {
             ForEach(listEntries) { entry in
                 entryView(entry)
                     .tag(entry.key)
                     .listRowBackground(readingHighlight(entry))
-                    // Infinite scroll: when the last row appears, ask the core for the next page.
-                    // Deferred to the next main-actor hop so the list is not grown from inside the
-                    // table's layout pass (the NSTableView "reentrant operation" warning).
-                    .onAppear { askForMore(at: entry, lastRow: rows.last?.rowID) }
-                    // The total can pass the rows while the last one is already on screen, and the
-                    // list can end at a row that is.
-                    .onChange(of: ListEnd(lastRow: rows.last?.rowID, hasMore: model.hasMore)) {
-                        askForMore(at: entry, lastRow: rows.last?.rowID)
-                    }
+                    .modifier(AsksForMore(row: entry.id, end: end) { model.showMore() })
             }
             if let more = model.moreOnServer,
                 MoreOnServerNotice.footerShown(more: more, rowCount: model.rows.count, total: model.total)
