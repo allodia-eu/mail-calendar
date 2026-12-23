@@ -19,10 +19,10 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | 5 | **One notice per account and fact.** Three expired sign-ins are three notices, each with its own button, ranked together; two facts about one account are two notices. | Text naming three accounts above one button that fixes the first is a button that lies. |
 | 6 | **The account carries its own notices.** Every notice with an `account` also marks that account's row in the sidebar, and its group heading in the calendar and contacts panes that replace the sidebar's tree ([`calendar-pane.md`](calendar-pane.md), rule 7; [`contacts-pane.md`](contacts-pane.md), rule 3): on one line under the address, never wrapping, the first notice's glyph and its `mark`, a few words with no address (the row already shows it), or `notices_account_count` ("2 issues") when there are several. The full sentences are for the notice itself, the Issues list, the account's Settings page, at whose top they all appear, and the screen reader. Never a tooltip only. | A touch screen has no hover, so a tooltip is text nobody can read; a sentence that repeats the address wraps over three lines of a narrow sidebar. |
 | 7 | **One action, typed.** A notice has at most one `NoticeAction`, and a question (rule 8) a second, its other answer (`second_action`); both come from a closed enum the client maps onto a flow it already has: `SignInAgain` (the account's browser sign-in, which also grants what a narrower grant withheld), `OpenAccountSettings`, `SignInToAllodia`, `ConnectZoom` (Settings → Videoconferencing's Connect Zoom,
-`MeetingServiceIntent::ConnectZoom`), `Retry` (dispatched as `NoticeIntent::Retry`, for which the core refreshes the notice's screen, which dials the account again), `Review` (the question whether to allow an account's new server), and the questions' answers, each an intent the client already sends: `FileSentCopy` and `LeaveSentCopy` (`Intent::RetryUnfiledCopy`, `Intent::DismissUnfiledCopy`), `SendReply` and `DontSendReply` (`Intent::AnswerReplyPrompt`, never with `remember`; the subject composed from the notice's `response`), `UseDeviceTimeZone` and `KeepTimeZone` (`Intent::AcceptTimeZoneChange`, `Intent::DismissTimeZoneChange`); and `TurnOffAutomaticReplies`, `Intent::AutomaticReplies` with `AutomaticRepliesIntent::TurnOff` naming the notice's account. While `running` is set an answer is being carried out, and both buttons are held, and so is Close on a dismissible notice: the core refuses `NoticeIntent::Dismiss` meanwhile, so a remedy that fails is never hidden before it is said (rule 10). The core picks the action: a dead sign-in on a password or token account opens Settings, because there is no browser flow to run, and its `detail` names what to enter again under which heading of the account's page: the password under "Server and sign-in" where the page edits the servers, the password or API token under "Sign-in" for a JMAP account, and a sign-in again under "Sign-in" for a Nextcloud one. **On the account's own page** a notice offers its action only where `action_on_page` is set, which is never for `OpenAccountSettings`: that button would reopen the page it is drawn on. | A client that picks the remedy itself picks a different one per platform. A notice that sends the person to a page, drawn on that page, says neither what to do nor where. |
+`MeetingServiceIntent::ConnectZoom`), `Retry` (dispatched as `NoticeIntent::Retry`, for which the core refreshes the notice's screen, which dials the account again, or stores what could not be saved), `Review` (the question whether to allow an account's new server), and the questions' answers, each an intent the client already sends: `FileSentCopy` and `LeaveSentCopy` (`Intent::RetryUnfiledCopy`, `Intent::DismissUnfiledCopy`), `SendReply` and `DontSendReply` (`Intent::AnswerReplyPrompt`, never with `remember`; the subject composed from the notice's `response`), `UseDeviceTimeZone` and `KeepTimeZone` (`Intent::AcceptTimeZoneChange`, `Intent::DismissTimeZoneChange`); and `TurnOffAutomaticReplies`, `Intent::AutomaticReplies` with `AutomaticRepliesIntent::TurnOff` naming the notice's account. While `running` is set an answer is being carried out, and both buttons are held, and so is Close on a dismissible notice: the core refuses `NoticeIntent::Dismiss` meanwhile, so a remedy that fails is never hidden before it is said (rule 10). The core picks the action: a dead sign-in on a password or token account opens Settings, because there is no browser flow to run, and its `detail` names what to enter again under which heading of the account's page: the password under "Server and sign-in" where the page edits the servers, the password or API token under "Sign-in" for a JMAP account, and a sign-in again under "Sign-in" for a Nextcloud one. **On the account's own page** a notice offers its action only where `action_on_page` is set, which is never for `OpenAccountSettings`: that button would reopen the page it is drawn on. | A client that picks the remedy itself picks a different one per platform. A notice that sends the person to a page, drawn on that page, says neither what to do nor where. |
 | 8 | **A question is a notice, not a dialog.** A dialog is kept for a choice the person must make before they can continue. A question is answered, never closed, and the button for its other answer is drawn as the lesser of the two. | A modal at an arbitrary moment interrupts whatever the person was doing, for something that can wait. |
 | 9 | **Dismissing is for what already happened.** A notice about a state that holds has `dismissible` false and goes when the state does. One about an event (accounts skipped at launch, a refused folder change) can be closed with `NoticeIntent::Dismiss`, and the core remembers it until the fact goes. **One exception**: an automatic reply being sent is a state the person chose, not a fault, so its notice can be closed too, and stays closed, across launches, until that reply changes ([`automatic-replies.md`](automatic-replies.md) rule 16). | Closing "your sign-in no longer works" leaves the sign-in dead and the person without the button. A reply someone set on purpose is not something to fix, and a banner they cannot close for the length of a holiday is one they learn to ignore. |
-| 10 | **A failed remedy is said on the notice.** When the action does not complete, the client dispatches `NoticeIntent::RemedyFailed`; the core sets `remedy_failed` and every platform adds the same sentence beside the notice. It stands until the notice goes. A browser the person closed is not a failure and is not reported. A **Retry** is the core's to judge, because only the core knows when the dial it starts has ended: it marks the notice when that dial ends and the notice still stands. | A sign-in that failed and a sign-in nobody tried look the same otherwise. |
+| 10 | **A failed remedy is said on the notice.** When the action does not complete, the client dispatches `NoticeIntent::RemedyFailed`; the core sets `remedy_failed` and every platform adds the same sentence beside the notice. It stands until the notice goes. A browser the person closed is not a failure and is not reported. A **Retry** is the core's to judge, because only the core knows when the dial or the save it starts has ended: it marks the notice when that ends and the notice still stands. | A sign-in that failed and a sign-in nobody tried look the same otherwise. |
 | 11 | **Words come from the catalog, generated.** The core is locale-free, so it names each notice's words rather than writing them: `title`, `detail` (why, under the title, where there is room), `mark` (the account row's few words) and `action_label` are a `NoticeText`, a catalog key and its string arguments, the account named by its address. `mailcal-l10n` generates one `notice(key, args)` lookup per platform over every `notice_` key, so no client keeps a switch of its own. A `notice_` message takes strings only and has no plural form. The few fixed words around a notice (`notices_more`, `notices_account_count`, `notices_remedy_failed`, `notices_issues`, `notices_dismiss`) are ordinary typed accessors. | Seven locales times four clients is where a missing translation hides. |
 | 12 | **Announced once.** A notice is announced to assistive technology when it is first raised (a new `id`), not on every redraw, and never at launch as a modal. | A screen reader that repeats a banner on each snapshot is a screen reader the person turns off. |
 
@@ -46,6 +46,7 @@ where its platform puts it. Two platforms showing the same moment show the same 
 | `reply_prompt` | `ReplyNotDelivered { summary, organizer, response }` | Degraded | Everywhere | ✓ | `SendReply`, or `DontSendReply` | No |
 | `pending_device` | `TimeZoneChanged { zone }` | Informational | Everywhere | | `UseDeviceTimeZone`, or `KeepTimeZone` | No |
 | `preferences_not_saved` | `SettingsNotSaved` | Degraded | Everywhere | | `Retry` | No |
+| a person declined to have a sign-in stored ([`credential-record.md`](credential-record.md)) | `SignInNotSaved { address }` | Degraded | Everywhere | ✓, but none for a Zoom or Allodia sign-in | `Retry` | No |
 | `automatic_replies_sending` | `AutomaticRepliesOn` | Informational | Mail | ✓ | `TurnOffAutomaticReplies` (`AutomaticRepliesIntent::TurnOff`) | Yes, until the reply changes |
 
 - **`AccountsSkipped` counts stored accounts that could not be read**, which is what
@@ -80,6 +81,19 @@ where its platform puts it. Two platforms showing the same moment show the same 
   a setting ([`signatures.md`](signatures.md), "Storage"). Its Retry writes every change still
   waiting, to either file, rather than refreshing a screen, and is marked failed when that write
   fails too. Any later change writes them as well.
+- **A sign-in a person declined to have stored is said from the first time they decline it**, not
+  only once the core has stopped asking: the account works, and from then on closing the app may
+  lose its sign-in, so the notice is Degraded. It goes when a save of that account lands, whichever
+  one it is, or when the account is removed. A store that refuses for any other reason raises none,
+  because the core goes on offering it by itself; such a refusal after a declined one leaves the
+  notice standing. While the server refuses the sign-in there is none either: the notice that asks
+  for a new sign-in stands then, and that one is stored. Retry offers that one account to the store
+  at once, however often it was declined, and is marked failed when it is still not stored. The
+  notice is drawn `running` for as long as the store is being offered it, the core's own later offer
+  included, since the store may be asking the person all the while, and a Retry then does nothing.
+  It is held in memory with the sign-in it is about, so it does not outlive the process: at the next
+  launch that sign-in is gone, and what stands then is `SignInExpired` if the server refuses the one
+  before.
 - **A failed remedy belongs to the action that failed.** When a notice comes to offer another
   action (an outage that was unreachable is now refused), it has not failed yet.
 - **The Allodia notice is Degraded**: mail, calendar and contacts all work without the account.
@@ -127,6 +141,11 @@ heavier reload.
 | Generated words per kind (rule 11) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Announced once (rule 12) | | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The Allodia notice raised to Blocked near a lapse | ✅ | | | | | |
+| A sign-in a person declined to have stored, and its Retry | ✅ | ✅ | — ¹ | — ¹ | — ¹ | ✅ |
+
+¹ Nothing there asks a person whether a sign-in may be stored: the data-protection keychain, the
+Keystore and Credential Manager store it or refuse by themselves. So nobody can decline one, and the
+core raises no such notice. The client would draw it as it draws every other.
 
 Where each platform puts the prominent notice: macOS and iPadOS, a card at the top of the sidebar,
 above the accounts it is about; iPhone, one row under the bar of the tab on show, opening a sheet
@@ -184,7 +203,7 @@ portrait, draws that same row over its detail column, so a notice is never out o
 `NoticeRulesTests`; the views are `NoticeViews.swift`, the model's pull, announcement and remedies
 `MailcalModel.Notices.swift`, and `BannerPlacementTests` holds the iPhone row under the bar. Settings draws the first `Everywhere` notice through `SettingsNotice` in `NoticeViews.swift`, above the open category's scrolling page: in the detail column of the Mac's Settings window, the iPad's detail and each category the iPhone pushes, and on an account's page (`NoticeRules.settings`). The account's page draws its notices through the same `NoticeEntry`, leaving off an action the core does not offer there (`NoticeRules.action`).
 
-Legend as [`README.md`](../README.md): ✅ shipped · 🚧 in progress · ⬜ planned.
+Legend as [`README.md`](../README.md): ✅ shipped · 🚧 in progress · ⬜ planned · — not applicable.
 
 ## Enforcement
 
@@ -194,6 +213,8 @@ Legend as [`README.md`](../README.md): ✅ shipped · 🚧 in progress · ⬜ pl
   notice the account's page mends says and offers there;
   [`app_notices_tests.rs`](../crates/mailcal-bindings/src/app_notices_tests.rs) pins the pull, the
   signal and the intents through the FFI.
+- [`app_unsaved_sign_ins_tests.rs`](../crates/mailcal-bindings/src/app_unsaved_sign_ins_tests.rs)
+  pins when a sign-in that is not saved is a notice, when it goes, and its Retry.
 - [`notice_words_tests.rs`](../crates/mailcal-bindings/src/notice_words_tests.rs) holds every key
   the core names to the catalog, with its arguments, and every `notice_` message to a key the core
   names; [`notice_lookup_tests.rs`](../crates/mailcal-l10n/src/notice_lookup_tests.rs) holds each

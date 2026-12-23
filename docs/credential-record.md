@@ -493,8 +493,15 @@ nothing else calls the port. The locks and the accounts they guard are the data 
   one round, the closing call's included, no other declined document is offered once a person has declined one: the
   others have their offer five minutes later, one round for each that is declined. The closing call waits two seconds,
   too short to answer a question in: it saves the sign-in where the store does not have to ask any more. One that is
-  still declined goes with the process, and no notice says so. A declined erase is a refused erase, and the same holds
-  for it.
+  still declined goes with the process. A declined erase is a refused erase, and the same holds for it.
+- **A notice says that a sign-in is not saved**, from the first time a person declines it until a write of the account
+  succeeds or the account is removed (`SignInNotSaved`, [`notices.md`](notices.md)). Its Retry offers the document to
+  the store at once, that account's alone, and does not count as the one offer after five minutes. The core offers one
+  account once at a time: neither Retry nor the timer asks about one that is being offered already. A declined erase
+  raises no notice: the removal itself reports it.
+- **A declined change that is undone is not offered.** A declined write leaves the store as it was, so when the document
+  of the account is the stored one again (a use switched back because the change could not be stored), nothing is
+  unsaved, and the person is not asked a second time.
 
   | Host | Declined is |
   |---|---|
@@ -583,6 +590,7 @@ stores it over a newer one, and to the store that looks like a new sign-in. What
 For every host's store:
 
 - **An unchanged document is persisted again.** The core does not compare; a store that wants to save the write does.
+  The one exception is a declined change that was undone (above).
 - **Different ids are persisted and erased at the same time**, from different threads: the core's lock is per id. The
   index is shared by all of them. On Windows the lock of section 3 covers it, on Linux `index_lock`, and on Android
   the one lock of `SecureStore` the whole vault. Apple's store has none and needs none: its index holds only the
@@ -690,7 +698,8 @@ store in memory can stop at, tear, or refuse any call.
     included. What a person declined is offered once more after five minutes, then only with the next change and as
     the app closes, and one declined account at a time
     (`what_a_person_declined_twice_is_offered_with_the_next_write_and_by_no_timer`,
-    `a_person_is_asked_about_one_declined_account_at_a_time`). A refused erase is made again, unless the account was
+    `a_person_is_asked_about_one_declined_account_at_a_time`). The notice that says so, and its Retry, are
+    `app_unsaved_sign_ins_tests.rs`. A refused erase is made again, unless the account was
     added again (`an_erase_the_store_refused_is_made_again`,
     `an_account_added_again_is_not_erased_for_the_one_before`). Once the host has removed everything it stores,
     neither a core still open nor a refused token brings an account back. A new sign-in the store refuses leaves an
