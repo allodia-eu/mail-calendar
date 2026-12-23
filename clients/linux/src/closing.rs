@@ -13,9 +13,9 @@ use mailcal_bindings::MailcalApp;
 /// Ctrl+C and as it closes.
 const ENDING: [i32; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
 
-/// Writes a setting still being written, then offers the keyring once more each renewed sign-in it
-/// refused (`docs/credential-record.md`, section 4). It waits for both, on the thread it is called
-/// on: nothing started here would run to its end.
+/// Writes a setting still being written, then waits for a renewed sign-in still being stored and
+/// offers the keyring once more each one it refused (`docs/credential-record.md`, section 4). It
+/// waits for both, on the thread it is called on: nothing started here would run to its end.
 pub(crate) fn store_what_is_unsaved(app: &MailcalApp) {
     app.finish_saving_settings();
     if !app.store_unsaved_sign_ins() {
@@ -23,22 +23,29 @@ pub(crate) fn store_what_is_unsaved(app: &MailcalApp) {
     }
 }
 
-/// Calls `quit` on the main loop for the first of each of [`ENDING`]. A second one of the same kind
-/// ends the process at once, as each does by default.
+/// Calls `quit` on the main loop for the first of each of [`ENDING`]. Once the loop has done so, a
+/// second one of the same kind ends the process at once, as each does by default; one sent before
+/// that is the same as the first.
 ///
 /// One that whoever started the app has it ignore, as `nohup` does, stays ignored.
 pub(crate) fn quit_on_signals(quit: impl Fn() + 'static) {
+    let quit = Rc::new(quit);
+    for signal in ending_and_not_ignored() {
+        let quit = Rc::clone(&quit);
+        glib_unix::unix_signal_add_local_once(signal, move || quit());
+    }
+}
+
+/// Those of [`ENDING`] that this process does not ignore.
+fn ending_and_not_ignored() -> Vec<i32> {
     let ignored = std::fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|status| ignored_signals(&status))
         .unwrap_or_default();
-    let quit = Rc::new(quit);
-    for signal in ENDING {
-        if ignored & (1 << (signal - 1)) == 0 {
-            let quit = Rc::clone(&quit);
-            glib_unix::unix_signal_add_local_once(signal, move || quit());
-        }
-    }
+    ENDING
+        .into_iter()
+        .filter(|signal| ignored & (1 << (signal - 1)) == 0)
+        .collect()
 }
 
 /// The set of ignored signals in `/proc/<pid>/status`, where signal 1 is the lowest bit.
