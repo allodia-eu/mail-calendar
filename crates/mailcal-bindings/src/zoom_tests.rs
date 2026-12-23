@@ -19,6 +19,7 @@ use crate::{
     account_page::browser::{Began, Pending, Start, Target},
     tests::{
         ChannelObserver, NullLogger, RecordingCredentialStore, RecordingStoreHandle, temp_data_dir,
+        wait_until,
     },
 };
 
@@ -394,7 +395,10 @@ fn the_notice_runs_while_zoom_is_connected_again_and_says_when_that_failed() {
         },
     });
     until(&app, |section| section.failure.is_some());
+    // The notice is marked after the section, and signalled on its own.
+    assert!(wait_until(Duration::from_secs(10), || {
+        zoom_notices(&app).iter().any(|notice| notice.remedy_failed)
+    }));
     let [notice] = zoom_notices(&app).try_into().expect("it still stands");
     assert!(!notice.running);
-    assert!(notice.remedy_failed);
 }

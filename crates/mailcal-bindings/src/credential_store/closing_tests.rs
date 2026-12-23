@@ -162,7 +162,10 @@ fn renew_in_a_task(app: &MailcalApp, new: &'static str) {
         .spawn(async move { sink.refresh_token_rotated(&id, sign_in, new).await });
 }
 
+/// How long the core takes to end once nobody else has it. The dial of the launch does until it has
+/// failed, and Windows answers a connection nothing listens for only after two seconds.
 fn time_to_end(app: Arc<MailcalApp>) -> Duration {
+    assert!(wait_until(SOON, || Arc::strong_count(&app) == 1));
     let started = Instant::now();
     let app = Arc::into_inner(app).expect("nobody else has the core");
     let (ended, end) = mpsc::channel();
