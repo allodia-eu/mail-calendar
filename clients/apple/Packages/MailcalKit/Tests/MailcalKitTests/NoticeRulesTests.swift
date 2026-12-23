@@ -78,6 +78,28 @@ import Testing
                 == L10n.notice_action_connect_zoom())
     }
 
+    /// A sign-in the Keychain was refused for: drawn on every screen and on its account's page, in
+    /// words the generated lookup has, with Try again on both.
+    @Test func aSignInThatIsNotSavedReadsAndOffersTryAgainEverywhere() {
+        let unsaved = notice(
+            "not-saved", .everywhere, account: "a",
+            kind: .signInNotSaved(address: "a@example.com"), action: .retry)
+        for screen in [AppDestination.mail, .calendar, .contacts] {
+            #expect(NoticeRules.shown([unsaved], on: screen).map(\.id) == ["not-saved"])
+        }
+        #expect(NoticeRules.action(unsaved, onAccountPage: false) == .retry)
+        #expect(NoticeRules.action(unsaved, onAccountPage: true) == .retry)
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_sign_in_not_saved", args: ["address": "a@example.com"]))
+                == L10n.notice_sign_in_not_saved(address: "a@example.com"))
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_detail_sign_in_not_saved", args: [:]))
+                == L10n.notice_detail_sign_in_not_saved())
+        #expect(
+            NoticeRules.text(NoticeText(key: "notice_mark_sign_in_not_saved", args: [:]))
+                == L10n.notice_mark_sign_in_not_saved())
+    }
+
     @Test func anAccountCarriesEveryNoticeAboutItWhateverItsScreen() {
         let ranked = [
             notice("a-calendar", .calendar, account: "a"),

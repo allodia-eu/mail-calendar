@@ -262,6 +262,26 @@ fn a_notice_is_announced_once_when_it_is_raised() {
 }
 
 #[test]
+fn a_sign_in_that_is_not_saved_is_said_in_the_catalogs_words() {
+    let address = "alice@example.org";
+    let everywhere = NoticeScreens::Everywhere;
+    let mut unsaved = notice("s", everywhere, NoticeSeverity::Degraded, Some("a"));
+    unsaved.kind = NoticeKind::SignInNotSaved {
+        address: address.to_owned(),
+    };
+    unsaved.title = text("notice_sign_in_not_saved", Some(address));
+    unsaved.detail = Some(text("notice_detail_sign_in_not_saved", None));
+    unsaved.mark = Some(text("notice_mark_sign_in_not_saved", None));
+
+    let title = words(&unsaved.title);
+    assert_eq!(title, l10n::notice_sign_in_not_saved(address));
+    let detail = beneath(&unsaved).expect("why it matters");
+    assert_eq!(detail, l10n::notice_detail_sign_in_not_saved());
+    let mark = &marks(&[unsaved])["a"];
+    assert_eq!(mark.label, l10n::notice_mark_sign_in_not_saved());
+}
+
+#[test]
 fn only_a_retry_is_run_by_the_core() {
     let mut retry = notice(
         "r",

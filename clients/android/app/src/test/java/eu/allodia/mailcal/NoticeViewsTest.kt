@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,6 +184,30 @@ class NoticeViewsTest {
         compose.onNodeWithText(L10n.notice_settings_not_saved(ctx)).assertIsDisplayed()
         compose.onNodeWithText(L10n.notice_action_retry(ctx)).performClick()
         assertEquals(listOf("settings"), run)
+    }
+
+    @Test
+    fun `a sign-in that is not saved names its account, and Try again is held while it is offered`() {
+        val notSaved = skipped.copy(
+            id = "sign-in",
+            kind = NoticeKind.SignInNotSaved("ada@example.com"),
+            title = NoticeText("notice_sign_in_not_saved", ada),
+            detail = NoticeText("notice_detail_sign_in_not_saved", emptyMap()),
+            screens = NoticeScreens.EVERYWHERE,
+            account = "acct-a",
+            mark = NoticeText("notice_mark_sign_in_not_saved", emptyMap()),
+            action = NoticeAction.RETRY,
+            actionLabel = NoticeText("notice_action_retry", emptyMap()),
+            dismissible = false,
+        )
+        area(listOf(notSaved), NoticeScreens.CONTACTS)
+
+        compose.onNodeWithText(L10n.notice_sign_in_not_saved(ctx, "ada@example.com")).assertIsDisplayed()
+        compose.onNodeWithText(L10n.notice_detail_sign_in_not_saved(ctx)).assertIsDisplayed()
+        compose.onNodeWithText(L10n.notice_action_retry(ctx)).performClick()
+        assertEquals(listOf("sign-in"), run)
+        assertEquals(NoticeIntent.Retry("sign-in"), NoticeRules.coreRemedy(notSaved, notSaved.action))
+        assertTrue(NoticeRules.held(notSaved.copy(running = true)))
     }
 
     @Test

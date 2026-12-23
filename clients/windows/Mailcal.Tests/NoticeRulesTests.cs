@@ -203,6 +203,22 @@ public class NoticeRulesTests
         Assert.Equal(notice.Id, sent.Id);
     }
 
+    [Fact]
+    public void A_sign_in_that_is_not_saved_stands_everywhere_and_its_retry_is_the_cores()
+    {
+        var notice = Make(
+            "sign_in_not_saved", nameof(NoticeScreens.Everywhere), account: "alice@example.org",
+            kind: new NoticeKind.SignInNotSaved("alice@example.org"));
+
+        Assert.Equal(notice.Id, NoticeRules.Prominent([notice], NoticeScreens.Calendar)?.Id);
+        Assert.Equal(notice.Id, NoticeRules.InSettings([notice], accountPage: null)?.Id);
+        var sent = Assert.IsType<NoticeIntent.Retry>(NoticeRules.CoreRemedy(notice, notice.Action!.Value));
+        Assert.Equal(notice.Id, sent.Id);
+        // The bar holds the button while the store is asked, so the change has to redraw it.
+        Assert.NotEqual(
+            NoticeRules.Fingerprint([notice]), NoticeRules.Fingerprint([notice with { Running = true }]));
+    }
+
     [Theory]
     [InlineData(nameof(NoticeAction.SignInAgain))]
     [InlineData(nameof(NoticeAction.OpenAccountSettings))]
