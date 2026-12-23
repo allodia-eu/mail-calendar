@@ -796,8 +796,8 @@ workspace-relative path, so a checkout can be handed another's binary, and a tes
 [kache](https://github.com/kunobi-ninja/kache) keys on content with workspace, target and Cargo home
 paths mapped to placeholders, so it hits across worktrees (sccache keys on absolute paths and
 misses, base-directory setting included). Set it up once per machine; `kache init` writes the
-`rustc-wrapper` into your own `~/.cargo/config.toml`, never a tracked one (that would break CI and
-the Flatpak SDK sandbox):
+`rustc-wrapper` into your own `~/.cargo/config.toml`, never a tracked one (that would break the
+Flatpak SDK sandbox and the CI jobs that build without it):
 
 ```sh
 cargo install kache --locked
@@ -820,9 +820,10 @@ A worktree hits only with:
 - **The same cargo configuration**: a worktree under `.claude/worktrees/` also reads the main
   checkout's `.cargo/config.toml`, so an array there is passed twice and nothing matches;
   [`.cargo/config.toml`](../.cargo/config.toml) keeps every value a string.
-- **Cacheable units**: on Windows kache caches no link (the `mailcal-ffi` cdylib, about a minute of
-  the 102 s, test binaries, executables) and MSVC's `cl.exe` passes through (`ring`'s C compiles every
-  time). macOS and Linux cache executables and build scripts too.
+- **Cacheable units**: Windows caches a DLL (the `mailcal-ffi` cdylib), but an executable or a test
+  binary only with `cache_executables = true` under `[cache]` in kache's configuration, and MSVC's
+  `cl.exe` passes through (`ring`'s C compiles every time). macOS and Linux cache executables and
+  build scripts too.
 
 When a result cannot be squared with the diff, rerun that build with `RUSTC_WRAPPER=` set to
 nothing; `kache explain <crate>` says why a crate missed.

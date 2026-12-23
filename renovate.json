@@ -26,6 +26,14 @@
       "matchStrings": ["channel\\s*=\\s*\"(?<currentValue>nightly-\\d{4}-\\d{2}-\\d{2})\""],
       "depNameTemplate": "rust",
       "datasourceTemplate": "rust-version"
+    },
+    {
+      "customType": "regex",
+      "description": "The kache release CI installs is an input of kache-action, which no built-in manager reads as a version.",
+      "managerFilePatterns": ["/^\\.github/actions/kache/action\\.yml$/"],
+      "matchStrings": ["\\n\\s+version: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\n"],
+      "depNameTemplate": "kunobi-ninja/kache",
+      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
