@@ -67,6 +67,21 @@ Assert-Throws { ConvertFrom-AgentTestList -Listing (Listing @((Case 'OrphanTests
   'a suite that declares no dataset is refused, since no -Dataset would run it'
 Assert-Throws { ConvertFrom-AgentTestList -Listing (Listing @((Case 'TwiceTests' 'One' @('harness')), (Case 'TwiceTests' 'Two' @('showcase')))) } `
   '*TwiceTests declares the datasets harness and showcase*' 'a suite whose cases declare two datasets is refused, since both would run it'
+Assert-Equal '1,2' (($listed | ForEach-Object { $_.Cases }) -join ',') 'a suite counts its cases, and an explicit case is not one'
+
+# The shards.
+function Suite([string] $name, [int] $cases) { [pscustomobject]@{ Name = "$name.Tests"; Class = "${name}Tests"; Dataset = 'showcase'; Cases = $cases } }
+$pool = @((Suite 'Search' 6), (Suite 'Appearance' 4), (Suite 'Undo' 6), (Suite 'Pane' 1), (Suite 'Header' 3), (Suite 'Focus' 2), (Suite 'Wheel' 2))
+$shards = @(1..3 | ForEach-Object { , @(Select-AgentShard -Suites $pool -Index $_ -Count 3) })
+Assert-Equal (($pool.Name | Sort-Object) -join ',') ((($shards | ForEach-Object { $_.Name }) | Sort-Object) -join ',') `
+  'the shards between them run every suite, and none twice'
+Assert-Equal 'Search.Tests,Focus.Tests|Undo.Tests,Wheel.Tests|Appearance.Tests,Header.Tests,Pane.Tests' `
+  (($shards | ForEach-Object { ($_.Name) -join ',' }) -join '|') 'the heaviest suite goes to the lightest shard, equal weights by name'
+Assert-Equal '8,8,8' (($shards | ForEach-Object { ($_ | Measure-Object Cases -Sum).Sum }) -join ',') 'so the shards carry about the same number of cases'
+Assert-Equal 'Pane.Tests' ((Select-AgentShard -Suites $pool -Index 1 -Count 1 | Where-Object Cases -EQ 1).Name) 'one shard runs everything'
+Assert-Equal 0 (@(Select-AgentShard -Suites @() -Index 2 -Count 2).Count) 'a shard of nothing is nothing'
+Assert-Throws { Select-AgentShard -Suites $pool -Index 4 -Count 3 } '*shard 4/3 names no shard*' 'a shard past the count is refused, rather than running nothing'
+Assert-Throws { Select-AgentShard -Suites $pool -Index 0 -Count 3 } '*shard 0/3 names no shard*' 'shards count from one'
 
 # The report.
 function Test([string] $class, [string] $method, [string] $result, [string] $inner = '') {

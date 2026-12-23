@@ -7,6 +7,7 @@
 #   ./run-ui-tests.ps1 -Filter Unread*                 # one suite, by its name (UnreadEmphasisTests)
 #   ./run-ui-tests.ps1 -RequireHarness                 # a missing harness FAILS instead of skipping
 #   ./run-ui-tests.ps1 -Dataset showcase,first-run     # only the datasets named, and say so
+#   ./run-ui-tests.ps1 -Shard 2/3                      # the second third of the suites (CI's split)
 #
 # WHY THIS EXISTS. Mailcal.Tests is a plain net10.0 assembly and sees only code free of WinUI types,
 # so an unwired binding, a property nothing assigns and a control opening in the wrong state are
@@ -26,7 +27,8 @@
 #              action survived a round trip. A case skips, saying so, when the harness is down;
 #              -RequireHarness makes that a failure.
 #
-# WHAT CI RUNS. The Windows job runs `-Dataset showcase,first-run` after its build. The harness is a
+# WHAT CI RUNS. The Windows job runs `-Dataset showcase,first-run` after its build, split by -Shard
+# over parallel runners, each running its own build. The harness is a
 # Linux container and a GitHub Windows runner runs only Windows ones, so the harness suites run
 # nowhere but a developer's machine, and CI names them as not selected rather than letting them
 # take the harness-is-down skip, which would silently reach a different set the day anything
@@ -39,6 +41,10 @@ param(
   # named in the summary apart from what was merely unavailable. One comma-separated string is taken
   # as well as a list, because `pwsh -File … -Dataset a,b` hands the whole thing over as one string.
   [string[]] $Dataset = @('showcase', 'harness', 'first-run'),
+  # <index>/<count>: of the suites chosen, the share one of <count> machines runs, so that between
+  # them they run each once (Select-AgentShard in agent-suites.ps1 says how they are split).
+  [ValidatePattern('^\d+/\d+$')]
+  [string] $Shard = '1/1',
   # Leave the app running afterwards, for poking at a failure by hand.
   [switch] $KeepApp
 )
@@ -77,6 +83,10 @@ if (-not $suites) { throw "no suite in $project matched -Filter '$Filter'" }
 
 $excluded = @($suites | Where-Object { $Dataset -notcontains $_.Dataset })
 $chosen = @($suites | Where-Object { $Dataset -contains $_.Dataset })
+$shardIndex, $shardCount = [int[]] ($Shard -split '/')
+$elsewhere = $chosen.Count
+$chosen = @(Select-AgentShard -Suites $chosen -Index $shardIndex -Count $shardCount)
+$elsewhere -= $chosen.Count
 $passed = @()
 $failed = @()
 $skipped = @()
@@ -138,6 +148,9 @@ foreach ($s in $skipped) { Write-Host "  SKIPPED: $s" -ForegroundColor Yellow }
 # the skips above, which are not that.
 if ($excluded.Count -gt 0) {
   Write-Host ("  NOT SELECTED: $($excluded.Count) suite(s), -Dataset is " + ($Dataset -join ',')) -ForegroundColor Yellow
+}
+if ($elsewhere -gt 0) {
+  Write-Host "  OTHER SHARDS: $elsewhere suite(s), -Shard is $Shard" -ForegroundColor Yellow
 }
 if ($failed.Count -gt 0) {
   foreach ($f in $failed) { Write-Host "  FAILED:  $f" -ForegroundColor Red }

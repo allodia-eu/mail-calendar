@@ -149,7 +149,6 @@ fi
 # reuses these products, so the split costs one more package resolution and nothing else.
 info "building $TARGET"
 xcodebuild build-for-testing "${ARGS[@]}"
-[[ "$BUILD_ONLY" -eq 1 ]] && exit 0
 
 # The keyboard switch below, compiled before the boot rather than by `xcrun swift` after it,
 # when the new device's daemons hold a runner's three cores: there the step took 143s, against
@@ -162,6 +161,7 @@ if [[ ! -x "$KEYBOARD_TOOL" ]]; then
   xcrun swiftc -o "$KEYBOARD_TOOL" "$ROOT/scripts/dev/sim-keyboard.swift"
   info "keyboard switch compiled in $((SECONDS - t0))s"
 fi
+[[ "$BUILD_ONLY" -eq 1 ]] && exit 0
 
 info "simulator: $UDID (booting it if it is not already)"
 t0=$SECONDS

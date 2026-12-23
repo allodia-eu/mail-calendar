@@ -26,18 +26,18 @@
 #      Thirteen of these once had a runner each, for five to sixteen seconds of work apiece: a VM
 #      boot and a slot out of the account's parallel-job allowance for every one of them, which
 #      the client builds then queued behind. Add the next one there too.
-#   5. The iOS simulator runs on a push to `main`, a tag, a manual dispatch and the twice-weekly
-#      schedule, never on a pull request, which builds the iOS app and its test bundles and boots
-#      nothing. Booting and driving a simulator was about 12 of the iOS leg's typical 17 minutes,
-#      and pull requests were two thirds of its runs. The trade: a pull request that breaks only
-#      what the simulator sees turns `main` red after it merges, not before. A branch that wants
-#      the simulator first gets it from a manual run with `areas: apple`. The schedule is for what
-#      no commit moves: the runner image, its Xcode and its simulator runtime.
+#   5. The iOS simulator is not in this workflow. Every run here builds the iOS app and its test
+#      bundles and boots nothing; `ios-simulator.yml` boots and drives it. Its test
+#      run alone has a median near 20 minutes and varies with the runner, so in here it would
+#      decide how long every push to `main` takes, hold the next push in the queue, and lose the
+#      iOS caches whenever it met the time limit. Its verdict is therefore outside `CI OK`, with
+#      one exception: a `v*` tag runs that workflow as a job of this one, so a release's `CI OK`
+#      includes it. The schedule here is for what no commit moves: the runner image and its Xcode.
 #
 # **Every job carries `timeout-minutes`.** They are backstops, not budgets: the slowest job on a
 # push has been the Linux x86_64 leg at ~12 minutes, so 20 leaves room to spare and still catches
-# a stall. Without one a job inherits GitHub's six-hour default, which is what `apt-get update`
-# hanging on an unresponsive mirror actually cost — and a job stuck for hours is indistinguishable
+# a stall. Without one a job inherits GitHub's six-hour default, which is what `apt-get`
+# waiting on an unresponsive mirror actually cost — and a job stuck for hours is indistinguishable
 # from a slow one until someone looks. The `android` and `linux` bounds are expressions rather than
 # numbers because a tag runs a materially bigger job in the same skin (the release builds and the
 # Flatpak bundle, per rule 3 above); a flat push-sized bound there would kill every release build.
@@ -71,6 +71,10 @@ concurrency:
   # Superseded PR pushes are wasted spend, so cancel them. Never cancel a run on main: main's run
   # is what refreshes the shared caches every branch restores from, and a cancelled run never
   # reaches its cache-save step — back-to-back merges would leave the caches permanently stale.
+  #
+  # One run waits at most: a newer push takes the waiting one's place, so the newest commit starts
+  # within one run's length however many arrive. What it replaced is not lost, because on `main` the
+  # change set is everything since the last green push (scripts/ci/changed-areas.sh).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Debug info used to be trimmed here, with `CARGO_PROFILE_DEV_DEBUG: line-tables-only`. It now
@@ -108,6 +112,8 @@ concurrency:
 # request.
 #
 # Locally the same names come from a gitignored `.env`; the real environment wins over it.
+#
+# `ios-simulator.yml` carries a copy, held equal by `scripts/ci/tests/test_workflows.py`.
 env:
   MAILCAL_GOOGLE_DESKTOP_CLIENT_ID: "1234567890-ci.apps.googleusercontent.com"
   MAILCAL_GOOGLE_DESKTOP_CLIENT_SECRET: "not-a-real-secret"
@@ -129,6 +135,11 @@ jobs:
     name: Detect changed areas
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      # A push asks for the last green run on `main`.
+      actions: read
     outputs:
       rust: ${{ steps.detect.outputs.rust }}
       apple: ${{ steps.detect.outputs.apple }}
@@ -191,8 +202,8 @@ jobs:
   # rewrites store copy and user documentation, and it switches every gated job off. A
   # Windows-only PR is what lands an over-long C# file, or a log line naming this tree, and it
   # touches no Rust. A comment breaking the spelling or dash rule is written in whichever file
-  # someone happened to be in. `scripts/dev/*` maps to no area, bar the headless session the Linux
-  # job starts. A gate that the change most likely to break it can skip is not a gate.
+  # someone happened to be in. `scripts/dev/*` maps to no area, bar the few files a
+  # job runs. A gate that the change most likely to break it can skip is not a gate.
   #
   # `if: ${{ !cancelled() }}` on every step buys back the one thing separate jobs gave: a failing
   # step no longer hides the steps behind it, so a PR still learns every rule it broke in a
@@ -248,7 +259,7 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci/tests -v
 
       # The accessibility-tree selection rules each platform's `control.sh ui-dump|find` is built
-      # on. `scripts/dev/*` maps to no area (bar the Linux job's headless session), so nothing else
+      # on. `scripts/dev/*` maps to no area (bar the few files a job runs), so nothing else
       # in this workflow ever runs them.
       - name: Unit-test the scripts/dev helpers
         if: ${{ !cancelled() }}
@@ -467,10 +478,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: xcode-27
-    # The iOS leg boots a simulator and drives the UI suite whenever it is not a pull request (rule
-    # 5 above), and that run takes 17 to 19 minutes on this runner, so 20 cut it off on a slow
-    # simulator boot with every test green. Every other leg and event keeps the push-sized bound.
-    timeout-minutes: ${{ (matrix.platform == 'ios' && github.event_name != 'pull_request') && 30 || 20 }}
+    # `main` alone saves this job's caches, about 1 GB a leg and up to five minutes of upload after
+    # the last build step. Its ten extra minutes are that upload's: work that fits a pull request's
+    # bound cannot leave a save to be cut off, which would start every later run colder.
+    timeout-minutes: ${{ github.ref == 'refs/heads/main' && 30 || 20 }}
     permissions:
       contents: read
       # `delete-used-deriveddata-cache` below calls the cache-delete API. Only main reaches it.
@@ -595,16 +606,6 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      # ⚠️ **Do not pre-boot the simulator here to overlap the wait below.** `simctl boot` returns
-      # with the device's services still coming up and `xcodebuild test` blocks until they are, so
-      # starting it early looks like 136 free seconds. It is not: a booting simulator takes this
-      # three-core runner for itself, and whatever it was meant to overlap pays more than that.
-      # Measured, against the macOS leg as the control, which boots nothing: started before these
-      # steps, the DerivedData restore and the rustup install went from 1s and 10s to 105-152s and
-      # 129-136s; started after them, this core build went from 63s for two slices to 242s for one.
-      # A warm device (warm-simulator.sh, below) is no way round it either: it skips the first
-      # boot's migration, but every boot still starts ~230 daemons, ~400 CPU-seconds in three
-      # minutes on an M2 against ~620 for a cold one.
       - name: Build the Rust core -> XCFramework + bindings
         run: ./clients/apple/Scripts/build-core.sh --slices ${{ matrix.slice }}
 
@@ -613,7 +614,7 @@ jobs:
       # a broken rule should fail in seconds rather than after two xcodebuild invocations. The script
       # owns where SwiftPM builds, and why it must not be where Xcode does. On the macOS leg only:
       # `swift test` builds for the host, so running it on the iOS leg as well would test the same
-      # macOS binary twice. The iOS leg runs it on its simulator instead, in the UI suite's run.
+      # macOS binary twice. Its run on iOS is in ios-simulator.yml, with the UI suite.
       - name: Test MailcalKit
         if: matrix.platform == 'macos'
         run: clients/apple/Scripts/test-kit.sh
@@ -652,93 +653,10 @@ jobs:
             -derivedDataPath build/DerivedData -quiet COMPILER_INDEX_STORE_ENABLE=NO build
           MAILCAL_DEMO=1 ./build/DerivedData/Build/Products/Debug/MailcalVerify
 
-      # A simulator that has booted before, so the UI suite below does not wait out a first boot
-      # (clients/apple/Scripts/warm-simulator.sh says what that saves, and what it cannot). The
-      # snapshot is one ~700 MB entry per Xcode build, runtime build and device type, so it is
-      # written once per image, not once per run; a miss boots cold and keeps the result, which
-      # costs that run about four minutes more. None of it on a pull request, which boots nothing
-      # (rule 5 at the top of this file).
-      - name: Choose the UI suite's simulator
-        if: matrix.platform == 'ios' && github.event_name != 'pull_request'
-        id: warm-sim
-        run: clients/apple/Scripts/warm-simulator.sh key >> "$GITHUB_OUTPUT"
-
-      - name: Restore the warm simulator
-        if: matrix.platform == 'ios' && github.event_name != 'pull_request'
-        id: warm-sim-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/warm-simulator
-          key: ${{ steps.warm-sim.outputs.key }}
-
-      - name: Seed the simulator, or warm one
-        if: matrix.platform == 'ios' && github.event_name != 'pull_request'
-        run: clients/apple/Scripts/warm-simulator.sh prepare "$RUNNER_TEMP/warm-simulator" >> "$GITHUB_ENV"
-
-      - name: Save the warm simulator
-        # Only main writes, as with every cache here: an entry saved on a PR ref is readable by
-        # that PR alone, and this one would take ~700 MB of the 10 GB budget to serve it.
-        if: >-
-          matrix.platform == 'ios' && github.ref == 'refs/heads/main'
-          && steps.warm-sim-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/warm-simulator
-          key: ${{ steps.warm-sim.outputs.key }}
-
-      # The UI suite (clients/apple/UITests), on a simulator the script boots once the app is
-      # built. Every test it runs drives the in-memory showcase dataset, so this needs no Docker
-      # harness, no account and no network, which is the same trade the Windows UI job makes with
-      # `-Dataset showcase,first-run`. `AccountPageTests` drives the harness instead, and so is not
-      # among them.
-      #
-      # This is also what builds the iOS app, against the same simulator it then tests on: a
-      # `generic/platform=iOS Simulator` destination has no active arch, so it can compile x86_64
-      # beside the arm64 the tests actually run. The script builds before it boots the simulator,
-      # and says why.
-      #
-      # `--with-kit` runs MailcalKit's suite in the same run, compiled for iOS, which `swift test`
-      # on the macOS leg never does, so the phone's side of a rule is tested only here: among
-      # others, what a new-mail notification is named and what a tap on it opens
-      # (docs/background-sync.md, Enforcement item 4). It belongs in this run rather than a step of
-      # its own: `test-kit.sh --ios` compiles MailcalUI a second time, with this run's simulator
-      # still booted, and that step alone took 3 to 7 minutes for a suite that runs in two seconds.
-      #
-      # **Ten classes rather than all of them, and that is the ten-minute budget rather than a
-      # judgement about the rest.**
-      # A UI test costs what no other gate here costs: a simulator to boot and then the app's own
-      # launch per test. The ten that run are ten that hold something written down: the
-      # phone composer's header taking its own taps and leaving the rest to the message, and
-      # drawn on the app's own background in a dark app (docs/composer-layout.md, rules 2 and 5),
-      # which nothing below the UI can see, the
-      # action row's print sheet and the header that scrolls out from under it
-      # (docs/reading-actions.md), the calendar pinch (docs/calendar.md), which is also the
-      # regression test for a gesture that reached the iOS grid not at all, Settings as the one
-      # place a later account is added (docs/settings.md), and the question a server found on
-      # another site asks before anything is sent to it (docs/account-autodetect.md rule 14),
-      # each tab's own notice with its button (docs/notices.md rules 2 and 11), and a Keychain that
-      # cannot be read, which must never look like a first run (docs/boot-sequence.md rule 4). The
-      # rest run from `clients/apple/Scripts/test-ui.sh` on a developer's machine. A fact about
-      # one screen's layout costs no launch: MailcalKit's suite hosts the view in a window of its
-      # own (`HostedScreen`) and runs here with `--with-kit`, which is where the action row's
-      # order and its sun/moon button are held;
-      # `ComposerPresentationTests` is the slowest class in the bundle by some way. Add a `--only`
-      # below to move one in.
-      - name: Build + test the iOS app (showcase dataset)
-        if: matrix.platform == 'ios' && github.event_name != 'pull_request'
-        run: |
-          clients/apple/Scripts/test-ui.sh --no-core --with-kit \
-            --only ReadingActionRowTests --only ReadingHeaderScrollTests \
-            --only CalendarPinchTests --only SettingsAddAccountTests \
-            --only ServerChangeTests --only NoticeTests --only QuestionNoticeTests \
-            --only ComposerHeaderTapTests --only ComposerAppearanceTests \
-            --only LaunchFailureTests
-
-      # A pull request compiles everything the step above runs (the app, the UI suite and
-      # MailcalKit's suite, all for the simulator) and boots nothing (rule 5 at the top of this
-      # file).
+      # Compiles everything ios-simulator.yml runs (the app, the UI suite and MailcalKit's suite, all
+      # for the simulator) and boots nothing (rule 5 at the top of this file).
       - name: Build the iOS app and its test bundles
-        if: matrix.platform == 'ios' && github.event_name == 'pull_request'
+        if: matrix.platform == 'ios'
         run: clients/apple/Scripts/test-ui.sh --no-core --build-only
 
       # ITMS-91053 on the change that causes it, not at release: every bundle in the app this leg
@@ -761,22 +679,25 @@ jobs:
     # identity and the OAuth registrations, neither of which this repository holds, so it is built
     # where they are.
     #
-    # The UI suite is a STEP of this job rather than a job of its own, because everything it needs
-    # is what this job just built. A second runner would repeat the checkout, the restore and the
-    # cdylib to look at the same binary, and would not finish any sooner: it could only start once
-    # the build it depends on had.
-    #
-    # It is not free, and both figures are worth knowing. The suite and the two prerequisites below
-    # add about 170s. On a warm cache that leaves this job at 373s against the Apple job's 506s, so
-    # it stays off the critical path; on a cache cold enough to spend 420s in the build alone it
-    # becomes the longest job in the run, at 716s. And a Windows-ONLY change skips every other job,
-    # so there this job IS the run, whichever way the cache went. The 20-minute bound has room, but
-    # a minute added here is a minute on every push that touches this client.
-    name: Windows client (x64)
+    # The UI suites are a STEP of this job rather than a job of their own, because everything they
+    # need is what this job just built: a job that waited on it would repeat the checkout and the
+    # setup, then download the build, and could only start once it had finished. They are split
+    # instead over three copies of the whole job (`shard`), each building for itself and running a
+    # third of the suites (run-ui-tests.ps1 -Shard). One runner ran the 234 cases in 8 to 10.5
+    # minutes, behind a build of about 5.5, and a cold start on a slow runner took it past the
+    # 20-minute bound; a third of them takes about 3. A Windows-ONLY change skips every other job,
+    # so there this job IS the run. Hosted runners cost this public repository nothing, so the
+    # repeated build costs only the runners it occupies.
+    name: Windows client (x64, UI shard ${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      # One shard's failure says nothing about the others' suites, so each runs to its end.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         shell: pwsh
@@ -823,7 +744,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Every shard builds the same thing, so one of them saves it.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # No NuGet cache on purpose. The entry was ~1 GB (WindowsAppSDK + the Windows SDK build
       # tools dominate) and restoring it cost ~2 min at the runner's ~60 MB/s from the cache
@@ -870,19 +792,21 @@ jobs:
           New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
 
-      - name: UI suites (showcase + first-run)
-        run: ./clients/windows/uitests/run-ui-tests.ps1 -Dataset showcase,first-run
+      - name: UI suites (showcase + first-run, shard ${{ matrix.shard }}/3)
+        run: ./clients/windows/uitests/run-ui-tests.ps1 -Dataset showcase,first-run -Shard ${{ matrix.shard }}/3
 
       # The suite shoots the desktop at the moment a case throws, which is the only time the app is
       # both up and in the state that failed: it stops the app on the way out, so a screenshot
       # taken by a later step photographs an empty desktop. Nobody can attach a debugger to a
       # runner, so this picture, the app's log beside it and the dump of a crash are the whole of
       # the diagnosis that the failure text does not carry.
+      # Cancelled as well: a job past its time limit is cancelled, and the cases that failed on the
+      # way there are the account of why.
       - name: Upload what the screen looked like when a case failed
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-ui-suite-failures
+          name: windows-ui-suite-failures-${{ matrix.shard }}
           path: |
             clients/windows/Mailcal.UiTests/failures/
             ${{ runner.temp }}/mailcal-crash-dumps/
@@ -948,7 +872,7 @@ jobs:
 
       - name: Unit tests (JVM)
         working-directory: clients/android
-        run: ./gradlew --no-daemon :app:test
+        run: ../../scripts/ci/gradle-retry.sh --no-daemon :app:test
 
       # Build the release variant so R8 actually runs in CI — minification, strict full-mode keep
       # rules, and resource shrinking. Nothing here loads the cdylib, so the APK packages without
@@ -979,7 +903,7 @@ jobs:
           # crates/mailcal-bindings/build.rs). Deliberately not workflow-level: an ordinary push,
           # and every fork, must keep building without secrets.
           MAILCAL_REQUIRE_INJECTED_CONFIG: 1
-        run: ./gradlew --no-daemon :app:assemblePlayRelease :app:assembleFossRelease
+        run: ../../scripts/ci/gradle-retry.sh --no-daemon :app:assemblePlayRelease :app:assembleFossRelease
 
       # A suite that compiles away to nothing still reports BUILD SUCCESSFUL, and Gradle prints no
       # test count — so a green Android job would prove nothing. Read the JUnit XML and insist the
@@ -1052,8 +976,8 @@ jobs:
   #
   # Gated on `rust` rather than `android`: the code under test is the shared core, and a
   # Compose-only change cannot break it. `crates/*` turns on every area, so any core change lands
-  # here. The one shape this misses is an edit to the script ALONE (scripts/dev/* enables no area
-  # outside the Linux job's headless session), which is acceptable because the way you change that
+  # here. The one shape this misses is an edit to the script ALONE (it is not among the
+  # scripts/dev files that turn an area on), which is acceptable because the way you change that
   # script is by running it.
   #
   # An emulator in CI is also the prerequisite the `android` job's release-build comment asks for:
@@ -1164,14 +1088,11 @@ jobs:
         run: touch .env
 
       - name: Install GTK4 + libadwaita + WebKitGTK development libraries
-        # `apt-get update` reaches a mirror, and a mirror that stops answering hangs the step
-        # rather than failing it — observed twice in one day at 20+ minutes against a normal 1-2.
-        # Five minutes is several times the normal cost and well short of the wait that prompted
-        # this, so a stall is reported as one instead of being mistaken for a slow build.
-        timeout-minutes: 5
+        # Half a minute as a rule. The script bounds each download and tries again, so this limit is
+        # for what it cannot foresee; it leaves room for every try and still ends inside the job's.
+        timeout-minutes: 13
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
+          scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
             at-spi2-core python3-pyatspi sway grim
 
@@ -1266,7 +1187,7 @@ jobs:
           # and every fork, must keep building without secrets.
           MAILCAL_REQUIRE_INJECTED_CONFIG: 1
         run: |
-          sudo apt-get install --yes flatpak flatpak-builder
+          scripts/ci/apt-install.sh flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub \
             https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
@@ -1344,11 +1265,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install GTK4 + libadwaita + WebKitGTK and the metadata validators
-        # The mirror bound the Linux job explains.
-        timeout-minutes: 5
+        # The limit the Linux job explains.
+        timeout-minutes: 13
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
+          scripts/ci/apt-install.sh \
             pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
             desktop-file-utils appstream
 
@@ -1476,6 +1396,13 @@ jobs:
           MAILCAL_ALLODIA_CLIENT_ID: "ci-placeholder"
         run: cargo build -p mailcal-oauth
 
+  # The simulator suite, in the verdict on a release and nowhere else (rule 5 at the top of this
+  # file). Its own concurrency group and time limit come with it.
+  ios-simulator:
+    name: iOS simulator
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ios-simulator.yml
+
   # The single check to mark as required in the branch ruleset. Every gated job above is skipped
   # when a change can't affect them, and a skipped job reports NO status — so requiring them
   # directly would hang a docs-only PR forever. This job always runs and collapses them into one
@@ -1488,7 +1415,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, checks, lint, unbranded, jmap-stalwart, apple, windows, android, android-native-fault, linux, linux-snap, linux-native, linux-native-arch]
+    needs: [changes, checks, lint, unbranded, jmap-stalwart, apple, windows, android, android-native-fault, linux, linux-snap, linux-native, linux-native-arch, ios-simulator]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
