@@ -92,7 +92,8 @@ jobs:
     timeout-minutes: 45
     steps:
       # The steps down to the core build are `ci.yml`'s Apple job's, for its iOS leg. The reasons are
-      # beside them there; what differs is that nothing here saves a build cache.
+      # beside them there; what differs is that nothing here saves a GitHub build
+      # cache.
       - name: Check out the product core
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

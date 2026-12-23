@@ -1,8 +1,11 @@
 # Puts kache in front of rustc for the rest of the job, sharing compiled crates through an
 # S3-compatible bucket: between the jobs of one run, and from one run to the next. kache keys a crate
 # on its content, so a job restores what any other job of the same target has compiled, this
-# workspace's own crates included. A job that restores its dependencies from GitHub's cache does that
-# first: kache is then asked only for the rest.
+# workspace's own crates included.
+#
+# A job that restores its dependencies from GitHub's cache does that in a step before this one. kache
+# is then asked only for the rest, and that cache's key, which covers every `RUST*` variable, does
+# not move with the wrapper this sets.
 #
 # Who reads and writes what:
 #   - A push to `main` reads and writes the main bucket.

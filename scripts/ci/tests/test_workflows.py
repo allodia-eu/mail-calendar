@@ -45,6 +45,16 @@ class Workflows(unittest.TestCase):
         self.assertIn("MAILCAL_GOOGLE_IOS_CLIENT_ID", block(CI, "env"))
         self.assertEqual(block(CI, "env"), block(SIMULATOR, "env"))
 
+    def test_kache_comes_after_the_cache_of_the_dependencies(self) -> None:
+        """Before it, `RUSTC_WRAPPER` would be in that cache's key, and every restore would miss."""
+        every = f"{block(CI, 'jobs')}\n{block(SIMULATOR, 'jobs')}"
+        jobs = re.split(r"^  (?=[\w-]+:$)", every, flags=re.MULTILINE)
+        both = [job for job in jobs if "Swatinem/rust-cache@" in job and "actions/kache" in job]
+        self.assertGreater(len(both), 5)
+        for job in both:
+            with self.subTest(job=job.split(":")[0]):
+                self.assertLess(job.index("Swatinem/rust-cache@"), job.index("actions/kache"))
+
     @unittest.skipIf(bash_problem() != "", bash_problem())
     def test_the_simulator_ignores_only_what_cannot_reach_the_ios_app(self) -> None:
         push = block(SIMULATOR, "on").split("pull_request:")[0]
