@@ -73,7 +73,7 @@ impl<P: Provider> App<P> {
         self.read_labels(account).await;
         // Rows, the picker and a renamed label's new id follow the account's list at once.
         self.drop_label_books();
-        self.redraw_list().await;
+        self.redraw_list(account).await;
         result
     }
 

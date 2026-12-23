@@ -368,7 +368,7 @@ impl<P: Provider> App<P> {
             .await
         {
             Ok(report) => {
-                self.invalidate_list_cache();
+                self.invalidate_list_cache(id);
                 self.rebuild_snapshot().await;
                 log::info!(
                     "sync-depth[a{acct}]: removed {} message(s) now outside the window",

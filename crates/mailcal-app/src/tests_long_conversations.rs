@@ -7,7 +7,7 @@ use std::{
 };
 
 use engine_core::{mail::Message, time::UtcDateTime};
-use mailcal_viewmodel::{MailboxListSnapshot, SnapshotRow, ViewMode};
+use mailcal_viewmodel::{ListFilter, MailboxListSnapshot, SnapshotRow, ViewMode};
 
 use crate::{
     App, Intent, MIN_LOAD_WINDOW,
@@ -24,7 +24,7 @@ fn nth(index: usize, thread: &str) -> Message {
 }
 
 /// `sizes` conversations of that many messages each, the first one newest.
-fn conversations(sizes: &[usize]) -> Vec<Message> {
+pub(super) fn conversations(sizes: &[usize]) -> Vec<Message> {
     let threads = sizes
         .iter()
         .enumerate()
@@ -36,7 +36,7 @@ fn conversations(sizes: &[usize]) -> Vec<Message> {
 }
 
 /// The folder open in the threaded view over `messages`.
-async fn opened(messages: Vec<Message>) -> App<FakeProvider> {
+pub(super) async fn opened(messages: Vec<Message>) -> App<FakeProvider> {
     let surfaces = Arc::new(Mutex::new(Vec::new()));
     let app = app(
         vec![account("acct-1", FakeProvider::with(messages))],
@@ -48,7 +48,7 @@ async fn opened(messages: Vec<Message>) -> App<FakeProvider> {
     app
 }
 
-fn has_more(list: &MailboxListSnapshot) -> bool {
+pub(super) fn has_more(list: &MailboxListSnapshot) -> bool {
     list.rows.len() < list.total
 }
 
@@ -158,4 +158,53 @@ async fn a_live_arrival_leaves_the_list_saying_there_is_more() {
     let list = app.mailbox_list();
     assert_eq!(list.rows.len(), MIN_LOAD_WINDOW.div_ceil(30) + 1);
     assert!(has_more(&list), "of {}", list.total);
+}
+
+/// A load that reads exactly all there is cannot tell that it has: the step after it can.
+#[tokio::test]
+async fn a_folder_of_exactly_one_load_ends_where_it_ends() {
+    let app = opened(conversations(&[1; MIN_LOAD_WINDOW])).await;
+    let first = app.mailbox_list();
+    assert!(has_more(&first) && !first.total_is_exact);
+
+    page_to_the_end(&app).await;
+    let end = app.mailbox_list();
+    assert_eq!(
+        (end.rows.len(), end.total, end.total_is_exact),
+        (MIN_LOAD_WINDOW, MIN_LOAD_WINDOW, true)
+    );
+
+    app.dispatch(Intent::SetViewMode(ViewMode::Flat)).await;
+    let flat = app.mailbox_list();
+    assert_eq!((flat.total, flat.total_is_exact), (MIN_LOAD_WINDOW, true));
+    page_to_the_end(&app).await;
+    assert_eq!(app.mailbox_list().rows.len(), MIN_LOAD_WINDOW);
+}
+
+#[tokio::test]
+async fn a_filtered_list_reads_past_a_long_conversation() {
+    let app = opened(conversations(&[2_600, 1, 1])).await;
+    app.dispatch(Intent::SetListFilter(Some(ListFilter::Unread)))
+        .await;
+    let first = app.mailbox_list();
+    assert_eq!(first.list_view.filter, Some(ListFilter::Unread));
+    assert!(has_more(&first));
+
+    assert_eq!(page_to_the_end(&app).await, [1, 3]);
+}
+
+/// Each step reads on from the depth the last one reached, twice as far, however short the pages
+/// it makes are.
+#[tokio::test]
+async fn a_step_starts_at_the_depth_the_last_one_reached() {
+    let app = opened(conversations(&[2_600, 2_600, 1])).await;
+    assert_eq!(app.load_window(), MIN_LOAD_WINDOW);
+    app.dispatch(Intent::ShowMore).await;
+    assert_eq!(app.mailbox_list().rows.len(), 2);
+    let reached = app.load_window();
+
+    app.dispatch(Intent::ShowMore).await;
+
+    assert_eq!(app.mailbox_list().rows.len(), 3);
+    assert_eq!(app.load_window(), 2 * reached);
 }

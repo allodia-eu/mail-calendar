@@ -43,7 +43,7 @@ impl<P: Provider> App<P> {
         }
         self.labels_changed_by_outbox(account);
         self.drop_label_books();
-        self.redraw_list().await;
+        self.redraw_list(account).await;
     }
 }
 

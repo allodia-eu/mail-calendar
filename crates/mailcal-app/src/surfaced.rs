@@ -69,6 +69,21 @@ impl<T: Clone> Surfaced<T> {
         self.observer.surface_changed(self.surface);
     }
 
+    /// [`publish`](Self::publish), unless `allowed` says no; answers what it said. `allowed` runs
+    /// under the lock, so of two values offered at once the one it lets through last stays. It
+    /// must not read this cell, publish or wait.
+    pub(crate) fn publish_if(&self, value: T, allowed: impl FnOnce() -> bool) -> bool {
+        {
+            let mut held = self.value.lock().expect("surfaced mutex poisoned");
+            if !allowed() {
+                return false;
+            }
+            *held = value;
+        }
+        self.observer.surface_changed(self.surface);
+        true
+    }
+
     /// The current value, for the host's pull.
     pub(crate) fn get(&self) -> T {
         self.value.lock().expect("surfaced mutex poisoned").clone()

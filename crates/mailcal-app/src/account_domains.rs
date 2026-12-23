@@ -19,7 +19,7 @@ impl<P: Provider> App<P> {
             SearchDomain::Mail => {
                 self.clear_mail_reauth_required(account);
                 self.folder_counts.mail_cleared(Some(account));
-                self.invalidate_list_cache();
+                self.drop_list_rows();
                 self.rebuild_snapshot().await;
             }
             SearchDomain::Calendar => {

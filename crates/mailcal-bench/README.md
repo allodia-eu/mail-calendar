@@ -16,7 +16,8 @@ Recordings live in [`docs/baselines`](../../docs/baselines/README.md).
 Every run is a process of its own over a seeded store, in the threaded view, which is the default.
 The list is pulled on each signal, as a client pulls it, and a time to the *first list* ends when
 that pull has returned. A list with fewer rows than a full page, or than there are at the end where
-that is less, is not the first list yet.
+that is less, is not the first list yet. *Settled* is once the work in the last column is over and
+every folder it had counted beside the list has been counted.
 
 | Cell | Before the clock starts | Starts | First list | Settled |
 |---|---|---|---|---|

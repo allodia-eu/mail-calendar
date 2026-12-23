@@ -3,21 +3,16 @@
 //! A folder larger than the load window hands the build a full window, whose rows say nothing of
 //! how many there are beyond them. A flat list then reports the store's own count of the folder
 //! (of each account's inbox, in the unified view; of what the filter keeps, in a filtered list),
-//! which is taken **after** the rows are shown and kept in
+//! which is taken **after** the rows are shown ([`count`](super::count)) and kept in
 //! [`FolderCountStore`](crate::folder_counts::FolderCountStore). A threaded list counts
 //! conversations, which the store has no count of. Whatever is not counted is still said to be
-//! there: a list that reported exactly its own rows would never be asked for more.
+//! there: a list that reported exactly its own rows would never be asked for more. It is not said
+//! to be a count, though: [`Total::exact`] is what lets a client show the number.
 
-use std::time::Instant;
-
-use engine_api::{AccountId, Mailbox, MailboxId, Provider, SyncScope};
+use engine_api::{AccountId, MailboxId, Provider, SyncScope};
 use mailcal_viewmodel::{ListFilter, MailboxListSnapshot, ViewMode};
 
-use crate::{
-    App,
-    folder_counts::{FilteredList, FolderCount, Known, holds_more},
-    sync_unbound::scope_folder,
-};
+use crate::{App, folder_counts::FilteredList, sync_unbound::scope_folder};
 
 /// The count a list's total comes from.
 #[derive(Debug)]
@@ -51,36 +46,51 @@ impl TotalOf {
     }
 }
 
+/// How many rows a list has in all, and whether that was counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Total {
+    pub(crate) rows: usize,
+    /// Everything was read, or counted. Else `rows` only says that there are more. A count the
+    /// mail has moved past since still is one: like the rows, it follows with the next rebuild.
+    pub(crate) exact: bool,
+}
+
 /// The total of a list that drew `rows` of the `built` ones its load made. `cut` says the load
 /// filled its window, so the store may hold more; `counted` is the last count of them, if any.
 ///
 /// While `cut` holds the total is at least one more than the rows, whatever an earlier count
 /// said: a client asks for the next page only while it has fewer rows than the total.
-pub(crate) fn total(built: usize, rows: usize, cut: bool, counted: Option<usize>) -> usize {
-    if cut {
-        built.max(rows + 1).max(counted.unwrap_or(0))
-    } else {
-        built
+pub(crate) fn total(built: usize, rows: usize, cut: bool, counted: Option<usize>) -> Total {
+    if !cut {
+        return Total {
+            rows: built,
+            exact: true,
+        };
     }
-}
-
-/// What a list left uncounted when it was built, to be counted once it is shown.
-#[derive(Debug, Default)]
-pub(crate) struct Uncounted {
-    /// The folder whose "older mail" notice needs a count, and whether the list carries it now.
-    pub(super) notice: Option<(AccountId, Mailbox, bool)>,
-    pub(super) total: Option<UncountedTotal>,
+    let least = built.max(rows + 1);
+    let rows = counted.map_or(least, |counted| counted.max(least));
+    Total {
+        rows,
+        exact: counted == Some(rows),
+    }
 }
 
 /// The total of a list whose load was cut, as it was drawn.
 #[derive(Debug)]
 pub(crate) struct UncountedTotal {
-    of: TotalOf,
+    pub(super) of: TotalOf,
     /// The rows the load made, and those of them that were drawn.
     built: usize,
     rows: usize,
     /// The total the list says now.
-    shown: usize,
+    shown: Total,
+}
+
+impl UncountedTotal {
+    /// Whether the list would say something else with `counted` as the last count.
+    pub(super) fn moved(&self, counted: Option<usize>) -> bool {
+        total(self.built, self.rows, true, counted) != self.shown
+    }
 }
 
 impl<P: Provider> App<P> {
@@ -117,124 +127,54 @@ impl<P: Provider> App<P> {
     ) -> Option<UncountedTotal> {
         let (built, rows) = (snapshot.total, snapshot.rows.len());
         let counted = of.as_ref().and_then(|of| self.last_count(of));
-        snapshot.total = total(built, rows, cut, counted);
+        let shown = total(built, rows, cut, counted);
+        (snapshot.total, snapshot.total_is_exact) = (shown.rows, shown.exact);
         of.filter(|_| cut).map(|of| UncountedTotal {
             of,
             built,
             rows,
-            shown: snapshot.total,
+            shown,
         })
-    }
-
-    /// Counts what `uncounted` names and no kept count still answers, and returns whether the
-    /// list would now say something else. Reads the store once per folder that changed.
-    pub(super) async fn count_after_rows(&self, uncounted: &Uncounted) -> bool {
-        {
-            let _turn = self.folder_counts.turn.lock().await;
-            let start = Instant::now();
-            let mut walked = 0usize;
-            if let Some((account, mailbox, _)) = &uncounted.notice {
-                walked += usize::from(self.count_folder(account, &mailbox.id, Some(mailbox)).await);
-            }
-            match uncounted.total.as_ref().map(|total| &total.of) {
-                Some(TotalOf::Folders(mailboxes)) => {
-                    for (account, mailbox) in mailboxes {
-                        walked += usize::from(self.count_folder(account, mailbox, None).await);
-                    }
-                }
-                Some(TotalOf::Filtered(list)) => {
-                    walked += usize::from(self.count_filtered(list).await);
-                }
-                None => {}
-            }
-            if walked > 0 {
-                log::debug!(
-                    "counted {walked} shown folder(s) in {}ms",
-                    start.elapsed().as_millis()
-                );
-            }
-        }
-        let notice_moved = uncounted
-            .notice
-            .as_ref()
-            .is_some_and(|(account, mailbox, shown)| {
-                holds_more(mailbox, self.folder_counts.folder(account, &mailbox.id)) != *shown
-            });
-        let total_moved = uncounted.total.as_ref().is_some_and(|drawn| {
-            total(drawn.built, drawn.rows, true, self.last_count(&drawn.of)) != drawn.shown
-        });
-        notice_moved || total_moved
-    }
-
-    /// Counts one folder unless its kept count still stands. `listed` is its row in the folder
-    /// list, where a notice is to compare the two. A failed read keeps nothing, so the list goes
-    /// on saying what it said.
-    async fn count_folder(
-        &self,
-        account: &AccountId,
-        id: &MailboxId,
-        listed: Option<&Mailbox>,
-    ) -> bool {
-        if let Known::Current(count) = self.folder_counts.folder(account, id) {
-            if let Some(listed) = listed {
-                let count = FolderCount::of(Some(listed), count.held);
-                self.folder_counts.pair_folder(account, id, count);
-            }
-            return false;
-        }
-        let seen = self.folder_counts.look_at_folder(account, id);
-        match self.engine.mailbox_counts_of(account, id).await {
-            Ok(held) => {
-                let count = FolderCount::of(listed, held);
-                self.folder_counts.keep_folder(account, id, seen, count);
-                true
-            }
-            Err(err) => {
-                log::warn!("a shown folder could not be counted: {err}");
-                false
-            }
-        }
-    }
-
-    async fn count_filtered(&self, list: &FilteredList) -> bool {
-        if self.folder_counts.filtered(list).is_current() {
-            return false;
-        }
-        let seen = self.folder_counts.look_at_filtered(list);
-        let counted = self
-            .count_listed(&list.accounts, list.mailboxes.as_deref(), list.filter)
-            .await;
-        if let Some(counted) = counted {
-            self.folder_counts.keep_filtered(list, seen, counted);
-        }
-        counted.is_some()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::total;
+    use super::{Total, total};
 
-    #[test]
-    fn a_load_that_was_not_cut_is_all_there_is() {
-        assert_eq!(total(17, 17, false, None), 17);
-        assert_eq!(total(17, 17, false, Some(900)), 17, "an old count is over");
-        assert_eq!(total(0, 0, false, None), 0);
+    fn exactly(rows: usize) -> Total {
+        Total { rows, exact: true }
+    }
+
+    fn at_least(rows: usize) -> Total {
+        Total { rows, exact: false }
     }
 
     #[test]
-    fn a_cut_load_always_says_there_is_more_until_it_is_counted() {
-        assert_eq!(total(17, 17, true, None), 18);
-        assert_eq!(total(430, 100, true, None), 430);
+    fn a_load_that_was_not_cut_is_all_there_is() {
+        assert_eq!(total(17, 17, false, None), exactly(17));
+        assert_eq!(
+            total(17, 17, false, Some(900)),
+            exactly(17),
+            "an old count is over"
+        );
+        assert_eq!(total(0, 0, false, None), exactly(0));
+    }
+
+    #[test]
+    fn a_cut_load_says_there_is_more_and_no_number_until_it_is_counted() {
+        assert_eq!(total(17, 17, true, None), at_least(18));
+        assert_eq!(total(430, 100, true, None), at_least(430));
     }
 
     #[test]
     fn a_count_replaces_the_guess_and_never_goes_below_the_rows_read() {
-        assert_eq!(total(500, 100, true, Some(600)), 600);
-        assert_eq!(total(500, 100, true, Some(90)), 500);
+        assert_eq!(total(500, 100, true, Some(600)), exactly(600));
+        assert_eq!(total(500, 100, true, Some(500)), exactly(500));
+        assert_eq!(total(500, 100, true, Some(90)), at_least(500));
         assert_eq!(
             total(17, 17, true, Some(17)),
-            18,
+            at_least(18),
             "an old count ends no list"
         );
     }

@@ -112,6 +112,7 @@ mod jmap_oauth;
 mod jmap_session;
 mod labels_page;
 mod launch;
+mod list_count;
 mod logging;
 mod mailto;
 mod mcp;

@@ -312,7 +312,7 @@ impl<P: Provider> App<P> {
         // …and drop it from the MCP exposure list, so an account later re-added under the same
         // id does not silently inherit an exposure the user granted to a different mailbox.
         self.forget_mcp_account(acct);
-        self.invalidate_list_cache();
+        self.invalidate_list_cache(id);
         if self.engine.forget_account(id).await.is_err() {
             log::warn!("remove_account: engine forget failed");
         }

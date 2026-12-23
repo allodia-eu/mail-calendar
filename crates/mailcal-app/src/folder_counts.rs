@@ -2,8 +2,9 @@
 //! their mail changes.
 //!
 //! The store counts a folder by walking all of it, so a list never waits for a count: it is drawn
-//! with what is known ([`Known`]), and the count that follows it draws the list again only where
-//! it changes what the list says. A count taken before the folder's last change still stands, as
+//! with what is known ([`Known`]), and the count that follows it
+//! ([`count`](crate::snapshot::count)) draws the list again only where it changes what the list
+//! says. A count taken before the folder's last change still stands, as
 //! [`Known::Stale`], until the next one replaces it: dropping it would take the total and the
 //! notice off the screen for a moment at every sync.
 
@@ -11,6 +12,8 @@ use std::{collections::HashMap, sync::Mutex};
 
 use engine_api::{AccountId, Mailbox, MailboxCounts, MailboxId};
 use mailcal_viewmodel::{FolderCounts, HeldCount, ListFilter, server_holds_more};
+
+use crate::snapshot::count::CountQueue;
 
 /// What is known of a number the store has to walk a folder for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,13 +51,13 @@ pub(crate) struct FolderCount {
 }
 
 impl FolderCount {
-    /// `held`, beside what the server says of `listed`: nothing, for a folder counted only for
-    /// its total.
-    pub(crate) fn of(listed: Option<&Mailbox>, held: MailboxCounts) -> Self {
+    /// `held`, beside what the server says of `listed`. Always both, whatever the count was taken
+    /// for: one kept without the server's half would take the folder's notice off the screen.
+    pub(crate) fn of(listed: &Mailbox, held: MailboxCounts) -> Self {
         Self {
             held,
-            server_unread: listed.and_then(|mailbox| mailbox.unread_count),
-            server_total: listed.and_then(|mailbox| mailbox.total_count),
+            server_unread: listed.unread_count,
+            server_total: listed.total_count,
         }
     }
 }
@@ -64,7 +67,7 @@ pub(crate) fn holds_more(mailbox: &Mailbox, known: Known<FolderCount>) -> bool {
     let compared = match known {
         Known::Unknown => return false,
         Known::Stale(count) => count,
-        Known::Current(count) => FolderCount::of(Some(mailbox), count.held),
+        Known::Current(count) => FolderCount::of(mailbox, count.held),
     };
     let capped = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
     server_holds_more(
@@ -146,13 +149,11 @@ struct Counts {
     filtered: Option<(FilteredList, Kept<usize>)>,
 }
 
-/// Every count kept this session, and the turn-taking of those that are being taken.
+/// Every count kept this session, and the one still to be taken.
 #[derive(Debug, Default)]
 pub(crate) struct FolderCountStore {
     counts: Mutex<Counts>,
-    /// Held while counting, so two rebuilds of one folder walk it once: the second finds the
-    /// first one's answer.
-    pub(crate) turn: tokio::sync::Mutex<()>,
+    pub(crate) queue: CountQueue,
 }
 
 impl FolderCountStore {
@@ -198,15 +199,14 @@ impl FolderCountStore {
         }
     }
 
-    /// Puts `count`'s server half beside a count that still stands and holds the same: that one
-    /// may have been taken for a total, without it, or before the server's own last changed.
-    pub(crate) fn pair_folder(&self, account: &AccountId, mailbox: &MailboxId, count: FolderCount) {
-        let key = (account.clone(), mailbox.clone());
+    /// Puts what the server says of `listed` now beside a count that still stands: the pair to
+    /// go on comparing once the mail has changed.
+    pub(crate) fn pair_folder(&self, account: &AccountId, listed: &Mailbox) {
+        let key = (account.clone(), listed.id.clone());
         if let Some(kept) = self.counts().folders.get_mut(&key)
             && let Known::Current(standing) = kept.known()
-            && standing.held == count.held
         {
-            kept.keep(Seen(kept.changes), count);
+            kept.keep(Seen(kept.changes), FolderCount::of(listed, standing.held));
         }
     }
 
@@ -241,15 +241,6 @@ impl FolderCountStore {
         if let Some((list, kept)) = &mut counts.filtered
             && list.accounts.contains(account)
         {
-            kept.changed();
-        }
-    }
-
-    /// Mail changed, and nothing says whose.
-    pub(crate) fn all_mail_changed(&self) {
-        let mut counts = self.counts();
-        counts.folders.values_mut().for_each(Kept::changed);
-        if let Some((_, kept)) = &mut counts.filtered {
             kept.changed();
         }
     }

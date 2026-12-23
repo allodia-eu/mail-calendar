@@ -171,6 +171,8 @@ async fn a_shut_folder_is_still_shut_after_a_relaunch() {
 
 #[path = "tests_folder_count.rs"]
 mod count;
+#[path = "tests_count_alone.rs"]
+mod count_alone;
 #[path = "tests_folder_coverage.rs"]
 mod coverage;
 #[path = "tests_folder_labels.rs"]
@@ -181,5 +183,7 @@ mod long_conversations;
 /// limit.
 #[path = "tests_folder_ops.rs"]
 mod ops;
+#[path = "tests_superseded_builds.rs"]
+mod superseded_builds;
 #[path = "tests_folder_window.rs"]
 mod window;

@@ -202,7 +202,7 @@ impl<P: Provider> App<P> {
                 queued.push((op, edit));
             }
         }
-        self.redraw_list().await;
+        self.redraw_list(account).await;
         Some(queued)
     }
 

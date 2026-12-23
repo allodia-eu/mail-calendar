@@ -42,6 +42,12 @@ struct PaneBeforeClick {
 }
 #endif
 
+/// Where the list ends now, and whether the core holds more: a change of either asks again.
+private struct ListEnd: Equatable {
+    let lastRow: String?
+    let hasMore: Bool
+}
+
 extension ContentView {
     /// The conversations on screen whose messages are rows of their own.
     var expandedConversations: [ThreadRow] {
@@ -84,8 +90,9 @@ extension ContentView {
                     // Deferred to the next main-actor hop so the list is not grown from inside the
                     // table's layout pass (the NSTableView "reentrant operation" warning).
                     .onAppear { askForMore(at: entry, lastRow: rows.last?.rowID) }
-                    // The total can pass the rows while the last one is already on screen.
-                    .onChange(of: model.hasMore) {
+                    // The total can pass the rows while the last one is already on screen, and the
+                    // list can end at a row that is.
+                    .onChange(of: ListEnd(lastRow: rows.last?.rowID, hasMore: model.hasMore)) {
                         askForMore(at: entry, lastRow: rows.last?.rowID)
                     }
             }

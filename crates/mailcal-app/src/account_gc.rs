@@ -44,7 +44,7 @@ impl<P: Provider> App<P> {
                 for account in &purged {
                     self.folder_counts.mail_cleared(Some(account));
                 }
-                self.invalidate_list_cache();
+                self.drop_list_rows();
                 self.reclaim_freed_space("account-gc").await;
                 purged.len()
             }

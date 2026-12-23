@@ -1,4 +1,4 @@
-use engine_api::{AccountId, MailboxCounts, MailboxId};
+use engine_api::{AccountId, Mailbox, MailboxCounts, MailboxId};
 use mailcal_viewmodel::ListFilter;
 
 use super::{FilteredList, FolderCount, FolderCountStore, Known};
@@ -11,8 +11,15 @@ fn mailbox(id: &str) -> MailboxId {
     MailboxId::try_from(id).unwrap()
 }
 
+/// `folder` as the server lists it, holding `total`.
+fn listed(folder: &str, total: Option<u32>) -> Mailbox {
+    let mut listed = Mailbox::new(mailbox(folder), folder);
+    listed.total_count = total;
+    listed
+}
+
 fn holding(total: usize) -> FolderCount {
-    FolderCount::of(None, MailboxCounts { total, unread: 0 })
+    FolderCount::of(&listed("any", None), MailboxCounts { total, unread: 0 })
 }
 
 /// Counts `folder` of `owner` at `total`, with nothing changing meanwhile.
@@ -43,6 +50,21 @@ fn a_count_stands_until_its_own_folder_changes() {
     store.mail_changed(&account("a"), None);
     assert_eq!(known(&store, "a", "archive"), Known::Stale(holding(7)));
     assert_eq!(known(&store, "b", "inbox"), Known::Current(holding(9)));
+}
+
+#[test]
+fn a_standing_count_follows_what_the_server_says_and_a_stale_one_does_not() {
+    let store = FolderCountStore::default();
+    counted(&store, "a", "inbox", 5);
+    let (more, held) = (listed("inbox", Some(8)), holding(5).held);
+
+    store.pair_folder(&account("a"), &more);
+    let paired = FolderCount::of(&more, held);
+    assert_eq!(known(&store, "a", "inbox"), Known::Current(paired));
+
+    store.mail_changed(&account("a"), None);
+    store.pair_folder(&account("a"), &listed("inbox", Some(9)));
+    assert_eq!(known(&store, "a", "inbox"), Known::Stale(paired));
 }
 
 #[test]

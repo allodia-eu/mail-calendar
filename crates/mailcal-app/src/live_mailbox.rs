@@ -250,7 +250,8 @@ impl<P: Provider> App<P> {
             .is_some_and(|cached| cached.cut);
         let counted = TotalOf::listed(&[], in_view.mailboxes(), None, mode)
             .and_then(|of| self.last_count(&of));
-        snapshot.total = total(snapshot.total, snapshot.rows.len(), cut, counted);
+        let shown = total(snapshot.total, snapshot.rows.len(), cut, counted);
+        (snapshot.total, snapshot.total_is_exact) = (shown.rows, shown.exact);
         crate::list_view::describe(&mut snapshot, ListView::default());
         snapshot.folders.clone_from(&current.folders);
         snapshot

@@ -292,6 +292,7 @@ pub(crate) fn build_accounts(
     // host then dispatches RefreshMail, which re-snapshots and re-renders in the background.
     app.adopt_device_defaults(device_class);
     let app = Arc::new(app);
+    crate::list_count::install_runner(&app, &runtime);
     app.set_links_source(registry.links_source());
     // Seed what every account's synchronous headless dial already found, so the state is there the
     // instant the host pulls connectivity: the outage badge and its technical detail, or: for a

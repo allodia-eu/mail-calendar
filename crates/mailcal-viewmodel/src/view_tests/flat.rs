@@ -73,6 +73,7 @@ fn flat_window_at_or_above_total_returns_everything() {
     ];
     let snapshot = build(&messages, &[], &[], vec![], None, None, ViewMode::Flat, 100);
     assert_eq!(snapshot.total, 2);
+    assert!(snapshot.total_is_exact);
     assert_eq!(
         snapshot.rows.len(),
         2,

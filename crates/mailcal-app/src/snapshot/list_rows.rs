@@ -127,10 +127,10 @@ impl<P: Provider> App<P> {
         LoadedRows { rows, cut }
     }
 
-    /// Drops everything kept of the list after the store's mail changed in a way no sync commit
-    /// reports: the user's own edit, a prune, an account forgotten.
-    pub(crate) fn invalidate_list_cache(&self) {
-        self.folder_counts.all_mail_changed();
+    /// Drops everything kept of the list after `account`'s mail changed in the store in a way no
+    /// sync commit reports: the user's own edit, a prune.
+    pub(crate) fn invalidate_list_cache(&self, account: &AccountId) {
+        self.folder_counts.mail_changed(account, None);
         self.drop_list_rows();
     }
 

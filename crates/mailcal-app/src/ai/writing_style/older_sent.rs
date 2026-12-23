@@ -124,7 +124,7 @@ impl<P: Provider> App<P> {
             ),
             Err(err) => log::warn!("learning[a{acct}]: removing older sent mail failed: {err}"),
         }
-        self.invalidate_list_cache();
+        self.invalidate_list_cache(account);
         self.rebuild_snapshot().await;
         self.resync_account_after_depth_change(account).await;
         self.reclaim_freed_space("learning").await;

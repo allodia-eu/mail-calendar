@@ -47,6 +47,7 @@ impl<P: Provider> App<P> {
         let bounded = self.bounded_folder(selected, folder, folders);
         let mut uncounted = None;
         if let Some((account, mailbox, months)) = bounded {
+            self.folder_counts.pair_folder(account, mailbox);
             let known = self.folder_counts.folder(account, &mailbox.id);
             if empty || holds_more(mailbox, known) {
                 snapshot.more_on_server = Some(MoreOnServer {

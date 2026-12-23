@@ -137,7 +137,8 @@ fn folders(item: &AccountMessage) -> Vec<String> {
 
 /// A flat list of the **in-scope** messages, newest received first. Builds a row only for the
 /// first `limit` messages: the full ordering runs first, so the window is the true newest
-/// `limit`; `total` carries the full in-scope count.
+/// `limit`; `total` carries the full in-scope count of `messages`, exact as far as they are all
+/// there is.
 pub(crate) fn build_flat(
     messages: &[&AccountMessage],
     sort: ListSort,
@@ -152,6 +153,7 @@ pub(crate) fn build_flat(
     MailboxListSnapshot {
         mode: ViewMode::Flat,
         total: ordered.len(),
+        total_is_exact: true,
         rows: ordered
             .into_iter()
             .take(limit)
@@ -195,6 +197,7 @@ pub(crate) fn build_search(hits: &[&AccountMessage], limit: usize) -> MailboxLis
     MailboxListSnapshot {
         mode: ViewMode::Flat,
         total: rows.len(),
+        total_is_exact: true,
         rows,
         ..Default::default()
     }
@@ -256,6 +259,7 @@ pub(crate) fn build_threaded(
     MailboxListSnapshot {
         mode: ViewMode::Threaded,
         total: ordered.len(),
+        total_is_exact: true,
         rows: ordered
             .into_iter()
             .take(limit)

@@ -99,9 +99,11 @@ public sealed partial class MailboxModel : INotifyPropertyChanged
     /// by <see cref="ShowMore"/> as the list scrolls), in display order.</summary>
     public ObservableCollection<MailRow> Rows { get; } = new();
 
-    // Pagination: the full row count for the current view (set from each snapshot) and a guard
-    // that coalesces the burst of scroll events into one in-flight "show more" request.
+    // Pagination: how many rows the current view has in all, as far as the core knows (set from
+    // each snapshot), whether that was counted, and a guard that coalesces the burst of scroll
+    // events into one in-flight "show more" request.
     private ulong _total;
+    private bool _totalIsExact;
     private bool _loadMorePending;
     private bool _hadMore;
 
