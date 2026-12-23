@@ -54,13 +54,13 @@ impl TotalOf {
 /// The total of a list that drew `rows` of the `built` ones its load made. `cut` says the load
 /// filled its window, so the store may hold more; `counted` is the last count of them, if any.
 ///
-/// While `cut` holds and nothing is counted, the total is at least one more than the rows: a
-/// client asks for the next page only while it has fewer rows than the total.
+/// While `cut` holds the total is at least one more than the rows, whatever an earlier count
+/// said: a client asks for the next page only while it has fewer rows than the total.
 pub(crate) fn total(built: usize, rows: usize, cut: bool, counted: Option<usize>) -> usize {
-    match counted {
-        _ if !cut => built,
-        Some(counted) => counted.max(built),
-        None => built.max(rows + 1),
+    if cut {
+        built.max(rows + 1).max(counted.unwrap_or(0))
+    } else {
+        built
     }
 }
 
@@ -69,8 +69,18 @@ pub(crate) fn total(built: usize, rows: usize, cut: bool, counted: Option<usize>
 pub(crate) struct Uncounted {
     /// The folder whose "older mail" notice needs a count, and whether the list carries it now.
     pub(super) notice: Option<(AccountId, Mailbox, bool)>,
-    /// What the total is counted from, the rows the load made, and the total the list says now.
-    pub(super) total: Option<(TotalOf, usize, usize)>,
+    pub(super) total: Option<UncountedTotal>,
+}
+
+/// The total of a list whose load was cut, as it was drawn.
+#[derive(Debug)]
+pub(crate) struct UncountedTotal {
+    of: TotalOf,
+    /// The rows the load made, and those of them that were drawn.
+    built: usize,
+    rows: usize,
+    /// The total the list says now.
+    shown: usize,
 }
 
 impl<P: Provider> App<P> {
@@ -104,11 +114,16 @@ impl<P: Provider> App<P> {
         snapshot: &mut MailboxListSnapshot,
         cut: bool,
         of: Option<TotalOf>,
-    ) -> Option<(TotalOf, usize, usize)> {
-        let built = snapshot.total;
+    ) -> Option<UncountedTotal> {
+        let (built, rows) = (snapshot.total, snapshot.rows.len());
         let counted = of.as_ref().and_then(|of| self.last_count(of));
-        snapshot.total = total(built, snapshot.rows.len(), cut, counted);
-        of.filter(|_| cut).map(|of| (of, built, snapshot.total))
+        snapshot.total = total(built, rows, cut, counted);
+        of.filter(|_| cut).map(|of| UncountedTotal {
+            of,
+            built,
+            rows,
+            shown: snapshot.total,
+        })
     }
 
     /// Counts what `uncounted` names and no kept count still answers, and returns whether the
@@ -121,13 +136,13 @@ impl<P: Provider> App<P> {
             if let Some((account, mailbox, _)) = &uncounted.notice {
                 walked += usize::from(self.count_folder(account, &mailbox.id, Some(mailbox)).await);
             }
-            match &uncounted.total {
-                Some((TotalOf::Folders(mailboxes), ..)) => {
+            match uncounted.total.as_ref().map(|total| &total.of) {
+                Some(TotalOf::Folders(mailboxes)) => {
                     for (account, mailbox) in mailboxes {
                         walked += usize::from(self.count_folder(account, mailbox, None).await);
                     }
                 }
-                Some((TotalOf::Filtered(list), ..)) => {
+                Some(TotalOf::Filtered(list)) => {
                     walked += usize::from(self.count_filtered(list).await);
                 }
                 None => {}
@@ -145,9 +160,8 @@ impl<P: Provider> App<P> {
             .is_some_and(|(account, mailbox, shown)| {
                 holds_more(mailbox, self.folder_counts.folder(account, &mailbox.id)) != *shown
             });
-        let total_moved = uncounted.total.as_ref().is_some_and(|(of, built, shown)| {
-            self.last_count(of)
-                .is_some_and(|counted| counted.max(*built) != *shown)
+        let total_moved = uncounted.total.as_ref().is_some_and(|drawn| {
+            total(drawn.built, drawn.rows, true, self.last_count(&drawn.of)) != drawn.shown
         });
         notice_moved || total_moved
     }
@@ -218,5 +232,10 @@ mod tests {
     fn a_count_replaces_the_guess_and_never_goes_below_the_rows_read() {
         assert_eq!(total(500, 100, true, Some(600)), 600);
         assert_eq!(total(500, 100, true, Some(90)), 500);
+        assert_eq!(
+            total(17, 17, true, Some(17)),
+            18,
+            "an old count ends no list"
+        );
     }
 }
