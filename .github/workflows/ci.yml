@@ -15,11 +15,12 @@
 # parallel legs is still a fair trade when it shortens the run. Five rules hold:
 #   1. Every expensive job gates on `changes`, which derives the affected areas from the actual
 #      change set (scripts/ci/changed-areas.sh). A manual run forces any subset via `areas`.
-#   2. Compiled Rust is shared through a bucket outside GitHub (.github/actions/kache), crate by
-#      crate, between jobs as well as runs. GitHub's own caches hold what that does not: Cargo's
-#      downloads (`cache-targets: false`, because a `target/` in both would be fetched twice),
-#      Xcode's and Gradle's outputs. Only `main` writes GitHub's; see the `save-if` notes on each
-#      cache step.
+#   2. Compiled Rust comes from two caches, and in this order. GitHub's holds the dependencies, in
+#      one download per job, and only `main` writes it (as every GitHub cache here): see the
+#      `save-if` notes on each cache step. What it leaves out, this workspace's own crates above
+#      all, kache fetches crate by crate from a bucket all jobs share (.github/actions/kache). The
+#      bucket limits requests per second, so it is no place for hundreds of dependencies a job
+#      could have had in one piece; cargo asks kache only for what it does not find in `target/`.
 #   3. The Android and Linux RELEASE builds run on a `v*` tag (or a manual dispatch), not on every
 #      push. They were the two longest steps in the workflow — 255s and 121s, more than a third of
 #      the run's critical path — and what they prove is a property of the thing being shipped.
@@ -371,7 +372,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: lint
-          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Share compiled crates
@@ -430,7 +430,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: jmap-stalwart
-          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Share compiled crates
@@ -623,7 +622,6 @@ jobs:
           # Per leg, because each holds one target triple's dependencies and a shared key would
           # hand whichever leg saved second a cache with none of its own.
           shared-key: apple-${{ matrix.platform }}
-          cache-targets: false
           # Only main saves. A cache written on a PR ref is readable by nothing but that PR, so
           # every PR would upload ~1 GB that serves no later run and only evicts main's entries
           # from the repo's 10 GB budget. PRs restore main's entry and rebuild what they touched.
@@ -777,7 +775,6 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows
-          cache-targets: false
           # Every shard builds the same thing, so one of them saves it.
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
@@ -884,7 +881,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: android
-          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Share compiled crates
@@ -1053,7 +1049,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: android-native-fault
-          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Share compiled crates
@@ -1165,7 +1160,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: linux-${{ matrix.arch }}
-          cache-targets: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Share compiled crates
