@@ -84,6 +84,7 @@ const EARLY_CHECKS: &[&str] = &[
     "check-store-sandbox",
     "check-line-endings",
     "check-license-dir",
+    "check-rules-crate",
 ];
 
 /// The in-process contract checks the gate runs after the Python ones, in order. The last five are
