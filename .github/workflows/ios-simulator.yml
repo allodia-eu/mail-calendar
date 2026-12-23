@@ -142,7 +142,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: apple-ios
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 

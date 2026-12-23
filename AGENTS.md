@@ -363,7 +363,7 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `main` writes GitHub's caches. The `apple` job never links `aarch64-apple-ios`.
 - **CI jobs share compiled crates through a bucket** ([`.github/actions/kache`](.github/actions/kache/action.yml),
   which says who writes what); a job that compiles Rust starts with that step. The job summary holds
-  its hits and misses, or says that it had no cache. A `v*` tag and a fork's PR compile everything.
+  its hits and misses, or says why it built without. A `v*` tag and a fork's PR always do.
 - **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
   apt package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads

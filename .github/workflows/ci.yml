@@ -377,7 +377,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: lint
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -435,7 +434,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: workspace-tests
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -630,7 +628,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: apple-${{ matrix.platform }}
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -781,7 +778,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: windows
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -886,7 +882,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: android
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -1054,7 +1049,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: android-native-fault
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -1165,7 +1159,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: linux-${{ matrix.arch }}
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 
@@ -1422,7 +1415,6 @@ jobs:
       - name: Share compiled crates
         uses: ./.github/actions/kache
         with:
-          build: unbranded
           access-key: ${{ secrets.KACHE_S3_ACCESS_KEY }}
           secret-key: ${{ secrets.KACHE_S3_SECRET_KEY }}
 

@@ -10,9 +10,8 @@
 #     one, and writes only the latter. kache decides that from the event; `main` never reads what a
 #     pull request wrote.
 #   - A scheduled or manual run reads the main bucket and writes nothing.
-#   - A fork's pull request gets no key from GitHub, so kache is not installed and the job compiles
-#     everything.
-#   - Nor is it on a `v*` tag: a release is compiled from its sources alone.
+#   - A fork's pull request gets no key from GitHub, so kache is not installed there.
+#   - Nor is it on a `v*` tag: nothing a release contains comes out of the bucket.
 # kache deletes nothing from a bucket; a lifecycle rule on each bucket expires its objects.
 #
 # The cache can slow a build down but never fail one: every step here carries on when it cannot do
@@ -22,9 +21,6 @@ name: Share compiled crates
 description: Build through kache, with a shared bucket behind it
 
 inputs:
-  build:
-    description: Names this build's list of crates to fetch ahead. Jobs that build the same thing share a name.
-    required: true
   access-key:
     description: The bucket's access key. Empty means no cache.
     required: false
@@ -63,6 +59,11 @@ runs:
           # The bucket alone does not let a pull request write: without a prefix kache stays
           # read-only there. The two buckets keep it apart from the main one's, so the name is the same.
           echo 'KACHE_PULL_REQUEST_PREFIX=artifacts'
+          # Fetching ahead goes by a list of the last build's crates, which kache updates in place,
+          # and this bucket refuses the update. Without fetching ahead nothing reads the list, but
+          # the action still writes one after the build: a name of its own keeps that from failing.
+          echo 'KACHE_PREFETCH_ENABLED=0'
+          echo "KACHE_MANIFEST_KEY=run-$GITHUB_RUN_ID-$RANDOM$RANDOM"
           echo "KACHE_PULL_REQUEST_S3_ACCESS_KEY=$ACCESS_KEY"
           echo "KACHE_PULL_REQUEST_S3_SECRET_KEY=$SECRET_KEY"
         } >>"$GITHUB_ENV"
@@ -78,7 +79,6 @@ runs:
         s3-bucket: ${{ env.KACHE_S3_BUCKET }}
         s3-access-key-id: ${{ inputs.access-key }}
         s3-secret-access-key: ${{ inputs.secret-key }}
-        manifest-key: ${{ inputs.build }}
         cache-executables: true
         # On Windows the workspace is on D: and the default store on C:, a far slower disk that no
         # file can be linked from.
@@ -93,6 +93,6 @@ runs:
         report=$(kache doctor 2>&1) || true
         grep -E '^ *Remote' <<<"$report" || true
         if ! grep -qE '^ *Remote access +✓' <<<"$report"; then
-          echo '::warning title=kache::The shared cache does not answer, so this job compiles everything itself.'
-          echo '**kache** cannot reach its bucket: this job compiled everything itself.' >>"$GITHUB_STEP_SUMMARY"
+          echo '::warning title=kache::The bucket does not answer, so this job compiles for itself.'
+          echo '**kache** could not use its bucket: this job compiled for itself.' >>"$GITHUB_STEP_SUMMARY"
         fi
