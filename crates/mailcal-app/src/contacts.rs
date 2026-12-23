@@ -116,6 +116,7 @@ impl<P: Provider> App<P> {
         let mut asked = 0_usize;
         // Clone the account handles and sync with the read guard released; these are
         // network round-trips and must not hold the lock.
+        let seen = self.sign_ins_seen();
         let accounts = self.account_handles().await;
         // `acct` is the account's stored position, never the account id; ids embed the user's
         // address (`docs/logging.md`). It matches the mail sync's `sync[a{n}]` so one attached log
@@ -226,6 +227,7 @@ impl<P: Provider> App<P> {
                 }
                 self.apply_signin_expired(
                     &account.id,
+                    seen,
                     signin_expired(discovery, reaches.into_iter()),
                 );
             }

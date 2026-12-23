@@ -20,7 +20,7 @@ use std::{
 };
 
 use engine_api::{AccountId, Provider, TimeZoneId};
-use mailcal_app::App;
+use mailcal_app::{App, SignInsSeen};
 
 use crate::{
     SharedRegistry, account_registry::AccountDial, background::BackgroundManager, connection_log,
@@ -40,6 +40,12 @@ pub(crate) struct Reconnected {
     /// The accounts this pass queued for the next retry: those it could not reach, or reached
     /// only over plaintext. Not one whose sign-in was refused, which waits for a new credential.
     pub(crate) requeued: Vec<String>,
+}
+
+/// The accounts to dial, each as it was planned, and the sign-ins there were just before that.
+pub(crate) struct Plans {
+    pub(crate) dials: Vec<(AccountId, AccountDial)>,
+    pub(crate) seen: SignInsSeen,
 }
 
 /// Dials every account in `plans`, at most `MAX_CONCURRENT_DIALS` at a time: on success joins it
@@ -64,9 +70,10 @@ pub(crate) async fn reconnect_all(
     registry: SharedRegistry,
     disconnected: Arc<Mutex<HashSet<String>>>,
     redialling: crate::retry::Redialling,
-    plans: Vec<(AccountId, AccountDial)>,
+    plans: Plans,
     display_zone: TimeZoneId,
 ) -> Reconnected {
+    let Plans { dials, seen } = plans;
     // The accounts whose calendar or address-book server did not answer, for looking again
     // (`crate::dav_rediscovery`); one that has neither server stored is dropped there.
     let unanswered = Arc::new(Mutex::new(Vec::new()));
@@ -89,7 +96,14 @@ pub(crate) async fn reconnect_all(
             let uses_mail = plan
                 .capabilities()
                 .contains(mailcal_account::Capability::Mail);
-            match plan.run(&id, display_zone).await {
+            let dialled = plan.run(&id, display_zone).await;
+            // Signed in again mid-dial: that sign-in has connections of its own, and what this dial
+            // found is about the one before.
+            if app.signed_in_since(&id, seen) {
+                log::info!("reconnect: account[{index}] was signed in again mid-dial; discarding");
+                return None;
+            }
+            match dialled {
                 Ok(outcome) => {
                     // The user may have removed the account during the (slow) dial: its plan was
                     // snapshotted before the removal, so re-check the live registry before
@@ -173,7 +187,7 @@ pub(crate) async fn reconnect_all(
                     // the path a refused credential actually takes on every client: the interactive
                     // app dials nothing synchronously, so it surfaces here at boot, never through
                     // the sync-pass classifier.
-                    app.note_signin_expired(&id);
+                    app.note_signin_expired_of(&id, seen);
                     // The account failed whole, so what its calendar or contacts last said is
                     // no longer the news; the account's own prompt is.
                     app.note_use_problems(&id, app.use_problems(&id).paused_only());
@@ -259,7 +273,7 @@ pub(crate) async fn reconnect_all(
         let ids = connected.lock().expect("connected mutex poisoned").clone();
         app.refresh_calendar_of(&ids).await;
     };
-    schedule::dial_then_catch_up(plans, dial, catch_up, calendar).await;
+    schedule::dial_then_catch_up(dials, dial, catch_up, calendar).await;
     // Contacts have exactly the calendar's problem above, and it went unnoticed for the same
     // reason: nothing but the user opening the tab ever filled them. It stopped being
     // invisible when a sender's face started coming from a contact card: a launch where the

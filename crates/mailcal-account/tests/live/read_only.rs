@@ -37,11 +37,21 @@ impl CountingSink {
 
 #[async_trait::async_trait]
 impl TokenSink for CountingSink {
-    async fn refresh_token_rotated(&self, _account: &AccountId, _new_refresh_token: &str) {
+    async fn refresh_token_rotated(
+        &self,
+        _account: &AccountId,
+        _sign_in: mailcal_account::SignInNumber,
+        _new_refresh_token: &str,
+    ) {
         self.rotations.fetch_add(1, Ordering::SeqCst);
     }
 
-    async fn scopes_granted(&self, _account: &AccountId, _granted: &GrantedScopes) {
+    async fn scopes_granted(
+        &self,
+        _account: &AccountId,
+        _sign_in: mailcal_account::SignInNumber,
+        _granted: &GrantedScopes,
+    ) {
         self.refreshes.fetch_add(1, Ordering::SeqCst);
     }
 }

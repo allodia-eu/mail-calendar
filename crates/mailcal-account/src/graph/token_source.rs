@@ -16,7 +16,6 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use engine_core::ids::AccountId;
 use engine_provider::CredentialSubject;
 use mailcal_oauth::{GrantedScopes, OAuthClient, TokenRequestReach};
@@ -27,46 +26,17 @@ use crate::{AccountError, MicrosoftConfig};
 mod credential;
 mod failure;
 mod shared;
+mod sink;
 
 use failure::{
     DEAD_GRANT_COOLDOWN, FailureKind, MAYBE_PROCESSED_COOLDOWN, NOT_SENT_COOLDOWN, RefreshFailure,
 };
-pub use shared::CredentialOrigin;
-use shared::{SharedCredential, credential_for};
+pub use shared::{SignInCredential, SignInNumber};
+pub use sink::TokenSink;
 
 /// Refresh the access token this long **before** it actually expires, so a token never
 /// dies mid-request.
 const REFRESH_SKEW: Duration = Duration::minutes(5);
-
-/// A host sink for a **rotated** refresh token: Microsoft may return a new refresh token
-/// on each refresh and eventually invalidate the old one, so the host must overwrite the
-/// stored config in its OS keystore. Implemented by the bindings over the platform secure
-/// store; `None` (tests, or a host that hasn't wired it) keeps the rotation in memory only.
-#[async_trait]
-pub trait TokenSink: Send + Sync {
-    /// Reports that `account`'s refresh token was rotated to `new_refresh_token`; the
-    /// host re-serializes and re-persists that account's config.
-    async fn refresh_token_rotated(&self, account: &AccountId, new_refresh_token: &str);
-
-    /// Reports the scope set a refresh response named for `account`, on every refresh that
-    /// named one. The host records it over the stored set when the two differ: the response is
-    /// what the provider grants now, and consent withdrawn since the last one shows up nowhere
-    /// else.
-    async fn scopes_granted(&self, account: &AccountId, granted: &GrantedScopes);
-
-    /// Reports that the provider refused `account`'s stored refresh token: it will not mint a
-    /// token again, and only a fresh sign-in helps.
-    async fn sign_in_refused(&self, _account: &AccountId) {}
-
-    /// Reports who `account` belongs to, once Graph was asked
-    /// ([`GraphTokenSource::detect_affiliation`]). The host stores it with the account.
-    async fn affiliation_found(
-        &self,
-        _account: &AccountId,
-        _affiliation: &engine_api::Affiliation,
-    ) {
-    }
-}
 
 /// A shared, self-refreshing source of Graph access tokens for one account.
 pub struct GraphTokenSource {
@@ -81,8 +51,8 @@ pub struct GraphTokenSource {
     /// answers half the question. Safe to log: it names the protocol and nothing else.
     pub(super) provider: &'static str,
     pub(super) sink: Option<Arc<dyn TokenSink>>,
-    /// The account's credential state and its refresh single-flight; **shared with every other
-    /// token source for this account in this process**, not owned.
+    /// The sign-in's token state and its refresh single-flight; **shared with every other token
+    /// source for this sign-in in this process**, not owned.
     ///
     /// Owning it was the bug. Without the single-flight, every provider that found the access
     /// token stale posted its own refresh with the *same* refresh token; a server that rotates
@@ -90,7 +60,7 @@ pub struct GraphTokenSource {
     /// ratchet or client_id mismatch`; revokes the entire grant. Owning the single-flight
     /// fixed that within one core and left it wide open between two, which a host produces
     /// routinely (see [`shared`]). Sharing the state closes both with the same mechanism.
-    credential: Arc<SharedCredential>,
+    credential: SignInCredential,
 }
 
 impl core::fmt::Debug for GraphTokenSource {
@@ -105,6 +75,8 @@ impl core::fmt::Debug for GraphTokenSource {
 impl GraphTokenSource {
     /// Builds a token source for `config`, minting access tokens from its stored refresh
     /// token. `sink` (optional) receives a rotated refresh token for re-persistence.
+    /// `credential` is the sign-in's when another source already refreshes it, which this one
+    /// then shares; `None` makes one from the config.
     ///
     /// # Errors
     ///
@@ -113,7 +85,7 @@ impl GraphTokenSource {
         config: &MicrosoftConfig,
         account: AccountId,
         sink: Option<Arc<dyn TokenSink>>,
-        origin: CredentialOrigin,
+        credential: Option<SignInCredential>,
     ) -> Result<Arc<Self>, AccountError> {
         let oauth = OAuthClient::new(config.provider_config())
             .map_err(|err| AccountError::Graph(err.to_string()))?;
@@ -121,10 +93,10 @@ impl GraphTokenSource {
             oauth,
             account,
             &config.email,
-            config.refresh_token.expose().to_owned(),
+            credential
+                .unwrap_or_else(|| SignInCredential::new(config.refresh_token.expose().to_owned())),
             sink,
             "graph",
-            origin,
         ))
     }
 
@@ -136,12 +108,10 @@ impl GraphTokenSource {
         oauth: OAuthClient,
         account: AccountId,
         username: &str,
-        refresh_token: String,
+        credential: SignInCredential,
         sink: Option<Arc<dyn TokenSink>>,
         provider: &'static str,
-        origin: CredentialOrigin,
     ) -> Arc<Self> {
-        let credential = credential_for(&account, refresh_token, origin);
         Arc::new(Self {
             oauth,
             subject: CredentialSubject::new(account.as_str()),
@@ -167,13 +137,25 @@ impl GraphTokenSource {
         crate::throttle::account_retry(&self.account)
     }
 
+    /// Which sign-in this source refreshes.
+    #[must_use]
+    pub fn sign_in(&self) -> SignInNumber {
+        self.credential.number()
+    }
+
+    /// What another source for the same sign-in shares with this one.
+    #[must_use]
+    pub fn sign_in_credential(&self) -> SignInCredential {
+        self.credential.clone()
+    }
+
     /// Seeds the cached access token + expiry; used right after the sign-in code
     /// exchange, whose fresh access token would otherwise be discarded and immediately
     /// re-refreshed on the first sync.
     pub fn seed_access_token(&self, access_token: String, expires_at: OffsetDateTime) {
         let mut state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         state.access_token = access_token;
@@ -199,7 +181,7 @@ impl GraphTokenSource {
         {
             let mut state = self
                 .credential
-                .state
+                .state()
                 .lock()
                 .expect("token state mutex poisoned");
             if state.access_token == refused {
@@ -214,7 +196,7 @@ impl GraphTokenSource {
     fn cached(&self, now: OffsetDateTime) -> Option<String> {
         let state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         (!state.access_token.is_empty() && now + REFRESH_SKEW < state.expires_at)
@@ -234,7 +216,7 @@ impl GraphTokenSource {
     fn recent_failure(&self, now: OffsetDateTime) -> Option<(FailureKind, String, Duration)> {
         let state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         let failure = state.last_failure.as_ref()?;
@@ -247,7 +229,7 @@ impl GraphTokenSource {
     fn note_failure(&self, at: OffsetDateTime, kind: FailureKind, message: String) {
         let mut state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         state.last_failure = Some(RefreshFailure { at, kind, message });
@@ -258,7 +240,7 @@ impl GraphTokenSource {
     fn last_failure(&self) -> Option<(FailureKind, i64)> {
         let state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         state
@@ -273,7 +255,7 @@ impl GraphTokenSource {
     fn backdate_failure(&self, by: Duration) {
         let mut state = self
             .credential
-            .state
+            .state()
             .lock()
             .expect("token state mutex poisoned");
         if let Some(failure) = state.last_failure.as_mut() {
@@ -304,7 +286,7 @@ impl GraphTokenSource {
         // Only one refresh at a time. Whoever waited here may find the winner already cached a
         // fresh token, in which case there is nothing left to do; re-check *after* acquiring,
         // or every waiter would go on to post the replay this lock exists to prevent.
-        let _refreshing = self.credential.refreshing.lock().await;
+        let _refreshing = self.credential.refreshing().lock().await;
         let now = OffsetDateTime::now_utc();
         if let Some(token) = self.cached(now) {
             log::debug!("graph: another caller refreshed while we waited; using its token");
@@ -328,7 +310,7 @@ impl GraphTokenSource {
         let (refresh_token, had_token, attempts) = {
             let mut state = self
                 .credential
-                .state
+                .state()
                 .lock()
                 .expect("token state mutex poisoned");
             state.attempts += 1;
@@ -389,7 +371,7 @@ impl GraphTokenSource {
                 // asking again, and every provider on the account is queued behind this one.
                 self.note_failure(now, FailureKind::DeadGrant, err.to_string());
                 if let Some(sink) = self.sink.as_ref() {
-                    sink.sign_in_refused(&self.account).await;
+                    sink.sign_in_refused(&self.account, self.sign_in()).await;
                 }
                 return Err(AccountError::SigninRejected(err.to_string()));
             }
@@ -430,7 +412,7 @@ impl GraphTokenSource {
         {
             let mut state = self
                 .credential
-                .state
+                .state()
                 .lock()
                 .expect("token state mutex poisoned");
             state.access_token.clone_from(&access);
@@ -462,7 +444,8 @@ impl GraphTokenSource {
                     "oauth: [{account_handle}] the server rotated this account's refresh token; \
                      handing it to the host to re-persist",
                 );
-                sink.refresh_token_rotated(&self.account, new_refresh).await;
+                sink.refresh_token_rotated(&self.account, self.sign_in(), new_refresh)
+                    .await;
             }
             (None, Some(_)) => log::warn!(
                 "oauth: [{account_handle}] the server rotated this account's refresh token but NO token \
@@ -475,7 +458,8 @@ impl GraphTokenSource {
             self.sink.as_ref(),
             GrantedScopes::from_refresh(&tokens.scope),
         ) {
-            sink.scopes_granted(&self.account, &granted).await;
+            sink.scopes_granted(&self.account, self.sign_in(), &granted)
+                .await;
         }
         Ok(access)
     }

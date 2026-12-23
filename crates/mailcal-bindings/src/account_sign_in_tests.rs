@@ -113,7 +113,7 @@ fn a_password_that_does_not_connect_leaves_the_account_signed_in_through_its_pro
     assert!(signs_in_through_its_provider(&app, &id));
     assert!(
         recorder.persisted.lock().unwrap().is_empty(),
-        "nothing is stored before the password connects"
+        "nothing is stored over the provider's sign-in"
     );
 }
 
@@ -173,7 +173,7 @@ fn a_calendar_set_up_again_offers_its_password_to_the_calendar_already_there() {
     assert_eq!(id, again_id, "the same calendar");
     let (app, recorder) = booted("sign-in-calendar-again", vec![config]);
 
-    let used = app.use_credential_from(id, again, None);
+    let used = app.use_credential_from(id.clone(), again, None);
 
     assert!(
         matches!(

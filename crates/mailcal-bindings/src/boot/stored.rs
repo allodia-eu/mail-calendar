@@ -12,15 +12,16 @@
 //!
 //! Split out of `boot.rs` to keep each file under the 500-line limit; no FFI macros live here.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use engine_api::{AccountId, Provider, TimeZoneId};
-use mailcal_account::{CredentialOrigin, GraphTokenSource, TokenSink};
+use mailcal_account::{GraphTokenSource, ImapConnections, OAuthGrant, TokenSink};
 use mailcal_app::Account;
 
 use super::opened_by;
 use crate::{
-    BoxedAccount, ConnectedAccount, MailcalError, SharedRegistry, account_registry::ConnectFailure,
+    BoxedAccount, ConnectedAccount, MailcalError, SharedRegistry,
+    account_registry::{ConnectFailure, Live, OpenedAccount, SignIn},
 };
 
 /// Builds one stored account **offline**; its id, identity, and re-connection state derived from
@@ -31,15 +32,14 @@ use crate::{
 /// moment later. The account comes back with empty providers (exactly like a failed dial), ready
 /// for the dial to fill in.
 ///
-/// The token source it builds is the account's **only** one, and the entry it returns carries it. A
-/// second source over the same refresh token would be two independent refreshers of one credential
-/// (the replay a ratcheting server revokes a grant for) which is why the dial reuses this one
-/// rather than building its own.
+/// The token source it builds is the account's **only** one in this core, and the entry it returns
+/// carries it. A second source over the same refresh token would be two independent refreshers of
+/// one credential (the replay a ratcheting server revokes a grant for) which is why the dial
+/// reuses this one rather than building its own.
 ///
-/// `origin` says whether this credential came out of the host's store or out of a sign-in that has
-/// just replaced it, which decides whether the account's token state may be adopted from another
-/// core in this process. See [`CredentialOrigin`]; getting it wrong is silent for an hour and then
-/// permanent.
+/// `sign_in` is the account's when the config keeps the sign-in it has, whose tokens the new
+/// source then shares; `None` for a sign-in of its own. Getting it wrong is silent for an hour and
+/// then permanent.
 ///
 /// # Errors
 ///
@@ -49,9 +49,9 @@ use crate::{
 pub(crate) fn prepare_stored_account(
     config_toml: &str,
     sink: &Arc<dyn TokenSink>,
-    origin: CredentialOrigin,
+    sign_in: Option<SignIn>,
 ) -> Result<PreparedAccount, MailcalError> {
-    StoredConfig::parse(config_toml)?.prepare(sink, origin)
+    StoredConfig::parse(config_toml)?.prepare(sink, sign_in)
 }
 
 /// Why a stored config was left out at boot, worded for the diagnostic log.
@@ -67,23 +67,9 @@ pub(crate) const fn skip_reason(err: &MailcalError) -> &'static str {
 }
 
 /// A stored config parsed and its id derived, before any token source exists for it.
-///
-/// The split exists because building a token source with [`CredentialOrigin::FreshSignIn`]
-/// replaces the process-wide token state for its id, so a caller that may yet refuse the account
-/// asks its questions of this first.
 pub(crate) struct StoredConfig {
     id: AccountId,
-    config: StoredKind,
-}
-
-/// What a stored config parsed as. Boxing the wide IMAP config would buy nothing: it lives for one
-/// add or boot step and becomes a [`ConnectedAccount`] that is as wide.
-#[allow(clippy::large_enum_variant)]
-enum StoredKind {
-    Microsoft(mailcal_account::MicrosoftConfig),
-    Google(mailcal_account::GoogleConfig),
-    Jmap(mailcal_account::JmapAccountConfig),
-    Imap(mailcal_account::AccountConfig),
+    stored: ConnectedAccount,
 }
 
 impl StoredConfig {
@@ -95,23 +81,27 @@ impl StoredConfig {
     /// [`MailcalError::Engine`] if its id cannot be derived.
     pub(crate) fn parse(config_toml: &str) -> Result<Self, MailcalError> {
         let load = |err: mailcal_account::ConfigError| MailcalError::Config(err.to_string());
-        let config = if is_microsoft_toml(config_toml) {
-            StoredKind::Microsoft(mailcal_account::load_microsoft_str(config_toml).map_err(load)?)
+        let stored = if is_microsoft_toml(config_toml) {
+            let config = mailcal_account::load_microsoft_str(config_toml).map_err(load)?;
+            ConnectedAccount::Microsoft { config }
         } else if is_google_toml(config_toml) {
-            StoredKind::Google(mailcal_account::load_google_str(config_toml).map_err(load)?)
+            let config = mailcal_account::load_google_str(config_toml).map_err(load)?;
+            ConnectedAccount::Google { config }
         } else if is_jmap_toml(config_toml) {
-            StoredKind::Jmap(mailcal_account::load_jmap_str(config_toml).map_err(load)?)
+            let config = mailcal_account::load_jmap_str(config_toml).map_err(load)?;
+            ConnectedAccount::jmap_account(config)
         } else {
-            StoredKind::Imap(mailcal_account::load_str(config_toml).map_err(load)?)
+            let config = mailcal_account::load_str(config_toml).map_err(load)?;
+            ConnectedAccount::imap_account(config)
         };
-        let id = match &config {
-            StoredKind::Microsoft(config) => config.account_id(),
-            StoredKind::Google(config) => config.account_id(),
-            StoredKind::Jmap(config) => config.account_id(),
-            StoredKind::Imap(config) => config.account_id(),
+        let id = match &stored {
+            ConnectedAccount::Microsoft { config } => config.account_id(),
+            ConnectedAccount::Google { config } => config.account_id(),
+            ConnectedAccount::Jmap { config, .. } => config.account_id(),
+            ConnectedAccount::Imap { config, .. } => config.account_id(),
         }
         .map_err(|err| MailcalError::Engine(err.to_string()))?;
-        Ok(Self { id, config })
+        Ok(Self { id, stored })
     }
 
     /// The id the account is keyed by.
@@ -121,15 +111,11 @@ impl StoredConfig {
 
     /// The id the account's own settings derive, whatever id is pinned; `None` when none derives.
     pub(crate) fn derived_account_id(&self) -> Option<AccountId> {
-        match &self.config {
-            StoredKind::Microsoft(config) => config.derived_account_id().ok(),
-            StoredKind::Google(config) => config.derived_account_id().ok(),
-            StoredKind::Jmap(config) => config.derived_account_id().ok(),
-            StoredKind::Imap(config) => config.derived_account_id().ok(),
-        }
+        self.stored.derived_account_id()
     }
 
-    /// Builds the account's one token source and the entry the registry takes.
+    /// Builds the account's one token source and the entry the registry takes, signed in as
+    /// [`prepare_stored_account`] says.
     ///
     /// # Errors
     ///
@@ -137,50 +123,61 @@ impl StoredConfig {
     pub(crate) fn prepare(
         self,
         sink: &Arc<dyn TokenSink>,
-        origin: CredentialOrigin,
+        sign_in: Option<SignIn>,
     ) -> Result<PreparedAccount, MailcalError> {
-        let Self { id, config } = self;
-        let connected = match config {
-            StoredKind::Microsoft(config) => {
-                // The shared, self-refreshing token source builds without a live socket.
-                let tokens =
-                    GraphTokenSource::new(&config, id.clone(), Some(Arc::clone(sink)), origin)
-                        .map_err(|err| MailcalError::Connect(err.to_string()))?;
-                ConnectedAccount::Microsoft { config, tokens }
-            }
-            StoredKind::Google(config) => {
-                // The provider-neutral token source builds without a live socket.
-                let tokens = mailcal_account::google_token_source(
-                    &config,
-                    id.clone(),
-                    Some(Arc::clone(sink)),
-                    origin,
-                )
-                .map_err(|err| MailcalError::Connect(err.to_string()))?;
-                ConnectedAccount::Google { config, tokens }
-            }
-            StoredKind::Jmap(config) => {
-                // An OAuth JMAP account's token source builds without a live socket; a
-                // stored-secret account has nothing to refresh and gets none.
-                let tokens = jmap_tokens(&config, &id, sink, origin)?;
-                ConnectedAccount::Jmap {
-                    config,
-                    tokens,
-                    session: crate::jmap_session::JmapSession::default(),
-                }
-            }
-            StoredKind::Imap(config) => {
-                // An OAuth IMAP account's token source builds without a live socket; a password
-                // account has nothing to refresh and gets none.
-                let tokens = imap_tokens(&config, &id, sink, origin)?;
-                ConnectedAccount::imap_account(config, tokens)
-            }
-        };
+        let Self { id, stored } = self;
+        let live = open(&id, &stored, sink, sign_in)?;
         Ok(PreparedAccount {
-            account: placeholder(id, &connected),
-            connected,
+            account: placeholder(id, &stored),
+            opened: OpenedAccount::new(stored, live),
         })
     }
+}
+
+/// What this core needs to use the account `stored`: a token source reporting to `sink` for one
+/// that signs in with a grant, and an IMAP account's connections. Neither opens a socket yet.
+fn open(
+    id: &AccountId,
+    stored: &ConnectedAccount,
+    sink: &Arc<dyn TokenSink>,
+    sign_in: Option<SignIn>,
+) -> Result<Live, MailcalError> {
+    let credential = match &sign_in {
+        Some(SignIn::Grant(credential)) => Some(credential.clone()),
+        Some(SignIn::Secret(_)) | None => None,
+    };
+    let report = Some(Arc::clone(sink));
+    let standards = |grant: Option<&OAuthGrant>, username: &str, protocol, credential| {
+        grant
+            .map(|grant| {
+                mailcal_account::oauth_token_source(
+                    grant,
+                    id.clone(),
+                    username,
+                    Some(Arc::clone(sink)),
+                    credential,
+                    protocol,
+                )
+            })
+            .transpose()
+    };
+    let tokens = match stored {
+        ConnectedAccount::Microsoft { config } => {
+            GraphTokenSource::new(config, id.clone(), report, credential).map(Some)
+        }
+        ConnectedAccount::Google { config } => {
+            mailcal_account::google_token_source(config, id.clone(), report, credential).map(Some)
+        }
+        ConnectedAccount::Jmap { config, .. } => {
+            standards(config.oauth.as_ref(), &config.email, "jmap", credential)
+        }
+        ConnectedAccount::Imap { config, .. } => {
+            standards(config.oauth.as_ref(), config.username(), "imap", credential)
+        }
+    }
+    .map_err(|err| MailcalError::Connect(err.to_string()))?;
+    let connections = matches!(stored, ConnectedAccount::Imap { .. }).then(ImapConnections::new);
+    Ok(Live::new(sign_in, tokens, connections))
 }
 
 /// The provider-less account the app lists for `connected` before its dial lands: named from its
@@ -202,10 +199,10 @@ pub(crate) fn placeholder(id: AccountId, connected: &ConnectedAccount) -> BoxedA
 }
 
 /// One stored account prepared offline: the provider-less placeholder [`BoxedAccount`] the app
-/// lists, and the [`ConnectedAccount`] entry the registry takes.
+/// lists, and the [`OpenedAccount`] the registry takes.
 pub(crate) struct PreparedAccount {
     pub(crate) account: BoxedAccount,
-    pub(crate) connected: ConnectedAccount,
+    pub(crate) opened: OpenedAccount,
 }
 
 /// Whether a stored config TOML is a Microsoft (OAuth) account; it parses as a `[microsoft]`
@@ -253,65 +250,6 @@ pub(crate) async fn connect_graph_calendars(
     }
 }
 
-/// The shared, self-refreshing token source for an **OAuth** IMAP account, or `None` for a
-/// password one (which has nothing to refresh). Built without a live socket.
-///
-/// The IMAP twin of [`jmap_tokens`], and the same shape for the same reason: both are the
-/// standards flow against a discovered server, so both persist the same grant.
-///
-/// # Errors
-///
-/// Returns [`MailcalError::Connect`] if the OAuth HTTP client cannot be built; fatal for that
-/// account, exactly as it is for a Microsoft one.
-pub(super) fn imap_tokens(
-    config: &mailcal_account::AccountConfig,
-    id: &engine_api::AccountId,
-    sink: &Arc<dyn TokenSink>,
-    origin: CredentialOrigin,
-) -> Result<Option<Arc<GraphTokenSource>>, MailcalError> {
-    let Some(grant) = config.oauth.as_ref() else {
-        return Ok(None);
-    };
-    mailcal_account::oauth_token_source(
-        grant,
-        id.clone(),
-        config.username(),
-        Some(Arc::clone(sink)),
-        origin,
-        "imap",
-    )
-    .map(Some)
-    .map_err(|err| MailcalError::Connect(err.to_string()))
-}
-
-/// The shared, self-refreshing token source for an **OAuth** JMAP account, or `None` for a
-/// stored-secret one (which has nothing to refresh). Built without a live socket.
-///
-/// # Errors
-///
-/// Returns [`MailcalError::Connect`] if the OAuth HTTP client cannot be built; fatal for that
-/// account, exactly as it is for a Microsoft one.
-pub(super) fn jmap_tokens(
-    config: &mailcal_account::JmapAccountConfig,
-    id: &engine_api::AccountId,
-    sink: &Arc<dyn TokenSink>,
-    origin: CredentialOrigin,
-) -> Result<Option<Arc<GraphTokenSource>>, MailcalError> {
-    let Some(grant) = config.oauth.as_ref() else {
-        return Ok(None);
-    };
-    mailcal_account::oauth_token_source(
-        grant,
-        id.clone(),
-        &config.email,
-        Some(Arc::clone(sink)),
-        origin,
-        "jmap",
-    )
-    .map(Some)
-    .map_err(|err| MailcalError::Connect(err.to_string()))
-}
-
 #[cfg(test)]
 #[path = "stored_tests.rs"]
 mod tests;
@@ -340,13 +278,13 @@ pub(super) fn prepare_accounts(
 ) -> Prepared {
     let mut accounts = Vec::with_capacity(configs.len());
     let mut account_errors = Vec::new();
+    // Those another core of this process had already, which it knows best.
+    let mut shared = HashSet::new();
     for (position, config_toml) in configs.iter().enumerate() {
-        // Stored: a second core in this process may already hold a fresher token for this
-        // account than the store does, and it must be adopted rather than raced.
-        match prepare_stored_account(config_toml, sink, CredentialOrigin::Stored) {
-            Ok(prepared) => {
-                let id = prepared.account.id.as_str().to_owned();
-                registry.pre_register(id.clone(), prepared.connected);
+        match open_stored(registry, sink, config_toml, &mut shared) {
+            Ok(None) => {}
+            Ok(Some(account)) => {
+                let id = account.id.as_str().to_owned();
                 // One account per id. A host that hands one in twice (a dev launch injects its
                 // canned account beside the copy the core stored for it) gets the later config,
                 // which holds what was chosen since, in the first one's place.
@@ -359,8 +297,7 @@ pub(super) fn prepare_accounts(
                 accounts.retain(|account| !opened_by(account.id.as_str(), &id));
                 let at = at.unwrap_or(accounts.len());
                 // Listed after the account whose sign-in opens them.
-                let listed =
-                    std::iter::once(prepared.account).chain(registry.shared_placeholders(&id));
+                let listed = std::iter::once(account).chain(registry.shared_placeholders(&id));
                 accounts.splice(at..at, listed);
             }
             Err(err) => {
@@ -382,4 +319,58 @@ pub(super) fn prepare_accounts(
         accounts,
         account_errors,
     }
+}
+
+/// Registers the account the host stored as `config_toml` and answers with its placeholder;
+/// `None` for one another core of this process has erased since the host read it.
+///
+/// What the host read may be behind what this process has stored since, so an account another core
+/// has is taken from that core, with its sign-in; and one no core has any more from the last
+/// document stored for it. Under the account's write lock, so nothing is stored for it in between.
+fn open_stored(
+    registry: &SharedRegistry,
+    sink: &Arc<dyn TokenSink>,
+    config_toml: &str,
+    shared: &mut HashSet<AccountId>,
+) -> Result<Option<BoxedAccount>, MailcalError> {
+    let read = StoredConfig::parse(config_toml)?;
+    let id = read.id().clone();
+    let (mut held, mut removed) = (false, false);
+    let opened = registry.accounts().writing(id.as_str(), || {
+        let documents = registry.accounts().documents();
+        let newest = documents.newest(config_toml);
+        let unseen = documents.read(id.as_str(), config_toml);
+        if shared.contains(&id) {
+            return Ok(None);
+        }
+        if let Some((stored, sign_in)) = registry.held_by_another_core(id.as_str()) {
+            let live = open(&id, &stored, sink, Some(sign_in))?;
+            registry.share(id.as_str(), live);
+            shared.insert(id.clone());
+            held = true;
+            return Ok(Some(placeholder(id.clone(), &stored)));
+        }
+        if unseen {
+            documents.overtaken(id.as_str());
+        }
+        let Some(newest) = newest else {
+            removed = true;
+            return Ok(None);
+        };
+        let config = if newest == config_toml {
+            read
+        } else {
+            StoredConfig::parse(&newest)?
+        };
+        let prepared = config.prepare(sink, None)?;
+        registry.register_stored(id.as_str(), prepared.opened);
+        Ok(Some(prepared.account))
+    });
+    if held {
+        log::info!("boot: an account is shared with a sync that is still running");
+    }
+    if removed {
+        log::info!("boot: an account removed since the accounts were read was left out");
+    }
+    opened
 }

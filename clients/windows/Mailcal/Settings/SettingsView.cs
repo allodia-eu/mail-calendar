@@ -244,7 +244,12 @@ public sealed partial class SettingsView : UserControl
             Message = L10n.SettingsLanguageRestartMessage(),
         };
         var relaunch = new Button { Content = L10n.SettingsLanguageRestartNow() };
-        relaunch.Click += (_, _) => Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
+        relaunch.Click += (_, _) =>
+        {
+            // Restart ends the process without closing a window.
+            _model.SaveBeforeEnding();
+            Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
+        };
         restart.ActionButton = relaunch;
 
         languageBox.SelectionChanged += (_, _) =>

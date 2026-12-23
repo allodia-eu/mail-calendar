@@ -18,7 +18,7 @@ use super::{
     preferences, runtime_timers, search::SearchState, selection::Selection, send_toast, settings,
     setup_onboarding, sync_line, time_zone, welcome,
 };
-use crate::{appearance, boot, boot::BootedApp, crash, l10n, logger};
+use crate::{appearance, boot, boot::BootedApp, closing, crash, l10n, logger};
 
 impl SimpleComponent for AppWindow {
     type Init = ();
@@ -60,7 +60,13 @@ impl SimpleComponent for AppWindow {
             Self::Open(model) => model.update_message(message, &sender),
             Self::Opening(opening) => match message {
                 AppInput::LaunchStatusDue => opening.status_due(),
-                AppInput::Booted(booted) => {
+                AppInput::Booted(Err(failure)) => opening.failed(failure),
+                AppInput::RetryLaunch => {
+                    if opening.retry() {
+                        launch::open_core(sender.input_sender());
+                    }
+                }
+                AppInput::Booted(Ok(booted)) => {
                     let held = opening.take_held();
                     let mut model = Box::new(AppModel::open(booted, sender.input_sender()));
                     if let Some(app) = &model.app {
@@ -97,27 +103,21 @@ impl SimpleComponent for AppWindow {
         widgets.render(self);
     }
 
-    /// The app is quitting: a change to the settings still being written is written first
-    /// (`docs/waiting.md`, rule 7).
+    /// The app is quitting: what is not stored yet is stored first (`docs/waiting.md`, rule 7).
     fn shutdown(&mut self, _widgets: &mut Self::Widgets, _output: relm4::Sender<()>) {
         if let Self::Open(model) = self
             && let Some(app) = &model.app
         {
-            app.finish_saving_settings();
+            closing::store_what_is_unsaved(app);
         }
     }
 }
 
 impl AppModel {
-    /// The model over what the core's constructor returned: the core, or why it could not open.
-    pub(super) fn open(booted: Result<BootedApp, String>, input: &relm4::Sender<AppInput>) -> Self {
-        let (app, secrets, snapshot, boot_error) = match booted {
-            Ok(booted) => {
-                let snapshot = booted.app.mailbox_list();
-                (Some(booted.app), booted.secrets, snapshot, None)
-            }
-            Err(error) => (None, None, model::empty_mailbox(), Some(error)),
-        };
+    /// The model over the core that opened.
+    pub(super) fn open(booted: BootedApp, input: &relm4::Sender<AppInput>) -> Self {
+        let snapshot = booted.app.mailbox_list();
+        let (app, secrets) = (Some(booted.app), booted.secrets);
         // The core installed the log sink on the way through, so GTK's own warnings and criticals
         // now have somewhere to land (crate::crash).
         crash::capture_toolkit_diagnostics();
@@ -241,7 +241,6 @@ impl AppModel {
             sync_status,
             sync_bar,
             requested_refresh,
-            boot_error,
             webview_available: true,
             calendar_refresh: calendar_actions::CalendarRefreshGate::default(),
             launcher_badge: launcher_badge::LauncherBadge::default(),

@@ -5,9 +5,11 @@
 import MailcalBindings
 
 /// Whether `configs` hold no mail account, which is what a first run is: an Allodia sign-in or a
-/// saved endpoint key made before any mailbox was added is not one.
+/// saved endpoint key made before any mailbox was added is not one. Nor is a config the core cannot
+/// read, the empty one of a damaged item included: it leaves that account out, so an app opened on
+/// it alone would be an empty mailbox (docs/boot-sequence.md, rule 4).
 func holdsNoMailAccount(_ configs: [String]) -> Bool {
-    configs.allSatisfy { isReservedConfig(config: $0) }
+    configs.allSatisfy { isReservedConfig(config: $0) || !storedAccountIsReadable(config: $0) }
 }
 
 /// The entries in `configs` that are not mail accounts, which a debug launch connecting a canned

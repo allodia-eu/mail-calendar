@@ -295,13 +295,12 @@ internal sealed partial class App
         return found!;
     }
 
-    /// <summary>Raises the mailbox the way a person does, by pressing its title: a window the app
-    /// has just opened stays in front until the reader asks for the mailbox.</summary>
+    /// <summary>Raises the mailbox: a window the app has just opened stays in front until the reader asks
+    /// for the mailbox. Without a press on its title bar, since two of those within the double-click time
+    /// maximise the window, for every case after it.</summary>
     internal void ShowMailbox()
     {
-        var title = Agent.Find(Filter.ById("PART_TitleText") with { Window = Mailbox.Hwnd })
-            ?? throw new InvalidOperationException("the mailbox's title bar shows no title");
-        Input.Click(title);
+        Input.BringToFront(Mailbox.Hwnd);
         Agent.Settle();
     }
 

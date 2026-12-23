@@ -205,13 +205,15 @@ impl<P: Provider> App<P> {
     }
 
     /// Registers a newly-added user account without syncing, then gives it the product default
-    /// three-month depth before its first background sync starts.
+    /// three-month depth before its first background sync starts. One that was set up already has
+    /// a new sign-in from here on.
     pub async fn add_new_account_deferred(&self, account: Account<P>) {
         let id = account.id.clone();
         // Before the account's first snapshot, which would otherwise call its list empty while
         // the download that fills it is still to start.
         self.note_first_download(&id, true);
         self.add_account_deferred(account).await;
+        self.clear_signin_expired(&id);
         self.set_account_sync_depth(id.as_str(), new_account_sync_depth_months())
             .await;
     }

@@ -6,10 +6,8 @@ use std::sync::{Arc, Mutex};
 use engine_api::{AccountId, Affiliation, OrganizationId};
 use mailcal_account::{GoogleConfig, MicrosoftConfig, Secret, TokenSink};
 
-use super::BindingTokenSink;
-use crate::{
-    ConnectedAccount, account_registry::AccountRegistry, credential_store::AccountCredentialStore,
-};
+use super::{BindingTokenSink, CredentialWrites};
+use crate::{account_registry::AccountRegistry, credential_store::AccountCredentialStore};
 
 /// A host store that records what it was asked to persist.
 #[derive(Default)]
@@ -47,22 +45,17 @@ fn microsoft_account(stored: Option<Affiliation>) -> (AccountId, BindingTokenSin
         shape: mailcal_account::AccountShape::default(),
     };
     let id = config.account_id().expect("a valid account id");
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::Stored,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Microsoft { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(config, tokens),
     );
     let store = Arc::new(Store::default());
+    let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
     let sink = BindingTokenSink {
-        registry,
-        store: Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+        store: CredentialWrites::new(host, &registry),
     };
     (id, sink, store)
 }
@@ -145,22 +138,17 @@ async fn a_google_account_records_its_answer_too() {
         shape: mailcal_account::AccountShape::default(),
     };
     let id = config.account_id().expect("a valid account id");
-    let tokens = mailcal_account::google_token_source(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::Stored,
-    )
-    .expect("a token source over a well-formed config");
+    let tokens = mailcal_account::google_token_source(&config, id.clone(), None, None)
+        .expect("a token source over a well-formed config");
     let registry = AccountRegistry::new();
-    registry.pre_register(
-        id.as_str().to_owned(),
-        ConnectedAccount::Google { config, tokens },
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::google(config, tokens),
     );
     let store = Arc::new(Store::default());
+    let host = Arc::clone(&store) as Arc<dyn AccountCredentialStore>;
     let sink = BindingTokenSink {
-        registry,
-        store: Arc::clone(&store) as Arc<dyn AccountCredentialStore>,
+        store: CredentialWrites::new(host, &registry),
     };
 
     sink.affiliation_found(&id, &Affiliation::Personal).await;

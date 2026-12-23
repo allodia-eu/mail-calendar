@@ -1,6 +1,6 @@
 //! A standards account's edited servers, checked against the registry before anything dials them.
 
-use mailcal_account::{Capabilities, EndpointEdit, EndpointGap};
+use mailcal_account::{AccountShape, Capabilities, EndpointEdit, EndpointGap};
 
 use super::AccountRegistry;
 use crate::{ConnectedAccount, MailcalError};
@@ -9,20 +9,15 @@ impl AccountRegistry {
     /// What `edit` leaves out of `id`'s servers, as [`Self::edited_endpoints`] would refuse it;
     /// `None` for an account whose servers cannot be edited, which refuses for another reason.
     pub(crate) fn endpoint_gap(&self, id: &str, edit: &EndpointEdit) -> Option<EndpointGap> {
-        match self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned")
-            .get(id)
-        {
+        match self.entries().get(id) {
             Some(ConnectedAccount::Imap { config, .. }) if !config.is_oauth() => edit.gap(config),
             _ => None,
         }
     }
 
-    /// `id`'s config with `edit` applied, serialized for a dial and the host's store, the uses
-    /// whose server moved to another host, and the uses the edit switched on. Nothing in the
-    /// registry changes.
+    /// `id`'s config with `edit` applied, serialized for a dial and the host's store, the settings
+    /// it had, the uses whose server moved to another host, and the uses the edit switched on.
+    /// Nothing in the registry changes.
     ///
     /// # Errors
     ///
@@ -33,12 +28,9 @@ impl AccountRegistry {
         &self,
         id: &str,
         edit: &EndpointEdit,
-    ) -> Result<(String, Capabilities, Capabilities), MailcalError> {
+    ) -> Result<(String, AccountShape, Capabilities, Capabilities), MailcalError> {
         let refused = |reason: String| MailcalError::Config(reason);
-        let entries = self
-            .entries
-            .lock()
-            .expect("account registry mutex poisoned");
+        let entries = self.entries();
         let config = match entries.get(id) {
             Some(ConnectedAccount::Imap { config, .. }) if !config.is_oauth() => config,
             Some(_) => {
@@ -65,6 +57,11 @@ impl AccountRegistry {
             .config
             .to_toml()
             .map_err(|err| refused(err.to_string()))?;
-        Ok((config_toml, edited.moved, edited.added))
+        Ok((
+            config_toml,
+            config.shape.clone(),
+            edited.moved,
+            edited.added,
+        ))
     }
 }

@@ -188,6 +188,7 @@ capability matrix, and every privacy claim must match [`docs/privacy-policy.md`]
 | [`onboarding.md`](docs/onboarding.md) | The first add-an-account screen |
 | [`account-autodetect.md`](docs/account-autodetect.md) | Account autodetection; untrusted results, no address in a URL |
 | [`certificate-exceptions.md`](docs/certificate-exceptions.md) | Accepting a server certificate that does not verify |
+| [`credential-record.md`](docs/credential-record.md) | How a credential is stored: the record, the host's read, replace and erase, Windows' two slots |
 | [`mail-oauth.md`](docs/mail-oauth.md) | OAuth at an unknown provider |
 | [`nextcloud-sign-in.md`](docs/nextcloud-sign-in.md) | Nextcloud Login Flow v2 |
 | [`mcp.md`](docs/mcp.md) | The MCP server |
@@ -310,8 +311,10 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   fails on (`cannot find 'X' in scope`). Verify with
   `clients/apple/Scripts/build-and-run.sh --macos --no-run` (add `--iphone`).
 - **A build is not the screen.** `clients/apple/Scripts/test-ui.sh` (XCUITest, simulator only) is
-  the only Apple gate that drives a gesture; CI never runs it on a PR. Run it before changing what
-  an Apple screen presents, **on an iPhone and an iPad simulator**
+  the only Apple gate that drives a gesture. CI runs nine of its classes, in
+  [`ios-simulator.yml`](.github/workflows/ios-simulator.yml): on a PR that touches `clients/apple` and
+  is no draft, on `main` and at a tag, outside `CI OK` except at the tag, so read its result
+  yourself. Run it before changing what an Apple screen presents, **on an iPhone and an iPad simulator**
   (`--simulator "iPad Pro 11-inch (M5)"`).
 - **A `#![cfg(unix)]` test file reports `running 0 tests ... ok` on Windows.** Each `cfg` branch
   needs its own test; read the per-file `running N tests` lines.
@@ -351,9 +354,13 @@ Ask of each gate: *if this were broken right now, would this tell me?*
   `git grep --untracked` in new checks. The one exclusion is the composer
   bundle; add no other.
 - **CI builds only what a change can break**, via [`changed-areas.sh`](scripts/ci/changed-areas.sh),
-  which fails open: add a path to its `case` when you add a directory. Mark only **`CI OK`** required in
-  the ruleset, never individual jobs (a skipped job reports no status). Only `main` writes caches. The `apple` job never links
-  `aarch64-apple-ios`.
+  which fails open: add a path to its `case` when you add a directory, or a file a job reads from
+  one that builds nothing. On `main` the change is everything since the last green push. **`CI OK`**
+  is the one check to mark required in the ruleset, never individual jobs (a skipped job reports no
+  status); while the ruleset does not require it, GitHub merges a red PR, so read it first. Only
+  `main` writes caches. The `apple` job never links `aarch64-apple-ios`.
+- **CI retries a download, never a test**: [`apt-install.sh`](scripts/ci/apt-install.sh) for every
+  apt package, [`gradle-retry.sh`](scripts/ci/gradle-retry.sh) for a plugin that did not arrive.
 - **Android and Linux release builds run only on a `v*` tag**: nothing on a push reads
   `proguard-rules.pro`, and a dev fixture leaking from its `cfg` arm is caught only textually
   ([`cargo xtask check-dev-account`](xtask/src/dev_account.rs)). Build a release variant by hand if

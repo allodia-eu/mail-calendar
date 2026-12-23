@@ -39,30 +39,8 @@ public sealed partial class MailboxModel
             _ = ConnectDemoAsync();
             return;
         }
-        // A debug launch may override the accounts to target the local Stalwart harness instead of
-        // the stored (personal) accounts; both the engine store AND the credential store are then
-        // isolated in a dev namespace, so a form-add during a harness run never touches real
-        // accounts. Null storeSubdir ⇒ a normal stored-accounts launch. See ResolveStartupAccounts.
-        var (configs, storeSubdir) = ResolveStartupAccounts();
-#else
-        var configs = CredentialStore.Configs();
-        string? storeSubdir = null;
 #endif
-        // First run (no MAIL account stored) shows the full-screen form; set this before
-        // connecting so a connect failure's own NeedsSetup is not overwritten, and so a successful
-        // first-run connect (account-less engine) keeps the form up until the user adds an account.
-        //
-        // The core keeps entries of its own in this same store under reserved ids (the Allodia
-        // grant, the own AI endpoint's key), so the length of this array is not the number of mail
-        // accounts. Somebody who signs in on the first-run screen, or saves an endpoint, and quits
-        // before adding a mailbox would otherwise be met at the next launch by an empty inbox and
-        // no way back to setup. The core routes those entries out before anything reads them as a
-        // mailbox; this asks it the same question.
-        NeedsSetup = configs.All(MailcalBindingsMethods.IsReservedConfig);
-        Log.Info(configs.Length == 0
-            ? "no stored account, bringing up an account-less app for setup"
-            : $"{configs.Length} stored account(s), connecting");
-        _ = ConnectAsync(configs, storeSubdir);
+        _ = OpenStoredAccountsAsync();
     }
 
     /// <summary>
@@ -271,24 +249,23 @@ public sealed partial class MailboxModel
     /// reactive loop. NewAccounts opens the store (migrations included) and blocks on each
     /// account's network connect, so it runs off the UI thread while the window shows the launch
     /// view (MailboxModel.Launch.cs). An empty <paramref name="configs"/> brings up an
-    /// account-less app for first-run setup; on failure it surfaces the error and shows the form.
+    /// account-less app for first-run setup; on failure the launch view says why and offers Retry.
     /// A non-null <paramref name="storeSubdir"/> isolates the engine store in that subdirectory
     /// (the dev accounts do this, so harness test data never mixes with real accounts).
     /// </summary>
-    private async Task ConnectAsync(string[] configs, string? storeSubdir = null)
+    private async Task ConnectAsync(string[] configs, string? storeSubdir)
     {
-        _connecting = true;
-        BeginLaunch();
-        // Device zone detected in shared Rust (region-aware: the real city, not the
-        // Windows-zone primary), so first boot adopts e.g. Europe/Amsterdam, not Berlin.
-        var deviceTz = MailcalBindingsMethods.DeviceTimeZone();
-        var level = ResolveLogLevel();
-        // The rotating log stays at the shared DataDir, unaffected by the store isolation.
-        var storeDir = storeSubdir is null ? DataDir : System.IO.Path.Combine(DataDir, storeSubdir);
-        System.IO.Directory.CreateDirectory(storeDir);
-        Log.Info($"connecting {configs.Length} account(s) (device zone {deviceTz}, log level {level})");
+        MailcalApp app;
         try
         {
+            // Device zone detected in shared Rust (region-aware: the real city, not the
+            // Windows-zone primary), so first boot adopts e.g. Europe/Amsterdam, not Berlin.
+            var deviceTz = MailcalBindingsMethods.DeviceTimeZone();
+            var level = ResolveLogLevel();
+            // The rotating log stays at the shared DataDir, unaffected by the store isolation.
+            var storeDir = storeSubdir is null ? DataDir : System.IO.Path.Combine(DataDir, storeSubdir);
+            System.IO.Directory.CreateDirectory(storeDir);
+            Log.Info($"connecting {configs.Length} account(s) (device zone {deviceTz}, log level {level})");
             // Time the whole connect+open (the blocking IMAP logins + engine open); the core
             // logs its own per-account breakdown into the same file via the injected logger.
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -299,71 +276,75 @@ public sealed partial class MailboxModel
             // OAuth refresh 6 ms later, and the setter this replaces ran inside the
             // TryEnqueue below, so a rotation arriving before the UI thread got a turn was
             // dropped (docs/provider-oauth.md rule 5).
-            var app = await Task.Run(() => MailcalApp.NewAccounts(_observer!, _logger!, level, configs, storeDir, deviceTz, DeviceFacts.Current(), new CredentialStoreSink()));
+            app = await Task.Run(() => MailcalApp.NewAccounts(_observer!, _logger!, level, configs, storeDir, deviceTz, DeviceFacts.Current(), new CredentialStoreSink()));
             Log.Info($"NewAccounts (connect + engine open) returned in {sw.ElapsedMilliseconds}ms");
-            // The DNS setup uses, so a calendar server found through an SRV record can be looked
-            // for again when it stops answering. Until it is set, the core does not look again.
-            app.SetDnsResolver(new WindowsMxResolver());
-            // Resume on the UI thread explicitly (ObservableCollections + bindable state must
-            // only be touched there), not relying on the await's captured context.
-            _ui.TryEnqueue(() =>
-            {
-                _connecting = false;
-                _app = app;
-                // Before anything can ask the core for new mail (MailboxModel.Notifications.cs).
-                ImportNotificationsChoice(app);
-                // Where this device remembers what it has synced with the account service; the
-                // core runs its first pass once it has it. Unlike the Credential Manager sink
-                // above it is not racing a dial: nothing syncs until the store is there.
-                InstallAllodiaSyncStore(app);
-                // The agent (MCP) surface, the composer port and the named-pipe endpoint. Setting
-                // the endpoint applies the persisted settings, so a user who had it on last session
-                // is listening again from this point (MailboxModel.Mcp.cs).
-                WireAgentAccess(_app);
-                SetupError = null;
-                Log.Info("connected");
-                // The core can now answer the usage-statistics question, and `asked == false` is
-                // what puts the welcome screen up. All three top-level surfaces depend on it, so
-                // re-evaluate them now the answer exists; ending the launch view raises the other two.
-                Raise(nameof(AnalyticsAsked));
-                Raise(nameof(WelcomeVisibility));
-                // The Allodia card is the core's, and Surface.Allodia is raised only when it moves,
-                // so a first-run screen drawn before this point drew no card and would keep none.
-                AllodiaChanged?.Invoke();
-                EndLaunch();
-                // The retention signal, once per launch. A no-op until the user opts in.
-                _app.ReportAppOpened();
-                Reload();
-                RaiseCoreOpened();
-                // Pull the notices once now (a boot outage is seeded before any surface signal
-                // fires), so a stored account whose server is unreachable is said at once, not only
-                // after the next change.
-                PullNotices();
-                ObserveSystemTimeZone();
-                ObserveNetworkReachability();
-                _app.Dispatch(new Intent.RefreshMail());
-#if DEBUG
-                // A harness account is injected as a stored config, so the step that asks what to
-                // call its sender never runs. Give it the name the harness already holds, so a dev
-                // launch is not the one place the app sends as a bare address (MailboxModel.DevAccount.cs).
-                _ = SeedHarnessSenderNamesAsync(app);
-#endif
-            });
         }
         catch (Exception ex)
         {
             // Any failure (the runtime can't start or the engine can't open, a single account's
-            // connect failure is non-fatal and never reaches here) falls back to the setup form
-            // rather than crashing, and leaves the faulted Task fully observed.
+            // connect failure is non-fatal and never reaches here) is said with a Retry rather than
+            // crashing, and leaves the faulted Task fully observed. Not the setup form: without a core
+            // it can add nothing, and accounts may well be stored.
             Log.Error($"connect failed: {CoreError.Describe(ex)}");
-            _ui.TryEnqueue(() =>
-            {
-                _connecting = false;
-                SetupError = CoreErrorCopy.SaidAsConnect(ex);
-                NeedsSetup = true;
-                EndLaunch();
-            });
+            _ui.TryEnqueue(() => FailLaunch(CoreErrorCopy.SaidAsConnect(ex)));
+            return;
         }
+        // The DNS setup uses, so a calendar server found through an SRV record can be looked
+        // for again when it stops answering. Until it is set, the core does not look again.
+        try
+        {
+            app.SetDnsResolver(new WindowsMxResolver());
+        }
+        catch (Exception ex)
+        {
+            // The core is open, so this is no failed launch: a Retry would open a second one.
+            Log.Error($"calendar servers cannot be looked for again: {CoreError.Describe(ex)}");
+        }
+        // Resume on the UI thread explicitly (ObservableCollections + bindable state must
+        // only be touched there), not relying on the await's captured context.
+        _ui.TryEnqueue(() =>
+        {
+            _connecting = false;
+            _app = app;
+            // Before anything can ask the core for new mail (MailboxModel.Notifications.cs).
+            ImportNotificationsChoice(app);
+            // Where this device remembers what it has synced with the account service; the
+            // core runs its first pass once it has it. Unlike the Credential Manager sink
+            // above it is not racing a dial: nothing syncs until the store is there.
+            InstallAllodiaSyncStore(app);
+            // The agent (MCP) surface, the composer port and the named-pipe endpoint. Setting
+            // the endpoint applies the persisted settings, so a user who had it on last session
+            // is listening again from this point (MailboxModel.Mcp.cs).
+            WireAgentAccess(_app);
+            SetupError = null;
+            Log.Info("connected");
+            // The core can now answer the usage-statistics question, and `asked == false` is
+            // what puts the welcome screen up. All three top-level surfaces depend on it, so
+            // re-evaluate them now the answer exists; ending the launch view raises the other two.
+            Raise(nameof(AnalyticsAsked));
+            Raise(nameof(WelcomeVisibility));
+            // The Allodia card is the core's, and Surface.Allodia is raised only when it moves,
+            // so a first-run screen drawn before this point drew no card and would keep none.
+            AllodiaChanged?.Invoke();
+            EndLaunch();
+            // The retention signal, once per launch. A no-op until the user opts in.
+            _app.ReportAppOpened();
+            Reload();
+            RaiseCoreOpened();
+            // Pull the notices once now (a boot outage is seeded before any surface signal
+            // fires), so a stored account whose server is unreachable is said at once, not only
+            // after the next change.
+            PullNotices();
+            ObserveSystemTimeZone();
+            ObserveNetworkReachability();
+            _app.Dispatch(new Intent.RefreshMail());
+#if DEBUG
+            // A harness account is injected as a stored config, so the step that asks what to
+            // call its sender never runs. Give it the name the harness already holds, so a dev
+            // launch is not the one place the app sends as a bare address (MailboxModel.DevAccount.cs).
+            _ = SeedHarnessSenderNamesAsync(app);
+#endif
+        });
     }
 
     /// <summary>

@@ -53,6 +53,9 @@ pub enum ZoomFailure {
 #[derive(Debug, Default)]
 pub(crate) struct ZoomWork {
     inner: Mutex<Inner>,
+    /// Held while an account's meetings are offered or withdrawn, with the look at whether it is
+    /// still signed in: the two in the other order would leave them as the account no longer is.
+    offering: tokio::sync::Mutex<()>,
 }
 
 #[derive(Debug, Default)]
@@ -95,6 +98,10 @@ impl ZoomWork {
 
     fn disconnecting(&self, account: &str) -> bool {
         self.inner().disconnecting.contains(account)
+    }
+
+    pub(crate) async fn offering(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.offering.lock().await
     }
 
     /// Notes whether Zoom refused `account`'s stored sign-in; whether that changed.

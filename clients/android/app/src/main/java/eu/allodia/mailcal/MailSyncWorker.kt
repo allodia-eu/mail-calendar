@@ -66,8 +66,8 @@ class MailSyncWorker(context: Context, params: WorkerParameters) :
         // account's refresh token 168 ms apart, which on a ratcheting server is the replay that
         // revokes the grant.
         //
-        // The core is now safe under that (its token state is shared per account across the
-        // process, `CredentialOrigin`), so this is not the fix; it is the reason not to *need* the
+        // The core is safe under that (its token state is shared per account across the process,
+        // docs/credential-record.md section 4), so this is not the fix; it is the reason not to *need* the
         // fix. A second pass would duplicate every socket and every SQLite handle to fetch mail the
         // first is already fetching, inside an OS window that is about to close.
         if (!PassInFlight.claim()) {
@@ -75,7 +75,7 @@ class MailSyncWorker(context: Context, params: WorkerParameters) :
             return@withContext Result.success()
         }
         try {
-            val live = MailcalApplication.liveCore?.get()
+            val live = MailcalApplication.interactiveCore.current()
             if (live != null) {
                 // Backgrounded but the process is still alive: reuse the live core rather than
                 // opening a SECOND core over the same store (two SQLite/IMAP handles). A pass is

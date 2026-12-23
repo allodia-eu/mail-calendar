@@ -49,25 +49,52 @@
 //! - **A rotation**, nothing can be rolled back. The old refresh token is already spent, and the
 //!   new one is the only one the server will accept; there is no earlier state to return to. So the
 //!   session carries on from the token in memory and the failure is logged at `error!`, which is
-//!   the honest description of an account that will fail to authenticate at next launch.
+//!   the honest description of an account that will fail to authenticate at next launch. The store
+//!   is offered it again until it takes it.
 //! - **Removing an account**: the account is gone from the runtime either way, so the error is
 //!   returned for the host to surface rather than reverting a removal the user asked for. An
 //!   undeleted entry is a *zombie account*: it comes back at the next launch with no explanation.
+//!   So the store is asked again until it has erased it.
+
+mod record;
+
+pub use record::*;
 
 /// Why a write to the platform's secure store did not happen.
 ///
-/// One variant carrying the host's own message: the core never branches on the reason (there is
-/// nothing it could do differently for a locked Keychain versus a full one), it only needs to
-/// know that the write did not land and to be able to say why in the log.
+/// Each variant carries the host's own message, for the log. The core branches on one thing alone:
+/// whether a person said no. For a locked Keychain and a full one it does the same.
 #[derive(Debug, uniffi::Error, thiserror::Error)]
 pub enum CredentialStoreError {
     /// The platform store refused the write or the delete.
     #[error("credential store: {0}")]
     Store(String),
+    /// A person was asked and said no, or dismissed the question. The core does not have them asked
+    /// again soon: once after a few minutes, and with the next change to the account and as the app
+    /// closes.
+    #[error("credential store, declined: {0}")]
+    Declined(String),
+}
+
+impl CredentialStoreError {
+    /// Whether a person said no.
+    pub(crate) const fn is_declined(&self) -> bool {
+        matches!(self, Self::Declined(_))
+    }
+}
+
+/// What a host threw that the port does not declare. It is a refusal like any other: without this
+/// it panics in the task that called, which nothing starts again. The host's own words could hold
+/// what it was asked to store, so they are left out.
+impl From<uniffi::UnexpectedUniFFICallbackError> for CredentialStoreError {
+    fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Store("the device's secure store failed in a way the app does not know".to_owned())
+    }
 }
 
 /// The host's OS-secure-store writer for account credentials, and the **only** path by which an
-/// account's stored credential is created, replaced or erased.
+/// account's stored credential is created, replaced or erased, but for a host that removes all of
+/// them ([`forget_stored_accounts`]).
 ///
 /// The core calls this when it adds an account, when a provider **rotates** an account's refresh
 /// token, and when an account is removed; all three through the same platform store (Keychain,
@@ -107,13 +134,7 @@ pub(crate) struct NoStoredCredentials;
 
 impl NoStoredCredentials {
     /// The one answer both methods give, so the reason is written once.
-    fn refuse(operation: &str, account_id: &str) -> Result<(), CredentialStoreError> {
-        log::error!(
-            "credentials: [{}] asked to {operation} this account's stored credential in the \
-             demo/showcase core, which has no store: this build's accounts are bundled fixtures \
-             and should have no credential to keep",
-            mailcal_account::account_log_handle(account_id),
-        );
+    fn refuse() -> Result<(), CredentialStoreError> {
         Err(CredentialStoreError::Store(
             "this build has no credential store: its accounts are bundled fixtures".to_owned(),
         ))
@@ -123,13 +144,36 @@ impl NoStoredCredentials {
 impl AccountCredentialStore for NoStoredCredentials {
     fn persist(
         &self,
-        account_id: String,
+        _account_id: String,
         _config_toml: String,
     ) -> Result<(), CredentialStoreError> {
-        Self::refuse("write", &account_id)
+        Self::refuse()
     }
 
-    fn delete(&self, account_id: String) -> Result<(), CredentialStoreError> {
-        Self::refuse("erase", &account_id)
+    fn delete(&self, _account_id: String) -> Result<(), CredentialStoreError> {
+        Self::refuse()
     }
 }
+
+mod closing;
+mod refused;
+mod removed;
+mod writes;
+pub(crate) use closing::LONGEST_WAIT;
+pub use removed::forget_stored_accounts;
+pub(crate) use writes::{CredentialWrites, KeepError};
+
+#[cfg(test)]
+pub(crate) mod held_store;
+
+#[cfg(test)]
+mod closing_tests;
+
+#[cfg(test)]
+mod late_write_tests;
+#[cfg(test)]
+mod refused_tests;
+#[cfg(test)]
+mod replaced_tests;
+#[cfg(test)]
+mod unread_tests;

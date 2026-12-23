@@ -182,8 +182,10 @@ impl MailcalApp {
             };
         }
         // Stored before anything is opened or deleted, so a refused write changes nothing.
-        if let Err(err) = self.store_shared_choices(&account_id) {
+        if let Err(err) = self.store_account(&account_id) {
             self.registry.restore_shared_stores(&account_id, before);
+            // Another write may have stored the choice before it was undone.
+            let _ = self.store_account(&account_id);
             return Err(err);
         }
         match (on, was_chosen) {
@@ -275,14 +277,6 @@ impl MailcalApp {
         !self.shared_uses(account_id).is_empty()
     }
 
-    /// Writes `account_id`'s stored config, with the shared stores as the registry holds them.
-    fn store_shared_choices(&self, account_id: &str) -> Result<(), MailcalError> {
-        match self.registry.config_toml(account_id) {
-            Some(config) => self.persist_config(account_id, config.map_err(MailcalError::Config)?),
-            None => Ok(()),
-        }
-    }
-
     /// Dials the shared store `child` again, as it is stored now.
     fn redial(&self, child: &str) {
         self.disconnected
@@ -354,7 +348,7 @@ impl MailcalApp {
             }
         }
         if dropped {
-            self.store_shared_choices(parent)
+            self.store_account(parent)
         } else {
             Ok(())
         }

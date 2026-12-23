@@ -131,33 +131,34 @@ pass exists precisely to report mail that arrived while nobody was looking.
   notifies the whole existing inbox.
 - **Reuse the live core; cold-build only when there is none.** While the process is still alive
   (Android backgrounded-but-not-killed; iOS suspended-but-resident) the foreground core already holds
-  the store open, so the background task **reuses that instance** via a process-global weak handle
-  (`MailcalApplication.liveCore` / `LiveCore.shared`) rather than opening a **second** engine store +
-  runtime over the same SQLite file. Reuse also keeps the notify high-water-marks in one place, so no
+  the store open, so the background task **reuses that instance** via a process-global handle
+  (`MailcalApplication.interactiveCore`, and `LiveCore.shared`, which is weak) rather than opening a
+  **second** engine store + runtime over the same SQLite file. Reuse also keeps the notify high-water-marks in one place, so no
   cross-core `preferences.toml` race. Only a genuinely cold process (the app was killed while
   backgrounded) builds a headless core with `MailcalApp::new_background_worker(...)`: it connects
   accounts and opens the store like `new_accounts`, but does **not** start the standing IDLE/poll
   runtime (one bounded pass, then quiesce). Either path is safe: `refresh_mail` drops the accounts
   read-guard before any network round-trip, and per-scope contention with a live poll is absorbed as
   a skipped (`Busy`) sync.
-- **A cold core is handed the OS-secure-store writers, as constructor parameters.** A background
+- **A cold core is handed the OS secure store, as a constructor parameter.** A background
   pass refreshes OAuth access tokens exactly like a foreground one, so the server can hand it a
   **rotated refresh token**, and this core is dropped when the pass ends. `new_background_worker`
-  therefore takes the three credential stores (Microsoft · Google · JMAP) as **required
-  arguments**, not setters, so they are installed before its first connect and forgetting them is
-  a compile error. Both mobile hosts *did* forget them: for as long as the cold worker has
-  existed, every rotation in a cold pass was computed and silently discarded, leaving the stored
-  token behind the server's. That is survivable on a provider that keeps the superseded token
-  valid (Microsoft) or never rotates (Google), and **fatal** on one that treats a replay as theft
-  Fastmail answers `invalid_grant — ratchet or client_id mismatch` and revokes the whole grant,
-  which killed a real JMAP account. See [`provider-oauth.md`](provider-oauth.md) rule 5.
+  therefore takes the credential store as a **required argument**, not a setter, so it is installed
+  before its first connect and forgetting it is a compile error. A rotation that is not stored leaves
+  the stored token behind the server's. That is survivable on a provider that keeps the superseded
+  token valid (Microsoft) or never rotates (Google), and **fatal** on one that treats a replay as
+  theft: Fastmail answers `invalid_grant` and revokes the whole grant. See
+  [`provider-oauth.md`](provider-oauth.md) rule 5.
+- **A cold core and one opened while it runs share the stored accounts**, their sign-ins included, so
+  neither presents a token the other has replaced or stores an older copy
+  ([`credential-record.md`](credential-record.md), "Several cores in one process").
 
 ## Per-platform mechanism matrix
 
 | Aspect | macOS | Windows | Linux | Android · WorkManager | iOS/iPadOS · BGTaskScheduler |
 |---|---|---|---|---|---|
 | Mechanism | The always-on **foreground live runtime** (IMAP `IDLE`, JMAP `EventSource` + poll) delivers while the app runs; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | Same live runtime; a mailbox change triggers a cache-only new-mail scan | A `PeriodicWorkRequest` (`~15 min`, `CONNECTED`) running a `CoroutineWorker` | A `BGAppRefreshTask` (`UIBackgroundModes: fetch`, id `eu.allodia.mailcal.refresh`) driven by the SwiftUI `.backgroundTask(.appRefresh:)` handler |
-| Core call | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `run_background_sync`: **reuses the live core** while the process is alive (weak `MailcalApplication.liveCore`), else a headless core built for the run | `run_background_sync`: **reuses the live core** while the app is resident (weak `LiveCore.shared`), else a headless core built for the run |
+| Core call | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `collect_cached_new_mail` after the live runtime publishes `MailboxList` | `run_background_sync`: **reuses the live core** while the process is alive (`MailcalApplication.interactiveCore`), else a headless core built for the run | `run_background_sync`: **reuses the live core** while the app is resident (weak `LiveCore.shared`), else a headless core built for the run |
 | Budget | n/a (no network pass) | n/a (no network pass) | n/a (no network pass) | `120 s` (worker), well under the ~10-min cap | `25 s`, under iOS's ~30 s grant |
 | Skips when foregrounded | n/a (desktop live runtime) | n/a (desktop live runtime) | n/a (desktop live runtime) | Yes: defers to the live runtime (`MailcalApplication.isForeground`) | Naturally (iOS won't run it while active) |
 | Notifications | ✅ `UNUserNotificationCenter`, one per message by account and key (`identifier`), grouped per account (`threadIdentifier`); a summary covers previews beyond the cap; a click **opens the message** | ✅ `AppNotificationManager` (Windows App SDK), one per message by stable key (`Tag`), grouped per account (`Group`); a summary covers previews beyond the cap; a click **opens the message** | ✅ desktop portal (`ashpd`), one per message by stable key; a summary covers previews beyond the cap; a click **opens the message**, in a snap only while the app runs | `NotificationCompat` "New mail" channel, one **per message** (grouped per account + summary), `POST_NOTIFICATIONS`; a tap **opens the message** | ✅ `UNUserNotificationCenter`, one **per message** by account and key (grouped per account via `threadIdentifier`), `requestAuthorization`; a summary covers previews beyond the cap; a tap **opens the message** |
@@ -331,8 +332,8 @@ When you change background delivery or new-mail notifications:
      arrives before the core has opened waits for it.
      `UNNotificationResponse` cannot be built outside the OS, so the click between the two halves
      is a hand check. The suite runs on the host and, through `test-ui.sh --with-kit`, on an iOS
-     simulator in CI, because `swift test` never compiles the phone's branch. A pull request
-     only compiles it.
+     simulator in CI (`ios-simulator.yml`), because `swift test` never compiles the phone's branch.
+     A draft, and a pull request that touches nothing under `clients/apple`, only compiles it.
    - **Windows**: `Mailcal.UiTests/Suites/NotificationClickTests.cs` reads the toast the app posted from the
      shell's notification history and calls the app's notification activator with its arguments,
      as the shell does on a click: over the calendar with the app running, over a composer, and

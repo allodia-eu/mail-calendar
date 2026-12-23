@@ -24,15 +24,10 @@ final class UserDefaultsSyncStateStore: SyncStateStore {
 
 extension DevNamespace {
     /// Whether this launch connected canned harness accounts rather than the person's own.
-    ///
-    /// Such a launch must not sync: its accounts belong to the local test server, and sending them
-    /// up would put a harness mailbox on the developer's own phone.
     static var usesCannedAccounts: Bool {
         #if DEBUG
-        switch ProcessInfo.processInfo.environment["MAILCAL_DEV_ACCOUNT"] {
-        case "stalwart", "stalwart-multi", "stalwart-imap": true
-        default: false
-        }
+        DevAccount(environment: ProcessInfo.processInfo.environment["MAILCAL_DEV_ACCOUNT"])
+            .usesCannedAccounts
         #else
         false
         #endif

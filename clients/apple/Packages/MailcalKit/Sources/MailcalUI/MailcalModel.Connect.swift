@@ -7,23 +7,108 @@ import Foundation
 import MailcalBindings
 import Network
 
+/// Why a launch stopped before it had a core.
+enum LaunchFailure: Equatable {
+    /// The Keychain did not say which accounts there are, or gave none of them.
+    case accountsUnreadable
+    /// The core could not open its store, and why.
+    case coreFailed(String)
+}
+
 extension MailboxModel {
+    /// Reads every stored account from the Keychain and opens them all over one engine. With
+    /// nothing stored the app comes up account-less and shows the setup form, which adds the first
+    /// account via `addAccount`.
+    ///
+    /// A Keychain that cannot be read is not one with nothing stored: nothing is opened, and the
+    /// root view says so with a Retry, which runs this again (docs/boot-sequence.md).
+    ///
+    /// Read off the main actor, because the Mac's Keychain can hold the call for as long as its
+    /// password prompt is up. The root view shows `LaunchView` from here on, so a Retry is seen to
+    /// be working. A second Retry pressed before that (the Mac shows it in two windows) starts
+    /// nothing: two cores must not open one store.
+    func connectStoredAccounts() {
+        guard !isOpening else { return }
+        beginOpening()
+        readStoredAccounts()
+    }
+
+    private func readStoredAccounts() {
+        let store = accountStore
+        Task {
+            let read = await Task.detached { Result { try store.configs() } }.value
+            switch read {
+            case .success(let configs):
+                openStoredAccounts(configs)
+            case .failure(let error):
+                logLaunchFailure("the stored accounts could not be read, so none was opened: \(error)")
+                openingFailed(.accountsUnreadable)
+            }
+        }
+    }
+
+    /// Retry, pressed by a person. The app trying again by itself is not one.
+    func retryLaunch() {
+        guard !isOpening else { return }
+        launchRetried = true
+        connectStoredAccounts()
+    }
+
+    /// Removes the stored accounts, which a person confirmed, and launches without them.
+    func removeStoredAccounts() {
+        guard !isOpening else { return }
+        beginOpening()
+        let store = accountStore
+        let dataDir = DevNamespace.storeDirectory()
+        Task {
+            let removed = await Task.detached {
+                Result<Void, any Error> {
+                    try AccountRemovals.shared.removing { try store.removeEverything() }
+                    // A background pass can still hold these accounts, and the core offers a
+                    // renewed sign-in the Keychain refused again. Neither stores one after this;
+                    // what was stored in between goes with the second removal.
+                    forgetStoredAccounts(dataDir: dataDir)
+                    try store.removeEverything()
+                }
+            }.value
+            switch removed {
+            case .success:
+                logAppleLifecycle("launch: the stored accounts were removed, as a person confirmed")
+                readStoredAccounts()
+            case .failure(let error):
+                logLaunchFailure("the stored accounts could not be removed: \(error)")
+                openingFailed(.accountsUnreadable)
+                launchRemovalRefused = true
+            }
+        }
+    }
+
+    private func openStoredAccounts(_ configs: [String]) {
+        // Set before connecting, so the setup form is what the opened app shows.
+        //
+        // The Allodia grant and the own endpoint's key live in this same store under reserved
+        // ids, so `configs` is not the list of mail accounts and `isEmpty` is not the question.
+        // Somebody who signs in on the first-run screen and quits before adding a mailbox would
+        // otherwise be met at the next launch by an empty inbox and no way back to setup. The
+        // core routes those entries out before anything reads them as a mailbox; this asks it the
+        // same question.
+        needsSetup = holdsNoMailAccount(configs)
+        connect(configs)
+    }
+
     /// Opens the engine over every stored account `configs` and wires the reactive loop. An empty
-    /// `configs` brings up an account-less app for first-run setup. On failure it surfaces the
-    /// error and falls back to the setup form.
+    /// `configs` brings up an account-less app for first-run setup. A failure is `launchFailure`:
+    /// the setup form cannot add an account without a core, and accounts may well be stored.
     ///
     /// The open can run the store's migrations, seconds after an update, so `newAccounts` runs off
     /// the main actor and the root view shows `LaunchView` while `isOpening` holds
     /// (docs/boot-sequence.md).
     func connect(_ configs: [String], dataDirName: String = DevNamespace.currentDataDirName) {
-        guard let observer else { return }
+        beginOpening()
+        guard let observer else { return openingFailed(nil) }
         let dataDir = DevNamespace.storeDirectory(dataDirName)
         // Ensure the store directory exists, a fresh dev store dir won't yet.
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
-        isOpening = true
-        #if os(iOS)
-        LiveCore.shared.beginOpening()
-        #endif
         let logLevel = DiagnosticsPrefs.coreLogLevel
         let deviceTimezone = deviceTimeZone()
         let deviceInfo = DeviceFacts.current()
@@ -56,23 +141,44 @@ extension MailboxModel {
                     return app
                 }
             }.value
-            isOpening = false
             switch opened {
             case .success(let app):
+                isOpening = false
                 // The DNS setup uses, so a calendar server found through an SRV record can be
                 // looked for again when it stops answering. Until it is set, the core does not
                 // look again.
                 app.setDnsResolver(resolver: SystemMxResolver())
                 didOpen(app, dataDir: dataDir, dataDirName: dataDirName)
             case .failure(let error):
-                #if os(iOS)
-                LiveCore.shared.openingFailed()
-                #endif
-                print("[Mailcal] could not open the accounts: \(error)")
-                setupError = L10n.status_connect_failed(error: "\(error)")
-                needsSetup = true
+                logLaunchFailure("the mailbox could not be opened: \(coreMessage(error))")
+                openingFailed(.coreFailed(coreMessage(error)))
             }
         }
+    }
+
+    /// `false` until there is a mailbox to open anything over: while the launch runs, and once it
+    /// has failed. Only the Mac's Settings can be asked for then.
+    var hasLaunched: Bool { !isOpening && launchFailure == nil }
+
+    private func beginOpening() {
+        launchFailure = nil
+        launchRemovalRefused = false
+        isOpening = true
+        #if os(iOS)
+        LiveCore.shared.beginOpening()
+        #endif
+    }
+
+    private func openingFailed(_ failure: LaunchFailure?) {
+        #if os(iOS)
+        LiveCore.shared.openingFailed()
+        #endif
+        isOpening = false
+        launchFailure = failure
+    }
+
+    private func logLaunchFailure(_ message: String) {
+        FileLog.shared.append(level: "ERROR", target: "accounts", message: message)
     }
 
     /// Everything that needs the opened core, on the main actor once `newAccounts` has returned.

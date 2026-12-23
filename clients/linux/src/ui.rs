@@ -352,7 +352,6 @@ pub(crate) struct AppModel {
     sync_bar: Option<sync_line::SyncBar>,
     /// Which refreshes the person asked for are still running, drawn on their controls.
     requested_refresh: mailcal_bindings::RequestedRefresh,
-    boot_error: Option<String>,
     webview_available: bool,
     calendar_refresh: calendar_actions::CalendarRefreshGate,
     /// The unified Inbox unread on the app's icon in a dock (`docs/app-badge.md`).
@@ -408,9 +407,6 @@ impl AppModel {
     }
 
     fn subtitle(&self) -> String {
-        if let Some(error) = &self.boot_error {
-            return l10n::status_connect_failed(error);
-        }
         // The Outbox builds no mail list, so `total` is 0 there: counting conversations would
         // say "0 conversations" over a list of messages the user can see. The same sentence the
         // pane badge speaks, so the two agree (`docs/folder-pane.md`, rule 13).

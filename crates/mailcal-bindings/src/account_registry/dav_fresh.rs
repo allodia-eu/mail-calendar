@@ -28,9 +28,7 @@ impl AccountRegistry {
     /// retry that dials it whole is already on its way.
     pub(crate) fn dav_due(&self, now: Instant) -> Vec<String> {
         let dialled = self.dav_dialled.lock().expect("dav-dialled mutex poisoned");
-        self.entries
-            .lock()
-            .expect("account registry mutex poisoned")
+        self.entries()
             .iter()
             .filter(|(_, entry)| {
                 matches!(entry, ConnectedAccount::Imap { config, .. }
@@ -51,13 +49,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::DAV_FRESH_FOR;
-    use crate::{ConnectedAccount, account_registry::AccountRegistry};
+    use crate::account_registry::{AccountRegistry, OpenedAccount};
 
     fn registered(config: &str) -> std::sync::Arc<AccountRegistry> {
         let registry = AccountRegistry::new();
-        let entry =
-            ConnectedAccount::imap_account(mailcal_account::load_str(config).unwrap(), None);
-        registry.pre_register("alice".to_owned(), entry).commit();
+        let entry = OpenedAccount::imap(mailcal_account::load_str(config).unwrap(), None);
+        registry.register_stored("alice", entry);
         registry
     }
 

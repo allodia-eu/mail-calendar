@@ -117,7 +117,7 @@ def run_clear(root: Path, *, keep_clients: bool = False) -> str:
 
 
 # Every harness mode's store, as lib.sh lists them.
-HARNESS_MODES = ("dev", "dev-multi", "dev-imap", "dev-linked")
+HARNESS_MODES = ("dev", "dev-multi", "dev-imap", "dev-linked", "dev-stored")
 
 
 def make_profile(root: Path) -> Path:

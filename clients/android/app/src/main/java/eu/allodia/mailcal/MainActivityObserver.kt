@@ -9,6 +9,21 @@ package eu.allodia.mailcal
 import uniffi.mailcal_bindings.MailcalApp
 import uniffi.mailcal_bindings.Surface as CoreSurface
 
+// Reads what a running core signalled to the activity before this one. A withdrawn message is the
+// one that may not be missed: it waits in the core until a composer has had it.
+internal fun MainActivity.pullHeld(app: MailcalApp) {
+    for (surface in HELD) pullFor(surface, app)
+}
+
+// The surfaces that no screen reads as it opens, and connect() does not read either.
+private val HELD = listOf(
+    CoreSurface.COMPOSE_REQUEST,
+    CoreSurface.SENDING,
+    CoreSurface.SYNC_PROGRESS,
+    CoreSurface.CALENDAR_STATUS,
+    CoreSurface.CONTACTS_STATUS,
+)
+
 internal fun MainActivity.pullFor(surface: CoreSurface, app: MailcalApp) {
     when (surface) {
         CoreSurface.MAILBOX_LIST -> {

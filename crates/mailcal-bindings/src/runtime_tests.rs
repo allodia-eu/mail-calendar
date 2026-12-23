@@ -3,9 +3,13 @@
 
 //! A blocking FFI call is polled on a thread of our own, whatever thread the host calls it from.
 
-use std::hint::black_box;
+use std::{
+    hint::black_box,
+    time::{Duration, Instant},
+};
 
 use super::{DRIVER_NAME, drive, runtime};
+use crate::credential_store::LONGEST_WAIT;
 
 /// The stack a host thread might have: well under what [`deep`] needs.
 const HOST_STACK: usize = 512 * 1024;
@@ -92,4 +96,27 @@ fn a_call_from_a_runtime_worker_still_completes() {
             .expect("the worker task completes")
     });
     assert_eq!(answer, 42);
+}
+
+/// Also the runtime of a core that did not come to be.
+#[test]
+fn a_thread_that_does_not_return_does_not_hold_up_the_end_of_the_runtime() {
+    let runtime = runtime();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (hangs, hanging) = std::sync::mpsc::channel();
+    runtime.spawn(async move {
+        hangs.send(()).unwrap();
+        let _ = released.recv_timeout(Duration::from_secs(15));
+    });
+    hanging.recv().unwrap();
+    let started = Instant::now();
+
+    drop(runtime);
+
+    let ended = started.elapsed();
+    drop(release);
+    assert!(
+        ended < LONGEST_WAIT + Duration::from_millis(1500),
+        "it took {ended:?}"
+    );
 }

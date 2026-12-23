@@ -26,20 +26,12 @@ fn microsoft(
         shape: mailcal_account::AccountShape::read(&format!("capabilities = {uses}")).unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::GraphTokenSource::new(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
+    let tokens = mailcal_account::GraphTokenSource::new(&config, id.clone(), None, None).unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Microsoft { config, tokens },
-        )
-        .commit();
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::microsoft(config, tokens),
+    );
     registry
 }
 
@@ -60,12 +52,10 @@ password = "app-password"
     let config = mailcal_account::load_str(&toml).unwrap();
     assert_eq!(config.account_id().unwrap().as_str(), DAV_ID);
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            DAV_ID.to_owned(),
-            crate::ConnectedAccount::imap_account(config, None),
-        )
-        .commit();
+    registry.register_stored(
+        DAV_ID,
+        crate::account_registry::OpenedAccount::imap(config, None),
+    );
     registry
 }
 
@@ -250,20 +240,12 @@ fn google(granted: &[&str], uses: &str) -> (String, Arc<AccountRegistry>) {
         shape: mailcal_account::AccountShape::read(&format!("capabilities = {uses}")).unwrap(),
     };
     let id = config.account_id().unwrap();
-    let tokens = mailcal_account::google_token_source(
-        &config,
-        id.clone(),
-        None,
-        mailcal_account::CredentialOrigin::FreshSignIn,
-    )
-    .unwrap();
+    let tokens = mailcal_account::google_token_source(&config, id.clone(), None, None).unwrap();
     let registry = AccountRegistry::new();
-    registry
-        .pre_register(
-            id.as_str().to_owned(),
-            crate::ConnectedAccount::Google { config, tokens },
-        )
-        .commit();
+    registry.register_stored(
+        id.as_str(),
+        crate::account_registry::OpenedAccount::google(config, tokens),
+    );
     (id.as_str().to_owned(), registry)
 }
 

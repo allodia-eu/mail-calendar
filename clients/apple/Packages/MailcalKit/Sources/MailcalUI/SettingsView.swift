@@ -37,8 +37,18 @@ public struct SettingsWindow: View {
     }
 
     public var body: some View {
-        SettingsView(model: model, requests: requests)
-            .preferredColorScheme(AppearanceMode.colorScheme(model.appearance))
+        Group {
+            // The Window menu lists this window whatever the main one shows, and Settings' own Add
+            // account would set one up over accounts that could not be read.
+            if model.hasLaunched {
+                SettingsView(model: model, requests: requests)
+            } else if let failure = model.launchFailure {
+                LaunchFailureView(model: model, failure: failure)
+            } else {
+                LaunchView()
+            }
+        }
+        .preferredColorScheme(AppearanceMode.colorScheme(model.appearance))
     }
 }
 

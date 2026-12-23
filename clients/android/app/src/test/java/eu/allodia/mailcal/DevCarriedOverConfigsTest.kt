@@ -26,6 +26,8 @@ class DevCarriedOverConfigsTest {
     /** Stands in for the core: the shapes it recognises are pinned by its own tests, not here. */
     private fun isReserved(config: String) = config.startsWith("[allodia]") || config.startsWith("[ai_endpoint]")
 
+    private fun isMailAccount(config: String) = !isReserved(config)
+
     @Test
     fun the_allodia_account_and_the_endpoint_key_come_over() {
         assertEquals(
@@ -49,9 +51,9 @@ class DevCarriedOverConfigsTest {
 
     @Test
     fun a_store_of_reserved_entries_still_needs_a_mail_account() {
-        assertTrue(needsMailSetup(emptyList(), ::isReserved))
-        assertTrue(needsMailSetup(listOf(allodia, endpoint), ::isReserved))
-        assertTrue("an endpoint key alone is not a mail account", needsMailSetup(listOf(endpoint), ::isReserved))
-        assertFalse(needsMailSetup(listOf(endpoint, imap), ::isReserved))
+        assertTrue(needsMailSetup(emptyList(), ::isMailAccount))
+        assertTrue(needsMailSetup(listOf(allodia, endpoint), ::isMailAccount))
+        assertTrue("an endpoint key alone is not a mail account", needsMailSetup(listOf(endpoint), ::isMailAccount))
+        assertFalse(needsMailSetup(listOf(endpoint, imap), ::isMailAccount))
     }
 }

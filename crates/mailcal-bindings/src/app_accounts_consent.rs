@@ -12,8 +12,7 @@ use mailcal_account::{Capabilities, Capability};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AccountCapability, MailcalApp, MailcalError, account_repair::CredentialPersistence, boot,
-    google, microsoft,
+    AccountCapability, MailcalApp, MailcalError, account_capability, boot, google, microsoft,
 };
 
 /// What [`MailcalApp::begin_account_consent`] returns: the authorization URL to open, and an
@@ -86,6 +85,8 @@ impl OAuthAccount {
 struct PendingConsent {
     account_id: String,
     provider: Provider,
+    /// What the account was used for when the sign-in began, to tell what it adds.
+    uses: Vec<String>,
     /// The provider's own `pending` handle.
     login: String,
 }
@@ -145,6 +146,7 @@ impl MailcalApp {
         let pending = serde_json::to_string(&PendingConsent {
             account_id,
             provider: account.provider,
+            uses: account_capability::names(&account.capabilities),
             login,
         })
         .map_err(|err| MailcalError::Config(err.to_string()))?;
@@ -220,43 +222,26 @@ impl MailcalApp {
                 mailcal_account::account_log_handle(&pending.account_id),
             );
         })?;
-        let sink = crate::token_sink::token_sink(&self.registry, &self.credential_store);
-        let prepared = boot::prepare_stored_account(
-            &config_toml,
-            &sink,
-            mailcal_account::CredentialOrigin::FreshSignIn,
-        )?;
-        use_fresh_token(&prepared.connected, access_token, expires_at);
+        let sink = crate::token_sink::token_sink(&self.credential_store);
+        let mut prepared = boot::prepare_stored_account(&config_toml, &sink, None)?;
+        prepared.opened.since = Some(mailcal_account::AccountShape {
+            capabilities: Some(account_capability::from_names(&pending.uses)),
+            ..stored.shape
+        });
+        // A refresh in place of the token the sign-in just minted asks Microsoft for the grant
+        // before the consent has propagated, which answers the old, narrower grant: the dial then
+        // finds the calendar still withheld, and saves that grant over the wider one, so the
+        // prompt stays until a later launch.
+        prepared
+            .opened
+            .live
+            .seed_access_token(access_token, expires_at);
         let id = prepared.account.id.clone();
-        self.install_repaired_account(
-            &pending.account_id,
-            prepared,
-            CredentialPersistence::RegisteredGrant,
-            pending.provider.label(),
-        )?;
+        self.install_repaired_account(&pending.account_id, prepared, pending.provider.label())?;
         // The new grant asks for mail's write and send scopes whenever the account is used for
         // mail; a send it still cannot make raises the prompt again.
         self.app.clear_mail_reauth_required(&id);
         Ok(())
-    }
-}
-
-/// Starts `connected` on the token its sign-in just minted, as adding an account does. A refresh
-/// in its place asks Microsoft for the grant before the consent has propagated, which answers the
-/// old, narrower grant: the dial then finds the calendar still withheld, and saves that grant over
-/// the wider one, so the prompt stays until a later launch.
-fn use_fresh_token(
-    connected: &crate::ConnectedAccount,
-    access_token: String,
-    expires_at: time::OffsetDateTime,
-) {
-    use crate::ConnectedAccount::{Google, Imap, Jmap, Microsoft};
-    match connected {
-        Microsoft { tokens, .. } | Google { tokens, .. } => {
-            tokens.seed_access_token(access_token, expires_at);
-        }
-        // Signed in again through flows of their own, which seed their own token.
-        Imap { .. } | Jmap { .. } => {}
     }
 }
 

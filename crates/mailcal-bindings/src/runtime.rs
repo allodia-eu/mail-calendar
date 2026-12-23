@@ -19,9 +19,11 @@
 //! go back to polling on the caller's stack: [`FfiRuntime::block_on`] and [`drive`] are the only
 //! way to wait on a future here.
 
-use std::future::Future;
+use std::{future::Future, time::Instant};
 
 use tokio::runtime::{Builder, Handle, Runtime, RuntimeFlavor};
+
+use crate::credential_store::LONGEST_WAIT;
 
 /// The stack of the thread a blocking FFI call is polled on. An account connect is the deepest
 /// path (dial, provider connect, HTTP client, TLS), and a debug build's futures are several times
@@ -38,10 +40,24 @@ pub(crate) const DRIVER_NAME: &str = "mailcal-ffi-call";
 
 /// The app's runtime, with the only `block_on` the bindings may call.
 pub(crate) struct FfiRuntime {
-    runtime: Runtime,
+    /// `None` once it is shut down, which nothing outlives.
+    runtime: Option<Runtime>,
 }
 
 impl FfiRuntime {
+    /// Ends the runtime, and waits until `until` for what its threads are in the middle of. A call
+    /// into the host that does not return goes on, on a thread nobody waits for: `Runtime`'s own
+    /// end waits for it without limit.
+    pub(crate) fn shut_down_by(&mut self, until: Instant) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(until.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    fn runtime(&self) -> &Runtime {
+        self.runtime.as_ref().expect("in use until it is dropped")
+    }
+
     /// Builds the future `make` returns on a thread of our own, runs it to completion there and
     /// returns its output; see the module docs.
     pub(crate) fn block_on<M, F>(&self, make: M) -> F::Output
@@ -50,11 +66,11 @@ impl FfiRuntime {
         F: Future,
         F::Output: Send,
     {
-        drive(self.runtime.handle(), make)
+        drive(self.runtime().handle(), make)
     }
 
     pub(crate) fn handle(&self) -> &Handle {
-        self.runtime.handle()
+        self.runtime().handle()
     }
 
     pub(crate) fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
@@ -62,11 +78,18 @@ impl FfiRuntime {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.runtime.spawn(future)
+        self.runtime().spawn(future)
     }
 
     pub(crate) fn enter(&self) -> tokio::runtime::EnterGuard<'_> {
-        self.runtime.enter()
+        self.runtime().enter()
+    }
+}
+
+impl Drop for FfiRuntime {
+    /// For a runtime whose core did not come to be; a core's own is shut down by then.
+    fn drop(&mut self) {
+        self.shut_down_by(Instant::now() + LONGEST_WAIT);
     }
 }
 
@@ -112,7 +135,9 @@ pub(crate) fn build_runtime() -> std::io::Result<FfiRuntime> {
         .thread_stack_size(WORKER_STACK)
         .enable_all()
         .build()?;
-    Ok(FfiRuntime { runtime })
+    Ok(FfiRuntime {
+        runtime: Some(runtime),
+    })
 }
 
 /// The capped runtime, panicking if it cannot start (the demo path, where a missing

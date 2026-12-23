@@ -104,11 +104,12 @@ extension MailboxModel {
     /// `true` so `start()` returns early. Returns `false` for `personal`/unset, the caller then
     /// connects the real Keychain accounts.
     func startDevAccountIfRequested(observer: SurfaceObserver) -> Bool {
-        let devAccount = ProcessInfo.processInfo.environment["MAILCAL_DEV_ACCOUNT"]
+        let devAccount = DevAccount(
+            environment: ProcessInfo.processInfo.environment["MAILCAL_DEV_ACCOUNT"])
         Self.storeRefusedAllodiaGrantIfRequested()
         // `MAILCAL_DEMO=1` (or `=demo`) boots the in-memory demo provider, a seeded sample mailbox,
         // no credentials, so the UI can be driven on the simulators.
-        if ProcessInfo.processInfo.environment["MAILCAL_DEMO"] == "1" || devAccount == "demo" {
+        if ProcessInfo.processInfo.environment["MAILCAL_DEMO"] == "1" || devAccount == .demo {
             let app = MailcalApp.newDemo(
                 observer: observer,
                 logger: CoreLogger(),
@@ -125,7 +126,7 @@ extension MailboxModel {
         // `stalwart-imap` → over IMAP (full mail actions + IDLE, needs the dev-harness custom root
         // to trust the self-signed cert). Each gets its own engine store so the harness's test data
         // never mixes with (or lingers among) real accounts.
-        if devAccount == "stalwart" {
+        if devAccount == .stalwart {
             needsSetup = false
             // The store directory comes from `DevNamespace`, which reads the same
             // `MAILCAL_DEV_ACCOUNT` this function switched on, `mailcal-dev` here. Deriving it in
@@ -138,7 +139,7 @@ extension MailboxModel {
         // that, the seeded `shared-*` card is filed in alice's book AND bob's precisely so this
         // mode renders it as one row marked "In 2 accounts". Additive: the single-account loop
         // above is untouched.
-        if devAccount == "stalwart-multi" {
+        if devAccount == .stalwartMulti {
             needsSetup = false
             connect([
                 Self.stalwartDevJmapToml(),
@@ -146,7 +147,7 @@ extension MailboxModel {
             ] + storedDevConfigs())
             return true
         }
-        if devAccount == "stalwart-imap" {
+        if devAccount == .stalwartImap {
             needsSetup = false
             // → `mailcal-dev-imap`, see above
             connect([Self.stalwartDevImapToml] + storedDevConfigs())
@@ -155,12 +156,31 @@ extension MailboxModel {
         // → `mailcal-dev-linked`. As in every harness mode, only the canned accounts connect: a
         // link or a use changed here is stored under a canned account's own id and is not read
         // back, so every launch starts with nothing linked.
-        if devAccount == "stalwart-linked" {
+        if devAccount == .stalwartLinked {
             needsSetup = false
             connect(Self.stalwartDevLinkedTomls + storedDevConfigs())
             return true
         }
+        // → `mailcal-dev-stored`. The one harness mode that is launched as the shipped app is:
+        // alice's account is put in the Keychain, and the caller reads it back from there. What a
+        // launch shows when that read fails is tested on it (docs/boot-sequence.md).
+        if devAccount == .stalwartStored {
+            storeStalwartAccount()
+        }
         return false
+    }
+
+    /// Past `RefusingKeychain`, which is there for the launch that follows and not for this.
+    private func storeStalwartAccount() {
+        let keychain = KeychainStore(
+            items: SystemKeychain(service: DevNamespace.currentKeychainService))
+        do {
+            // The id the core derives for this config, so a change it stores replaces this entry.
+            try keychain.save(
+                id: "alice@test.local@jmap:127.0.0.1:28080", config: Self.stalwartDevJmapToml())
+        } catch {
+            print("[Mailcal] dev: the Keychain refused the harness account: \(error)")
+        }
     }
 
     /// Gives each harness account the name the harness server already holds for it, which is what
@@ -204,8 +224,15 @@ extension MailboxModel {
     /// would be a second reader of it, free to disagree the moment either moves. Android does the
     /// same; Windows reads its whole dev namespace, which its own store's per-mode isolation makes
     /// safe there.
+    ///
+    /// A Keychain that cannot be read leaves both out of this launch and nothing else.
     private func storedDevConfigs() -> [String] {
-        reservedConfigs(KeychainStore.configs())
+        do {
+            return reservedConfigs(try KeychainStore.shared.configs())
+        } catch {
+            print("[Mailcal] dev: the stored sign-ins could not be read: \(error)")
+            return []
+        }
     }
 
     /// `MAILCAL_ALLODIA_ENDED=<address>` stores, in this dev mode's Keychain, an Allodia grant for
@@ -221,8 +248,10 @@ extension MailboxModel {
               !email.isEmpty, !email.contains("\""), !email.contains("\\")
         else { return }
         let grant = "[allodia]\nemail = \"\(email)\"\nrefresh_token = \"refused-on-purpose\"\n"
-        guard KeychainStore.save(id: "allodia-account", config: grant) else {
-            print("[Mailcal] dev: the Keychain refused the planted Allodia sign-in")
+        do {
+            try KeychainStore.shared.save(id: "allodia-account", config: grant)
+        } catch {
+            print("[Mailcal] dev: the Keychain refused the planted Allodia sign-in: \(error)")
             return
         }
         print("[Mailcal] dev: stored an Allodia sign-in the account service will refuse")
