@@ -247,7 +247,8 @@ impl<P: Provider> App<P> {
             comment,
             starts_at,
             recurrence_id: None,
-            subject: reply_subject.unwrap_or_else(|| format!("Re: {}", stored.title)),
+            subject: reply_subject
+                .unwrap_or_else(|| mailcal_rules::reply_subject(Some(&stored.title))),
             thread: None,
         })
     }

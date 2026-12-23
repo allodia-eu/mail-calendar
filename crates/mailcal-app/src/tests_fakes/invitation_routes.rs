@@ -6,6 +6,12 @@ use engine_provider::{Capabilities, OverrideSurvival, WriteGuard};
 use super::{InvitationFake, SERVER_SCHEDULED};
 
 impl InvitationFake {
+    /// The same, with the calendar's copy of the meeting titled `title`.
+    pub(crate) fn with_stored_title(mut self, title: &'static str) -> Self {
+        self.stored_title = Some(title);
+        self
+    }
+
     /// A plain RFC 4791 calendar beside a mail account that *can* send an iMIP message; the
     /// IMAP-plus-CalDAV shape, and the one the whole client-iMIP route exists for. The meeting
     /// is on no calendar, because nothing put it there.

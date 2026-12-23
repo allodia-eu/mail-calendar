@@ -243,3 +243,28 @@ async fn a_calendar_that_no_longer_connects_is_offered_no_answer() {
     assert!(rsvps.lock().unwrap().is_empty());
     assert!(sends.lock().unwrap().is_empty(), "nor emailed");
 }
+
+#[tokio::test]
+async fn an_answer_without_a_subject_takes_the_meetings_title_as_a_reply_would() {
+    for (title, subject) in [
+        ("Planning", "Re: Planning"),
+        ("RE: Planning", "RE: Planning"),
+        ("", "Re:"),
+    ] {
+        let provider = InvitationFake::new()
+            .without_stored_answers()
+            .with_stored_title(title);
+        let sends = provider.sends();
+        let prefs = with_alias();
+        let app = booted(provider, &prefs).await;
+
+        app.dispatch(Intent::Events(EventIntent::Respond {
+            event: evt("acct-a", EVENT_KEY),
+            response: InvitationResponse::Accept,
+            reply_subject: None,
+        }))
+        .await;
+
+        assert_eq!(sends.lock().unwrap()[0].subject, subject, "{title:?}");
+    }
+}
