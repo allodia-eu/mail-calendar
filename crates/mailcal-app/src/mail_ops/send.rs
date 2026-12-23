@@ -5,9 +5,9 @@
 
 use std::sync::atomic::Ordering;
 
-use engine_api::{AccountId, Draft, PendingOpState, Provider};
+use engine_api::{AccountId, ApiError, Draft, PendingOpState, Provider};
 
-use super::AUTO_CLEAR_DELAY;
+use super::{AUTO_CLEAR_DELAY, WriteEnd};
 use crate::{App, CompositionId, SendStatus};
 
 /// How a submission ended, in the states a caller can act on differently.
@@ -93,14 +93,20 @@ impl<P: Provider> App<P> {
         // to forget the composition: its `Close` and this run as separate tasks, and a `Close`
         // landing first would leave this with no record to find and the draft in Drafts for
         // ever.
+        let mut unanswered = None;
         if let Some(composition) = composition {
             if outcome == SendOutcome::Failed {
                 self.close_composition(composition);
             } else {
-                self.discard_draft(composition).await;
+                unanswered = self.discard_draft(composition).await;
             }
         }
         self.refresh_after_write(account).await;
+        // Only once the message is in Sent: until then a draft with its `Message-ID` may be the
+        // copy the server sends from, or the only one the sender has.
+        if let Some(copy) = unanswered.filter(|_| outcome == SendOutcome::Sent) {
+            self.delete_unanswered_copy(&copy).await;
+        }
         self.clear_send_status_after_delay(generation).await;
         outcome
     }
@@ -148,54 +154,82 @@ impl<P: Provider> App<P> {
                     }
                 }
             }
-            Err(err) => {
-                // The engine decides what became of a failed attempt and records it on the op,
-                // so the queue itself answers "is this message lost?": asked of the store
-                // rather than re-derived from the error's class here, which would be a second
-                // copy of a rule the engine already owns.
-                match self.queued_state(account, draft).await {
-                    Some((op, PendingOpState::Pending | PendingOpState::InFlight))
-                        if !err.may_have_applied() =>
-                    {
-                        log::info!(
-                            "send[a{acct}]: not sent yet; it is in the Outbox as queued send \
-                             {op}: {err}"
-                        );
-                        SendOutcome::Queued
-                    }
-                    // A server that took the message, when only the note of it was lost, leaves the
-                    // row as the attempt had it.
-                    Some((
-                        op,
-                        PendingOpState::NeedsConfirmation
-                        | PendingOpState::Pending
-                        | PendingOpState::InFlight,
-                    )) => {
-                        log::warn!(
-                            "send[a{acct}]: the server may have accepted the message but did not \
-                             confirm it; it is in the Outbox as queued send {op}, waiting for an \
-                             answer, and will not be sent again on its own: {err}"
-                        );
-                        SendOutcome::Unconfirmed
-                    }
-                    Some((op, _)) => {
-                        log::warn!(
-                            "send[a{acct}]: not sent; it stays in the Outbox as queued send {op} \
-                             until it is sent again, edited or discarded: {err}"
-                        );
-                        self.note_mail_write_error(account, &err);
-                        SendOutcome::NotSent
-                    }
-                    None => {
-                        log::error!(
-                            "send[a{acct}]: not sent, and the message was not kept in the \
-                             Outbox: {err}"
-                        );
-                        self.note_mail_write_error(account, &err);
-                        SendOutcome::Failed
-                    }
-                }
+            Err(err) => self.unsent(account, draft, &err).await,
+        }
+    }
+
+    /// How a send of `draft` that ended in `err` came out, logged.
+    pub(crate) async fn unsent(
+        &self,
+        account: &AccountId,
+        draft: &Draft,
+        err: &ApiError,
+    ) -> SendOutcome {
+        let acct = self.account_ordinal(account).await;
+        // The engine decides what became of a failed attempt and records it on the op,
+        // so the queue itself answers "is this message lost?": asked of the store
+        // rather than re-derived from the error's class here, which would be a second
+        // copy of a rule the engine already owns.
+        match self.queued_state(account, draft).await {
+            Some((op, PendingOpState::Pending | PendingOpState::InFlight))
+                if !err.may_have_applied() =>
+            {
+                log::info!(
+                    "send[a{acct}]: not sent yet; it is in the Outbox as queued send \
+                     {op}: {err}"
+                );
+                SendOutcome::Queued
             }
+            // A server that took the message, when only the note of it was lost, leaves the
+            // row as the attempt had it.
+            Some((
+                op,
+                PendingOpState::NeedsConfirmation
+                | PendingOpState::Pending
+                | PendingOpState::InFlight,
+            )) => {
+                log::warn!(
+                    "send[a{acct}]: the server may have accepted the message but did not \
+                     confirm it; it is in the Outbox as queued send {op}, waiting for an \
+                     answer, and will not be sent again on its own: {err}"
+                );
+                SendOutcome::Unconfirmed
+            }
+            Some((op, _)) => {
+                log::warn!(
+                    "send[a{acct}]: not sent; it stays in the Outbox as queued send {op} \
+                     until it is sent again, edited or discarded: {err}"
+                );
+                self.note_mail_write_error(account, err);
+                SendOutcome::NotSent
+            }
+            // A sync that found the copy in Sent has settled the send since, or the queue could
+            // not be read: the failure itself still says what became of the message.
+            None => match WriteEnd::of(err) {
+                WriteEnd::Unconfirmed => {
+                    log::warn!(
+                        "send[a{acct}]: the server may have accepted the message but did not \
+                         confirm it; it is not in the Outbox now, and will not be sent again on \
+                         its own: {err}"
+                    );
+                    SendOutcome::Unconfirmed
+                }
+                WriteEnd::Lands => {
+                    log::warn!(
+                        "send[a{acct}]: not sent yet; it was queued to go out later, but is not \
+                         in the Outbox now: {err}"
+                    );
+                    SendOutcome::Queued
+                }
+                WriteEnd::Refused => {
+                    log::error!(
+                        "send[a{acct}]: not sent, and the message was not kept in the \
+                         Outbox: {err}"
+                    );
+                    self.note_mail_write_error(account, err);
+                    SendOutcome::Failed
+                }
+            },
         }
     }
 

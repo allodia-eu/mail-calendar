@@ -145,6 +145,7 @@ impl<P: Provider> App<P> {
                     "the user says it was not delivered; sending it again"
                 };
                 log_action(acct, kind, queued.op, done);
+                self.settle_queued_save(queued.op, DraftStatus::Queued, None);
                 self.drain_account(&queued.account).await;
             }
             Ok(Some(refusal)) => {
@@ -207,13 +208,13 @@ impl<P: Provider> App<P> {
             Ok(None) => log_action(acct, SEND, queued.op, "moved back to Drafts to be edited"),
             Ok(Some(refusal)) => {
                 log_refusal(acct, SEND, queued.op, "edit", refusal);
-                self.discard_draft(&composition).await;
+                let _ = self.discard_draft(&composition).await;
                 self.rebuild_snapshot().await;
                 return;
             }
             Err(err) => {
                 log::warn!("outbox[a{acct}]: withdrawing a queued send to edit it failed: {err}");
-                self.discard_draft(&composition).await;
+                let _ = self.discard_draft(&composition).await;
                 return;
             }
         }

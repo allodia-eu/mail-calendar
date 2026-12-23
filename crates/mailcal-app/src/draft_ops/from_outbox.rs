@@ -125,7 +125,7 @@ impl<P: Provider> App<P> {
                 // A save that waits, or that nobody knows was made, is still in the outbox with the
                 // message's words, so the send can leave the queue.
                 let kept = self
-                    .record_unsaved(&composition, account, draft, &err)
+                    .record_unsaved(&composition, account, draft, None, &err)
                     .await;
                 if !kept {
                     self.close_composition(&composition);

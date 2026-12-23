@@ -2,18 +2,24 @@
 //! outcome of, and what a drain pass or the person in the Outbox makes of either.
 
 use engine_api::{
-    AccountId, ApiError, Draft, DraftPut, DrainOutcome, DrainReport, PendingOpId, PendingOpKind,
-    Provider, ProviderKey,
+    AccountId, ApiError, Draft, DraftPut, DrainOutcome, DrainReport, MailboxRole, PendingOpId,
+    PendingOpKind, Provider, ProviderKey,
 };
 
+use super::state::UnansweredCopy;
 use crate::{
     App, CompositionId, DraftStatus, Surface,
     mail_ops::WriteEnd,
     outbox_ops::{kind_words, refusal_words},
 };
 
+/// How many of the newest drafts are looked through for a copy just stored.
+const NEWEST_DRAFTS: usize = 200;
+
 impl<P: Provider> App<P> {
-    /// Records a save that ended in `err`, and answers whether its words are kept in the outbox.
+    /// Records a save of `digest` that ended in `err`, and answers whether its words are kept in
+    /// the outbox. `None` for the words of a queued send: its composer renders them its own way, so
+    /// its first save has nothing to compare itself with.
     ///
     /// The queue itself answers "are these words lost?": asked of the store rather than derived
     /// from the error, which would be a second copy of a rule the engine owns. The stored key is
@@ -23,6 +29,7 @@ impl<P: Provider> App<P> {
         composition: &CompositionId,
         account: &AccountId,
         draft: &Draft,
+        digest: Option<u64>,
         err: &ApiError,
     ) -> bool {
         let acct = self.account_ordinal(account).await;
@@ -31,7 +38,7 @@ impl<P: Provider> App<P> {
             (WriteEnd::Unconfirmed, _) => {
                 log::warn!(
                     "drafts[a{acct}]: the draft may have been stored, but the server did not \
-                     confirm it; it is not saved again until the next save, or until the user asks \
+                     confirm it; it is not saved again until it is edited, or until the user asks \
                      for it in the Outbox: {err}"
                 );
                 DraftStatus::Unconfirmed
@@ -52,9 +59,11 @@ impl<P: Provider> App<P> {
         self.change_composition(composition, |open| {
             if queued.is_some() {
                 open.queued = queued;
+                open.queued_digest = digest;
             }
             if status == DraftStatus::Unconfirmed {
                 open.saved = None;
+                open.unanswered = true;
             }
         });
         self.set_draft_status(composition, status);
@@ -100,7 +109,8 @@ impl<P: Provider> App<P> {
     }
 
     /// Records what became of the queued save `op`, for the composer it belongs to if that is
-    /// still open. A held one stays its save, so a discard still gives it up.
+    /// still open. One that is held, or waits again, stays its save, so a discard still gives it
+    /// up.
     ///
     /// What the server holds is no longer the text the last landed save compared itself with, so
     /// that comparison is dropped: the next save writes, whatever it says.
@@ -119,9 +129,10 @@ impl<P: Provider> App<P> {
             else {
                 return;
             };
-            if status != DraftStatus::Unconfirmed {
+            if !matches!(status, DraftStatus::Unconfirmed | DraftStatus::Queued) {
                 open.queued = None;
             }
+            open.unanswered |= status == DraftStatus::Unconfirmed;
             open.saved = None;
             if key.is_some() {
                 open.key = key;
@@ -149,6 +160,31 @@ impl<P: Provider> App<P> {
                 refusal_words(PendingOpKind::MailDraftPut, refusal)
             ),
             Err(err) => log::warn!("drafts: withdrawing the waiting {what} failed: {err}"),
+        }
+    }
+
+    /// Takes `copy` off the server, where the last sync listed it among the drafts.
+    ///
+    /// Gmail gives each stored draft a `Message-ID` of its own, so none matches there and the copy
+    /// stays in Drafts (`docs/drafts.md`).
+    pub(crate) async fn delete_unanswered_copy(&self, copy: &UnansweredCopy) {
+        let account = &copy.account;
+        let mailboxes = self.engine.mailboxes(account).await.unwrap_or_default();
+        let Some(drafts) = mailboxes
+            .into_iter()
+            .find(|mailbox| mailbox.role == Some(MailboxRole::Drafts))
+        else {
+            return;
+        };
+        let listed = self
+            .engine
+            .mailbox_window(&[(account.clone(), drafts.id)], NEWEST_DRAFTS)
+            .await
+            .unwrap_or_default();
+        for row in listed {
+            if row.mail.message_id.as_ref() == Some(&copy.message_id) {
+                self.delete_stored_draft(account, &row.mail.key).await;
+            }
         }
     }
 

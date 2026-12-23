@@ -91,6 +91,25 @@ async fn saving_again_stores_the_held_words_and_the_composer_follows() {
     );
 }
 
+/// Asked to be saved again with no server to save it to, the draft waits like any other, and its
+/// composer says so.
+#[tokio::test]
+async fn saving_again_without_a_network_waits() {
+    let provider = SubmitProvider::answering_saves([unanswered(), unreachable()]);
+    let puts = provider.draft_puts();
+    let app = app_over(provider);
+    app.dispatch(save(COMPOSER, "words", false)).await;
+    let row = outbox(&app).remove(0);
+
+    app.dispatch(Intent::Outbox(OutboxIntent::ConfirmNotSent(target(&row))))
+        .await;
+
+    assert_eq!(status(&app), DraftStatus::Queued);
+    app.flush_outboxes().await;
+    assert_eq!(puts.lock().unwrap().len(), 1);
+    assert_eq!(status(&app), DraftStatus::Saved);
+}
+
 #[tokio::test]
 async fn giving_a_held_save_up_stores_nothing() {
     let (app, puts) = held().await;
@@ -104,17 +123,45 @@ async fn giving_a_held_save_up_stores_nothing() {
     assert_eq!(status(&app), DraftStatus::Idle);
 }
 
+/// Nobody asked for the held words to be stored a second time: an idle timer or a composer closing
+/// on the same text says nothing new, and the Outbox goes on asking.
 #[tokio::test]
-async fn the_next_save_takes_the_place_of_a_held_one_whatever_it_says() {
-    for text in ["words", "other words"] {
-        let (app, puts) = held().await;
+async fn a_save_of_the_same_text_leaves_a_held_one_alone() {
+    let (app, puts) = held().await;
+    app.dispatch(save(COMPOSER, "words", false)).await;
+    assert_eq!(status(&app), DraftStatus::Unconfirmed);
 
-        app.dispatch(save(COMPOSER, text, false)).await;
+    app.dispatch(save(COMPOSER, "words", true)).await;
 
-        assert_eq!(puts.lock().unwrap().len(), 1, "{text}");
-        assert!(outbox(&app).is_empty(), "{text}");
-        assert_eq!(status(&app), DraftStatus::Saved, "{text}");
-    }
+    assert!(puts.lock().unwrap().is_empty());
+    let rows = outbox(&app);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].state, QueuedState::DraftUnconfirmed);
+}
+
+#[tokio::test]
+async fn an_edited_save_takes_the_place_of_a_held_one() {
+    let (app, puts) = held().await;
+
+    app.dispatch(save(COMPOSER, "other words", false)).await;
+
+    assert_eq!(puts.lock().unwrap().len(), 1);
+    assert!(outbox(&app).is_empty());
+    assert_eq!(status(&app), DraftStatus::Saved);
+}
+
+/// Once the person has given the held save up, the same text is a new request.
+#[tokio::test]
+async fn the_same_text_is_saved_again_once_the_held_save_was_given_up() {
+    let (app, puts) = held().await;
+    let row = outbox(&app).remove(0);
+    app.dispatch(Intent::Outbox(OutboxIntent::Cancel(target(&row))))
+        .await;
+
+    app.dispatch(save(COMPOSER, "words", false)).await;
+
+    assert_eq!(puts.lock().unwrap().len(), 1);
+    assert_eq!(status(&app), DraftStatus::Saved);
 }
 
 #[tokio::test(start_paused = true)]
@@ -157,6 +204,8 @@ async fn a_waiting_save_that_goes_unanswered_is_held_and_logged_as_a_draft() {
 
     assert_eq!(status(&app), DraftStatus::Unconfirmed);
     assert_eq!(outbox(&app)[0].state, QueuedState::DraftUnconfirmed);
+    app.dispatch(save(COMPOSER, "words", false)).await;
+    assert_eq!(outbox(&app).len(), 1, "the same text asks for nothing");
     let lines = crate::tests_log_capture::lines_from(&["mailcal_app::outbox_ops::outbox_log"]);
     assert!(
         lines

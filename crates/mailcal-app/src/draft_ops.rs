@@ -41,7 +41,7 @@ mod state;
 
 pub use open::{ComposeOrigin, ComposePrefill};
 use state::Composition;
-pub(crate) use state::{DraftState, Threading};
+pub(crate) use state::{DraftState, Threading, UnansweredCopy};
 
 /// How long a composer sits untouched before its draft is saved.
 ///
@@ -71,7 +71,12 @@ impl<P: Provider> App<P> {
                     self.close_composition(&composition);
                 }
             }
-            DraftsIntent::Discard { composition } => self.discard_draft(&composition).await,
+            DraftsIntent::Discard { composition } => {
+                if let Some(copy) = self.discard_draft(&composition).await {
+                    self.refresh_after_write(&copy.account).await;
+                    self.delete_unanswered_copy(&copy).await;
+                }
+            }
             DraftsIntent::Close { composition } => self.close_composition(&composition),
         }
     }
@@ -157,6 +162,12 @@ impl<P: Provider> App<P> {
             return self.set_draft_status(composition, DraftStatus::Saved);
         }
 
+        // Nor is one the server never confirmed stored a second time because a composer closed or
+        // sat idle: the Outbox asks the person, and only other words take its place.
+        if self.is_held(composition, digest) {
+            return self.set_draft_status(composition, DraftStatus::Unconfirmed);
+        }
+
         self.set_draft_status(composition, DraftStatus::Saving);
         let replacing = self.composition_key(composition);
         let acct = self.account_ordinal(&account).await;
@@ -175,7 +186,7 @@ impl<P: Provider> App<P> {
             }
             Some(Err(err)) => {
                 if self
-                    .record_unsaved(composition, &account, &draft, &err)
+                    .record_unsaved(composition, &account, &draft, Some(digest), &err)
                     .await
                 {
                     self.drafted_save_settled(&account, &draft.message_id, &metadata, None);
@@ -189,29 +200,38 @@ impl<P: Provider> App<P> {
     ///
     /// Also what an accepted send calls, because a sent message's draft is exactly a stored
     /// copy nobody wants any more ([`send_draft`](Self::send_draft)).
-    pub(crate) async fn discard_draft(&self, composition: &CompositionId) {
+    ///
+    /// Answers with the copy an unanswered save may have left, which only a sync can find
+    /// ([`delete_unanswered_copy`](Self::delete_unanswered_copy)).
+    pub(crate) async fn discard_draft(
+        &self,
+        composition: &CompositionId,
+    ) -> Option<UnansweredCopy> {
         self.drafts
             .lock()
             .expect("drafts mutex poisoned")
             .finished
             .insert(composition.clone());
-        let Some(Composition {
+        // Either an unknown composition or one never saved has nothing on the server, so
+        // discarding it is already done.
+        let Composition {
             account,
+            message_id,
             key,
             queued,
+            unanswered,
             ..
-        }) = self.forget(composition)
-        else {
-            // Either an unknown composition or one never saved. Nothing is on the server,
-            // so discarding it is already done.
-            return;
-        };
+        } = self.forget(composition)?;
         if let Some(op) = queued {
             self.withdraw_queued_save(&account, op).await;
         }
         if let Some(key) = key {
             self.delete_stored_draft(&account, &key).await;
         }
+        unanswered.then_some(UnansweredCopy {
+            account,
+            message_id,
+        })
     }
 
     /// Forgets the composition, leaving the stored draft where it is.
@@ -287,6 +307,17 @@ impl<P: Provider> App<P> {
             .open
             .get(composition)
             .is_some_and(|open| open.queued.is_none() && open.saved == Some(digest))
+    }
+
+    /// Whether the last save held exactly this content and was never confirmed.
+    fn is_held(&self, composition: &CompositionId, digest: u64) -> bool {
+        self.draft_status(composition) == DraftStatus::Unconfirmed
+            && self
+                .joined(Some(composition), |open| {
+                    open.queued.and(open.queued_digest)
+                })
+                .flatten()
+                == Some(digest)
     }
 
     /// Records what the save stored, and under which key.

@@ -105,11 +105,7 @@ async fn an_unanswered_write_leaves_the_emailed_answer_unconfirmed_and_unsent() 
     let app = booted(provider, &prefs).await;
 
     let reason = app
-        .respond_to_event(
-            &evt("acct-a", EVENT_KEY),
-            InvitationResponse::Accept,
-            None,
-        )
+        .respond_to_event(&evt("acct-a", EVENT_KEY), InvitationResponse::Accept, None)
         .await
         .expect_err("nobody confirmed the write");
 

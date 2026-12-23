@@ -7,7 +7,8 @@ use std::sync::Arc;
 use engine_api::{
     AccountId, Calendar, CalendarDateTime, Conference, ConferenceEdit, ConferenceOrigin,
     ConferenceService, Event, EventDraft, JitsiMeetings, MeetingKey, MeetingRequest,
-    MeetingService, NewConference, Provider, ProviderError, ProviderResult, Recurrence, UtcDateTime, resolve_instant_in,
+    MeetingService, NewConference, Provider, ProviderError, ProviderResult, Recurrence,
+    UtcDateTime, resolve_instant_in,
 };
 use mailcal_account::{EventDetail, MeetingChange, MeetingChoice, current_meeting};
 use mailcal_viewmodel::calendar::MeetingOption;
@@ -235,8 +236,8 @@ impl<P: Provider> App<P> {
         service.create_meeting(request).await
     }
 
-    /// Deletes `made` at its service, after the write it was made for was refused (rule 15). A delete
-    /// that fails is logged: the write has already failed, and the person is told that.
+    /// Deletes `made` at its service, after the write it was made for was refused (rule 15). A
+    /// delete that fails is logged: the write has already failed, and the person is told that.
     pub(crate) async fn delete_meeting(made: Option<MadeMeeting>) {
         let Some(made) = made else {
             return;
